@@ -63,9 +63,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
-          key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: echelonfx-perf-baseline-v2-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-
+            echelonfx-perf-baseline-v2-ubuntu-24.04-${{ github.ref_name }}-
 
       - name: Harness self-test
         working-directory: Harness
@@ -135,7 +135,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
-          key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: echelonfx-perf-baseline-v2-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload EchelonFX reports, compile timings and baseline
         if: always()

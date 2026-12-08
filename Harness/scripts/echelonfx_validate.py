@@ -1552,7 +1552,15 @@ def validate(root: Path) -> dict[str, Any]:
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
-            "EchelonFX_FilmGrain.fxh": {"EchelonFX_Framework"},
+            "EchelonFX_FilmGrain.fxh": {
+                "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
+                "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
+                "EchelonFX_ColorTone", "EchelonFX_Diffusion", "EchelonFX_HDR",
+                "EchelonFX_Clarity", "EchelonFX_LocalContrast", "EchelonFX_Relief",
+                "EchelonFX_Sharpening", "EchelonFX_AmbientOcclusion",
+                "EchelonFX_GlobalIllumination", "EchelonFX_Reflections",
+                "EchelonFX_VirtualLights", "EchelonFX_SkyAtmosphere"
+            },
             "EchelonFX_Neighborhood.fxh": {"EchelonFX_AtrousDenoiser",
                 "EchelonFX_SpatialDenoiser", "EchelonFX_TemporalStabilization"},
             "EchelonFX_ExposureMetering.fxh": {"EchelonFX_HDR"},

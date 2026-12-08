@@ -689,7 +689,7 @@ float4 EFX_Framework_CAPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
 // frame is what each downstream effect consumes. The grain values are read
 // from this effect's own globals directly - no control-texel fetch is needed
 // (we ARE the publisher). The synthesis delegates to the shared
-// EFX_Grain_Apply dispatcher in EchelonFX_Common.fxh, so the global pass and
+// EFX_Grain_Apply dispatcher in EchelonFX_FilmGrain.fxh, so the global pass and
 // every effect's local 'Override Film Grain' application run the identical
 // implementation family. When the master Enable is off, the Implementation is
 // None, or the Amount is 0, the pass returns the untouched source
