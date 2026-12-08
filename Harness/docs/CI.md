@@ -72,7 +72,11 @@ logs and CI summaries. Standard artifacts are retained for 30 days.
 can also be started manually. It runs on `ubuntu-24.04` to keep the performance
 baseline within one runner family. It builds the complete native Harness tool set, runs the
 Harness self-tests and environment diagnostics, then executes the following
-commands serially with a fixed compile concurrency of two:
+commands serially with a fixed compile concurrency of two. Each command is
+allowed to finish and write its report even when a prior command fails; a final
+aggregate gate then marks the job failed if benchmark, regression or stress
+failed. This preserves diagnostics for all three stages without weakening
+the exit-code gate.
 
 1. `harness benchmark EchelonFX` — static shader-cost analysis and actual
    compiler-process wall-time measurements.
