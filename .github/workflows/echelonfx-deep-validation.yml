@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Checkout complete repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -45,7 +45,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Set up Python for EchelonFX audits
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -60,7 +60,7 @@ jobs:
       # entries are immutable; restore-keys retrieves the latest matching
       # baseline produced by an earlier run on this branch.
       - name: Restore EchelonFX performance baseline
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
           key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -132,14 +132,14 @@ jobs:
       # baseline as an artifact too, so there is an auditable copy per run.
       - name: Save EchelonFX performance baseline
         if: always() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
           key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload EchelonFX reports, compile timings and baseline
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: echelonfx-deep-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -153,7 +153,7 @@ jobs:
 
       - name: Upload compiler output for failed runs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: echelonfx-compiler-output-${{ github.run_id }}-${{ github.run_attempt }}
           path: Harness/artifacts/compiler-output/
