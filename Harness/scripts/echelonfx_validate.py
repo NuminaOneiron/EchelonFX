@@ -1509,7 +1509,7 @@ def validate(root: Path) -> dict[str, Any]:
             continue
         check('#include "../Core/EchelonFX_Kernel.fxh"' in src,
               f"{eid}: shared Kernel contract is required (it imports the always-needed Common helpers)")
-        check(not re.search(r'^\\s*#include\\s+["<]\\.\\./Core/EchelonFX_Common\\.fxh[">]', src, re.M),
+        check(not re.search(r'^\s*#include\s+["<]\.\./Core/EchelonFX_Common\.fxh[">]', src, re.M),
               f"{eid}: do not include Common directly; Kernel owns that transitive dependency")
         # Keep optional implementation bodies out of unrelated effects. This
         # roster is also a compile-time dependency contract: every function
