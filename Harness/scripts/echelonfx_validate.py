@@ -1676,7 +1676,7 @@ def validate(root: Path) -> dict[str, Any]:
                   "temporal-history module must export the motion-distance decay constant")
             check("EFX_RT_IGN" in rt_optical_src,
                   "optical module must export the shared interleaved-gradient noise source")
-                        for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
+            for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_CosineDirection", "EFX_RT_VNDFNormal", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
                               "EFX_RT_TemporalHistory", "EFX_RT_TEMPORAL_DEPTH_REJECTION",
