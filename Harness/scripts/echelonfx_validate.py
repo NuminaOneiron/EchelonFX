@@ -931,7 +931,7 @@ def validate(root: Path) -> dict[str, Any]:
           "Film Grain module must explicitly import the Kernel state interface")
     check("float3 EFX_Kernel_FilmGrainDelta(" in film_grain_source,
           "Film Grain application wrapper must live in the optional Film Grain module")
-    check(not re.search(r"\\bEFX_Grain_Apply\\s*\\(", kernel_source),
+    check(not re.search(r"\bEFX_Grain_Apply\s*\(", kernel_source),
           "Kernel must not hard-depend on the optional Film Grain synthesis implementation")
     for effect_path in fx_files:
         effect_source = effect_path.read_text(encoding="utf-8")
