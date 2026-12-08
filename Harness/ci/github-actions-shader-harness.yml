@@ -1,12 +1,9 @@
 # ============================================================================
 # shader-harness — CI workflow for the ReShade shader test harness.
 #
-# GitHub only reads workflow files from <repository-root>/.github/workflows/,
-# so this file is kept in Harness/ci/ for review and must be COPIED (or
-# symlinked) into place to enable CI:
-#
-#   mkdir -p .github/workflows
-#   cp Harness/ci/github-actions-shader-harness.yml .github/workflows/
+# GitHub discovers workflows from .github/workflows/. This file is the
+# reviewable Harness-side mirror of the active workflow at
+# .github/workflows/shader-harness.yml; keep the two definitions in sync.
 #
 # The checkout is the whole repository (not just Harness/) because the harness
 # validates the real shader tree at ../Shaders and ../Textures relative to the
@@ -23,7 +20,8 @@
 #      expected-passing group disappearing). Known failures are reported but
 #      tolerated; a known failure starting to pass prints an informational
 #      note asking for a baseline update.
-#   5. On failure, upload reports/ and artifacts/logs/ for inspection.
+#   5. On every run, upload JSON/Markdown reports, compile timings, logs,
+#      CI summaries and compiler-memory metrics for later comparison.
 # ============================================================================
 
 name: shader-harness
@@ -41,6 +39,14 @@ on:
       - 'Textures/**'
   workflow_dispatch:
 
+# Read-only checkout; the harness writes only to the ephemeral runner.
+permissions:
+  contents: read
+
+concurrency:
+  group: shader-harness-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   harness:
     name: harness (${{ matrix.os }})
@@ -49,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-2025]
 
     steps:
       - name: Checkout repository (whole repo - the harness validates ../Shaders)
@@ -58,20 +64,25 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Set up Python for EchelonFX audits
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       # --- Native ReShade FX compiler -------------------------------------
       - name: Build native reshadefx (Linux)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         shell: bash
         run: bash Harness/tools/native/reshade-fxc/build.sh
 
       # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
       # pwsh shell; this action loads the Visual Studio dev environment.
       - name: Set up MSVC dev environment (cl.exe)
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-2025'
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Build native reshadefx (Windows)
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-2025'
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/reshade-fxc/build.ps1
 
@@ -80,7 +91,7 @@ jobs:
       # profiling path for real compiler invocations; restricted outer Job
       # Objects are handled by the documented direct-launch fallback.
       - name: Build and self-test native Windows memory profiler
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-2025'
         shell: pwsh
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
@@ -102,23 +113,28 @@ jobs:
       # (selftest and doctor ran as explicit steps). The sweep validates
       # every group under ../Shaders and exits non-zero on new failures.
       - name: Validate all shader groups vs baseline (Linux)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         shell: bash
         run: bash Harness/ci/run-local.sh --skip-setup
 
       - name: Validate all shader groups vs baseline (Windows)
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-2025'
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
 
-      # --- Failure artifacts -------------------------------------------------
-      - name: Upload reports and logs (on failure)
-        if: failure()
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: harness-artifacts-${{ matrix.os }}
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
           path: |
-            Harness/reports/
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
             Harness/artifacts/logs/
             Harness/artifacts/ci/
+            Harness/artifacts/metrics/
           if-no-files-found: ignore
+          retention-days: 30
