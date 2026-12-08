@@ -3,9 +3,9 @@
 **Scope:** `Shaders/EchelonFX` and its `Harness/` validation suite  
 **Branch:** `work/echelonfx`  
 **Baseline revision:** `60c6ae31287460089f7cbc4297e9d67f544a07c2`  
-**Measured revision:** `3783685777d0eec16f3d32d35f880ba50dd5b0a4`  
+**Measured revision:** `aa327daa47ae11fc51e034b39c88215d76adc9be`  
 **Baseline Harness run:** `EchelonFX_20261208-231837_27da` (2026-12-08 23:19:41 UTC)  
-**Measured Harness run:** `EchelonFX_20261208-234201_37gh` (2026-12-08 23:42:46 UTC)
+**Measured Harness run:** `EchelonFX_20261208-235417_f9jb` (2026-12-08 23:55:20 UTC; CI run `48190853125`)
 
 This report records actual source and Harness measurements. It separates structural compile-input reductions from compiler timing observations and does not claim unmeasured GPU or cold-start gains.
 
@@ -97,7 +97,7 @@ Dust and Fog now get the same base ray-tracing and motion dependencies transitiv
 
 ### Current transitive include graph
 
-The current source inventory records 80 direct include directives in `.fx` files and 364 traversed EchelonFX include edges when the per-effect transitive closures are accumulated. Maximum include depth is three in the measured tree. The architecture report emits each effect's transitive header list, per-effect depth, unique include edges, unresolved references, and cycle findings as structured JSON.
+The current source inventory records 80 direct include directives in `.fx` files and 364 traversed EchelonFX include edges when the per-effect transitive closures are accumulated. The aggregated directed include graph contains 109 unique edges, has a maximum depth of three, and reports zero unresolved includes and zero cycles. The 22 `.fx` files contain 288 parsed function definitions with 288 unique signatures and no duplicate signatures across effect translation units. The architecture report emits each effect's transitive header list, per-effect depth, unique include edges, unresolved references, and cycle findings as structured JSON.
 
 The most important include boundary is now explicit:
 
@@ -122,16 +122,16 @@ Compiler wall times below are the median of nine target-specific compiler invoca
 
 | Rank | Effect | Median ms | Preprocessed bytes | Passes | Samples/pixel | ALU weight | Loops | Branches in loops |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | Adaptive Lens | 58 | 243,789 | 38 | 326 | 1,988 | 18 | 16 |
-| 2 | Reflections | 58 | 202,450 | 4 | 43 | 874 | 12 | 71 |
-| 3 | Ambient Occlusion | 47 | 178,543 | 9 | 55 | 865 | 12 | 82 |
-| 4 | Virtual Lights | 43 | 236,889 | 3 | 22 | 565 | 6 | 15 |
-| 5 | Volumetric Dust | 40 | 175,048 | 1 | 9 | 570 | 10 | 26 |
-| 6 | Global Illumination | 39 | 161,931 | 4 | 33 | 687 | 8 | 63 |
-| 7 | Volumetric Fog | 38 | 154,226 | 1 | 8 | 525 | 10 | 18 |
-| 8 | Depth of Field | 33 | 138,769 | 6 | 39 | 759 | 17 | 17 |
-| 9 | Color Tone | 26 | 121,205 | 1 | 10 | 474 | 2 | 10 |
-| 10 | HDR | 26 | 112,251 | 11 | 25 | 574 | 8 | 14 |
+| 1 | Adaptive Lens | 82 | 243,789 | 38 | 326 | 1,988 | 18 | 16 |
+| 2 | Reflections | 82 | 202,450 | 4 | 43 | 874 | 12 | 71 |
+| 3 | Ambient Occlusion | 68 | 178,543 | 9 | 55 | 865 | 12 | 82 |
+| 4 | Virtual Lights | 59 | 236,889 | 3 | 22 | 565 | 6 | 15 |
+| 5 | Volumetric Dust | 58 | 175,048 | 1 | 9 | 570 | 10 | 26 |
+| 6 | Global Illumination | 55 | 161,931 | 4 | 33 | 687 | 8 | 63 |
+| 7 | Volumetric Fog | 53 | 154,226 | 1 | 8 | 525 | 10 | 18 |
+| 8 | Depth of Field | 46 | 138,769 | 6 | 39 | 759 | 17 | 17 |
+| 9 | Color Tone | 37 | 121,205 | 1 | 10 | 474 | 2 | 10 |
+| 10 | HDR | 37 | 112,251 | 11 | 25 | 574 | 8 | 14 |
 
 ### Pass-count ranking
 
@@ -156,14 +156,14 @@ The four non-volumetric ray-tracing consumers remain in the top 10 after the ext
 
 The before/after compiler medians for the four changed ray-tracing translation units were:
 
-| Effect | Before median | After median | Observed delta |
+| Effect | Baseline median | Final median | Observed delta |
 |---|---:|---:|---:|
-| Ambient Occlusion | 75 ms | 47 ms | −37.3% |
-| Global Illumination | 62 ms | 39 ms | −37.1% |
-| Reflections | 90 ms | 58 ms | −35.6% |
-| Virtual Lights | 66 ms | 43 ms | −34.8% |
+| Ambient Occlusion | 75 ms | 68 ms | −9.3% |
+| Global Illumination | 62 ms | 55 ms | −11.3% |
+| Reflections | 90 ms | 82 ms | −8.9% |
+| Virtual Lights | 66 ms | 59 ms | −10.6% |
 
-However, **all 22 effects**, including untouched source files, showed approximately 19–29% lower medians in the later run. That means runner/compiler timing conditions changed across the two runs. The observed deltas are not sufficient to attribute those timing gains to this source extraction, and this report does not claim a verified compiler-time speedup. The preprocessed byte reduction is directly attributable and reproducible from the two generated outputs.
+These are per-target wall-time medians from one invocation per target in each run, not repeated cold-cache distributions. Most untouched effects were within roughly 0–6% of their baseline medians, and two changed effects show a modest reduction in the final run. This is directionally consistent with less preprocessing, but it is not a controlled repeated benchmark and does not establish a causal compiler-time improvement. The preprocessed byte reduction is directly attributable and reproducible from the two compiler outputs.
 
 ## 5. Settings inventory and consolidation decisions
 
@@ -225,10 +225,30 @@ The deep-validation run on the measured revision completed successfully:
 | Source-contract validator | 3,472 passed, 0 failed |
 | Include-hygiene audit | 0 findings |
 | Include-hygiene self-test | 20 assertions passed |
+| Dead-function audit | No dead functions; self-test passed |
+| Cross-effect texture collision audit | 22 effects; 91 names; 0 conflicts; 0 informational findings; 17 documented allowlisted shares |
+| Resource audit self-test | 39 / 39 passed |
+| Resource budgets | All 6 resolutions within declared budgets |
+| Aggregated include graph | 109 unique edges; depth 3; 0 unresolved includes; 0 cycles |
 | Compiler matrix preprocessed effects | 22 / 22 |
 | Structural function parse errors | 0 |
 
 The golden regression gate passed. This checks the existing effect, technique, uniform-name, and texture-name contract against the checked-in golden. It is not a test that launches ReShade and loads externally supplied legacy `.ini` preset files.
+
+### Resource budget results
+
+The strict declared-texture-footprint audit passed at all six configured resolutions. These estimates are manifest-derived resource budgets; they are not physical GPU-memory measurements and do not include driver/ReShade overhead.
+
+| Resolution | Declared texture footprint | Budget result |
+|---|---:|---|
+| 640 × 480 | 123.7027 MiB | Pass |
+| 1280 × 720 | 203.7713 MiB | Pass |
+| 1920 × 1080 | 353.9026 MiB | Pass |
+| 2560 × 1440 | 564.0800 MiB | Pass |
+| 3840 × 2160 | 1,164.5945 MiB | Pass |
+| 7681 × 4321 | 4,409.3773 MiB | Pass |
+
+The cross-effect texture collision audit parsed all 22 effects, found 91 distinct scope-mangled texture names, and reported zero conflicts and zero informational findings; 17 intentional shared names were covered by existing allowlist entries. The dead-function audit self-test passed and the EchelonFX scan reported no dead functions. The generated architecture report parsed all 22 effects and 21 headers with zero parse errors.
 
 The normal cross-platform `shader-harness` workflow also ran the EchelonFX source validator and resource-budget sweep. It scanned the two groups present in this branch. Its overall job was red because the full-suite provenance/GPU smoke stages expect the larger multi-group tree and a runnable lavapipe runtime; the EchelonFX deep workflow is the scoped validation result for this branch.
 
