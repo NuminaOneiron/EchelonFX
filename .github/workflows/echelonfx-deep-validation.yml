@@ -104,6 +104,15 @@ jobs:
         continue-on-error: true
         run: bun tools/harness/bin/harness.ts stress EchelonFX --concurrency 2 --json --no-color
 
+      - name: EchelonFX source-contract and architecture inventory
+        shell: bash
+        run: |
+          python Harness/scripts/echelonfx_validate.py .
+          python Harness/scripts/echelonfx_validate.py --self-test
+          bun Harness/scripts/audit-include-hygiene.ts --self-test
+          bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
+          bun Harness/scripts/echelonfx-architecture-report.ts
+
       - name: Enforce aggregate EchelonFX suite result
         if: always()
         shell: bash

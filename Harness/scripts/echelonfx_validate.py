@@ -907,6 +907,7 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_GatherKernels.fxh": True,
         "EchelonFX_BrightPass.fxh": True,
         "EchelonFX_DetailAnalysis.fxh": True,
+        "EchelonFX_RayTracingVolumetric.fxh": False,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -969,6 +970,33 @@ def validate(root: Path) -> dict[str, Any]:
     # motion compensation with its temporal-stability refinements, the per-step
     # march-position resolver and the bounded anchor integration step.
     rt_core = _raytracing_header_cached(group)
+    rt_volumetric_source = optional_module_sources.get("EchelonFX_RayTracingVolumetric.fxh", "")
+    volume_api = (
+        "EFX_RT_VolumetricStrideWeight", "EFX_RT_VolumetricMarchRay",
+        "EFX_RT_HGPhase", "EFX_RT_HGSampleDirection",
+        "EFX_RT_VolumetricPathTraceRay", "EFX_RT_HybridVolumetricRay",
+    )
+    check('#include "EchelonFX_RayTracing.fxh"' in rt_volumetric_source
+          and all(name in rt_volumetric_source for name in volume_api)
+          and "struct EFX_RT_VolumetricMarch" in rt_volumetric_source
+          and "struct EFX_RT_VolumetricPT" in rt_volumetric_source,
+          "optional Ray-Tracing Volumetric module must own the moved march, phase, path-tracing, and result-type API")
+    check(all(name not in rt_core for name in volume_api)
+          and "struct EFX_RT_VolumetricMarch" not in rt_core
+          and "struct EFX_RT_VolumetricPT" not in rt_core,
+          "base Ray-Tracing core must not retain the opt-in volumetric implementation bodies")
+    dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
+    fog_path = group / "Cinematic" / "EchelonFX_VolumetricFog.fx"
+    dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
+    fog_source = fog_path.read_text(encoding="utf-8") if fog_path.is_file() else ""
+    volume_include = '#include "../Core/EchelonFX_RayTracingVolumetric.fxh"'
+    check(volume_include in dust_source and volume_include in fog_source
+          and '#include "../Core/EchelonFX_RayTracing.fxh"' not in dust_source
+          and '#include "../Core/EchelonFX_RayTracing.fxh"' not in fog_source,
+          "Volumetric Dust and Fog must consume the focused optional Ray-Tracing Volumetric module")
+    check('#include "../Core/EchelonFX_Motion.fxh"' not in dust_source
+          and '#include "../Core/EchelonFX_Motion.fxh"' not in fog_source,
+          "Volumetric Dust and Fog must inherit Motion through the Ray-Tracing core, without redundant direct imports")
     check("float3 EFX_Spatial_WorldOffset(float2 motionUV, bool motionValid," in rt_core
           and "float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth," in rt_core
           and "float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)" in rt_core
