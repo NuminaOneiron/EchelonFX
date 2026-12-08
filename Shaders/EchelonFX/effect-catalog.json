@@ -283,7 +283,7 @@
         "position": "trailing (preserves preset values 0-3 for Performance/Balanced/Quality/Ultra)",
         "defaultFallback": "Balanced (historical default) when the framework is not running"
       },
-      "resolutionHelper": "EFX_Kernel_Texel/EFX_Kernel_Active/EFX_Kernel_DepthValid/EFX_Kernel_PickF/EFX_Kernel_PickI/EFX_Kernel_Quality/EFX_Kernel_GrainState/EFX_Kernel_FilmGrainDelta (Core/EchelonFX_Kernel.fxh)",
+      "resolutionHelper": "EFX_Kernel_Texel/EFX_Kernel_Active/EFX_Kernel_DepthValid/EFX_Kernel_PickF/EFX_Kernel_PickI/EFX_Kernel_Quality/EFX_Kernel_GrainState (Core/EchelonFX_Kernel.fxh) / EFX_Kernel_FilmGrainDelta (Core/EchelonFX_FilmGrain.fxh)",
       "frameworkDefaultsMirrorHistoricalPerEffectDefaults": true,
       "sentinelFallback": "historical-defaults",
       "sentinelMechanism": "0.5 magic value in texel0.a (binary16-exact); an all-zero/never-written texture can never read as alive",
@@ -470,7 +470,7 @@
       ]
     },
     "filmGrainContract": {
-      "header": "The suite-wide film-grain system: the unified dispatcher EFX_Grain_Apply and the EFX_Grain_* synthesis core in Core/EchelonFX_Common.fxh, the centralized resolvers EFX_Kernel_GrainState / EFX_Kernel_FilmGrainDelta in Core/EchelonFX_Kernel.fxh, and the global group plus its full-screen application pass owned by Core/EchelonFX_Framework.fx (published on control texels 10-11).",
+      "header": "The suite-wide film-grain system: the unified dispatcher EFX_Grain_Apply and EFX_Grain_* synthesis core live in Core/EchelonFX_FilmGrain.fxh. EFX_Kernel_GrainState remains in Core/EchelonFX_Kernel.fxh; the effect-local EFX_Kernel_FilmGrainDelta wrapper is in Core/EchelonFX_FilmGrain.fxh because it calls the optional synthesis module. The Framework owns the global group and full-screen application pass (published on control texels 10-11).",
       "frameworkGroupPosition": "fifth framework group (between Blending and Depth Buffer)",
       "implementations": [
         "None",
@@ -507,7 +507,7 @@
       "application": "Two-layered, mirroring the Override Chromatic Aberration contract. Global: the framework's own full-screen FilmGrain pass (the LAST pass of the framework technique, after MotionStoreDepth) applies the global group across the entire frame, gated on Enable AND Implementation != None AND Amount > 0 (bit-identical bypass otherwise), so the motion estimator and its frame history consume the pristine pre-grain frame. Local: each effect's Override Film Grain toggle layers the effect's own grain on its raw output through EFX_Kernel_FilmGrainDelta - scaled by the effect's presence factor, added inside the effect's region through the EFX_CompositeMasked additive delta slot (exactly like the CA fringe), and exactly zero while the override is off (the global pass covers the frame, so the grain is never doubled) or under a shared diagnostic debug view (debugMode >= 6).",
       "kernelResolvers": [
         "EFX_Kernel_GrainState (resolves the effective configuration: framework texels 10-11 when the framework runs, the EFX_KERNEL_GRAIN_* historical pre-feature defaults - grain off - when it doesn't)",
-        "EFX_Kernel_FilmGrainDelta (applies the LOCAL grain only when the effect's Override Film Grain is on, scaled by the effect's presence factor; returns zero for debug views >= 6)"
+        "EFX_Kernel_FilmGrainDelta (implemented in Core/EchelonFX_FilmGrain.fxh; applies LOCAL grain only when the effect's Override Film Grain is on, scaled by its presence factor; returns zero for debug views >= 6)"
       ],
       "perEffectGroupPosition": "between Blending and Depth Buffer in every effect that carries them (the Override Film Grain toggle is the group's first setting, carrying ui_category_toggle = 1); before Debanding & Dithering in the four Reconstruction files that have no Blending/Depth Buffer groups; between the primary group and Motion Vectors in TemporalStabilization",
       "overrideUniformShape": "<effect prefix>_OverrideGrain (toggle) + <prefix>_Grain (Implementation combo) + <prefix>_GrainAmount/_GrainSize/_GrainAnchor/_GrainShadowReach/_GrainHighlightReach/_GrainDecorrelation",
