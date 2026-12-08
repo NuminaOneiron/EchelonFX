@@ -46,10 +46,9 @@ Subset-specific implementation bodies are isolated in optional headers. The
 effect sources import only the modules they consume:
 
 - `EchelonFX_Upsampling.fxh`: Depth of Field
-- `EchelonFX_FilmGrain.fxh`: Framework, Adaptive Lens, Depth of Field, Bloom,
-  Diffusion, HDR, Color Tone and Global Illumination
-- `EchelonFX_Neighborhood.fxh`: Local Contrast, Atrous Denoiser, Spatial
-  Denoiser and Temporal Stabilization
+- `EchelonFX_FilmGrain.fxh`: Framework (the single global grain dispatcher)
+- `EchelonFX_Neighborhood.fxh`: Atrous Denoiser, Spatial Denoiser and
+  Temporal Stabilization
 - `EchelonFX_ExposureMetering.fxh`: HDR
 - `EchelonFX_VolumetricCore.fxh`: Adaptive Lens, Depth of Field, Volumetric
   Dust, Volumetric Fog and Virtual Lights
