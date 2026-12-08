@@ -1553,6 +1553,7 @@ def validate(root: Path) -> dict[str, Any]:
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_TemporalStabilization"},
+            "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
@@ -1580,6 +1581,11 @@ def validate(root: Path) -> dict[str, Any]:
             include_line = f'#include "{include_path}"'
             check((include_line in src) == (eid in consumers),
                   f"{eid}: optional module dependency for {module_name} does not match its declared consumer set")
+        if eid == "EchelonFX_AdaptiveLens":
+            check('#include "../Core/EchelonFX_RayTracingOptical.fxh"' in src,
+                  "EchelonFX_AdaptiveLens: import only the focused optical module")
+            check('#include "../Core/EchelonFX_RayTracing.fxh"' not in src,
+                  "EchelonFX_AdaptiveLens: do not import unused ray-generation and lighting modules")
         if eid == "EchelonFX_TemporalStabilization":
             check('#include "../Core/EchelonFX_RayTracingTemporal.fxh"' in src,
                   "EchelonFX_TemporalStabilization: import only the focused store-clamp module")
@@ -1642,12 +1648,20 @@ def validate(root: Path) -> dict[str, Any]:
         check(rt_fxh.is_file(), "the shared ray-tracing contract header must exist (Core/EchelonFX_RayTracing.fxh)")
         if rt_fxh.is_file():
             rt_src = rt_fxh.read_text(encoding="utf-8")
+            rt_optical_path = group / "Core" / "EchelonFX_RayTracingOptical.fxh"
+            rt_optical_src = rt_optical_path.read_text(encoding="utf-8") if rt_optical_path.is_file() else ""
             rt_temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
             rt_temporal_src = rt_temporal_path.read_text(encoding="utf-8") if rt_temporal_path.is_file() else ""
             rt_store_clamp_path = group / "Core" / "EchelonFX_RayTracingStoreClamp.fxh"
             rt_store_clamp_src = rt_store_clamp_path.read_text(encoding="utf-8") if rt_store_clamp_path.is_file() else ""
             rt_color_path = group / "Core" / "EchelonFX_RayTracingColor.fxh"
             rt_color_src = rt_color_path.read_text(encoding="utf-8") if rt_color_path.is_file() else ""
+            check(rt_optical_path.is_file(), "focused Ray Tracing optical module must exist")
+            check("#pragma once" in rt_optical_src
+                  and "float EFX_RT_IGN(float2 pixelPos)" in rt_optical_src
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_optical_src
+                  and "float EFX_RT_LightShaftOcclusion(float2 uv, float receiverDepth, float2 lightUV," in rt_optical_src,
+                  "focused optical module must own the shared IGN, depth-shell blocker, and radial light-shaft helpers")
             check(rt_temporal_path.is_file(), "focused Ray Tracing temporal-history module must exist")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src and "#pragma once" in rt_temporal_src,
                   "focused temporal-history module must provide the shared motion-distance decay and its include guard")
@@ -1658,8 +1672,11 @@ def validate(root: Path) -> dict[str, Any]:
                   "store-clamp module must be guarded and import its shared YCoCg transforms")
             check("float3 EFX_RT_RGBtoYCoCg(float3 c)" in rt_color_src and "float3 EFX_RT_YCoCgtoRGB(float3 ycocg)" in rt_color_src,
                   "compact Ray Tracing color module must own the shared YCoCg transforms")
-check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src, "temporal-history module must export the motion-distance decay constant")
-                        for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_IGN", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
+            check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src,
+                  "temporal-history module must export the motion-distance decay constant")
+            check("EFX_RT_IGN" in rt_optical_src,
+                  "optical module must export the shared interleaved-gradient noise source")
+                        for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_CosineDirection", "EFX_RT_VNDFNormal", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
                               "EFX_RT_TemporalHistory", "EFX_RT_TEMPORAL_DEPTH_REJECTION",

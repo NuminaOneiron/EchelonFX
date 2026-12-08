@@ -26,13 +26,11 @@ reuses scene light; nothing generates new light.
 #include "../Core/EchelonFX_HighlightCore.fxh"
 
 #include "../Core/EchelonFX_VolumetricCore.fxh"
-#define EFX_RT_NO_RAYDATA
-#include "../Core/EchelonFX_RayTracing.fxh"
-// EchelonFX_RayTracing.fxh provides the Tier 2 shared light-shaft occlusion
-// gather (EFX_RT_LightShaftOcclusion over the EFX_RT_ShellBlocker depth-shell
-// contract) the opt-in Shaft Depth Occlusion consumes, plus the shared
-// interleaved-gradient dither its stride sampling uses. No other ray-tracing
-// machinery is consumed; this effect does not ray-march in view space.
+#include "../Core/EchelonFX_RayTracingOptical.fxh"
+// EchelonFX_RayTracingOptical.fxh provides only the helpers consumed here:
+// EFX_RT_LightShaftOcclusion plus its depth-shell test, and EFX_RT_IGN.
+// The effect does not consume the view-space march, stochastic ray-generation
+// system, cross-effect lighting buses, or temporal-history machinery.
 #include "../Catalogs/EchelonFX_DirtCatalog.fxh"
 
 // ---------------------------------------------------------------------------
