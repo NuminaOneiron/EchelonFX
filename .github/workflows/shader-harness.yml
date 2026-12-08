@@ -72,10 +72,10 @@ jobs:
           python-version: '3.12'
 
       # --- Native ReShade FX compiler -------------------------------------
-      - name: Build native reshadefx (Linux)
+      - name: Build native Harness tools and EchelonFX catalog pair (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        run: bash Harness/tools/native/reshade-fxc/build.sh
+        run: bash Harness/tools/native/build.sh
 
       # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
       # pwsh shell; this action loads the Visual Studio dev environment.
@@ -88,6 +88,24 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/reshade-fxc/build.ps1
 
+      # The local Windows CI runner calls the legacy Harness/tools/bin paths.
+      # Build the catalog + resize companion together, then stage that exact
+      # pair beside those legacy paths so efx_catalog can locate its sibling.
+      - name: Build and stage EchelonFX catalog tools (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only efx_catalog
+          if ($LASTEXITCODE -ne 0) { throw "EchelonFX catalog tool build failed: $LASTEXITCODE" }
+          $platformBin = "Harness/tools/bin/win32-x64"
+          $legacyBin = "Harness/tools/bin"
+          foreach ($tool in @("efx_catalog.exe", "efx_texresize.exe")) {
+            $source = Join-Path $platformBin $tool
+            if (-not (Test-Path $source)) { throw "Native tool missing after build: $source" }
+            Copy-Item $source (Join-Path $legacyBin $tool) -Force
+          }
+          & "Harness/tools/bin/efx_catalog.exe" --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Staged efx_catalog self-test failed: $LASTEXITCODE" }
       # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
       # The subsequent full Windows validation exercises its child-process
       # profiling path for real compiler invocations; restricted outer Job
