@@ -61,13 +61,13 @@ jobs:
 
     steps:
       - name: Checkout repository (whole repo - the harness validates ../Shaders)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
       - name: Set up Python for EchelonFX audits
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -81,10 +81,6 @@ jobs:
 
       # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
       # pwsh shell; this action loads the Visual Studio dev environment.
-      - name: Set up MSVC dev environment (cl.exe)
-        if: matrix.os == 'windows-2025'
-        uses: ilammy/msvc-dev-cmd@v1
-
       - name: Build native reshadefx (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
@@ -148,7 +144,7 @@ jobs:
       # per-compiler durationMs values needed for timing history.
       - name: Upload reports, compile timings and diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: harness-${{ matrix.os }}-${{ github.run_id }}
           path: |
