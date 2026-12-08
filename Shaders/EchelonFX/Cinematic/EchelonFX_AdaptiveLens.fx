@@ -19,8 +19,10 @@ reuses scene light; nothing generates new light.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
+#include "../Core/EchelonFX_VolumetricCore.fxh"
 #define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracing.fxh"
 // EchelonFX_RayTracing.fxh provides the Tier 2 shared light-shaft occlusion
