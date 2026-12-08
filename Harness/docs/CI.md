@@ -53,8 +53,10 @@ already-built compiler. CI summaries and per-group logs are written under
 
 `.github/workflows/shader-harness.yml` runs the baseline-aware validation
 pipeline on pinned `ubuntu-24.04` and `windows-2025` runner labels. It builds
-the native ReShade FX compiler (MSVC on Windows), runs `selftest` and
-`doctor`, then executes the full local validation sweep. Changes under
+the native ReShade FX compiler and the EchelonFX catalog/texture-resizer
+companion pair (using MSVC on Windows), stages the catalog tools beside the
+legacy paths used by `run-local.ps1`, runs `selftest` and `doctor`, then
+executes the full local validation sweep. Changes under
 `Harness/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
 the workflow on pushes and pull requests.
 
@@ -68,8 +70,9 @@ logs and CI summaries. Standard artifacts are retained for 30 days.
 
 `.github/workflows/echelonfx-deep-validation.yml` runs daily at 03:17 UTC and
 can also be started manually. It runs on `ubuntu-24.04` to keep the performance
-baseline within one runner family, and executes the following commands
-serially with a fixed compile concurrency of two:
+baseline within one runner family. It builds the complete native Harness tool set, runs the
+Harness self-tests and environment diagnostics, then executes the following
+commands serially with a fixed compile concurrency of two:
 
 1. `harness benchmark EchelonFX` — static shader-cost analysis and actual
    compiler-process wall-time measurements.
