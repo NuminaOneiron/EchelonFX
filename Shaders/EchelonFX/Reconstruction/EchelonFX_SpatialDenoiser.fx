@@ -19,8 +19,9 @@ separately.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Neighborhood.fxh"
 
 uniform int EFX_DN_Implementation < ui_category = "Spatial Denoising"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Cross-Bilateral 5-Tap\0Atrous-Inspired 9-Tap\0Impulse / Firefly Clamp\0Variance-Guided Adaptive Filter\0"; ui_tooltip = "Spatial denoising method: Cross-Bilateral 5-Tap (center plus 4 axial taps with color and depth edge stops), Atrous-Inspired 9-Tap (one 3x3 wavelet-style pass, not the full iterative a-trous pipeline), Impulse / Firefly Clamp (suppresses isolated impulses against the 4-neighbor mean) or Variance-Guided Adaptive Filter (local luma moments modulate the smoothing; color-guided only). For the full three-pass a-trous wavelet denoiser see 'EchelonFX | Multi-Pass Atrous Denoiser'.";  ui_category_closed = 1;> = 0;
 uniform int EFX_DN_Quality < ui_category = "Spatial Denoising"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Filter footprint per tier: tap spacing 1.0/1.25/2.0/3.0 pixels at Performance/Balanced/Quality/Ultra. Atrous-Inspired 9-Tap adds the 2-pixel axial ring at Quality and the 2-pixel diagonal ring at Ultra (9/9/13/17 taps). Variance-Guided widens its moments neighborhood to 5/5/9/13 samples. Cross-Bilateral and Impulse Clamp change the spacing only. Global follows the shared quality level of 'EchelonFX | Framework'."; > = 1;

@@ -20,8 +20,9 @@ motion.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Neighborhood.fxh"
 #include "../Core/EchelonFX_Motion.fxh"
 #define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracing.fxh"

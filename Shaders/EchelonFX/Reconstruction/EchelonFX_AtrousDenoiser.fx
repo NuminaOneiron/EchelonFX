@@ -18,8 +18,9 @@ signal filter, not a full variance-aware reconstruction.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Neighborhood.fxh"
 
 texture2D EFX_ATR_Step1Tex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
 texture2D EFX_ATR_Step2Tex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
