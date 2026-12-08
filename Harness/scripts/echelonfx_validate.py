@@ -1668,8 +1668,11 @@ def validate(root: Path) -> dict[str, Any]:
             check(rt_store_clamp_path.is_file() and '#include "EchelonFX_RayTracingTemporal.fxh"' in rt_store_clamp_src,
                   "legacy StoreClamp module name must remain as a compatibility wrapper")
             check(rt_color_path.is_file(), "focused Ray Tracing color module must exist")
-            check("#pragma once" in rt_store_clamp_src and '#include "EchelonFX_RayTracingColor.fxh"' in rt_store_clamp_src,
-                  "store-clamp module must be guarded and import its shared YCoCg transforms")
+            check("#pragma once" in rt_store_clamp_src
+                  and '#include "EchelonFX_RayTracingTemporal.fxh"' in rt_store_clamp_src,
+                  "legacy StoreClamp module must remain a guarded compatibility wrapper")
+            check('#include "EchelonFX_RayTracingColor.fxh"' in rt_temporal_src,
+                  "temporal-history module must import the shared YCoCg transforms")
             check("float3 EFX_RT_RGBtoYCoCg(float3 c)" in rt_color_src and "float3 EFX_RT_YCoCgtoRGB(float3 ycocg)" in rt_color_src,
                   "compact Ray Tracing color module must own the shared YCoCg transforms")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src,
@@ -1744,11 +1747,11 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_RayTracing.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
             check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_src,
                   "EchelonFX_RayTracing.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
-            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_store_clamp_src and "return clamp(payload, clampLo, clampHi);" in rt_store_clamp_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_store_clamp_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_store_clamp_src,
+            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and "return clamp(payload, clampLo, clampHi);" in rt_temporal_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
             # Round-3 temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
-            check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_store_clamp_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_store_clamp_src,
+            check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_temporal_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
             check("float feedback = historyWeight * saturate(weightSum);" in rt_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_src,
                   "EchelonFX_RayTracing.fxh: the temporal feedback must be the caller's History Weight ceiling scaled by the resample support and the optional adaptive-feedback / motion-decay modulations (defaults reduce to the round-2 EMA form bit-identically)")
@@ -3797,8 +3800,10 @@ def validate(root: Path) -> dict[str, Any]:
             # Ray-data bus decoupling (regression pin): the TAA consumes only the
             # temporal-clamp math from the ray-tracing contract header, so the
             # cross-effect bus textures must not be declared for it.
-            check("#define EFX_RT_NO_RAYDATA" in src and "#include \"../Core/EchelonFX_RayTracing.fxh\"" in src,
-                  f"{eid}: the TAA must define EFX_RT_NO_RAYDATA before including the ray-tracing contract header (the bus textures were allocated for its preset even when no bus participant ran)")
+            check('#include "../Core/EchelonFX_RayTracingTemporal.fxh"' in src
+                  and '#include "../Core/EchelonFX_RayTracing.fxh"' not in src
+                  and "EFX_RT_NO_RAYDATA" not in src,
+                  f"{eid}: TAA must import the focused temporal-history module directly and must not compile or allocate the ray-tracing umbrella bus")
             # Dead uniform removal (regression pin): the frametime source is consumed
             # nowhere in this effect.
             check("EFX_TAA_FrameTime" not in src,
