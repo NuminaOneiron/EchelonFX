@@ -1108,7 +1108,7 @@ float EFX_QualityScale(int quality)
 
 // Optional algorithm modules are kept out of this always-included core.
 // Effects import only the focused headers whose functions they consume:
-// Upsampling, FilmGrain, Neighborhood, ExposureMetering, VolumetricCore, 
+// Upsampling, FilmGrain, Neighborhood, ExposureMetering, VolumetricCore,
 // ChromaticAberration and HighlightCore.
 // Each implementation has one definition; these headers partition ownership,
 // they do not fork or duplicate algorithms.
