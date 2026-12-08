@@ -924,6 +924,21 @@ def validate(root: Path) -> dict[str, Any]:
     gather_kernels_source = optional_module_sources.get("EchelonFX_GatherKernels.fxh", "")
     bright_pass_source = optional_module_sources.get("EchelonFX_BrightPass.fxh", "")
     detail_analysis_source = optional_module_sources.get("EchelonFX_DetailAnalysis.fxh", "")
+    film_grain_source = optional_module_sources.get("EchelonFX_FilmGrain.fxh", "")
+    kernel_path = group / "Core" / "EchelonFX_Kernel.fxh"
+    kernel_source = kernel_path.read_text(encoding="utf-8") if kernel_path.is_file() else ""
+    check('#include "EchelonFX_Kernel.fxh"' in film_grain_source,
+          "Film Grain module must explicitly import the Kernel state interface")
+    check("float3 EFX_Kernel_FilmGrainDelta(" in film_grain_source,
+          "Film Grain application wrapper must live in the optional Film Grain module")
+    check(not re.search(r"\\bEFX_Grain_Apply\\s*\\(", kernel_source),
+          "Kernel must not hard-depend on the optional Film Grain synthesis implementation")
+    for effect_path in fx_files:
+        effect_source = effect_path.read_text(encoding="utf-8")
+        if "EFX_Kernel_FilmGrainDelta(" in effect_source:
+            check('#include "../Core/EchelonFX_FilmGrain.fxh"' in effect_source
+                  or '#include "EchelonFX_FilmGrain.fxh"' in effect_source,
+                  f"{effect_path.name}: local Film Grain consumers must explicitly include the optional Film Grain module")
     check("void EFX_KernelTap(" in gather_kernels_source and "float3 EFX_RingGather(" in gather_kernels_source,
           "shared Gather Kernels implementation is missing from EchelonFX_GatherKernels.fxh")
     check("float3 EFX_BrightPass(" in bright_pass_source,
@@ -964,23 +979,18 @@ def validate(root: Path) -> dict[str, Any]:
           "the Positioning Space temporal-stability constants (the far-field parallax damping and the sub-pixel ease-in ramp) must be declared with their documented semantics in the ray-tracing core header")
     check("EFX_Motion_IsValid" in rt_core and "EFX_Motion_Published(frameCount)" in rt_core,
           "the Positioning Space subsystem header must document the safe-degradation trust chain (the explicit validity flag composed with the frame-tag/epoch publication freshness)")
-    # Task 13 fold: the shared kernel tap machinery moved from the former
-    # monolithic EchelonFX_BloomDiffusion.fx into the core header, fully
-    # parameterized (each effect binds its own uniforms through thin wrappers;
-    # only the mathematical core is shared). The historical EFX_BellWeight was
-    # removed as dead code (zero call sites) — effects use EFX_Bloom_GaussianWeight
-    # or inline pow() directly through EFX_KernelTap/EFX_RingGather.
-    check("void EFX_KernelTap(sampler2D src, float2 uv, float2 offset, float baseWeight, float firefly," in core_source
-          and "float edgeProtection, bool depthEdge, float centerDepth, float3 centerColor," in core_source,
-          "shared edge-aware kernel tap missing from the core header (the edgeProtection parameter carries each effect's own control)")
-    check("float3 EFX_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, float falloff," in core_source,
-          "shared multi-ring gather missing from the core header")
-    check("float3 EFX_BrightPass(float3 c, float threshold, float knee, float ceiling)" in core_source
-          and "if (threshold > 0.0)" in core_source,
-          "shared inverse-Reinhard bright-pass curve missing from the core header (the threshold-free mapping is owned by the core, not re-implemented per effect)")
-    check("float EFX_ToneGate(float luma, float highlightThreshold, float shadowThreshold)" in core_source
-          and "(highlightThreshold >= 1.0)" in core_source and "(shadowThreshold <= 0.0)" in core_source,
-          "shared highlight/shadow tone gate missing from the core header (the BlendIf keying core with the exact-disable contract is owned by the core; effects bind their own threshold pairs)")
+    # Keep these algorithm bodies in their opt-in Core modules rather than
+    # the always-imported Common header. The module ownership and signatures
+    # are independently pinned above, so this block guards the compile-cost
+    # boundary instead of requiring duplicate implementations in Common.
+    check("void EFX_KernelTap(" not in core_source,
+          "Gather Kernels must remain outside the always-imported Common core")
+    check("float3 EFX_RingGather(" not in core_source,
+          "Multi-ring Gather must remain outside the always-imported Common core")
+    check("float3 EFX_BrightPass(" not in core_source,
+          "Bright Pass must remain outside the always-imported Common core")
+    check("float EFX_ToneGate(" not in core_source,
+          "Tone Gate must remain outside the always-imported Common core")
     # Corrected depth system contract (Core): the shared band mask with its
     # boundary rules, the zero-cost Full Screen exit, the Normal-mode region
     # application, and the consolidated ring neighborhood.
@@ -2412,7 +2422,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the retired Light Wave functionality must not return (removed with its subgroup, its uniforms and its animation block)")
             check("noiseDebug = 0.0;" in src,
                   f"{eid}: the Motion Field diagnostic must render 0 (no motion) while the atmospheric motion is off, matching the neutral bypass path; the prior 1.0 default read as motion everywhere")
-            check("extinction 1 - 2^(-x * log2(e)) == 1 - e^(-x)" in core_source,
+            check("extinction 1 - 2^(-x * log2(e)) == 1 - e^(-x)" in volumetric_core_source,
                   f"{eid}: the canonical extinction identity comment must live with the shared EFX_VCore_ExtinctionTerm core implementation (1 - 2^(-x * log2(e)) == 1 - e^(-x); the prior 1 - 2^(-x * ln2) was mathematically wrong)")
             # Task 50 regression pins.
             # VF-NEW-1: the bypass path (strength=0 or density=0) must early-

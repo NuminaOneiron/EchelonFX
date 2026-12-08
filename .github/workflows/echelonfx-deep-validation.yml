@@ -144,6 +144,7 @@ jobs:
           name: echelonfx-deep-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             Harness/reports/latest/
+            Harness/sandbox/output/EchelonFX_*/preprocessed/**
             Harness/reports/history/
             Harness/reports/baselines/EchelonFX.json
             Harness/artifacts/logs/
