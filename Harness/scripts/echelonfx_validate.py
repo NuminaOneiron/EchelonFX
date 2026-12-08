@@ -1552,6 +1552,7 @@ def validate(root: Path) -> dict[str, Any]:
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
+            "EchelonFX_RayTracingStoreClamp.fxh": {"EchelonFX_TemporalStabilization"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
@@ -1579,6 +1580,11 @@ def validate(root: Path) -> dict[str, Any]:
             include_line = f'#include "{include_path}"'
             check((include_line in src) == (eid in consumers),
                   f"{eid}: optional module dependency for {module_name} does not match its declared consumer set")
+        if eid == "EchelonFX_TemporalStabilization":
+            check('#include "../Core/EchelonFX_RayTracingStoreClamp.fxh"' in src,
+                  "EchelonFX_TemporalStabilization: import only the focused store-clamp module")
+            check('#include "../Core/EchelonFX_RayTracing.fxh"' not in src,
+                  "EchelonFX_TemporalStabilization: do not import unused ray-generation and lighting modules")
         check("EFX_SampleColor" in src, f"{eid}: shared edge-safe color sampler missing")
         check("tex2D(ReShade::BackBuffer" not in src, f"{eid}: direct backbuffer sample bypasses shared clamping helper")
         check("ui_tooltip" in src and "ui_label" in src, f"{eid}: effect needs user-facing label and tooltip")
@@ -1636,13 +1642,22 @@ def validate(root: Path) -> dict[str, Any]:
         check(rt_fxh.is_file(), "the shared ray-tracing contract header must exist (Core/EchelonFX_RayTracing.fxh)")
         if rt_fxh.is_file():
             rt_src = rt_fxh.read_text(encoding="utf-8")
+            rt_store_clamp_path = group / "Core" / "EchelonFX_RayTracingStoreClamp.fxh"
+            rt_store_clamp_src = rt_store_clamp_path.read_text(encoding="utf-8") if rt_store_clamp_path.is_file() else ""
+            rt_color_path = group / "Core" / "EchelonFX_RayTracingColor.fxh"
+            rt_color_src = rt_color_path.read_text(encoding="utf-8") if rt_color_path.is_file() else ""
+            check(rt_store_clamp_path.is_file(), "focused Ray Tracing store-clamp module must exist")
+            check(rt_color_path.is_file(), "focused Ray Tracing color module must exist")
+            check("#pragma once" in rt_store_clamp_src and '#include "EchelonFX_RayTracingColor.fxh"' in rt_store_clamp_src,
+                  "store-clamp module must be guarded and import its shared YCoCg transforms")
+            check("float3 EFX_RT_RGBtoYCoCg(float3 c)" in rt_color_src and "float3 EFX_RT_YCoCgtoRGB(float3 ycocg)" in rt_color_src,
+                  "compact Ray Tracing color module must own the shared YCoCg transforms")
             for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_IGN", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_CosineDirection", "EFX_RT_VNDFNormal", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
                               "EFX_RT_TemporalHistory", "EFX_RT_TEMPORAL_DEPTH_REJECTION",
-                              "EFX_RT_TEMPORAL_MIN_SUPPORT", "EFX_RT_TEMPORAL_CLAMP_PAD",
-                              "EFX_RT_EXP_STRIDE_GROWTH", "EFX_RT_TEMPORAL_MOMENT_GAMMA",
-                              "EFX_RT_TEMPORAL_MOMENT_RELAX", "EFX_RT_TEMPORAL_ADAPT_DROP",
+                              "EFX_RT_TEMPORAL_MIN_SUPPORT",
+                              "EFX_RT_EXP_STRIDE_GROWTH", "EFX_RT_TEMPORAL_ADAPT_DROP",
                               "EFX_RT_TEMPORAL_ADAPT_GAIN", "EFX_RT_TEMPORAL_MOTION_PIXELS",
                               # Round 33 shared quality helpers (the safe-high-impact research items):
                               "EFX_AlbedoConfidence", "EFX_OklabLerp", "EFX_VegetationConfidence"):
@@ -1705,11 +1720,11 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_RayTracing.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
             check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_src,
                   "EchelonFX_RayTracing.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
-            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_src and "return clamp(payload, clampLo, clampHi);" in rt_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_src,
+            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_store_clamp_src and "return clamp(payload, clampLo, clampHi);" in rt_store_clamp_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_store_clamp_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_store_clamp_src,
                   "EchelonFX_RayTracing.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
             # Round-3 temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
-            check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_src,
+            check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_store_clamp_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_store_clamp_src,
                   "EchelonFX_RayTracing.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
             check("float feedback = historyWeight * saturate(weightSum);" in rt_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_src,
                   "EchelonFX_RayTracing.fxh: the temporal feedback must be the caller's History Weight ceiling scaled by the resample support and the optional adaptive-feedback / motion-decay modulations (defaults reduce to the round-2 EMA form bit-identically)")

@@ -24,13 +24,11 @@ motion.
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_Neighborhood.fxh"
 #include "../Core/EchelonFX_Motion.fxh"
-#define EFX_RT_NO_RAYDATA
-#include "../Core/EchelonFX_RayTracing.fxh"
-// EchelonFX_RayTracing.fxh provides EFX_RT_TemporalStoreClamp (the
-// neighborhood clamp applied at STORE time to prevent same-depth ghosting:
-// the standard TAA ghosting-prevention step). The header is included here
-// for that one helper; this effect does not ray-march and consumes none of
-// the other ray-tracing machinery.
+#include "../Core/EchelonFX_RayTracingStoreClamp.fxh"
+// EchelonFX_RayTracingStoreClamp.fxh provides the shared store-time
+// neighborhood clamp that prevents same-depth ghosting. This effect does
+// not ray-march, generate stochastic rays, or consume the lighting bus, so
+// it imports only the clamp and its YCoCg color-space helper.
 
 // History resources must NOT be pooled: their contents are deliberately reused
 // across frames. pooled=true is appropriate for scratch resources, not history.
