@@ -82,7 +82,7 @@ restricts the sharpening to selected depth ranges.
  * texture. No chromatic aberration: a detail/structural effect carries none.
  */
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
 
 /*

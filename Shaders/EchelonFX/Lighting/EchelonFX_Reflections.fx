@@ -207,7 +207,7 @@ stride law, hit band, refinement and falloff.
 //   temporal blends become the shared EFX_RT_TemporalHistory resolve.
 // ===========================================================================
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 

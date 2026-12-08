@@ -19,8 +19,9 @@ protection, brightness protection and a light-source emitter gather.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 
 // ---------------------------------------------------------------------------
