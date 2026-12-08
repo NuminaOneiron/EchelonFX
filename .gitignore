@@ -1,11 +1,12 @@
 # Generated and transient harness state (never committed or backed up).
-sandbox/
-artifacts/
-reports/history/
-reports/latest/
-reports/runtime-gpu-*.json
-reports/metrics/compiler-memory.json
-scripts/__pycache__/
+Harness/sandbox/
+Harness/artifacts/
+Harness/reports/history/
+Harness/reports/latest/
+Harness/reports/runtime-gpu-*.json
+Harness/reports/metrics/compiler-memory.json
+Harness/scripts/__pycache__/
+Backups/
 **/__pycache__/**
 **/node_modules/**
 **/.venv/**
