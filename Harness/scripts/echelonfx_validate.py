@@ -893,30 +893,46 @@ def validate(root: Path) -> dict[str, Any]:
     core_path = group / "Core" / "EchelonFX_Common.fxh"
     core_source = core_path.read_text(encoding="utf-8") if core_path.is_file() else ""
     check(core_path.is_file(), "shared EchelonFX core helper file must exist")
+    # Optional algorithm headers keep subset-specific bodies out of the
+    # always-imported Common -> Kernel path. Each header is guarded, and only
+    # headers with Common-helper dependencies import Common themselves.
+    optional_module_dependencies = {
+        "EchelonFX_Upsampling.fxh": True,
+        "EchelonFX_FilmGrain.fxh": True,
+        "EchelonFX_Neighborhood.fxh": True,
+        "EchelonFX_ExposureMetering.fxh": False,
+        "EchelonFX_VolumetricCore.fxh": True,
+    }
+    optional_module_sources: dict[str, str] = {}
+    for module_name, needs_common in optional_module_dependencies.items():
+        module_path = group / "Core" / module_name
+        module_source = module_path.read_text(encoding="utf-8") if module_path.is_file() else ""
+        optional_module_sources[module_name] = module_source
+        check(module_path.is_file(), f"optional algorithm header missing: {module_name}")
+        check("#pragma once" in module_source, f"{module_name}: optional module must be include-guarded")
+        if needs_common:
+            check('#include "EchelonFX_Common.fxh"' in module_source,
+                  f"{module_name}: Common helper dependency must be explicit and self-contained")
+    volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
     check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in core_source, "shared frame-time pressure helper missing")
     check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in core_source, "shared bounded adaptive sample-count helper missing")
     check("float EFX_AxisDepthAt(float4 axisDepths, int index)" in core_source, "shared legacy-profile-compatible axis-depth selector missing")
     check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in core_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
     check("if (policy == 0) return requested;" in core_source, "fixed-quality policy must retain requested samples through a fast path")
     check("float3 EFX_Blend(float3 baseColor, float3 effectColor, int mode)" in core_source, "shared blend library missing from the core header")
-    check("float3 EFX_VCore_LocalChroma(float3 srcColor)" in core_source, "local Chroma estimate missing from the core header (the ghost-free preset path)")
-    check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in core_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
-    # ---- Task 3.2/3.3 consolidation pins: the canonical volumetric-particle
-    # components live in the core, and the superseded per-effect copies are
-    # retired. The exponential extinction term (moved from the fog file), the
-    # luminance-preserving scattering tint (deduplicated from the dust color
-    # post-process chain and the fog color assembly) and the layered ambient
-    # estimate (moved from the fog's Ambient Color Response gather) are the
-    # single implementations their consumers route through.
-    check("float EFX_VCore_ExtinctionTerm(float x)" in core_source
-          and "saturate(1.0 - exp2(-max(x, 0.0) * 1.442695))" in core_source,
-          "the canonical exponential extinction term (EFX_VCore_ExtinctionTerm, the natural-to-base-2 conversion inside) must live in the core header; the per-effect copies are retired")
-    check("float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)" in core_source,
-          "the luminance-preserving scattering tint (EFX_VCore_ScatteringTint) must live in the core header; the dust and fog consumers route through it")
-    check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in core_source,
-          "the layered ambient estimate (EFX_VCore_AmbientColorLayered, the coarse + fine two-ring form) must live in the core header; the fog's Ambient Color Response routes through it")
-    check("float3 EFX_VCore_WorldSpaceOffset(" not in core_source,
-          "the retired EFX_VCore_WorldSpaceOffset must not return (superseded by the centralized EFX_Spatial_ Positioning Space family in Core/EchelonFX_RayTracing.fxh; the core documents the supersession in prose)")
+    check("float3 EFX_VCore_LocalChroma(float3 srcColor)" in volumetric_core_source, "local Chroma estimate missing from the optional volumetric core header (the ghost-free preset path)")
+    check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in volumetric_core_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
+    # ---- VolumetricCore consolidation pins: the canonical implementations
+    # are isolated in an opt-in header and shared by the relevant consumers.
+    check("float EFX_VCore_ExtinctionTerm(float x)" in volumetric_core_source
+          and "saturate(1.0 - exp2(-max(x, 0.0) * 1.442695))" in volumetric_core_source,
+          "the canonical exponential extinction term must live in EchelonFX_VolumetricCore.fxh; per-effect copies remain retired")
+    check("float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)" in volumetric_core_source,
+          "the luminance-preserving scattering tint must live in EchelonFX_VolumetricCore.fxh")
+    check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in volumetric_core_source,
+          "the layered ambient estimate must live in EchelonFX_VolumetricCore.fxh")
+    check("float3 EFX_VCore_WorldSpaceOffset(" not in volumetric_core_source,
+          "the retired EFX_VCore_WorldSpaceOffset must not return (the centralized Positioning Space family remains in EchelonFX_RayTracing.fxh)")
     # ---- The centralized Positioning Space subsystem (Core/EchelonFX_RayTracing.fxh):
     # the shared three-space contract (View / World / Screen), the world-anchored
     # motion compensation with its temporal-stability refinements, the per-step
@@ -1256,7 +1272,8 @@ def validate(root: Path) -> dict[str, Any]:
             # image effect: it hosts the global systems and publishes the
             # shared control texture consumed through EchelonFX_Kernel.fxh.
             check('ui_label = "EchelonFX | Framework"' in src, f"{eid}: framework technique must be labelled 'EchelonFX | Framework'")
-            check('#include "EchelonFX_Common.fxh"' in src and '#include "EchelonFX_Kernel.fxh"' in src, f"{eid}: framework must be built on the shared core and kernel contracts")
+            check('#include "EchelonFX_Kernel.fxh"' in src and '#include "EchelonFX_Common.fxh"' not in src,
+                  f"{eid}: framework must import the shared Common contract through Kernel, not by a duplicate direct include")
             for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]', src, re.M):
                 check(_resolve_include(inc, path, shaders_root) is not None, f"{eid}: unresolved include {inc!r}")
             category_positions = []
@@ -1490,7 +1507,31 @@ def validate(root: Path) -> dict[str, Any]:
                 seen_techniques[tech] = str(rel)
             check(not _declared_texture_names(src), f"{eid}: the framework declares no textures of its own; the control texture lives in the shared kernel header")
             continue
-        check('#include "../Core/EchelonFX_Common.fxh"' in src, f"{eid}: shared common include missing")
+        check('#include "../Core/EchelonFX_Kernel.fxh"' in src,
+              f"{eid}: shared Kernel contract is required (it imports the always-needed Common helpers)")
+        check(not re.search(r'^\\s*#include\\s+["<]\\.\\./Core/EchelonFX_Common\\.fxh[">]', src, re.M),
+              f"{eid}: do not include Common directly; Kernel owns that transitive dependency")
+        # Keep optional implementation bodies out of unrelated effects. This
+        # roster is also a compile-time dependency contract: every function
+        # consumer imports its one shared implementation, and non-consumers
+        # do not pull the module into their ReShade translation unit.
+        optional_consumers = {
+            "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
+            "EchelonFX_FilmGrain.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
+                "EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_HDR",
+                "EchelonFX_ColorTone", "EchelonFX_GlobalIllumination", "EchelonFX_Framework"},
+            "EchelonFX_Neighborhood.fxh": {"EchelonFX_LocalContrast", "EchelonFX_AtrousDenoiser",
+                "EchelonFX_SpatialDenoiser", "EchelonFX_TemporalStabilization"},
+            "EchelonFX_ExposureMetering.fxh": {"EchelonFX_HDR"},
+            "EchelonFX_VolumetricCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
+                "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+        }
+        module_dir = Path(str(rel)).parent.as_posix()
+        for module_name, consumers in optional_consumers.items():
+            include_path = module_name if module_dir == "Core" else f"../Core/{module_name}"
+            include_line = f'#include "{include_path}"'
+            check((include_line in src) == (eid in consumers),
+                  f"{eid}: optional module dependency for {module_name} does not match its declared consumer set")
         check("EFX_SampleColor" in src, f"{eid}: shared edge-safe color sampler missing")
         check("tex2D(ReShade::BackBuffer" not in src, f"{eid}: direct backbuffer sample bypasses shared clamping helper")
         check("ui_tooltip" in src and "ui_label" in src, f"{eid}: effect needs user-facing label and tooltip")
@@ -2297,7 +2338,7 @@ def validate(root: Path) -> dict[str, Any]:
             # (The Height Fog signed-distance pins were retired with the
             # implementation in Task 44.)
             check(src.count("EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density)") == 2,
-                  f"{eid}: the Distance and Scattered Fog extinction call sites must pass the plain density*spanPos' product through the shared EFX_VCore_ExtinctionTerm core (the canonical exponential-extinction implementation in EchelonFX_Common.fxh); the function already converts the natural-to-base-2 exponent internally")
+                  f"{eid}: the Distance and Scattered Fog extinction call sites must pass the plain density*spanPos' product through the shared EFX_VCore_ExtinctionTerm core (the canonical exponential-extinction implementation in EchelonFX_VolumetricCore.fxh); the function already converts the natural-to-base-2 exponent internally")
             check("EFX_Kernel_DepthGateD(fogDepth, depthState, 1.0)" in src
                   and "EFX_Kernel_DepthGate(uv, depthState" not in src,
                   f"{eid}: the main composite path must reuse the already-sampled linearized depth via EFX_Kernel_DepthGateD with a NEUTRAL presence of 1.0 - the raw layer already carries the extinction fade exactly once, and the prior saturate(fogAmount * strength * 2.0) presence re-applied it in Normal mode (the documented 1 - exp(-d' * density) curve rendered as 2a^2 below half extinction)")

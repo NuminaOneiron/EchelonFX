@@ -36,6 +36,28 @@ Effect-specific groups appear first. Shared groups follow only when applicable a
 - Global quality selectors inherit the Framework quality tier.
 - Strength 0 and implementation-neutral configurations bypass processing where the effect implements an exact neutral path.
 
+## Shader include architecture
+
+Every effect imports `EchelonFX_Kernel.fxh`, which owns the common math,
+compositing, blending and shared-output contract by importing
+`EchelonFX_Common.fxh`. Effects do not include Common separately.
+
+Subset-specific implementation bodies are isolated in optional headers. The
+effect sources import only the modules they consume:
+
+- `EchelonFX_Upsampling.fxh`: Depth of Field
+- `EchelonFX_FilmGrain.fxh`: Framework, Adaptive Lens, Depth of Field, Bloom,
+  Diffusion, HDR, Color Tone and Global Illumination
+- `EchelonFX_Neighborhood.fxh`: Local Contrast, Atrous Denoiser, Spatial
+  Denoiser and Temporal Stabilization
+- `EchelonFX_ExposureMetering.fxh`: HDR
+- `EchelonFX_VolumetricCore.fxh`: Adaptive Lens, Depth of Field, Volumetric
+  Dust, Volumetric Fog and Virtual Lights
+
+These files hold the existing implementations; they do not create alternate
+copies. The split reduces the source parsed by effects that do not use these
+algorithms while keeping each helper's name and behavior unchanged.
+
 ## Documentation
 
 - `EFFECT_CATALOG.md`: complete effect and control reference
