@@ -1,0 +1,128 @@
+# EchelonFX's deeper test and timing pass.
+#
+# The standard shader-harness workflow remains the fast, cross-platform
+# regression gate. This scheduled/manual workflow deliberately runs the more
+# expensive EchelonFX-specific commands on one pinned runner family so compile
+# durations are compared against a consistent OS/runner class.
+#
+# IMPORTANT: the Harness benchmark reports both compiler subprocess wall-time
+# and static shader-cost estimates. It does not measure GPU frametime. Real
+# runtime frametime is ingested only from externally captured frametime.csv.
+name: echelonfx-deep-validation
+
+on:
+  push:
+    paths:
+      - 'Harness/**'
+      - 'Shaders/EchelonFX/**'
+      - 'Textures/EchelonFX/**'
+      - '.github/workflows/**'
+  schedule:
+    # 03:17 UTC = 05:17 in Africa/Johannesburg; avoid the top-of-hour queue.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: echelonfx-deep-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deep-validation:
+    name: EchelonFX benchmark, regression and stress suite
+    runs-on: ubuntu-24.04
+    # The full 22-effect stress matrix is intentionally comprehensive.
+    timeout-minutes: 360
+    steps:
+      - name: Checkout complete repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Python for EchelonFX audits
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build native ReShade FX compiler
+        shell: bash
+        run: bash Harness/tools/native/reshade-fxc/build.sh
+
+      # The Harness baseline is stored as a cache entry per branch and pinned
+      # runner family. Cache keys are unique per run because GitHub cache
+      # entries are immutable; restore-keys retrieves the latest matching
+      # baseline produced by an earlier run on this branch.
+      - name: Restore EchelonFX performance baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: Harness/reports/baselines/EchelonFX.json
+          key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-
+
+      - name: Harness self-test
+        working-directory: Harness
+        shell: bash
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness environment and compiler diagnostics
+        working-directory: Harness
+        shell: bash
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # Run these serially. The compile concurrency is held constant at two
+      # workers to match the standard private GitHub-hosted runner allocation.
+      # benchmark runs first so its compiler timings are not preceded by the
+      # much larger permutation workload.
+      - name: EchelonFX static and compile-time benchmark
+        working-directory: Harness
+        shell: bash
+        run: bun tools/harness/bin/harness.ts benchmark EchelonFX --concurrency 2 --json --no-color
+
+      - name: EchelonFX regression test suite
+        working-directory: Harness
+        shell: bash
+        run: bun tools/harness/bin/harness.ts test EchelonFX --concurrency 2 --json --no-color
+
+      - name: EchelonFX full permutation stress suite (all 22 effects)
+        working-directory: Harness
+        shell: bash
+        run: bun tools/harness/bin/harness.ts stress EchelonFX --concurrency 2 --json --no-color
+
+      # Save a new immutable cache entry after the benchmark/test pipeline has
+      # had the opportunity to update its baseline. Keep the downloaded
+      # baseline as an artifact too, so there is an auditable copy per run.
+      - name: Save EchelonFX performance baseline
+        if: always() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: Harness/reports/baselines/EchelonFX.json
+          key: echelonfx-perf-baseline-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload EchelonFX reports, compile timings and baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: echelonfx-deep-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/EchelonFX.json
+            Harness/artifacts/logs/
+            Harness/artifacts/metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload compiler output for failed runs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: echelonfx-compiler-output-${{ github.run_id }}-${{ github.run_attempt }}
+          path: Harness/artifacts/compiler-output/
+          if-no-files-found: ignore
+          retention-days: 14
