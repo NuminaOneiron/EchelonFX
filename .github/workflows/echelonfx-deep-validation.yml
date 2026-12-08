@@ -80,19 +80,50 @@ jobs:
       # benchmark runs first so its compiler timings are not preceded by the
       # much larger permutation workload.
       - name: EchelonFX static and compile-time benchmark
+        id: benchmark
         working-directory: Harness
         shell: bash
+        continue-on-error: true
         run: bun tools/harness/bin/harness.ts benchmark EchelonFX --concurrency 2 --json --no-color
 
+      # continue-on-error lets every diagnostic suite produce its own report.
+      # The final aggregate gate below still fails the job if any suite fails.
       - name: EchelonFX regression test suite
+        id: regression
         working-directory: Harness
         shell: bash
+        continue-on-error: true
         run: bun tools/harness/bin/harness.ts test EchelonFX --concurrency 2 --json --no-color
 
       - name: EchelonFX full permutation stress suite (all 22 effects)
+        id: stress
         working-directory: Harness
         shell: bash
+        continue-on-error: true
         run: bun tools/harness/bin/harness.ts stress EchelonFX --concurrency 2 --json --no-color
+
+      - name: Enforce aggregate EchelonFX suite result
+        if: always()
+        shell: bash
+        env:
+          BENCHMARK_OUTCOME: ${{ steps.benchmark.outcome }}
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+          STRESS_OUTCOME: ${{ steps.stress.outcome }}
+        run: |
+          printf 'benchmark: %s\\nregression: %s\\nstress: %s\\n' "$BENCHMARK_OUTCOME" "$REGRESSION_OUTCOME" "$STRESS_OUTCOME"
+          failed=0
+          for suite in benchmark regression stress; do
+            case "$suite" in
+              benchmark) outcome="$BENCHMARK_OUTCOME" ;;
+              regression) outcome="$REGRESSION_OUTCOME" ;;
+              stress) outcome="$STRESS_OUTCOME" ;;
+            esac
+            if [[ "$outcome" != "success" ]]; then
+              echo "::error::$suite suite failed or was skipped (outcome=$outcome)"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # Save a new immutable cache entry after the benchmark/test pipeline has
       # had the opportunity to update its baseline. Keep the downloaded
