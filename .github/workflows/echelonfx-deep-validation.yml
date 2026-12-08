@@ -97,12 +97,42 @@ jobs:
         continue-on-error: true
         run: bun tools/harness/bin/harness.ts test EchelonFX --concurrency 2 --json --no-color
 
+      - name: Preserve EchelonFX regression and selector report
+        if: always() && steps.regression.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -f Harness/reports/latest/EchelonFX.json ]]; then
+            cp Harness/reports/latest/EchelonFX.json Harness/reports/latest/EchelonFX-regression.json
+          else
+            echo "::warning::Harness regression report was not produced"
+          fi
+
       - name: EchelonFX full permutation stress suite (all 22 effects)
         id: stress
         working-directory: Harness
         shell: bash
         continue-on-error: true
         run: bun tools/harness/bin/harness.ts stress EchelonFX --concurrency 2 --json --no-color
+
+      - name: EchelonFX resource budget audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Harness/reports/latest/resource-audit
+          python Harness/scripts/echelonfx_resource_audit.py --self-test
+          for resolution in 640x480 1280x720 1920x1080 2560x1440 3840x2160 7681x4321; do
+            width="${resolution%x*}"
+            height="${resolution#*x}"
+            echo "== resource audit ${resolution} =="
+            python Harness/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json \
+              > "Harness/reports/latest/resource-audit/${resolution}.json"
+            python -c 'import json,sys; t=json.load(open(sys.argv[1]))["totals"]; print("declared=%.4f MiB; withinBudget=%s" % (t["declaredMiB"], t["allWithinBudget"]))' \\
+              "Harness/reports/latest/resource-audit/${resolution}.json"
+          done
+
+      - name: EchelonFX cross-effect texture collision audit
+        shell: bash
+        run: bun Harness/tools/harness/bin/harness.ts check-collisions --no-color
 
       - name: EchelonFX source-contract and architecture inventory
         shell: bash
@@ -111,6 +141,8 @@ jobs:
           python Harness/scripts/echelonfx_validate.py --self-test
           bun Harness/scripts/audit-include-hygiene.ts --self-test
           bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
+          bun Harness/scripts/audit-shader-dead-functions.ts --self-test
+          bun Harness/scripts/audit-shader-dead-functions.ts --group EchelonFX
           bun Harness/scripts/echelonfx-architecture-report.ts
 
       - name: Enforce aggregate EchelonFX suite result

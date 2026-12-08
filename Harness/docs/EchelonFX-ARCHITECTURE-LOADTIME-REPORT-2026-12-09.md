@@ -1,0 +1,243 @@
+# EchelonFX Architecture and Load-Time Optimization Report
+
+**Scope:** `Shaders/EchelonFX` and its `Harness/` validation suite  
+**Branch:** `work/echelonfx`  
+**Baseline revision:** `60c6ae31287460089f7cbc4297e9d67f544a07c2`  
+**Measured revision:** `3783685777d0eec16f3d32d35f880ba50dd5b0a4`  
+**Baseline Harness run:** `EchelonFX_20261208-231837_27da` (2026-12-08 23:19:41 UTC)  
+**Measured Harness run:** `EchelonFX_20261208-234201_37gh` (2026-12-08 23:42:46 UTC)
+
+This report records actual source and Harness measurements. It separates structural compile-input reductions from compiler timing observations and does not claim unmeasured GPU or cold-start gains.
+
+## 1. Executive result
+
+The first safe optimization isolated the ray-tracing volumetric estimators from the base ray-tracing header. The moved source remains intact and is now parsed only by Volumetric Dust and Volumetric Fog. Ambient Occlusion, Global Illumination, Reflections, and Virtual Lights no longer preprocess those unused estimators.
+
+- All 22 effect files, 22 techniques, and 116 passes remain.
+- All technique names and preset-visible uniform names remain unchanged.
+- The complete volumetric estimator implementation was moved without changing its function bodies.
+- Preprocessed translation-unit output fell by **28,615 bytes** across the 22 effects (**1.05%**).
+- Each of the four non-volumetric ray-tracing consumers dropped **7,155 preprocessed bytes**.
+- Dust and Fog changed by only +2 and +3 preprocessed bytes, respectively, due to the new opt-in include boundary.
+- 198/198 compiler matrix invocations, 697/697 selector/quality permutations, and 31/31 stress scenarios passed.
+- The EchelonFX source validator reported 3,472 passed checks and zero failures; include-hygiene reported zero findings.
+
+This is a structural improvement, not a cross-effect shader binary cache. ReShade compiles separate `.fx` translation units; a shared include does not mean that a function is compiled once for every effect.
+
+## 2. Baseline and measured source inventory
+
+| Metric | Baseline | Measured | Change |
+|---|---:|---:|---:|
+| `.fx` effect files | 22 | 22 | 0 |
+| EchelonFX `.fxh` headers | 20 | 21 | +1 |
+| Techniques | 22 | 22 | 0 |
+| Passes | 116 | 116 | 0 |
+| Golden uniform names | 1,494 | 1,494 | 0 |
+| Parser-visible `.fx` uniform declarations | — | 1,492 | inventory scope |
+| Non-hidden `.fx` uniform declarations | — | 1,417 | inventory scope |
+| Golden texture names | 100 | 100 | 0 |
+| Parser-visible sampler declarations in `.fx` files | — | 49 | inventory scope |
+| Raw `.fx` bytes | 2,436,580 | 2,436,520 | −60 |
+| Raw `.fxh` bytes | 431,642 | 432,441 | +799 |
+| Combined EchelonFX `.fx` + `.fxh` bytes | 2,868,222 | 2,868,961 | +739 |
+| Preprocessed output bytes, all 22 effects | 2,723,836 | 2,695,221 | **−28,615** |
+
+The two uniform figures intentionally have different scopes. The golden contains 1,494 distinct uniform names across the preset contract. The generated architecture inventory records 1,492 declarations found directly in the 22 effect files; 1,417 are not marked hidden. The JSON inventory includes each direct effect declaration's type, default, UI group, label, min/max/step/unit annotations, hidden flag, and complete annotation map.
+
+The golden texture-name count is 100. The architecture parser separately records 49 texture declarations and 49 sampler declarations in the `.fx` translation units; those parser counts are not a replacement for the golden's full texture-name contract.
+
+## 3. Compile-input reduction and include-graph finding
+
+### Ray-tracing volumetric extraction
+
+| Source | Before | After |
+|---|---:|---:|
+| `EchelonFX_RayTracing.fxh` raw bytes | 106,094 | 80,863 |
+| `EchelonFX_RayTracingVolumetric.fxh` raw bytes | — | 26,030 |
+| Base ray-tracing header change | — | **−25,231 (−23.78%)** |
+
+The 25,231-byte volumetric block was moved from the end of `EchelonFX_RayTracing.fxh` into the new `EchelonFX_RayTracingVolumetric.fxh`. The new module imports the base ray-tracing core and exposes the original functions and result structures. It retains `#pragma once`.
+
+The optional module contains the original implementations of:
+
+- `EFX_RT_VolumetricStrideWeight`
+- `EFX_RT_VolumetricMarchRay`
+- `EFX_RT_HGPhase`
+- `EFX_RT_HGSampleDirection`
+- `EFX_RT_VolumetricPathTraceRay`
+- `EFX_RT_HybridVolumetricRay`
+- The volumetric march/path-trace result structures and supporting definitions
+
+Only these effects include the optional module:
+
+| Effect | Optional volumetric module | Base RT core | Direct Motion include |
+|---|---|---|---|
+| Volumetric Dust | Yes | inherited through module | removed as redundant |
+| Volumetric Fog | Yes | inherited through module | removed as redundant |
+| Ambient Occlusion | No | Yes | inherited |
+| Global Illumination | No | Yes | inherited |
+| Reflections | No | Yes | inherited |
+| Virtual Lights | No | Yes | inherited |
+
+The preprocessed compiler output confirms the actual benefit:
+
+| Effect | Before `.pp` bytes | After `.pp` bytes | Delta | Passes |
+|---|---:|---:|---:|---:|
+| Ambient Occlusion | 185,698 | 178,543 | −7,155 | 9 |
+| Global Illumination | 169,086 | 161,931 | −7,155 | 4 |
+| Reflections | 209,605 | 202,450 | −7,155 | 4 |
+| Virtual Lights | 244,044 | 236,889 | −7,155 | 3 |
+| Volumetric Dust | 175,046 | 175,048 | +2 | 1 |
+| Volumetric Fog | 154,223 | 154,226 | +3 | 1 |
+| Other 16 effects | unchanged | unchanged | 0 | unchanged |
+
+The preprocessor removes comments and formatting, so the emitted source reduction per non-volumetric consumer is 7,155 bytes rather than the raw header block's 25,231 bytes. The four reductions total 28,620 bytes; the two volumetric effects add 5 bytes combined, for the measured suite-wide net reduction of 28,615 bytes.
+
+Dust and Fog now get the same base ray-tracing and motion dependencies transitively through the optional module. Their direct Motion includes were removed; no Motion functions or state were removed.
+
+### Current transitive include graph
+
+The current source inventory records 80 direct include directives in `.fx` files and 364 traversed EchelonFX include edges when the per-effect transitive closures are accumulated. Maximum include depth is three in the measured tree. The architecture report emits each effect's transitive header list, per-effect depth, unique include edges, unresolved references, and cycle findings as structured JSON.
+
+The most important include boundary is now explicit:
+
+```
+Volumetric Dust ─┐
+                 ├─ RayTracingVolumetric ─ RayTracing ─ Motion / Common / Platform
+Volumetric Fog ──┘
+
+Ambient Occlusion ─────── RayTracing ─ Motion / Common / Platform
+Global Illumination ───── RayTracing ─ Motion / Common / Platform
+Reflections ───────────── RayTracing ─ Motion / Common / Platform
+Virtual Lights ────────── RayTracing ─ Motion / Common / Platform
+```
+
+The moved volumetric block is no longer in the preprocessed output of the four non-volumetric consumers.
+
+## 4. Compile-cost and structural complexity offenders
+
+Compiler wall times below are the median of nine target-specific compiler invocations in one Harness run (one invocation per target, not a repeated cold-cache distribution). The structural rankings are therefore the stronger attribution signal. Timings are shown for prioritization only.
+
+### Current compile-cost ranking
+
+| Rank | Effect | Median ms | Preprocessed bytes | Passes | Samples/pixel | ALU weight | Loops | Branches in loops |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 58 | 243,789 | 38 | 326 | 1,988 | 18 | 16 |
+| 2 | Reflections | 58 | 202,450 | 4 | 43 | 874 | 12 | 71 |
+| 3 | Ambient Occlusion | 47 | 178,543 | 9 | 55 | 865 | 12 | 82 |
+| 4 | Virtual Lights | 43 | 236,889 | 3 | 22 | 565 | 6 | 15 |
+| 5 | Volumetric Dust | 40 | 175,048 | 1 | 9 | 570 | 10 | 26 |
+| 6 | Global Illumination | 39 | 161,931 | 4 | 33 | 687 | 8 | 63 |
+| 7 | Volumetric Fog | 38 | 154,226 | 1 | 8 | 525 | 10 | 18 |
+| 8 | Depth of Field | 33 | 138,769 | 6 | 39 | 759 | 17 | 17 |
+| 9 | Color Tone | 26 | 121,205 | 1 | 10 | 474 | 2 | 10 |
+| 10 | HDR | 26 | 112,251 | 11 | 25 | 574 | 8 | 14 |
+
+### Pass-count ranking
+
+| Rank | Effect | Passes | Preprocessed bytes |
+|---:|---|---:|---:|
+| 1 | Adaptive Lens | 38 | 243,789 |
+| 2 | Framework | 14 | 122,074 |
+| 3 | HDR | 11 | 112,251 |
+| 4 | Ambient Occlusion | 9 | 178,543 |
+| 5 | Bloom | 7 | 94,882 |
+| 6 | Depth of Field | 6 | 138,769 |
+| 7 | Reflections | 4 | 202,450 |
+| 8 | Global Illumination | 4 | 161,931 |
+| 9 | Temporal Stabilization | 4 | 88,411 |
+| 10 | Virtual Lights | 3 | 236,889 |
+
+Adaptive Lens is the largest source, has 38 passes, and the highest estimated samples/pixel and ALU weight. Reflections and Ambient Occlusion have high compile complexity despite lower pass counts because of loop/branch and ray-march structure. Virtual Lights has the second-largest preprocessed source but only three passes. Pass count alone is not a compiler-cost proxy.
+
+The four non-volumetric ray-tracing consumers remain in the top 10 after the extraction, but each has a smaller translation unit. This is expected: the extraction removes one unused subsystem, not the algorithms those effects actually use.
+
+### Before/after timing observation
+
+The before/after compiler medians for the four changed ray-tracing translation units were:
+
+| Effect | Before median | After median | Observed delta |
+|---|---:|---:|---:|
+| Ambient Occlusion | 75 ms | 47 ms | −37.3% |
+| Global Illumination | 62 ms | 39 ms | −37.1% |
+| Reflections | 90 ms | 58 ms | −35.6% |
+| Virtual Lights | 66 ms | 43 ms | −34.8% |
+
+However, **all 22 effects**, including untouched source files, showed approximately 19–29% lower medians in the later run. That means runner/compiler timing conditions changed across the two runs. The observed deltas are not sufficient to attribute those timing gains to this source extraction, and this report does not claim a verified compiler-time speedup. The preprocessed byte reduction is directly attributable and reproducible from the two generated outputs.
+
+## 5. Settings inventory and consolidation decisions
+
+The generated `EchelonFX-architecture.json` report includes the per-effect uniform inventory. Each entry preserves the parser-visible name, type, default initializer, line, UI category, label, min/max/step, unit annotation, hidden flag, and all source annotations.
+
+No uniform was renamed, removed, merged, or promoted in this change. This is deliberate: the existing framework already exposes shared settings and override groups, while many similarly named effect controls have implementation-specific units or meanings. A global alias without a complete per-implementation equivalence proof would create surprising preset mappings and would not necessarily reduce compiled code.
+
+| Consolidation category | Result | Compatibility |
+|---|---|---|
+| Framework-owned quality | Unchanged | All four concrete quality tiers and local Global entries preserved |
+| Shared depth/blend/grain/deband/temporal groups | Unchanged | Existing override gates and active-region behavior unchanged |
+| Depth bias/falloff/thickness/ray reach/step length | No new promotion | Not merged without proof of equivalent units/semantics in every consumer |
+| Coupled threshold/knee/radius/falloff/step controls | No merges | Independent existing granularity retained |
+| Duplicate or ineffective controls | None removed in this change | No preset migration required |
+| Shared-group ordering/UI categories | Unchanged | Framework file and effect UI declarations not edited |
+
+A complete generated declaration inventory is included in the deep-validation workflow artifact. It is machine-readable so the old/new names and full annotations can be reviewed without compressing them into a lossy summary table.
+
+## 6. Pass fusion and technique bundling
+
+No pass or technique was removed, bypassed, fused, or bundled in this pass. Technique and pass counts remain exactly 22 and 116.
+
+No compatible pass pair was proven equivalent under all selector states, quality tiers, output formats, history modes, depth availability modes, and override states. Several high-pass effects contain intentionally distinct quality/algorithm stages. Without image-space equivalence tests and target-specific MRT confirmation, merging these stages would violate the behavior-preservation constraint.
+
+Bundling separate `.fx` effects into a single multi-technique file was rejected. Their existing technique names, uniform categories, per-effect settings, preset keys, and Framework override scopes are part of their compatibility surface. The source changes keep each effect identity and its own technique intact.
+
+## 7. Reusable component boundaries
+
+The source already contains reusable Framework/Core components. The optimization keeps and clarifies those boundaries rather than adding one more broad all-effects header.
+
+| System | Shared implementation boundary | Current consumers / purpose | Decision |
+|---|---|---|---|
+| Utility and math | `EchelonFX_Kernel.fxh` → `EchelonFX_Common.fxh` → `EchelonFX_Platform.fxh` | All effects; quality, common math, packing, platform compatibility | Retain the common contract; no duplicate implementation added |
+| Motion and temporal | `EchelonFX_Motion.fxh`, `EchelonFX_RayTracingTemporal.fxh`, `EchelonFX_RayTracingColor.fxh` | Framework, HDR, Dust/Fog, Virtual Lights, Temporal Stabilization, AO/GI/Reflections temporal paths | Keep separated by motion provider vs temporal ray-tracing/history responsibilities |
+| Lighting and ray tracing | `EchelonFX_RayTracing.fxh` | AO, GI, Reflections, Virtual Lights, with Dust/Fog using the opt-in extension | Base core no longer carries volumetric estimators |
+| Volumetric ray tracing | `EchelonFX_RayTracingVolumetric.fxh` | Volumetric Dust and Volumetric Fog | New focused opt-in component |
+| Highlight/specular response | `EchelonFX_HighlightCore.fxh`, `EchelonFX_BrightPass.fxh` | Adaptive Lens and Virtual Lights; Bloom bright-pass | Keep separate contracts: light-highlight response is not interchangeable with a bloom extraction pass |
+| Spatial filtering and neighborhoods | `EchelonFX_Neighborhood.fxh`, `EchelonFX_DetailAnalysis.fxh`, `EchelonFX_GatherKernels.fxh`, `EchelonFX_Upsampling.fxh` | Denoisers, local contrast/sharpening, Bloom/Diffusion/Clarity, DoF | Existing focused optional modules retained |
+| Color and atmospheric | `EchelonFX_RayTracingColor.fxh`, LUT catalog, color/atmospheric effect-local operators | Temporal ray-tracing color handling and ColorTone/SkyAtmosphere effect paths | No forced unification of distinct tone mapping and atmospheric models |
+| Noise and grain | `EchelonFX_FilmGrain.fxh` plus Kernel sampling/blue-noise contracts | Shared effect grain and sampling | Existing shared module retained |
+
+Header functions are not “compiled once” across all independent `.fx` translation units. The Framework can provide reusable intermediate textures and passes at runtime, but introducing those intermediates changes render ordering, resource lifetime, synchronization, and visual behavior. No Framework intermediate was added without equivalence and GPU-runtime validation.
+
+## 8. Verification results
+
+The deep-validation run on the measured revision completed successfully:
+
+| Validation | Result |
+|---|---:|
+| Compiler matrix | 198 / 198 passed |
+| Compiler targets | 9 |
+| Compiler warnings | 0 |
+| Selector and quality/implementation permutations | 697 / 697 passed |
+| Selector definitions covered | 47 |
+| Selector combo-item cases | 229 |
+| Quality/implementation cases | 468 across 4 concrete quality levels |
+| Full stress scenarios | 31 / 31 passed |
+| Effects under stress | 22 |
+| Source-contract validator | 3,472 passed, 0 failed |
+| Include-hygiene audit | 0 findings |
+| Include-hygiene self-test | 20 assertions passed |
+| Compiler matrix preprocessed effects | 22 / 22 |
+| Structural function parse errors | 0 |
+
+The golden regression gate passed. This checks the existing effect, technique, uniform-name, and texture-name contract against the checked-in golden. It is not a test that launches ReShade and loads externally supplied legacy `.ini` preset files.
+
+The normal cross-platform `shader-harness` workflow also ran the EchelonFX source validator and resource-budget sweep. It scanned the two groups present in this branch. Its overall job was red because the full-suite provenance/GPU smoke stages expect the larger multi-group tree and a runnable lavapipe runtime; the EchelonFX deep workflow is the scoped validation result for this branch.
+
+## 9. Remaining limitations and next opportunities
+
+1. **Hardware rendering remains unverified.** The compiler matrix uses the ReShade FX compiler's HLSL/GLSL/SPIR-V validation paths. D3D target labels are shader-model compiler targets, not execution on a D3D GPU. The broad workflow reports that a usable lavapipe runtime is unavailable. No image-difference or physical frametime result is claimed.
+2. **Legacy preset-load smoke tests remain outstanding.** Golden name compatibility passed and this change changes no uniform or technique identifiers, but representative user `.ini` files were not supplied or loaded by ReShade.
+3. **Cold-load timings need controlled repetition.** The single-run-per-target wall-time medians vary across the runner environment; use repeated, pinned-runner samples before accepting them as causal speedups.
+4. **Framework-wide parse volume remains substantial.** The 64 KB Kernel header and 44 KB Common header are on the universal path. Further splitting should begin with a measured function-to-consumer map and compiler-output proof, not a speculative move into more headers.
+5. **No pass-count reduction was attempted.** A separate pass-fusion study should include render-target compatibility, active-region/override behavior, history semantics, and image-tolerance tests per implementation and quality tier.
+
+The next highest-value structural investigation is a call-graph-driven split of the universally included Kernel/Common path, followed by repeated pinned-runner compile timings. Any further module split should preserve the single source of truth and must show measured reductions in the affected translation units before it is accepted.

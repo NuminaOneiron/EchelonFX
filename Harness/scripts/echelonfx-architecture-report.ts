@@ -35,10 +35,6 @@ function rel(file: string): string {
   return path.relative(CODEBASE_ROOT, file).split(path.sep).join("/");
 }
 
-function byteLength(text: string): number {
-  return Buffer.byteLength(text, "utf8");
-}
-
 function fmt(value: number | null | undefined): string {
   return value == null ? "n/a" : value.toLocaleString("en-US");
 }
@@ -201,6 +197,7 @@ for (const file of fxFiles) {
   const preprocessed = preprocessedBytes.get(effectPath) ?? null;
   const samples = compileSamples.get("EchelonFX/" + path.relative(EFFECT_ROOT, file).split(path.sep).join("/")) ?? [];
   const closure = collectClosure(file);
+  const sourceBytes = fs.statSync(file).size;
   const localUniforms = module?.uniforms ?? [];
   const localTextures = module?.textures ?? [];
   const localSamplers = module?.samplers ?? [];
@@ -248,6 +245,7 @@ for (const file of fxFiles) {
   const compileValues = samples;
   effects.push({
     file: effectPath,
+    sourceBytes,
     techniqueNames: techniques.map((technique) => technique.name),
     techniques: techniques.length,
     passes: perf?.passes ?? parsedPasses,
@@ -260,7 +258,11 @@ for (const file of fxFiles) {
     directIncludes: module?.includes.length ?? includePaths(loaded.source).length,
     transitiveEfxHeaders: closure.headers.length,
     transitiveEfxHeaderBytes: closure.headers.reduce((sum, header) => sum + fs.statSync(path.join(CODEBASE_ROOT, header)).size, 0),
+    transitiveEfxHeaderPaths: closure.headers,
     includeDepth: closure.maxDepth,
+    includeEdges: closure.edges,
+    unresolvedIncludes: closure.unresolved,
+    includeCycles: closure.cycles,
     preprocessedBytes: preprocessed,
     compileSamples: compileValues.length,
     compileMedianMs: median(compileValues),
@@ -297,6 +299,24 @@ const duplicateSignatures = [...globalFunctionSignatures.entries()]
   .filter(([, files]) => files.size > 1)
   .map(([signature, files]) => ({ signature, files: [...files].sort() }))
   .sort((a, b) => a.signature.localeCompare(b.signature));
+const includeGraphEdges = new Map<string, { from: string; to: string }>();
+for (const effect of effects) {
+  for (const edge of effect.includeEdges) includeGraphEdges.set(edge.from + "->" + edge.to, edge);
+}
+const unresolvedIncludes = effects.flatMap((effect) => effect.unresolvedIncludes);
+const includeCycles = [...new Set(effects.flatMap((effect) => effect.includeCycles))].sort();
+const maxIncludeDepth = Math.max(0, ...effects.map((effect) => effect.includeDepth));
+const rankedIncludeVolume = [...effects].sort((a, b) =>
+  (b.preprocessedBytes ?? -1) - (a.preprocessedBytes ?? -1) ||
+  b.transitiveEfxHeaderBytes - a.transitiveEfxHeaderBytes);
+const rankedAluComplexity = [...effects].sort((a, b) =>
+  (b.aluWeight ?? -1) - (a.aluWeight ?? -1) ||
+  (b.branchesInLoops ?? -1) - (a.branchesInLoops ?? -1));
+const regressionReportPath = path.join(REPORT_ROOT, "EchelonFX-regression.json");
+const regressionReport = fs.existsSync(regressionReportPath)
+  ? JSON.parse(fs.readFileSync(regressionReportPath, "utf8"))
+  : null;
+const selectorPermutations = regressionReport?.permutations ?? null;
 uniformInventory.sort((a, b) => a.effect.localeCompare(b.effect) || a.line - b.line || a.name.localeCompare(b.name));
 effects.sort((a, b) => a.file.localeCompare(b.file));
 
@@ -321,9 +341,15 @@ const aggregate = {
   preprocessedBytesAvailable: preprocessedBytes.size,
   totalPreprocessedBytes,
   compilerRuns: compilerReport?.compile?.runs?.length ?? 0,
+  compilerPasses: (compilerReport?.compile?.runs ?? []).filter((run: any) => run.ok).length,
+  compilerWarnings: compilerReport?.compile?.warnings?.length ?? 0,
   compilerTargets: [...new Set((compilerReport?.compile?.runs ?? []).map((run: any) => run.target))].sort(),
   stressScenarios: compilerReport?.stress?.length ?? 0,
   stressPassed: (compilerReport?.stress ?? []).filter((item: any) => item.ok).length,
+  selectorPermutationCases: selectorPermutations?.total ?? null,
+  selectorPermutationPassed: selectorPermutations?.passed ?? null,
+  selectorCount: selectorPermutations?.selectors ?? null,
+  qualityLevels: selectorPermutations?.qualityLevels ?? null,
 };
 
 const report = {
@@ -333,7 +359,27 @@ const report = {
   aggregate,
   effects,
   topCompileCost: rankedCompile.slice(0, 10),
+  topIncludeVolume: rankedIncludeVolume.slice(0, 10),
+  topAluComplexity: rankedAluComplexity.slice(0, 10),
   topPassCount: rankedPasses.slice(0, 10),
+  includeGraph: {
+    maxDepth: maxIncludeDepth,
+    edges: [...includeGraphEdges.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+    unresolvedIncludes,
+    cycles: includeCycles,
+    perEffect: effects.map((effect) => ({
+      file: effect.file,
+      directIncludes: effect.directIncludes,
+      transitiveEfxHeaders: effect.transitiveEfxHeaderPaths,
+      includeDepth: effect.includeDepth,
+    })),
+  },
+  regressionEvidence: {
+    runId: regressionReport?.runId ?? null,
+    overall: regressionReport?.overall ?? null,
+    selectorPermutations,
+    gates: regressionReport?.gates ?? [],
+  },
   headers: efxHeaders,
   uniformInventory,
   duplicateFunctionSignatures: duplicateSignatures,
@@ -341,8 +387,9 @@ const report = {
   limitations: [
     "Compile duration medians are per-effect samples across the compiler targets in the referenced Harness run; they are not repeated cold-cache load-time benchmarks.",
     "Preprocessed bytes measure compiler preprocessor output, not machine-code size.",
-    "The uniform inventory records parser-visible declarations and raw annotations; unit/semantic interpretation remains source-authored and is not inferred.",
+    "The uniform inventory records parser-visible .fx declarations and raw annotations; shared-header declarations are reported in the header and include graph, not duplicated into each effect's uniform list.",
     "Static samples, ALU, loops, and texture resource metrics are structural estimates, not GPU frametime or physical VRAM measurements.",
+    "Per-effect compiler medians use one-run-per-target wall times; they are not repeated cold-cache distributions and should not be read as isolated causal estimates.",
   ],
 };
 
@@ -376,7 +423,12 @@ const lines: string[] = [
   "| Total EchelonFX source bytes | " + fmt(aggregate.allEfxSourceBytes) + " |",
   "| Preprocessed source bytes | " + fmt(aggregate.totalPreprocessedBytes) + " |",
   "| Compiler matrix runs | " + fmt(aggregate.compilerRuns) + " |",
+  "| Compiler invocations passed | " + fmt(aggregate.compilerPasses) + " |",
+  "| Compiler warnings | " + fmt(aggregate.compilerWarnings) + " |",
   "| Stress scenarios passed | " + fmt(aggregate.stressPassed) + " / " + fmt(aggregate.stressScenarios) + " |",
+  "| Selector permutation compiles passed | " + fmt(aggregate.selectorPermutationPassed) + " / " + fmt(aggregate.selectorPermutationCases) + " |",
+  "| Selectors | " + fmt(aggregate.selectorCount) + " |",
+  "| Concrete quality levels | " + fmt(aggregate.qualityLevels) + " |",
   "",
   "## Compile-cost ranking",
   "",
@@ -391,6 +443,40 @@ for (const [index, item] of rankedCompile.slice(0, 10).entries()) {
     " | " + fmt(item.branchesInLoops) + " |");
 }
 lines.push(
+  "",
+  "## Largest preprocessed translation units",
+  "",
+  "| Rank | Effect | Preprocessed bytes | Transitive EchelonFX headers | Passes |",
+  "|---:|---|---:|---:|---:|",
+);
+for (const [index, item] of rankedIncludeVolume.slice(0, 10).entries()) {
+  lines.push("| " + (index + 1) + " | " + item.file.split("/").pop() +
+    " | " + fmt(item.preprocessedBytes) + " | " + fmt(item.transitiveEfxHeaders) +
+    " | " + fmt(item.passes) + " |");
+}
+lines.push(
+  "",
+  "## ALU and loop complexity ranking",
+  "",
+  "| Rank | Effect | ALU weight | Loops | Unrolled loops | Branches in loops | Samples/pixel |",
+  "|---:|---|---:|---:|---:|---:|---:|",
+);
+for (const [index, item] of rankedAluComplexity.slice(0, 10).entries()) {
+  lines.push("| " + (index + 1) + " | " + item.file.split("/").pop() +
+    " | " + fmt(item.aluWeight) + " | " + fmt(item.loops) +
+    " | " + fmt(item.unrolledLoops) + " | " + fmt(item.branchesInLoops) +
+    " | " + fmt(item.samplesPerPixel) + " |");
+}
+lines.push(
+  "",
+  "## Include graph",
+  "",
+  "Unique edges: " + fmt(includeGraphEdges.size) +
+    "; unresolved local/external includes: " + fmt(unresolvedIncludes.length) +
+    "; cycles: " + fmt(includeCycles.length) +
+    "; maximum include depth: " + fmt(maxIncludeDepth) + ".",
+  "",
+  "The JSON sibling contains the full per-effect transitive EchelonFX header paths, direct include counts, unique include edges, unresolved includes, and cycles.",
   "",
   "## Pass-count ranking",
   "",
@@ -409,6 +495,11 @@ lines.push(
   "The JSON sibling contains every parser-visible .fx uniform declaration, including type, initializer, UI category, label, range, step, unit annotation, hidden flag, source location, and the complete annotation map. No parameter mapping is inferred or changed by this report.",
   "",
   "Total declarations: " + fmt(uniformInventory.length) + ".",
+  "",
+  "Regression selector result: " + fmt(selectorPermutations?.passed) +
+    " / " + fmt(selectorPermutations?.total) + " (" + fmt(selectorPermutations?.selectors) +
+    " selectors; " + fmt(selectorPermutations?.selectorCases) + " combo-item cases; " +
+    fmt(selectorPermutations?.qualityDefineCases) + " quality/Implementation cases).",
   "",
   "## Per-effect structural data",
   "",
