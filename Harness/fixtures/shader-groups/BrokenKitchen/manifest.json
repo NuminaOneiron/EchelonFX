@@ -1,0 +1,27 @@
+{
+  "_doc": "Expected findings for the BrokenKitchen fixture group. The self-test asserts that each rule fires at least once (for static rules) and that the pipeline fails its gates. 'compileError' entries assert compilation failures on all targets.",
+  "expectedCompileErrors": [
+    "Broken.fx: missing include DoesNotExist.fxh",
+    "Broken.fx: unrecognized pass state 'BogusState'",
+    "Broken.fx: missing 'Texture' property",
+    "Broken.fx: invalid texture format RGBA128"
+  ],
+  "expectedStaticRules": [
+    "NUMERIC-DIV-BY-LITERAL-ZERO",
+    "NUMERIC-LOG-NONPOSITIVE",
+    "NUMERIC-POW-NEGATIVE-BASE",
+    "NUMERIC-NORMALIZE-ZERO-VECTOR",
+    "SEM-MISSING-TEXTURE-SOURCE",
+    "SEM-INVALID-UNIFORM-SOURCE",
+    "SEM-INVALID-UI-TYPE",
+    "SEM-UI-MIN-MAX-INVERTED",
+    "PORT-SM4-GATHER",
+    "PORT-SM4-BITWISE"
+  ],
+  "expectedGatesFailed": [
+    "compile.requiredTargets",
+    "dependencies.resolved",
+    "static.numerics",
+    "static.semantics"
+  ]
+}

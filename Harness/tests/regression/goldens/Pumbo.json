@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "_harness/Color_Harness.fx"
+  ],
+  "techniques": [
+    "__harness_Pumbo_Color"
+  ],
+  "uniforms": [],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex"
+  ],
+  "metrics": {
+    "totalPasses": 1,
+    "totalSamplesPerPixel": 0,
+    "estimatedAluWeight": 68,
+    "maxTechniqueSamplesPerPixel": 0
+  }
+}

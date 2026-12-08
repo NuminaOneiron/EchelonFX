@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "description": "Performance regression thresholds. Static cost metrics are compared against the stored baseline (reports baseline or explicit --baseline file). 'maxRegressionPercent' fails the gate when the new value is worse by more than the given percentage. 'maxAbsoluteDelta' fails when the value changes by more than the absolute amount (for integer counts where percent is meaningless). Only regressions fail; improvements are reported but always pass.",
+  "staticMetrics": {
+    "totalSamplesPerPixel": {
+      "maxRegressionPercent": 10
+    },
+    "totalPasses": {
+      "maxAbsoluteDelta": 0
+    },
+    "totalTechniques": {
+      "maxAbsoluteDelta": 0
+    },
+    "totalTextureFootprintBytes": {
+      "maxRegressionPercent": 10
+    },
+    "estimatedAluWeight": {
+      "maxRegressionPercent": 15
+    },
+    "redundantSampleExpressions": {
+      "maxRegressionPercent": 0
+    }
+  },
+  "externalTiming": {
+    "description": "Applied to ingested frametime measurements (sandbox/input/<run>/frametime.csv) captured on a real environment.",
+    "framerateRegressionPercent": 5.0,
+    "minSamplesForDecision": 60,
+    "warmupSamples": 10
+  },
+  "compileTime": {
+    "description": "Wall-clock compile time of the full target matrix per effect file. Fails only when the regression exceeds both maxRegressionPercent AND absoluteFloorMs (same-machine load jitter tolerance; cross-machine comparisons are downgraded to info via the baseline CPU fingerprint).",
+    "maxRegressionPercent": 50,
+    "absoluteFloorMs": 800
+  },
+  "compileTimeMedian": {
+    "description": "Median compile duration across the target matrix (successful compiles only). Robust single-number cost gate: unlike compileTimeMsTotal it does not scale with effect count. Fails only when the regression exceeds both maxRegressionPercent AND absoluteFloorMs (raised from 100 after a measured same-machine sweep jitter of +30% median / +130ms on a shared cloud CPU; cross-machine comparisons are downgraded to info via the baseline CPU fingerprint).",
+    "maxRegressionPercent": 30,
+    "absoluteFloorMs": 400
+  },
+  "_doc": "Documented in docs/CONFIG.md (perf). Baselines carry an environment.cpu fingerprint (since the 4th hardening pass): cross-CPU compile-time regressions are reported as info, never fail."
+}

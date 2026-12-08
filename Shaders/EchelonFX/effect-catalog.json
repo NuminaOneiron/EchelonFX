@@ -1,0 +1,1734 @@
+{
+  "schemaVersion": 1,
+  "group": "EchelonFX",
+  "catalogPurpose": "Stable machine-readable effect and algorithm selector contract. Selector labels follow FX ui_items order; additions must update source, catalog, tests, and documentation together.",
+  "catalogTool": {
+    "source": "Harness/tools/native/efx_catalog/efx_catalog.c",
+    "toolVersion": 15,
+    "portableExecutable": {
+      "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
+      "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
+      "sha256": "957b78bab9ec0292057fc19723ce6a8165b5f4eaf1e187a5e4efd8388b919ff9",
+      "binaryToolVersion": 9,
+      "rebuildRequired": true
+    },
+    "contract": "C99 catalog generator. Runtime assets are canonical loose files under Textures/EchelonFX and are included directly in project backups. Mutating runs preflight the required dirt and cube sources, standardize LensDirt PNGs with efx_texresize, regenerate both selector headers, and generate optimized RGBA8 slice-grid panels from every .cube. Unpaired LUT PNGs are cataloged only when their dimensions match supported slice-grid geometry for a LUT size 2..65; optional _<size> suffixes must agree. PNG-only profiles use atlas sampling; the optional direct-cube path falls back to the atlas. --check generates expected headers and cube panels in scratch, verifies both headers and live generated-panel SHA-256 values, and does not modify runtime assets.",
+    "validatedHarnessBuilds": {
+      "catalog": {
+        "platform": "linux-x64",
+        "toolVersion": 15,
+        "sha256": "1d7143df9e1629a2c15886d43db68653882bcfba9c53e43d38a63fcffb6edbae"
+      },
+      "textureResizer": {
+        "platform": "linux-x64",
+        "toolVersion": 2,
+        "sha256": "5065dfff19a27cb659715229e27a06df350fc3e03e829dfee80fa77811ccbe9f"
+      }
+    }
+  },
+  "sharedContracts": {
+    "qualityProfiles": [
+      "Performance",
+      "Balanced",
+      "Quality",
+      "Ultra"
+    ],
+    "blendModes": [
+      "Normal",
+      "Add",
+      "Screen",
+      "Multiply",
+      "Overlay",
+      "Soft Light",
+      "Hard Light",
+      "Difference",
+      "Lighten",
+      "Darken",
+      "Color Dodge",
+      "Color Burn",
+      "Exclusion",
+      "Hue",
+      "Saturation",
+      "Color",
+      "Luminosity",
+      "Linear Burn",
+      "Linear Dodge",
+      "Vivid Light",
+      "Linear Light",
+      "Pin Light",
+      "Hard Mix"
+    ],
+    "debugModes": [
+      "Normal",
+      "Split Screen A/B",
+      "Raw Effect",
+      "Absolute Difference",
+      "Signed Contribution",
+      "Depth Buffer",
+      "Effect-Specific Diagnostic"
+    ],
+    "techniqueEnabledIsFeatureToggle": true,
+    "adaptiveSamplingPolicies": [
+      "Fixed Quality",
+      "Depth/Edge Adaptive",
+      "Frame-Time Guard",
+      "Hybrid Adaptive"
+    ],
+    "frameTimeSource": {
+      "source": "frametime",
+      "units": "milliseconds",
+      "isGpuOnly": false,
+      "defaultPolicy": "Fixed Quality"
+    },
+    "renderingPerformance": {
+      "adaptiveSamplingImplemented": [
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_Reflections",
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricDust",
+        "EchelonFX_VolumetricFog"
+      ],
+      "defaultSamplingPolicy": "Fixed Quality",
+      "frameTimeSource": {
+        "source": "frametime",
+        "units": "milliseconds for last completed frame",
+        "gpuOnly": false,
+        "controllerHysteresis": false
+      },
+      "noAdditionalPrivateTexturesForAdaptiveSampling": true,
+      "effectLocalMultiResolutionExamples": [
+        "EchelonFX_Bloom",
+        "EchelonFX_Diffusion",
+        "EchelonFX_AtrousDenoiser",
+        "EchelonFX_DepthOfField"
+      ],
+      "rendererOnlyFeatures": [
+        "hardware VRS",
+        "true renderer MRS",
+        "game-level DRS",
+        "VRR",
+        "DRR",
+        "game geometry occlusion culling"
+      ],
+      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution.",
+      "adaptiveSamplingRemovedNote": "The volumetric rebuild reinstated VolumetricFog's Adaptive Sampling group (the shared Override-first contract) and added VolumetricDust's; both scale their scattered-spiral and path-march budgets through the shared EFX_AdaptiveSampleCount helper."
+    },
+    "depthBufferControl": {
+      "presets": [
+        "Full Screen",
+        "Foreground",
+        "Midground",
+        "Background",
+        "Midground + Background",
+        "Custom Range"
+      ],
+      "controls": [
+        "Depth range",
+        "Near depth layer",
+        "Far depth layer",
+        "Culling softness"
+      ],
+      "contract": "Every effect exposes an independent Depth Buffer control group. The near/far layers are culling points in ReShade normalized linearized depth; Culling softness feathers both boundaries. Full Screen is the default and performs no depth fetch. Resolution and gating are centralized: EFX_Kernel_DepthState (Core/EchelonFX_Kernel.fxh) resolves the effective configuration from the Override toggle, the framework globals or the historical defaults and resolves the framework's variation verdict (texel 1.y) as the authoritative depth-presence signal when the framework runs, the per-effect *_DepthAvailable (the 4.x bufready_depth source) as the framework-off fallback, into one usable flag (ReShade 5.0+ silently drops bufready_depth; the lightweight EFX_Kernel_DepthUsable helper encodes the same logic for sites that fetch only texels 0+1); EFX_Kernel_DepthGate applies it exactly once per composite (collapse to full screen when depth is unusable or Full Screen is selected, without sampling depth; otherwise the corrected EFX_DepthBandMask from Core/EchelonFX_Common.fxh times the effect's presence factor). The band mask normalizes custom slider order, skips the boundary ramps at the near/far plane edges (Foreground fully covers the near plane, Background the sky), clamps the transition to half the band width so the interior always reaches full strength, and renders degenerate zero-width ranges as an empty selection. The Depth Buffer debug view renders through the same band mask. Composites that already hold the pixel's own linearized depth for their effect mathematics (the depth-of-field circle-of-confusion model, the bloom chain gating) apply the gate through its pre-sampled-depth form EFX_Kernel_DepthGateD, which is bit-identical to the uv form and removes the duplicated depth fetch the uv form would cause there."
+    },
+    "chromaticAberrationModes": {
+      "values": [
+        "None",
+        "RGB Shift",
+        "Radial Zoom",
+        "Spectral Fringe",
+        "Lens Profile",
+        "Spectral Dispersion"
+      ],
+      "contract": "Consolidated per-effect lens-fringe system modeled after the blend-mode system. Default None costs nothing. Fringing is applied by the shared compositor inside the effect's affected region only and is energy-normalized (no hue shift). Lens Profile is the physical radial model: aspect-corrected displacement (circular on any display shape) with a radius^power falloff and the red/blue amplitudes fixed at 1.0 (the lens shape is a calibrated physical constant - the former texel-3 shape sliders were retired); per-effect overrides reroute only style and strength. Historical style values 0-3 are unchanged."
+    },
+    "blendRegionContract": "Every blend mode applies the shared region factor (depth validity x user Depth Range x effect presence) exactly once, inside EFX_CompositeMasked: Normal fades the effect's raw layer toward the untouched source outside the region (so the selected depth range gates the default mode identically to the artistic modes); artistic modes blend inside the region and degrade to the unmodified input outside it; the chromatic-aberration fringe is region-confined in all modes. Effects pass their full raw layer plus the region factor and never pre-fade their own output.",
+    "frameworkControlContract": {
+      "header": "Core/EchelonFX_Kernel.fxh",
+      "foundationEffect": "Core/EchelonFX_Framework.fx",
+      "foundationTechniqueLabel": "EchelonFX | Framework",
+      "purpose": "The 'EchelonFX | Framework' effect hosts every shared/global system (Quality, Blending, Film Grain, Depth Buffer, Motion Vectors, Chromatic Aberration, Debanding & Dithering, Debug) in that exact group order and publishes them into the shared EchelonFX_FrameworkControls texture; it also captures the pristine pre-effect frame into EchelonFX_FrameworkOriginal for the shared Split Screen A/B debug view and the motion-vector provider's current-frame input. Every effect inherits the globals through its own per-system Override toggles and the Global quality entry, and the framework must always be ordered first because it acts as the group's framework and kernel.",
+      "controlTexture": {
+        "name": "EchelonFX_FrameworkControls",
+        "width": 13,
+        "height": 1,
+        "format": "RGBA16F",
+        "sharedByName": true
+      },
+      "texelLayout": {
+        "texel0": [
+          "DepthLayer",
+          "DepthNear",
+          "DepthFar",
+          "MAGIC 0.5"
+        ],
+        "texel1": [
+          "DepthCull",
+          "DepthValid",
+          "CAMode",
+          "CAStrength"
+        ],
+        "texel2": [
+          "BlendMode",
+          "Opacity",
+          "Quality",
+          "DebugMode"
+        ],
+        "texel3": [
+          "DebugSplitSide",
+          "CALensRed (stub 1.0)",
+          "CALensBlue (stub 1.0)",
+          "CALensPower (stub 2.0)"
+        ],
+        "texel4": [
+          "DebandMode",
+          "DebandStrength",
+          "DebandThreshold",
+          "DebandSampling"
+        ],
+        "texel5": [
+          "DitherMode",
+          "DitherStrength",
+          "OutputBitDepth",
+          "RayTracingEnable (backward-compat publish)"
+        ],
+        "texel6": [
+          "DepthBaseline",
+          "AdaptiveSamplingEnable",
+          "SamplingPolicy",
+          "TargetFrameTimeMs"
+        ],
+        "texel7": [
+          "RayTracingEnable",
+          "RayLength",
+          "CameraFOV",
+          "TemporalJitter"
+        ],
+        "texel8": [
+          "JitterPattern",
+          "RaySpread (retired, 0.0)",
+          "Scatter (retired, 0.0)",
+          "Dispersion (retired, 0.0)"
+        ],
+        "texel9": [
+          "CASpread",
+          "MinimumBudgetRatio",
+          "SkipLowDepthWeightColor",
+          "ScreenshotActive"
+        ],
+        "texel10": [
+          "GrainEnable",
+          "GrainImplementation",
+          "GrainAmount",
+          "GrainSize"
+        ],
+        "texel11": [
+          "GrainAnchor",
+          "GrainShadowReach",
+          "GrainHighlightReach",
+          "GrainDecorrelation"
+        ],
+        "texel12": [
+          "FrameTag",
+          "FrameEpoch",
+          "FreshnessRecordValid",
+          "Reserved"
+        ]
+      },
+      "globalUniforms": {
+        "depth": [
+          "EFX_Framework_DepthDetection",
+          "EFX_Framework_DepthLayer",
+          "EFX_Framework_DepthNear",
+          "EFX_Framework_DepthFar",
+          "EFX_Framework_DepthCull",
+          "EFX_Framework_DepthBaseline"
+        ],
+        "chromaticAberration": [
+          "EFX_Framework_CA",
+          "EFX_Framework_CAStrength",
+          "EFX_Framework_CALensRed",
+          "EFX_Framework_CALensBlue",
+          "EFX_Framework_CALensPower"
+        ],
+        "blending": [
+          "EFX_Framework_Blend",
+          "EFX_Framework_Opacity"
+        ],
+        "filmGrain": [
+          "EFX_Framework_GrainEnable",
+          "EFX_Framework_GrainImplementation",
+          "EFX_Framework_GrainAmount",
+          "EFX_Framework_GrainSize",
+          "EFX_Framework_GrainAnchor",
+          "EFX_Framework_GrainShadowReach",
+          "EFX_Framework_GrainHighlightReach",
+          "EFX_Framework_GrainDecorrelation"
+        ],
+        "quality": [
+          "EFX_Framework_Quality"
+        ],
+        "debug": [
+          "EFX_Framework_DebugSplit",
+          "EFX_Framework_Debug"
+        ],
+        "motionVectors": [
+          "EFX_Motion_Enable",
+          "EFX_Motion_Implementation",
+          "EFX_Motion_Quality",
+          "EFX_Motion_SearchRadius",
+          "EFX_Motion_MaxDisplacement",
+          "EFX_Motion_Subpixel",
+          "EFX_Motion_AdaptiveSearch",
+          "EFX_Motion_DepthAssist",
+          "EFX_Motion_ConfidenceThreshold",
+          "EFX_Motion_AmbiguityReject",
+          "EFX_Motion_InvalidMode"
+        ],
+        "debandingDithering": [
+          "EFX_Framework_DebandMode",
+          "EFX_Framework_DebandStrength",
+          "EFX_Framework_DebandThreshold",
+          "EFX_Framework_DebandSampling",
+          "EFX_Framework_DitherMode",
+          "EFX_Framework_DitherStrength",
+          "EFX_Framework_OutputBitDepth"
+        ]
+      },
+      "inheritanceDefault": "on",
+      "overrideToggles": {
+        "depth": "OverrideDepth",
+        "chromaticAberration": "OverrideCA",
+        "blending": "OverrideBlend",
+        "filmGrain": "OverrideGrain"
+      },
+      "overrideToggleDefault": false,
+      "overrideTogglePosition": "first setting of its per-effect system group, carrying the ui_category_toggle = 1 annotation: the ReShade overlay hides the whole category while the Override toggle is off (the toggle itself stays visible), and shows every member once it is enabled",
+      "debugGroupPosition": "last group of every effect",
+      "overrideSemantics": "Per effect and per system: enabling a toggle routes that effect's system to its own local uniforms; disabling follows the global settings published by the framework effect. Preset-stored local values reactivate when the matching toggle is enabled.",
+      "qualityGlobalEntry": {
+        "item": "Global",
+        "value": 4,
+        "position": "trailing (preserves preset values 0-3 for Performance/Balanced/Quality/Ultra)",
+        "defaultFallback": "Balanced (historical default) when the framework is not running"
+      },
+      "resolutionHelper": "EFX_Kernel_Texel/EFX_Kernel_Active/EFX_Kernel_DepthValid/EFX_Kernel_PickF/EFX_Kernel_PickI/EFX_Kernel_Quality/EFX_Kernel_GrainState/EFX_Kernel_FilmGrainDelta (Core/EchelonFX_Kernel.fxh)",
+      "frameworkDefaultsMirrorHistoricalPerEffectDefaults": true,
+      "sentinelFallback": "historical-defaults",
+      "sentinelMechanism": "0.5 magic value in texel0.a (binary16-exact); an all-zero/never-written texture can never read as alive",
+      "orderingRequirement": "none",
+      "orderingNote": "The framework technique sorts first; ordering it after a consumer only delays controls by one frame (acceptable for tunables); a framework that has not run since load resolves the historical defaults, while a framework disabled after running keeps its last published globals in effect until the effects are reloaded (stale tunables only - never corruption).",
+      "depthPresenceDetection": {
+        "toggle": "EFX_Framework_DepthDetection",
+        "toggleLabel": "Depth Buffer Presence Detection",
+        "position": "first setting of the global Depth Buffer group",
+        "default": true,
+        "signals": [
+          "degenerate-content variation scan: sparse 24-point grid flags an exactly-constant depth plane (subsumes the legacy ReShade bufready_depth availability signal, silently dropped on ReShade 5.0+)"
+        ],
+        "behavior": "While no usable depth is detected, depthValid=0 is published group-wide and every depth-dependent feature deactivates; features reactivate automatically when real depth returns. Addresses game menus and pre-rendered cinematics that stop producing usable depth.",
+        "gates": "The toggle also gates the Depth Buffer Baseline below: while detection is disabled the published baseline is 0 (standard whole-depth behavior) regardless of the slider value."
+      },
+      "depthBufferBaseline": {
+        "setting": "EFX_Framework_DepthBaseline",
+        "label": "Depth Buffer Baseline",
+        "position": "second setting of the global Depth Buffer group (immediately after presence detection)",
+        "default": 0.0,
+        "sliderRange": [
+          0.0,
+          100.0
+        ],
+        "sliderScale": "whole-number percent; the framework publishes baseline / 100 as normalized linearized depth into texel 6.x",
+        "gatedBy": "Depth Buffer Presence Detection (while detection is disabled the published baseline is 0 = standard whole-depth behavior)",
+        "behavior": "Global floor on the near boundary of every depth range so effects utilizing the depth buffer do not apply to game UI elements. 0 (the default) keeps the standard manner where the whole depth is accounted for - every depth range covers the full frame exactly as the presets name them. Raised to exclude near-screen UI elements: at 80 (the empirical UI-element threshold) the Full Screen range becomes [0.80, 1] instead of [0, 1] and the Custom Range Near commences at 0.80 rather than 0. Framework-only (no per-effect override); the resolver fetches texel 6 internally.",
+        "publishedAs": "control texel 6.x",
+        "resolvedBy": "EFX_Kernel_DepthState (internal texel-6 fetch, EFX_Kernel_DepthGate / EFX_Kernel_DepthGateD floor)"
+      },
+      "chromaticAberrationEligibility": {
+        "capable": [
+          "EchelonFX_AdaptiveLens",
+          "EchelonFX_Bloom",
+          "EchelonFX_DepthOfField",
+          "EchelonFX_Diffusion",
+          "EchelonFX_VirtualLights",
+          "EchelonFX_VolumetricDust",
+          "EchelonFX_VolumetricFog"
+        ]
+      },
+      "frameworkGroupOrder": [
+        "Quality",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Chromatic Aberration",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "debugContract": {
+        "sharedViews": [
+          "Normal",
+          "Split Screen A/B",
+          "Raw Effect",
+          "Absolute Difference",
+          "Signed Contribution",
+          "Depth Buffer"
+        ],
+        "viewCount": 7,
+        "effectSpecificIndex": 6,
+        "globalOverride": "a non-Normal global Debug view drives every effect's diagnostic output; the Normal global entry hands control back to each effect's own Debug group",
+        "resolutionHelper": "EFX_Kernel_Debug(local, frameworkActive, global)",
+        "perEffectGroupPosition": "last group of every effect",
+        "removedViews": [
+          "Input (replaced by Split Screen A/B)"
+        ],
+        "renamedViews": {
+          "Final Result": "Normal"
+        },
+        "splitScreen": {
+          "layout": "vertical, left = original / right = processed at x = 0.5 (Right default; mirrored when the side selector is Left)",
+          "original": "EchelonFX_FrameworkOriginal captured by the framework's FrameworkOriginalCapture pass before any other EchelonFX effect runs",
+          "fallback": "each effect's own unmodified input sample when the framework is not running",
+          "chainSafe": true,
+          "sideSelector": {
+            "setting": "EFX_Framework_DebugSplit",
+            "label": "Split Screen Side",
+            "items": [
+              "Right",
+              "Left"
+            ],
+            "default": "Right",
+            "position": "first setting of the global Debug group",
+            "scope": "framework-only, no per-effect counterpart",
+            "publishedAs": "control texel 3.x",
+            "resolvedBy": "EFX_Kernel_DebugSplitLeft, fetched inside the EFX_DebugOutput Split Screen A/B branch only"
+          }
+        },
+        "depthView": {
+          "bands": [
+            "Foreground",
+            "Midground",
+            "Background"
+          ],
+          "fullScreenMode": "color-coded three-band layer map",
+          "namedLayerMode": "resolved band highlighted, remainder dimmed",
+          "customRangeMode": "resolved near/far span highlighted",
+          "unusableDepth": "solid magenta",
+          "helper": "EFX_DebugDepthView"
+        },
+        "screenshotGuard": {
+          "mechanism": "the framework's hidden EFX_Framework_ScreenshotActive uniform (source = \"screenshot\") publishes 1.0 into control texel 9.w while ReShade captures a screenshot",
+          "behavior": "EFX_DebugOutput collapses every diagnostic view (2 and above: Raw Effect, Absolute Difference, Signed Contribution, Depth Buffer, effect-specific) to Normal output for that frame, so no screenshot accidentally records a diagnostic view",
+          "unaffected": [
+            "Normal (0)",
+            "Split Screen A/B (1) - a deliberately framed A/B comparison screenshot stays valid"
+          ],
+          "fallback": "0.0 - with the framework disabled (or on ReShade versions where the screenshot source is unknown) the diagnostic views behave exactly as selected"
+        }
+      },
+      "originalCaptureTexture": {
+        "name": "EchelonFX_FrameworkOriginal",
+        "widthScale": 1.0,
+        "heightScale": 1.0,
+        "format": "RGBA8",
+        "sharedByName": true,
+        "writer": "framework pass FrameworkOriginalCapture (must run before every other EchelonFX effect)",
+        "consumer": "EFX_DebugOutput Split Screen A/B view only"
+      },
+      "motionVectorsGroup": {
+        "position": "seventh framework group (between Depth Buffer and Chromatic Aberration)",
+        "firstSetting": "Implementation",
+        "secondSetting": "Quality",
+        "controlTexel": "none - the settings are consumed only by the provider passes themselves, so the 12x1 control layout is unchanged",
+        "implementations": [
+          "Same-Pixel Validation",
+          "Nine-Point Local Match",
+          "Coarse-to-Fine Pyramid",
+          "Quantized Quarter-Res"
+        ],
+        "contract": "see sharedContracts.motionVectorContract"
+      }
+    },
+    "debandDitherContract": {
+      "header": "Framework-wide debanding and dithering consumed by every EchelonFX effect through the shared kernel stage (EFX_Kernel_DebandDitherState / EFX_Kernel_DebandDither in Core/EchelonFX_Kernel.fxh), applied to each effect's composite output after EFX_CompositeMasked and before the shared debug compositor. Debanding runs first, dithering last (the final operation before the quantizing back-buffer write). Both systems default to Off everywhere, so a fresh configuration renders bit-identically to the previous release and pays nothing until a system is enabled. The stage is skipped inside an effect's own effect-specific diagnostic views (indices 6 up to the effect's debug base minus one), whose content never reaches the composite - the documented exemption policy - while the shared debug views and the Debanding & Dithering diagnostics stay live everywhere; the multi-pass atrous denoiser implements the same exemption structurally (its buffer diagnostic views return before the composite exists).",
+      "frameworkGroupPosition": "after Chromatic Aberration, immediately before Debug (last shared group)",
+      "debandingModes": [
+        "Off",
+        "Standard",
+        "Advanced"
+      ],
+      "debandingModeSemantics": {
+        "Off": "no debanding work, no sampling",
+        "Standard": "one neighborhood pass at the resolved sampling quality (tap count and reach per the Sampling quality tier)",
+        "Advanced": "two neighborhood passes, the second at a doubled radius (double the taps of Standard at the same sampling level), for wider banding steps"
+      },
+      "ditheringModes": [
+        "Off",
+        "Ordered",
+        "Blue Noise"
+      ],
+      "ditheringModeSemantics": {
+        "Off": "no dithering perturbation",
+        "Ordered": "deterministic 8x8 Bayer pattern via the compact recursive construction (no arrays, no temporal term)",
+        "Blue Noise": "the framework-shared original high-pass-ranked dither tile (Textures/EchelonFX/EFX_BlueNoise64.png, declared once in Core/EchelonFX_Common.fxh as EFX_BlueNoiseTex), point-sampled and tiled; true blue-noise error spectrum, no temporal term"
+      },
+      "controls": [
+        "Debanding system",
+        "Debanding strength",
+        "Banding detection threshold",
+        "Sampling quality",
+        "Dithering system",
+        "Dithering strength",
+        "Output bit depth"
+      ],
+      "overrideToggle": "Override Debanding & Dithering",
+      "overrideTogglePosition": "first setting of the per-effect group",
+      "samplingQualityProfiles": {
+        "Performance": "1 iteration, 4 taps, reach up to 4 px, hard acceptance",
+        "Balanced": "1 iteration, 4 taps, reach up to 8 px, hard acceptance",
+        "Quality": "2 iterations, 8 taps, reach up to 12 px, hard acceptance",
+        "Ultra": "2 iterations, 8 taps, reach up to 20 px, soft acceptance knee",
+        "Global": "resolves through EFX_Kernel_Quality to the framework Quality level (historical Balanced default when the framework is off)"
+      },
+      "outputBitDepth": {
+        "auto": "resolves through ReShade's documented runtime macros: BUFFER_COLOR_BIT_DEPTH on sRGB/unknown back buffers, 10 bits on the HDR10 encodings (R10G10B10A2 PQ/HLG), half an FP16 mantissa step (11) on scRGB",
+        "manual": [
+          6,
+          8,
+          10,
+          16
+        ],
+        "amplitude": "dither amplitude = Dithering strength x 0.5 LSB(resolved bits); debanding acceptance threshold = Banding detection threshold x LSB(resolved bits)"
+      },
+      "debugDiagnostics": [
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debugDiagnosticsIndexing": "appended after each effect's own diagnostics; per-effect base index = 6 + the effect's own diagnostic count (recorded per effect in debandDitherDebugBase)",
+      "scopeRules": [
+        "applied to composite outputs only; the virtual lights' documented depth-unavailable fallback passes the untouched source through without the stage, while the depth-of-field and bloom pass-through states (master contribution zeroed, depth unavailable) still route through the stage so the shared diagnostics stay live",
+        "disabling one system leaves the other fully functional; combined operation runs deband then dither",
+        "effects cannot enable either system while it is globally Off unless their own Override Debanding & Dithering toggle is enabled (the established override contract)",
+        "changing an effect's quality never silently overwrites global debanding or dithering preferences; Sampling quality Global follows the framework Quality level only"
+      ],
+      "algorithmReferences": [
+        "Debanding methodology follows the haasn deband shader (MIT, Copyright (c) 2015 Niklas Haas); reimplemented with deterministic per-pixel hashing instead of per-frame randomness",
+        "A proprietary bit-depth-aware single-sample deband concept (the reference deband authorship) was reviewed for design reference only; no code was reused from it",
+        "Ordered dithering uses the textbook recursive Bayer construction (validator-mirrored against the canonical 8x8 matrix)",
+        "Blue Noise dithering reuses the project's own EFX_BlueNoise64 tile, originally produced for the HDR & Film Color effect and promoted to the framework system; the Interleaved Gradient Noise was evaluated as the texture-free stand-in and superseded",
+        "EchelonFX_HDRColor.fx previously carried its own output dither (EFX_HDR_DitherStrength + local tile) and an adaptive pre-tonemap deband (EFX_HDR_PrequantDeband); both were superseded and removed by this framework system - the centralized stage owns debanding and dithering for the effect, and the pre-tonemap control must stay removed (validator-pinned; the HDRColor file was later split into EchelonFX_HDR.fx + EchelonFX_ColorTone.fx, both of which integrate this framework stage)",
+        "Additional dither concepts were inspected for design reference but not reused (license incompatibility)"
+      ]
+    },
+    "filmGrainContract": {
+      "header": "The suite-wide film-grain system: the unified dispatcher EFX_Grain_Apply and the EFX_Grain_* synthesis core in Core/EchelonFX_Common.fxh, the centralized resolvers EFX_Kernel_GrainState / EFX_Kernel_FilmGrainDelta in Core/EchelonFX_Kernel.fxh, and the global group plus its full-screen application pass owned by Core/EchelonFX_Framework.fx (published on control texels 10-11).",
+      "frameworkGroupPosition": "fifth framework group (between Blending and Depth Buffer)",
+      "implementations": [
+        "None",
+        "Emulsion",
+        "Digital Sensor",
+        "Energy Conservative",
+        "Rotated Perlin",
+        "Gaussian Multiplicative",
+        "Density Perlin",
+        "Quantized Halide",
+        "Simplex Gradient"
+      ],
+      "implementationLineages": {
+        "Emulsion": "the suite's pinned core: a temporally stable bilinear value-noise cell field",
+        "Digital Sensor": "Box-Muller gaussian sensor noise inside a quasi-HDR round trip",
+        "Energy Conservative": "gamma-shaped white noise re-centered to zero mean so bright and dark excursions balance after the display transform",
+        "Rotated Perlin": "three independently rotated 3D Perlin fields with a slow continuous drift",
+        "Gaussian Multiplicative": "multiplicative gaussian gain around 1.0 (the grain modulates local exposure instead of adding light)",
+        "Density Perlin": "z-layered Perlin with density shaping and the highlight negative-noise trick",
+        "Quantized Halide": "stochastic quantization grain injected right before the level floor",
+        "Simplex Gradient": "simplex gradient noise through the per-channel min(color, 1-color) anti-clip guard"
+      },
+      "sharedControls": [
+        "Film Grain Amount (0-1; strength normalized across all implementations: perturbation magnitude for the additive lineages, gain deviation for the multiplicative lineage, quantization coarseness for Quantized Halide, density for the Perlin lineages)",
+        "Film Grain Size (0.25-4; grain cell size in pixels, bilinearly smoothed so large sizes stay smooth-edged)",
+        "Grain Anchor (0-1; the luminance the grain response is centered on, the film's exposure middle-gray anchor)",
+        "Grain Shadow Reach (0-1; how far below the anchor the response fades out)",
+        "Grain Highlight Reach (0-1; how far above the anchor the response fades out)",
+        "Grain Color Decorrelation (0-1, step 0.05; monochrome silver-halide grain to independent per-channel dye-layer grain)"
+      ],
+      "contract": "Every implementation consumes the same six shared controls, so the emulsion luminance response window (EFX_Grain_Response) and the grain-size lattice are universal across the family. Implementation None and Amount 0 each bypass before any hash evaluation (bit-identical at zero cost).",
+      "application": "Two-layered, mirroring the Override Chromatic Aberration contract. Global: the framework's own full-screen FilmGrain pass (the LAST pass of the framework technique, after MotionStoreDepth) applies the global group across the entire frame, gated on Enable AND Implementation != None AND Amount > 0 (bit-identical bypass otherwise), so the motion estimator and its frame history consume the pristine pre-grain frame. Local: each effect's Override Film Grain toggle layers the effect's own grain on its raw output through EFX_Kernel_FilmGrainDelta - scaled by the effect's presence factor, added inside the effect's region through the EFX_CompositeMasked additive delta slot (exactly like the CA fringe), and exactly zero while the override is off (the global pass covers the frame, so the grain is never doubled) or under a shared diagnostic debug view (debugMode >= 6).",
+      "kernelResolvers": [
+        "EFX_Kernel_GrainState (resolves the effective configuration: framework texels 10-11 when the framework runs, the EFX_KERNEL_GRAIN_* historical pre-feature defaults - grain off - when it doesn't)",
+        "EFX_Kernel_FilmGrainDelta (applies the LOCAL grain only when the effect's Override Film Grain is on, scaled by the effect's presence factor; returns zero for debug views >= 6)"
+      ],
+      "perEffectGroupPosition": "between Blending and Depth Buffer in every effect that carries them (the Override Film Grain toggle is the group's first setting, carrying ui_category_toggle = 1); before Debanding & Dithering in the four Reconstruction files that have no Blending/Depth Buffer groups; between the primary group and Motion Vectors in TemporalStabilization",
+      "overrideUniformShape": "<effect prefix>_OverrideGrain (toggle) + <prefix>_Grain (Implementation combo) + <prefix>_GrainAmount/_GrainSize/_GrainAnchor/_GrainShadowReach/_GrainHighlightReach/_GrainDecorrelation",
+      "temporallyStableExcept": "Rotated Perlin - its slow continuous rotation is the lineage's signature; the framework salts only it with the timer uniform"
+    },
+    "motionVectorContract": {
+      "canonicalHeader": "Core/EchelonFX_Motion.fxh",
+      "interfaceVersion": "1.0",
+      "provider": "EchelonFX_Framework",
+      "publishedTexture": {
+        "name": "EchelonFX_MotionVectors",
+        "format": "RGBA16F",
+        "resolution": "full",
+        "channels": {
+          "R": "horizontal current-to-previous displacement in normalized UV units",
+          "G": "vertical current-to-previous displacement in normalized UV units",
+          "B": "raw estimation confidence in [0,1]",
+          "A": "explicit validity flag (1.0 trusted, 0.0 untrusted)"
+        },
+        "direction": "current-to-previous: previousUV = currentUV + motionUV",
+        "zeroMotionDistinctFromInvalid": true,
+        "confidenceSeparateFromUserThreshold": true
+      },
+      "publicationRecord": {
+        "name": "EchelonFX_MotionMeta",
+        "dimensions": "1x1",
+        "format": "RGBA16F",
+        "channels": {
+          "R": "frame tag of the publishing frame (EFX_FrameTag semantics)",
+          "G": "epoch tag of the publishing frame (EFX_FrameEpoch semantics)",
+          "B": "status bits: bit0 provider enabled, bit1 depth-assisted path active",
+          "A": "EFX_MOTION_INTERFACE_VERSION"
+        }
+      },
+      "providerInput": "pristine pre-effect capture + ReShade depth buffer (never downstream composited output; no feedback cycle)",
+      "ordering": "framework first; consumers validate the frame tag so a late framework expires the publication for that frame",
+      "disabledBehavior": "explicit invalid state (validity 0) published every frame; history stores continue so re-enabling converges immediately",
+      "implementations": [
+        {
+          "name": "Same-Pixel Validation",
+          "family": "fixed-pattern local matching (zero search)"
+        },
+        {
+          "name": "Nine-Point Local Match",
+          "family": "bounded neighborhood matching with optional subpixel refinement (retained historical estimator, generalized)"
+        },
+        {
+          "name": "Coarse-to-Fine Pyramid",
+          "family": "two-level multiscale candidate search (1/16 seed, 1/4 refinement)"
+        },
+        {
+          "name": "Quantized Quarter-Res",
+          "family": "reduced-resolution estimation with a documented 2-px output lattice and candidate-margin ambiguity rejection"
+        }
+      ],
+      "qualityTiers": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ],
+      "qualityMatrix": "documented in the Framework technique comment and the group README; every implementation supports all five tiers",
+      "sharedSettings": [
+        "Enable Motion Vectors",
+        "Motion search radius (pixels)",
+        "Confidence threshold",
+        "Subpixel refinement",
+        "Adaptive search",
+        "Depth-assisted validation",
+        "Ambiguity rejection",
+        "Maximum accepted displacement (pixels)",
+        "Invalid-vector handling"
+      ],
+      "sharedSettingEvaluation": {
+        "rejected": "Estimation resolution - evaluated and rejected: the working resolutions are fixed by the declared resource ladders (full, quarter, sixteenth); quality already scales the effective search coverage, and a resolution override would require additional static textures for marginal benefit. Stored-preset values for the never-shipped control cannot exist.",
+        "neutralFallbacks": {
+          "Motion search radius": "Same-Pixel Validation (no search)",
+          "Subpixel refinement": "Same-Pixel Validation and Quantized Quarter-Res (the quantization lattice is its contract)",
+          "Ambiguity rejection": "Same-Pixel Validation (single hypothesis, never ambiguous)"
+        }
+      },
+      "consumerIntegration": {
+        "EchelonFX_TemporalStabilization": "full migration to the shared vectors (private estimator removed)",
+        "EchelonFX_AmbientOcclusion": "deterministic base implementations: not integrated (purely spatial single-pass); temporal ray-traced variants (Temporal Contact Rays, Temporal Hi-Z Visibility Rays) consume the shared vectors via EFX_Motion_Sample -> EFX_RT_TemporalHistory with the History Weight ceiling",
+        "EchelonFX_GlobalIllumination": "deterministic base implementations: not integrated (purely spatial gather); temporal ray-traced variants (Temporal Diffuse Rays, Glossy VNDF Rays) consume the shared vectors via EFX_Motion_Sample -> EFX_RT_TemporalHistory",
+        "EchelonFX_Bloom": "filtering-only consumer: Override Motion Vectors gates the temporal-persistence blend by the provider's published confidence; no per-pixel reprojection (the former persistence feature stabilizes flicker, not camera motion)",
+        "EchelonFX_DepthOfField": "assessed - not integrated: the only temporal state is the 1x1 focus plane, which glides through the frametime-based focus smoothing; per-pixel vectors add nothing",
+        "EchelonFX_Reflections": "the Stochastic SSR implementation (impl 2) consumes the shared motion vectors via EFX_Motion_Sample -> EFX_RT_TemporalHistory for temporal accumulation"
+      }
+    }
+  },
+  "effects": [
+    {
+      "id": "EchelonFX_Sharpening",
+      "category": "Sharpening",
+      "file": "Detail/EchelonFX_Sharpening.fx",
+      "technique": "EchelonFX_Sharpening",
+      "requiresDepth": false,
+      "algorithms": [
+        "Adaptive Contrast",
+        "High-Pass Residual",
+        "Edge-Adaptive Amplification",
+        "Weighted Neural-Style Residual",
+        "Directional Edge Sharpening",
+        "Multi-Scale Residual",
+        "Robust Contrast Adaptive (RCAS)",
+        "Variable-Sigma (NVGFE)",
+        "Local-Laplacian Sharpen"
+      ],
+      "diagnostic": "High-frequency residual / edge mask",
+      "privateTextures": [],
+      "assetTextures": [],
+      "qualitySelector": true,
+      "notes": "Pure-sharpening pipeline, split from local/general contrast (which lives in the dedicated EchelonFX_LocalContrast.fx effect file). Edge-Adaptive Amplification follows the FidelityFX CAS methodology (soft min/max envelope, edge-adaptive amplification); Weighted Neural-Style Residual follows the published neural-sharpening methodology (3x3 directional convolution, rectified positive/negative halves, dense recombination) with fixed offline-derived weights and makes no trained-network claim; Directional Edge Sharpening follows the NVIDIA Image Scaling (NVSharpen) methodology (orientation-selective 5-tap unsharp, local-contrast-increase gating, luma-scaled strength); Multi-Scale Residual follows the multi-band residual-decomposition methodology (fine/coarse Gaussian bands, edge-response mask, shadow recovery). Unified contract: Strength, Intensity, Radius (pixels), Detail, Edge Protection plus dedicated anti-ringing and anti-haloing limiters bounding the shared residual. Edge Protection reaches every implementation (Task 13: the neural-style mode consumes it through its quality-stage artifact-suppression cross at the 0.5 historical coefficient). Strength 0 is exactly neutral for every implementation through a uniform-coherent early bypass that folds the analysis fetch and the response math out entirely (Task 13). The Quality selector scales the analysis neighborhood (dilation rings and per-implementation refinement stages); Global follows the framework level. Task 31 consistency pass: Quality defaults to Balanced (the suite-wide local default convention; the Global entry stays selectable). Robust Contrast Adaptive (RCAS) applies the FSR negative-lobe solver (clip-solved maximum sharpening weight with a built-in noise gate; overshoot impossible by construction, so the dedicated anti-ringing/anti-haloing limiters are bypassed in that mode). Variable-Sigma (NVGFE) follows the NVIDIA GFE image-sharpening methodology (variable-sigma 3x3 convolution, squared-range denoise gate, highlight/shadow falloff; original implementation, not copied code). Round 8: Edge-Adaptive Amplification promotes its envelope to the true per-channel CAS soft min/max form at Ultra (quality 3+, zero extra samples - the per-channel mn/mx resolve from the same ring taps), damping saturated-chroma edges the luma envelope reads as flat; the luma envelope below Ultra is retained bit-identically. The Anti-Ringing/Anti-Haloing tooltips document the RCAS exemption. Round 10: the Detail, Edge Protection and Quality tooltips now name Variable-Sigma (NVGFE) as a consumer of all three (its neighborhood mean widens to the full 8-tap form at Quality, its variable sigma scales with the local luma envelope, and Edge Protection tightens its sigma ceiling) and document the RCAS exemption (its clip-solved lobe supersedes both Detail and Edge Protection by construction); the Ultra per-channel CAS comment corrects the tap source (the axial taps of the neighborhood, not the full ring the luma envelope reads).",
+      "uniformPrefix": "EFX_Sharp_",
+      "techniqueLabel": "EchelonFX | Sharpening",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Edge / Residual Mask",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7
+    },
+    {
+      "id": "EchelonFX_LocalContrast",
+      "category": "Local Contrast",
+      "file": "Detail/EchelonFX_LocalContrast.fx",
+      "technique": "EchelonFX_LocalContrast",
+      "requiresDepth": false,
+      "enabledByDefault": false,
+      "qualitySelector": true,
+      "algorithms": [
+        "Local Contrast",
+        "Contrast-Adaptive Detail Clamp",
+        "Noise-Aware Detail Recovery",
+        "Edge-Protective Kuwahara",
+        "CLAHE Luma Normalization",
+        "Amplitude-Gated Contrast",
+        "Exposure-Fusion Contrast"
+      ],
+      "diagnostic": "Detail / Luma Mask",
+      "privateTextures": [
+        "EFX_LC_BlockStats"
+      ],
+      "assetTextures": [],
+      "notes": "Dedicated local/general-contrast effect file, split out of EchelonFX_Sharpening.fx. Implementations 0-2 are the migrated former Local Contrast technique (uniform names and selector order preserved so existing presets keep their meaning). Edge-Protective Kuwahara follows the Kuwahara-unsharp methodology (variance-weighted quadrant means, halo-size mask); CLAHE Luma Normalization follows the per-block CLAHE methodology (min/max range stretch with a contrast floor, optional S-curve; one quarter-resolution block-statistics pass, EFX_LC_BlockStats RGBA16F); Amplitude-Gated Contrast follows the adaptive-IIR methodology (edge-avoiding average, piecewise-cosine amplitude-band gain); Exposure-Fusion Contrast follows the exposure-fusion methodology (K re-exposed unsharp responses weighted by disagreement and a Gaussian prior). The former eighth implementation (Histogram Equalization, the simplified local CDF redistribution with its CDF Equalization Strength dial) was removed: the pixel-alone CDF approximation was unsuitable for the effect's neighborhood-analysis contract. Unified contract: Strength, Intensity, Radius (pixels), Detail, Edge Protection, Highlight threshold, Shadow threshold. The Quality selector scales the analysis rings, CLAHE block size and fusion exposure count; Global follows the framework level. Task 13: Strength 0 is exactly neutral for every implementation, and the CLAHE implementation never reads the analysis neighborhood - both fold out through uniform-coherent early bypasses (the shared 4-24-tap fetch runs for the six non-CLAHE implementations only (impls 0-3, 5, 6; CLAHE reads the quarter-res block statistics instead), and the effect-specific diagnostic view stays live through the same predicate); the highlight/shadow threshold tooltips document the clamped knee width at the protected range's extremes. Task 31 defect fixes: the Amplitude-Gated amplitude-band gain transfer is continuous across its band (rises to the peak at 7/255, decays smoothly to its half-peak settle value at 21/255 - the former form jumped from the full peak to half the peak at 21/255); Quality defaults to Balanced (the suite-wide local default convention; Global stays selectable). Round 10: the Implementation tooltip's extended-range-awareness claim is corrected (CLAHE's block remap targets the display-referred [0,1] range like Exposure-Fusion - blocks above display white darken by the bounded ratio on extended-range back buffers; the other five implementations are extended-range aware, not six).",
+      "uniformPrefix": "EFX_LC_",
+      "techniqueLabel": "EchelonFX | Local Contrast",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": false,
+      "debugViews": [
+        "Detail / Luma Mask",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7
+    },
+    {
+      "id": "EchelonFX_HDR",
+      "category": "HDR",
+      "file": "Color/EchelonFX_HDR.fx",
+      "technique": "EchelonFX_HDR",
+      "requiresDepth": false,
+      "algorithms": [
+        "Guided Range Recovery",
+        "Highlight Expansion",
+        "Adaptive Normalization"
+      ],
+      "diagnostic": "Implementation identifier; auto-exposure state; exposure & HDR reconstruction split; recovery masks and push; shared Debanding & Dithering diagnostics",
+      "privateTextures": [
+        "EFX_HDR_ExposureStatsTex",
+        "EFX_HDR_ExposureAdaptedTex",
+        "EFX_HDR_ExposureHistoryTex",
+        "EFX_HDR_NormMinTex",
+        "EFX_HDR_NormMaxTex",
+        "EFX_HDR_NormAdaptedMinTex",
+        "EFX_HDR_NormAdaptedMaxTex",
+        "EFX_HDR_NormHistoryMinTex",
+        "EFX_HDR_NormHistoryMaxTex",
+        "EFX_HDR_GuidedBase"
+      ],
+      "assetTextures": [],
+      "exposureAdaptation": {
+        "technique": "EchelonFX_HDR",
+        "control": "Use auto exposure",
+        "enabledByDefault": false,
+        "samples": "quality-scaled 8x8..14x14 regular-grid log-luminance estimate (64-196 samples)",
+        "historyTexture": "EFX_HDR_ExposureHistoryTex",
+        "resetKey": "F10",
+        "notes": "Consolidated into the main technique: the exposure statistics/adaptation prepasses run at a negligible fixed cost (one quality-scaled 8x8..14x14 grid and two 1x1 fragments per frame) and the Use auto exposure checkbox is the single enabling control point. The metering grid scales 8/10/12/14 samples per side with the quality tier. When unchecked the adapted state is simply not applied. Stale history tags cause manual exposure fallback."
+      },
+      "uniformPrefix": "EFX_HDR_",
+      "techniqueLabel": "EchelonFX | HDR",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": false,
+      "debugViews": [
+        "Implementation Identifier",
+        "Auto-Exposure State",
+        "Exposure & HDR Reconstruction",
+        "HDR Recovery & Push",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 10,
+      "sharedStages": {
+        "exposure": [
+          "Use auto exposure",
+          "Exposure (stops)",
+          "Exposure compensation",
+          "Adaptation speed up",
+          "Adaptation speed down",
+          "Minimum exposure",
+          "Maximum exposure"
+        ],
+        "notes": "Exposure is this effect's own shared stage and applies identically to every implementation including None, ahead of the reconstruction in the processing order. The display-transform stages that formerly completed the pipeline here (tone mapping -> grading -> gamut mapping -> LUT) moved to the dedicated EchelonFX_ColorTone effect, which must be ordered after this one; blending, Debanding & Dithering (override toggle, debug base 10), Depth Buffer and Debug resolve through the framework. No Chromatic Aberration surface."
+      },
+      "systemGroupOrder": "blending-filmgrain-first",
+      "orderingRequirement": "required-before-EchelonFX_ColorTone",
+      "orderingNote": "Required pairing with the downstream display transform: the Highlight Expansion implementation inverse-tonemaps clipped highlights into real headroom that only a downstream tone operator maps back to the display range - ordering Color Tone after HDR is a requirement, not a preference, because without a downstream operator the expanded values exceed the display range and clip at white. The other two implementations, the Exposure stage and the Framework-first rule are unaffected by the pairing.",
+      "notes": "HDR-style dynamic-range reconstruction with three implementations behind a None bypass, split from the former monolithic EchelonFX_HDRColor.fx (the tone-mapping, color-grading, gamut-mapping and catalog-backed LUT display-transform stages moved to the dedicated EchelonFX_ColorTone.fx effect; the catalog include moved with them). Preset migration: technique section EchelonFX_HDRColor splits into EchelonFX_HDR (this effect) plus EchelonFX_ColorTone; every uniform here kept its name, type, default and selector indices - the Implementation selector, the Quality selector, the Strength/Intensity/Dynamic Range/Local Adaptation/Highlight Recovery/Shadow Recovery/Detail Preservation contract and the whole Exposure group (Use exposure, Use auto exposure, Exposure (stops), Exposure compensation, Adaptation speed up/down, Minimum/Maximum exposure) migrate 1:1 by renaming the section header; no uniform was renamed. Debug renumbering: the tone-mapping/grading/gamut/LUT/film-look diagnostics (former 9 and 11-14) moved to Color Tone; this effect now shows 6 Implementation Identifier, 7 Auto-Exposure State, 8 Exposure & HDR Reconstruction, 9 HDR Recovery & Push, then the shared Debanding & Dithering diagnostics at 10-12. Eleven-pass pipeline unchanged (exposure statistics/adaptation/history, the Adaptive Normalization statistics/adaptation/history chains, GuidedBase, Composite) on the same ten declared resources. Quality scales the metering grid and the reconstruction ladders through the framework Global mechanism; switching implementations or toggling stages preserves every shared setting and all temporal state. Round 11: the guided neighborhood recombination scales the stored pre-exposure ring mean by the same exposure the center carries (the former unexposed-ring/exposed-center mix biased the guided anchor by the exposure stops); the new default-0 Midtone Correction dial applies the documented measured-midtone cast removal model to Adaptive Normalization (the measured midpoint's cast subtracted weighted by midtone-ness, bias luma re-added). HDR-1 (HDR group reorganization): the HDR group's setting order was reorganized to follow a logical contract grouping without touching any uniform's name, type, default, selector indices, tooltip text or functional code - Implementation first, Quality second, the master pair (Strength immediately followed by Intensity) next, then the reconstruction contract (Dynamic Range, Local Adaptation, Highlight Recovery, Shadow Recovery, Detail Preservation), then an inert radio sub-header 'HDR: Adaptive Normalization' followed by the impl-3-specific auxiliary Midtone Correction, then an inert radio sub-header 'HDR: Defog' followed by the pre-conditioning pair (Defog + Fog Color, which were previously interleaved between Strength and Intensity). Two new inert radio uniforms were added (EFX_HDR_AdaptiveNormHeader, EFX_HDR_DefogHeader) - both default to 0, both render as section labels with a blank ui_label and a ui_text body, and neither has any effect on the image (no consumption site in any pass). All consumption sites are unchanged; the reorganization is declaration-order only."
+    },
+    {
+      "id": "EchelonFX_ColorTone",
+      "category": "Color",
+      "file": "Color/EchelonFX_ColorTone.fx",
+      "technique": "EchelonFX_ColorTone",
+      "requiresDepth": false,
+      "algorithms": [
+        "None",
+        "Custom Pipeline",
+        "LUT-Only"
+      ],
+      "diagnostic": "Implementation identifier; tone-mapping output; color-grading transform; gamut-mapping signal; LUT and film-look contributions; shared Debanding & Dithering diagnostics",
+      "privateTextures": [],
+      "assetTextures": [
+        "EFX_Catalog_LUT0",
+        "EFX_Catalog_LUT1",
+        "EFX_Catalog_LUT2",
+        "EFX_Catalog_LUT3",
+        "EFX_Catalog_LUT4",
+        "EFX_Catalog_LUT5",
+        "EFX_Catalog_LUT6",
+        "EFX_Catalog_LUT7",
+        "EFX_Catalog_LUT8"
+      ],
+      "filmLooks": [
+        "Off",
+        "Agfa Precisa 100",
+        "Agfa Ultra Color 100",
+        "Agfa Vista 200",
+        "Fuji 160C",
+        "Fuji 3510 Print",
+        "Fuji 400H",
+        "Fuji 800Z",
+        "Fuji Astia 100F",
+        "Fuji FP 100C",
+        "Fuji Provia 100F",
+        "Fuji Provia 400F",
+        "Fuji Provia 400X",
+        "Fuji Sensia 100",
+        "Fuji Superia 1600",
+        "Fuji Superia 400",
+        "Fuji Superia 800",
+        "Fuji Superia HG 1600",
+        "Fuji Superia Reala 100",
+        "Fuji Superia X-Tra 800",
+        "Fuji Velvia 100",
+        "Fuji Velvia 50",
+        "Fuji X-Trans III Astia",
+        "Fuji X-Trans III Classic Chrome",
+        "Fuji X-Trans III Pro Neg Hi",
+        "Fuji X-Trans III Pro Neg Std",
+        "Fuji X-Trans III Provia",
+        "Fuji X-Trans III Sepia",
+        "Fuji X-Trans III Velvia",
+        "Jodak Ektachrome 100VS",
+        "Kodak 2383 Print",
+        "Kodak 2393 Print",
+        "Kodak E-100 GX Ektachrome 100",
+        "Kodak Ektar 100",
+        "Kodak Elite 100 Xpro",
+        "Kodak Elite Chrome 200",
+        "Kodak Elite Chrome 400",
+        "Kodak Elite Color 200",
+        "Kodak Elite Color 400",
+        "Kodak Kodachrome 200",
+        "Kodak Kodachrome 25",
+        "Kodak Kodachrome 64",
+        "Kodak Portra 160",
+        "Kodak Portra 400",
+        "Kodak Portra 800",
+        "Lomography Redscale 100",
+        "Lomography X-Pro Slide 200",
+        "Polaroid 669",
+        "Polaroid 690",
+        "Polaroid PX-680",
+        "Polaroid PX-70",
+        "Polaroid Polachrome",
+        "Polaroid Time Zero Expired"
+      ],
+      "lutProfiles": [
+        "None",
+        "Warm Film-Inspired",
+        "Cool Cinema",
+        "Soft Neutral"
+      ],
+      "lutCatalog": {
+        "generator": "Harness/tools/native/efx_catalog/efx_catalog.c",
+        "catalogHeader": "Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh",
+        "invocation": "catalogs ship pre-generated; to re-catalog after mutating Textures/EchelonFX/LUTs run the shipped portable executable Shaders/EchelonFX/Tools/efx_catalog.exe (source: Harness/tools/native/efx_catalog, build with its build.sh|build.cmd), or the harness pipeline which runs the same tool as a freshness gate",
+        "inputDirectory": "Textures/EchelonFX/LUTs/*.cube",
+        "panelDirectory": "Textures/EchelonFX/LUTs",
+        "stablePrefixProfiles": 3,
+        "ordering": "None + the three built-in profiles first (fixed combo indices 0-3), custom cubes appended in case-insensitive filename order",
+        "textureModel": "one RGBA8 texture per .cube: the B slices packed as a ceil(sqrt(N)) grid of N x N tiles; point nearest or bilinear-plus-slice interpolation. Opt-in secondary: one RGBA32F texture3D per .cube (hardware sampling of the data ReShade parses at load), compiled in via EFX_LUT_DIRECT_CUBE 1 in EchelonFX_ColorTone.fx and selected through the conditional 'LUT Source' combo; unavailable on D3D9",
+        "builtInProfileNames": [
+          "Warm Film-Inspired",
+          "Cool Cinema",
+          "Soft Neutral"
+        ]
+      },
+      "uniformPrefix": "EFX_ColorTone_",
+      "techniqueLabel": "EchelonFX | Color Tone",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": false,
+      "debugViews": [
+        "Implementation Identifier",
+        "Tone-Mapping Output",
+        "Color-Grading Transform",
+        "Gamut-Mapping Signal",
+        "LUT Contribution",
+        "Film-Look Contribution",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 12,
+      "sharedStages": {
+        "toneMappingOperators": [
+          "Filmic Shoulder",
+          "Reinhard",
+          "Extended Reinhard",
+          "ACES-Fit Approximation",
+          "Parametric Filmic",
+          "AgX (Base)",
+          "Piecewise Filmic"
+        ],
+        "colorGrading": [
+          "Contrast",
+          "Saturation",
+          "Vibrance",
+          "Gamma",
+          "Color temperature",
+          "Tint",
+          "Shadow color",
+          "Midtone color",
+          "Highlight color",
+          "Film look",
+          "Filmic look intensity",
+          "Gamut mapping"
+        ],
+        "luts": [
+          "LUT selection",
+          "LUT strength",
+          "LUT domain handling",
+          "LUT interpolation quality"
+        ],
+        "notes": "All shared stages apply identically to every implementation including None; processing order exposure -> HDR implementation (the EchelonFX_HDR effect, required ordered before this one) -> tone mapping -> grading -> gamut mapping -> LUT -> blending -> debanding/dithering. The LUT-Only implementation bypasses the tone-mapping and grading stages regardless of their settings."
+      },
+      "systemGroupOrder": "blending-filmgrain-first",
+      "orderingRequirement": "required-after-EchelonFX_HDR",
+      "orderingNote": "Required pairing (the inverse side of the HDR entry's requirement): the HDR effect's Highlight Expansion implementation produces display-range-exceeding headroom that only a downstream tone operator maps back to the display range, so Color Tone must be ordered AFTER EchelonFX_HDR whenever the Highlight Expansion pairing (or HDR's Dynamic Range headroom generally) is in play - without an operator the expanded signal clips at white. The effect also runs standalone on any LDR frame, so the requirement scopes exactly to that pairing.",
+      "notes": "Display-transform pipelines over the decoupled shared stages, split from the former monolithic EchelonFX_HDRColor.fx (the HDR reconstruction implementations and the Exposure stage stayed in EchelonFX_HDR.fx). NEW Implementation selector: None (pure passthrough), Custom Pipeline (default 1 - every stage below runs through its own controls) and LUT-Only (the LUT stage alone; tone mapping and grading bypassed regardless of their settings). The Custom Pipeline default is rendering-neutral by construction: the Tone-Mapping operator is None (first entry - no curve, remap, key, roll-off, strength mix or migrated highlight desaturation; a zeroed Tone-mapping strength resolves identically to the None operator, desaturation included; historical preset migration: the None entry shifted old operator values 0-4 to 1-5), Use color grading defaults off (grading and gamut mapping both gated) and the LUT selection defaults None - so a fresh configuration renders identically to the former monolithic default. Preset migration map (types, defaults and selector indices unchanged): EFX_HDR_TMOperator->EFX_ColorTone_TMOperator, EFX_HDR_TMStrength->EFX_ColorTone_TMStrength, EFX_HDR_WhitePoint->EFX_ColorTone_WhitePoint, EFX_HDR_MiddleGray->EFX_ColorTone_MiddleGray, EFX_HDR_HighlightRollOff->EFX_ColorTone_HighlightRollOff, EFX_HDR_ShoulderStrength->EFX_ColorTone_ShoulderStrength, EFX_HDR_ToeStrength->EFX_ColorTone_ToeStrength, EFX_HDR_BlackLevel->EFX_ColorTone_BlackLevel, EFX_HDR_HighlightDesaturation->EFX_ColorTone_HighlightDesaturation, EFX_HDR_UseColorGrading->EFX_ColorTone_UseColorGrading, EFX_HDR_Contrast->EFX_ColorTone_Contrast, EFX_HDR_Saturation->EFX_ColorTone_Saturation, EFX_HDR_Vibrance->EFX_ColorTone_Vibrance, EFX_HDR_Gamma->EFX_ColorTone_Gamma, EFX_HDR_Temperature->EFX_ColorTone_Temperature, EFX_HDR_Tint->EFX_ColorTone_Tint, EFX_HDR_ShadowColor/MidtoneColor/HighlightColor->EFX_ColorTone_<same>, EFX_HDR_FilmLook->EFX_ColorTone_FilmLook, EFX_HDR_FilmLookStrength->EFX_ColorTone_FilmLookStrength, EFX_HDR_GamutCompression->EFX_ColorTone_GamutCompression, EFX_HDR_LUTProfile->EFX_ColorTone_LUTProfile, EFX_HDR_LUTStrength->EFX_ColorTone_LUTStrength, EFX_HDR_LUTDomain->EFX_ColorTone_LUTDomain, EFX_HDR_LUTInterpolation->EFX_ColorTone_LUTInterpolation. NEW EFX_ColorTone_Quality (default Balanced) drives the LUT tier dispatch through the framework Global mechanism; the analytic tone-mapping operators and grading transforms have no quality-dependent path by design. NO private textures of its own: the nine generated RGBA8 LUT slice-grid textures are declared by the generated catalog include (Catalogs/EchelonFX_LUTCatalog.fxh, moved here from HDRColor with the whole LUT stage). Debug renumbering: 6 Implementation Identifier, 7 Tone-Mapping Output, 8 Color-Grading Transform, 9 Gamut-Mapping Signal, 10 LUT Contribution, 11 Film-Look Contribution, then the shared Debanding & Dithering diagnostics at 12-14 (the exposure and HDR reconstruction diagnostics live in the HDR effect). One-pass technique (Composite); Blending, Debanding & Dithering (override toggle, debug base 12), Depth Buffer and Debug resolve through the framework; no Chromatic Aberration surface. Round 11: Extended Reinhard is the canonical Reinhard 2002 extended form x(1+x/Wp^2)/(1+x) - it maps exactly the White point input to white, matching the Filmic Shoulder/Parametric Filmic anchor semantics (the former asymptote variant crossed 1.0 at Wp/(Wp-1) and asymptoted to Wp > 1); the AgX (Base) comment documents the Filament evaluation form (no working-gamut conversion - Filament's own simplification, coefficient-identical sigmoid). Round 12: the Extended Reinhard tooltip now accurately states the operator is unbounded above the White point (the canonical Reinhard 2002 form grows past 1 for inputs above the anchor, unlike the bounded Filmic Shoulder / ACES-Fit / AgX operators) and pairs it with the Gamut Mapping slider or a bounded operator for display-range output - the prior \"rolls off toward 1.0 beyond it\" wording was inaccurate; the code form (canonical Eq 4, Round 11) is unchanged. ColorTone-1 reorganization (declaration-order only; operator math, defaults, ranges and consumption sites unchanged): (1) the Implementation selector was trimmed to None / Custom Pipeline / LUT-Only - the former named pipelines (Filmic Pipeline, ACES Workflow, AgX Display Transform) were retired because the Tone-Mapping Operator selector already exposes Filmic Shoulder / ACES-Fit Approximation / AgX (Base) under Custom Pipeline, making the workflow-specific implementations redundant; the composite operator-resolution block, the workflow bool, the workflow-level gamut-mapping gate, the idColor debug bar and the technique tooltip were updated to drop the retired implementations (no implementation index 3/4/5 references remain); (2) the Tone Mapping group was reorganized into operator radio sub-headers - the TMOperator selector and the shared settings (TMStrength, WhitePoint, MiddleGray, HighlightRollOff, BlackLevel, HighlightDesaturation) sit ungrouped at the top, then each operator gets an inert radio sub-header ('Tone Mapping: <Operator>') followed by that operator's specific settings (ShoulderStrength/ToeStrength/AdaptiveToe under Parametric Filmic; PiecewiseToeStrength/ToeLength/ShoulderLength/ShoulderStrength/ShoulderAngle under Piecewise Filmic; Reinhard/Extended Reinhard/ACES-Fit/AgX Base/Filmic Shoulder carry no operator-specific settings, their headers are navigation labels only); (3) the Color Grading group was reorganized into logical subgroups - 'Use color grading' master toggle (ungrouped, first), 'Color Grading: Film Look' radio (FilmLook + strength) FIRST as a creative preset entry point, basic grading (Contrast/Saturation/Vibrance/VibranceBalance/Gamma/Temperature/Tint) ungrouped, 'Color Grading: Hue Palette' radio (the existing HuePaletteHeader renamed from 'Hue Palette') wraps the 16 per-hue dials, 'Color Grading: Split Tone' radio wraps the shadow/midtone/highlight color + per-zone exposure/contrast + Split-Tone Balance, 'Color Grading: Lift Gamma Gain' radio wraps the LGG color triple and strength, 'Color Grading: Lab Shift' radio wraps the Lab a*/b* axes, Gamut Mapping stays ungrouped as the final grading op; (4) the LUTs group declarations were moved to precede the Tone Mapping group (UI group order is now Color Tone -> LUTs -> Tone Mapping -> Color Grading -> Blending -> Depth Buffer -> Debanding & Dithering -> Debug; the processing order is unchanged). Seven inert radio uniforms were added (EFX_ColorTone_TMParametricHeader, EFX_ColorTone_TMPiecewiseHeader, EFX_ColorTone_FilmLookHeader, EFX_ColorTone_HuePaletteHeader, EFX_ColorTone_SplitToneHeader, EFX_ColorTone_LGGHeader, EFX_ColorTone_LabShiftHeader) - all default to 0, all render as section labels with a blank ui_label and a ui_text body, and none has any effect on the image (no consumption site in any pass). The five operator-specific navigation sub-headers originally introduced for the Tone Mapping group (Filmic Shoulder / Reinhard / Extended Reinhard / ACES-Fit / AgX Base) were subsequently removed because those operators carry only the shared Tone-Mapping settings, so a navigation label per operator added UI clutter without value; the Parametric Filmic and Piecewise Filmic operators retain their sub-headers because they carry operator-specific settings. Task 11.1: the Film Look combo gained 29 film-stock LUT options (indices 6-34) backed by the packed RGBA8 panel atlas Textures/EchelonFX/EFX_FilmLookAtlas.png (13x13x13 cubes baked with the catalog tile convention, one 52x52 panel per look, stacked in combo order; provenance JSON beside the atlas). The five analytic options and their order are unchanged."
+    },
+    {
+      "id": "EchelonFX_Bloom",
+      "category": "Bloom",
+      "file": "Color/EchelonFX_Bloom.fx",
+      "technique": "EchelonFX_Bloom",
+      "requiresDepth": false,
+      "algorithms": [
+        "Multi-Scale Bloom",
+        "Dual-Filter Bloom",
+        "Orton Glow",
+        "HDR Highlight Bloom"
+      ],
+      "diagnostic": "Extracted highlights; wide bloom scale; implementation identifier; shared Debanding & Dithering diagnostics",
+      "privateTextures": [
+        "EFX_Bloom_ExtractTex",
+        "EFX_Bloom_HorizontalTex",
+        "EFX_Bloom_BlurTex",
+        "EFX_Bloom_Scale3Tex"
+      ],
+      "assetTextures": [],
+      "uniformPrefix": "EFX_Bloom_",
+      "techniqueLabel": "EchelonFX | Bloom",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Extracted Highlights",
+        "Wide Bloom Scale",
+        "Implementation Identifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherDebugBase": 12,
+      "orderingRequirement": "recommended-before-EchelonFX_Diffusion",
+      "orderingNote": "Recommended, not required: the Diffusion effect extracts its OWN scene-light source (it consumes no bloom buffer and no bloom highlight control), so the relative order only decides whether the bloom glow participates in the diffusion/halation gather. Bloom first lets the wide diffusion smooth the bloom glow as well (the historical combined look); Diffusion first skips that smoothing but never breaks either effect, and both work with the other's None. The Framework-first rule is unaffected.",
+      "notes": "Seven-pass pipeline (bright pass, four implementation stages through the pooled half-resolution ping-pong pair, the half-resolution third-scale reconstruction pass, composite) on four pooled ceil-half RGBA16F chain buffers. Four implementations behind one unified contract: Multi-Scale Bloom, Dual-Filter Bloom, Orton Glow and HDR Highlight Bloom; the Blur intensity dial regulates the blur magnitude independently of the spatial Radius. Split from the former EchelonFX_BloomDiffusion.fx: the Diffusion stage is now the dedicated EchelonFX_Diffusion.fx effect (its EFX_Diffuse_SourceTex buffer moved there as EFX_Diffusion_SourceTex), and the shared master Strength/Intensity pair plus Edge Protection/Depth Sensitivity stay here and govern the bloom contribution only. Preset migration: the technique name changed EchelonFX_BloomDiffusion -> EchelonFX_Bloom; every EFX_Bloom_* uniform kept its name, type, default and selector indices (the None-first implementation indices predate the split), so preset sections migrate 1:1 by renaming the section header; the Diffusion group's uniforms moved to EchelonFX_Diffusion.fx under renamed EFX_Diffusion_* names (map documented there). Debug renumbering: the Diffusion Buffer and Halation Contribution views (former 8-9) moved to the Diffusion effect; this effect now shows 6 Extracted Highlights, 7 Wide Bloom Scale, 8 Implementation Identifier, then the shared Debanding & Dithering diagnostics at 9-11. The Lens Dirt & Flare stage had already migrated to the EchelonFX_AdaptiveLens effect (the 4 lens-dirt catalog textures belong to AdaptiveLens). The former temporal-history store (pass 8, StoreHistory) and its motion-gated persistence were removed in the Bloom-1 refactor (see below). Quality scales taps and radii through the framework Global mechanism; the shared Blending, Chromatic Aberration, Depth Buffer and Debanding & Dithering systems resolve through the framework with per-effect Override toggles. Round 11: the third-scale reconstruction pass now runs for Depth-Focused Bloom too (the former 1/4-only gate black-excluded its huge-soft-glow weight and inverted the documented out-of-focus behavior); the dual-filter up chain is energy-normalized (the former avg4(coarse)+fine fold pumped a constant field ~3x through the two up stages - verified against the canonical dual-filter reference and the documented normalized-kernel form; the fold is now a convex combination and the Intensity default was retuned 0.35 -> 1.05 to preserve the historical default-layer magnitude exactly, so pre-round presets may want to re-tune); Bloom-1 refactor: the None bypass and Depth-Focused Bloom implementation, the temporal-history store pass (StoreHistory) and the EFX_Bloom_HistoryTex texture, the in-chain depth gate (EFX_Bloom_ChainGate / EFX_Bloom_TapDepthActive / EFX_Bloom_EffectDepthState), the silhouette-edge depth mask (EFX_Bloom_DepthMaskStrength), the per-tap depth-edge rejection (EFX_Bloom_DepthSensitivity), the firefly suppression (EFX_Bloom_FireflySuppression), the Gaussian bloom-curve mean/spread dials (EFX_Bloom_ToneCurveHeader / EFX_Bloom_CurveMean / EFX_Bloom_CurveSpread), the depth-focus subgroup (EFX_Bloom_FocusHeader / EFX_Bloom_FocusDepth / EFX_Bloom_FocusRange / EFX_Bloom_FocusBias), the Motion Vectors group (EFX_Bloom_OverrideMotion / EFX_Bloom_MotionConfidence / EFX_Bloom_FrameCount / EFX_Bloom_FrameTimeMs / EFX_Bloom_TargetFrameTimeMs / EFX_Bloom_TemporalPersistence), the Motion.fxh include and the EFX_Bloom_StoreHistoryPS function were all removed. The Gaussian recombination now uses the fixed historical defaults (mean 1.0, spread 0.45) inlined directly. The surviving implementations are 0 Multi-Scale Bloom (was 1), 1 Dual-Filter Bloom (was 2), 2 Orton Glow (was 3) and 3 HDR Highlight Bloom (was 4); the master Strength = 0 fast-path at the composite handles the disabled case (the former None implementation). The pipeline is now seven passes (Extract, BloomA1, BloomA2, BloomB1, BloomB2, BloomScale3, Composite) on four pooled ceil-half RGBA16F chain buffers. The luminance-control sliders (Highlight Threshold, Highlight Knee, Highlight Expansion Ceiling, Scene-Adaptive Intensity, Scene-Adaptive Saturation) were widened to 0..2 (or 1..128 for the Ceiling) at fine 0.005 / 0.01 / 0.25 steps for precise luminance control across all implementations. The composite's chain-depth fetch collapses to the framework gate predicate only; the CA fringe is now gated by bloom presence (any(bloom > 0.0)) so it only applies where bloom is actually present. The shared Depth Buffer group (OverrideDepth / DepthLayer / DepthNear / DepthFar / DepthCull) and the hidden EFX_Bloom_DepthAvailable uniform are kept (the framework composite depth gate)."
+    },
+    {
+      "id": "EchelonFX_Diffusion",
+      "category": "Bloom",
+      "file": "Color/EchelonFX_Diffusion.fx",
+      "technique": "EchelonFX_Diffusion",
+      "requiresDepth": false,
+      "algorithms": [
+        "Pro-Mist / Soft FX",
+        "Black Pro-Mist",
+        "Vintage Film Halation",
+        "Optical Printing Glow"
+      ],
+      "diagnostic": "Diffusion buffer; halation contribution; implementation identifier; shared Debanding & Dithering diagnostics",
+      "privateTextures": [
+        "EFX_Diffusion_SourceTex"
+      ],
+      "assetTextures": [],
+      "uniformPrefix": "EFX_Diffusion_",
+      "techniqueLabel": "EchelonFX | Diffusion",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Diffusion Buffer",
+        "Halation Contribution",
+        "Implementation Identifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherDebugBase": 12,
+      "orderingRequirement": "recommended-after-EchelonFX_Bloom",
+      "orderingNote": "Recommended, not required: this effect extracts its OWN scene-light source (the Source pass with the Diffusion threshold/knee and the documented fixed 12x expansion ceiling; it consumes no bloom buffer and no bloom highlight control), so ordering it after Bloom only decides whether the bloom glow participates in the diffusion/halation gather - the historical combined look - while any other order composes cleanly (the stage works with Bloom's None). The Framework-first rule is unaffected.",
+      "notes": "Two-pass pipeline: the dedicated scene-light source extraction at ceil-half resolution (the Source pass) and the full-resolution composite. Split from the former EchelonFX_BloomDiffusion.fx and completely independent of the Bloom effect's implementation and highlight controls. Task 2 overhaul: the Chromatic Aberration group and all CA functionality were removed (CA is prohibited in this file); the Depth Sensitivity setting was removed (redundant for this file). Four new film-emulsion / optical-printer implementations fully utilize all shared Diffusion group settings: Pro-Mist / Soft FX (0, the Tiffen Soft-FX / Schneider Digicon family - bidirectional gather with highlight-keyed soft bloom); Black Pro-Mist (1, contrast-reducing photographic blend with controlled flare); Vintage Film Halation (2, silver-halide spectral red-channel backscatter); Optical Printing Glow (3, multi-radius cascaded gather for the creamy optical-printer look). The halation sub-stage is decoupled through the Enable Halation toggle. Override groups (Blending, Depth Buffer, Debanding & Dithering) presence-scale through diffusionPresence. Debug views: 0-5 shared, 6 Diffusion Buffer, 7 Halation Contribution, 8 Implementation Identifier, 9-11 DD diagnostics."
+    },
+    {
+      "id": "EchelonFX_SpatialDenoiser",
+      "category": "Reconstruction",
+      "file": "Reconstruction/EchelonFX_SpatialDenoiser.fx",
+      "technique": "EchelonFX_SpatialDenoiser",
+      "requiresDepth": false,
+      "algorithms": [
+        "Cross-Bilateral 5-Tap",
+        "Atrous-Inspired 9-Tap",
+        "Impulse / Firefly Clamp",
+        "Variance-Guided Adaptive Filter"
+      ],
+      "diagnostic": "Edge magnitude / local residual / depth agreement",
+      "privateTextures": [],
+      "assetTextures": [],
+      "notes": "Single-pass final-color denoising; not an estimator-aware radiance denoiser.",
+      "uniformPrefix": "EFX_DN_",
+      "techniqueLabel": "EchelonFX | Spatial Denoiser",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Edge / Residual Mask",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7
+    },
+    {
+      "id": "EchelonFX_AmbientOcclusion",
+      "category": "Ambient Occlusion",
+      "file": "Lighting/EchelonFX_AmbientOcclusion.fx",
+      "technique": "EchelonFX_AmbientOcclusion",
+      "requiresDepth": true,
+      "algorithms": [
+        "Compact SSAO",
+        "Horizon-Weighted SSAO",
+        "Multi-Radius SSAO",
+        "Depth-Bilateral AO",
+        "Short-Range Contact AO",
+        "Ground-Truth GTAO",
+        "Thickness-Aware Bitmask GTAO",
+        "Solid-Angle GTAO",
+        "Multi-Layer GTAO",
+        "HBAO+"
+      ],
+      "diagnostic": "AO / shadow (the RG16F temporal handoff carries exactly these two diagnostic slots; ray tracing and the temporal implementations route the same two)",
+      "privateTextures": [
+        "EFX_AO_Temporal",
+        "EFX_AO_SmoothedNormals",
+        "EchelonFX_AOHistory",
+        "EchelonFX_HiZMip0",
+        "EchelonFX_HiZMip1",
+        "EchelonFX_HiZMip2",
+        "EchelonFX_HiZMip3",
+        "EchelonFX_HiZMip4",
+        "EchelonFX_HiZMip5",
+        "EchelonFX_BentNormals"
+      ],
+      "assetTextures": [],
+      "adaptiveSampling": {
+        "control": "EFX_AO_SamplingPolicy",
+        "policyUniformOptions": [
+          "Fixed Quality",
+          "Depth/Edge Adaptive",
+          "Frame-Time Guard",
+          "Hybrid Adaptive"
+        ],
+        "default": "Fixed Quality",
+        "complexitySignal": "range of cached cardinal depth taps",
+        "minimumSamples": 4,
+        "frameTimeSource": "frametime"
+      },
+      "notes": "Radius is view-relative: the screen-space kernel is radius/depth (capped), so occlusion covers a consistent world-space neighborhood and enlarging the radius no longer inflates artificial shadows around near geometry. A depth-difference falloff window fades occluders far in depth. Opt-in shared ray-traced visibility estimator (cosine-hemisphere rays, squared-distance hit falloff); the Temporal Contact Rays implementation accumulates through the shared Framework motion-vector provider. Optional Shadow Casting group (a unique category name across the suite) marches toward a screen-space light direction with depth-relative weighting and a quadratic penumbra widening; it sees only depth-buffer-visible geometry and composes through the AO Strength. Three-pass technique (estimate/composite/store) hosts the temporal payload pair (RG16F full-resolution, frame-tagged history). Round 14: the primary-group category misspelling 'Ambient Occulusion' (8 occurrences, present since the file's creation) is corrected to 'Ambient Occlusion' - a real preset-category-key defect (a preset stored with the correct spelling would not have matched the misspelled category; the technique label was already correct). The EchelonFX_RayTracing.fxh shared spatial stage is EFX_RT_SpatialFilter (the depth-aware bilateral filter applied to the temporally-resolved payload in the composite); the standalone EFX_RT_SpatialDenoise / EFX_RT_ATrousFilter helpers were removed after the full-suite audit confirmed zero call sites. Round 15: new RT impl 6 'Temporal Hi-Z Visibility Rays' added - the Hi-Z Visibility Rays estimator (impl 4's single-ray conservative-leap pyramid march) + the existing EFX_RT_TemporalHistory temporal chain (impl 2's MV-consuming machinery). Extends the MV-consuming RT coverage from 1 implementation to 2; the higher per-frame variance of the single-ray Hi-Z march makes temporal accumulation correspondingly more valuable, so the noise resolves over frames instead of standing still. Reuses the existing Hi-Z pyramid (6 R16F passes) + the existing AO history pair (RG16F, tag-in-green); zero new textures/passes - dispatch-wiring only (the Hi-Z march condition extended to impl 6, the multi-ray path excludes impl 6, the temporal-routing conditions across estimate/composite/store extended from == 2 to == 2 || == 6). Directly answers the 'more MV-consuming implementations' + 'more ray tracing' goals. The RT selector grows from 5 to 6 entries. Round 16: new RT impl 5 'Hemisphere Multi-Bounce Rays' added (the 'more ray tracing' goal) - spawns a secondary cosine ray at each primary hit surface and accumulates the combined multi-bounce visibility 1-(1-p)(1-s) over the bounce chain. The secondary ray is 40% of the primary length at half the step budget, reusing the shared EFX_RT_MarchView march + the 5-tap EFX_RT_NormalFromPositions normal reconstruction at the hit surface (march.uv). The RT selector grows from 6 to 7 entries (impl 5 inserted at index 5, before the Round-15 impl 6 'Temporal Hi-Z'). Also verified the MV + denoising + temporal integration: all 3 standalone effects (EchelonFX_SpatialDenoiser, EchelonFX_AtrousDenoiser, EchelonFX_TemporalStabilization) are compliant with the Round 12/13 depth contract (state.usable / EFX_Kernel_DepthUsable, no stale bare *_DepthAvailable gates), the MV provider is shared (the framework publishes once, multiple consumers read - no history-texture conflicts), and the AtrousDenoiser header documents the stacking warning ('Enable this OR EchelonFX_SpatialDenoiser, not both'). No integration defects found. Round 17: fixed a P1 operator-precedence regression introduced by Round 15's replace_all (the temporal-active routing at 3 sites - the temporalActive flag, the composite ao-application, and the store clamp routing - parsed 'RTEnable && impl==2 || impl==6' as '(RTEnable && impl==2) || impl==6' due to HLSL precedence (== > && > ||), making impl==6 TRUE regardless of RTEnable; this corrupted the history store + the debug view 6 diagnostic when a user selected impl 6 then disabled RT). Fixed: the OR is now parenthesized 'RTEnable && (impl==2 || impl==6)', matching the sibling SSGI/SSR form. Bit-identical for all working configs (the bug only triggered on the non-default impl-6+RT-disabled path); zero golden drift. Validator regression assertion added (the unparenthesized form is now banned). Round 18: addressed the two Round-17 deferred items. (1) EFX_RT_TangentFrame in EchelonFX_RayTracing.fxh now uses EFX_SafeNormalize instead of the bare normalize intrinsic - prevents NaN generation at the screen-border pixel row where the 5-tap normal reconstruction (EFX_RT_NormalFromPositions) collapses to a zero cross (EFX_ClampUV makes the +-px neighbor taps read the center texel, so cross(axis, (0,0,0)) = (0,0,0) and normalize((0,0,0)) = NaN). Reachable via the impl 5 secondary-bounce path (which reconstructs the hit normal at march.uv). Bit-identical for all non-degenerate normals (rsqrt(max(dot, EFX_EPSILON)) == rsqrt(dot) when dot >= EFX_EPSILON); the downstream march already handled NaN safely (NaN comparisons are false -> no hit -> no propagation), so the only consequence was ~4-8 wasted march iterations at the last 1-pixel border ring - now eliminated. (2) The AO Hi-Z pyramid comment now carries the SSR-style unconditional-pass caveat (the 6 reduction passes run unconditionally; ReShade techniques cannot skip passes; cost ~1.33x full-screen PS work, mostly at the smallest mips). Round 53: new Shadow Casting group control - Indoor/Outdoor Adaptation (a depth-buffer classifier built on the shared EFX_IndoorFactor helper in EchelonFX_RayTracing.fxh - four cardinal 1px depth taps, gated behind the slider so zero cost at default - that emphasizes the ray-traced AO estimator and the Shadow Casting directional march in enclosed spaces and restricts them in open areas where rays escape to sky and produce streak/band artifacts across vast depth ranges; also adapts the Depth Bias and Depth Falloff rejection tighter indoors and looser outdoors). Applies equally to the Shadow Casting group and the AO ray-traced estimator through one rtEmphasis factor. Default 0 (bit-identical to the historical behavior). Round 58: new Shadow Casting group control - Shadow Spread & Scattering (EFX_AO_ShadowSpread, default 0) reduces the occlusion term in already-dark regions (prevents deep-shadow crushing) while preserving full occlusion in midtones via a luminance smoothstep (0.0->0.5), preserving full occlusion in bright regions where shadows are most visible. The shared EFX_IndoorFactor classifier gains the horizon/background depth term (same as GI). The adaptive-sampling minimumSamples field (4) documents the shared ring/march/step floor; the Ground-Truth GTAO implementation's steps grid floors at 1 under the depth/edge-adaptive policies (2x2 depth taps at zero complexity). The technique ships enabled by default (the deterministic estimator is the stable low-cost default; the Reflections counterpart ships enabled=false - each Lighting technique documents its own default state). Bus round: the Hi-Z pyramid, the AO history and the new bent-normal bus are shared Lighting-family cross-effect textures (declared once in Core/EchelonFX_RayTracing.fxh; this effect's technique is the writer - the same merged-by-name mechanism the framework motion-vector contract uses). The mip-0 depth prepass additionally writes an edge-preserving smoothed normal through its MRT second target (Normal Smoothing, default 0 = bit-identical); the estimate pass writes the bent-normal bus through its own MRT second target (true arc-integral bent normals under the Ground-Truth and Solid-Angle GTAO implementations, the geometric normal under ray tracing, the no-data sentinel otherwise). New Multi-Layer GTAO implementation: two shared-core GTAO estimates at two radii composed as 1-(1-coarse)(1-contact). Opt-in GTAO far-field mip sampling routes horizon taps beyond four pixels through the shared pyramid with a level-scaled confidence. The RT group gains the shared Jitter Pattern selector (blue-noise phase source). Round 61 (13-point review verification): the Hi-Z estimator marchers (impls 4/6) gained the first-sample self-intersection guard their Reflections twin (Hi-Z Conservative SSR) already carries - the hzT = 0 sample sits at the normal-lifted origin, so a hit test there could only fire on the receiver's own surface shell (a lifted origin projected onto a nearer neighbor texel at a depth discontinuity, or a Normal-Smoothing-substituted normal leaving the lift with a positive floor difference, recorded the receiver's own texel as a full-strength occluder); the guard is bit-identical for every in-contract input because at t = 0 the only hittable surface is the receiver itself.",
+      "uniformPrefix": "EFX_AO_",
+      "techniqueLabel": "EchelonFX | Ambient Occlusion",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "AO / Shadow / Depth",
+        "Indoor/Outdoor Classifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 8,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "rayTracing": {
+        "contractHeader": "Core/EchelonFX_RayTracing.fxh",
+        "enable": "EFX_AO_RTEnable",
+        "implementations": [
+          "Stochastic Contact Rays",
+          "Long-Range Visibility Rays",
+          "Temporal Contact Rays",
+          "Exponential-March Contact Rays",
+          "Hi-Z Visibility Rays",
+          "Hemisphere Multi-Bounce Rays",
+          "Temporal Hi-Z Visibility Rays"
+        ],
+        "cameraModel": "Ray-Tracing Camera Field Of View (the Ground-Truth GTAO implementation, the ring-based deterministic estimators' geometric-horizon weighting and the ray-traced estimators reconstruct view space)",
+        "reachMapping": "Ray Length multiplies the view-relative Occlusion Radius footprint converted to view units at the receiver depth",
+        "notes": "Cosine-hemisphere visibility rays; each validated non-sky hit occludes its direction with a squared distance falloff; Long-Range Visibility Rays double the reach with a quadratic stride distribution and a reduced ray count. Sky receivers are unoccluded by definition (zero cost). Temporal Contact Rays adds the shared motion-vector-validated accumulation (physical pre-Strength payload; Strength stays a composite-stage control).",
+        "temporal": {
+          "implementation": "Temporal Contact Rays",
+          "base": "Stochastic Contact Rays",
+          "provider": "EchelonFX_Framework (Motion Vectors group, canonical Core/EchelonFX_Motion.fxh contract)",
+          "payload": "EFX_AO_Temporal RGB unused / R = accumulated physical occlusion (pre-Strength, shadow-composed), G = resolved region factor",
+          "history": "EFX_AO_History R = accumulated occlusion, G = exact frame tag of the writing frame",
+          "validation": "publication freshness, vector validity, consumer confidence threshold, half-texel border, previous-frame tag, depth-rejected bilinear support floor (shared EFX_RT_TemporalHistory)",
+          "consumption": "EFX_Motion_Published -> EFX_Motion_Sample -> EFX_RT_TemporalHistory (History Weight ceiling scaled by the depth-rejected resample support and the optional Adaptive Feedback / Motion Decay modulations) -> final-feedback blend; unpublished/expired providers fall back to the current-frame estimate"
+        }
+      },
+      "cameraModel": "Ray-Tracing Camera Field Of View (the Ground-Truth GTAO implementation, the ring-based deterministic estimators' geometric-horizon weighting and the ray-traced estimators reconstruct view space)"
+    },
+    {
+      "id": "EchelonFX_GlobalIllumination",
+      "category": "Global Illumination",
+      "file": "Lighting/EchelonFX_GlobalIllumination.fx",
+      "technique": "EchelonFX_GlobalIllumination",
+      "requiresDepth": true,
+      "algorithms": [
+        "Fast Neighborhood",
+        "Depth-Weighted Gather",
+        "Diffuse Color Bleed",
+        "Edge-Aware Clamped Gather",
+        "Multi-Scale Edge-Aware Indirect",
+        "Light-Source Emitter Gather"
+      ],
+      "diagnostic": "Indirect radiance / estimator weights (ray tracing: radiance / ray hit fraction / mean hit distance; temporal: radiance / history resample support / History Weight-scaled support; gather: radiance / mean depth weight / mean edge weight)",
+      "privateTextures": [
+        "EchelonFX_SceneMips",
+        "EFX_SSGI_Temporal",
+        "EFX_SSGI_History"
+      ],
+      "assetTextures": [],
+      "adaptiveSampling": {
+        "control": "EFX_SSGI_SamplingPolicy",
+        "policyUniformOptions": [
+          "Fixed Quality",
+          "Depth/Edge Adaptive",
+          "Frame-Time Guard",
+          "Hybrid Adaptive"
+        ],
+        "default": "Fixed Quality",
+        "complexitySignal": "range of cached cardinal depth taps",
+        "minimumSamples": 4,
+        "lowDepthWeightColorRejection": true,
+        "frameTimeSource": "frametime"
+      },
+      "uniformPrefix": "EFX_SSGI_",
+      "techniqueLabel": "EchelonFX | Global Illumination",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Indirect Radiance / Gather Weights",
+        "Indoor/Outdoor Classifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 8,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "rayTracing": {
+        "contractHeader": "Core/EchelonFX_RayTracing.fxh",
+        "enable": "EFX_SSGI_RTEnable",
+        "implementations": [
+          "Diffuse Rays",
+          "Diffuse Rays + Hit Bounce",
+          "Temporal Diffuse Rays",
+          "Glossy VNDF Rays"
+        ],
+        "cameraModel": "Ray-Tracing Camera Field Of View (consumed by every GI estimator: the ray-traced march, the deterministic gather's normal/hemisphere projection and the SSIL sub-stage)",
+        "reachMapping": "Ray Length multiplies the Radius footprint converted to view units at the receiver depth",
+        "notes": "Cosine-hemisphere rays marched through the shared bounded screen-space march; validated hits contribute the hit pixel radiance with a linear distance falloff; sky escapes contribute nothing; Hit Bounce adds a bounded 4-tap brightness-weighted absolute-radiance gather (half of its mean) at each hit.",
+        "temporal": {
+          "implementation": "Temporal Diffuse Rays",
+          "base": "Diffuse Rays",
+          "provider": "EchelonFX_Framework (Motion Vectors group, canonical Core/EchelonFX_Motion.fxh contract)",
+          "payload": "EFX_SSGI_Temporal RGB = accumulated raw indirect radiance, A = resolved region factor",
+          "history": "EFX_SSGI_History RGB = accumulated radiance, A = exact frame tag of the writing frame",
+          "validation": "publication freshness, vector validity, consumer confidence threshold, half-texel border, previous-frame tag, depth-rejected bilinear support floor (shared EFX_RT_TemporalHistory)",
+          "consumption": "EFX_Motion_Published -> EFX_Motion_Sample -> EFX_RT_TemporalHistory (History Weight ceiling scaled by the depth-rejected resample support and the optional Adaptive Feedback / Motion Decay modulations) -> final-feedback blend; unpublished/expired providers fall back to the current-frame estimate"
+        }
+      },
+      "notes": "Single-pass depth-weighted gather (five parameterizations of one kernel) with an opt-in shared ray-traced estimator (cosine-hemisphere rays, optional second-bounce gather). Low-depth-weight color taps are rejected before sampling. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. Three-pass technique (estimate/composite/store) hosts the temporal payload pair (RGBA16F full-resolution, frame-tagged history); the Temporal Diffuse Rays implementation accumulates the raw indirect radiance through the shared Framework motion-vector provider. Round 14: the EchelonFX_RayTracing.fxh shared spatial stage is EFX_RT_SpatialFilter (the depth-aware bilateral filter applied to the temporally-resolved payload in the composite); the standalone EFX_RT_SpatialDenoise / EFX_RT_ATrousFilter helpers were removed after the full-suite audit confirmed zero call sites. Round 53: two new Indirect Lighting group controls - Spread & Scattering (pushes GI into dark regions via a luminance-gated boost on the composite payload, smoothstep 0.3->0.7, so highlights/light sources/already-lit surfaces are never overexposed; composes with the Brightness Protection gate) and Indoor/Outdoor Adaptation (a depth-buffer classifier built on the shared EFX_IndoorFactor helper in EchelonFX_RayTracing.fxh - reuses the four cardinal axial depths every estimator already samples, zero extra fetches - that emphasizes ray-traced GI and the SSIL sub-stage in enclosed spaces and restricts them in open areas where rays escape to sky; also adapts the Depth Bias and Depth Falloff rejection tighter indoors and looser outdoors). Both default 0 (bit-identical to the historical behavior). Round 58: Spread & Scattering refined - the boost multiplier capped at 0.8x (the slider tops at 1.5, so the maximum boost is 1 + 1.5 x 0.8 = 2.2x on the darkest pixels, down from the prior 2x linear form) to prevent scene-wide overexposure when many dark pixels accumulate the boost; the luminance gate (smoothstep 0.3->0.7) is unchanged. The shared EFX_IndoorFactor classifier gains a horizon/background depth term (horizonFade = 1 - smoothstep(0.6, 0.95, centerDepth)) that reduces the indoor factor for receivers far into the background depth band, limiting RT where the depth range extends to the horizon even when the immediate cardinal neighbors are not sky. The technique ships enabled by default (the deterministic gather is the stable low-noise default; the Reflections counterpart ships enabled=false - each Lighting technique documents its own default state). Bus round: the scene mip pyramid is the shared Lighting-family cross-effect texture (declared once in Core/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer - mip 0's alpha carries the frame tag the Reflections effect's roughness cone tracing validates through EFX_RT_SceneMipsFresh). The RT group gains the Jitter Pattern selector (blue-noise phase source), the Bent Normal Guidance consumer (recenters the diffuse hemisphere on the shared bent-normal bus, agreement-scaled, default 0 = bit-identical) and the Cross-Effect Bounce consumer (extends Multi-Bounce with the shared reflection-radiance bus, default 0 = bit-identical). The History Clamp selector gains the YCoCg Variance mode (the stochastic-SSR/GI TAA lineage: the moments box in YCoCg clamps chroma tightly while keeping luma's statistical range)."
+    },
+    {
+      "id": "EchelonFX_SpatialAA",
+      "category": "Reconstruction",
+      "file": "Reconstruction/EchelonFX_SpatialAA.fx",
+      "technique": "EchelonFX_SpatialAA",
+      "requiresDepth": false,
+      "algorithms": [
+        "Luma Edge AA",
+        "Color Edge AA",
+        "Soft Spatial AA",
+        "Directional 8-Tap Resolve",
+        "SMAA-Style Edge Detect"
+      ],
+      "diagnostic": "Edge mask",
+      "privateTextures": [],
+      "assetTextures": [],
+      "uniformPrefix": "EFX_AA_",
+      "techniqueLabel": "EchelonFX | Spatial Anti-Aliasing",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Edge Mask",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7
+    },
+    {
+      "id": "EchelonFX_Relief",
+      "category": "Relief",
+      "file": "Detail/EchelonFX_Relief.fx",
+      "technique": "EchelonFX_Relief",
+      "requiresDepth": false,
+      "algorithms": [
+        "Color-Derived Relief",
+        "Depth-Gradient Relief",
+        "Directional Emboss",
+        "Smart Emboss (Contrast-Weighted)",
+        "Parallax Height Relief"
+      ],
+      "diagnostic": "Gradient / pseudo-normal",
+      "privateTextures": [],
+      "assetTextures": [],
+      "notes": "Dedicated relief file: every implementation is a screen-space relief technique. Normal reconstruction uses edge-aware shallower-side depth differences so normals never straddle geometry silhouettes. Directional Emboss upgrades the former pedestal-only Emboss Detail to a light-direction-steered second-difference emboss (the Height control drives the original pedestal as a component; the shared contract reaches it fully - Relief Scale/Radius scale the tap spacing, Contrast compresses/expands the response, Intensity applies the direct response scale on top of Strength and Detail scales the centered tap profile's spread). Smart Emboss weights diagonal color differences by local contrast and clamps the relief delta through the shared halo guard (fixed documented fraction of the center color, shared with Directional Emboss). Parallax Height Relief treats the luma as a heightfield and displaces the sample UV with occlusion-weighted steep-parallax stepping (screen-space parallax approximation, not true POM); the displacement reach is governed by Relief Scale x Radius x Height, and two response shapings make the approximation read as relief - light-facing slope micro-shading at the displaced position (the heightfield's own Lambert term, two extra taps, exactly neutral on flat fields, gain scaled by Detail) and displacement-fade compositing (the displaced sample blends in by the resolved displacement so flat heightfields keep their original texel). Unified contract (streamlined in Task 12): Strength, Intensity, Contrast, Relief scale, Detail, Radius (pixels), Height - the former Smart emboss weight, halo-guard contrast limit and light direction X/Y dials are integrated into the shared settings or fixed documented constants. Depth-Gradient Relief now consumes the shared settings like every sibling (the former release derived its normal from scene geometry and ignored Intensity/Contrast/Radius): Intensity scales the reconstructed depth-normal slope (1.0x at the 0.5 reference), Contrast scales the Lambert shading range (the historical 0.65..1.25 sweep at the 0.5 reference) and Radius widens the depth-normal tap spacing together with Relief Scale. Height drives every implementation: the color/depth gradient pseudo-normal slope and the smart-emboss response amplitude scale through the shared exponential gain (1.0x at the 0.5 reference, 0.25x-4x), the directional-emboss pedestal and the parallax reach through their historical linear amplitudes. Strength 0 is exactly neutral for every implementation through a uniform-coherent early bypass that folds the implementation switch and its sample chains out (Task 13; the effect-specific diagnostic view stays live). The Quality selector scales sample spacing, the emboss supersampling and the parallax steps; Global follows the framework level. The former Reflective Relief (Fresnel) and Rim Light implementations were removed (screen-space reflections and rim lighting are optical/lighting concerns, not relief techniques) together with their Reflection Luma Low/High and Rim Light Strength/Smoothness dials; the Smart Emboss and Parallax selector entries renumbered to 3 and 4.",
+      "uniformPrefix": "EFX_Relief_",
+      "techniqueLabel": "EchelonFX | Relief",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Gradient / Pseudo-Normal",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7
+    },
+    {
+      "id": "EchelonFX_Clarity",
+      "category": "Clarity",
+      "file": "Detail/EchelonFX_Clarity.fx",
+      "technique": "EchelonFX_Clarity",
+      "requiresDepth": false,
+      "algorithms": [
+        "Midtone-Keyed Gather",
+        "Octave Punch",
+        "Blend-Curve Clarity"
+      ],
+      "diagnostic": "Clarity mask / luma base",
+      "privateTextures": [],
+      "assetTextures": [],
+      "notes": "Midtone-keyed wide-radius luminance local contrast - the photo-editor Clarity slider - with chroma-preserving luma recomposition. The responsibility siblings are Sharpening (high-frequency residual at small radii) and Local Contrast (detail-scale unsharp/adaptive contrast with tone thresholds but no midtone window). Midtone-Keyed Gather follows the clarity control model re-derived: the shaped mask carrier (luma + (1 - wide luma)) / 2 is exact-neutral 0.5 at uniform areas and applies as an additive midtone-keyed deviation (the reference pipeline's blend-mode stage reduces to this form). Octave Punch follows the clarity-reference methodology re-derived to two SM3-affordable rings at a fixed 4x octave spacing with radius-shaped octave weights and band-discrepancy halo suppression (proprietary file: concepts only, no code reused); its response routes through the shared Halo Balance shaped mask exactly like the single-ring implementations (the former raw band-delta form left the control inert for this implementation). Blend-Curve Clarity applies the shaped mask through the scalar soft-light equation (the shared W3C blend mode-5 form, exact identity at mask 0.5). The shared Intensity control (round 48) applies the direct response scale on top of Strength to every implementation (0.25x at 0, exactly 1.0x at the 0.5 reference, 1.75x at 1). The former fourth implementation (\u00c0-trous Multi-Octave) was removed together with its Multiplicative Ratio, Depth FG/BG Balance and Saturation Compensation dials: all three modifiers shipped exactly neutral and added no distinguishable response over Midtone-Keyed Gather, leaving the selector entry a duplicate of the gather. No None implementation: the Detail-family Strength-0 contract applies (uniform-coherent bypass, diagnostics 6-8 exempt). No chromatic aberration (the Detail-family rule - fringing after the wide halo recombination would fringe the halos themselves). Zero private textures: the wide gather samples the back buffer through the shared EFX_RingGather helper inside the single composite pass (the Diffusion gather-on-the-fly pattern); Octave Punch runs two rings so its worst-case tap count doubles. The math never samples depth; the composite Depth Range gate consumes the single shared chain-depth fetch whose predicate carries the positive-baseline term (the DepthGateD caller-side obligation). Quality scales the gather taps (4/8/12/16 per ring) and the shared 0.75x-1.5x spacing scale; Global follows the framework level. Debug views: 6 Clarity Mask, 7 Luma Base, 8 Implementation Identifier, then the shared Debanding & Dithering trio at 9-11. The midtone-key ramps are edge-ordered so degenerate hand-edited window bounds stay defined on every backend.",
+      "uniformPrefix": "EFX_Clarity_",
+      "techniqueLabel": "EchelonFX | Clarity",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Clarity Mask",
+        "Luma Base",
+        "Implementation Identifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 9
+    },
+    {
+      "id": "EchelonFX_TemporalStabilization",
+      "category": "Reconstruction",
+      "file": "Reconstruction/EchelonFX_TemporalStabilization.fx",
+      "technique": "EchelonFX_TemporalStabilization",
+      "requiresDepth": false,
+      "diagnostic": "Published motion vector / confidence / validity + reprojected history / history contribution / rejection reasons",
+      "privateTextures": [
+        "EFX_TAA_HistoryColor",
+        "EFX_TAA_HistoryDepth",
+        "EFX_TAA_Resolved"
+      ],
+      "assetTextures": [],
+      "motionVectorType": "Consumes the shared Framework motion-vector provider (Core/EchelonFX_Motion.fxh contract: RGBA current-to-previous UV displacement, raw confidence, explicit validity flag, versioned 1x1 publication record). No private estimator remains; without a current-frame publication the effect falls back to current-frame output.",
+      "temporalHistory": true,
+      "notes": "Opt-in four-pass temporal mode (resolve, two history stores, output) consuming the shared Framework motion vectors, with temporal shimmer control, opt-in inverse-luminance history weighting, color/depth history validation and motion-blur output. Not full jittered TAA; estimated flow can mis-handle UI, transparencies and disocclusions. Enabling or disabling this effect never changes motion-vector generation, and disabling the provider degrades this effect to the documented current-frame fallback. Task 49: the history-clamp neighborhood keys on the quality level resolved through the shared EFX_Kernel_Quality mechanism - the prior raw-uniform read pinned the Global entry to the Ultra neighborhood regardless of the framework's global level (the Output pass already resolved correctly). Round 13: the depth-agreement term and the depth-history store now use the unified EFX_Kernel_DepthUsable verdict instead of the local *_DepthAvailable gate (ReShade 5.0+ drops bufready_depth; the local-only gate silently disabled the depth-rejection term and the depth-history store on modern ReShade).",
+      "outputModes": [
+        "Temporal Stabilization",
+        "Motion Blur (Estimated Flow)"
+      ],
+      "uniformPrefix": "EFX_TAA_",
+      "techniqueLabel": "EchelonFX | Temporal Stabilization",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": false,
+      "debugViews": [
+        "Published Motion Vectors",
+        "Motion Confidence",
+        "Motion Validity / Publication",
+        "Reprojected History",
+        "History Contribution",
+        "History Rejection Reasons",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 12,
+      "motionVectorConsumer": true
+    },
+    {
+      "id": "EchelonFX_VolumetricFog",
+      "category": "Cinematic",
+      "file": "Cinematic/EchelonFX_VolumetricFog.fx",
+      "technique": "EchelonFX_VolumetricFog",
+      "requiresDepth": true,
+      "algorithms": [
+        "Distance Fog",
+        "Homogeneous Fog",
+        "Depth Band Fog",
+        "Scattered Fog"
+      ],
+      "diagnostic": "Fog Amount; Fog Color; Animation Signal; Motion Field; Path-Traced Light; shared Debanding & Dithering diagnostics",
+      "privateTextures": [],
+      "assetTextures": [],
+      "adaptiveSampling": {
+        "control": "EFX_Fog_SamplingPolicy",
+        "policyUniformOptions": [
+          "Fixed Quality",
+          "Frame-Time Guard"
+        ],
+        "default": "Fixed Quality",
+        "minimumSamples": "spiral: max(2, requested / 2); path march: rays >= 1, steps >= 2",
+        "appliesTo": "the Scattered Fog spiral budget and the Ray Tracing path-march budgets (the analytic density models are loop-free and unaffected)",
+        "frameTimeSource": "frametime"
+      },
+      "uniformPrefix": "EFX_Fog_",
+      "techniqueLabel": "EchelonFX | Volumetric Fog",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Fog Amount",
+        "Fog Color",
+        "Animation Signal",
+        "Motion Field",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal",
+        "Path-Traced Light"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 10,
+      "animationGroup": {
+        "wind": [
+          "Atmospheric Motion",
+          "Motion Behavior",
+          "Motion Speed",
+          "Motion Strength",
+          "Turbulence",
+          "Gusts"
+        ],
+        "pulse": [
+          "Light Pulse",
+          "Pulse Interval",
+          "Pulse Depth",
+          "Pulse Color"
+        ],
+        "boundaries": [
+          "Organic Boundaries",
+          "Boundary Noise Scale",
+          "Boundary Noise Strength",
+          "Boundary Drift Speed"
+        ],
+        "timeSource": "timer",
+        "motionVectors": "opt-in through Positioning Space: World Space (Motion-Anchored) samples the framework's published motion-vector field to world-anchor the noise domains (the atmospheric motion and the organic boundaries) through the centralized EFX_Spatial_ contract; View Space (the default) animates by clock with the depth-anchored phase and consumes no motion data, Screen Space keys the noise on the display"
+      },
+      "notes": "Screen-space volumetric fog behind one shared settings contract: four density models (Distance Fog: exponential extinction over linearized depth; Homogeneous Fog: Koschmieder-style exponent extinction with highlight protection; Depth Band Fog: a soft fog slice through the shared EFX_DepthBandMask rules; Scattered Fog: bounded golden-angle spiral diffusion of bright scene color, depth-gated per tap with the quality-scaled 4/8/12/16 budget) plus an opt-in screen-space path-traced light layer (the Ray Tracing group, additive to every base model): jittered depth-screened rays collect the in-scattered scene light and absorb it through the Beer-Lambert body - five implementations (Screen-Space Path March, Exponential-Stride Path March, Long-Range Scatter Rays, Volumetric Path Tracing with the Scattering Albedo ladder, Hybrid Screen-Space + Volumetric with the Hybrid Weight control) through the shared estimator family in Core/EchelonFX_RayTracing.fxh that also serves the volumetric dust. Every effect-specific section lives as a radio header subgroup INSIDE the single primary 'Volumetric Fog' group (the Volumetric Dust element-group parity): the shared selectors and scene responses (Implementation, Quality, Positioning Space - the centralized three-space contract through the shared EFX_Spatial_ family: View Space (Camera-Relative, the bit-identical default with the depth-anchored noise phase) / World Space (Motion-Anchored, the noise domains reconstruct the pixel's lateral view position and compensate the published camera motion through EFX_Spatial_WorldOffset scaled by the Camera Movement Response) / Screen Space (Display-Fixed, the noise keys on the display coordinates); Atmospheric Perspective, the span-normalized aerial-perspective fade of the luminous scattering response; Scene Luminance Adaptation through the shared EFX_VCore_SceneLumaAdapt core - both default 0 = bit-identical), then the Spatial Response, Structure (Strength, Fog Density, Fog Radius, Fog Start/End, Fog Curve, Edge Protection), Lighting, Color and Animation sections. One consolidated tangent pair (the Ray Tracing group's Camera Field of View contract) drives the noise positioning and the path-traced rays alike. The Atmospheric Motion derives exclusively from the fog's own inherent shared settings (density patches plus gust fronts, boundary breathing, response warping) across the Drift / Turbulence / Gusts behavior layers; the organic boundary irregularity follows the same positioning selection. Zero strength or zero density bypasses the fog computation entirely; unusable depth returns the untouched frame with the magenta diagnostic. The Ray Tracing override IS the enable (the framework master switch governs while the override is off); the Adaptive Sampling override scales the spiral and path-march budgets. Single pass, zero private textures.",
+      "systemGroupOrder": "primary-with-radio-sections-then-raytracing"
+    },
+    {
+      "id": "EchelonFX_AtrousDenoiser",
+      "category": "Reconstruction",
+      "file": "Reconstruction/EchelonFX_AtrousDenoiser.fx",
+      "technique": "EchelonFX_AtrousDenoiser",
+      "requiresDepth": false,
+      "algorithms": [
+        "Standard 1/2/4",
+        "Conservative 0.75/1.5/3",
+        "Wide 2/4/8"
+      ],
+      "diagnostic": "Filter response / step 1 / step 2",
+      "privateTextures": [
+        "EFX_ATR_Step1Tex",
+        "EFX_ATR_Step2Tex"
+      ],
+      "assetTextures": [],
+      "temporalHistory": false,
+      "notes": "Three-pass edge-aware a-trous-inspired filter with two ceil-half-resolution RGBA16F pooled scratch targets. Alternative to single-pass spatial denoiser; do not stack both unless intentional. Task 49: the filter's quality tier resolves once through the shared EFX_Kernel_Quality mechanism and reaches the filter as a scale parameter - the prior raw-uniform read mapped the Global entry to the Balanced fallback regardless of the framework's global level. Round 13: the depth edge stop now uses the unified EFX_Kernel_DepthUsable verdict instead of the local *_DepthAvailable gate (ReShade 5.0+ drops bufready_depth; the local-only gate silently disabled the depth edge stop on modern ReShade).",
+      "uniformPrefix": "EFX_ATR_",
+      "techniqueLabel": "EchelonFX | Multi-Pass Atrous Denoiser",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Final Weight / Edge Response",
+        "Step 1",
+        "Step 2",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 9
+    },
+    {
+      "id": "EchelonFX_AdaptiveLens",
+      "category": "Cinematic Optics",
+      "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
+      "technique": "EchelonFX_AdaptiveLens",
+      "requiresDepth": false,
+      "algorithms": [
+        "Lens Dirt (per-pathway framework)",
+        "Lens Flare (shared flare sprite + per-category framework)",
+        "Anamorphic Flares (FFT diffraction-spike rebuild)",
+        "Lens Vignette (adaptive optical vignette)"
+      ],
+      "toggleLedFeatureGroups": true,
+      "diagnostic": "Source mask / ambient dirt field / flare buffer / anamorphic streak field / lens vignette transmission; shared Debanding & Dithering diagnostics",
+      "privateTextures": [
+        "EFX_AL_AlInTex",
+        "EFX_AL_AlOutTex",
+        "EFX_AL_FlareTex1",
+        "EFX_AL_FlareTex2",
+        "EFX_AL_AnamTexA",
+        "EFX_AL_AnamTexB",
+        "EFX_AL_ShaftCoarseTex",
+        "EFX_AL_ShaftPivotTex",
+        "EFX_AL_ShaftPivotHistTex"
+      ],
+      "assetTextures": [
+        "EFX_Catalog_Dirt0",
+        "EFX_Catalog_Dirt1",
+        "EFX_Catalog_Dirt2",
+        "EFX_Catalog_Dirt3",
+        "EFX_Catalog_Dirt4",
+        "EFX_Catalog_Dirt5",
+        "EFX_Catalog_Dirt6",
+        "EFX_Catalog_Dirt7",
+        "EFX_Catalog_Dirt8",
+        "EFX_AL_SpriteTex"
+      ],
+      "lensDirtCatalog": {
+        "generator": "Harness/tools/native/efx_catalog/efx_catalog.c",
+        "catalogHeader": "Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh",
+        "inputDirectory": "Textures/EchelonFX/LensDirt/*.png",
+        "stablePrefixCount": 9,
+        "ordering": "shipped nine first (fixed combo indices 0-8), supplementary files appended in case-insensitive filename order",
+        "textureModel": "one native-resolution RGBA8 texture per discovered PNG; screen-mapped through a per-file center-crop cover window with a half-texel inset",
+        "invocation": "catalogs ship pre-generated; to re-catalog after mutating the folders run the shipped portable executable Shaders/EchelonFX/Tools/efx_catalog.exe (source: Harness/tools/native/efx_catalog, build with its build.sh|build.cmd), or the harness pipeline which runs the same tool as a freshness gate"
+      },
+      "notes": "Scene-adaptive optical phenomena with the unified lens dirt and flare frameworks, both INSTANTIATED PER LAYER/CATEGORY (Task 41 user directive: the framework is one functional architecture, and every layer configures its own complete settings instance independently). Lens Dirt: the ambient dirt pathway and the dirt modulation pathway each carry their OWN dirt texture selector (EchelonFX_DirtCatalog.fxh), their own bidirectional sharpness/softness shaping, their own horizontal/vertical texture inversion toggles, their own Color Tint Mode trio (Texture Color / Scene Chroma / Custom Tint) with their own Dirt Tint and the shared Color Response blend, and their own coverage - all consumed through the SAME parameterized shared architecture (EFX_AL_DirtFetch / EFX_AL_DirtTinted). Pathway 'ambient dirt' is the ambient dirt subsystem (the quadratic bright-pass, the 12x (H,V) 9-tap Gaussian diffusion at 1/16 resolution on an RGBA32F ping-pong pair, the min(0.0325/.03)*1.15 clamp ceilings, the mirrored bright read at 1-uv, the *85 center-weighted rescale into the 0.85-capped smart-weight gate (Dirt Lens Threshold / Dirt Lens Intensity), the four-step lens accumulation, and the Light Intensity screen blend (the greater-than-1 extrapolation factor, default 10.15) with the low-luminance fallback); and when the pathway is active the flares interact authentically with its designated dirt texture (the grime pattern occludes the flare light, strictly absorptive). Pathway 'dirt modulation' is the EchelonFX scene-adaptive modulation (the source-mask coverage attenuation plus the light-driven Dirt Texture Overlay tinted through ITS own color settings, plus a LIGHT-DRIVEN Dirt Texture Overlay: the overlay's strength scales with the scene's light presence - the same local-vs-screen-wide blend as the Atmospheric Response slider - so increased light levels correspondingly enhance the dirt visibility on top of the screen and on top of the ambient dirt layer, with a bounded perceptibility floor in the dark). Lens Flare: three independently toggleable categories, the Ghost and Chapman categories sharing ONE aperture geometry selector (Star Geometry) and ONE Star Rays count in the Flare Sprite subgroup (applied once to the combined field so only a single sprite renders even with both categories active) while each carries its own bidirectional Flare Sharpness (the Anamorphic category has no Star Geometry - the FFT diffraction-spike streak cross-section comes from the Spread), sharing the underlying logic (the parameterized EFX_AL_HaloPattern aperture pattern, the SHARED flare sprite for Ghost + Chapman plus the Anamorphic category's own EFX_AL_SpriteMask collection, and the shared flare buffer chain at the verbatim Gaussian mult 2). The Ghost Flare category is the 19-ghost data-driven layout (the power-law radial spacing, the gradient-disc falloff shaped by the category's Flare Sharpness, the subtractive threshold). The Chapman Flares category is the Chapman chromatic ghost chain (the extrapolating axial chain, the halo ring at CA x2.5, the GetDistortedFocusTex per-channel displaced fetch, the 1/count normalization) with the whole chain's spectral spread scaled by the category's Flare Sharpness (the inverted exp2 law), sampling the DEFOCUSED pre-gated source field (the ChapmanSource pass: the GetDnB gate law blurred by a two-ring disc whose radius is the Chapman Defocus slider - internal-reflection ghosts are defocused images of the source, so structured sources like a neon sign's letters melt into soft chromatic blobs instead of refracting as readable phantom copies along the chain) and masked by the SHARED flare sprite (the Flare Sprite subgroup: one sprite resolves from the combined Ghost + Chapman field). The Anamorphic Streak category is rebuilt on the FFT-diffraction-spike streak foundation (Task 43): the Sobol-jitter-averaged sinc diffraction kernel (the diffraction pattern of a rectangular/slit aperture - the classic anamorphic tapering streak; 3 sub-samples per tap reproduce the reference's 32-tap Sobol smoothing), squared (the reference's mask rectification) and PER-CHANNEL DC-NORMALIZED over a twenty-pair bilateral tap grid before the fixed internal-reflection gain (6.5) lifts the field to flare brightness through the verbatim 0.25 flare composite - the vital piece that makes the streak visibly redistribute the source brightness along the row - shaped by the soft-bounded sinc radial envelope (Streak Length), the chromatic ringing with per-channel spectral phase (Streak Ringing + Streak Spectral), the soft-knee width (Streak Width), the cross-section thickness and grid-matched kernel frequency (Streak Sharpness, the consolidated former Streak Spread), the anamorphic axis stretch (Streak Ratio), the spike rotation (Streak Rotation) and the blade count (Streak Count; 1 = single horizontal streak - the reference 'Diffraction Spike = 1, Rotation = 0, Radius = 1'), the tint modes (Source Color / Anamorphic Blue / Anamorphic Warm / Custom Tint) and a vertical-plus-horizontal cross-section pass keyed on the Streak Sharpness (the consolidated former Streak Spread; the diffraction-spike Spread semantics). NO Star Geometry, NO Star Rays - the cross-section comes from the spread, not a polygonal aperture. The sprite systems use the 4x4 EFX_LensSpriteSet.png atlas (Textures/EchelonFX/, cells 480x270, same 1920x1080 RGBA8 footprint as the retired 2x2 atlas): the SHARED flare sprite (the Flare Sprite subgroup, Ghost + Chapman) resolves from row 0 (the chroma pair, the veil/core pair, the extreme-brightness extension at cell 12 and the shared dim-light veil at cell 15) through the combined field's intensity and chroma and the radial position, with the light-source dimension response, the static + animated rotation and the flicker/brightness animation; the Anamorphic category keeps its own inherent collection (row 2 through EFX_AL_SpriteMask, extension cell 14), blended per pixel by the same adaptive selection logic, with a brightness-keyed dynamic zoom and the scenario-extension cell indexed from the cellBase row (cells 12-14; the prior cellBase+12 form walked off the 4x4 atlas so the Chapman and Anamorphic extensions never engaged) - the adaptation is inherent, there is no toggle (the former EFX_AL_SpriteAdaptive is retired). The anamorphic chain renders into its own half-res RGBA16F pair (EFX_AL_AnamTexA/B) ahead of the flare-field pass; the flare field diffuses through the two-pass 21-tap Gaussian and composites additively at the verbatim 0.25 scale. Every accumulation is a threshold-gated displaced sample of existing frame content; no bloom pass, no global brightening. Documented deviations from the templates: AL adaptation fixed to the authored AL_Adaptation=false path (adapt := 0), the ping-pong timer to 0 (stepMult 1.08), AL_Vibrance/AL_Adaptive overlays/AL_Dither omitted (the catalog texture and the shared DD system take their roles), the single catalog texture stands in for the four LensD*.png accumulation textures; the lens flare subsystem LOD arguments pinned to 0 (modern-ReShade behavior), the compile-time depth-check gates omitted (the shared Depth Buffer system governs regions), godrays not ported. Task 46 hardening/performance pass: the flare diffusion pair (FlareBlurV/H) and the anamorphic cross-section pass carry the disabled-effect uniform-coherent early-out (the Gaussian of an all-zero field is zero - the former always-on 21-tap x2 + 5-tap half-res fills of the disabled state, the effect's shipped default, are retired), and the ambient pathway's composite fetches its dirt texture ONCE per pixel (the dirt block and the lens accumulation consume the identical framework fetch; the former duplicate call was a redundant 1-5-tap catalog re-read with bit-identical output). Task 49 correctness/perf pass: the Streak Ratio is signed into the axis product (the entire negative range was dead before - it rendered bit-identically to 0), the ghost loop's radial magnitude is hoisted and floored away from zero (pow(0, negative) = NaN at a pixel exactly on the screen center on odd-sized buffers, which smeared a NaN block through the blur), the Chapman chain guards a hand-edited count of 0, the Light Source Size dilation and the Chapman Defocus disc are isotropic in pixels, the flare chain skips its provably-zero work (both blur passes and the anamorphic cross-section pass zero-fill instead of blurring a zero field - 47 half-res taps per frame saved in the dirt-only configuration - and the Chapman chain skips at Chapman Emphasis 0, its documented suppression contract), the sprite atlas row/column math moved to uint (fxc's X3556 signed-divide diagnostic eliminated), and the Ghost geometry tooltip documents the per-pixel aperture evaluation. Task-52+54 correctness pass: the screenMask formula was corrected to sourceMask (was double-counting the 4 axis neighbors, weighting them 6x the center); the four dead chroma-decompose locals feeding a removed warm/cold overlay term were deleted; the file-header deviations comment was corrected from \"back buffer\" to \"flare buffer\". Task-54: the EFX_AL_SourceMaskLadder out-param changed from the dead neighborMaskSum to centerMask (the per-pixel local value), and the dirtDrive lerp now uses centerMask (local) vs sourceMask (wide), restoring the documented Atmospheric Response slider behavior the screenMask fix had broken; the view-7 diagnostic no longer applies .xxx to the float3 alFieldDebug (the colored ambient dirt field now shows full RGB); three lingering \"energy-normalized\" instances replaced with \"DC-normalized\"; the \"entries 13/14\" comment corrected to \"entry 13\"; and the file header tightened to acknowledge the Dirt Texture Overlay as a light-driven additive overlay. Round 21: fixed the P1 Chapman loop fragility - GetDistortedFocusTex's 3 tex2D calls converted to tex2Dlod (eliminates the X3570 gradient-instruction risk inside the unbounded Chapman loop) + the Chapman loop annotated with [loop] (eliminates the X3511 forced-unroll risk at high ChapmanCount up to 20). Bit-identical (tex2Dlod at LOD 0 == tex2D for single-mip color planes); zero golden drift. The Chapman loop (uniform-dependent iteration count) now safely runs as a [loop]-annotated varying-iteration loop with gradient-free tex2Dlod fetches. Round 24: fixed the P2-2 hard-coded lightLocal threshold - the Dirt Modulation pathway light-driven Dirt Texture Overlay used a fixed smoothstep(0.3, 1.0, lumaC). Now a tunable EFX_AL_LightLocalThreshold slider (0.0-1.0, default 0.3 = bit-identical) lets the user control when the overlay kicks in. Bit-identical at the default; zero delta. Round 25: standardized the CA selector label from CA Style to Chromatic Aberration (matching DoF + VF). ui_label-only change (preset-safe, bit-identical). Round 26: extended the Anamorphic Streak blade count range from 4 to 16 (EFX_AL_AnamorphicStreaks ui_max 4->16 + the clamp). The existing blade-angle loop already supports any count mathematically; at 6 = the classic cinema 6-ray star, 8 = the 8-ray star, 16 = the dense 16-ray star. The DC-normalization keeps the output coherent at any count. Bit-identical at the default 1 blade. Round 27: added Aperture Star sub-variants to the Ghost + Chapman Star Geometry selectors - Star (Full) (the renamed existing Star, all rays visible), Star (Half) (only the positive lobes, half the rays), Cross + (fixed 4-ray cross at 0/90 degrees), Cross x (fixed 4-ray cross at 45/135 degrees). The star-filter cinematic lineage. The existing HaloPattern function gains 3 new dispatch branches; bit-identical at the default (Circular). +3 ALU. Round 29: (1) DoF Anamorphic Bokeh impl 3 now has a mode selector: Uniform Stretch (the default, the historical horizontal stretch) vs Cinematic Radial (the screen-center radial anamorphic with Spread + Alignment, opt-in). (2) AdaptiveLens Procedural Dirt: a new Procedural Dirt entry (variant 9) appended to both dirt texture selectors; multi-octave EFX_Deband_Hash12 noise generated in-shader (no texture fetch), dispatched through an EFX_AL_DirtSample wrapper that routes variant 9 to EFX_AL_ProceduralDirt, else to the catalog. Both bit-identical at the defaults; +7 ALU total (2 mode-branch + 5 procedural). Round 45: the Lens Vignette group (the adaptive optical vignette) - the mechanical lens-barrel ramp and the cosine-fourth sensor law (the ReGrade model lineage) on the corner-normalized radial metric (1.0 exactly at the screen corners for every aspect ratio), scaled by a shared Strength master with Radius/Softness/Shape shaping; and the falloff is adaptive in both directions - the grime presence captured from both dirt pathways and the luminance of the diffused flare field locally lift the darkening (Lens Dirt Response / Lens Flare Response), while the vignette multiplies the dirt-carrying image BEFORE the additive flare composite so streaks and ghosts punch through the darkened rim (internal reflections are generated inside the barrel, past the scene-side mechanical occlusion). The vignette bypasses entirely when off or Strength 0 (the factor short-circuits to exactly 1; pure multiplicative attenuation, never adds light). Debug view 10 shows the vignette transmission factor; the Debanding & Dithering diagnostics moved to views 11-13 (the DD debug-base is 11). Round 50 (user-directed review): 'Dirt Color Mode' was renamed to 'Color Tint Mode' in both dirt subgroups and the Color Response slider is now the single blend control for BOTH tinted modes (0 = the dirt texture's own color, 1 = the fully tinted dirt; Custom Tint included); the Procedural Dirt variant and the Dirt Scatter controls were removed from both subgroups (minimal visual contribution - the catalog PNG set is the complete texture list and the dirt pathways are pure attenuation/occlusion); the dirt headers were renamed to 'Lens Dirt: Ambient Dirt' / 'Lens Dirt: Dirt Modulation' with both subgroups arranged in pipeline order; the flare headers were renamed to 'Lens Flare: Ghost Flares' / 'Chapman Flare' / 'Anamorphic Flares'; a new initial 'Lens Flare: Flare Sprite' subgroup centralizes the sprite system for the Ghost and Chapman categories - ONE shared sprite resolves from their combined field (never two different sprites at once) behind the 'Use Flare Sprite' toggle, with the sprite growing with the light source's own dimensions and the flicker / rotation / rotation-speed / brightness animation making the flare shafts move like authentic lens flare; the two Star geometries close the Star Geometry lists; Flare Softness became Flare Sharpness (the Chapman mapping inverted so positive is crisper in both); the Chapman Threshold (max 1.0) now only qualifies which light sources may cast Chapman ghosts through a normalized ramp while the consolidated Chapman Intensity (the former Chapman Emphasis merged in, 0-100 default 10) alone governs their visibility; the anamorphic Streak Intensity/Length/Light Source Size maxima were extended (8/2/2) and the span-matched horizontal continuity bridge compacts the streak's tap deposits into one continuous line; the vignette gained independent Left/Right/Top/Bottom side shaping (continuous asymmetric falloff) and the Mouse Tracking subgroup was removed entirely; and the shared Chromatic Aberration fringe now lands only where the lens effects actually contribute (the optical layer's presence gate). Round 51 (13-point review): the composite's shared CA fringe is now fetch-gated by the lens-effect presence mask (the displaced-source fetch runs only where the optical layer actually contributes - the same fringeGate/fogFringeMask pattern the DOF and VF composites apply; previously the fetch ran wherever the framework CA was enabled and was multiplied by the mask afterwards), the Chapman Rays label replaced the copy-pasted 'Star Rays' label inside the Chapman Flare subgroup (Chapman Geometry tooltip updated to match), and the accuracy pass removed every stale reference to the retired Dirt Scatter ('the scatter re-emits a tinted fraction', 'energy-preserving scatter model'), the retired Mouse Tracking vignette feature, the retired Flare Softness name and the removed ambient-dirt adaptation-chain wording from the tooltips, the header and the layered-composition comments, in the same class as the Round 50 removals. Round 46: the flare sprite system unified per the user directive - the Star Geometry selector and the Rays count moved into the Lens Flare: Flare Sprite subgroup as SHARED controls (EFX_AL_FlareGeometry + EFX_AL_FlareRays) applied once to the combined Ghost + Chapman field behind the Use Flare Sprite toggle, so exactly one sprite renders for whichever categories are active (never two; the retired per-category EFX_AL_GhostGeometry/GhostRays/ChapmanGeometry/ChapmanRays instances are removed); the shared aperture pattern now carries the animated rotation (the Sprite Rotation offset + Rotation Speed spin the star rays, cross spokes and polygon vertices around the screen center - the prior texture-only rotation was invisible on the radially-symmetric atlas); Sprite Flicker became Sprite Breathing (a single low-frequency +/-30% swell, a breathing motion instead of the rapid multi-frequency flicker); the Chapman Intensity maximum rose 100 -> 500 for a more prominent Chapman flare and the control was reordered to sit directly below the Chapman Threshold; the Streak Intensity is now documented and tuned as fully detached from the Source Threshold (maximum 8 -> 32, the Chapman Intensity/Threshold separation); the Streak Length maximum rose 2.0 -> 4.0 (tap-span reach up to ~3300px at 1080p); the Streak Ratio range became -2..1 with negative values COMPACTING the tap deposits along the streak (the flare shapes merge into one continuous tapered line instead of dashes); and the diffraction kernel changed from the circular-aperture Bessel-J1/v to the rectangular/slit-aperture sinc (sin(v)/v) profile - the central lobe with diminishing side lobes that tapers at the edges (the retired EFX_AL_BesselJ1 helper removed). Lens Vignette rework: the four per-side sliders moved to a shared 0-based reach scale (ui_min 0.25 -> 0.0; 0 = the vignette is invisible from that edge, 1.0 = the neutral shared falloff, above 1.0 = the darkening extends further inward - easy to synchronize across sides), the Top/Bottom half-axis mapping is direction-corrected (ReShade texcoords run top-left origin so ndc.y < 0 is the top half: the Top Side now moves the vignette downward from the top and the Bottom Side shifts it upward from the bottom; the prior mapping had the two reversed), and the Shape slider (range -1..1 -> 0..1) transitions the falloff metric from the oval (0, the corner-normalized radial metric, bit-identical) to a rounded rectangle (1) - the signed distance to a rounded rect whose half-extents are the Radius-scaled frame edges and whose corner radius grows with the Radius (sharp rectangular corners at small Radius, progressively rounder toward the oval at 1.0), normalized onto the same corner scale so the mechanical/sensor models key identically on either form; the former signed ellipse-squash semantic is retired (asymmetric shaping is the per-side sliders' own reach controls). Defaults are bit-identical throughout (Shape 0, sides 1.0). Round 55 (user-directed enhancements): (1) DOF Bokeh Sharpness removed (no meaningful visual contribution - the lerp factor was bit-identical to 1.0 at the default and the shaped bokeh discs already read as crisp shapes through the highlight-aware weighting alone). (2) AdaptiveLens Flare Sprite subgroup: the Star Geometry selector and the Star Rays count moved directly below the Use Flare Sprite toggle (the primary controls first); the Sprite Size range widened 0.5-2.0 -> 0.25-4.0 and the zoom formula rebalanced (the brightness-driven variation reduced from 0.85-1.6 to 0.95-1.2) so the slider is the primary scale driver; the Sprite Breathing animation enhanced to a multi-frequency motion (a pronounced +/-50% slow swell, a faster micro-flicker overlay, and a subtle rotation wobble - simulating the atmospheric-turbulence intensity wobble and the hand-held mechanical drift of authentic lens flare); a new Sprite Tint Mode (Warm / Source Color / Custom Tint, default Source Color = bit-identical) and Sprite Tint color added at the end of the subgroup. (3) Anamorphic Flares: the Streak Ratio renamed Streak Ratio, moved directly below Streak Length, the ui_min extended -2.0 -> -6.0, and the compaction saturate clamp removed (max instead of saturate) so negative values continue compacting the tap deposits below -1 (increasing Streak Length spreads the deposits apart; lowering Streak Ratio below -2 compensates so the flare shapes stay closely grouped and the streak reads as one continuous line). (4) Lens Vignette: a new Corner Radius slider added below Shape (0 = sharp box corners, 1 = fully rounded = bit-identical default) giving independent control over the rounded-rectangle corner curvature separate from the Radius/clear-area size. Round 56 (user-directed): (1) the Streak Ratio label was reverted from the interim Streak Radius name (the position below Streak Length, the -6.0 minimum and the saturate-removal compaction fix are retained - only the display label reverted). (2) a new Starburst Animation slider added to the Flare Sprite subgroup - a four-component motion simulating authentic starburst (diffraction-spike) behavior: radial position drift (hand-held camera shake), zoom pulsation (the starburst expands/contracts, diffraction spikes breathe in length), chromatic breathing (the warm/cool color blend pulses, the spectral shimmer of real lens coatings), and ray contrast pulsation (the star ray peaks/troughs scintillate like atmospheric stellar scintillation, distinct from the overall brightness breathing). All four components phase-locked to the shared timer at distinct frequencies. Default 0 = bit-identical. Round 57 (user-directed): (1) the Sprite Breathing slider was eliminated and its brightness pulsation + rotation wobble integrated into the Starburst Animation, which was relocated to the Sprite Breathing position and reworked: range 0-2, default 1.0. At 1.0 the sprite renders at natural brightness with no animation (bit-identical); above 1.0 the sprite brightens (up to 2x) and all seven animation components engage (brightness pulsation, micro-flicker, rotation wobble, radial drift, zoom pulsation, chromatic breathing, ray contrast pulsation) - distinctly noticeable and pronounced at the 2.0 maximum. (2) a new Light Shafts opt-in system added to the Flare Sprite subgroup: a radial zoom-blur (the tracking-reference methodology) generating volumetric god-ray-style shafts from the screen center, gated by the flare sprite's visibility. The shafts are visible ONLY where the flare sprite is bright (looking directly at a light source) and vanish completely when the sprite is invisible (preventing ghosting artifacts). Four new settings: Use Light Shafts (toggle), Shaft Intensity, Shaft Length, Shaft Curve. Round 58 (user-directed): (1) the Use Light Shafts toggle was removed - the light shafts are now gated by Shaft Intensity > 0 (0 = disabled, the new default), simplifying the opt-in to a single control. (2) a new 'Lens Vignette: Animation' subgroup added after the Adaptive Response section: an Enable Lens Vignette Animation toggle (default off) drives a temporal modulation of the Shape and Softness settings via sine waves at an adjustable Animation Speed, with separate Shape Oscillation and Softness Oscillation amplitude controls (the two oscillate at slightly different frequencies 1.0x and 1.3x so the motion never repeats identically). A Mouse Speed Response toggle and Mouse Response Strength slider make the animation amplitude respond to the mouse position's distance from the screen center - the vignette animates more vigorously when the viewer is actively looking around and calms when the view is centered. Bit-identical at the default (animation off).",
+      "uniformPrefix": "EFX_AL_",
+      "techniqueLabel": "EchelonFX | Adaptive Lens",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": false,
+      "debugViews": [
+        "Source Mask",
+        "Ambient Dirt Field",
+        "Lens Flare",
+        "Anamorphic Streak",
+        "Lens Vignette",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherDebugBase": 11
+    },
+    {
+      "id": "EchelonFX_DepthOfField",
+      "category": "Cinematic Optics",
+      "file": "Cinematic/EchelonFX_DepthOfField.fx",
+      "technique": "EchelonFX_DepthOfField",
+      "requiresDepth": true,
+      "algorithms": [
+        "Fast Defocus",
+        "Foreground/Background Separated",
+        "Soft Circle of Confusion",
+        "Polygonal Bokeh",
+        "Anamorphic Bokeh",
+        "Physically-based Bokeh"
+      ],
+      "diagnostic": "Circle of confusion / depth; shared Debanding & Dithering diagnostics (banding detection, debanding contribution, dithering signal)",
+      "privateTextures": [
+        "EFX_DOF_NearLayerTex",
+        "EFX_DOF_FarLayerTex",
+        "EFX_DOF_CoCTileTex",
+        "EFX_DOF_FocusTex",
+        "EFX_DOF_FocusStoreTex"
+      ],
+      "assetTextures": [],
+      "notes": "Six-implementation depth-of-field effect (Soft Circle of Confusion, Foreground/Background Separated, Polygonal Bokeh, Anamorphic Bokeh, Physically-based Bokeh, Fast Defocus) sharing one unified control contract: six-pass pipeline (persistent focus solve + focus store ping-pong pair, a half-resolution circle-of-confusion tile probe, two ceil-half-resolution RGBA16F pooled near/far layers, full-resolution composite) with a depth-aware tap weight chain, a 9-point near-biased autofocus ring around an adjustable target (manual or mouse-driven) and frame-rate-independent focus smoothing through the shared frametime source. The focus-state textures are unpooled cross-frame data (frame/epoch tagged like all persistent state in this suite). Depth is a ReShade shared input; this is not a physically complete lens renderer. The Debanding & Dithering are integrated through the shared kernel stage (per-effect group with its Override toggle first; composite debug base 11) and apply to the composite output in every state, including the master-Strength-zero and depth-unavailable pass-through paths. The composite holds the pixel's linearized depth for the circle-of-confusion model, so the depth gate runs through the bit-identical pre-sampled-depth form EFX_Kernel_DepthGateD instead of re-fetching the texel; with the master Strength at zero the composite short-circuits to the pass-through state while the effect-specific diagnostics 6-10 keep computing, and the layer kernels short-circuit as well except under the layer debug views 7-8 (the only consumers of the layer textures). The layer passes fetch the center texel once and feed the pre-sampled color/depth through the shared center-tap weight chain, and the Polygonal Bokeh rings visit the aperture polygon's vertices at each ring's radius fraction (Circle = 8 taps at the half-sector offsets). Both layer passes also skip their kernels when the local depth source or the framework depth-presence verdict reports no usable depth, and the kernel bypasses exactly (untouched source, zero coverage) when the effective radius is zero (closed aperture, zero radius ceiling or zeroed field multiplier). The CoC tile probe stores the exact unsigned center circle-of-confusion per half-resolution pixel, letting both layer gathers skip fully-in-focus regions bit-identically (a zero tile value forces the kernel's own zero-radius bypass result). Round 13: the CoC tile probe, near/far layer passes, FilterLayer helper and autofocus ring now use the unified EFX_Kernel_DepthUsable / state.usable verdict instead of local-only *_DepthAvailable early-outs (ReShade 5.0+ drops bufready_depth; the former local-only early-outs fired always on modern ReShade even when depth was genuinely usable, silently breaking depth-of-field for opt-in users). Round 22: new Optical Vignette slider added to the Polygonal Bokeh implementation (the cat's-eye real-lens edge darkening, the anamorphic depth-of-field reference lineage). A scale-independent per-tap weight (saturate(1.0 - ringFraction^2 x OpticalVignette x 0.5)) darkens the outer gather rings so the bokeh takes the cat's-eye shape on off-axis highlights (real lens apertures darken the bokeh at the disc edge because the aperture is partially occluded by the lens barrel at wide angles). Applied to both EFX_DOF_PolygonLadder (the gather) and EFX_DOF_PolygonExpected (the coverage normalizer, in sync). Bit-identical at the default 0 (no darkening); higher values progressively darken the outer rings. +4 ALU. No new textures/passes. Round 23: new impl 5 'Physically-based Bokeh' added - the thin-lens circle-of-confusion formula (the canonical cinematic DoF technique). The FocalLength^2/FNumber scales the lens-derived CoC; the |delta|/depth ratio produces the near/far asymmetry (the real-lens magnification asymmetry where the near-side CoC is larger than the far-side at the same out-of-focus distance - linear ramps miss this). 2 new uniforms (Focal Length in 100mm units + F Number in f-stops) under a radio header. Shares the Soft Circle of Confusion kernel geometry (the same axial/diagonal ladder); only the CoC computation differs (the thin-lens form via a uniform-coherent if branch in EFX_DOF_CoCRamp). Bit-identical at the default (impl 0); the thin-lens path runs only when impl 5 is selected. Round 28: DoF Cinematic Anamorphic enhancement - the Anamorphic Bokeh implementation (impl 3) now supports screen-center radial anamorphic (the cinematic radial reference lineage). Two new sliders: Anamorphic Spread (the stretch grows with distance from the screen center; 0 = uniform, the default) and Anamorphic Alignment (the ellipse axis rotates toward the radial direction so highlights bend around the center; 0 = horizontal, the default). Both bit-identical at 0. +8 ALU. Round 29: (1) DoF Anamorphic Bokeh impl 3 now has a mode selector: Uniform Stretch (the default, the historical horizontal stretch) vs Cinematic Radial (the screen-center radial anamorphic with Spread + Alignment, opt-in). (2) AdaptiveLens Procedural Dirt: a new Procedural Dirt entry (variant 9) appended to both dirt texture selectors; multi-octave EFX_Deband_Hash12 noise generated in-shader (no texture fetch), dispatched through an EFX_AL_DirtSample wrapper that routes variant 9 to EFX_AL_ProceduralDirt, else to the catalog. Both bit-identical at the defaults; +7 ALU total (2 mode-branch + 5 procedural). Round 50 (user-directed review): the Edge Protection and Foreground Occlusion controls were removed (no meaningful visual contribution - the near/far classification band keeps the historical default width and the tap weight chain keeps the depth-sensitivity rejection); Near-Field Blur now defaults to 0 (the far field carries the defocus until the near field is deliberately raised); the preset headers were renamed to 'Depth of Field: Bokeh' / 'Polygonal Bokeh' / 'Anamorphic Bokeh' / 'Physically-based Bokeh' with the four Anamorphic settings relocated under their own new 'Depth of Field: Anamorphic Bokeh' subgroup; the Bokeh subgroup gained Bokeh Scale and Bokeh Tint Mode (+ Bokeh Tint), Bokeh Threshold (renamed from Highlight Threshold) and Bokeh Intensity extended to 4.0, and all of its settings now apply to the Physically-based Bokeh implementation as well (highlight-aware weighting, scale and tint on impls 2/3/5); Anamorphic Stretch extends to 8.0 and Anamorphic Spread to 2.0 (hard center-to-edge transition, clamped); the Fast Defocus implementation now answers the shared Depth Sensitivity control through its ramp response itself; and the shared Chromatic Aberration fringe lands only where the depth of field is actually utilized (the focus system's CoC gate x layer coverage x the active field's blur multiplier, folded into the shared depth-range band).",
+      "uniformPrefix": "EFX_DOF_",
+      "techniqueLabel": "EchelonFX | Depth of Field",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Circle of Confusion / Depth",
+        "Near Layer",
+        "Far Layer",
+        "Near/Far Classification",
+        "Focus Target & Depth",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "debandDitherDebugBase": 11
+    },
+    {
+      "id": "EchelonFX_Framework",
+      "category": "Framework",
+      "file": "Core/EchelonFX_Framework.fx",
+      "technique": "EchelonFX_Framework",
+      "techniqueLabel": "EchelonFX | Framework",
+      "framework": true,
+      "requiresDepth": false,
+      "privateTextures": [
+        "EchelonFX_FrameworkControls",
+        "EchelonFX_FrameworkOriginal",
+        "EchelonFX_MotionVectors",
+        "EchelonFX_MotionMeta",
+        "EchelonFX_Motion_PrevColor",
+        "EchelonFX_Motion_PrevDepth",
+        "EchelonFX_Motion_EstimateF",
+        "EchelonFX_Motion_EstimateQ",
+        "EchelonFX_Motion_LumaQ",
+        "EchelonFX_Motion_LumaS",
+        "EchelonFX_Motion_SeedS"
+      ],
+      "assetTextures": [
+        "EFX_BlueNoiseTex"
+      ],
+      "notes": "Structural foundation of the group: hosts the global Quality, Blending, Film Grain, Depth Buffer (with automatic depth-buffer presence detection), Motion Vectors (the group's single shared motion-vector provider: Same-Pixel Validation, Nine-Point Local Match, Coarse-to-Fine Pyramid and Quantized Quarter-Res implementations publishing the versioned vector/confidence/validity contract of Core/EchelonFX_Motion.fxh - Implementation is the first Motion Vectors setting and Quality the second), Chromatic Aberration, Debanding & Dithering and Debug systems (including the framework-only Split Screen A/B side selector, the first setting of the Debug group) in that group order, publishes the shared systems once per frame into the 12x1 RGBA16F control texture declared in Core/EchelonFX_Kernel.fxh, captures the pristine pre-effect frame into the shared EchelonFX_FrameworkOriginal texture for the Split Screen A/B debug view and the motion-vector provider's current-frame input, and runs the motion provider (estimation, publication boundary and history stores) before every other EchelonFX effect. Its technique closes with the full-screen FilmGrain pass - the global Film Grain group's own application, deliberately last so the motion estimator and its frame history consume the pristine pre-grain frame - which bypasses bit-identically when the group is disabled, its Implementation is None or its Amount is 0. Not an image effect: its control-publishing pass costs twelve pixels, its capture pass one full-resolution copy per frame, and its motion passes early-out uniformly when the selected implementation does not need them (the publication and history-store passes always run). Task 46 correctness pass: the pyramid seed luma pair now assembles its 4-tap box channel-wise (R = current luma, G = previous luma; the former mixed-sum form left the previous-frame channel at exactly 0, so the seed search never matched against the previous frame), and the Adaptive-search early-out maps onto ALL THREE search-based implementations through the shared EFX_MOTION_NEAR_EXACT_COST bound (Nine-Point between its candidate rings, the pyramid after the seed match, Quantized Quarter-Res after the zero-offset match; Same-Pixel has a single hypothesis and is never ambiguous). The Motion search radius tooltip documents its neutral fallback for the pyramid (the tier ladder's 16-px seed texels exceed the slider's 1-16 px domain). Task-50 correctness pass (revised Round 12+13): the depth-history store gates on the framework's degenerate-depth verdict (texel 1.y, the 24-probe variation scan) alone - the legacy bufready_depth AND was dropped in Round 12 because ReShade 5.0+ silently drops the source string (it stays false, which would disable the depth history entirely on modern ReShade); the variation scan samples the always-bound DepthBufferTex directly and subsumes both checks, so cinematics (constant-depth menus / loading screens) still do not poison the depth history \u2014 at the next frame, MatchCost would activate the depth term against the constant, contribute 0.35 to the cost and zero out confidence for one frame on the cinematic->gameplay transition; the Nine-Point subpixel refinement stages now also honor the Adaptive-search near-exact early-out (the integer-offset stage already did), so the tooltip's 'skips the remaining candidate stages' claim holds for every search-based tier. Task-52 correctness pass: the VividLight blend mode's s >= 0.5 branch now passes 2.0 * s - 1.0 (= 2 * (s - 0.5)) as the ColorDodge argument per the W3C Compositing Level 1 spec and GIMP (the prior 2.0 * (1.0 - s) form was the algebraic inverse, producing a non-monotonic discontinuous curve that jumped to white at the midpoint and returned to baseline at the bright extreme; Hard Mix inherits the fix), and the HistoryFresh helper now uses EFX_PreviousFrameIndex consistently for both the epoch and the tag check (the prior raw subtraction for the tag was stylistically inconsistent with the helper used for the epoch). Task-54 correctness/perf pass: the EFX_Motion_FineCost function now accepts a pre-fetched EFX_Motion_FineLuma struct (the 5 current-luma values are pixel-invariant; pre-fetching once per EstimateQPixel eliminates up to 80 redundant quarter-res fetches/pixel at Pyramid/Ultra where FineCost is called up to 16x per pixel), the EstimateFPixel epoch check now uses the EFX_PreviousFrameIndex helper (consistency with CORE-NEW-6), and the dither amplitude dropped the 0.5 * factor so the peak matches the documented +/- 0.5 LSB (the prior 0.5 * produced half the documented amplitude, +/- 0.25 LSB). Task-56 consistency pass: the FineLuma struct n/s field labels were corrected to match the codebase convention (n=north/-texelQ.y/up, s=south/+texelQ.y/down; ReShade +y is down), and the tournament comment corrected from 'four' to 'five (center + 4 axial)' to match the code and the technique comment. Round 10: the motion publish boundary carries the explicit not-run bit (estimate.alpha) independently of the user's Confidence Threshold - the documented threshold-0 setting no longer lets the not-fresh- history early-out publish valid zero vectors for one frame (the Motion.fxh explicit-invalid contract holds at every threshold value); the stale 6x1/six-pixel doc references are corrected (the layout has since been extended again (now 12x1 / twelve-pixel: the shared Ray Tracing globals took it to 10 and the Film Grain globals occupy texels 10-11); the seventh texel still carries the depth-buffer baseline floor). Round 12: depth-presence publication no longer gates on the legacy bufready_depth source string (ReShade silently dropped it in 5.0; the per-effect *_DepthAvailable uniform that reads it stays false on 5.0+, so the hard AND would silently disable every depth-dependent feature on modern ReShade). The 24-probe variation scan over the always-bound DepthBufferTex is now the authoritative depth-presence signal in texel 1.y - it subsumes both the availability check (a bound-but-empty plane has zero variation) and the degenerate-content check, so it works on every ReShade version. The Motion depth-history store and the Motion depth-valid gate drop the bufready_depth AND for the same reason; the per-effect *_DepthAvailable uniform declarations are retained for 4.x compat (harmless on 5.0+). Round 13: the 8 residual per-effect *_DepthAvailable gates that fired BEFORE the central state.usable resolver (DoF CoCTile/NearLayer/FarLayer/FilterLayer/autofocus, TAA resolve/StoreDepth, Atrous filter) now route through the shared EFX_Kernel_DepthUsable helper / state.usable - completing the Round 12 fix (those opt-in effects were still silently broken on ReShade 5.0+ because their local-only early-outs fired before the framework verdict was consulted). The new helper is the lightweight two-texel form of state.usable for sites that need only the bool."
+    },
+    {
+      "id": "EchelonFX_Reflections",
+      "category": "Reflections",
+      "file": "Lighting/EchelonFX_Reflections.fx",
+      "technique": "EchelonFX_Reflections",
+      "requiresDepth": true,
+      "algorithms": [
+        "Stochastic SSR",
+        "Adaptive Thickness SSR",
+        "Linear Trace SSR",
+        "Exponential Trace SSR",
+        "Glossy Blend SSR",
+        "Hi-Z Conservative SSR"
+      ],
+      "diagnostic": "Reflection radiance / hit confidence / trace-state code (view 6). Red = radiance magnitude x4; green = the per-implementation fade or sky-fallback mask on hits, 0 on misses; blue = the state code that separates a march miss (0) from a Depth Range exclusion (0.75), a Surface Target / Geometry Edge rejection (0.5) and a missing depth buffer (1.0). Diagnostic frames poison the history tag.",
+      "privateTextures": [
+        "EFX_SSR_Temporal",
+        "EFX_SSR_HitNormals",
+        "EFX_SSR_RTF",
+        "EchelonFX_ReflectionHistory"
+      ],
+      "assetTextures": [],
+      "adaptiveSampling": {
+        "control": "EFX_SSR_SamplingPolicy",
+        "policyUniformOptions": [
+          "Fixed Quality",
+          "Depth/Edge Adaptive",
+          "Frame-Time Guard",
+          "Hybrid Adaptive"
+        ],
+        "default": "Fixed Quality",
+        "complexitySignal": "depth gradient from normal-estimation taps",
+        "minimumSamples": 4,
+        "lowDepthWeightColorRejection": false,
+        "frameTimeSource": "frametime"
+      },
+      "uniformPrefix": "EFX_SSR_",
+      "techniqueLabel": "EchelonFX | Reflections",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Reflection / Confidence",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 7,
+      "systemGroupOrder": "blending-filmgrain-first",
+      "rayTracing": {
+        "contractHeader": "Core/EchelonFX_RayTracing.fxh",
+        "enable": "none - the trace pass always runs while the technique is enabled (Strength 0 short-circuits the composite; there is no separate RT-enable toggle)",
+        "implementations": [
+          "Stochastic SSR",
+          "Adaptive Thickness SSR",
+          "Linear Trace SSR",
+          "Exponential Trace SSR",
+          "Glossy Blend SSR",
+          "Hi-Z Conservative SSR"
+        ],
+        "cameraModel": "Explicit Camera Field Of View slider (all implementations reconstruct view space from the vertical FoV and the RESHADE_DEPTH_LINEARIZATION_FAR_PLANE depth range via the shared perspective projection helpers)",
+        "reachMapping": "Ray Length is a per-implementation reach SCALE, not a shared ray length: 0.02 (the shipped default) reproduces each reference's own default reach exactly, so no core inherits another's reach law. Stochastic SSR: min(9 * scale * depth, 1 - depth), the stochastic lineage RAY_LENGTH_SCALE form. Adaptive Thickness SSR: 4.0 * scale, the adaptive-thickness lineage SSR_MAX_DIST form, unclamped exactly as its reference (the in-loop screen break is the only frustum bound). Linear Trace SSR: the perspective step size RayStepSize * (z * 2) with RayStepSize = the Ray Length neutral constant * scale (the slider applies exactly once, the same constant x scale law every core uses). Exponential Trace SSR: the exponential-stride lineage metric step (0.2 + 0.05*jitter*amount) * sqrt(depth) * grazing scaled by the reach scale and converted once to normalized depth. Glossy Blend SSR: the glossy-blend lineage metric step (1 + noise) * z * 0.01 scaled by the reach scale and converted once. Hi-Z Conservative SSR: the reference's screen-diagonal march cap sqrt(W^2 + H^2) scaled by the reach scale (the DDA's own snapped strides govern the sampling).",
+        "notes": "Six implementations behind one shared settings contract, each a line-by-line port of its reference march: Stochastic SSR (the stochastic lineage: jittered mirror march, two-band dynamic thickness, bisection refinement, mirror reflectivity), Adaptive Thickness SSR (the adaptive-thickness lineage: K = 1/z UV march, unclamped SSR_MAX_DIST span, grazing-compensated adaptive thickness, joint UV/K bisection, dielectric reflectivity 0.5 through the composite Schlick), Linear Trace SSR (the linear-trace lineage: constant linear mirror march, stride-consistent band, first hit wins, Quality/Ultra add a crossing bisection), Exponential Trace SSR (the exponential-stride lineage: Bayer-fused exponential stride, loop-reset refinement, the reference's graze fade 1 - NdotV and distance fade saturate(1 - d/0.8)), Glossy Blend SSR (the glossy-blend lineage: mirror/hemisphere roughness blend from three decorrelated channels, un-renormalized lerp direction, exponential stride with the tier's own RayInc), Hi-Z Conservative SSR (the conservative-DDA lineage: a complete rewrite in the reference's own pixel-scaled world - y-down, far-plane z, FOV-corrected to exact metric view space - with the RTF thickness/roughness prepass feeding the verbatim three-window hit test, the thin-surface pre-gate, before-behind restoration, the roughness promotion, the unconditional still-going fallback, the normal-disagreement gate and the reference's additive merging coefficients - a standalone direct-depth DDA that reads the depth buffer directly and needs no Hi-Z pyramid). The shared march contract (EFX_SSR_TraceSetup / EFX_SSR_TraceResult), the shared hit fetch (full-resolution by default; the roughness cone LOD is the only mip path, opt-in), the conservation composite (lerp(src, spec/c, c) with c = saturate(peak(spec)) - a miss or a dark hit can never darken the receiver), and the coverage-weighted spatial filter are common to all six. The mirror-only lineages (Adaptive Thickness, Linear Trace, Exponential, Conservative DDA) compensate the suite's shared 0.1 Roughness default so every shipped default is its reference's own pure mirror.",
+        "temporal": {
+          "implementation": "Temporal accumulation (3-pass chain: Estimate -> Composite -> Store, temporal resolve inline in Estimate via EFX_RT_TemporalHistory)",
+          "base": "the selected implementation's current-frame march estimate",
+          "provider": "EchelonFX_Framework (Motion Vectors group, canonical Core/EchelonFX_Motion.fxh contract)",
+          "payload": "EFX_SSR_Temporal RGB = temporally resolved reflection radiance, A = resolved region factor",
+          "history": "EFX_SSR_History RGB = max(accumulated radiance, 0.0001) validity floor, A = exact frame tag of the writing frame (negated when invalidated by sky/boundary/debug)",
+          "validation": "publication freshness, vector validity, consumer confidence threshold, half-texel border, previous-frame tag, depth-rejected bilinear support floor (shared EFX_RT_TemporalHistory); the Store pass writes the EchelonFX frame tag; sky/boundary/debug paths write the negated tag",
+          "consumption": "EFX_Motion_Published -> EFX_Motion_Sample -> EFX_RT_TemporalHistory (History Weight ceiling scaled by the depth-rejected resample support and the optional Adaptive Feedback / Motion Decay modulations) -> final-feedback blend (history.rgb consumed directly, no double-blend); unpublished/expired providers fall back to the current-frame estimate"
+        },
+        "constants": "The march constants are declared in one reference constant register at the top of the effect, one block per implementation, each entry carrying the reference's own shipped default behind a generic implementation prefix (SSR_STOCHASTIC_* / SSR_ADAPTIVE_* / SSR_LINEAR_* / SSR_EXPONENTIAL_* / SSR_GLOSSY_* / SSR_CONSERVATIVE_*). No constant is shared between implementations that merely happen to use the same number; the only cross-implementation constants are the receiver cutoff, the depth fade start, the tail feathering, the dielectric F0, the mirror-validation epsilon and the Ray Length neutral. Every march body therefore reads as the reference line it was ported from.",
+        "sharedDerivedSettings": "Four settings exist because one reference owns each and every implementation benefits: Reflection Exponent (the exponential-stride / glossy-blend lineages; the composite's Schlick power, default 5), Override Base Reflectivity + Base Reflectivity (F0) (replaces the per-implementation reference F0 on demand), Filter Radius (the exponential-stride lineage filter size; scales the shared spatial filter and disables it at 0) and Geometry Edge Masking (the adaptive-thickness lineage edge-mask threshold; silhouette fade resolved once per pixel from two neighbour trace normals and folded into the published region, zero-cost at its 0 default). All four are neutral at their shipped defaults, so the reference-faithful output is unchanged."
+      },
+      "notes": "Complete overhaul hosting six screen-space reflection implementations (Stochastic SSR / Adaptive Thickness SSR / Linear Trace SSR / Exponential Trace SSR / Glossy Blend SSR / Hi-Z Conservative SSR) behind one shared settings contract (Strength, Intensity, Ray Length, Detail, Roughness - per-lineage interpreted, Quality = Ray Resolution + Hit Refinement, Surface Target Mode, Surface Angle Threshold, Sky Fallback). Each implementation ports its reference march core into the EchelonFX pass convention (the Conservative core's RTF thickness/roughness prepass, then Estimate -> Composite -> Store) with Framework motion vectors replacing private reference flow/confidence textures and shared EFX_RT_TemporalHistory replacing inline temporal blends. The Hi-Z Conservative implementation is a standalone direct-depth DDA in its reference's own pixel-scaled world and does not require the Ambient Occlusion effect's Hi-Z pyramid. The Reflections group keeps the primary sequence Implementation -> Quality -> Strength -> Intensity with general settings directly in the group and implementation-specific machinery filed under the radio sub-category headers (Surface Detail, Trace March, Hit Response, Material Response, Advanced).",
+      "sharedDerivedSettings": ""
+    },
+    {
+      "id": "EchelonFX_VirtualLights",
+      "category": "Virtual Lights",
+      "file": "Lighting/EchelonFX_VirtualLights.fx",
+      "technique": "EchelonFX_VirtualLights",
+      "techniqueLabel": "EchelonFX | Virtual Lights",
+      "requiresDepth": true,
+      "privateTextures": [
+        "EFX_VL_AnchorTex",
+        "EFX_VL_AnchorHistTex"
+      ],
+      "assetTextures": [],
+      "uniformPrefix": "EFX_VL_",
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 5,
+      "debugViews": [
+        "Light Field",
+        "CA Fringe",
+        "Brightness Gate",
+        "Occlusion"
+      ],
+      "systemGroupOrder": "primary-then-per-light-groups-then-raytracing",
+      "notes": "Three identical, fully-configurable virtual light sources, each organized into its own complete 'Virtual Light N' group: the 'Enable Virtual Light N' toggle opens the group, then the Positioning, Lighting, Color and Animation sections follow as radio header subgroups inside the group (each light carries its own Turbulence and Gust envelopes in its Animation section - the former shared 'Virtual Lights: Air Motion' group was dissolved into per-light controls). Each light manages its own scene response (Scattering Intensity, Brightness Threshold, Luminance Response, Ambient Response, Anisotropy, Depth Perception - all sourced from the shared EFX_VCore_ cores) inside its Lighting section above the Highlights controls, and its own atmospheric coloring (Color Scattering, Ambient Color Response, Saturation - the shared EFX_VCore_ color cores: the EFX_VCore_AmbientColor environment ring fetched once per frame-pixel while any light carries a response, the EFX_VCore_ScatteringTint luminance-preserving tint and the chroma shaping) inside its Color section; the former shared 'Virtual Lights: Scene Response' and 'Virtual Lights: Atmosphere' radio header sections were dissolved into the per-light controls, mirroring the shared Air Motion dissolution. The primary group keeps the two shared scene responses every volumetric lighting effect carries in the same primary-group position (Atmospheric Perspective and Scene Luminance Adaptation). Each light exposes view-space / world-space / screen-space anchoring with X/Y/Z coordinates, size, scale and a camera-movement response (world anchors integrate the shared motion-vector provider through a 3x1 ping-pong anchor texture, one texel per light). The scene-lighting awareness, depth perception, atmospheric coloring and the Drift + Turbulence + Gusts motion taxonomy follow the Volumetric Fog / Dust principles. The occlusion system integrates the shared Ray Tracing components: Binary Occlusion Rays (the deterministic default), the EFX_RT_LightShaftOcclusion light-shaft gather (Standard Ray Tracing) and the volumetric raymarch with Beer-Lambert in-scattered scene-light collection (Volumetric Raymarching), all scaled through the shared Adaptive Sampling policy. The ported Shaft Highlight feature boosts the around-occluder streaks at depth-discontinuity edges; the flare-specific elements are excluded. The multi-pass composite integrates the three lights with the shared blending, film-grain, depth-buffer, chromatic-aberration, ray-tracing, adaptive-sampling, debanding-and-dithering and debug contracts.",
+      "toggleLedFeatureGroups": true,
+      "algorithms": [
+        "Gaussian Bloom Halo",
+        "Soft Core Disc",
+        "Motion-Integrated World Anchoring",
+        "Value-Noise Turbulence Flow",
+        "Gust Envelope Surging",
+        "Henyey-Greenstein Phase Response",
+        "Ambient Ring Chroma Re-weighting",
+        "Luminance-Preserving Scattering Tint",
+        "Binary Occlusion Rays",
+        "Shell-Blocker Light-Shaft Occlusion",
+        "Volumetric Raymarch In-Scatter",
+        "Cross-Sobel Shaft Highlights",
+        "Depth-Band Perception"
+      ]
+    },
+    {
+      "id": "EchelonFX_VolumetricDust",
+      "file": "Cinematic/EchelonFX_VolumetricDust.fx",
+      "technique": "EchelonFX_VolumetricDust",
+      "techniqueLabel": "EchelonFX | Volumetric Dust",
+      "uniformPrefix": "EFX_Dust_",
+      "category": "Cinematic",
+      "requiresDepth": true,
+      "chromaticAberrationCapable": true,
+      "compositeDepthGate": true,
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 12,
+      "debugViews": [
+        "Dust Opacity",
+        "Scattering Radiance",
+        "Density Field",
+        "Haze Subsystem",
+        "Mote Subsystem",
+        "Path-Traced Light",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "adaptiveSampling": true,
+      "systemGroupOrder": "primary-then-per-element-haze-mote-groups-then-raytracing",
+      "assetTextures": [],
+      "privateTextures": [],
+      "algorithms": [
+        "Dust Haze",
+        "Dust Motes",
+        "Haze + Motes (Composite)"
+      ],
+      "notes": "Volumetric dust built from two distinct elements - the dust haze (a fine clinging fog that gathers around bright scene areas) and the dust motes (3D hash-cell particles with lifecycle, 3D wander and glint) - deployable individually or together as a single-pass composite through the Implementation selector (Dust Haze / Dust Motes / Haze + Motes (Composite); the former Layered/Fine/Dense/Textured presets and the retired dust plume concentrator (removed with the per-system restructure: it never produced the suite's quality bar) are gone). Each element owns its complete visual system in its own group, with every section a radio header subgroup INSIDE the element group: the 'Dust Haze' group carries Spatial Response (Camera Movement Response), Structure (Strength/Density/Max Distance), Noise Field (Scale/Strength/Cluster/Dark Floor), Lighting, Color and Animation, in that order; the 'Dust Mote' group carries Spatial Response (Camera Movement Response, 3D Wander, Wander Speed), Structure (Strength/Density/Max Distance/Size/Threshold/Radius pair), Sprite & Lifecycle, Lighting (including the glint pair and Light Emission), Color and Animation (including the Float Speed/Strength pair - wired into the mote cell field so the dancing flake drift genuinely advects the particles; the former shared Animation group computed it but never consumed it). The primary 'Volumetric Dust' group keeps the shared selectors (Implementation, Quality, Positioning Space - the centralized three-space contract through the shared EFX_Spatial_ family in Core/EchelonFX_RayTracing.fxh: View Space (Camera-Relative) / World Space (Motion-Anchored, integrating the framework's published motion vectors through EFX_Spatial_WorldOffset with a sub-pixel ease-in and a far-field damping, the same semantics the Virtual Lights anchors consume) / Screen Space (Display-Fixed); the group's former dedicated Camera Field of View and World-Space Grounding controls were superseded - the shared reconstruction FOV resolves through the Ray Tracing group's Camera Field of View contract and each element scales the World Space anchoring through its own Camera Movement Response) and shared scene responses (Atmospheric Perspective, Scene Luminance Adaptation). The retired shared Lighting/Color/Animation groups were split per element (the retired haze depth-blur pair, mote density weight, width/shape variation pair, glint color shift and phase-coupled brightness subsystem remain folded into documented heritage constants preserving the shipped look). Single-pass estimate+composite (one view ray, per-element lighting gates/winds/palettes, independent per-element transmittances so neither element occludes the other's radiance). Ray Tracing group: five implementations through the shared estimator family in Core/EchelonFX_RayTracing.fxh (the Screen-Space/Exponential-Stride/Long-Range single-scatter path marches, the volumetric path tracer with its Scattering Albedo ladder control, and the hybrid screen-space + volumetric merge with its Hybrid Weight control); budgets scale through the Adaptive Sampling group.",
+      "diagnostic": "Debug views 6-11: dust opacity, scattering radiance, density field, haze subsystem, mote subsystem, path-traced light (view 11; the retired plume-field slot now carries the Ray Tracing layer's collected radiance)."
+    }
+  ]
+}

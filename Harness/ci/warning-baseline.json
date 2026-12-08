@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "groups": {
+    "Anagrama": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "AstrayFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 90
+    },
+    "BFBFX": {
+      "warnings": 6,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "BX-Shade": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 36
+    },
+    "Barbatos": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 171
+    },
+    "CRT-Royale": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 1,
+      "compiles": 9
+    },
+    "CShade": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 63
+    },
+    "CobraFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "CorgiFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 18
+    },
+    "DH": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 54
+    },
+    "Daodan": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "Depth3D": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "EchelonFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 144
+    },
+    "FGFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "FXShaders": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 162
+    },
+    "Fubax": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 45
+    },
+    "GShade-Shaders": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 252
+    },
+    "Glaymare": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 45
+    },
+    "Insane-Shaders": {
+      "warnings": 4,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 63
+    },
+    "Legacy Effects": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 135
+    },
+    "LumeniteFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 72
+    },
+    "METEOR": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 2,
+      "compiles": 171
+    },
+    "MaxG3D": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "NiceGuy": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 90
+    },
+    "OtisFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 72
+    },
+    "PD80": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 252
+    },
+    "Pumbo": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "ReShade_HDR_shaders": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 81
+    },
+    "SHADERDECK": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "Shades": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "SweetFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 153
+    },
+    "VRToolkit": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "Warp-FX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 81
+    },
+    "ZN": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "ZenteonFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 90
+    },
+    "_root": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 81
+    },
+    "brussell": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 18
+    },
+    "dragoncosmico": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 81
+    },
+    "iMMERSE": {
+      "warnings": 0,
+      "requiredErrors": 448,
+      "informationalErrors": 560,
+      "compiles": 207
+    },
+    "potatoFX": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 18
+    },
+    "qUINT": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 63
+    },
+    "smolbbsoop": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 27
+    },
+    "verfx": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 9
+    },
+    "vort_Shaders": {
+      "warnings": 0,
+      "requiredErrors": 0,
+      "informationalErrors": 0,
+      "compiles": 63
+    }
+  }
+}

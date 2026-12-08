@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "Shades/Shades/shades_TFAA.fx"
+  ],
+  "techniques": [
+    "TFAA"
+  ],
+  "uniforms": [
+    "UI_ADAPTIVE_SHARPEN",
+    "UI_CLAMPING",
+    "UI_DEBUG_MODE",
+    "UI_DEPTH_REJECTION",
+    "UI_POST_SHARPEN",
+    "UI_TEMPORAL_FILTER_STRENGTH"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex",
+    "MotionVectorsTex",
+    "tFlow",
+    "texDepthBackup",
+    "texExpColor",
+    "texExpColorBackup",
+    "texInCur",
+    "texInCurBackup"
+  ],
+  "metrics": {
+    "totalPasses": 4,
+    "totalSamplesPerPixel": 22,
+    "estimatedAluWeight": 62,
+    "maxTechniqueSamplesPerPixel": 22
+  }
+}

@@ -1,0 +1,255 @@
+{
+  "_doc": "Documented in docs/CONFIG.md (allowlist)",
+  "description": "Documented allowlist for warnings and static findings that are accepted for specific files. Each entry needs a reason. Entries match by group, file (relative to the group's sandbox Shaders root), rule id, and a context hash (first 12 hex chars of sha256 over the offending source line) so allowlists survive line-number shifts but not content changes. Re-run 'harness validate' to see current contextHash values for unmatched findings.",
+  "entries": [
+    {
+      "group": "BFBFX",
+      "file": "BFBFX/OpenRSF.fxh",
+      "rule": "COMPILE-WARNING:preprocessor",
+      "reason": "Intentional: the pack's own #warning advisory that its HDR library (OpenRSF.fxh) targets D3D10+/Vulkan and recommends a wrapper (DXVK/dgVoodoo2) when used under D3D9/OpenGL. Author-authored advisory, not a defect."
+    },
+    {
+      "group": "Insane-Shaders",
+      "file": "Insane-Shaders/Bessel_Bloom.fx",
+      "rule": "COMPILE-WARNING:preprocessor",
+      "reason": "Intentional: the author's #warning that compute shaders cannot run on D3D9/D3D10 (informational; D3D9/D3D10 are non-required informational targets)."
+    },
+    {
+      "group": "Insane-Shaders",
+      "file": "Insane-Shaders/LocalContrastCS.fx",
+      "rule": "COMPILE-WARNING:preprocessor",
+      "reason": "Intentional: the author's #warning that compute shaders cannot run on D3D9/D3D10 (informational; D3D9/D3D10 are non-required informational targets)."
+    },
+    {
+      "group": "CShade",
+      "file": "CShade/shared/cMath.fxh",
+      "rule": "NUMERIC-DIV-BY-LITERAL-ZERO",
+      "contextHash": "a3eb34164184",
+      "reason": "Intentional: CMath_GetNAN() is a documented NaN generator (0.0 / 0.0 is its entire purpose)."
+    },
+    {
+      "group": "BX-Shade",
+      "file": "BX-Shade/ffxiv_common_dt.fxh",
+      "rule": "SEM-INVALID-UNIFORM-SOURCE",
+      "reason": "Intentional: FFXIV ReShade fork extension uniform sources (mat_Proj/mat_ProjInv/mat_ViewProj/mat_ViewProjInv/mat_View/mat_ViewInv/vec_CameraViewDir). Stock ReShade leaves these uniforms at their initializer values; the headers target the FFXIV fork which provides them."
+    },
+    {
+      "group": "BX-Shade",
+      "file": "BX-Shade/ffxiv_common_ew.fxh",
+      "rule": "SEM-INVALID-UNIFORM-SOURCE",
+      "reason": "Intentional: FFXIV ReShade fork extension uniform sources (mat_Proj/mat_InvProj/mat_ViewProj etc.). Stock ReShade leaves these uniforms at their initializer values; the headers target the FFXIV fork which provides them."
+    },
+    {
+      "group": "AstrayFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: TexFlareShared is AstrayFX's shared lens-flare buffer, written by Flair.fx and consumed by BloomingHDR.fx (same-pack chaining by the author)."
+    },
+    {
+      "group": "Barbatos",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the BaBa_* pack shares a gbuffer framework (MotionVectors, Normal*, LinearDepth, ViewDepth, MotionConfidence, tCoarse/tDense/tGlobal flow buffers between BaBa_Launcher/BaBa_Flow and the consumer effects); same-pack design by the author."
+    },
+    {
+      "group": "BFBFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: BFBFX's Zen framework shares AO/GI scratch (tAO, tGI, tDepth, tNormals, variance/history buffers) between AO.fx, GI.fx and ZenWork.fx; same-pack chaining by the author."
+    },
+    {
+      "group": "DH",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: dh_uber_motion.fx writes the shared motion vector buffer (RenderTarget2) that dh_uber_rt.fx consumes; DH's documented cross-effect pipeline."
+    },
+    {
+      "group": "MaxG3D",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: HDRMotionBlur.fx follows the ecosystem-wide `texMotionVectors` sharing convention (identical resolved description in all declarers; one generator writes, consumers read)."
+    },
+    {
+      "group": "METEOR",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: MartysMods_LONGEXPOSURE.fx reuses Marty McFly's shared gbuffer textures (NormalsTexV4, GeoNormalsTexV4, AlbedoTex, PredicationBuffer, MotionVectorsTex) also declared by the iMMERSE LAUNCHPAD/MXAO effects; documented cross-pack convention of the same author."
+    },
+    {
+      "group": "iMMERSE",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: MartysMods_LAUNCHPAD.fx/MXAO share the author's gbuffer textures (NormalsTexV4, GeoNormalsTexV4, AlbedoTex, PredicationBuffer, MotionVectorsTex); the LAUNCHPAD is the documented generator for these."
+    },
+    {
+      "group": "LumeniteFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: lumenite_Kernel.fx is the documented generator for the framework buffers (tDepth, tFlow, tNormals, tConfidence) consumed by the lumenite_* effects."
+    },
+    {
+      "group": "NiceGuy",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: NGLighting.fx and Scatter.fx share NiceGuy's motion vector buffer (MotVectTexVort, texMotionVectors) with the vort_Shaders motion convention; cross-effect pipeline by design."
+    },
+    {
+      "group": "PD80",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: PD80_02_Bloom.fx generates the shared noise textures (texNoise, texGaussNoise) consumed by the other PD80 effects; documented same-pack resource sharing (loads the noise image once)."
+    },
+    {
+      "group": "qUINT",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: qUINT effects share CommonTex0/CommonTex1 as documented temporary scratch (the qUINT headers declare them identically for chaining dof/mxao/ssr)."
+    },
+    {
+      "group": "SHADERDECK",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: ATMOSPHERE.fx and FILMDECK.fx share texDepthLod/texLod from the same SHADERDECK include; same-pack chaining by the author."
+    },
+    {
+      "group": "ZenteonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the whole ZenteonFX pack runs on the shared `zfw` framework namespace (tAlbedo, tNormal, tRoughness, tVelocity, tLowDepth, tLowNormal, tDOC...) - Zenteon_Framework.fx is the documented generator, the other effects consume."
+    },
+    {
+      "group": "ZN",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: ZN_DAMP_RT.fx shares MotVectTexVort/texMotionVectors with the vort_Shaders motion vector convention (identical declarations; one generator writes, consumers read)."
+    },
+    {
+      "group": "Shades",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: shades_TFAA.fx follows the ecosystem `MotionVectorsTex` convention shared with the MartysMods effects (identical declarations)."
+    },
+    {
+      "group": "DH",
+      "file": "DH/dh_uber_motion.fx",
+      "rule": "SEM-UNKNOWN-SAMPLER-STATE",
+      "reason": "False positive: MinLOD/MaxLOD are valid ReShade FX sampler states, accepted by the vendored compiler (tools/native/reshade-fxc/vendor/source/effect_parser_stmt.cpp:1847-1850, sets sampler_info.min_lod/max_lod); the static analyzer's VALID_SAMPLER_STATES list simply lacks them. Intentional author config declaring the LOD range of a 6-level mip chain."
+    },
+    {
+      "group": "DH",
+      "file": "DH/dh_uber_rt.fx",
+      "rule": "SEM-UNKNOWN-SAMPLER-STATE",
+      "reason": "False positive: MinLOD/MaxLOD are valid ReShade FX sampler states, accepted by the vendored compiler (tools/native/reshade-fxc/vendor/source/effect_parser_stmt.cpp:1847-1850, sets sampler_info.min_lod/max_lod); the static analyzer's VALID_SAMPLER_STATES list simply lacks them. Intentional author config declaring the LOD range of a 6-level mip chain."
+    },
+    {
+      "group": "METEOR",
+      "file": "METEOR/MartysMods_FLOYDSTEINBERG.fx",
+      "rule": "PERF-BARRIER-IN-LOOP",
+      "contextHash": "ac5989a0f4dc",
+      "reason": "Audited 2026-10-02: Floyd-Steinberg stripe loop has compile-time-constant trip counts (BUFFER_HEIGHT/NUMTHREADS), so every barrier() is group-uniform and legal; the barriers are required by the serial error-diffusion algorithm. research-integration-plan H1 site audit #1-#3."
+    },
+    {
+      "group": "METEOR",
+      "file": "METEOR/MartysMods_FLOYDSTEINBERG.fx",
+      "rule": "PERF-ATOMIC-IN-LOOP",
+      "contextHash": "79b6480e229c",
+      "reason": "Audited 2026-10-02: per-iteration atomicAdd is the algorithm (error diffusion to distinct per-pixel addresses by the single last-thread lane; no single-address hotspot). research-integration-plan H1 site audit #4."
+    },
+    {
+      "group": "METEOR",
+      "file": "METEOR/MartysMods_FLOYDSTEINBERG.fx",
+      "rule": "PERF-ATOMIC-IN-LOOP",
+      "contextHash": "3f26d64f2233",
+      "reason": "Audited 2026-10-02: same diffusion pattern, distinct address; see plan H1 audit #5."
+    },
+    {
+      "group": "METEOR",
+      "file": "METEOR/MartysMods_FLOYDSTEINBERG.fx",
+      "rule": "PERF-ATOMIC-IN-LOOP",
+      "contextHash": "c53a5efe5f9e",
+      "reason": "Audited 2026-10-02: same diffusion pattern, distinct address; see plan H1 audit #6."
+    },
+    {
+      "group": "METEOR",
+      "file": "METEOR/MartysMods_FLOYDSTEINBERG.fx",
+      "rule": "PERF-ATOMIC-IN-LOOP",
+      "contextHash": "3e7e74552e8f",
+      "reason": "Audited 2026-10-02: LDS atomicAdd to the neighbouring thread slot - required by the serial dependency, on-chip and cheap. See plan H1 audit #7."
+    },
+    {
+      "group": "iMMERSE",
+      "file": "iMMERSE/MartysMods_SMAA.fx",
+      "rule": "PERF-ATOMIC-IN-LOOP",
+      "contextHash": "65db53138d07",
+      "reason": "Audited 2026-10-02: work-list construction - per-thread LDS atomicAppend inside a BATCH_SIZE=2 [unroll] loop is the compaction idiom; groupshared counter, no global hotspot. See plan H1 audit #8."
+    },
+    {
+      "group": "Insane-Shaders",
+      "file": "Insane-Shaders/Bessel_Bloom.fx",
+      "rule": "PERF-BARRIER-IN-LOOP",
+      "contextHash": "ac5989a0f4dc",
+      "reason": "Audited 2026-10-02: barrier is guarded by `i <= 0` which depends only on the loop counter and the uniform filterWidth, and the trip count is uniform - legal group-uniform control flow. See plan H1 audit #9."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the EchelonFX shared G-buffer pool. TexNormalDepth (view normal + linear depth), TexAlbedoRough (sqrt-encoded albedo + roughness) and TexMotion (motion vectors) are declared exactly once in EchelonFX/EchelonBuffers.fxh and refreshed by the shared Ech::PS_Geometry prepass at the start of every consuming technique, so no cross-technique ordering dependency exists. This is the group's designed dynamic memory pooling: N enabled effects cost the pool once. Same architecture as the Barbatos Launcher / LumeniteFX Kernel / BFBFX OpenRSF entries. Texture: TexNormalDepth."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the EchelonFX shared G-buffer pool. TexNormalDepth (view normal + linear depth), TexAlbedoRough (sqrt-encoded albedo + roughness) and TexMotion (motion vectors) are declared exactly once in EchelonFX/EchelonBuffers.fxh and refreshed by the shared Ech::PS_Geometry prepass at the start of every consuming technique, so no cross-technique ordering dependency exists. This is the group's designed dynamic memory pooling: N enabled effects cost the pool once. Same architecture as the Barbatos Launcher / LumeniteFX Kernel / BFBFX OpenRSF entries. Texture: TexAlbedoRough."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the EchelonFX shared G-buffer pool. TexNormalDepth (view normal + linear depth), TexAlbedoRough (sqrt-encoded albedo + roughness) and TexMotion (motion vectors) are declared exactly once in EchelonFX/EchelonBuffers.fxh and refreshed by the shared Ech::PS_Geometry prepass at the start of every consuming technique, so no cross-technique ordering dependency exists. This is the group's designed dynamic memory pooling: N enabled effects cost the pool once. Same architecture as the Barbatos Launcher / LumeniteFX Kernel / BFBFX OpenRSF entries. Texture: TexMotion."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: TexSTBN is the group-wide spatiotemporal blue-noise asset (stbn.png, read-only everywhere) declared once in EchelonFX/EchelonCore.fxh; no effect writes it, so cross-effect sharing is purely a one-copy noise texture (advanced memory allocation). Texture: TexSTBN."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the EchelonFX adaptive scene ring (TexAdaptA/TexAdaptB, 1x1 RGBA16F) is group-wide state declared once in EchelonCore.fxh; each ring entry is written by exactly one shared prepass entry point (Ech::PS_AdaptA / Ech::PS_AdaptB) which samples only the opposite entry - no feedback loop, no ordering dependency; consumers read a valid EMA from either entry. Texture: TexAdaptA."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the EchelonFX adaptive scene ring (TexAdaptA/TexAdaptB, 1x1 RGBA16F) is group-wide state declared once in EchelonCore.fxh; each ring entry is written by exactly one shared prepass entry point (Ech::PS_AdaptA / Ech::PS_AdaptB) which samples only the opposite entry - no feedback loop, no ordering dependency; consumers read a valid EMA from either entry. Texture: TexAdaptB."
+    },
+    {
+      "group": "ReShade_HDR_shaders",
+      "file": "ReShade_HDR_shaders/lilium__include/hdr_and_sdr_analysis/cie.fxh",
+      "rule": "PERF-BARRIER-IN-LOOP",
+      "contextHash": "5d30a0df94df",
+      "reason": "Audited 2026-10-11: Draw_Cie_Lines is a cooperative line rasterizer - every loop bound and branch condition (start/stop endpoints, m/b, x/y counters, grey threshold) derives solely from uniforms and loop counters, so all threads of the group execute identical, group-uniform control flow and each memoryBarrier() is legal. The barrier is required for correctness: the read-modify-write (tex2Dfetch -> grey_encoded > current_value -> tex2Dstore max-blend) needs the previous iteration's store visible group-wide. Both findings share one contextHash (x-major and y-major symmetric branches of the same loop pair)."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "*",
+      "rule": "SEM-TEX-NAME-SHARED-SCRATCH",
+      "reason": "Intentional: the Lighting-family cross-effect ray-data buses declared once in EchelonFX/Lighting/EchelonFX_RayTracing.fxh (EchelonFX_HiZMip0..5 and EchelonFX_AOHistory written by the Ambient Occlusion technique - its six reduction passes and store pass; EchelonFX_BentNormals written by its estimate pass MRT; EchelonFX_SceneMips written by the Global Illumination scene copy pass; EchelonFX_ReflectionHistory written by the Reflections store pass). Every consumer validates the writer's frame tag before reading (EFX_RT_AOBusFresh / EFX_RT_SceneMipsFresh / EFX_RT_ReflectionBusFresh); a stale bus degrades to the consumer's own local estimate - the same merged-by-name publication mechanism the framework motion-vector contract uses."
+    },
+    {
+      "group": "EchelonFX",
+      "file": "EchelonFX/Reconstruction/EchelonFX_TemporalStabilization.fx",
+      "rule": "PERF-REDUNDANT-SAMPLE",
+      "reason": "Accepted: the two tex2D(EFX_TAA_HistoryColorLinear, previousUV) fetches live in the mutually exclusive debugMode==9 (Reprojected History) and debugMode==11 (History Rejection Reasons) branches of EFX_TAA_Output - debugMode is a per-frame uniform, so exactly one branch executes and the fetch is never issued twice. Hoisting the fetch into a shared local would instead ADD the history fetch to every normal-mode pixel (the cached value is dead outside the two views), a measured regression the analyzer's own caveat ('verify first') anticipates. The duplicated previousUV/bounds computation is likewise branch-local by design: each view documents its own dimming/bounds semantics."
+    },
+    {
+      "group": "ZenteonFX",
+      "file": "ZenteonFX/Zenteon_Framework.fx",
+      "rule": "FXC-POW-NEGATIVE-DOMAIN",
+      "reason": "Accepted: the pack's BlendPS DEBUG==3 albedo view (pow(GetAlbedo(xy), rcp(2.2))) sits behind IReinJ's exp2(x*wp) - 1 form. The negative-capable envelope only materializes for the pack's non-default HDR tone-curve constants (HDR_RED < 1 makes wp negative); the shipped configuration and the upstream ITMO lineage keep the albedo path non-negative. Upstream-authored debug diagnostic; not modified."
+    }
+  ]
+}

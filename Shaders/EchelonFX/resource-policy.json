@@ -1,0 +1,1689 @@
+{
+  "schemaVersion": 1,
+  "group": "EchelonFX",
+  "description": "Conservative logical texture policy for ordinary ReShade FX, including declared intermediate buffers and the per-LUT slice-grid panels (Textures/EchelonFX/LUTs, emitted beside their .cube sources). Budgets are per-effect estimates, not driver overhead or a hard VRAM quota.",
+  "accounting": {
+    "defaultWidth": 1920,
+    "defaultHeight": 1080,
+    "budgetMetric": "declared-footprint",
+    "formatsBytesPerPixel": {
+      "R8": 1,
+      "RG8": 2,
+      "R16F": 2,
+      "RG16F": 4,
+      "R32F": 4,
+      "RGBA8": 4,
+      "RGBA16F": 8,
+      "RGBA32F": 16
+    },
+    "countAllDeclaredTextures": true,
+    "poolingSavingsCredited": false,
+    "outputAndReShadeSharedBuffersIncluded": false
+  },
+  "effects": [
+    {
+      "id": "EchelonFX_Sharpening",
+      "file": "Detail/EchelonFX_Sharpening.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "neighborhoodSamples": 4
+        },
+        "Balanced": {
+          "neighborhoodSamples": 8
+        },
+        "Quality": {
+          "neighborhoodSamples": 16
+        },
+        "Ultra": {
+          "neighborhoodSamples": 24
+        }
+      },
+      "assets": [],
+      "qualitySelector": true
+    },
+    {
+      "id": "EchelonFX_LocalContrast",
+      "file": "Detail/EchelonFX_LocalContrast.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [
+        {
+          "name": "EFX_LC_BlockStats",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 0,
+          "purpose": "Quarter-resolution per-block luma min/mean/max statistics for the CLAHE Luma Normalization implementation; the analyzed block size is a runtime loop, so quality does not change texture descriptors. Half-precision format preserves the measured luma range unclamped on extended-range (scRGB/HDR10) back buffers."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "neighborhoodSamples": 4,
+          "blockPixels": 16
+        },
+        "Balanced": {
+          "neighborhoodSamples": 8,
+          "blockPixels": 36
+        },
+        "Quality": {
+          "neighborhoodSamples": 16,
+          "blockPixels": 64
+        },
+        "Ultra": {
+          "neighborhoodSamples": 24,
+          "blockPixels": 100
+        }
+      },
+      "assets": [],
+      "qualitySelector": true,
+      "technique": "EchelonFX_LocalContrast",
+      "enabledByDefault": false,
+      "notes": "Local/general-contrast effect file split from EchelonFX_Sharpening.fx; the CLAHE implementation adds one pooled quarter-resolution block-statistics pass (EFX_LC_BlockStats), every other mode is single-pass. The block-statistics footprint scales with output resolution, so the budget is declared per resolution.",
+      "budgetMiBByResolution": {
+        "640x480": 1,
+        "1280x720": 1,
+        "1920x1080": 2,
+        "2560x1440": 3,
+        "3840x2160": 6,
+        "7681x4321": 18
+      }
+    },
+    {
+      "id": "EchelonFX_HDR",
+      "file": "Color/EchelonFX_HDR.fx",
+      "defaultBudgetMiB": 8,
+      "textures": [
+        {
+          "name": "EFX_HDR_ExposureStatsTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "notes": "Single-fragment quality-scaled log-luminance estimate; scratch."
+        },
+        {
+          "name": "EFX_HDR_ExposureAdaptedTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 9,
+          "notes": "Current adapted exposure value and frame/epoch validity tags."
+        },
+        {
+          "name": "EFX_HDR_ExposureHistoryTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 2,
+          "notes": "Persistent exposure history; never pooled."
+        },
+        {
+          "name": "EFX_HDR_NormMinTex",
+          "dimensionType": "fixed2d",
+          "width": 32,
+          "height": 32,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 5,
+          "notes": "32x32 per-channel min statistics; pooled scratch, early-outs to identity while Adaptive Normalization is inactive."
+        },
+        {
+          "name": "EFX_HDR_NormMaxTex",
+          "dimensionType": "fixed2d",
+          "width": 32,
+          "height": 32,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 4,
+          "lastPass": 6,
+          "notes": "32x32 per-channel max statistics; pooled scratch, early-outs to identity while Adaptive Normalization is inactive."
+        },
+        {
+          "name": "EFX_HDR_NormAdaptedMinTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 5,
+          "lastPass": 9,
+          "notes": "Temporal adapted measured-min state; never pooled."
+        },
+        {
+          "name": "EFX_HDR_NormAdaptedMaxTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 6,
+          "lastPass": 9,
+          "notes": "Temporal adapted measured-max state; never pooled."
+        },
+        {
+          "name": "EFX_HDR_NormHistoryMinTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 5,
+          "lastPass": 7,
+          "notes": "Persistent measured-min history; never pooled."
+        },
+        {
+          "name": "EFX_HDR_NormHistoryMaxTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 6,
+          "lastPass": 8,
+          "notes": "Persistent measured-max history; never pooled."
+        },
+        {
+          "name": "EFX_HDR_GuidedBase",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 9,
+          "lastPass": 10,
+          "notes": "Half-resolution guided analysis for Guided Range Recovery (GuidedBase pass): rgb = quality-scaled ring mean, a = ring spread luma; the composite reconstructs it bilinearly instead of running the former inline full-resolution ring gather (4x lower full-resolution-equivalent gather cost at Ultra). Transient per-frame data, pooled; the pass early-outs while another implementation is selected."
+        }
+      ],
+      "budgetMiBByResolution": {
+        "640x480": 8,
+        "1280x720": 8,
+        "1920x1080": 12,
+        "2560x1440": 16,
+        "3840x2160": 26,
+        "7681x4321": 78
+      },
+      "qualityProfiles": {
+        "Performance": {
+          "autoExposureSamples": 64,
+          "meteringGrid": 8,
+          "guidedRings": 2,
+          "radiusScale": 0.75,
+          "expansionPeakTaps": 0,
+          "normalizationCellTaps": 1
+        },
+        "Balanced": {
+          "autoExposureSamples": 100,
+          "meteringGrid": 10,
+          "guidedRings": 3,
+          "radiusScale": 1.0,
+          "expansionPeakTaps": 4,
+          "normalizationCellTaps": 4
+        },
+        "Quality": {
+          "autoExposureSamples": 144,
+          "meteringGrid": 12,
+          "guidedRings": 4,
+          "radiusScale": 1.25,
+          "expansionPeakTaps": 8,
+          "normalizationCellTaps": 9
+        },
+        "Ultra": {
+          "autoExposureSamples": 196,
+          "meteringGrid": 14,
+          "guidedRings": 5,
+          "radiusScale": 1.5,
+          "expansionPeakTaps": 12,
+          "normalizationCellTaps": 16
+        }
+      },
+      "assets": [],
+      "notes": "Eleven-pass pipeline unchanged from the former EchelonFX_HDRColor.fx: automatic exposure uses a small 1x1 stats/adaptation chain with a quality-scaled metering grid (the estimate is approximate rather than a histogram); Adaptive Normalization adds two 32x32 pooled statistics grids and four persistent 1x1 temporal state textures; the half-resolution guided analysis serves Guided Range Recovery. The tone-mapping/grading/gamut/LUT display-transform stages and their quality ladders (the former lutResolution/customLutSampling profile fields) and the nine generated RGBA8 LUT catalog assets moved to the dedicated EchelonFX_ColorTone.fx effect (ordering Color Tone after HDR is required for the documented Highlight Expansion pairing: without a downstream tone operator the reconstruction's expanded values clip at white). The former per-effect output dither and the pre-tonemap debanding remain superseded by the framework-wide Debanding & Dithering; the effect integrates that system (override toggle, debug base 10). Chromatic aberration remains removed with the rework. Color management remains display/input dependent (it lives in the Color Tone effect)."
+    },
+    {
+      "id": "EchelonFX_ColorTone",
+      "file": "Color/EchelonFX_ColorTone.fx",
+      "defaultBudgetMiB": 8,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "lutResolution": 17,
+          "customLutSampling": "native source resolution; point for Performance, trilinear for other levels"
+        },
+        "Balanced": {
+          "lutResolution": 17,
+          "customLutSampling": "native source resolution; point for Performance, trilinear for other levels"
+        },
+        "Quality": {
+          "lutResolution": 33,
+          "customLutSampling": "native source resolution; point for Performance, trilinear for other levels"
+        },
+        "Ultra": {
+          "lutResolution": 65,
+          "customLutSampling": "native source resolution; point for Performance, trilinear for other levels"
+        }
+      },
+      "assets": [
+        {
+          "name": "EFX_Catalog_LUT0",
+          "source": "EchelonFX/LUTs/EFX_FilmWarm_17.png",
+          "dimensionType": "fixed2d",
+          "width": 85,
+          "height": 68,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 0 (EFX_FilmWarm_17.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT1",
+          "source": "EchelonFX/LUTs/EFX_FilmWarm_33.png",
+          "dimensionType": "fixed2d",
+          "width": 198,
+          "height": 198,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 1 (EFX_FilmWarm_33.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT2",
+          "source": "EchelonFX/LUTs/EFX_FilmWarm_65.png",
+          "dimensionType": "fixed2d",
+          "width": 585,
+          "height": 520,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 2 (EFX_FilmWarm_65.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT3",
+          "source": "EchelonFX/LUTs/EFX_CoolCinema_17.png",
+          "dimensionType": "fixed2d",
+          "width": 85,
+          "height": 68,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 3 (EFX_CoolCinema_17.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT4",
+          "source": "EchelonFX/LUTs/EFX_CoolCinema_33.png",
+          "dimensionType": "fixed2d",
+          "width": 198,
+          "height": 198,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 4 (EFX_CoolCinema_33.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT5",
+          "source": "EchelonFX/LUTs/EFX_CoolCinema_65.png",
+          "dimensionType": "fixed2d",
+          "width": 585,
+          "height": 520,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 5 (EFX_CoolCinema_65.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT6",
+          "source": "EchelonFX/LUTs/EFX_SoftNeutral_17.png",
+          "dimensionType": "fixed2d",
+          "width": 85,
+          "height": 68,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 6 (EFX_SoftNeutral_17.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT7",
+          "source": "EchelonFX/LUTs/EFX_SoftNeutral_33.png",
+          "dimensionType": "fixed2d",
+          "width": 198,
+          "height": 198,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 7 (EFX_SoftNeutral_33.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_Catalog_LUT8",
+          "source": "EchelonFX/LUTs/EFX_SoftNeutral_65.png",
+          "dimensionType": "fixed2d",
+          "width": 585,
+          "height": 520,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Generated LUT texture 8 (EFX_SoftNeutral_65.png); one RGBA8 ceil(sqrt(N)) slice-grid panel per .cube, emitted by Harness/tools/native/efx_catalog/efx_catalog.c into LUTs/ beside its .cube source. Declared by the generated EchelonFX_LUTCatalog.fxh include (owned by the ColorTone effect since the HDR/ColorTone split)."
+        },
+        {
+          "name": "EFX_ColorTone_FilmLookAtlas",
+          "source": "EchelonFX/EFX_FilmLookAtlas.png",
+          "dimensionType": "fixed2d",
+          "width": 52,
+          "height": 1508,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Film Look LUT atlas (Task 11.1): 29 film-stock .cube 13x13x13 LUTs baked into one RGBA8 panel atlas (52x52 per look, 4x4 slice tiles of 13px, stacked vertically in Film Look combo order 6-34), fetched trilinearly by EFX_ColorTone_FilmLookLUT inside EFX_ColorTone_FilmLookTransform. ~0.31 MiB; the effect's 8 MiB budget carries the added footprint with unchanged headroom."
+        }
+      ],
+      "notes": "Zero private textures: the effect declares no textures of its own. The nine generated RGBA8 per-cube slice-grid panels (EFX_Catalog_LUT0..8, the former EchelonFX_HDRColor assets) are declared by the GENERATED catalog include Catalogs/EchelonFX_LUTCatalog.fxh - moved here with the whole LUT stage - and are intentionally not re-enumerated as per-effect assets in this manifest: regenerate them with Harness/tools/native/efx_catalog/efx_catalog.c after mutating Textures/EchelonFX/LUTs (the harness validate pipeline runs the same tool as a freshness gate). At the shipped 9-cube catalog the generated panels total about 4.0 MiB of fixed RGBA8 texture data (3 families x the 85x68 + 198x198 + 585x520 tier panels), documented in the catalog include header rather than budgeted per effect; they live beside their .cube sources in Textures/EchelonFX/LUTs (tool v8 layout - the former LUTs/generated/ subfolder is deprecated and auto-migrated). An opt-in direct .cube sampling path (EFX_LUT_DIRECT_CUBE 1 in EchelonFX_ColorTone.fx) additionally declares nine RGBA32F texture3D assets (~14.4 MiB for the shipped catalog) that are NOT counted in this default budget because they ship compiled out. One-pass technique (Composite); the analytic tone-mapping operators, grading transforms and film looks are quality-independent by design and EFX_ColorTone_Quality drives only the LUT tier dispatch. Ordering: required AFTER EchelonFX_HDR for the documented Highlight Expansion pairing (the HDR reconstruction's expanded headroom needs a downstream tone operator to map back to the display range).",
+      "budgetNote": "Constant 8 MiB budget at every resolution: the effect declares no resolution-scaled private textures - its only declared surface is the nine fixed-size RGBA8 generated LUT panels (~3.997 MiB total, one ceil(sqrt(N)) slice-grid per .cube, emitted by the efx_catalog tool and declared through the generated EchelonFX_LUTCatalog.fxh include), so the footprint is resolution-independent and the budget carries roughly 2x headroom at every tier.",
+      "budgetMiBByResolution": {
+        "640x480": 8,
+        "1280x720": 8,
+        "1920x1080": 8,
+        "2560x1440": 8,
+        "3840x2160": 8,
+        "7681x4321": 8
+      }
+    },
+    {
+      "id": "EchelonFX_Bloom",
+      "file": "Color/EchelonFX_Bloom.fx",
+      "defaultBudgetMiB": 20,
+      "budgetMiBByResolution": {
+        "640x480": 7,
+        "1280x720": 12,
+        "1920x1080": 26,
+        "2560x1440": 46,
+        "3840x2160": 102,
+        "7681x4321": 406
+      },
+      "textures": [
+        {
+          "name": "EFX_Bloom_ExtractTex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 6,
+          "notes": "Bright-pass target (Extract pass), the Multi-Scale/HDR chain's stage-4 output and the Dual-Filter pyramid's final up level; the composite fetches it for the bloom-curve recombination."
+        },
+        {
+          "name": "EFX_Bloom_HorizontalTex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 6,
+          "notes": "Half-resolution ping-pong target of the separable chain (BloomA1/BloomB1 write it, BloomA2/BloomB2 read it)."
+        },
+        {
+          "name": "EFX_Bloom_BlurTex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 6,
+          "notes": "Half-resolution ping-pong target of the separable chain (BloomA2/BloomB2 write it); the composite reads it for the tight-scale glow."
+        },
+        {
+          "name": "EFX_Bloom_Scale3Tex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 5,
+          "lastPass": 6,
+          "notes": "Half-resolution third-scale reconstruction of the Multi-Scale/HDR/Depth-Focused bloom curve mix (BloomScale3 pass); the composite fetches it bilinearly instead of running the former inline full-resolution ring gather."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "blurTapsPerSide": 2,
+          "blurRadiusScale": 0.75
+        },
+        "Balanced": {
+          "blurTapsPerSide": 3,
+          "blurRadiusScale": 1.0
+        },
+        "Quality": {
+          "blurTapsPerSide": 5,
+          "blurRadiusScale": 1.25
+        },
+        "Ultra": {
+          "blurTapsPerSide": 7,
+          "blurRadiusScale": 1.5
+        }
+      },
+      "assets": [],
+      "notes": "Seven-pass pipeline: the unified-contract bright pass at ceil-half resolution (the bloom extract), four pooled ceil-half RGBA16F implementation stages through the horizontal/blur ping-pong pair, the half-resolution third-scale reconstruction pass, then the full-resolution composite. Four ceil-half RGBA16F pooled resources (the four chain buffers - the former temporal-persistence history texture was removed with the temporal feature in the Bloom-1 refactor). Four implementations behind one unified contract: Multi-Scale Bloom, Dual-Filter Bloom, Orton Glow and HDR Highlight Bloom (the None bypass and Depth-Focused Bloom implementation were removed; the master Strength = 0 fast-path at the composite handles the disabled case). The in-chain depth gate, the silhouette-edge depth mask, the per-tap depth-edge rejection, the firefly suppression, the Gaussian bloom-curve mean/spread dials, the depth-focus subgroup, the Motion Vectors group and the temporal-history store pass were all removed in the Bloom-1 refactor. Split from the former EchelonFX_BloomDiffusion.fx: the separated Diffusion stage (its EFX_Diffuse_SourceTex buffer, renamed EFX_Diffusion_SourceTex) is now the dedicated EchelonFX_Diffusion.fx effect; the shared master Strength/Intensity pair and the Edge Protection dial stay here and govern the bloom contribution only. The Lens Dirt & Flare stage had already migrated to EchelonFX_AdaptiveLens.",
+      "budgetNote": "Budgets derived from the declared-footprint estimates (four ceil-half RGBA16F resources = 4 x ceil(w/2) x ceil(h/2) x 8 bytes) plus 2 MiB slack at each resolution, rounded up; split from the former EchelonFX_BloomDiffusion budget. Bloom-1 refactor: the temporal bloom history texture was removed (the temporal persistence feature was retired); budgets adjusted down to reflect the four-texture chain."
+    },
+    {
+      "id": "EchelonFX_Diffusion",
+      "file": "Color/EchelonFX_Diffusion.fx",
+      "defaultBudgetMiB": 8,
+      "budgetMiBByResolution": {
+        "640x480": 3,
+        "1280x720": 4,
+        "1920x1080": 6,
+        "2560x1440": 10,
+        "3840x2160": 18,
+        "7681x4321": 66
+      },
+      "textures": [
+        {
+          "name": "EFX_Diffusion_SourceTex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 1,
+          "notes": "Dedicated scene-light source of the separated Diffusion stage (the Source pass extraction; renamed from the former EFX_Diffuse_SourceTex in the split); the diffusion/halation gathers consume only this buffer, never a bloom buffer."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "gatherTaps": 4
+        },
+        "Balanced": {
+          "gatherTaps": 8
+        },
+        "Quality": {
+          "gatherTaps": 12
+        },
+        "Ultra": {
+          "gatherTaps": 16
+        }
+      },
+      "assets": [],
+      "notes": "Two-pass pipeline: the dedicated scene-light source extraction at ceil-half resolution (the stage's own bright pass with the Diffusion threshold/knee and the documented fixed 12x expansion ceiling) and the full-resolution composite, with the falloff-shaped desaturatable wide gather and the tinted threshold-independent halation gather (threshold-independent = no additional halation threshold beyond the stage's own extracted source, which the Diffusion threshold still gates) computed inside the composite (no extra gather passes). Split from the former EchelonFX_BloomDiffusion.fx; consumes no bloom buffer, so it composes with every bloom implementation including Bloom's None (ordering after Bloom is recommended, not required - it only decides whether the bloom glow participates in the diffusion/halation gather). The former Use Diffusion bool toggle is now the None-first Implementation selector (None / Falloff Wide Gather); uniform renames EFX_Bloom_Diffusion*/EFX_Bloom_Halation* -> EFX_Diffusion_* are documented in the effect-catalog entry and the file header.",
+      "budgetNote": "Budgets derived from the declared-footprint estimate (one pooled ceil-half RGBA16F source buffer = ceil(w/2) x ceil(h/2) x 8 bytes) plus 2 MiB slack at each resolution, rounded up; split from the former EchelonFX_BloomDiffusion budget."
+    },
+    {
+      "id": "EchelonFX_AmbientOcclusion",
+      "file": "Lighting/EchelonFX_AmbientOcclusion.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [
+        {
+          "name": "EFX_AO_Temporal",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "purpose": "Per-frame temporal handoff of the Temporal Contact Rays implementation: R = accumulated physical occlusion (pre-Strength), G = resolved region factor. Written by the estimate pass, read by the composite pass; also carries the effect-diagnostic intermediates on diagnostic frames."
+        },
+        {
+          "name": "EFX_AO_SmoothedNormals",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 6,
+          "purpose": "Edge-preserving smoothed-normal prepass target: written by the mip-0 depth prepass as its MRT second target whenever Normal Smoothing is enabled (four cross-section normals blended weighted by depth agreement - the prefiltered-depth lineage), read by the estimate pass's GTAO and ray-traced estimators behind the same slider. The prepass work is skipped entirely at the default 0 (the target then carries the no-data sentinel and no estimator reads it)."
+        },
+        {
+          "name": "EchelonFX_AOHistory",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Persistent frame-tagged history of the temporal implementation, shared Lighting-family cross-effect bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's store pass is the writer): R = accumulated occlusion, G = exact frame tag of the writing frame. The every-frame store tag doubles as the AO-technique-ran-this-frame freshness probe (EFX_RT_AOBusFresh) validating the Hi-Z pyramid and the bent-normal bus for the Reflections and Global Illumination consumers. Read by the next frame's estimate pass; never pooled (contents deliberately reused across frames)."
+        },
+        {
+          "name": "EchelonFX_HiZMip0",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "purpose": "Hi-Z min-depth pyramid level 0 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). Full-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_HiZMip1",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 1,
+          "purpose": "Hi-Z min-depth pyramid level 1 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 2x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_HiZMip2",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 2,
+          "purpose": "Hi-Z min-depth pyramid level 2 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 4x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_HiZMip3",
+          "widthScale": 0.125,
+          "heightScale": 0.125,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 3,
+          "lastPass": 3,
+          "purpose": "Hi-Z min-depth pyramid level 3 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 8x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_HiZMip4",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 4,
+          "purpose": "Hi-Z min-depth pyramid level 4 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 16x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_HiZMip5",
+          "widthScale": 0.03125,
+          "heightScale": 0.03125,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 5,
+          "lastPass": 5,
+          "purpose": "Hi-Z min-depth pyramid level 5 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 32x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
+        },
+        {
+          "name": "EchelonFX_BentNormals",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 6,
+          "lastPass": 6,
+          "purpose": "Shared Lighting-family bent-normal bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's estimate pass writes it as the MRT second target): RG = octahedral-encoded least-occluded direction - the true arc-integral bent normal under the Ground-Truth and Solid-Angle GTAO implementations, the geometric receiver normal under AO ray tracing, the (2,2) no-data sentinel otherwise. Consumers: the Global Illumination effect's Bent Normal Guidance and the Reflections effect's Bent Normal Bias, both freshness-gated through EFX_RT_AOBusFresh and both defaulting to no bus reads (bit-identical)."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "depthSamples": 4,
+          "rtRays": 1,
+          "rtSteps": 8,
+          "gtaoSlices": 2,
+          "gtaoSteps": 2
+        },
+        "Balanced": {
+          "depthSamples": 6,
+          "rtRays": 2,
+          "rtSteps": 10,
+          "gtaoSlices": 3,
+          "gtaoSteps": 3
+        },
+        "Quality": {
+          "depthSamples": 8,
+          "rtRays": 3,
+          "rtSteps": 12,
+          "gtaoSlices": 9,
+          "gtaoSteps": 3
+        },
+        "Ultra": {
+          "depthSamples": 12,
+          "rtRays": 4,
+          "rtSteps": 16,
+          "gtaoSlices": 9,
+          "gtaoSteps": 9
+        }
+      },
+      "assets": [],
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "complexitySignal": "range of cached cardinal depth taps",
+        "minimumSamples": 4,
+        "frameTimeSource": "frametime"
+      },
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries).",
+      "budgetMiBByResolution": {
+        "640x480": 8,
+        "1280x720": 18,
+        "1920x1080": 40,
+        "2560x1440": 70,
+        "3840x2160": 160,
+        "7681x4321": 640
+      }
+    },
+    {
+      "id": "EchelonFX_SpatialDenoiser",
+      "file": "Reconstruction/EchelonFX_SpatialDenoiser.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "axisSamples": 4,
+          "diagonalSamples": 0
+        },
+        "Balanced": {
+          "axisSamples": 4,
+          "diagonalSamples": 0
+        },
+        "Quality": {
+          "axisSamples": 4,
+          "diagonalSamples": 4
+        },
+        "Ultra": {
+          "axisSamples": 4,
+          "diagonalSamples": 4,
+          "sampleDilation": 3
+        }
+      },
+      "assets": [],
+      "notes": "Single pass; samples source only. Depth sampling is conditional on ReShade reporting a ready depth buffer and the user enabling depth weighting."
+    },
+    {
+      "id": "EchelonFX_GlobalIllumination",
+      "file": "Lighting/EchelonFX_GlobalIllumination.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [
+        {
+          "name": "EchelonFX_SceneMips",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
+        },
+        {
+          "name": "EFX_SSGI_Temporal",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Per-frame temporal handoff of the Temporal Diffuse Rays implementation: RGB = accumulated raw indirect radiance, A = resolved region factor (or the effect-diagnostic intermediates on diagnostic frames). Written by the estimate pass, read by the composite pass."
+        },
+        {
+          "name": "EFX_SSGI_History",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent frame-tagged history of the temporal implementation: RGB = accumulated radiance, A = exact frame tag of the writing frame. Read by the next frame's estimate pass; never pooled (contents deliberately reused across frames)."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "samples": 4,
+          "rtRays": 1,
+          "rtSteps": 8
+        },
+        "Balanced": {
+          "samples": 6,
+          "rtRays": 2,
+          "rtSteps": 10
+        },
+        "Quality": {
+          "samples": 8,
+          "rtRays": 3,
+          "rtSteps": 12
+        },
+        "Ultra": {
+          "samples": 12,
+          "rtRays": 4,
+          "rtSteps": 16
+        }
+      },
+      "assets": [],
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "complexitySignal": "range of cached cardinal depth taps",
+        "minimumSamples": 4,
+        "lowDepthWeightColorRejection": true,
+        "frameTimeSource": "frametime"
+      },
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder; no additional texture resources are allocated. The Temporal Diffuse Rays implementation adds two full-resolution RGBA16F stores (per-frame handoff + frame-tagged history); the deterministic gathers remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Light-Source Emitter Gather implementation (the emitter-gather SSGI port) gathers the same samples ladder as absolute emitter radiance (color x luminance above the Emitter Threshold) with a golden-ratio radial disc distribution; the same samples/rtRays/rtSteps profiles apply.",
+      "budgetMiBByResolution": {
+        "640x480": 8,
+        "1280x720": 24,
+        "1920x1080": 48,
+        "2560x1440": 88,
+        "3840x2160": 192,
+        "7681x4321": 640
+      }
+    },
+    {
+      "id": "EchelonFX_SpatialAA",
+      "file": "Reconstruction/EchelonFX_SpatialAA.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "edgeSamples": 4
+        },
+        "Balanced": {
+          "edgeSamples": 4
+        },
+        "Quality": {
+          "edgeSamples": 4
+        },
+        "Ultra": {
+          "edgeSamples": 4
+        }
+      },
+      "assets": []
+    },
+    {
+      "id": "EchelonFX_Relief",
+      "file": "Detail/EchelonFX_Relief.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "sampleRadiusScale": 0.75,
+          "parallaxSteps": 4
+        },
+        "Balanced": {
+          "sampleRadiusScale": 1.0,
+          "parallaxSteps": 8
+        },
+        "Quality": {
+          "sampleRadiusScale": 1.25,
+          "parallaxSteps": 12
+        },
+        "Ultra": {
+          "sampleRadiusScale": 1.5,
+          "parallaxSteps": 16
+        }
+      },
+      "assets": []
+    },
+    {
+      "id": "EchelonFX_Clarity",
+      "file": "Detail/EchelonFX_Clarity.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "gatherTaps": 4
+        },
+        "Balanced": {
+          "gatherTaps": 8
+        },
+        "Quality": {
+          "gatherTaps": 12
+        },
+        "Ultra": {
+          "gatherTaps": 16
+        }
+      },
+      "assets": [],
+      "qualitySelector": true,
+      "notes": "Zero private textures: one full-resolution composite pass; the wide clarity gather samples the back buffer directly through the shared EFX_RingGather helper (the Diffusion gather-on-the-fly pattern). Octave Punch runs a second ring at 4x the spacing, so its worst-case tap count doubles (8/16/24/32).",
+      "budgetNote": "Constant 1 MiB nominal floor at every resolution (the texture-free Detail precedent): no declared surfaces of its own; the cost is ALU and bandwidth, not texture footprint."
+    },
+    {
+      "id": "EchelonFX_VolumetricFog",
+      "file": "Cinematic/EchelonFX_VolumetricFog.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": {
+          "samples": 4
+        },
+        "Balanced": {
+          "samples": 8
+        },
+        "Quality": {
+          "samples": 12
+        },
+        "Ultra": {
+          "samples": 16
+        }
+      },
+      "assets": [],
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "minimumSamples": "max(2, requested / 2)",
+        "appliesTo": "Scattered Fog spiral gather and the Ray Tracing path-march budgets (ray and step counts of every path-traced implementation); the analytic density models are loop-free and unaffected",
+        "frameTimeSource": "frametime"
+      },
+      "notes": "Single-pass, zero private textures: every implementation computes per-pixel in the composite pass (the Scattered Fog spiral is a bounded 4-16 tap loop, not a render pass). The wind/pulse/wave animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement."
+    },
+    {
+      "id": "EchelonFX_TemporalStabilization",
+      "file": "Reconstruction/EchelonFX_TemporalStabilization.fx",
+      "defaultBudgetMiB": 64,
+      "budgetMiBByResolution": {
+        "640x480": 16,
+        "1280x720": 32,
+        "1920x1080": 64,
+        "2560x1440": 128,
+        "3840x2160": 256,
+        "7681x4321": 768
+      },
+      "textures": [
+        {
+          "name": "EFX_TAA_HistoryColor",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 4,
+          "notes": "Persistent per-frame history; must not be pooled."
+        },
+        {
+          "name": "EFX_TAA_HistoryDepth",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 4,
+          "notes": "Persistent linear-depth and epoch-tag history; depth values are optional when buffer unavailable."
+        },
+        {
+          "name": "EFX_TAA_Resolved",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 4,
+          "notes": "Full-resolution temporal resolve intermediate."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "historyClampSamples": 5
+        },
+        "Balanced": {
+          "historyClampSamples": 5
+        },
+        "Quality": {
+          "historyClampSamples": 9
+        },
+        "Ultra": {
+          "historyClampSamples": 13
+        }
+      },
+      "assets": [],
+      "notes": "All three declared resources persist at runtime; no pooling savings are credited. The motion field moved to the shared Framework provider (accounted under EchelonFX_Framework); this effect consumes the published vectors through Core/EchelonFX_Motion.fxh. Approximate screen-space flow, not engine-provided motion vectors. The multi-pass technique is opt-in and memory-intensive."
+    },
+    {
+      "id": "EchelonFX_AtrousDenoiser",
+      "file": "Reconstruction/EchelonFX_AtrousDenoiser.fx",
+      "defaultBudgetMiB": 12,
+      "budgetMiBByResolution": {
+        "640x480": 2,
+        "1280x720": 4,
+        "1920x1080": 8,
+        "2560x1440": 16,
+        "3840x2160": 34,
+        "7681x4321": 130
+      },
+      "textures": [
+        {
+          "name": "EFX_ATR_Step1Tex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 1,
+          "notes": "Ceil-half-resolution RGBA16F transient scratch result; pooled eligibility is a reuse request only."
+        },
+        {
+          "name": "EFX_ATR_Step2Tex",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 2,
+          "notes": "Ceil-half-resolution RGBA16F transient scratch result; pooled eligibility is a reuse request only."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "strengthScale": 0.75
+        },
+        "Balanced": {
+          "strengthScale": 0.85
+        },
+        "Quality": {
+          "strengthScale": 0.92
+        },
+        "Ultra": {
+          "strengthScale": 1.0
+        }
+      },
+      "assets": [],
+      "notes": "Three edge-aware iterations using two ceil-half-resolution RGBA16F scratch targets; about one quarter the scratch storage of full resolution. Alternative to single-pass spatial denoiser."
+    },
+    {
+      "id": "EchelonFX_AdaptiveLens",
+      "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
+      "defaultBudgetMiB": 98,
+      "budgetMiBByResolution": {
+        "640x480": 84,
+        "1280x720": 89,
+        "1920x1080": 98,
+        "2560x1440": 110,
+        "3840x2160": 146,
+        "7681x4321": 339
+      },
+      "textures": [
+        {
+          "name": "EFX_AL_AlInTex",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "RGBA32F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 31,
+          "purpose": "AmbientLight diffusion ping-pong A (the verbatim alInTex): the bright-pass target and the vertical-pass output; 1/16 res per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+        },
+        {
+          "name": "EFX_AL_AlOutTex",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "RGBA32F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 30,
+          "purpose": "AmbientLight diffusion ping-pong B (the verbatim alOutTex): the horizontal-pass target; 1/16 res per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+        },
+        {
+          "name": "EFX_AL_FlareTex1",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 25,
+          "lastPass": 31,
+          "purpose": "Bloom.fx flare buffer A (the verbatim texLensFlare1): the LensFlarePass0 target and the final blur output the composite reads; half res RGBA16F per the reference declaration (the additive flare accumulation needs the HDR headroom). Unpooled: the verbatim reference declarations carry no pooling annotation.",
+          "notes": "Doubles as the anamorphic source-field target for the chain's first pass (free until FlarePS writes the flare buffer), then the flare buffer and the shared Gaussian ping-pong return target."
+        },
+        {
+          "name": "EFX_AL_FlareTex2",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 29,
+          "lastPass": 30,
+          "purpose": "Bloom.fx flare buffer B (the verbatim texLensFlare2): the vertical blur target; half res RGBA16F per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+        },
+        {
+          "name": "EFX_AL_AnamTexA",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 26,
+          "lastPass": 27,
+          "notes": "The anamorphic streak chain's accumulation target: the streak pass accumulates the layer profiles here (the cross-section pass reads it)."
+        },
+        {
+          "name": "EFX_AL_AnamTexB",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 27,
+          "lastPass": 28,
+          "notes": "The anamorphic streak chain's finite target: the cross-section pass writes the final streak field here for the flare-field pass."
+        },
+        {
+          "name": "EFX_AL_ShaftCoarseTex",
+          "dimensionType": "fixed2d",
+          "width": 16,
+          "height": 16,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 32,
+          "lastPass": 33,
+          "notes": "The tracking-reference-methodology light-shaft coarse luminance reduction: a fixed 16x16 RGBA16F target written by the ShaftCoarse pass and read by the ShaftTrack pass (the brightest-source pivot finder). Unpooled."
+        },
+        {
+          "name": "EFX_AL_ShaftPivotTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 33,
+          "lastPass": 35,
+          "notes": "The tracking-reference-methodology light-shaft pivot: a 1x1 RGBA16F target storing (pivot.x, pivot.y, brightness, 1), written by the ShaftTrack pass, read by the ShaftSavePivot pass and the composite's EFX_AL_LightShafts. Unpooled."
+        },
+        {
+          "name": "EFX_AL_ShaftPivotHistTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 34,
+          "lastPass": 35,
+          "notes": "The tracking-reference-methodology light-shaft pivot history: a 1x1 RGBA16F target for the delay-smoothing previous-frame pivot, written by the ShaftSavePivot pass and read by the next frame's ShaftTrack pass. Unpooled."
+        },
+        {
+          "name": "EFX_AL_MotionPreviousTex",
+          "widthScale": 0.125,
+          "heightScale": 0.125,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 81,
+          "lastPass": 81,
+          "purpose": "Vignette motion-response history (1/8 res RG16F: R = last frame's motion metric, G = the frame before's): persistent cross-frame state the motion detector compares against - the VignetteMotionHistory pass writes it after VignetteMotionResponse reads it. Unpooled: deliberately reused across frames."
+        },
+        {
+          "name": "EFX_AL_MotionMetricTex",
+          "width": 1,
+          "height": 1,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 80,
+          "lastPass": 80,
+          "purpose": "1x1 vignette motion metric (the 9x16 grid scan's mean/peak motion reduction, plus the frame-to-frame delta against the previous metric): the tracker-chain keep-alive gate and the response smoothing read it. Unpooled: rewritten every frame before any read (pooled scratch semantics at 1x1).",
+          "dimensionType": "fixed2d",
+          "depth": 1
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {},
+        "Balanced": {},
+        "Quality": {},
+        "Ultra": {}
+      },
+      "assets": [
+        {
+          "name": "EFX_Catalog_Dirt0",
+          "source": "EchelonFX/LensDirt/Cosmic Dirty Lens Flare Overlay.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Stable-prefix lens-dirt catalog texture 0 (Cosmic Dirty Lens Flare Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
+        },
+        {
+          "name": "EFX_Catalog_Dirt1",
+          "source": "EchelonFX/LensDirt/Dirty Lens Grunge Overlay.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Stable-prefix lens-dirt catalog texture 1 (Dirty Lens Grunge Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
+        },
+        {
+          "name": "EFX_Catalog_Dirt2",
+          "source": "EchelonFX/LensDirt/Prismatic Cracked Lens Flare.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Stable-prefix lens-dirt catalog texture 2 (Prismatic Cracked Lens Flare.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
+        },
+        {
+          "name": "EFX_Catalog_Dirt3",
+          "source": "EchelonFX/LensDirt/Prismatic Grime Lens Overlay.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Stable-prefix lens-dirt catalog texture 3 (Prismatic Grime Lens Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
+        },
+        {
+          "name": "EFX_Catalog_Dirt4",
+          "source": "EchelonFX/LensDirt/Cinematic Grime and Rainbow Lens Flare.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "User-added lens-dirt catalog texture 4 (Cinematic Grime and Rainbow Lens Flare.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
+        },
+        {
+          "name": "EFX_Catalog_Dirt5",
+          "source": "EchelonFX/LensDirt/Cracked Lens in Prismatic Shadows.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "User-added lens-dirt catalog texture 5 (Cracked Lens in Prismatic Shadows.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
+        },
+        {
+          "name": "EFX_Catalog_Dirt6",
+          "source": "EchelonFX/LensDirt/Dusty Lens in Cinematic Light.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "User-added lens-dirt catalog texture 6 (Dusty Lens in Cinematic Light.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
+        },
+        {
+          "name": "EFX_Catalog_Dirt7",
+          "source": "EchelonFX/LensDirt/Neon Bokeh Through Grimy Glass.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "User-added lens-dirt catalog texture 7 (Neon Bokeh Through Grimy Glass.png; was index 4 before the Task-57 additions shifted it to 7 — the stable-prefix contract keeps shipped 9 at 0-8, extras in case-insensitive filename order); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
+        },
+        {
+          "name": "EFX_Catalog_Dirt8",
+          "source": "EchelonFX/LensDirt/Scratched Lens Prism in the Dark.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "User-added lens-dirt catalog texture 8 (Scratched Lens Prism in the Dark.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
+        },
+        {
+          "name": "EFX_AL_SpriteTex",
+          "source": "EchelonFX/EFX_LensSpriteSet.png",
+          "dimensionType": "fixed2d",
+          "width": 1920,
+          "height": 1080,
+          "depth": 1,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 27,
+          "lastPass": 27,
+          "notes": "The adaptive sprite-mask atlas: a 2x2 grid of four sprite variants (cool chroma, warm chroma, soft veil, bright core) in one 1920x1080 RGBA8 texture (960x540 cells, the same total footprint as the retired single static LensSprite.png). The composite blends the variants per pixel from the flare field's intensity and chroma and the pixel's radial position (the adaptive mask), or averages them when the adaptation is off. Generated for Task 40 (AI-generated variants, level-lifted to a near-white multiplicative mask with a 0.5 floor); stored in Textures/EchelonFX/. The retired static Textures/LensSprite.png remains only for the Legacy Effects Bloom.fx reference package."
+        }
+      ],
+      "qualitySelector": true,
+      "notes": "Pass pipeline (Task 41): the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap Gaussian (half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change)."
+    },
+    {
+      "id": "EchelonFX_DepthOfField",
+      "file": "Cinematic/EchelonFX_DepthOfField.fx",
+      "defaultBudgetMiB": 12,
+      "budgetMiBByResolution": {
+        "640x480": 2,
+        "1280x720": 4,
+        "1920x1080": 9,
+        "2560x1440": 16,
+        "3840x2160": 36,
+        "7681x4321": 144
+      },
+      "textures": [
+        {
+          "name": "EFX_DOF_FocusTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 5,
+          "notes": "Persistent one-texel focus state (resolved focus depth + frame/epoch tags + raw target); unpooled cross-frame data written by FocusSolve, read by both layer passes and the composite."
+        },
+        {
+          "name": "EFX_DOF_FocusStoreTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "notes": "Previous-frame focus store of the ping-pong pair; read by FocusSolve, rewritten by FocusStore."
+        },
+        {
+          "name": "EFX_DOF_CoCTileTex",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 2,
+          "notes": "Half-resolution tile copy of the unsigned center circle-of-confusion (CoCTile probe); a zero tile value proves the layer kernel under it would hit the zero-radius bypass, so both gathers skip bit-identically."
+        },
+        {
+          "name": "EFX_DOF_NearLayerTex",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 5,
+          "notes": "Ceil-half resolution near-field CoC layer; reused scratch candidate."
+        },
+        {
+          "name": "EFX_DOF_FarLayerTex",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 4,
+          "lastPass": 5,
+          "notes": "Ceil-half resolution far-field CoC layer; reused scratch candidate."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "tapCount": 5
+        },
+        "Balanced": {
+          "tapCount": 9
+        },
+        "Quality": {
+          "tapCount": 13
+        },
+        "Ultra": {
+          "tapCount": 21
+        }
+      },
+      "assets": [],
+      "notes": "Six-pass depth-aware CoC pipeline (focus solve, focus store, CoC tile, near layer, far layer, composite): two fixed 1x1 RGBA16F unpooled focus-state texels (ping-pong pair) and two ceil-half-resolution RGBA16F pooled near/far layers, then a full-resolution composite. Ladder kernels sample 5/9/13/21 taps at Performance/Balanced/Quality/Ultra; the polygonal bokeh kernel samples 1-4 aperture rings x the polygon vertex count (6-8) plus center. Texture footprint is scaled with output dimensions; the focus texels are unpooled persistent state like the temporal-stabilization history."
+    },
+    {
+      "id": "EchelonFX_Framework",
+      "file": "Core/EchelonFX_Framework.fx",
+      "textures": [
+        {
+          "name": "EchelonFX_FrameworkControls",
+          "dimensionType": "fixed2d",
+          "width": 7,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "notes": "shared-by-name control texture (texels 4-5 carry the Debanding & Dithering globals; texel 3 carries the Split Screen A/B side selector), declared once in Core/EchelonFX_Kernel.fxh"
+        },
+        {
+          "name": "EchelonFX_FrameworkOriginal",
+          "dimensionType": "scaled2d",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA8",
+          "pooled": false,
+          "notes": "shared-by-name pristine-frame capture for the Split Screen A/B debug view and the motion provider's current-frame input, declared once in Core/EchelonFX_Kernel.fxh"
+        },
+        {
+          "name": "EchelonFX_MotionVectors",
+          "dimensionType": "scaled2d",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 8,
+          "notes": "shared-by-name published motion contract (RG current-to-previous UV motion, B raw confidence, A validity flag), declared once in Core/EchelonFX_Motion.fxh and written only by the framework provider"
+        },
+        {
+          "name": "EchelonFX_MotionMeta",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 8,
+          "notes": "shared-by-name 1x1 publication record (frame tag, epoch tag, status bits, interface version), declared once in Core/EchelonFX_Motion.fxh"
+        },
+        {
+          "name": "EchelonFX_Motion_PrevColor",
+          "dimensionType": "scaled2d",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 8,
+          "notes": "persistent provider history: previous pristine frame (the estimator's match target); must never be pooled"
+        },
+        {
+          "name": "EchelonFX_Motion_PrevDepth",
+          "dimensionType": "scaled2d",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 2,
+          "lastPass": 8,
+          "notes": "persistent provider history: previous linearized depth + epoch tag (0 depth = unavailable); must never be pooled"
+        },
+        {
+          "name": "EchelonFX_Motion_EstimateF",
+          "dimensionType": "scaled2d",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 7,
+          "notes": "pooled scratch: full-resolution estimate field of the Same-Pixel/Nine-Point implementations, fully rewritten or early-outed every frame"
+        },
+        {
+          "name": "EchelonFX_Motion_EstimateQ",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 7,
+          "notes": "pooled scratch: ceil-quarter estimate field of the Pyramid/Quantized implementations, bilinearly upsampled at publish"
+        },
+        {
+          "name": "EchelonFX_Motion_LumaQ",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 6,
+          "notes": "pooled scratch: quarter luma pair (R current, G previous) for the reduced-resolution match cost"
+        },
+        {
+          "name": "EchelonFX_Motion_LumaS",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 5,
+          "notes": "pooled scratch: sixteenth luma pair for the pyramid seed level (ceil dimensions)"
+        },
+        {
+          "name": "EchelonFX_Motion_SeedS",
+          "dimensionType": "scaled2d",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 6,
+          "notes": "pooled scratch: sixteenth-level coarse flow seed (ceil dimensions)"
+        }
+      ],
+      "assets": [
+        {
+          "name": "EFX_BlueNoiseTex",
+          "source": "EchelonFX/EFX_BlueNoise64.png",
+          "dimensionType": "fixed2d",
+          "width": 64,
+          "height": 64,
+          "depth": 1,
+          "format": "R8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "notes": "Framework-shared original high-pass-ranked dither tile (blue-noise-inspired, not a copied or spectrally certified STBP set); declared once in Core/EchelonFX_Common.fxh and consumed by the shared dithering stage of the Debanding & Dithering."
+        }
+      ],
+      "notes": "Publishes the shared 10x1 RGBA16F control texture (Quality, Blending, Depth Buffer including the framework-only baseline texel, Motion Vectors, Chromatic Aberration, Debanding & Dithering, Debug), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here.",
+      "defaultBudgetMiB": 60,
+      "budgetMiBByResolution": {
+        "640x480": 9,
+        "1280x720": 27,
+        "1920x1080": 60,
+        "2560x1440": 106,
+        "3840x2160": 240,
+        "7681x4321": 960
+      }
+    },
+    {
+      "id": "EchelonFX_Reflections",
+      "file": "Lighting/EchelonFX_Reflections.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [
+        {
+          "name": "EFX_SSR_Temporal",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Estimate pass output (the march + temporal resolve): RGB = reflection radiance, A = resolved region factor. Written by pass 1 (Estimate), read by pass 2 (Composite) and pass 3 (Store). Full-resolution (matches the reference's tSpec1/tSpec2)."
+        },
+        {
+          "name": "EFX_SSR_RTF",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "The Hi-Z Conservative implementation's per-pixel surface prepass (the uber-RT reference's RTFTex): R = the thickness-continuity walk output [0,1] (a frame-stable 4-pixel walk along a hashed direction, the reference's thicknessPass with its per-frame random walk and temporal smoothing replaced by a deterministic direction), G = the color-gradient roughness [0,1]. Written by pass 0 (the RTF prepass, early-outing to zero for every other implementation), read by the march at every step (its drtf window and roughness promotion) and by the composite (the reference's merging coefficients). RG8 carries both channels at a quarter of the RGBA16F payload cost."
+        },
+        {
+          "name": "EFX_SSR_HitNormals",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "The estimate pass's MRT second target: octahedral-encoded (possibly bent-biased, bump-perturbed) trace normals - the normal-aware spatial filter's edge stop (EFX_RT_SpatialFilterNormalAware), which catches creases and corners where depth is continuous but orientation changes. Read only while Normal-Aware Filter is above 0 (the default keeps the plain depth+color bilateral, bit-identical)."
+        },
+        {
+          "name": "EchelonFX_ReflectionHistory",
+          "widthScale": 1.0,
+          "heightScale": 1.0,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent frame-tagged history of the reflections, shared Lighting-family cross-effect bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's store pass is the writer): RGB = accumulated reflection radiance, A = exact frame tag of the writing frame. The Global Illumination effect's Cross-Effect Bounce reads the accumulated reflections at its hit pixels as additional multi-bounce evidence, freshness-gated through EFX_RT_ReflectionBusFresh (a stale bus safely skips the term). Never pooled (contents deliberately reused across frames)."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "samples": 4,
+          "rtRays": 1,
+          "rtSteps": 8
+        },
+        "Balanced": {
+          "samples": 6,
+          "rtRays": 2,
+          "rtSteps": 10
+        },
+        "Quality": {
+          "samples": 8,
+          "rtRays": 3,
+          "rtSteps": 12
+        },
+        "Ultra": {
+          "samples": 12,
+          "rtRays": 4,
+          "rtSteps": 16
+        }
+      },
+      "assets": [],
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "complexitySignal": "range of cached cardinal depth taps",
+        "minimumSamples": 4,
+        "lowDepthWeightColorRejection": true,
+        "frameTimeSource": "frametime"
+      },
+      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset.",
+      "budgetMiBByResolution": {
+        "640x480": 8,
+        "1280x720": 24,
+        "1920x1080": 48,
+        "2560x1440": 88,
+        "3840x2160": 192,
+        "7681x4321": 720
+      }
+    },
+    {
+      "id": "EchelonFX_VirtualLights",
+      "file": "Lighting/EchelonFX_VirtualLights.fx",
+      "defaultBudgetMiB": 1,
+      "textures": []
+    },
+    {
+      "id": "EchelonFX_VolumetricDust",
+      "file": "Cinematic/EchelonFX_VolumetricDust.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [
+        {
+          "name": "EFX_Dust_MoteTex",
+          "width": 256,
+          "height": 256,
+          "format": "RGBA8",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 0,
+          "purpose": "Dust mote sprite sheet (the 4x4 textured-mote atlas, source-backed EFX_DustMoteSet.png): the composite's textured-mote pathway samples it per march step while the procedural radial falloff is not selected. Unpooled: source-backed static content.",
+          "dimensionType": "fixed2d",
+          "depth": 1
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "steps": 8
+        },
+        "Balanced": {
+          "steps": 12
+        },
+        "Quality": {
+          "steps": 16
+        },
+        "Ultra": {
+          "steps": 20
+        }
+      },
+      "assets": [],
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "minimumSamples": "rays floor 1, steps floor 2",
+        "appliesTo": "Ray Tracing path-traced layer only (ray and step budgets; the haze and mote marches keep the quality-ladder step count)",
+        "frameTimeSource": "frametime"
+      },
+      "notes": "Two volumetric elements (Dust Haze, Dust Motes) marched in the single composite pass (the quality ladder scales the march steps 8/12/16/20; the Ray Tracing path-traced layer adds the shared estimator's rays 2/2/3/4 x steps 3/4/6/8 ladder). One private texture: the 256x256 RGBA8 mote sprite atlas (source-backed, sampled only while the textured-mote pathway is selected). The wind/gust animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement."
+    }
+  ],
+  "performancePolicies": {
+    "adaptiveSampling": {
+      "implementedEffects": [
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_Reflections",
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricFog"
+      ],
+      "default": "Fixed Quality",
+      "allocatesPrivateTextures": false,
+      "frameTimeSource": "frametime",
+      "frameTimeGpuOnly": false,
+      "changesBackbufferResolution": false,
+      "dynamicVrs": false,
+      "notes": "Sample-count controls reduce optional per-effect work only; no driver/game/display controls. Quality/resource estimates are static and must be profiled on hardware."
+    },
+    "effectLocalMultiResolution": {
+      "examples": [
+        "EchelonFX_Bloom",
+        "EchelonFX_Diffusion",
+        "EchelonFX_AtrousDenoiser",
+        "EchelonFX_DepthOfField"
+      ],
+      "isHardwareMRS": false,
+      "textureDimensionsRuntimeConfigurableByFxUniform": false
+    },
+    "rendererOrDisplayIntegrationRequired": [
+      "hardware VRS",
+      "true MRS",
+      "game DRS",
+      "VRR",
+      "DRR",
+      "geometry occlusion culling"
+    ]
+  }
+}

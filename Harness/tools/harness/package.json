@@ -1,0 +1,19 @@
+{
+  "name": "reshade-shader-harness",
+  "version": "1.0.0",
+  "description": "Zero-dependency ReShade FX validation CLI for Node.js >= 22.6 or Bun.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "harness": "./bin/harness.ts"
+  },
+  "scripts": {
+    "harness": "bun bin/harness.ts",
+    "selftest": "bun bin/harness.ts selftest",
+    "doctor": "bun bin/harness.ts doctor"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  }
+}

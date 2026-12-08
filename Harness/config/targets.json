@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "description": "Compilation target matrix. Each target maps to a concrete reshade-fxc invocation that emulates the corresponding ReShade runtime environment. 'required' targets must compile for a group to pass its compatibility gate; informational targets are compiled and reported but do not gate (set 'required' per project needs). Renderer encodings come from crosire/reshade source: device_api d3d9=0x9000, d3d10=0xa000, d3d11=0xb000, d3d12=0xc000, opengl=0x10000|(major<<12)|(minor<<8), vulkan=0x20000|VK_MAKE_API_VERSION(major,minor,0).",
+  "targets": {
+    "d3d9-sm30": {
+      "label": "Direct3D 9 (shader model 3.0)",
+      "backend": "hlsl",
+      "shaderModel": 30,
+      "renderer": "0x9000",
+      "api": "d3d9",
+      "required": false,
+      "rationale": "Legacy target. Most modern effect packages legitimately require SM4+ features (compute, gather, integer ops); failures here are informational unless a package explicitly targets D3D9."
+    },
+    "d3d10-sm40": {
+      "label": "Direct3D 10 (shader model 4.0)",
+      "backend": "hlsl",
+      "shaderModel": 40,
+      "renderer": "0xa000",
+      "api": "d3d10",
+      "required": false,
+      "rationale": "Feature level 10_0. Compute shaders are not available on D3D10."
+    },
+    "d3d11-sm41": {
+      "label": "Direct3D 11 (shader model 4.1 / feature level 11_0 with SM4.1)",
+      "backend": "hlsl",
+      "shaderModel": 41,
+      "renderer": "0xb100",
+      "api": "d3d11",
+      "required": false,
+      "rationale": "Feature level 11_1 shader model 4.1."
+    },
+    "d3d11-sm50": {
+      "label": "Direct3D 11 (shader model 5.0)",
+      "backend": "hlsl",
+      "shaderModel": 50,
+      "renderer": "0xb000",
+      "api": "d3d11",
+      "required": true,
+      "rationale": "Primary desktop target. ReShade's most common runtime environment."
+    },
+    "d3d12-sm60": {
+      "label": "Direct3D 12 (shader model 6.0, DXIL-level HLSL)",
+      "backend": "hlsl",
+      "shaderModel": 60,
+      "renderer": "0xc000",
+      "api": "d3d12",
+      "required": false,
+      "rationale": "HLSL-level validation of SM6.0 syntax. Real DXIL assembly additionally requires the DXC backend (Windows with DirectXShaderCompiler installed)."
+    },
+    "d3d12-sm66": {
+      "label": "Direct3D 12 (shader model 6.6, DXIL-level HLSL)",
+      "backend": "hlsl",
+      "shaderModel": 66,
+      "renderer": "0xc000",
+      "api": "d3d12",
+      "required": true,
+      "rationale": "Modern D3D12 target. Validated at HLSL codegen level on all platforms; DXIL assembly where DXC is available."
+    },
+    "opengl-glsl": {
+      "label": "OpenGL 4.6 (GLSL)",
+      "backend": "glsl",
+      "shaderModel": null,
+      "renderer": "0x14600",
+      "vulkanSemantics": false,
+      "api": "opengl",
+      "required": true,
+      "rationale": "OpenGL GLSL code generation with desktop GL semantics."
+    },
+    "vulkan-glsl": {
+      "label": "Vulkan (GLSL, Vulkan semantics)",
+      "backend": "glsl",
+      "shaderModel": null,
+      "renderer": "0x423000",
+      "vulkanSemantics": true,
+      "api": "vulkan",
+      "required": false,
+      "rationale": "Vulkan-semantics GLSL generation (renderer = 0x20000 | VK_API_VERSION_1_3)."
+    },
+    "vulkan-spirv": {
+      "label": "Vulkan (SPIR-V)",
+      "backend": "spirv",
+      "shaderModel": null,
+      "renderer": "0x423000",
+      "vulkanSemantics": true,
+      "api": "vulkan",
+      "required": true,
+      "rationale": "Full SPIR-V assembly of every entry point; the strongest static backend validation available."
+    }
+  },
+  "colorSpaceScenarios": {
+    "srgb": {
+      "label": "sRGB (SDR, BT.709, sRGB transfer)",
+      "colorSpace": 1,
+      "colorFormat": 28,
+      "colorBitDepth": 8
+    },
+    "scrgb": {
+      "label": "scRGB (SDR/HDR, BT.709 primaries, linear, extended range)",
+      "colorSpace": 2,
+      "colorFormat": 10,
+      "colorBitDepth": 16
+    },
+    "hdr10-hlg": {
+      "label": "Hybrid Log-Gamma (HDR, BT.2020 primaries, HLG transfer)",
+      "colorSpace": 4,
+      "colorFormat": 10,
+      "colorBitDepth": 16
+    }
+  },
+  "_doc": "Documented in docs/CONFIG.md (targets)"
+}

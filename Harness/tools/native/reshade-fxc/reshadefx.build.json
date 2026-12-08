@@ -1,0 +1,16 @@
+{
+    "tool":  "reshade-fxc",
+    "platform":  "windows",
+    "compiler":  "usage: cl [ option... ] filename... [ /link linkoption... ]",
+    "backends":  {
+                     "hlsl":  "real",
+                     "glsl":  "real",
+                     "spirv":  "real",
+                     "dxbc":  "shim-hlsl",
+                     "dxil":  "shim-hlsl"
+                 },
+    "notes":  [
+                  "DXBC backend: d3dcompiler unavailable, using HLSL shim.",
+                  "DXIL backend: dxcompiler.lib not found, using HLSL shim (install the DirectXShaderCompiler for real DXIL)."
+              ]
+}

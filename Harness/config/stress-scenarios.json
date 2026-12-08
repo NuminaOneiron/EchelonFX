@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "description": "Stress scenario matrices. Each scenario is a set of preprocessor/environment permutations. Every permutation re-runs the full compile matrix (or the selected targets) so all conditional code paths are exercised. Define keys that collide with runtime built-ins are passed via the corresponding fxc scenario flags.",
+  "scenarios": {
+    "depth-input-permutations": {
+      "label": "Depth buffer input flag permutations",
+      "kind": "defines",
+      "defines": [
+        {
+          "RESHADE_DEPTH_INPUT_IS_REVERSED": "0",
+          "RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN": "0",
+          "RESHADE_DEPTH_INPUT_IS_LOGARITHMIC": "0"
+        },
+        {
+          "RESHADE_DEPTH_INPUT_IS_REVERSED": "1",
+          "RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN": "0",
+          "RESHADE_DEPTH_INPUT_IS_LOGARITHMIC": "0"
+        },
+        {
+          "RESHADE_DEPTH_INPUT_IS_REVERSED": "0",
+          "RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN": "1",
+          "RESHADE_DEPTH_INPUT_IS_LOGARITHMIC": "0"
+        },
+        {
+          "RESHADE_DEPTH_INPUT_IS_REVERSED": "0",
+          "RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN": "0",
+          "RESHADE_DEPTH_INPUT_IS_LOGARITHMIC": "1"
+        },
+        {
+          "RESHADE_DEPTH_INPUT_IS_REVERSED": "1",
+          "RESHADE_DEPTH_INPUT_IS_UPSIDE_DOWN": "1",
+          "RESHADE_DEPTH_INPUT_IS_LOGARITHMIC": "1"
+        }
+      ]
+    },
+    "color-space-permutations": {
+      "label": "Back buffer color space pipelines (sRGB / scRGB / HLG)",
+      "kind": "colorspace",
+      "values": [
+        "srgb",
+        "scrgb",
+        "hdr10-hlg"
+      ]
+    },
+    "resolution-extremes": {
+      "label": "Buffer resolution extremes",
+      "kind": "buffer",
+      "values": [
+        {
+          "width": 1,
+          "height": 1
+        },
+        {
+          "width": 4,
+          "height": 4
+        },
+        {
+          "width": 1366,
+          "height": 768
+        },
+        {
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "width": 3840,
+          "height": 2160
+        },
+        {
+          "width": 640,
+          "height": 480
+        },
+        {
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "width": 2560,
+          "height": 1440
+        },
+        {
+          "width": 7681,
+          "height": 4321
+        }
+      ]
+    },
+    "reshade-version-range": {
+      "label": "ReShade version compatibility range",
+      "kind": "version",
+      "values": [
+        40800,
+        50000,
+        60100,
+        60500,
+        60800
+      ]
+    },
+    "performance-mode": {
+      "label": "Performance mode permutation",
+      "kind": "flags",
+      "values": [
+        {
+          "performanceMode": 0
+        },
+        {
+          "performanceMode": 1
+        }
+      ]
+    },
+    "permutation-flag": {
+      "label": "Effect permutation flag",
+      "kind": "flags",
+      "values": [
+        {
+          "permutation": 0
+        },
+        {
+          "permutation": 1
+        }
+      ]
+    },
+    "repeat-stability": {
+      "label": "Repeat-compile stability (nondeterminism / state-leak detection)",
+      "kind": "repeat",
+      "repeats": 5
+    }
+  },
+  "defaultScenarioSet": [
+    "depth-input-permutations",
+    "color-space-permutations",
+    "resolution-extremes",
+    "reshade-version-range",
+    "performance-mode",
+    "permutation-flag",
+    "repeat-stability"
+  ],
+  "_doc": "Documented in docs/CONFIG.md (stress) Per-group effectLimitByGroup overrides the default eight-effect workload cap so selected critical groups can stress every production effect.",
+  "effectLimitByGroup": {
+    "EchelonFX": 21
+  }
+}

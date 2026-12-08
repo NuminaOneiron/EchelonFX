@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "effects": [
+    "_harness/FXAA_Harness.fx",
+    "_harness/VRToolkitShaders_Harness.fx",
+    "_harness/VRToolkitShaders_ModesB_Harness.fx"
+  ],
+  "techniques": [
+    "__harness_VRToolkit_FXAA",
+    "__harness_VRToolkit_ShadersA",
+    "__harness_VRToolkit_ShadersB"
+  ],
+  "uniforms": [
+    "CAS_Contrast",
+    "CAS_Contrast_Clamp",
+    "CAS_Preview",
+    "CAS_Sharpening",
+    "CS_Contrast",
+    "CS_Saturation",
+    "CircularMaskHorizontalOffset",
+    "CircularMaskPreview",
+    "CircularMaskSize",
+    "CircularMaskSmoothness",
+    "DitheringStrength",
+    "EdgeThreshold",
+    "EdgeThresholdMin",
+    "FAS_Clamp",
+    "FAS_Preview",
+    "FAS_Radius",
+    "FAS_Strength",
+    "LUT_AmountChroma",
+    "LUT_AmountLuma",
+    "Subpix",
+    "_CircularMaskHelp",
+    "_VRT_ColorCorrectionMode1",
+    "timer"
+  ],
+  "textures": [
+    "BackBufferTex",
+    "DepthBufferTex",
+    "__harnessScalableTex",
+    "__harnessTex",
+    "texLUT"
+  ],
+  "metrics": {
+    "totalPasses": 3,
+    "totalSamplesPerPixel": 43,
+    "estimatedAluWeight": 129,
+    "maxTechniqueSamplesPerPixel": 18
+  }
+}

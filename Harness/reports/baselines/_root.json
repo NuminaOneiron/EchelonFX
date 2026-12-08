@@ -1,0 +1,11 @@
+{
+  "createdAt": "2026-12-06T05:53:13.923Z",
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Processor"
+  },
+  "metrics": {
+    "compileTimeMsTotal": 110,
+    "compileTimeMsMedian": 18,
+    "compileTimeMsMad": 3.5
+  }
+}

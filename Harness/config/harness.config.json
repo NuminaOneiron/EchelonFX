@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "paths": {
+    "shadersRoot": "../Shaders",
+    "texturesRoot": "../Textures",
+    "sandbox": "sandbox",
+    "reports": "reports",
+    "artifacts": "artifacts",
+    "fixtures": "fixtures",
+    "reshadeFxc": "tools/bin/reshade-fxc"
+  },
+  "discovery": {
+    "shaderExtensions": [
+      ".fx"
+    ],
+    "includeExtensions": [
+      ".fxh",
+      ".h"
+    ],
+    "includeRootFilesAsGroup": true
+  },
+  "runtimeDefaults": {
+    "reshadeVersion": 60800,
+    "renderer": 45056,
+    "vendor": 0,
+    "device": 0,
+    "application": 0,
+    "colorSpace": 1,
+    "colorFormat": 2,
+    "colorBitDepth": 8,
+    "bufferWidth": 800,
+    "bufferHeight": 600,
+    "performanceMode": 0,
+    "permutation": 0
+  },
+  "visual": {
+    "defaultColorSpace": "srgb",
+    "pixelTolerance": 0.004,
+    "maxDeltaTolerance": 0.02,
+    "psnrFloor": 42.0,
+    "percentOverToleranceLimit": 0.001
+  },
+  "performance": {
+    "assumedBufferWidth": 1920,
+    "assumedBufferHeight": 1080,
+    "bytesPerPixelByFormat": {
+      "RGBA8": 4,
+      "RGBA16": 8,
+      "RGBA16F": 8,
+      "RGBA32F": 16,
+      "RG16F": 4,
+      "RG32F": 8,
+      "R16F": 4,
+      "R32F": 4,
+      "R8": 1,
+      "RG8": 2,
+      "RGB10A2": 4
+    }
+  },
+  "report": {
+    "historyKeepRuns": 30
+  },
+  "sandbox": {
+    "keepRuns": 10
+  },
+  "coverage": {
+    "headerExclusions": [
+      {
+        "group": "Depth3D",
+        "file": "Depth3D/Sentinel.fxh",
+        "reason": "INI-format data file consumed by the Depth3D add-on at runtime (profile automation); it is not ReShade FX code and cannot be included by any effect."
+      }
+    ]
+  },
+  "backup": {
+    "revertingSandbox": "auto",
+    "keepMax": 8
+  },
+  "_doc": "Documented in docs/CONFIG.md (harness.config); the backup section in docs/VERSIONING-AND-BACKUPS.md",
+  "autoUpdate": {
+    "enabled": false,
+    "checkIntervalHours": 24
+  }
+}

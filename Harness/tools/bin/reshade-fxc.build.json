@@ -1,0 +1,13 @@
+{
+  "tool": "reshade-fxc",
+  "platform": "linux",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "backends": {
+    "hlsl": "real",
+    "glsl": "real",
+    "spirv": "real",
+    "dxbc": "shim-hlsl",
+    "dxil": "shim-hlsl"
+  },
+  "dxbc_note": "DXBC/DXIL generation requires Windows D3D APIs; on Linux requests are validated through the HLSL code generator instead (full FX->HLSL translation and semantic validation, no D3D bytecode)."
+}

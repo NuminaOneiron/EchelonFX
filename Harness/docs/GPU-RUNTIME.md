@@ -1,0 +1,248 @@
+# GPU runtime execution — capability, contract, and cloud options
+
+The harness compiles and statically validates shaders with the vendored
+ReShade FX compiler, cross-validates the emitted GLSL and SPIR-V with the
+real downstream validators (glslang, spirv-val), and — since round 9 —
+**EXECUTES shaders on a real Vulkan implementation**: Mesa lavapipe
+(llvmpipe), vendored in-tree. This document describes what exists today and
+the remote options for real-hardware coverage.
+
+## 1. Software GPU execution (vendored, deterministic, offline)
+
+| Layer | Software | Status |
+|---|---|---|
+| Vulkan → CPU | **Mesa lavapipe** (`tools/bin/lavapipe/libvulkan_lvp.so`) | VENDORED — execution works in this sandbox today |
+| Execution host | `tools/bin/vkexec` (source `tools/native/vkexec/`) | VENDORED binary; rebuild with `tools/native/vkexec/build.sh` |
+| Driver | `scripts/runtime-gpu.ts --smoke` | reflection, planning, execution, verdicts |
+| OpenGL → CPU | Mesa llvmpipe (`libgl1-mesa-dri`) | available for a future GLSL-backend host |
+| D3D9/10/11 → CPU | Wine + WARP / DXVK → lavapipe | not needed (the SPIR-V path covers execution) |
+
+### How execution works (round 9)
+
+1. `runtime-gpu.ts` preprocesses each effect with the vendored compiler
+   (`-P`), parses the resolved module (textures, samplers, uniforms,
+   techniques/passes), compiles each used entry point to SPIR-V
+   (`--spirv --vulkan-semantics -Zi`) and reflects descriptors/entry
+   interfaces from `spirv-dis` (names survive via `-Zi`).
+2. The uniform cbuffer is packed from parsed defaults, matched by
+   `OpMemberName`, honoring the compiler's own member offsets, HLSL
+   scalar-splat semantics, `true`/`false`, and constant-expression
+   initializers (`float3(16/255.0f, ...)`).
+3. Deterministic synthetic inputs: a fixed gradient backbuffer/depth source
+   and zero-filled effect textures (matching `ClearRenderTargets` defaults).
+4. `vkexec` renders/dispatches every pass of every technique on llvmpipe
+   (320×180 execution resolution; effect textures at their declared sizes)
+   and emits deterministic pixel statistics (min/max/mean per channel,
+   NaN/Inf counts, FNV-1a hash, all-zero flag).
+
+### Verdict vocabulary (never fabricated)
+
+| Verdict | Meaning |
+|---|---|
+| `PASS` | executed; no NaN/Inf; output not all-zero |
+| `FLAG_BLACK` | executed; every pixel zero (legitimate for clamping passes on synthetic input) |
+| `FLAG_NAN` | executed; NaN/Inf present — subclassified: `[unchained-input NaN]` (upstream RTs are zero-filled in pass-independent execution, or a documented exception) vs a clean NaN (CI failure) |
+| `EXEC_TIMEOUT` | pass budget exhausted (llvmpipe CPU cost at default uniform parameters, e.g. a Radius-40 deband) — not a failure |
+| `DECLINE` | unsupported feature with reason (multi-RT passes, custom-vertex-input VS, exotic formats, macro-generated entry names) |
+| `EXEC_FAIL` | compile/device error — CI failure |
+| `SKIP` | no execution host (capability-gated; exit 0) |
+
+### Battle-tested defects fixed during round 9 (kept as regression fixtures)
+
+- One 41-binding descriptor-set layout reused across all three sets is
+  spec-legal but corrupts llvmpipe's heap during pipeline compilation —
+  fixed with three separate per-set layouts (one resource type per set,
+  mirroring the compiler's scheme).
+- UNORM16 statistics decoded as float16 bit patterns fabricated NaN flags —
+  fixed with a per-format component-kind decoder.
+- Scalar-splat defaults (`float3 X = 1.0;`) zero-padded instead of repeated,
+  and constant-expression defaults (`16/255.0f`) zero-filled — both corrupted
+  cbuffers (cLipse NaN, ExtendedLevels 0/0) — fixed with splat semantics and
+  per-element expression evaluation.
+- Undefined attachment channels (partial `SV_Target` writes, e.g. a `float2`
+  output into rgba32f) are NaN-filled by llvmpipe — stats now mask to
+  shader-written channels (`--valid-comps`).
+
+### Scope and limitations (honest)
+
+- Passes execute **independently**, not as a chained frame: upstream render
+  targets read by a pass are zero-filled, so feedback/temporal passes show
+  `FLAG_NAN`/`FLAG_BLACK` artifacts of the harness, not the shader (each
+  such verdict is marked; a documented-exception list with per-case evidence
+  lives in `runtime-gpu.ts`).
+- MRT passes, custom vertex-input vertex shaders, geometry/tessellation,
+  3D textures and macro-generated entry-point names decline with reasons
+  (99 declines tree-wide in the round-9 full sweep, all classified).
+- Execution resolution is 320×180; effect textures execute at declared
+  sizes. Golden-frame capture (`--dump` raw readback) exists in vkexec;
+  SSIM/visual-diff goldens against chained frames are future work.
+
+## 2. Round-9 results (full-tree smoke, this sandbox)
+
+- 1,190 technique passes executed across 233 technique-bearing effects
+  (43 groups; EchelonFX excluded per the standing mandate): 863 PASS,
+  200 FLAG_BLACK, 5 FLAG_NAN (all classified unchained-input), 23
+  EXEC_TIMEOUT, 99 DECLINE, **0 EXEC_FAIL / clean-NAN**.
+- CI gate (`--smoke --ci`): one representative pass per group + the
+  driver's self-test suite (≈56 assertions, see the command list below),
+  ~30s total, wired into `ci/run-local.sh` step 7b.
+
+## 3. Remote / REST GPU services (the "send shaders to a GPU API" question)
+
+There is **no first-class public REST API from GPU vendors for "compile
+this HLSL/GLSL on a real GPU and tell me what happened"**. The realistic
+options:
+
+1. **Browser-automation cloud APIs** (BrowserStack, Sauce Labs, LambdaTest):
+   their REST APIs run a URL in a cloud browser; a page that compiles your
+   shader via WebGL executes it on the cloud browser's GPU (hardware or
+   SwiftShader). WebGL needs GLSL — ReShade's GLSL backend output fits
+   directly; a small driver page turns REST calls into compile results.
+2. **GPU cloud VMs with API access** (AWS/GCP/Azure Spot, Paperspace,
+   Vast.ai, Lambda): rent a VM image with mesa-vulkan-drivers preinstalled,
+   run the SAME host adapter + `runtime-gpu.ts` there behind a tiny HTTP
+   endpoint (a 50-line bun server wrapping the CLI). This is the
+   highest-fidelity option (real Vulkan on real or software drivers) and
+   reuses everything in this harness unchanged.
+3. **Shadertoy / GLSL Sandbox**: no official compile API; scraping them is
+   against their terms — not recommended.
+
+Recommendation: keep execution local (vendored lavapipe) for determinism;
+use option 2 only if real-hardware coverage is required.
+
+## 4. What exists in the tree today
+
+- `tools/bin/lavapipe/` — vendored Mesa lavapipe ICD + Vulkan C headers +
+  Debian copyright (provenance: Debian 13, mesa 25.0.7-2).
+- `tools/native/vkexec/` — the C execution host + `build.sh` (gcc, vendored
+  headers, system `libvulkan.so.1` loader).
+- `scripts/runtime-gpu.ts` — driver: `--smoke [--ci] [--group NAME]...
+  [--effect SUBSTR] [--json]`, `--fuzz [--ci] [--seed N] [--fuzz-vectors N]
+  [--record-goldens] [--budget-ms N]`, `--self-test` (≈56 assertions incl.
+  real end-to-end execution fixtures).
+- `scripts/gpu-doctor.ts` — capability matrix (loader, ICDs incl.
+  `VK_DRIVER_FILES`/`VK_ICD_FILENAMES` and the vendored bundle, Xvfb,
+  static validators).
+- `scripts/visual-diff.ts` — deterministic capture comparison
+  (MAE/SSIM/aHash) for future golden frames.
+- `scripts/backend-cross-validate.ts` — SPIR-V/GLSL emitted-code validation
+  via the vendored spirv-val + glslang (static, always available).
+
+## 5. Round 10: uniform-value fuzzing (tier-3 item 11) + quantized goldens (tier-3 item 10)
+
+`--fuzz` re-executes passes with DETERMINISTIC uniform vectors instead of
+parsed defaults, surfacing uniform-dependent failures that default-parameter
+execution cannot see:
+
+- Vector 0 = every uniform at its range floor (ui_min; combo ints at index 0;
+  bools false), vector 1 = every ceiling (ui_max / last combo index / true),
+  vector 2 = a crossed floor/ceiling alternation per uniform (deterministic,
+  seed-independent; produces mixed-extremes configurations the first two
+  vectors cannot - inverted slider pairs such as Custom Range near > far,
+  and every override/selector group split across its extremes), vector 3 =
+  seeded per-component draws inside each range, vector 4 = the selector-
+  MIDDLE sweep (every combo at its middle valid index - middle
+  implementations, Midground depth preset, middle blend modes and middle
+  debug views - with all other uniforms at their floor; deterministic,
+  seed-independent). Ranges come from
+  the official annotations; unannotated floats fuzz inside a synthetic range
+  extended to contain their default. ReShade `ui_items` NUL separators are
+  honored (a comma-split battle-test defect overcounted items and widened
+  combo ranges). Vectors 0-3 are a stable baseline: their overrides, seeds
+  and golden keys must never change (quantized goldens are keyed per vector
+  index); new modes append after vector 3.
+- Seeds derive from FNV-1a over `effect#technique/pass|vector` XOR the base
+  seed (`--seed`, default fixed) — every vector is reproducible.
+- Verdict semantics match smoke; a NaN/Inf that appears ONLY under fuzzed
+  uniforms is a real finding (no zero-filled inputs involved). CI fails on
+  EXEC_FAIL, clean NaN, or golden drift.
+
+### Vector-family coverage scope (honest)
+
+What the families cover, dimension by dimension: the selector sweep executes
+every Implementation / Quality / Depth Range / Debug / Debanding & Dithering
+dispatch index at least once (a DIAGONAL sweep: one vector per index moves
+every combo selector TOGETHER while the rest sit at their floor), the
+selector-local variant repeats the sweep with every Override toggle forced ON,
+the global-chain family binds the Framework's real published controls + motion
+vectors into the consumers (global-resolved branches, the published-MV
+temporal path and the usable-depth path), and the selector-pair family
+executes one deterministic vector per (primary `EFX_<Effect>_Implementation`,
+real quality tier) pair — the cross-selector configurations the diagonal
+sweeps reach only by random-draw chance. The pair family derives its plan
+purely from the module's declarations (family-stable golden keys; third-party
+groups and single-implementation effects plan zero pair vectors), pairs each
+implementation with the four REAL quality tiers (Performance/Balanced/
+Quality/Ultra — Global resolves through the framework controls, a path the
+global-chain family already executes), binds the hidden source annotations
+healthy exactly like the global-chain consumer vectors (bufready_depth true
+so the usable-depth path — and with it the actual trace dispatch — runs
+instead of the documented missing-depth early-out; framecount 4 so a
+frame-tagged history chain reads fresh), and sits at vector indices AFTER the
+global-chain block. The crossed vector deterministically produces inverted
+Custom Range pairs (near > far) and the ceiling vector produces the
+equal-boundary zero-width band, so invalid-range handling executes
+deterministically rather than by draw luck.
+
+**Preset execution: vacuous by absence.** An earlier scope review flagged
+"shipped presets are never executed" as a coverage gap; a full-tree audit
+settled it: the project ships ZERO `.ini` preset files (none staged, none
+shipped, no preset parser anywhere in the harness), so there are no preset
+configurations to execute. "Expected preset behavior" therefore reduces to
+default-configuration behavior, which IS covered: the defaults-shaped vector
+executes every pass, the static goldens record every uniform's default, and
+the source-contract validator checks each default against its annotated
+range. If presets are ever shipped, the staged-`.ini` → uniform-vector family
+(documented plan: one deterministic vector per preset, appended after the
+selector-pair indices) is the designated extension point.
+
+### Quantized render goldens (tier-3 item 10)
+
+`--fuzz --record-goldens` writes `reports/runtime-gpu-goldens.json` with a
+quantized record per (pass, vector): verdict, per-channel means rounded to
+4 decimals, NaN/Inf presence, all-zero flag. Later full-scope runs compare
+against it: verdict flips, NaN/Inf appearance, all-zero flips, and per-channel
+mean drift beyond 0.02 are golden regressions. Goldens are scope-tagged
+(`ci` vs `release`); a `--group`/`--effect` chunk run never compares and
+`--record-goldens` refuses scoped runs (a partial baseline would clobber the
+full one). Bitwise hashes are deliberately NOT compared (llvmpipe ISA/JIT
+recompiles may perturb last-ulp results; the quantized invariants gate).
+
+### Round-10 battle-test ledger (each defect found by fuzzing the fuzz tool, fixed, locked with self-test fixtures)
+
+- **Int/uint/bool cbuffer members were packed as float32 bits** — the
+  SPIR-V member type is now reflected (OpTypeInt width/signedness,
+  OpTypeBool, vector/array chase) and `packUniformBlob` writes int32/uint32
+  bit patterns. Impact: EVERY nonzero int uniform was corrupted since round
+  9 (`Slope=2` reached shaders as 1073741824; SweetFX Vignette's
+  `pow(distance, Slope * 0.5)` became pow(x, 5.4e8) → Inf at DEFAULTS, not
+  just under fuzz). The fix also removed 3 EXEC_TIMEOUTs and turned CI-scope
+  smoke from 29s to 10s (corrupt ints inflated loop counts).
+- **The synthetic backbuffer was bound with a mismatched format** —
+  `texture BackBufferTex : COLOR` defaults to rgba8, but the source file was
+  written as raw float32 RGBA, so every sampled value was float-bits-as-
+  unorm8 garbage. `syntheticSourceEncoded` now writes the gradient in the
+  bound format's byte layout (unorm8/unorm16/float16/float32/uint32/sint32).
+- vkexec `all_zero` only inspected channel 0 — a pass writing
+  (0, 1, 0.25, 1) was misclassified FLAG_BLACK; now all valid channels must
+  be zero.
+- Chunked execution hardening: `--group` is now repeatable (it silently kept
+  only the last value), `--budget-ms` bounds per-pass CPU cost for heavy
+  sweeps, verdicts persist incrementally after EVERY pass (a killed run on a
+  heavy RT effect keeps its completed passes), and goldens refuse scoped
+  recording.
+
+### Round-10 full-tree fuzz results (fixed toolchain, 43 groups, ~2,900 executions)
+
+- 0 EXEC_FAIL tree-wide; every non-documented NaN/Inf carries its
+  unchained-input classification; 3 uniform-driven NaN families adjudicated
+  as DOCUMENTED (written evidence in `runtime-gpu.ts`): CShade cLipse
+  color-grading log-domain math, FXShaders PiecewiseFilmicTonemap log-curve
+  construction at coincident knots, GShade ExtendedLevels white==black
+  collapse — all reachable only at non-default (legal-UI-extreme) parameter
+  vectors, all default-clean, all requiring upstream design decisions to
+  repair (documented declines, not gate failures).
+- CI gate: `--fuzz --ci` (representative pass per group × 4 vectors:
+  all-min, all-max, crossed, seeded random, ~40s)
+  wired into `ci/run-local.sh` step 7b with a recorded scope-tagged golden
+  baseline.
