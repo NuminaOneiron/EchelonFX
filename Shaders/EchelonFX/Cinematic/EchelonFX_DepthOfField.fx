@@ -26,7 +26,7 @@ rotation and highlight-aware tap weighting.
 
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_Upsampling.fxh"
-#include "../Core/EchelonFX_FilmGrain.fxh"
+
 #include "../Core/EchelonFX_VolumetricCore.fxh"
 
 texture2D EFX_DOF_NearLayerTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
