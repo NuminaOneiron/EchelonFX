@@ -70,8 +70,8 @@ logs and CI summaries. Standard artifacts are retained for 30 days.
 
 `.github/workflows/echelonfx-deep-validation.yml` runs daily at 03:17 UTC and
 can also be started manually. It runs on `ubuntu-24.04` to keep the performance
-baseline within one runner family. It builds the complete native Harness tool set, runs the
-Harness self-tests and environment diagnostics, then executes the following
+baseline within one runner family. It builds the native ReShade FX compiler and EchelonFX catalog/resizer pair,
+runs the Harness self-tests and environment diagnostics, then executes the following
 commands serially with a fixed compile concurrency of two. Each command is
 allowed to finish and write its report even when a prior command fails; a final
 aggregate gate then marks the job failed if benchmark, regression or stress
@@ -85,6 +85,12 @@ the exit-code gate.
 3. `harness stress EchelonFX` — the full scenario matrix. The checked-in
    `effectLimitByGroup.EchelonFX` override is `22`, so all 22 effects are
    included rather than the default eight-effect cap.
+
+The Linux setup builds the native ReShade FX compiler and the EchelonFX
+catalog/resizer pair directly. It deliberately does not invoke the optional
+`vkexec` native build: hosted CPU-only validation must not fail because an
+optional Vulkan device self-check is unavailable. The separate capability-
+gated lavapipe smoke/fuzz gate remains part of the standard local runner.
 
 The EchelonFX performance baseline is restored and saved through a
 branch-scoped GitHub Actions cache keyed to the pinned Ubuntu runner family.
