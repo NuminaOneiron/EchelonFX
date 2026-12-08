@@ -178,7 +178,7 @@ No shader or Harness implementation has been altered in this baseline-only commi
 
 ## Source-level architecture changes after the baseline capture
 
-The subsequent work on `work/echelonfx` applies a conservative include-graph refactor. Existing shader functions were moved intact into seven guarded optional headers; effects import a module only when they call its implementation. The common contract remains the canonical dependency of every effect through `EchelonFX_Kernel.fxh`.
+Subsequent work on `work/echelonfx` applies a conservative include-graph refactor. Existing shader functions were moved intact into **10 guarded optional headers**; effects import a module only when they call its implementation. The common contract remains the canonical dependency of every effect through `EchelonFX_Kernel.fxh`.
 
 ### Optional implementation modules and consumers
 
@@ -191,32 +191,35 @@ The subsequent work on `work/echelonfx` applies a conservative include-graph ref
 | `EchelonFX_VolumetricCore.fxh` | Adaptive Lens, Depth of Field, Volumetric Dust, Volumetric Fog, Virtual Lights |
 | `EchelonFX_ChromaticAberration.fxh` | Adaptive Lens, Depth of Field, Framework, Reflections, Virtual Lights |
 | `EchelonFX_HighlightCore.fxh` | Adaptive Lens, Virtual Lights |
+| `EchelonFX_GatherKernels.fxh` | Bloom, Diffusion, Clarity |
+| `EchelonFX_BrightPass.fxh` | Bloom |
+| `EchelonFX_DetailAnalysis.fxh` | Local Contrast, Sharpening |
 
-The original implementations remain present once each. All seven extracted function bodies were compared against their source ranges in the original `main` Common header and matched exactly. New headers use `#pragma once`; modules with Common-helper dependencies declare that dependency explicitly.
+The original implementations remain present once each. All 10 extracted function groups were compared against their source ranges in the original `main` Common header and matched exactly. New headers use `#pragma once`; modules with Common-helper dependencies declare that dependency explicitly.
 
 ### Source-size comparison
 
 | Metric | Original `main` | Refactored branch |
 |---|---:|---:|
 | `.fx` files | 22 | 22 |
-| `.fx` total bytes | 2,435,629 | 2,435,645 |
-| `.fxh` files under EchelonFX | 7 | 14 |
-| `.fxh` total bytes under EchelonFX | 426,476 | 428,835 |
-| `EchelonFX_Common.fxh` bytes | 161,828 | 58,974 |
-| Optional algorithm headers | 0 | 7, total 105,213 bytes |
+| `.fx` total bytes | 2,435,629 | 2,435,926 |
+| `.fxh` files under EchelonFX | 7 | 17 |
+| `.fxh` total bytes under EchelonFX | 426,476 | 430,513 |
+| `EchelonFX_Common.fxh` bytes | 161,828 | 44,418 |
+| Optional algorithm headers | 0 | 10, total 121,447 bytes |
 | Techniques | 22 | 22 |
 | Passes | 116 | 116 |
 | Uniform declarations in `.fx` files | 1,492 | 1,492 |
 
-The Common header is **102,854 bytes smaller (63.6%)**. The small increase in total header package size comes from the seven self-contained include wrappers; it is not an increase in algorithm duplication.
+The Common header is **117,410 bytes smaller (about 72.5%)**. The modest increase in total header package size comes from the 10 self-contained include wrappers; it is not an increase in algorithm duplication.
 
 ### Estimated aggregate include-text reduction
 
-A source-volume estimate can be made from the Git tree byte sizes and the consumer roster above. It counts only the Common header and the seven optional modules across the 22 effect translation units:
+A source-volume estimate can be made from the Git tree byte sizes and the consumer roster above. It counts only the Common header and the 10 optional modules across the 22 effect translation units:
 
 - Original: 161,828 bytes of Common source for each of 22 effect files.
-- Refactored: 58,974 bytes of Common source for each effect, plus 323,643 bytes of optional-module source summed over the effects that import those modules.
-- Estimated reduction across the 22 compile inputs: **1,939,145 raw source bytes** (about 1.85 MiB), or approximately 54.5% of the original Common-plus-optional-module input volume.
+- Refactored: 44,418 bytes of Common source for each effect, plus 359,595 bytes of optional-module source summed over the effects that import those modules.
+- Estimated reduction across the 22 compile inputs: **2,223,425 raw source bytes** (about 2.12 MiB), or approximately 62.5% of the original Common-plus-optional-module input volume.
 
 This is a **static raw-source estimate**, not a measured preprocessed-output size, compiler-time improvement, memory reduction or ReShade load-time improvement. It does not replace a real compiler sweep.
 
@@ -229,8 +232,8 @@ Source inspection confirms:
 - The 1,492 `.fx` uniform declarations remain; the 1,494-symbol golden count also includes shared-header symbols.
 - No effect technique, pass, uniform, texture, sampler, selector value, UI category, override toggle, group order or preset-facing uniform was intentionally changed.
 - Every effect imports `EchelonFX_Kernel.fxh` exactly once and no effect directly imports `EchelonFX_Common.fxh`.
-- Optional-module imports match the audited function-call consumers; Framework's Film Grain and Chromatic Aberration imports are separately pinned in its validator branch.
-- The source-level validator now checks optional-header existence, include guards, Common dependencies and the consumer roster.
+- Optional-module imports match audited function-call consumers, including Framework's separately pinned Film Grain and Chromatic Aberration imports.
+- The source-level validator checks optional-header existence, include guards, Common dependencies, core function ownership and the consumer roster.
 
 These are source inspections and structural checks, **not an execution of the Python validator or the Harness compiler**.
 
