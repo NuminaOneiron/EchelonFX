@@ -27,6 +27,7 @@ its local configuration to that effect's active region.
 
 
 #include "EchelonFX_Kernel.fxh"
+#include "EchelonFX_ChromaticAberration.fxh"
 #include "EchelonFX_FilmGrain.fxh"
 #include "EchelonFX_Motion.fxh"
 

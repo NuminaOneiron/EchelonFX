@@ -21,6 +21,8 @@ reuses scene light; nothing generates new light.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_ChromaticAberration.fxh"
+#include "../Core/EchelonFX_HighlightCore.fxh"
 
 #include "../Core/EchelonFX_VolumetricCore.fxh"
 #define EFX_RT_NO_RAYDATA

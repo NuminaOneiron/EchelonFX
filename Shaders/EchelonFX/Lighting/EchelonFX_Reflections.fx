@@ -209,6 +209,7 @@ stride law, hit band, refinement and falloff.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 
 // ---------------------------------------------------------------------------

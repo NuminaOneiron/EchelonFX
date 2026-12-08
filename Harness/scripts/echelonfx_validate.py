@@ -902,6 +902,8 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_Neighborhood.fxh": True,
         "EchelonFX_ExposureMetering.fxh": False,
         "EchelonFX_VolumetricCore.fxh": True,
+        "EchelonFX_ChromaticAberration.fxh": True,
+        "EchelonFX_HighlightCore.fxh": True,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -914,6 +916,8 @@ def validate(root: Path) -> dict[str, Any]:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
+    chromatic_aberration_source = optional_module_sources.get("EchelonFX_ChromaticAberration.fxh", "")
+    highlight_core_source = optional_module_sources.get("EchelonFX_HighlightCore.fxh", "")
     check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in core_source, "shared frame-time pressure helper missing")
     check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in core_source, "shared bounded adaptive sample-count helper missing")
     check("float EFX_AxisDepthAt(float4 axisDepths, int index)" in core_source, "shared legacy-profile-compatible axis-depth selector missing")
@@ -986,18 +990,18 @@ def validate(root: Path) -> dict[str, Any]:
     # the diagonal ring.
     check("detail = saturate(detail);" in core_source, "the shared ring neighborhood must saturate the Detail bias to the documented [0,1] domain (hand-edited presets can otherwise invert the dilated-ring weights)")
     check("if (quality >= 2 && wRing2 > 0.0)" in core_source and "if (quality >= 3 && wRing3 > 0.0)" in core_source, "the dilated ring fetches must be skipped when their Detail-derived weights are exactly zero (dead 8-tap fetches at the Detail 1.0 endpoint)")
-    check("accum / max(weightSum, EFX_EPSILON.xxx)" in core_source, "the spectral-fringe sweep must normalize each channel by its own summed weight (the former single-scalar mean of unequal channel sums rendered flat fields with a (1.2, 0.9, 0.9) warm cast)")
-    check("dot(weightSum, float3(1.0, 1.0, 1.0) / 3.0)" not in core_source, "the scalar spectral-fringe normalization must not return (unequal per-channel weight sums shift overall energy and contradict the energy-neutral contract)")
+    check("accum / max(weightSum, EFX_EPSILON.xxx)" in chromatic_aberration_source, "the spectral-fringe sweep must normalize each channel by its own summed weight (the former single-scalar mean of unequal channel sums rendered flat fields with a (1.2, 0.9, 0.9) warm cast)")
+    check("dot(weightSum, float3(1.0, 1.0, 1.0) / 3.0)" not in chromatic_aberration_source, "the scalar spectral-fringe normalization must not return (unequal per-channel weight sums shift overall energy and contradict the energy-neutral contract)")
     # Chromatic Aberration contract: the frozen styles keep their historical
     # byte-exact forms and the Lens Profile physical model rides on the shared
     # signature (mode, strength, lens, plainSource, spread, scattering). The
     # spread parameter multiplies the displacement magnitude (widening/
     # tightening the fringe); the scattering parameter is a deprecated no-op.
-    check("fromCenter * s * 0.05" in core_source, "the RGB Shift style must keep its radial translation form (the spread parameter multiplies the displacement)")
-    check("fromCenter * (1.0 + s * 0.04" in core_source, "the Radial Zoom style must keep its scaling-about-center form (the spread parameter multiplies the displacement)")
-    check("float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 lens, float3 plainSource" in core_source, "the CA source helper must carry the shared lens parameter (plus the optional spread and scattering parameters)")
-    check("float2 toPixels = float2((float)BUFFER_HEIGHT / (float)BUFFER_WIDTH, 1.0);" in core_source and "float corner = 0.5 * sqrt(toPixels.x * toPixels.x + 1.0);" in core_source, "the Lens Profile style must map the displacement into isotropic pixel space (aspect-corrected, corner-normalized)")
-    check("float power = 1.0 + s * 3.0;" in core_source and "pow(rN, power)" in core_source, "the Lens Profile style must derive the radial power from strength (1.0 at s=0 proportional, 4.0 at s=1 aggressive corner concentration; the former lens.z slider is deprecated and the framework publishes a stub sentinel)")
+    check("fromCenter * s * 0.05" in chromatic_aberration_source, "the RGB Shift style must keep its radial translation form (the spread parameter multiplies the displacement)")
+    check("fromCenter * (1.0 + s * 0.04" in chromatic_aberration_source, "the Radial Zoom style must keep its scaling-about-center form (the spread parameter multiplies the displacement)")
+    check("float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 lens, float3 plainSource" in chromatic_aberration_source, "the CA source helper must carry the shared lens parameter (plus the optional spread and scattering parameters)")
+    check("float2 toPixels = float2((float)BUFFER_HEIGHT / (float)BUFFER_WIDTH, 1.0);" in chromatic_aberration_source and "float corner = 0.5 * sqrt(toPixels.x * toPixels.x + 1.0);" in chromatic_aberration_source, "the Lens Profile style must map the displacement into isotropic pixel space (aspect-corrected, corner-normalized)")
+    check("float power = 1.0 + s * 3.0;" in chromatic_aberration_source and "pow(rN, power)" in chromatic_aberration_source, "the Lens Profile style must derive the radial power from strength (1.0 at s=0 proportional, 4.0 at s=1 aggressive corner concentration; the former lens.z slider is deprecated and the framework publishes a stub sentinel)")
     # Spectral Dispersion (mode 5) contract: the 6th CA style must be a
     # self-contained per-wavelength prism dispersion in EFX_CA_Source (does
     # not read the shared lens parameter, the modes 1-3 precedent), carry a
@@ -1005,11 +1009,14 @@ def validate(root: Path) -> dict[str, Any]:
     # bend more - the physical prism ordering) and normalize per channel by
     # each channel's summed weight (the energy-neutral contract shared with
     # mode 3, so flat fields reproduce exactly).
-    check("if (mode == 5)" in core_source, "the Spectral Dispersion style must be an explicit branch in EFX_CA_Source (mode 5)")
-    check("static const float3 EFX_CA_Spectrum[" in core_source and "static const float EFX_CA_Cauchy[" in core_source, "the Spectral Dispersion style must carry a visible-spectrum palette table and a Cauchy-equation dispersion coefficient table")
-    check("[unroll] for (int i = 0; i < EFX_CA_SPECTRAL_N; ++i)" in core_source, "the Spectral Dispersion style must sweep the wavelength palette through an unrolled loop (the fxc gradient policy that all CA sampling follows)")
-    check("baseMag * EFX_CA_Cauchy[i]" in core_source, "the Spectral Dispersion style must scale each wavelength's displacement by its Cauchy coefficient (shorter wavelengths bend more)")
-    check("accum / max(weightSum, EFX_EPSILON.xxx)" in core_source, "the Spectral Dispersion style must normalize per channel by its own summed weight (energy-neutral, the same contract as mode 3)")
+    check("if (mode == 5)" in chromatic_aberration_source, "the Spectral Dispersion style must be an explicit branch in EFX_CA_Source (mode 5)")
+    check("static const float3 EFX_CA_Spectrum[" in chromatic_aberration_source and "static const float EFX_CA_Cauchy[" in chromatic_aberration_source, "the Spectral Dispersion style must carry a visible-spectrum palette table and a Cauchy-equation dispersion coefficient table")
+    check("[unroll] for (int i = 0; i < EFX_CA_SPECTRAL_N; ++i)" in chromatic_aberration_source, "the Spectral Dispersion style must sweep the wavelength palette through an unrolled loop (the fxc gradient policy that all CA sampling follows)")
+    check("baseMag * EFX_CA_Cauchy[i]" in chromatic_aberration_source, "the Spectral Dispersion style must scale each wavelength's displacement by its Cauchy coefficient (shorter wavelengths bend more)")
+    check("accum / max(weightSum, EFX_EPSILON.xxx)" in chromatic_aberration_source, "the Spectral Dispersion style must normalize per channel by its own summed weight (energy-neutral, the same contract as mode 3)")
+    for highlight_helper in ("EFX_Highlight_SampleEdge", "EFX_Highlight_EdgeMagnitude", "EFX_Highlight_BoostFactor"):
+        check(highlight_helper in highlight_core_source,
+              f"shared highlight implementation missing from EchelonFX_HighlightCore.fxh: {highlight_helper!r}")
     for blend_helper in ("float EFX_Blend_Lum(float3 c)", "float EFX_Blend_Sat(float3 c)", "float3 EFX_Blend_ClipColor(float3 c)", "float3 EFX_Blend_SetLum(float3 c, float l)", "float3 EFX_Blend_SetSat(float3 c, float s)", "float EFX_Blend_ColorDodge1(float b, float s)", "float EFX_Blend_ColorBurn1(float b, float s)", "float EFX_Blend_VividLight1(float b, float s)", "float EFX_Blend_PinLight1(float b, float s)", "float EFX_Blend_HardMix1(float b, float s)"):
         check(blend_helper in core_source, f"shared blend helper missing from the core header: {blend_helper!r}")
     # Task 52 CORE-NEW-4 regression pin: VividLight's s >= 0.5 branch must
@@ -1274,6 +1281,12 @@ def validate(root: Path) -> dict[str, Any]:
             check('ui_label = "EchelonFX | Framework"' in src, f"{eid}: framework technique must be labelled 'EchelonFX | Framework'")
             check('#include "EchelonFX_Kernel.fxh"' in src and '#include "EchelonFX_Common.fxh"' not in src,
                   f"{eid}: framework must import the shared Common contract through Kernel, not by a duplicate direct include")
+            check('#include "EchelonFX_FilmGrain.fxh"' in src,
+                  f"{eid}: Framework must import the shared Film Grain dispatcher")
+            check('#include "EchelonFX_ChromaticAberration.fxh"' in src,
+                  f"{eid}: Framework must import the optional chromatic-aberration implementation")
+            check('#include "EchelonFX_HighlightCore.fxh"' not in src,
+                  f"{eid}: Framework must not import the optional highlight implementation when it has no highlight call sites")
             for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]', src, re.M):
                 check(_resolve_include(inc, path, shaders_root) is not None, f"{eid}: unresolved include {inc!r}")
             category_positions = []
@@ -1523,6 +1536,9 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_ExposureMetering.fxh": {"EchelonFX_HDR"},
             "EchelonFX_VolumetricCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
+                "EchelonFX_Framework", "EchelonFX_Reflections", "EchelonFX_VirtualLights"},
+            "EchelonFX_HighlightCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
         }
         module_dir = Path(str(rel)).parent.as_posix()
         for module_name, consumers in optional_consumers.items():
