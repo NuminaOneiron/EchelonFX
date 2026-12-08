@@ -124,11 +124,18 @@ jobs:
             width="${resolution%x*}"
             height="${resolution#*x}"
             echo "== resource audit ${resolution} =="
-            python Harness/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json \
-              > "Harness/reports/latest/resource-audit/${resolution}.json"
-            python -c 'import json,sys; t=json.load(open(sys.argv[1]))["totals"]; print("declared=%.4f MiB; withinBudget=%s" % (t["declaredMiB"], t["allWithinBudget"]))' \\
-              "Harness/reports/latest/resource-audit/${resolution}.json"
+            python Harness/scripts/echelonfx_resource_audit.py --root . --width "$width" --height "$height" --check --json > "Harness/reports/latest/resource-audit/${resolution}.json"
           done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for report in sorted(Path("Harness/reports/latest/resource-audit").glob("*.json")):
+              totals = json.loads(report.read_text(encoding="utf-8"))["totals"]
+              print(
+                  f"{report.stem}: {totals['declaredMiB']:.4f} MiB declared; "
+                  f"withinBudget={totals['allWithinBudget']}"
+              )
+          PY
 
       - name: EchelonFX cross-effect texture collision audit
         shell: bash
