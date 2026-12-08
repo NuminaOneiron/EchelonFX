@@ -72,10 +72,12 @@ jobs:
           python-version: '3.12'
 
       # --- Native ReShade FX compiler -------------------------------------
-      - name: Build native Harness tools and EchelonFX catalog pair (Linux)
+      - name: Build native compiler and EchelonFX catalog tools (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        run: bash Harness/tools/native/build.sh
+        run: |
+          bash Harness/tools/native/reshade-fxc/build.sh
+          bash Harness/tools/native/efx_catalog/build.sh
 
       # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
       # pwsh shell; this action loads the Visual Studio dev environment.
