@@ -49,9 +49,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build native Harness tools and EchelonFX catalog pair
+      - name: Build native compiler and EchelonFX catalog tools
         shell: bash
-        run: bash Harness/tools/native/build.sh
+        run: |
+          bash Harness/tools/native/reshade-fxc/build.sh
+          bash Harness/tools/native/efx_catalog/build.sh
 
       # The Harness baseline is stored as a cache entry per branch and pinned
       # runner family. Cache keys are unique per run because GitHub cache
