@@ -60,6 +60,12 @@ executes the full local validation sweep. Changes under
 `Harness/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
 the workflow on pushes and pull requests.
 
+The core Actions use Node 24-compatible releases: `actions/checkout@v7`,
+`actions/setup-python@v7`, and `actions/upload-artifact@v7`. The deep workflow
+uses `actions/cache@v6` for the persistent baseline. Windows native build
+scripts initialize MSVC directly through `tools/native/vs-env.ps1`, so CI does
+not need a separate Visual Studio environment action.
+
 The workflow uploads reports and diagnostics on **every** completed run, not
 only failures. In particular, the JSON reports preserve each compiler
 invocation's `durationMs`, target, effect, scenario, exit status and available
