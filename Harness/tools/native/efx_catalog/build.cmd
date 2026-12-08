@@ -40,6 +40,11 @@ exit /b 2
 :done
 if not exist "%ROOT%Shaders\EchelonFX\Tools" mkdir "%ROOT%Shaders\EchelonFX\Tools"
 if not exist "%HARNESS_BIN%" mkdir "%HARNESS_BIN%"
+rem The catalog self-test uses synthetic fixture roots, so sibling/root
+rem discovery cannot find the freshly built resizer. Pin the companion path
+rem explicitly for this build-time self-test; normal runtime discovery remains
+rem unchanged for the staged catalog/resizer pair.
+set "EFX_TEXRESIZE_TOOL=%DIR%..\efx_texresize\efx_texresize.exe"
 "%OUT%" --self-test
 if errorlevel 1 exit /b 1
 copy /y "%OUT%" "%ROOT%Shaders\EchelonFX\Tools\efx_catalog.exe" >nul
