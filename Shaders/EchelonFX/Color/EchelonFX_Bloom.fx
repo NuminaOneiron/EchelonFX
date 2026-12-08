@@ -21,6 +21,8 @@ the shared blending contract inside the effect's affected region.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_GatherKernels.fxh"
+#include "../Core/EchelonFX_BrightPass.fxh"
 
 
 texture EFX_Bloom_ExtractTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };

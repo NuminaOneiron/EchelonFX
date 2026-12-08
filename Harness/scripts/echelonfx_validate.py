@@ -904,6 +904,9 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_VolumetricCore.fxh": True,
         "EchelonFX_ChromaticAberration.fxh": True,
         "EchelonFX_HighlightCore.fxh": True,
+        "EchelonFX_GatherKernels.fxh": True,
+        "EchelonFX_BrightPass.fxh": True,
+        "EchelonFX_DetailAnalysis.fxh": True,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -918,6 +921,15 @@ def validate(root: Path) -> dict[str, Any]:
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
     chromatic_aberration_source = optional_module_sources.get("EchelonFX_ChromaticAberration.fxh", "")
     highlight_core_source = optional_module_sources.get("EchelonFX_HighlightCore.fxh", "")
+    gather_kernels_source = optional_module_sources.get("EchelonFX_GatherKernels.fxh", "")
+    bright_pass_source = optional_module_sources.get("EchelonFX_BrightPass.fxh", "")
+    detail_analysis_source = optional_module_sources.get("EchelonFX_DetailAnalysis.fxh", "")
+    check("void EFX_KernelTap(" in gather_kernels_source and "float3 EFX_RingGather(" in gather_kernels_source,
+          "shared Gather Kernels implementation is missing from EchelonFX_GatherKernels.fxh")
+    check("float3 EFX_BrightPass(" in bright_pass_source,
+          "shared Bright Pass implementation is missing from EchelonFX_BrightPass.fxh")
+    check("float EFX_ToneGate(" in detail_analysis_source and "void EFX_RingNeighborhood(" in detail_analysis_source,
+          "shared Detail Analysis implementation is missing from EchelonFX_DetailAnalysis.fxh")
     check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in core_source, "shared frame-time pressure helper missing")
     check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in core_source, "shared bounded adaptive sample-count helper missing")
     check("float EFX_AxisDepthAt(float4 axisDepths, int index)" in core_source, "shared legacy-profile-compatible axis-depth selector missing")
@@ -979,17 +991,17 @@ def validate(root: Path) -> dict[str, Any]:
     _region_fn = re.search(r"float EFX_DepthRegion\(float2 uv, int mode, float customNear, float customFar, float cullWidth\)\s*\{(?P<body>.*?)\n\}", core_source, re.S)
     check(_region_fn is not None and _region_fn.group("body").find("if (mode <= 0) return 1.0;") >= 0 and _region_fn.group("body").find("if (mode <= 0) return 1.0;") < _region_fn.group("body").find("EFX_SampleDepth"), "Full Screen must return before any depth sampling in the shared depth-region gate")
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
-    check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in core_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
-    check("out float3 ring1Average, out float3 dilatedAverage" in core_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
-    check("dilatedAverage = (dilatedWeight > EFX_EPSILON) ? dilatedSum / dilatedWeight : ring1Average;" in core_source, "the shared ring neighborhood must report the ring-1 mean as the dilated mean below Quality so coarse bands collapse onto the fine band instead of reading zeros")
+    check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in detail_analysis_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
+    check("out float3 ring1Average, out float3 dilatedAverage" in detail_analysis_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
+    check("dilatedAverage = (dilatedWeight > EFX_EPSILON) ? dilatedSum / dilatedWeight : ring1Average;" in detail_analysis_source, "the shared ring neighborhood must report the ring-1 mean as the dilated mean below Quality so coarse bands collapse onto the fine band instead of reading zeros")
     # Zero-weight fetch skip + Detail domain clamp: at Detail 1.0 the dilated
     # ring weights are exactly +0.0, so their 8+8 taps were fetched and
     # multiplied by zero; the guards keep the fetches out (bit-identical for
     # every finite texel), and the saturate() clamps the hand-edited
     # out-of-range Detail domain so ring weights can neither invert nor kill
     # the diagonal ring.
-    check("detail = saturate(detail);" in core_source, "the shared ring neighborhood must saturate the Detail bias to the documented [0,1] domain (hand-edited presets can otherwise invert the dilated-ring weights)")
-    check("if (quality >= 2 && wRing2 > 0.0)" in core_source and "if (quality >= 3 && wRing3 > 0.0)" in core_source, "the dilated ring fetches must be skipped when their Detail-derived weights are exactly zero (dead 8-tap fetches at the Detail 1.0 endpoint)")
+    check("detail = saturate(detail);" in detail_analysis_source, "the shared ring neighborhood must saturate the Detail bias to the documented [0,1] domain (hand-edited presets can otherwise invert the dilated-ring weights)")
+    check("if (quality >= 2 && wRing2 > 0.0)" in detail_analysis_source and "if (quality >= 3 && wRing3 > 0.0)" in detail_analysis_source, "the dilated ring fetches must be skipped when their Detail-derived weights are exactly zero (dead 8-tap fetches at the Detail 1.0 endpoint)")
     check("accum / max(weightSum, EFX_EPSILON.xxx)" in chromatic_aberration_source, "the spectral-fringe sweep must normalize each channel by its own summed weight (the former single-scalar mean of unequal channel sums rendered flat fields with a (1.2, 0.9, 0.9) warm cast)")
     check("dot(weightSum, float3(1.0, 1.0, 1.0) / 3.0)" not in chromatic_aberration_source, "the scalar spectral-fringe normalization must not return (unequal per-channel weight sums shift overall energy and contradict the energy-neutral contract)")
     # Chromatic Aberration contract: the frozen styles keep their historical
@@ -1539,6 +1551,9 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_Framework", "EchelonFX_Reflections", "EchelonFX_VirtualLights"},
             "EchelonFX_HighlightCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
+            "EchelonFX_GatherKernels.fxh": {"EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_Clarity"},
+            "EchelonFX_BrightPass.fxh": {"EchelonFX_Bloom"},
+            "EchelonFX_DetailAnalysis.fxh": {"EchelonFX_LocalContrast", "EchelonFX_Sharpening"},
         }
         module_dir = Path(str(rel)).parent.as_posix()
         for module_name, consumers in optional_consumers.items():

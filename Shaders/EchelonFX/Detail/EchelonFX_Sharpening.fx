@@ -84,6 +84,7 @@ restricts the sharpening to selected depth ranges.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_DetailAnalysis.fxh"
 
 /*
  * Sharpening group — Implementation first, Quality second.

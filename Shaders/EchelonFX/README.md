@@ -55,6 +55,9 @@ effect sources import only the modules they consume:
 - `EchelonFX_ChromaticAberration.fxh`: Adaptive Lens, Depth of Field,
   Framework, Reflections and Virtual Lights
 - `EchelonFX_HighlightCore.fxh`: Adaptive Lens and Virtual Lights
+- `EchelonFX_GatherKernels.fxh`: Bloom, Diffusion and Clarity
+- `EchelonFX_BrightPass.fxh`: Bloom
+- `EchelonFX_DetailAnalysis.fxh`: Local Contrast and Sharpening
 
 These files hold the existing implementations; they do not create alternate
 copies. The split reduces the source parsed by effects that do not use these

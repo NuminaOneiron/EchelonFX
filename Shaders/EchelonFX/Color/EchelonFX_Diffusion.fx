@@ -22,6 +22,7 @@ implementation selector.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_GatherKernels.fxh"
 
 
 // Dedicated diffusion-source buffer: the stage's OWN bright pass (the stage

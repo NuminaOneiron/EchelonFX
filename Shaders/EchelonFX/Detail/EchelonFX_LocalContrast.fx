@@ -21,6 +21,7 @@ shape the response.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_DetailAnalysis.fxh"
 
 
 // Low-resolution block statistics for the CLAHE Luma Normalization
