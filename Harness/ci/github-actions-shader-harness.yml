@@ -32,11 +32,13 @@ on:
       - 'Harness/**'
       - 'Shaders/**'
       - 'Textures/**'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - 'Harness/**'
       - 'Shaders/**'
       - 'Textures/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 # Read-only checkout; the harness writes only to the ephemeral runner.
