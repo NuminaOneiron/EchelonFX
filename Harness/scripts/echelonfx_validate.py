@@ -1724,10 +1724,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and "abs(ddx(depth)) + abs(ddy(depth))" in rt_src,
                   "EchelonFX_RayTracing.fxh: the vegetation-confidence helper must be present (the BaBa_SSR lineage: depth-noise gate via hardware ddx/ddy)")
             check("history = max(history, EFX_EPSILON.xxx);" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the temporal resolve must floor the history (the lumenite_QuantAO lineage: data-valid guard against the degenerate zero-history case)")
+                  "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must floor the history (the lumenite_QuantAO lineage: data-valid guard against the degenerate zero-history case)")
             check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_temporal_src
-                  and "catmullStrength * (history - cornerAvg)" in rt_src,
-                  "EchelonFX_RayTracing.fxh: the temporal resolve must carry the opt-in Catmull-Rom sharpening (the BaBa lineages: 0-extra-fetch Laplacian sharpen on the existing 4-tap resample)")
+                  and "catmullStrength * (history - cornerAvg)" in rt_temporal_src,
+                  "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must carry the opt-in Catmull-Rom sharpening (the BaBa lineages: 0-extra-fetch Laplacian sharpen on the existing 4-tap resample)")
             check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_src,
                   "EchelonFX_RayTracing.fxh: far-plane/sky samples must be explicit ray escapes, never band hits")
             check(re.search(r"for\s*\(int\s+i\s*=\s*1;\s*i\s*<=\s*steps;", rt_src) is not None,
@@ -1744,21 +1744,21 @@ def validate(root: Path) -> dict[str, Any]:
             # Shared temporal resolve contract (the Motion Vectors consumers):
             # the validation chain lives exactly once in the focused temporal module.
             check("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the temporal history resolve must gate on the published vector's explicit validity flag")
+                  "EchelonFX_RayTracingTemporal.fxh: the temporal history resolve must gate on the published vector's explicit validity flag")
             check("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the temporal history resolve must apply the consumer-side confidence threshold (negative threshold = contract default)")
+                  "EchelonFX_RayTracingTemporal.fxh: the temporal history resolve must apply the consumer-side confidence threshold (negative threshold = contract default)")
             check("previousUV.x < halfTexel.x || previousUV.y < halfTexel.y" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: out-of-bounds reprojections must be rejected (half-texel-inset frame), never wrapped")
+                  "EchelonFX_RayTracingTemporal.fxh: out-of-bounds reprojections must be rejected (half-texel-inset frame), never wrapped")
             check("abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
+                  "EchelonFX_RayTracingTemporal.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
             check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
+                  "EchelonFX_RayTracingTemporal.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
             check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and "return clamp(payload, clampLo, clampHi);" in rt_temporal_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
+                  "EchelonFX_RayTracingTemporal.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
             # Round-3 temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
             check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_temporal_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
+                  "EchelonFX_RayTracingTemporal.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
             check("float feedback = historyWeight * saturate(weightSum);" in rt_temporal_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_temporal_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal feedback must be the caller's History Weight ceiling scaled by the resample support and the optional adaptive-feedback / motion-decay modulations (defaults reduce to the round-2 EMA form bit-identically)")
             check("abs(history.r - currentPayload.r)" in rt_temporal_src and "? abs(history.r - currentPayload.r)" in rt_temporal_src,
