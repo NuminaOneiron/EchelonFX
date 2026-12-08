@@ -1,9 +1,10 @@
 # Continuous integration
 
-The executable CI definitions are `ci/run-local.sh`, `ci/run-local.ps1` and
-`ci/github-actions-shader-harness.yml`. The workflow YAML is stored in this
-folder; copy it to the repository's `.github/workflows/` directory to enable
-GitHub Actions.
+The executable local CI definitions are `ci/run-local.sh` and
+`ci/run-local.ps1`. The active GitHub Actions workflows live in the repository
+root under `.github/workflows/`. The matching `ci/github-actions-shader-harness.yml`
+file is kept as the reviewable Harness-side mirror of the standard workflow;
+keep it synchronized with `.github/workflows/shader-harness.yml`.
 
 ## Requirements
 
@@ -48,11 +49,61 @@ already-built compiler. CI summaries and per-group logs are written under
 
 ## GitHub Actions
 
-The provided workflow runs on Ubuntu and Windows, builds the native compiler
-(using MSVC on Windows), runs `selftest` and `doctor`, then executes the
-baseline-aware local runner. Failure reports and logs are uploaded as workflow
-artifacts. Its path filters cover `Harness/**`, `Shaders/**` and `Textures/**`
-so shader or asset changes trigger validation as well as harness changes.
+### Standard cross-platform validation
+
+`.github/workflows/shader-harness.yml` runs the baseline-aware validation
+pipeline on pinned `ubuntu-24.04` and `windows-2025` runner labels. It builds
+the native ReShade FX compiler (MSVC on Windows), runs `selftest` and
+`doctor`, then executes the full local validation sweep. Changes under
+`Harness/**`, `Shaders/**`, `Textures/**` or `.github/workflows/**` trigger
+the workflow on pushes and pull requests.
+
+The workflow uploads reports and diagnostics on **every** completed run, not
+only failures. In particular, the JSON reports preserve each compiler
+invocation's `durationMs`, target, effect, scenario, exit status and available
+memory measurements. The artifact also includes Markdown reports, structured
+logs and CI summaries. Standard artifacts are retained for 30 days.
+
+### EchelonFX deep validation and timing
+
+`.github/workflows/echelonfx-deep-validation.yml` runs daily at 03:17 UTC and
+can also be started manually. It runs on `ubuntu-24.04` to keep the performance
+baseline within one runner family, and executes the following commands
+serially with a fixed compile concurrency of two:
+
+1. `harness benchmark EchelonFX` — static shader-cost analysis and actual
+   compiler-process wall-time measurements.
+2. `harness test EchelonFX` — validation plus regression-golden and
+   performance-baseline checks.
+3. `harness stress EchelonFX` — the full scenario matrix. The checked-in
+   `effectLimitByGroup.EchelonFX` override is `22`, so all 22 effects are
+   included rather than the default eight-effect cap.
+
+The EchelonFX performance baseline is restored and saved through a
+branch-scoped GitHub Actions cache keyed to the pinned Ubuntu runner family.
+A copy of the baseline and the run's JSON/Markdown reports, structured logs
+and metrics is uploaded as a 30-day artifact. The first run without a cached
+baseline establishes it; later runs compare against the prior baseline.
+Review baseline changes rather than automatically committing them to the
+source branch.
+
+### Timing and GPU boundaries
+
+The per-compile `durationMs` values are measured wall-clock durations of
+compiler subprocesses. They are useful for tracking compiler workload changes,
+but hosted-runner load and hardware image updates still introduce noise. Pinning
+the OS image label, keeping concurrency fixed and retaining the complete
+reports makes comparisons more controlled; it does not make a shared hosted
+runner a hardware benchmark appliance.
+
+The Harness `benchmark` command's shader-cost model is static analysis, not
+measured GPU execution time. The optional lavapipe smoke/fuzz stage executes
+through a software Vulkan implementation on the CPU. Real GPU frametime
+validation still requires externally captured samples in
+`sandbox/input/EchelonFX/frametime.csv` (at least 10 samples for ingestion and
+60 samples for the configured regression decision), or a future capture
+integration. No self-hosted GPU job is configured because the repository does
+not yet contain an automated real-application capture path.
 
 ## Validation boundaries
 
