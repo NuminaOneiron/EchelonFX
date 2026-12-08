@@ -20,8 +20,9 @@ implementation selector.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 
 // Dedicated diffusion-source buffer: the stage's OWN bright pass (the stage
 // is separated from the Bloom effect and consumes no bloom buffer).

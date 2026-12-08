@@ -19,8 +19,9 @@ global color transform, not a lens simulation.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 // LUT catalog: per-cube textures (RGBA8 slice-grid panels emitted beside the
 // .cube sources in Textures/EchelonFX/LUTs), the profile combo
 // items, per-profile tier metadata (EFX_CATALOG_LUT_PROFILE_<n>_TIERS /

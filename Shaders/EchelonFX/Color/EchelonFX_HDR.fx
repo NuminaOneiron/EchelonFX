@@ -19,8 +19,10 @@ A global color transform, not a lens simulation.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
+#include "../Core/EchelonFX_ExposureMetering.fxh"
 #include "../Core/EchelonFX_Motion.fxh"
 
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:

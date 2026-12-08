@@ -19,8 +19,9 @@ shape the response.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Neighborhood.fxh"
 
 // Low-resolution block statistics for the CLAHE Luma Normalization
 // implementation (4): R = block min luma, G = block max luma (B/A unused,

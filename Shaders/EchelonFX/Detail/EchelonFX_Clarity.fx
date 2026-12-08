@@ -19,7 +19,7 @@ edge protection controls.
 
 =============================================================================*/
 
-#include "../Core/EchelonFX_Common.fxh"
+
 #include "../Core/EchelonFX_Kernel.fxh"
 
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
