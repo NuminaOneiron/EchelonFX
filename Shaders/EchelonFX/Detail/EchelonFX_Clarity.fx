@@ -21,6 +21,7 @@ edge protection controls.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
 
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:

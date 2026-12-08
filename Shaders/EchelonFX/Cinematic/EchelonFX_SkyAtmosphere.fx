@@ -21,6 +21,7 @@ perspective to the analytic sky result. No LUT or private texture is required.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 
 uniform int EFX_Sky_Implementation < ui_category = "Sky Atmosphere"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Analytic Sky\0Aerial Perspective\0"; ui_tooltip = "Analytic Sky renders the sky gradient and sun disk. Aerial Perspective adds depth-dependent haze and desaturation to scene pixels using the usable depth buffer."; ui_category_closed = 1; > = 0;
 uniform int EFX_Sky_Quality < ui_category = "Sky Atmosphere"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Quality controls sky gradient subdivisions and aerial-perspective sampling precision; the analytic implementations remain single-pass."; > = 1;

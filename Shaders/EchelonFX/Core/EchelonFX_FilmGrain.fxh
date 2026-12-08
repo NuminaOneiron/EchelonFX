@@ -10,6 +10,8 @@ not consume this subsystem do not preprocess its implementation.
 =============================================================================*/
 #pragma once
 #include "EchelonFX_Common.fxh"
+// EFX_GrainState is owned by Kernel; this optional module owns the synthesis wrapper.
+#include "EchelonFX_Kernel.fxh"
 
 // --- Film-grain synthesis core -------------------------------------------------
 //
@@ -385,3 +387,31 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
                           lerp(nMono, EFX_Grain_Simplex2(pp + float2(29.3, 163.7)), decorr));
     return noise * (min(saturate(color), 1.0 - saturate(color)) * (a * 4.0 * response));
 }
+
+// Local film-grain application for the per-effect Override Film Grain contract.
+// Returns the grain delta to add to the effect's raw layer; exactly zero when
+// the override is off (the framework's own full-screen FilmGrain pass already
+// covers the frame - a second global application would double the grain), when
+// an effect-specific diagnostic view (6 and above) is selected, or when the
+// resolved
+// implementation/amount is inert (EFX_Grain_Apply bypasses before any hash).
+// The delta is scaled by the effect's presence factor so the local grain rides
+// exactly the areas where the effect actively contributes.
+float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float2 pixelPos,
+                                 float3 grainColor, float presence, float timerSeconds, int debugMode)
+{
+    // The presence guard is inside the shared helper (not just at consumer
+    // call sites) so every consumer gets the lazy synthesis skip for free:
+    // at presence <= 0 the return is provably exactly 0 (delta * saturate(0),
+    // and every grain implementation is finite - the Box-Muller / quasi-HDR
+    // helpers floor their denominators), so the hash/noise evaluation itself
+    // is skipped instead of running and being multiplied by zero
+    // (bit-identical output; the majority of most frames never pays it).
+    if (!overrideGrain || debugMode >= 6 || presence <= 0.0)
+        return 0.0.xxx;
+    float3 delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
+                                   state.anchor, state.shadowReach, state.highlightReach,
+                                   state.decorrelation, timerSeconds);
+    return delta * saturate(presence);
+}
+

@@ -21,6 +21,7 @@ altering geometry.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 
 /*
  * Relief group — Implementation first, Quality second.

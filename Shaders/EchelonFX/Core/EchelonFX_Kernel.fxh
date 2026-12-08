@@ -843,32 +843,6 @@ EFX_GrainState EFX_Kernel_GrainState(bool overrideGrain, int localImplementation
     return state;
 }
 
-// Local film-grain application for the per-effect Override Film Grain contract.
-// Returns the grain delta to add to the effect's raw layer; exactly zero when
-// the override is off (the framework's own full-screen FilmGrain pass already
-// covers the frame - a second global application would double the grain), when
-// an effect-specific diagnostic view (6 and above) is selected, or when the
-// resolved
-// implementation/amount is inert (EFX_Grain_Apply bypasses before any hash).
-// The delta is scaled by the effect's presence factor so the local grain rides
-// exactly the areas where the effect actively contributes.
-float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float2 pixelPos,
-                                 float3 grainColor, float presence, float timerSeconds, int debugMode)
-{
-    // The presence guard is inside the shared helper (not just at consumer
-    // call sites) so every consumer gets the lazy synthesis skip for free:
-    // at presence <= 0 the return is provably exactly 0 (delta * saturate(0),
-    // and every grain implementation is finite - the Box-Muller / quasi-HDR
-    // helpers floor their denominators), so the hash/noise evaluation itself
-    // is skipped instead of running and being multiplied by zero
-    // (bit-identical output; the majority of most frames never pays it).
-    if (!overrideGrain || debugMode >= 6 || presence <= 0.0)
-        return 0.0.xxx;
-    float3 delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
-                                   state.anchor, state.shadowReach, state.highlightReach,
-                                   state.decorrelation, timerSeconds);
-    return delta * saturate(presence);
-}
 
 // Shared Debanding & Dithering diagnostics. The three views append
 // to every integrating effect's Debug selector after its own effect-specific

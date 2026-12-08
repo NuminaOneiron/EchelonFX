@@ -22,6 +22,7 @@ implementation selector.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
 
 

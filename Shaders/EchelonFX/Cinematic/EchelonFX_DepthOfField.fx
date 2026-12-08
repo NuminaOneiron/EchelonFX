@@ -25,6 +25,7 @@ rotation and highlight-aware tap weighting.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_Upsampling.fxh"
 
