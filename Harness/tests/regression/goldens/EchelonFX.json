@@ -3,6 +3,7 @@
   "effects": [
     "EchelonFX/Cinematic/EchelonFX_AdaptiveLens.fx",
     "EchelonFX/Cinematic/EchelonFX_DepthOfField.fx",
+    "EchelonFX/Cinematic/EchelonFX_SkyAtmosphere.fx",
     "EchelonFX/Cinematic/EchelonFX_VolumetricDust.fx",
     "EchelonFX/Cinematic/EchelonFX_VolumetricFog.fx",
     "EchelonFX/Color/EchelonFX_Bloom.fx",
@@ -39,6 +40,7 @@
     "EchelonFX_Reflections",
     "EchelonFX_Relief",
     "EchelonFX_Sharpening",
+    "EchelonFX_SkyAtmosphere",
     "EchelonFX_SpatialAA",
     "EchelonFX_SpatialDenoiser",
     "EchelonFX_TemporalStabilization",
@@ -649,6 +651,7 @@
     "EFX_Diffusion_Threshold",
     "EFX_Diffusion_Timer",
     "EFX_Diffusion_UseHalation",
+    "EFX_Dither_FrameCount",
     "EFX_Dust_AtmosphericPerspective",
     "EFX_Dust_Blend",
     "EFX_Dust_DebandMode",
@@ -1274,6 +1277,50 @@
     "EFX_Sharp_ShadowThreshold",
     "EFX_Sharp_Strength",
     "EFX_Sharp_Timer",
+    "EFX_Sky_AerialDesaturation",
+    "EFX_Sky_AerialEnd",
+    "EFX_Sky_AerialStart",
+    "EFX_Sky_AerialStrength",
+    "EFX_Sky_Blend",
+    "EFX_Sky_DebandMode",
+    "EFX_Sky_DebandSampling",
+    "EFX_Sky_DebandStrength",
+    "EFX_Sky_DebandThreshold",
+    "EFX_Sky_Debug",
+    "EFX_Sky_DepthAvailable",
+    "EFX_Sky_DepthCull",
+    "EFX_Sky_DepthFar",
+    "EFX_Sky_DepthLayer",
+    "EFX_Sky_DepthNear",
+    "EFX_Sky_DitherMode",
+    "EFX_Sky_DitherStrength",
+    "EFX_Sky_FrameCount",
+    "EFX_Sky_Grain",
+    "EFX_Sky_GrainAmount",
+    "EFX_Sky_GrainAnchor",
+    "EFX_Sky_GrainDecorrelation",
+    "EFX_Sky_GrainHighlightReach",
+    "EFX_Sky_GrainShadowReach",
+    "EFX_Sky_GrainSize",
+    "EFX_Sky_HorizonColor",
+    "EFX_Sky_HorizonHeight",
+    "EFX_Sky_HorizonSoftness",
+    "EFX_Sky_Implementation",
+    "EFX_Sky_Opacity",
+    "EFX_Sky_OutputBitDepth",
+    "EFX_Sky_OverrideBlend",
+    "EFX_Sky_OverrideDD",
+    "EFX_Sky_OverrideDepth",
+    "EFX_Sky_OverrideGrain",
+    "EFX_Sky_Quality",
+    "EFX_Sky_Strength",
+    "EFX_Sky_SunAzimuth",
+    "EFX_Sky_SunElevation",
+    "EFX_Sky_SunIntensity",
+    "EFX_Sky_SunSize",
+    "EFX_Sky_Timer",
+    "EFX_Sky_Turbidity",
+    "EFX_Sky_ZenithColor",
     "EFX_TAA_AdaptiveFeedback",
     "EFX_TAA_AlignedClamp",
     "EFX_TAA_CatmullStrength",
@@ -1289,6 +1336,10 @@
     "EFX_TAA_DisocclusionRescue",
     "EFX_TAA_DitherMode",
     "EFX_TAA_DitherStrength",
+    "EFX_TAA_FilteredJitter",
+    "EFX_TAA_FilteredShutterAngle",
+    "EFX_TAA_FilteredShutterAsymmetry",
+    "EFX_TAA_FilteredVelocityClip",
     "EFX_TAA_FrameCount",
     "EFX_TAA_HistoryBlend",
     "EFX_TAA_HistoryClamp",
@@ -2097,7 +2148,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -2575,7 +2627,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -3137,7 +3190,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -3408,7 +3462,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -3744,7 +3799,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -4506,7 +4562,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -4791,7 +4848,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -4925,6 +4983,10 @@
     {
       "n": "EFX_Diffusion_UseHalation",
       "d": "false"
+    },
+    {
+      "n": "EFX_Dither_FrameCount",
+      "d": null
     },
     {
       "n": "EFX_Dust_AtmosphericPerspective",
@@ -5069,7 +5131,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -5835,7 +5898,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -6280,7 +6344,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -6547,7 +6612,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -6839,7 +6905,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -7148,7 +7215,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -7467,7 +7535,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -7939,7 +8008,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -8361,7 +8431,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -8474,6 +8545,276 @@
       "d": null
     },
     {
+      "n": "EFX_Sky_AerialDesaturation",
+      "d": "0.35"
+    },
+    {
+      "n": "EFX_Sky_AerialEnd",
+      "d": "0.95"
+    },
+    {
+      "n": "EFX_Sky_AerialStart",
+      "d": "0.25"
+    },
+    {
+      "n": "EFX_Sky_AerialStrength",
+      "d": "0.65"
+    },
+    {
+      "n": "EFX_Sky_Blend",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Add",
+        "Screen",
+        "Multiply",
+        "Overlay",
+        "Soft Light",
+        "Hard Light",
+        "Difference",
+        "Lighten",
+        "Darken",
+        "Color Dodge",
+        "Color Burn",
+        "Exclusion",
+        "Hue",
+        "Saturation",
+        "Color",
+        "Luminosity",
+        "Linear Burn",
+        "Linear Dodge",
+        "Vivid Light",
+        "Linear Light",
+        "Pin Light",
+        "Hard Mix"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DebandMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Standard",
+        "Advanced"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DebandSampling",
+      "d": "4",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DebandStrength",
+      "d": "0.75"
+    },
+    {
+      "n": "EFX_Sky_DebandThreshold",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_Debug",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Split Screen A/B",
+        "Raw Effect",
+        "Absolute Difference",
+        "Signed Contribution",
+        "Depth Buffer",
+        "Sky Gradient",
+        "Aerial Perspective",
+        "Sun Disk",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DepthAvailable",
+      "d": null
+    },
+    {
+      "n": "EFX_Sky_DepthCull",
+      "d": "0.02"
+    },
+    {
+      "n": "EFX_Sky_DepthFar",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_DepthLayer",
+      "d": "0",
+      "i": [
+        "Full Screen",
+        "Foreground",
+        "Midground",
+        "Background",
+        "Midground + Background",
+        "Custom Range"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DepthNear",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sky_DitherMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Ordered",
+        "Blue Noise"
+      ]
+    },
+    {
+      "n": "EFX_Sky_DitherStrength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_FrameCount",
+      "d": null
+    },
+    {
+      "n": "EFX_Sky_Grain",
+      "d": "0",
+      "i": [
+        "None",
+        "Emulsion",
+        "Digital Sensor",
+        "Energy Conservative",
+        "Rotated Perlin",
+        "Gaussian Multiplicative",
+        "Density Perlin",
+        "Quantized Halide",
+        "Simplex Gradient",
+        "Correlated Grain"
+      ]
+    },
+    {
+      "n": "EFX_Sky_GrainAmount",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sky_GrainAnchor",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Sky_GrainDecorrelation",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sky_GrainHighlightReach",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sky_GrainShadowReach",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Sky_GrainSize",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_HorizonColor",
+      "d": "float3(0.72, 0.78, 0.82)"
+    },
+    {
+      "n": "EFX_Sky_HorizonHeight",
+      "d": "0.52"
+    },
+    {
+      "n": "EFX_Sky_HorizonSoftness",
+      "d": "0.10"
+    },
+    {
+      "n": "EFX_Sky_Implementation",
+      "d": "0",
+      "i": [
+        "Analytic Sky",
+        "Aerial Perspective"
+      ]
+    },
+    {
+      "n": "EFX_Sky_Opacity",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_OutputBitDepth",
+      "d": "0",
+      "i": [
+        "Auto",
+        "6-bit",
+        "8-bit",
+        "10-bit",
+        "16-bit"
+      ]
+    },
+    {
+      "n": "EFX_Sky_OverrideBlend",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sky_OverrideDD",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sky_OverrideDepth",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sky_OverrideGrain",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sky_Quality",
+      "d": "1",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Sky_Strength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sky_SunAzimuth",
+      "d": "45.0"
+    },
+    {
+      "n": "EFX_Sky_SunElevation",
+      "d": "35.0"
+    },
+    {
+      "n": "EFX_Sky_SunIntensity",
+      "d": "2.0"
+    },
+    {
+      "n": "EFX_Sky_SunSize",
+      "d": "0.012"
+    },
+    {
+      "n": "EFX_Sky_Timer",
+      "d": null
+    },
+    {
+      "n": "EFX_Sky_Turbidity",
+      "d": "3.0"
+    },
+    {
+      "n": "EFX_Sky_ZenithColor",
+      "d": "float3(0.25, 0.50, 0.85)"
+    },
+    {
       "n": "EFX_TAA_AdaptiveFeedback",
       "d": "0.0"
     },
@@ -8568,6 +8909,22 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_TAA_FilteredJitter",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_TAA_FilteredShutterAngle",
+      "d": "180.0"
+    },
+    {
+      "n": "EFX_TAA_FilteredShutterAsymmetry",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_TAA_FilteredVelocityClip",
+      "d": "0.75"
+    },
+    {
       "n": "EFX_TAA_FrameCount",
       "d": null
     },
@@ -8624,7 +8981,8 @@
       "d": "0",
       "i": [
         "Temporal Stabilization",
-        "Motion Blur (Estimated Flow)"
+        "Motion Blur (Estimated Flow)",
+        "Filtered Motion Blur"
       ]
     },
     {
@@ -8827,7 +9185,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ]
     },
     {
@@ -9689,9 +10048,9 @@
     "EchelonFX_SceneMips"
   ],
   "metrics": {
-    "totalPasses": 115,
-    "totalSamplesPerPixel": 769,
-    "estimatedAluWeight": 11534,
+    "totalPasses": 116,
+    "totalSamplesPerPixel": 774,
+    "estimatedAluWeight": 12209,
     "maxTechniqueSamplesPerPixel": 326
   }
 }

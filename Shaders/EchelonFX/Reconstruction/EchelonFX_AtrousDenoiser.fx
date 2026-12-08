@@ -347,8 +347,8 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float centerDepth = 0.0;
     if (dv || duv) centerDepth = EFX_SampleDepth(uv);
     // (The former `|| dbg == 6` exemption on the tap gate was removed from
-    // the Step passes: at Strength 0 + view 6 the blend weight is exactly 0,
-    // so each Step buffer's RGB output is provably the center whether the
+    // the Step passes: at Strength 0 + view 6 the tap gate is off, so each
+    // Step buffer's RGB output is provably the center whether the
     // taps run or not, and the only differing output - the alpha edge
     // response - is consumed solely by views 7/8, never view 6. The Output
     // pass keeps its exemption; dropping it here skips the 8-48 taps, their
@@ -356,7 +356,7 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // configuration, bit-identically in every mode.)
     return EFX_ATR_FilterBase(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
                               EFX_ATR_Strength > 0.0,
-                              saturate(EFX_ATR_Strength * EFX_ATR_QualityScale(q)));
+                              saturate(EFX_ATR_QualityScale(q)));
 }
 float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -368,7 +368,7 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (dv || duv) centerDepth = EFX_SampleDepth(uv);
     return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation() * 2.0, q, dv, duv, centerDepth,
                                EFX_ATR_Strength > 0.0,
-                               saturate(EFX_ATR_Strength * EFX_ATR_QualityScale(q)));
+                               saturate(EFX_ATR_QualityScale(q)));
 }
 
 float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -423,8 +423,8 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     float preDepth = 0.0;
     if (fwDepthValid || fwDepthUsable || gateNeedsDepth) preDepth = EFX_SampleDepth(uv);
     float4 filtered = EFX_ATR_FilterStep2(uv, EFX_ATR_BaseDilation() * 4.0, resolvedQuality, fwDepthValid, fwDepthUsable, preDepth,
-                                          EFX_ATR_Strength > 0.0 || debugMode == 6,
-                                          EFX_ATR_QualityScale(resolvedQuality));
+                                          false,
+                                          0.0);
     // Tier 2 wiring: the shared neighborhood-moments output clamp (opt-in).
     // The final filtered result is clamped into the source's own pixel-spaced
     // 3x3 box (the shared EFX_MomentClampBox core, widened by the dial-scaled
@@ -435,11 +435,9 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         filtered.rgb = EFX_MomentClampBox(uv, filtered.rgb, EFX_ATR_MomentClamp);
     // The Output pass applies Strength once via the outer blend below (blending
     // the filtered result toward the original backbuffer). Step1/Step2 apply
-    // Strength * QS inside their per-pass filter blend because they write to
-    // scratch textures (no outer blend needed). The Output pass uses QS only
-    // for its inner filter blend so Strength is applied exactly once — the
-    // former form double-applied Strength (inner * outer), attenuating the
-    // denoising to Strength^2 * QS instead of the intended Strength * QS.
+    // only the Quality-scale blend weight because they write to scratch textures;
+    // Strength remains exclusively in the Output pass. This prevents
+    // quadratic Strength attenuation across the full pass chain.
     float4 raw = float4(lerp(src.rgb, filtered.rgb, saturate(EFX_ATR_Strength)), src.a);
     float region = EFX_Kernel_DepthGateD(preDepth, depthState, 1.0);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, 0.0.xxx);

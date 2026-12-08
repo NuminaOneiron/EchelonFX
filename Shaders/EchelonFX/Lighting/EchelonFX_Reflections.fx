@@ -505,7 +505,7 @@ uniform int EFX_SSR_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same grain family the framework's Film Grain Implementation routes to (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient).";
 > = 0;
 uniform float EFX_SSR_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when Override Film Grain is enabled. Strength of the grain (0 bypasses before any noise evaluation)."; > = 0.0;
@@ -2442,7 +2442,9 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    const int samplingPolicyResolved = EFX_SSR_OverrideAS ? EFX_SSR_SamplingPolicy : (EFX_FW6AS.y > 0.5 ? (int)EFX_FW6AS.z : 0);
+    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSR_OverrideAS, EFX_SSR_SamplingPolicy, EFX_SSR_TargetFrameTimeMs, EFX_SSR_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    const int samplingPolicyResolved = adaptiveState.policy;
     // Ray Tracing parameter resolution (the shared override contract). Unlike
     // the other Lighting effects, Reflections always ray-marches (every SSR
     // Ray Tracing group removed — the SSR march uses its own
@@ -2590,9 +2592,8 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // local sliders are inert exactly as their tooltips document. With the
         // framework inactive the shipped local defaults keep rendering
         // identical.
-        const float4 EFX_FW9AS = (samplingPolicyResolved != 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.5, 0.0, 0.0);
-        const float asTargetMs   = (EFX_SSR_OverrideAS || !EFX_FWActive) ? EFX_SSR_TargetFrameTimeMs   : EFX_FW6AS.w;
-        const float asMinRatio   = (EFX_SSR_OverrideAS || !EFX_FWActive) ? EFX_SSR_MinimumBudgetRatio : EFX_FW9AS.y;
+        const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+        const float asMinRatio   = adaptiveState.minimumBudgetRatio;
         maxSteps = EFX_AdaptiveSampleCount(maxSteps, min(4, maxSteps), samplingPolicyResolved,
             edgeComplexity, EFX_SSR_FrameTimeMs, asTargetMs, asMinRatio);
 

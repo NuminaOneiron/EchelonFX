@@ -233,7 +233,7 @@ uniform int EFX_Dust_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same synthesis methods the framework's Film Grain Implementation offers (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient).";
 > = 0;
 uniform float EFX_Dust_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when Override Film Grain is enabled. Strength of the grain (0 bypasses before any noise evaluation)."; > = 0.0;
@@ -570,9 +570,9 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // override the local combo index maps onto the shared policy codes.
     // The policy scales the Ray Tracing path-march budget.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    const int samplingPolicyResolved = EFX_Dust_OverrideAS
-        ? EFX_Dust_SamplingPolicy
-        : (EFX_FW6AS.y > 0.5 ? (int)EFX_FW6AS.z : 0);
+    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    const int samplingPolicyResolved = adaptiveState.policy;
 
     if (!depthState.usable)
     {
@@ -1064,9 +1064,8 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // local sliders are inert exactly as their tooltips document. With the
         // framework inactive the shipped local defaults keep rendering
         // identical.
-        const float4 EFX_FW9AS = (samplingPolicyResolved != 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.5, 0.0, 0.0);
-        const float asTargetMs   = (EFX_Dust_OverrideAS || !EFX_FWActive) ? EFX_Dust_TargetFrameTimeMs   : EFX_FW6AS.w;
-        const float asMinRatio   = (EFX_Dust_OverrideAS || !EFX_FWActive) ? EFX_Dust_MinimumBudgetRatio : EFX_FW9AS.y;
+        const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+        const float asMinRatio   = adaptiveState.minimumBudgetRatio;
         const int rayBudget = EFX_AdaptiveSampleCount(requestedRaysPT, 1, samplingPolicyResolved, dustAdaptiveComplexity,
                                                       EFX_Dust_FrameTime, asTargetMs, asMinRatio);
         const int stepBudget = EFX_AdaptiveSampleCount(requestedStepsPT, 2, samplingPolicyResolved, dustAdaptiveComplexity,

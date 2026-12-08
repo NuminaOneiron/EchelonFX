@@ -1,6 +1,6 @@
 # EchelonFX Effect Catalog
 
-A complete reference to every EchelonFX effect, its implementation selector, and every user-facing setting group. The suite is **21 effects**: one shared foundation (the Framework) plus 20 user-facing effects across five folders (Cinematic, Color, Detail, Lighting, Reconstruction).
+A complete reference to every EchelonFX effect, its implementation selector, and every user-facing setting group. The suite is **22 effects**: one shared foundation (the Framework) plus 21 user-facing effects across five folders (Cinematic, Color, Detail, Lighting, Reconstruction).
 
 **How the suite is organized.** The `EchelonFX_Framework` effect is the root: it owns the global defaults for every shared contract — Quality, Blending, Film Grain, Depth Buffer, Motion Vectors, Chromatic Aberration, Debanding & Dithering, and Debug — and publishes them once per frame into a shared control texture. Every other effect carries its own **primary group** (its dedicated artistic controls and its implementation selector) followed by a **shared tail** of those same contract groups, each gated by an `Override…` toggle. When the toggle is off, the effect inherits the Framework global; when on, it uses its own values. Each Override toggle carries the `ui_category_toggle = 1` annotation: on ReShade 6.0+ the overlay collapses the toggle's whole group while it is off (only the toggle stays visible) and expands the member set the moment it is enabled, so the UI mirrors the inherited-state semantics; on older versions the annotation is ignored and groups render expanded as before. Every group that is NOT an Override toggle additionally carries the `ui_category_closed = 1` annotation on its first uniform: the ReShade variable editor honors it by rendering the group's expander node collapsed by default (the annotation suppresses the `ImGuiTreeNodeFlags_DefaultOpen` flag; the manual expand/collapse choice persists in the overlay's UI state, so the user is never locked out — older ReShade versions ignore the annotation and render expanded as before). Effects that cannot meaningfully use a contract omit its group entirely (for example, VolumetricFog and VolumetricDust have no Motion Vectors group — they are motion consumers, not providers (the fog's World Space positioning and the dust's World Space anchoring sample the framework's published motion vectors through the centralized EFX_Spatial_ contract while the group itself stays a Framework-only provider concern); ColorTone and HDR carry no Chromatic Aberration group because they are global color transforms).
 
@@ -43,7 +43,7 @@ All four publish the identical versioned vector/confidence/validity contract; th
 - **`EFX_Framework_GrainDecorrelation`** *(float/slider)* — **Grain Color Decorrelation**: Mix between fully-correlated monochrome grain (0, classic silver-halide structure) and independent per-channel dye-layer grain (1, color-film structure). Range 0–1, step 0.05.
 
 ### Depth Buffer
-- **`EFX_Framework_DepthDetection`** *(bool)* — **Depth Buffer Presence Detection**: Auto-identifies usable depth through the degenerate-content variation scan (which subsumes the legacy bufready_depth availability signal — ReShade 5.0+ silently dropped that source string, so the scan is authoritative on every version); while off/unavailable all depth-dependent features deactivate then auto-reactivate. Gates the baseline below (disabled → baseline publishes 0).
+- **`EFX_Framework_DepthDetection`** *(bool)* — **Depth Buffer Presence Detection**: Auto-identifies usable depth through the degenerate-content variation scan (which subsumes the legacy bufready_depth availability signal — ReShade 5.0+ silently dropped that source string, so the scan is authoritative on every version); while off/unavailable all depth-dependent features deactivate then auto-reactivate. The baseline below remains independently configurable.
 - **`EFX_Framework_DepthBaseline`** *(float/slider)* — **Depth Buffer Baseline**: Global floor on the near boundary of every depth range so depth effects don't hit game UI; 0 (default) keeps whole-depth behavior; 80 makes Full Screen [0.80, 1]. Range 0–100 percent.
 - **`EFX_Framework_DepthLayer`** *(int/combo)* — **Depth Range**: Global depth range preset. Items: Full Screen / Foreground / Midground / Background / Midground + Background / Custom Range.
 - **`EFX_Framework_DepthNear`** *(float/slider)* — **Near Depth Layer**: Global near culling point for Custom Range (0 = near plane); ignored by other presets. Range 0–1.
@@ -198,13 +198,18 @@ All four publish the identical versioned vector/confidence/validity contract; th
 **Implementation selector** — `EFX_TAA_OutputMode` — *Output Mode*:
 0. Temporal Stabilization — temporal accumulation/history validation mode (the history-tuning settings below apply).
 1. Motion Blur (Estimated Flow) — motion-blur mode using the Framework's published current-to-previous motion vectors; not suitable for guaranteed object velocity (requires the shared provider enabled).
+2. Filtered Motion Blur — shutter-angle filtered gather with velocity clipping, depth rejection, R2 jitter and asymmetric shutter weighting.
 
 There is no separate `Implementation`-labeled uniform; Output Mode is the only multi-mode selector. Motion vectors come exclusively from the Framework provider.
 
 ### Temporal Stabilization
-- **`EFX_TAA_OutputMode`** *(int/combo)* — **Output Mode**: Output mode selector (see above). Items: Temporal Stabilization / Motion Blur (Estimated Flow).
-- **`EFX_TAA_Quality`** *(int/combo)* — **Quality**: Motion-blur tap radius (2/3/4/6 by tier) + history-clamp validation neighborhood widens independently (5/9/13/17 samples — each tier adds one tap ring: diagonals, wider axial, then wider diagonals); the depth agreement check runs at every tier when Enable Depth Rejection is on (quality-independent, gated only by the toggle and depth-buffer usability); controls this effect's temporal validation only (motion-est quality is the Framework's). Items: Performance / Balanced / Quality / Ultra / Global.
-- **`EFX_TAA_MotionBlurStrength`** *(float/slider)* — **Motion Blur Strength**: Smear length for the Motion Blur output mode, scaled by published motion vectors; ignored in stabilization mode. Range 0–2.
+- **`EFX_TAA_OutputMode`** *(int/combo)* — **Output Mode**: Output mode selector (see above). Items: Temporal Stabilization / Motion Blur (Estimated Flow) / Filtered Motion Blur.
+- **`EFX_TAA_Quality`** *(int/combo)* — **Quality**: History-validation neighborhood widens independently; Estimated-flow Motion Blur uses 2/3/4/6 taps per side, while Filtered Motion Blur uses 8/16/24/32 R2-jittered samples. (5/9/13/17 samples — each tier adds one tap ring: diagonals, wider axial, then wider diagonals); the depth agreement check runs at every tier when Enable Depth Rejection is on (quality-independent, gated only by the toggle and depth-buffer usability); controls this effect's temporal validation only (motion-est quality is the Framework's). Items: Performance / Balanced / Quality / Ultra / Global.
+- **`EFX_TAA_MotionBlurStrength`** *(float/slider)* — **Motion Blur Strength**: Smear length for both Motion Blur output modes, scaled by published motion vectors; ignored in stabilization mode. Range 0–2.
+- **`EFX_TAA_FilteredShutterAngle`** *(float/slider)* — **Filtered Shutter Angle**: Exposure interval used only by Filtered Motion Blur, from 0–360 degrees; 180 is a half-frame shutter. Ignored by the other output modes.
+- **`EFX_TAA_FilteredShutterAsymmetry`** *(float/slider)* — **Shutter Opening Bias**: Biases Filtered Motion Blur weighting toward the shutter-open or shutter-close side. 0.5 is symmetric. Ignored by the other output modes.
+- **`EFX_TAA_FilteredJitter`** *(float/slider)* — **Filtered Sample Jitter**: R2 low-discrepancy sample placement; 0 is evenly spaced and 1 uses the strongest bounded offset. Ignored outside Filtered Motion Blur.
+- **`EFX_TAA_FilteredVelocityClip`** *(float/slider)* — **Velocity Clip**: Blends the center vector toward the valid neighboring motion-vector component range to reduce edge and background smearing. Range 0–1.
 - **`EFX_TAA_HistoryStabilizationHeader`** *(int/radio)* — *(inert section label "Temporal Stabilization: History Stabilization")*: the settings below tune the Temporal Stabilization mode's history validation and are ignored by Motion Blur mode.
 - **`EFX_TAA_UseDepth`** *(bool)* — **Enable Depth Rejection**: Reduces history reuse across depth discontinuities when ReShade reports valid depth. On by default.
 - **`EFX_TAA_HistoryBlend`** *(float/slider)* — **History Contribution**: Higher contribution stabilizes temporal noise but can leave trails; motion confidence and color/depth agreement modulate this. Range 0–0.95.
@@ -572,6 +577,29 @@ All three consume the same Radius/Softness/Shape controls and the same Strength 
 
 ---
 
+## EchelonFX_SkyAtmosphere
+
+*Analytic sky gradient and sun disk with optional depth-keyed aerial perspective. The effect is texture-free and uses the shared depth, blend, grain, debanding/dithering and debug contracts.*
+
+**Implementation selector** — `EFX_Sky_Implementation` — *Implementation*:
+0. Analytic Sky — single-pass horizon/zenith gradient, turbidity haze and sun disk.
+1. Aerial Perspective — blends scene pixels toward an atmospheric haze by normalized usable depth.
+
+### Sky Atmosphere
+- **`EFX_Sky_Implementation`** *(int/combo)* — **Implementation**: Analytic Sky or Aerial Perspective.
+- **`EFX_Sky_Quality`** *(int/combo)* — **Quality**: Performance/Balanced/Quality/Ultra/Global; the implementation remains texture-free and single-pass.
+- **`EFX_Sky_Strength`** *(float/slider)* — **Strength**: 0 is exact neutral; no sky computation runs at zero.
+- **`EFX_Sky_HorizonHeight`** / **`EFX_Sky_HorizonSoftness`**: Sky horizon position and gradient softness.
+- **`EFX_Sky_SunAzimuth`** / **`EFX_Sky_SunElevation`** / **`EFX_Sky_SunSize`** / **`EFX_Sky_SunIntensity`**: Sun position, angular size and disk glow.
+- **`EFX_Sky_ZenithColor`** / **`EFX_Sky_HorizonColor`** / **`EFX_Sky_Turbidity`**: Sky palette and haze density.
+- **`EFX_Sky_AerialStrength`** / **`EFX_Sky_AerialStart`** / **`EFX_Sky_AerialEnd`** / **`EFX_Sky_AerialDesaturation`**: Depth-weighted aerial perspective response.
+
+### Shared Groups
+- Depth Buffer, Blending, Film Grain, Debanding & Dithering, and Debug follow the established Framework override contract.
+- The implementation has no chromatic-aberration, ray-tracing or motion-vector group.
+
+---
+
 ## EchelonFX_VolumetricFog
 
 *Screen-space volumetric fog: a depth-driven atmospheric layer that fades the scene toward a fog color following four technically distinct density models, with an opt-in screen-space path-traced light layer (the Ray Tracing group) additive to every model, time-driven atmospheric motion and an optional light pulse.*
@@ -922,7 +950,7 @@ The former None bypass and Depth-Focused Bloom implementations were removed: Str
 - **`EFX_Bloom_DebandStrength`** *(float)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull this effect's output toward the local average.
 - **`EFX_Bloom_DebandThreshold`** *(float)* — **Banding Detection Threshold**: Banding detection threshold in LSB units of the resolved output bit depth.
 - **`EFX_Bloom_DebandSampling`** *(int)* — **Sampling Quality**: Per-effect sampling quality (Performance/Balanced 4 taps, Quality/Ultra 8 taps, Global follows framework).
-- **`EFX_Bloom_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise), temporally stable, bounded to half an LSB.
+- **`EFX_Bloom_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise). Ordered is spatially stable; Blue Noise is frame-cycled, bounded to half an LSB.
 - **`EFX_Bloom_DitherStrength`** *(float)* — **Dithering Strength**: 1.0 is the classic full-scale dither (±0.5 LSB of the resolved output bit depth).
 - **`EFX_Bloom_OutputBitDepth`** *(int)* — **Output Bit Depth**: Per-effect output bit depth (Auto / 6-bit / 8-bit / 10-bit / 16-bit).
 
@@ -991,7 +1019,7 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 - **`EFX_Diffusion_DebandStrength`** *(float)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull this effect's output toward the local average.
 - **`EFX_Diffusion_DebandThreshold`** *(float)* — **Banding Detection Threshold**: Banding detection threshold in LSB units of the resolved output bit depth.
 - **`EFX_Diffusion_DebandSampling`** *(int)* — **Sampling Quality**: Per-effect sampling quality (Performance/Balanced 4 taps, Quality/Ultra 8 taps, Global follows framework).
-- **`EFX_Diffusion_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise), temporally stable, bounded to half an LSB.
+- **`EFX_Diffusion_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise). Ordered is spatially stable; Blue Noise is frame-cycled, bounded to half an LSB.
 - **`EFX_Diffusion_DitherStrength`** *(float)* — **Dithering Strength**: 1.0 is the classic full-scale dither (±0.5 LSB of the resolved output bit depth).
 - **`EFX_Diffusion_OutputBitDepth`** *(int)* — **Output Bit Depth**: Per-effect output bit depth (Auto / 6-bit / 8-bit / 10-bit / 16-bit).
 
@@ -1068,7 +1096,7 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 - **`EFX_HDR_DebandStrength`** *(float)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull this effect's output toward the local average.
 - **`EFX_HDR_DebandThreshold`** *(float)* — **Banding Detection Threshold**: Banding detection threshold in LSB units of the resolved output bit depth.
 - **`EFX_HDR_DebandSampling`** *(int)* — **Sampling Quality**: Per-effect sampling quality (Performance/Balanced 4 taps, Quality/Ultra 8 taps, Global follows framework).
-- **`EFX_HDR_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise), temporally stable, bounded to half an LSB.
+- **`EFX_HDR_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise). Ordered is spatially stable; Blue Noise is frame-cycled, bounded to half an LSB.
 - **`EFX_HDR_DitherStrength`** *(float)* — **Dithering Strength**: 1.0 is the classic full-scale dither (±0.5 LSB of the resolved output bit depth).
 - **`EFX_HDR_OutputBitDepth`** *(int)* — **Output Bit Depth**: Per-effect output bit depth (Auto / 6-bit / 8-bit / 10-bit / 16-bit).
 
@@ -1170,7 +1198,7 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 - **`EFX_ColorTone_DebandStrength`** *(float)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull this effect's output toward the local average.
 - **`EFX_ColorTone_DebandThreshold`** *(float)* — **Banding Detection Threshold**: Banding detection threshold in LSB units of the resolved output bit depth.
 - **`EFX_ColorTone_DebandSampling`** *(int)* — **Sampling Quality**: Per-effect sampling quality (Performance/Balanced 4 taps, Quality/Ultra 8 taps, Global follows framework).
-- **`EFX_ColorTone_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise), temporally stable, bounded to half an LSB.
+- **`EFX_ColorTone_DitherMode`** *(int)* — **Dithering System**: Per-effect dithering selector (Off / Ordered 8×8 Bayer / Blue Noise). Ordered is spatially stable; Blue Noise is frame-cycled, bounded to half an LSB.
 - **`EFX_ColorTone_DitherStrength`** *(float)* — **Dithering Strength**: 1.0 is the classic full-scale dither (±0.5 LSB of the resolved output bit depth).
 - **`EFX_ColorTone_OutputBitDepth`** *(int)* — **Output Bit Depth**: Per-effect output bit depth (Auto / 6-bit / 8-bit / 10-bit / 16-bit).
 
@@ -1232,7 +1260,7 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 - **`EFX_LC_DebandStrength`** *(float)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull output toward local average; applies only while Override enabled.
 - **`EFX_LC_DebandThreshold`** *(float)* — **Banding Detection Threshold**: LSB units of resolved output bit depth.
 - **`EFX_LC_DebandSampling`** *(int)* — **Sampling Quality**: Performance/Balanced (4 taps) vs Quality/Ultra (8 taps, Ultra fades acceptance); Global follows framework.
-- **`EFX_LC_DitherMode`** *(int)* — **Dithering System**: Off / Ordered (8×8 Bayer) / Blue Noise; both temporally stable, bounded to half LSB.
+- **`EFX_LC_DitherMode`** *(int)* — **Dithering System**: Off / Ordered (8×8 Bayer) / Blue Noise; Ordered is spatially stable, Blue Noise is frame-cycled, bounded to half LSB.
 - **`EFX_LC_DitherStrength`** *(float)* — **Dithering Strength**: 1.0 is classic full-scale dither (±0.5 LSB).
 - **`EFX_LC_OutputBitDepth`** *(int)* — **Output Bit Depth**: Auto resolves through ReShade runtime macros; manual entries override.
 

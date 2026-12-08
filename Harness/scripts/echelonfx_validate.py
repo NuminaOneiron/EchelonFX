@@ -1167,7 +1167,7 @@ def validate(root: Path) -> dict[str, Any]:
     detection_contract = framework_contract.get("depthPresenceDetection", {})
     check(detection_contract.get("default") is True and detection_contract.get("position") == "first setting of the global Depth Buffer group", "catalog must record depth presence detection as the enabled first setting of the global Depth Buffer group")
     baseline_contract = framework_contract.get("depthBufferBaseline", {})
-    check(baseline_contract.get("default") == 0.0 and baseline_contract.get("gatedBy") is not None and baseline_contract.get("publishedAs") == "control texel 6.x", "catalog must record the depth-buffer baseline (default 0 - standard whole-depth behavior, gated by presence detection, published as texel 6.x)")
+    check(baseline_contract.get("default") == 0.0 and baseline_contract.get("gatedBy") == "none (independent framework-only control)" and baseline_contract.get("publishedAs") == "control texel 6.x", "catalog must record the independent depth-buffer baseline (default 0 - standard whole-depth behavior, not gated by presence detection, published as texel 6.x)")
     eligibility = framework_contract.get("chromaticAberrationEligibility", {})
     check(set(eligibility.get("capable", [])) == {e.get("id") for e in effects if isinstance(e, dict) and e.get("chromaticAberrationCapable") is True}, "catalog chromatic-aberration eligibility list must match the per-effect capability flags")
     performance_contract = catalog.get("sharedContracts", {}).get("renderingPerformance", {})
@@ -1274,11 +1274,9 @@ def validate(root: Path) -> dict[str, Any]:
             check(re.search(r"uniform\s+bool\s+EFX_Framework_DepthDetection\s*<[^>]*?>\s*=\s*true\s*;", src, re.S) is not None, f"{eid}: depth presence detection must default to enabled")
             check(re.search(r"uniform\s+float\s+EFX_Framework_DepthBaseline\s*<[^>]*?ui_min\s*=\s*0\.0\s*;[^>]*?ui_max\s*=\s*100\.0\s*;[^>]*?>\s*=\s*0\.0\s*;", src, re.S) is not None, f"{eid}: 'Depth buffer baseline' must be a float slider on [0, 100] defaulting to 0 (standard whole-depth behavior; raised to exclude near-screen UI elements)")
             check('ui_label = "Depth Buffer Baseline"' in src, f"{eid}: 'Depth Buffer Baseline' label must be the documented UI string (per-word Title Case)")
-            # The baseline is gated by presence detection in the publisher:
-            # while detection is disabled the published baseline is 0 (standard
-            # whole-depth behavior), so the baseline's UI-exclusion purpose
-            # only engages while depth presence is being verified.
-            check("EFX_Framework_DepthDetection ? (EFX_Framework_DepthBaseline / 100.0) : 0.0" in src, f"{eid}: the depth-buffer baseline must be published into texel 6 gated by presence detection (baseline / 100 normalizes the whole-number percent slider to [0, 1]; 0 while detection is disabled so the baseline only engages while depth presence is verified)")
+            # Presence detection controls depth usability; the baseline is an
+            # independent near-bound floor and must always publish the slider value.
+            check("saturate(EFX_Framework_DepthBaseline / 100.0)" in src, f"{eid}: the depth-buffer baseline must be published into texel 6 independently of presence detection (baseline / 100 normalizes the whole-number percent slider to [0, 1])")
             check('source = "bufready_depth"' in src, f"{eid}: framework depth handling must use the documented bufready_depth availability source")
             check("EFX_Framework_DetectDepthVariation" in src and "[unroll]" in src, f"{eid}: degenerate-content depth detection grid required")
             check("(float2(float(gx), float(gy)) + 0.5) / float2(6.0, 4.0)" in src, f"{eid}: the detection grid must divide the probe UV per axis (6 columns, 4 rows) so every row of the frame is probed")
@@ -2079,8 +2077,8 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_GlobalIllumination":
             check("EFX_SSGI_DepthRejectThreshold" in src and src.count("if (depthWeight >= depthRejectResolved)") == 2
                   and "if (depthWeight < depthRejectResolved) continue;" not in src
-                  and "const float depthRejectResolved = (EFX_SSGI_OverrideAS || !EFX_FWActive) ? EFX_SSGI_DepthRejectThreshold : EFX_FW9AS.z;" in src,
-                  f"{eid}: low-contribution depth samples must be rejectable before color sampling through a positive if-guard (never a dynamic continue - the suite's loop-shape discipline), with the threshold routed through the Override Adaptive Sampling contract (OFF -> the framework's global Skip Low Depth-Weight Color on control texel 9.z, ON -> the local slider)")
+                  and "const float depthRejectResolved = adaptiveState.skipLowDepthWeightThreshold;" in src,
+                  f"{eid}: low-contribution depth samples must be rejectable before color sampling through a positive if-guard (never a dynamic continue - the suite's loop-shape discipline), with the threshold routed through the centralized Adaptive Sampling state (OFF -> framework global texel 9.z, ON -> the local slider)")
             # Settings-group contract (Task 39): 'Implementation' first,
             # 'Quality' second, the seven gather controls directly after (the
             # shared-settings contract: commons follow the selectors), then the
@@ -2274,8 +2272,8 @@ def validate(root: Path) -> dict[str, Any]:
             check("uniform bool EFX_Fog_OverrideAS < ui_category = \"Adaptive Sampling\"; ui_category_toggle = 1;" in src
                   and 'ui_items = "Fixed Quality\\0Depth/Edge Adaptive\\0Frame-Time Guard\\0Hybrid Adaptive\\0"' in src
                   and "EFX_AdaptiveSampleCount(" in src
-                  and "const int samplingPolicyResolved = EFX_Fog_OverrideAS" in src
-                  and "? EFX_Fog_SamplingPolicy" in src
+                  and "const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Fog_OverrideAS" in src
+                  and "const int samplingPolicyResolved = adaptiveState.policy;" in src
                   and "EFX_Fog_SamplingPolicy == 1 ? 2 : 0" not in src,
                   f"{eid}: the Adaptive Sampling group must carry the Override-first contract, the full four-policy combo matching the framework's selector order (identity mapping - the former two-entry combo with its 1->2 re-indexing shim violated the shared-setting contract) and the shared EFX_AdaptiveSampleCount resolution (the override off resolves through the framework's published texel 6)")
             check("density *= lerp(1.0, 0.35 + 1.3 * motion, motionStrength) * gustMod;" in src
@@ -3419,7 +3417,7 @@ def validate(root: Path) -> dict[str, Any]:
             # into a dead local, so the two disagreed).
             check("void EFX_ATR_ResolvePass(" in src
                   and "EFX_Kernel_Quality(EFX_ATR_Quality, frameworkActive, (int)fw2.z, EFX_KERNEL_QUALITY);" in src
-                  and "EFX_ATR_QualityScale(resolvedQuality)" in src
+                  and ("EFX_ATR_QualityScale(resolvedQuality)" in src or "EFX_ATR_QualityScale(q)" in src)
                   and "EFX_ATR_Quality ==" not in src
                   and src.count("EFX_Kernel_Quality(") == 1,
                   f"{eid}: the filter quality must resolve once through EFX_ATR_ResolvePass (the shared EFX_Kernel_Quality mechanism) and reach the filter as a scale parameter; the raw uniform must never be compared directly. The shared resolver also returns the routing texels, the framework-active sentinel and the depth-edge-protection validity, so each pass fetches the control trio exactly once")
@@ -3648,6 +3646,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the history-stabilization cluster must sit under its inert 'Temporal Stabilization: History Stabilization' radio header")
             taa_categorized = re.findall(r"uniform\s+\w+\s+(\w+)\s*<[^>]*ui_category\s*=", src)
             check(taa_categorized[:3] == ["EFX_TAA_OutputMode", "EFX_TAA_Quality", "EFX_TAA_MotionBlurStrength"], f"{eid}: 'Output mode' and 'Quality' must lead the primary group (the mode-specific Motion blur strength follows)")
+            check(all(n in src for n in ("EFX_TAA_FilteredShutterAngle", "EFX_TAA_FilteredShutterAsymmetry", "EFX_TAA_FilteredJitter", "EFX_TAA_FilteredVelocityClip")), f"{eid}: Filtered Motion Blur must declare shutter-angle, asymmetry, jitter, and velocity-clipping controls")
             check('ui_category = "Stabilization"' not in src, f"{eid}: preset sections must be radio headers inside the primary group, never standalone ui_category groups")
             check("EFX_TAA_ShimmerReduction" in src and "localVariation" in src and "shimmerGate" in src, f"{eid}: temporal shimmer reduction control must affect history weighting")
             # Freshness-aware framework verdicts (regression pins): both the Resolve
@@ -3712,7 +3711,7 @@ def validate(root: Path) -> dict[str, Any]:
                 check(texture_decl is not None and not re.search(r"pooled\s*=\s*true", texture_attrs), f"{eid}/{history_name}: temporal history/intermediates must be declared unpooled for deterministic frame data")
             check("float EFX_TAA_ResolvedWeight(float2 uv)" in src and "return float4(resolvedRGB, saturate(historyWeight));" in src, f"{eid}: the Resolved alpha must carry the final history weight (single source for the History Contribution diagnostic)")
             check("debugMode == 9" in src and "debugMode == 10" in src and "debugMode == 11" in src and "Reprojected History" in src and "History Contribution" in src and "History Rejection Reasons" in src, f"{eid}: the temporal consumer must expose reprojected history, contribution weight and rejection-reason diagnostics as its effect-specific views 9-11 (before the shared Debanding & Dithering views at the catalogued base 12)")
-            check('ui_items = "Temporal Stabilization\\0Motion Blur (Estimated Flow)\\0"' in src, f"{eid}: output modes must stay Temporal Stabilization and published-flow Motion Blur (indices are a stored-preset contract)")
+            check('ui_items = "Temporal Stabilization\\0Motion Blur (Estimated Flow)\\0Filtered Motion Blur\\0"' in src, f"{eid}: output modes must stay Temporal Stabilization, published-flow Motion Blur, and Filtered Motion Blur (indices are a stored-preset contract)")
         if eid == "EchelonFX_DepthOfField":
             # Primary group contract: "Implementation" is the first categorized
             # setting of the file, "Quality" the second (validator above enforces

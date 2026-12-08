@@ -211,7 +211,7 @@ uniform float EFX_AO_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending";
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
 uniform bool EFX_AO_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip = "When enabled, this effect applies its own film grain (the settings below) restricted to the areas or regions where this effect is active, layered on top of the framework's global full-screen grain pass. When disabled, no local grain is applied here and the frame inherits the framework's global Film Grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0"; ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same grain family the framework's Film Grain Implementation routes to (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient)."; > = 0;
+uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same grain family the framework's Film Grain Implementation routes to (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient)."; > = 0;
 uniform float EFX_AO_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when Override Film Grain is enabled. Strength of the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_AO_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
 uniform float EFX_AO_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when Override Film Grain is enabled. The luminance the grain response is centered on."; > = 0.18;
@@ -1036,7 +1036,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    const int samplingPolicyResolved = EFX_AO_OverrideAS ? EFX_AO_SamplingPolicy : (EFX_FW6AS.y > 0.5 ? (int)EFX_FW6AS.z : 0);
+    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_AO_OverrideAS, EFX_AO_SamplingPolicy, EFX_AO_TargetFrameTimeMs, EFX_AO_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
     // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
@@ -1049,9 +1051,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the budget - so the fetch folds into the exact consuming condition
     // (bit-identical; the default configuration saves one control fetch per
     // pixel).
-    const float4 EFX_FW9AS = (!EFX_AO_OverrideAS && samplingPolicyResolved != 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.5, 0.0, 0.0);
-    const float asTargetMs   = (EFX_AO_OverrideAS || !EFX_FWActive) ? EFX_AO_TargetFrameTimeMs   : EFX_FW6AS.w;
-    const float asMinRatio   = (EFX_AO_OverrideAS || !EFX_FWActive) ? EFX_AO_MinimumBudgetRatio : EFX_FW9AS.y;
+    const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+    const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     // Centralized depth-range resolution through the shared kernel contract.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_AO_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);

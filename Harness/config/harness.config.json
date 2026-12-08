@@ -6,17 +6,11 @@
     "sandbox": "sandbox",
     "reports": "reports",
     "artifacts": "artifacts",
-    "fixtures": "fixtures",
-    "reshadeFxc": "tools/bin/reshade-fxc"
+    "fixtures": "fixtures"
   },
   "discovery": {
-    "shaderExtensions": [
-      ".fx"
-    ],
-    "includeExtensions": [
-      ".fxh",
-      ".h"
-    ],
+    "shaderExtensions": [".fx"],
+    "includeExtensions": [".fxh", ".h"],
     "includeRootFilesAsGroup": true
   },
   "runtimeDefaults": {
@@ -38,7 +32,9 @@
     "pixelTolerance": 0.004,
     "maxDeltaTolerance": 0.02,
     "psnrFloor": 42.0,
-    "percentOverToleranceLimit": 0.001
+    "percentOverToleranceLimit": 0.001,
+    "perceptualDerivativeMeanLimit": 0.02,
+    "perceptualDerivativeP99Limit": 0.06
   },
   "performance": {
     "assumedBufferWidth": 1920,

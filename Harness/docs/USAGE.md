@@ -185,7 +185,7 @@ Pipeline runs also self-prune: after each run only the newest `sandbox.keepRuns`
 | `--define K=V` / `-D K=V` | pipeline | Extra preprocessor define for the compile-matrix stage of validate/test/benchmark; repeatable. Bare `-D KEY` defines `KEY=1`. Stress permutations do NOT ingest these defines — each scenario carries its own define set by design. Note: `-D` cannot override ReShade built-in runtime defines (first-wins preprocessor, matching the real runtime) — use stress scenarios/flags for those |
 | `--scenario <name>` | stress | Restrict stress to specific scenario(s); repeatable |
 | `--allowlist <path>` | pipeline | Warnings allowlist file (default: `config/warnings-allowlist.json`) |
-| `--tolerance <json>` | — | JSON override for visual tolerances, e.g. `{"pixelTolerance":0.004,"maxDeltaTolerance":0.02,"psnrFloor":42,"percentOverToleranceLimit":0.001}`; defaults come from `config/harness.config.json` (`visual` section) |
+| `--tolerance <json>` | — | JSON override for visual tolerances, e.g. `{"pixelTolerance":0.004,"maxDeltaTolerance":0.02,"psnrFloor":42,"percentOverToleranceLimit":0.001,"perceptualDerivativeMeanLimit":0.02,"perceptualDerivativeP99Limit":0.06}`; defaults come from `config/harness.config.json` (`visual` section) |
 | `--timeout <ms>` | pipeline | Per-compile timeout in ms (default: 120000) |
 | `--concurrency <n>` | pipeline | Parallel compiles (default: 8) |
 | `--force` | promote | Force promotion past failed gates; each failed gate is recorded as a waiver in the package manifest |

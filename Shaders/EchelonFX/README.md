@@ -1,0 +1,62 @@
+# EchelonFX
+
+EchelonFX is a modular ReShade shader suite built around a shared framework effect and independently selectable effects.
+
+## Loading order
+
+Load `EchelonFX | Framework` first. It publishes shared quality, blending, depth, motion, grain, chromatic aberration, debanding, dithering, and debug state to other EchelonFX effects.
+
+A typical pipeline is:
+
+1. Framework
+2. Reconstruction
+3. Detail
+4. Bloom or Diffusion
+5. HDR
+6. Color Tone
+7. Lighting and cinematic effects as needed
+
+Temporal Stabilization depends on usable motion data and should be evaluated after the rest of the pipeline.
+
+## Effect categories
+
+- `Core/`: shared framework and reusable kernel contracts
+- `Reconstruction/`: spatial AA, spatial and atrous denoising, temporal stabilization
+- `Detail/`: clarity, local contrast, relief, sharpening
+- `Color/`: bloom, diffusion, HDR, color tone
+- `Lighting/`: ambient occlusion, global illumination, reflections, virtual lights
+- `Cinematic/`: depth of field, adaptive lens, fog, dust
+
+## Shared settings
+
+Effect-specific groups appear first. Shared groups follow only when applicable and use the suite-wide override contract:
+
+- Override disabled inherits the Framework setting and applies its effect at framework scope.
+- Override enabled uses the effect-local setting and region-gates the effect contribution.
+- Global quality selectors inherit the Framework quality tier.
+- Strength 0 and implementation-neutral configurations bypass processing where the effect implements an exact neutral path.
+
+## Documentation
+
+- `EFFECT_CATALOG.md`: complete effect and control reference
+- `effect-catalog.json`: machine-readable effect and implementation catalog
+- `resource-policy.json`: declared texture footprints and pooling estimates
+- `Catalogs/`: generated selector headers
+- `Tools/`: portable catalog and texture utilities
+
+Do not edit generated files in `Catalogs/` manually. Run the EchelonFX catalog tool to regenerate selector headers and LUT/LensDirt assets.
+
+## Validation
+
+Run from the repository root:
+
+```powershell
+python .\Harness\scripts\echelonfx_validate.py R:\EchelonFX
+python .\Harness\scripts\echelonfx_resource_audit.py --root R:\EchelonFX --width 1920 --height 1080 --check
+.\Harness\tools\harness\bin\harness.cmd validate EchelonFX
+.\Harness\tools\harness\bin\harness.cmd test EchelonFX
+.\Harness\tools\harness\bin\harness.cmd stress EchelonFX
+.\Harness\tools\harness\bin\harness.cmd benchmark EchelonFX
+```
+
+Static validation confirms source contracts and compilation. It does not replace representative visual captures or real-GPU timing measurements.

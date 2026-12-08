@@ -82,6 +82,8 @@ Values injected via the native tool's runtime-emulation flags for every compile 
 | `maxDeltaTolerance` | `0.02` | Maximum tolerated per-channel delta anywhere in the image |
 | `psnrFloor` | `42.0` | Minimum tolerated PSNR (dB) in scene-linear light |
 | `percentOverToleranceLimit` | `0.001` | Maximum fraction (0.1%) of channels over the pixel tolerance |
+| `perceptualDerivativeMeanLimit` | `0.02` | Optional clean-room perceptual-derivative mean threshold; absence disables this metric gate |
+| `perceptualDerivativeP99Limit` | `0.06` | Optional perceptual-derivative P99 threshold; absence disables this metric gate |
 
 ### `performance` — cost-model parameters
 

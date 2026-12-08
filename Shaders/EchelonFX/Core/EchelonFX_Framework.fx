@@ -115,7 +115,7 @@ uniform int EFX_Framework_GrainImplementation <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip = "Grain synthesis method of the shared film-grain system. Every implementation consumes the same six shared controls below (Amount, Size, Anchor, Shadow Reach, Highlight Reach, Color Decorrelation), so the emulsion response window and the grain-size lattice are universal. Emulsion: a temporally stable bilinear value-noise cell field. Digital Sensor: Box-Muller gaussian sensor noise added inside a quasi-HDR round trip, monochrome or per-channel dye layers by Color Decorrelation. Energy Conservative: gamma-shaped white noise re-centered to zero mean so bright and dark excursions balance after the display transform. Rotated Perlin: three independently rotated 3D Perlin fields with a slow continuous drift as the temporal signature. Gaussian Multiplicative: a Box-Muller gaussian gain around 1.0 - the grain modulates the local exposure instead of adding light. Density Perlin: z-layered smooth Perlin with density shaping and the highlight negative-noise trick. Quantized Halide: stochastic quantization grain (uniform noise injected right before the level floor). Simplex Gradient: gradient-noise grain through the per-channel anti-clip guard, vanishing at pure black and pure white.";
 > = 0;
 uniform float EFX_Framework_GrainAmount <
@@ -580,8 +580,8 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         outColor = float4(float(EFX_Framework_DebandMode), EFX_Framework_DebandStrength, EFX_Framework_DebandThreshold, float(EFX_Framework_DebandSampling));
     else if (slot == 5)
         outColor = float4(float(EFX_Framework_DitherMode), EFX_Framework_DitherStrength, float(EFX_Framework_OutputBitDepth), float(EFX_Framework_RayTracingEnable));
-    else if (slot == 6) // depth-buffer baseline, gated by presence detection.
-        outColor = float4(EFX_Framework_DepthDetection ? (EFX_Framework_DepthBaseline / 100.0) : 0.0,
+    else if (slot == 6) // depth-buffer baseline; independent of presence detection.
+        outColor = float4(saturate(EFX_Framework_DepthBaseline / 100.0),
                           float(EFX_Framework_AdaptiveSamplingEnable), float(EFX_Framework_SamplingPolicy), EFX_Framework_TargetFrameTimeMs);
     else if (slot == 7) // Ray Tracing globals: enable + shared reach/FOV/jitter.
         outColor = float4(float(EFX_Framework_RayTracingEnable),

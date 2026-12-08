@@ -324,11 +324,15 @@ export async function runSelfTests(cfg: ResolvedConfig, logger: Logger, filter?:
     const same = compareImages(path.join(refDir, 'ref.png'), path.join(refDir, 'ref_identical.png'), 'srgb', tol);
     assert(same.ok, 'identical images pass', same.reasons.join('; '));
     assert(same.metrics.maxDelta === 0, 'identical images zero delta');
+    assert(same.metrics.perceptualDerivativeMean === 0, 'identical images zero perceptual derivative');
+    assert(same.metrics.perceptualDerivativeP99 === 0, 'identical images zero perceptual derivative P99');
     const pert = compareImages(path.join(refDir, 'ref.png'), path.join(refDir, 'ref_perturbed.png'), 'srgb', tol,
       path.join(cfg.artifactsDir, 'diffs', 'selftest', 'perturbed_diff.png'));
     // 25/255 code delta in sRGB -> linear delta is expandend by the transfer fn; must exceed tolerances.
     assert(!pert.ok, 'perturbed image fails tolerance', pert.reasons.join('; '));
     assert(pert.metrics.pixelsOverTolerance >= 1, 'perturbed pixel counted over tolerance');
+    assert(pert.metrics.perceptualDerivativeMean > 0, 'perturbed image has nonzero perceptual derivative');
+    assert(Number.isFinite(pert.metrics.perceptualDerivativeP99) && pert.metrics.perceptualDerivativeP99 >= 0, 'perceptual derivative P99 is bounded and finite');
     assert(pert.diffImage !== undefined && isFile(pert.diffImage), 'diff heat map artifact written');
     // HLG pipeline comparison of the same pair must also be stable (metrics differ but deterministic).
     const pertHlg = compareImages(path.join(refDir, 'ref.png'), path.join(refDir, 'ref_perturbed.png'), 'hlg', tol);
@@ -899,12 +903,10 @@ technique T { pass { PixelShader = PS; } }
 
   await run('integration-stress-colorspaces', async () => {
     // Keep in lockstep with config/stress-scenarios.json -> effectLimitByGroup:
-    // the cap must cover every EchelonFX production effect (21 as of the
-    // round-20 completion - all four Cinematic, four Color, four Detail,
-    // four Lighting, four Reconstruction effects plus the Framework; the
-    // count includes the non-image Framework effect).
-    assert(fxCfg.stress.effectLimitByGroup?.EchelonFX === 21,
-      'per-group stress cap includes all twenty-one EchelonFX production effects');
+    // the cap must cover every EchelonFX production effect (22: 21 user-facing
+    // effects plus the non-image Framework effect).
+    assert(fxCfg.stress.effectLimitByGroup?.EchelonFX === 22,
+      'per-group stress cap includes all twenty-two EchelonFX production effects');
     const groups = discoverGroups(fxCfg);
     const minimal = groups.find((g) => g.name === 'MinimalValid')!;
     const result = await runPipeline(fxCfg, logger, minimal, { ...defaultOpts(), scenario: ['color-space-permutations'] }, {

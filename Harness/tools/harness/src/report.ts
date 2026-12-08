@@ -128,6 +128,8 @@ export function renderMarkdownReport(run: ReportRun, baselineChecks: BaselineChe
     L.push(`- Result: **${run.visual.ok ? 'PASS' : 'FAIL'}** — ${run.visual.detail}`);
     if (run.visual.metrics) {
       L.push(`- maxDelta: ${run.visual.metrics.maxDelta}, meanAbsDelta: ${run.visual.metrics.meanAbsDelta?.toFixed(6)}, PSNR: ${run.visual.metrics.psnr?.toFixed(2)} dB, over-tolerance: ${(run.visual.metrics.percentOverTolerance * 100)?.toFixed(4)}%`);
+      if (run.visual.metrics.perceptualDerivativeMean !== undefined)
+        L.push(`- perceptual derivative mean: ${run.visual.metrics.perceptualDerivativeMean.toFixed(6)}, P99: ${run.visual.metrics.perceptualDerivativeP99?.toFixed(6)}`);
     }
     L.push('');
   }

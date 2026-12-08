@@ -185,7 +185,7 @@ uniform int EFX_Fog_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same synthesis methods the framework's Film Grain Implementation offers (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient).";
 > = 0;
 uniform float EFX_Fog_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when Override Film Grain is enabled. Strength of the grain (0 bypasses before any noise evaluation)."; > = 0.0;
@@ -338,18 +338,17 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Fog_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Fog_RTRayLength,
                                                          EFX_Fog_RTCameraFOV, EFX_Fog_RTTemporalJitter, EFX_Fog_RTJitterPattern);
-    const int samplingPolicyResolved = EFX_Fog_OverrideAS
-        ? EFX_Fog_SamplingPolicy
-        : (EFX_FW6AS.y > 0.5 ? (int)EFX_FW6AS.z : 0);
+    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Fog_OverrideAS, EFX_Fog_SamplingPolicy, EFX_Fog_TargetFrameTimeMs, EFX_Fog_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
+    const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
     // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard - the
     // local sliders are inert exactly as their tooltips document. With the
     // framework inactive the shipped local defaults keep rendering
     // identical.
-    const float4 EFX_FW9AS = (samplingPolicyResolved != 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.5, 0.0, 0.0);
-    const float asTargetMs   = (EFX_Fog_OverrideAS || !EFX_FWActive) ? EFX_Fog_TargetFrameTimeMs   : EFX_FW6AS.w;
-    const float asMinRatio   = (EFX_Fog_OverrideAS || !EFX_FWActive) ? EFX_Fog_MinimumBudgetRatio : EFX_FW9AS.y;
+    const float asTargetMs   = adaptiveState.targetFrameTimeMs;
+    const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Fog_OverrideDD, EFX_Fog_DebandMode, EFX_Fog_DebandStrength, EFX_Fog_DebandThreshold, EFX_Fog_DebandSampling, EFX_Fog_DitherMode, EFX_Fog_DitherStrength, EFX_Fog_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Unusable depth: every implementation fundamentally requires the depth
     // buffer, so the documented neutral fallback returns the untouched frame

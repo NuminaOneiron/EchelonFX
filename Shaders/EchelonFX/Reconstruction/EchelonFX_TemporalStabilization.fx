@@ -70,9 +70,13 @@ sampler2D EFX_TAA_ResolvedSampler
 uniform int   EFX_TAA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_TAA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform bool EFX_TAA_ResetHistory < source = "key"; keycode = 0x78; mode = "press"; hidden = true; >; // F9, one-frame history reset
-uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0"; ui_tooltip = "Temporal Stabilization reprojects and blends the previous frame's history for anti-aliasing and noise smoothing. Motion Blur (Estimated Flow) instead smears the current frame along the published motion vectors; the vectors are an estimated reprojection field, so this is not a guaranteed object-velocity blur. Both modes need the shared motion-vector provider enabled (Motion Vectors group of 'EchelonFX | Framework') and ordered before this effect.";  ui_category_closed = 1;> = 0;
-uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "History-validation neighborhood of the resolve per tier: Performance 5 taps (axial cross), Balanced 9 (adds the diagonals), Quality 13 (adds the 2-pixel axial ring), Ultra 17 (adds the 2-pixel diagonal ring). Wider neighborhoods accept history in more motion contexts (less shimmer, fewer false rejections) at a proportional sample cost. In Motion Blur mode the tier sets the tap radius instead: 2/3/4/6 taps per side (4-12 total). Depth rejection runs at every tier. Global follows the shared quality level of 'EchelonFX | Framework'. Motion estimation quality itself is set in the framework's Motion Vectors group and is independent of this control."; > = 1;
-uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Motion Blur Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Smear length of the Motion Blur output mode as a fraction of the published motion vector (1.0 places the farthest tap at the full previous position); higher values trail further, 0 disables the blur. Ignored in stabilization mode."; > = 0.75;
+uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip = "Temporal Stabilization reprojects and blends the previous frame's history for anti-aliasing and noise smoothing. Motion Blur (Estimated Flow) smears the current frame along the published motion vectors. Filtered Motion Blur adds shutter-angle scaling, velocity-neighbor clipping, depth clipping, jitter, and asymmetric sample weighting. All blur modes need the shared motion-vector provider enabled and ordered before this effect.";  ui_category_closed = 1;> = 0;
+uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "History-validation neighborhood of the resolve per tier: Performance 5 taps (axial cross), Balanced 9 (adds the diagonals), Quality 13 (adds the 2-pixel axial ring), Ultra 17 (adds the 2-pixel diagonal ring). Wider neighborhoods accept history in more motion contexts (less shimmer, fewer false rejections) at a proportional sample cost. Estimated-flow Motion Blur uses 2/3/4/6 taps per side. Filtered Motion Blur uses 8/16/24/32 jittered samples. Depth rejection runs at every tier. Global follows the shared quality level of 'EchelonFX | Framework'. Motion estimation quality itself is set in the framework's Motion Vectors group and is independent of this control."; > = 1;
+uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Motion Blur Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Smear length of the Motion Blur output modes as a fraction of the published motion vector (1.0 places the farthest tap at the full previous position); higher values trail further, 0 disables the blur. Ignored in stabilization mode."; > = 0.75;
+uniform float EFX_TAA_FilteredShutterAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Shutter Angle"; ui_min = 0.0; ui_max = 360.0; ui_step = 1.0; ui_tooltip = "Camera shutter angle used only by Filtered Motion Blur. The exposure interval scales the motion displacement as angle/360 at the measured frame rate; 180 degrees is a half-frame shutter and 360 degrees exposes through the full frame interval."; > = 180.0;
+uniform float EFX_TAA_FilteredShutterAsymmetry < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Shutter Opening Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Asymmetry of Filtered Motion Blur sample weighting. 0 weights the shutter-open side, 0.5 is symmetric, and 1 weights the shutter-close side. It never changes the center sample."; > = 0.5;
+uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Sample Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Randomizes sample placement for Filtered Motion Blur while keeping a bounded motion streak. 0 gives evenly spaced samples; 1 uses the strongest low-discrepancy offset."; > = 0.5;
+uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Limits the filtered blur vector toward its valid three-by-three motion-vector neighborhood. 0 keeps the published vector; 1 applies the strongest component-wise clip to reject incoherent background vectors across edges."; > = 0.75;
 uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization: History Stabilization"; ui_tooltip = "Section label, not a functional control. The settings below tune the Temporal Stabilization mode's history validation and are ignored by the Motion Blur mode."; > = 0;
 uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label = "Enable Depth Rejection"; ui_tooltip = "Rejects history across depth discontinuities using the game depth buffer (relative depth change between the current pixel and its reprojected history), which reduces ghosting on moving silhouettes. Costs one depth fetch per pixel and the stored depth history. Disable when depth is unavailable or unrepresentative (UI or overlay frames)."; > = true;
 uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Maximum fraction of the output taken from the reprojected history (default 0.82). Higher values smooth more temporal noise and aliasing but lengthen trails; motion confidence and color/depth agreement scale the actual weight per pixel. 0 removes the history blend only when Temporal Shimmer Reduction is also 0 (shimmer reduction can still add up to 0.12 history in calm regions)."; > = 0.82;
@@ -149,7 +153,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         return float4(src.rgb, 0.0);
     // In motion-blur mode the published vectors still drive the blur, but
     // temporal accumulation is bypassed for output.
-    if (EFX_TAA_OutputMode == 1)
+    if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2)
         return float4(src.rgb, 0.0);
 
     // Uniform-coherent zero-feedback fold: with History Contribution 0 AND
@@ -535,7 +539,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // fold policy the file applies to the FW4/FW5 pair above).
     bool motionPublished = false;
     float4 motion = float4(0.0, 0.0, 0.0, 0.0);
-    if (EFX_TAA_OutputMode == 1 || (debugMode >= 6 && debugMode <= 9) || debugMode == 11)
+    if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2 || (debugMode >= 6 && debugMode <= 9) || debugMode == 11)
     {
         motionPublished = EFX_Motion_Published(EFX_TAA_FrameCount);
         motion = EFX_Motion_Sample(uv);
@@ -557,6 +561,51 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             blurSum += EFX_SampleColor(uv + motion.rg * t).rgb * weight;
             blurSum += EFX_SampleColor(uv - motion.rg * t).rgb * weight;
             blurWeight += 2.0 * weight;
+        }
+        raw = float4(lerp(src.rgb, blurSum / max(blurWeight, EFX_EPSILON), motion.b), src.a);
+    }
+    else if (EFX_TAA_OutputMode == 2 && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
+    {
+        int radius = (quality == 0) ? 8 : ((quality == 1) ? 16 : ((quality == 2) ? 24 : 32));
+        float2 clippedMotion = motion.rg;
+        if (EFX_TAA_FilteredVelocityClip > 0.0)
+        {
+            float4 mn = EFX_Motion_Sample(uv + float2(0.0, -ReShade::PixelSize.y));
+            float4 ms = EFX_Motion_Sample(uv + float2(0.0,  ReShade::PixelSize.y));
+            float4 me = EFX_Motion_Sample(uv + float2( ReShade::PixelSize.x, 0.0));
+            float4 mw = EFX_Motion_Sample(uv + float2(-ReShade::PixelSize.x, 0.0));
+            float2 minMotion = clippedMotion;
+            float2 maxMotion = clippedMotion;
+            if (EFX_Motion_IsValid(mn) && mn.b > 0.0) { minMotion = min(minMotion, mn.rg); maxMotion = max(maxMotion, mn.rg); }
+            if (EFX_Motion_IsValid(ms) && ms.b > 0.0) { minMotion = min(minMotion, ms.rg); maxMotion = max(maxMotion, ms.rg); }
+            if (EFX_Motion_IsValid(me) && me.b > 0.0) { minMotion = min(minMotion, me.rg); maxMotion = max(maxMotion, me.rg); }
+            if (EFX_Motion_IsValid(mw) && mw.b > 0.0) { minMotion = min(minMotion, mw.rg); maxMotion = max(maxMotion, mw.rg); }
+            float2 neighborhoodClipped = clamp(clippedMotion, minMotion, maxMotion);
+            clippedMotion = lerp(clippedMotion, neighborhoodClipped, saturate(EFX_TAA_FilteredVelocityClip));
+        }
+
+        float3 blurSum = src.rgb;
+        float blurWeight = 1.0;
+        float centerDepth = EFX_TAA_UseDepth ? EFX_SampleDepth(uv) : 0.0;
+        float framePhase = frac(float(EFX_TAA_FrameCount) * 0.754877666 + pos.x * 0.569840291 + pos.y * 0.754877666);
+        for (int k = 1; k <= radius; ++k)
+        {
+            float normalized = (float(k) / float(radius + 1)) * 2.0 - 1.0;
+            float r2 = frac(framePhase + float(k) * 0.618033988);
+            float jitter = (r2 - 0.5) * EFX_TAA_FilteredJitter;
+            float t = clamp(normalized + jitter, -1.0, 1.0);
+            float2 sampleUV = uv + clippedMotion * t * EFX_TAA_MotionBlurStrength * (EFX_TAA_FilteredShutterAngle / 360.0);
+            float3 sampleColor = EFX_SampleColor(sampleUV).rgb;
+            float weight = 1.0 - (abs(t) * 0.25);
+            weight *= 1.0 + (EFX_TAA_FilteredShutterAsymmetry - 0.5) * t * 0.35;
+            if (EFX_TAA_UseDepth && depthState.usable)
+            {
+                float sampleDepth = EFX_SampleDepth(sampleUV);
+                float relativeDelta = abs(centerDepth - sampleDepth) / max(abs(centerDepth), 0.025);
+                weight *= 1.0 - saturate(relativeDelta * EFX_TAA_DepthReject / 8.0);
+            }
+            blurSum += sampleColor * max(weight, 0.05);
+            blurWeight += max(weight, 0.05);
         }
         raw = float4(lerp(src.rgb, blurSum / max(blurWeight, EFX_EPSILON), motion.b), src.a);
     }
@@ -610,7 +659,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // position is exactly the reprojected evidence the next frame's
         // resolve consumes.
         float4 dimmed = float4(src.rgb * 0.3, 1.0);
-        if (EFX_TAA_ResetHistory || EFX_TAA_OutputMode == 1 || !motionUsable)
+        if (EFX_TAA_ResetHistory || EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2 || !motionUsable)
             return dimmed;
         float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
         float2 halfTexel = ReShade::PixelSize * 0.5;
@@ -639,7 +688,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // blue off-screen reprojection, white unseeded/stale history (the
         // tag+epoch freshness rejection - press F9 to reseed), orange
         // rejected by color/depth agreement (weight<=0), green accepted.
-        if (EFX_TAA_OutputMode == 1) return float4(0.5.xxx, 1.0);
+        if (EFX_TAA_OutputMode == 1 || EFX_TAA_OutputMode == 2) return float4(0.5.xxx, 1.0);
         if (EFX_TAA_ResetHistory || EFX_TAA_FrameCount <= 0) return float4(0.5.xxx, 1.0);
         if (!motionPublished) return float4(1.0, 0.0, 1.0, 1.0);
         if (!EFX_Motion_IsValid(motion) || motion.b <= 0.0) return float4(1.0, 0.0, 0.0, 1.0);

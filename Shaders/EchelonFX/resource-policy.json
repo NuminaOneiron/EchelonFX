@@ -871,6 +871,21 @@
       "budgetNote": "Constant 1 MiB nominal floor at every resolution (the texture-free Detail precedent): no declared surfaces of its own; the cost is ALU and bandwidth, not texture footprint."
     },
     {
+      "id": "EchelonFX_SkyAtmosphere",
+      "file": "Cinematic/EchelonFX_SkyAtmosphere.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "qualityProfiles": {
+        "Performance": { "skySubdivisions": 0 },
+        "Balanced": { "skySubdivisions": 1 },
+        "Quality": { "skySubdivisions": 2 },
+        "Ultra": { "skySubdivisions": 3 }
+      },
+      "assets": [],
+      "notes": "Texture-free analytic sky and sun disk plus a depth-keyed aerial-perspective composite. The quality ladder changes numerical precision and subdivision density, not private texture allocation.",
+      "budgetNote": "Constant 1 MiB nominal floor at every resolution: no private texture allocation."
+    },
+    {
       "id": "EchelonFX_VolumetricFog",
       "file": "Cinematic/EchelonFX_VolumetricFog.fx",
       "defaultBudgetMiB": 1,

@@ -7,6 +7,8 @@ Harness/reports/runtime-gpu-*.json
 Harness/reports/metrics/compiler-memory.json
 Harness/scripts/__pycache__/
 Backups/
+*version*
+*.obj
 **/__pycache__/**
 **/node_modules/**
 **/.venv/**
@@ -47,3 +49,8 @@ tools/native/**/*.lib
 tools/native/**/*.exp
 tools/native/**/*.pdb
 tools/native/**/*.ilk
+*efx_catalog.exe*
+*efx_texresize.exe*
+*reshade-fxc.exe*
+/.efx_catalog_selftest
+/Harness/research

@@ -1069,6 +1069,8 @@ export async function runPipeline(
         maxDeltaTolerance: cfg.config.visual.maxDeltaTolerance,
         psnrFloor: cfg.config.visual.psnrFloor,
         percentOverToleranceLimit: cfg.config.visual.percentOverToleranceLimit,
+        perceptualDerivativeMeanLimit: cfg.config.visual.perceptualDerivativeMeanLimit,
+        perceptualDerivativeP99Limit: cfg.config.visual.perceptualDerivativeP99Limit,
         ...(opts.tolerance ? parseToleranceOverride(opts.tolerance) : {}),
       };
       const results = pairs.map((p) => compareImages(
@@ -1091,6 +1093,8 @@ export async function runPipeline(
           meanAbsDelta: results.reduce((a, r) => a + r.metrics.meanAbsDelta, 0) / results.length,
           psnr: Math.min(...results.map((r) => r.metrics.psnr)),
           percentOverTolerance: Math.max(...results.map((r) => r.metrics.percentOverTolerance)),
+          perceptualDerivativeMean: results.reduce((a, r) => a + r.metrics.perceptualDerivativeMean, 0) / results.length,
+          perceptualDerivativeP99: Math.max(...results.map((r) => r.metrics.perceptualDerivativeP99)),
         },
       };
       logger.info(`Visual: ${allOk ? 'PASS' : 'FAIL'} — ${visual.detail}`);
@@ -1239,16 +1243,16 @@ export function resolvePipelineTargets(cfg: ResolvedConfig, requested: string[] 
 }
 
 /** Parse a --tolerance JSON override for the visual comparison thresholds. */
-function parseToleranceOverride(json: string): Partial<{ pixelTolerance: number; maxDeltaTolerance: number; psnrFloor: number; percentOverToleranceLimit: number }> {
+function parseToleranceOverride(json: string): Partial<{ pixelTolerance: number; maxDeltaTolerance: number; psnrFloor: number; percentOverToleranceLimit: number; perceptualDerivativeMeanLimit: number; perceptualDerivativeP99Limit: number }> {
   try {
     const parsed = JSON.parse(json);
     const out: Record<string, number> = {};
-    for (const key of ['pixelTolerance', 'maxDeltaTolerance', 'psnrFloor', 'percentOverToleranceLimit']) {
+    for (const key of ['pixelTolerance', 'maxDeltaTolerance', 'psnrFloor', 'percentOverToleranceLimit', 'perceptualDerivativeMeanLimit', 'perceptualDerivativeP99Limit']) {
       if (parsed[key] !== undefined && Number.isFinite(Number(parsed[key]))) out[key] = Number(parsed[key]);
     }
     return out;
   } catch {
-    throw new UsageError(`--tolerance must be a JSON object like '{"pixelTolerance":0.004,"maxDeltaTolerance":0.02,"psnrFloor":42,"percentOverToleranceLimit":0.001}'`);
+    throw new UsageError(`--tolerance must be a JSON object like '{"pixelTolerance":0.004,"maxDeltaTolerance":0.02,"psnrFloor":42,"percentOverToleranceLimit":0.001,"perceptualDerivativeMeanLimit":0.02,"perceptualDerivativeP99Limit":0.06}'`);
   }
 }
 

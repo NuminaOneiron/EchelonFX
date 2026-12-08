@@ -1,18 +1,18 @@
 {
-  "createdAt": "2026-12-07T04:21:30.550Z",
+  "createdAt": "2026-12-08T08:08:13.711Z",
   "environment": {
-    "cpu": "AMD EPYC 9V74 80-Core Processor"
+    "cpu": "AMD Ryzen 7 5700G with Radeon Graphics         "
   },
   "metrics": {
-    "totalSamplesPerPixel": 769,
-    "totalPasses": 115,
-    "totalTechniques": 21,
+    "totalSamplesPerPixel": 774,
+    "totalPasses": 116,
+    "totalTechniques": 22,
     "totalTextureFootprintBytes": 394414620,
-    "estimatedAluWeight": 11534,
+    "estimatedAluWeight": 12209,
     "redundantSampleExpressions": 0,
     "maxTechniqueSamplesPerPixel": 326,
-    "compileTimeMsTotal": 359,
-    "compileTimeMsMedian": 116,
-    "compileTimeMsMad": 36
+    "compileTimeMsTotal": 4569,
+    "compileTimeMsMedian": 172,
+    "compileTimeMsMad": 31
   }
 }

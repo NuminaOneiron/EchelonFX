@@ -36,11 +36,7 @@
     "color-space-permutations": {
       "label": "Back buffer color space pipelines (sRGB / scRGB / HLG)",
       "kind": "colorspace",
-      "values": [
-        "srgb",
-        "scrgb",
-        "hdr10-hlg"
-      ]
+      "values": ["srgb", "scrgb", "hdr10-hlg"]
     },
     "resolution-extremes": {
       "label": "Buffer resolution extremes",
@@ -87,13 +83,7 @@
     "reshade-version-range": {
       "label": "ReShade version compatibility range",
       "kind": "version",
-      "values": [
-        40800,
-        50000,
-        60100,
-        60500,
-        60800
-      ]
+      "values": [40800, 50000, 60100, 60500, 60800]
     },
     "performance-mode": {
       "label": "Performance mode permutation",
@@ -136,6 +126,6 @@
   ],
   "_doc": "Documented in docs/CONFIG.md (stress) Per-group effectLimitByGroup overrides the default eight-effect workload cap so selected critical groups can stress every production effect.",
   "effectLimitByGroup": {
-    "EchelonFX": 21
+    "EchelonFX": 22
   }
 }

@@ -30,6 +30,8 @@ export interface HarnessConfig {
     maxDeltaTolerance: number;
     psnrFloor: number;
     percentOverToleranceLimit: number;
+    perceptualDerivativeMeanLimit?: number;
+    perceptualDerivativeP99Limit?: number;
   };
   performance: {
     assumedBufferWidth: number;

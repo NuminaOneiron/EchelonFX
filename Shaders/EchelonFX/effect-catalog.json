@@ -27,12 +27,7 @@
     }
   },
   "sharedContracts": {
-    "qualityProfiles": [
-      "Performance",
-      "Balanced",
-      "Quality",
-      "Ultra"
-    ],
+    "qualityProfiles": ["Performance", "Balanced", "Quality", "Ultra"],
     "blendModes": [
       "Normal",
       "Add",
@@ -155,24 +150,9 @@
         "sharedByName": true
       },
       "texelLayout": {
-        "texel0": [
-          "DepthLayer",
-          "DepthNear",
-          "DepthFar",
-          "MAGIC 0.5"
-        ],
-        "texel1": [
-          "DepthCull",
-          "DepthValid",
-          "CAMode",
-          "CAStrength"
-        ],
-        "texel2": [
-          "BlendMode",
-          "Opacity",
-          "Quality",
-          "DebugMode"
-        ],
+        "texel0": ["DepthLayer", "DepthNear", "DepthFar", "MAGIC 0.5"],
+        "texel1": ["DepthCull", "DepthValid", "CAMode", "CAStrength"],
+        "texel2": ["BlendMode", "Opacity", "Quality", "DebugMode"],
         "texel3": [
           "DebugSplitSide",
           "CALensRed (stub 1.0)",
@@ -250,10 +230,7 @@
           "EFX_Framework_CALensBlue",
           "EFX_Framework_CALensPower"
         ],
-        "blending": [
-          "EFX_Framework_Blend",
-          "EFX_Framework_Opacity"
-        ],
+        "blending": ["EFX_Framework_Blend", "EFX_Framework_Opacity"],
         "filmGrain": [
           "EFX_Framework_GrainEnable",
           "EFX_Framework_GrainImplementation",
@@ -264,13 +241,8 @@
           "EFX_Framework_GrainHighlightReach",
           "EFX_Framework_GrainDecorrelation"
         ],
-        "quality": [
-          "EFX_Framework_Quality"
-        ],
-        "debug": [
-          "EFX_Framework_DebugSplit",
-          "EFX_Framework_Debug"
-        ],
+        "quality": ["EFX_Framework_Quality"],
+        "debug": ["EFX_Framework_DebugSplit", "EFX_Framework_Debug"],
         "motionVectors": [
           "EFX_Motion_Enable",
           "EFX_Motion_Implementation",
@@ -326,19 +298,16 @@
           "degenerate-content variation scan: sparse 24-point grid flags an exactly-constant depth plane (subsumes the legacy ReShade bufready_depth availability signal, silently dropped on ReShade 5.0+)"
         ],
         "behavior": "While no usable depth is detected, depthValid=0 is published group-wide and every depth-dependent feature deactivates; features reactivate automatically when real depth returns. Addresses game menus and pre-rendered cinematics that stop producing usable depth.",
-        "gates": "The toggle also gates the Depth Buffer Baseline below: while detection is disabled the published baseline is 0 (standard whole-depth behavior) regardless of the slider value."
+        "gates": "The toggle controls depth usability only. The Depth Buffer Baseline below remains an independent framework-only floor while it is disabled."
       },
       "depthBufferBaseline": {
         "setting": "EFX_Framework_DepthBaseline",
         "label": "Depth Buffer Baseline",
         "position": "second setting of the global Depth Buffer group (immediately after presence detection)",
         "default": 0.0,
-        "sliderRange": [
-          0.0,
-          100.0
-        ],
+        "sliderRange": [0.0, 100.0],
         "sliderScale": "whole-number percent; the framework publishes baseline / 100 as normalized linearized depth into texel 6.x",
-        "gatedBy": "Depth Buffer Presence Detection (while detection is disabled the published baseline is 0 = standard whole-depth behavior)",
+        "gatedBy": "none (independent framework-only control)",
         "behavior": "Global floor on the near boundary of every depth range so effects utilizing the depth buffer do not apply to game UI elements. 0 (the default) keeps the standard manner where the whole depth is accounted for - every depth range covers the full frame exactly as the presets name them. Raised to exclude near-screen UI elements: at 80 (the empirical UI-element threshold) the Full Screen range becomes [0.80, 1] instead of [0, 1] and the Custom Range Near commences at 0.80 rather than 0. Framework-only (no per-effect override); the resolver fetches texel 6 internally.",
         "publishedAs": "control texel 6.x",
         "resolvedBy": "EFX_Kernel_DepthState (internal texel-6 fetch, EFX_Kernel_DepthGate / EFX_Kernel_DepthGateD floor)"
@@ -380,9 +349,7 @@
         "globalOverride": "a non-Normal global Debug view drives every effect's diagnostic output; the Normal global entry hands control back to each effect's own Debug group",
         "resolutionHelper": "EFX_Kernel_Debug(local, frameworkActive, global)",
         "perEffectGroupPosition": "last group of every effect",
-        "removedViews": [
-          "Input (replaced by Split Screen A/B)"
-        ],
+        "removedViews": ["Input (replaced by Split Screen A/B)"],
         "renamedViews": {
           "Final Result": "Normal"
         },
@@ -394,10 +361,7 @@
           "sideSelector": {
             "setting": "EFX_Framework_DebugSplit",
             "label": "Split Screen Side",
-            "items": [
-              "Right",
-              "Left"
-            ],
+            "items": ["Right", "Left"],
             "default": "Right",
             "position": "first setting of the global Debug group",
             "scope": "framework-only, no per-effect counterpart",
@@ -406,11 +370,7 @@
           }
         },
         "depthView": {
-          "bands": [
-            "Foreground",
-            "Midground",
-            "Background"
-          ],
+          "bands": ["Foreground", "Midground", "Background"],
           "fullScreenMode": "color-coded three-band layer map",
           "namedLayerMode": "resolved band highlighted, remainder dimmed",
           "customRangeMode": "resolved near/far span highlighted",
@@ -453,21 +413,13 @@
     "debandDitherContract": {
       "header": "Framework-wide debanding and dithering consumed by every EchelonFX effect through the shared kernel stage (EFX_Kernel_DebandDitherState / EFX_Kernel_DebandDither in Core/EchelonFX_Kernel.fxh), applied to each effect's composite output after EFX_CompositeMasked and before the shared debug compositor. Debanding runs first, dithering last (the final operation before the quantizing back-buffer write). Both systems default to Off everywhere, so a fresh configuration renders bit-identically to the previous release and pays nothing until a system is enabled. The stage is skipped inside an effect's own effect-specific diagnostic views (indices 6 up to the effect's debug base minus one), whose content never reaches the composite - the documented exemption policy - while the shared debug views and the Debanding & Dithering diagnostics stay live everywhere; the multi-pass atrous denoiser implements the same exemption structurally (its buffer diagnostic views return before the composite exists).",
       "frameworkGroupPosition": "after Chromatic Aberration, immediately before Debug (last shared group)",
-      "debandingModes": [
-        "Off",
-        "Standard",
-        "Advanced"
-      ],
+      "debandingModes": ["Off", "Standard", "Advanced"],
       "debandingModeSemantics": {
         "Off": "no debanding work, no sampling",
         "Standard": "one neighborhood pass at the resolved sampling quality (tap count and reach per the Sampling quality tier)",
         "Advanced": "two neighborhood passes, the second at a doubled radius (double the taps of Standard at the same sampling level), for wider banding steps"
       },
-      "ditheringModes": [
-        "Off",
-        "Ordered",
-        "Blue Noise"
-      ],
+      "ditheringModes": ["Off", "Ordered", "Blue Noise"],
       "ditheringModeSemantics": {
         "Off": "no dithering perturbation",
         "Ordered": "deterministic 8x8 Bayer pattern via the compact recursive construction (no arrays, no temporal term)",
@@ -493,12 +445,7 @@
       },
       "outputBitDepth": {
         "auto": "resolves through ReShade's documented runtime macros: BUFFER_COLOR_BIT_DEPTH on sRGB/unknown back buffers, 10 bits on the HDR10 encodings (R10G10B10A2 PQ/HLG), half an FP16 mantissa step (11) on scRGB",
-        "manual": [
-          6,
-          8,
-          10,
-          16
-        ],
+        "manual": [6, 8, 10, 16],
         "amplitude": "dither amplitude = Dithering strength x 0.5 LSB(resolved bits); debanding acceptance threshold = Banding detection threshold x LSB(resolved bits)"
       },
       "debugDiagnostics": [
@@ -534,7 +481,8 @@
         "Gaussian Multiplicative",
         "Density Perlin",
         "Quantized Halide",
-        "Simplex Gradient"
+        "Simplex Gradient",
+        "Correlated Grain"
       ],
       "implementationLineages": {
         "Emulsion": "the suite's pinned core: a temporally stable bilinear value-noise cell field",
@@ -544,7 +492,8 @@
         "Gaussian Multiplicative": "multiplicative gaussian gain around 1.0 (the grain modulates local exposure instead of adding light)",
         "Density Perlin": "z-layered Perlin with density shaping and the highlight negative-noise trick",
         "Quantized Halide": "stochastic quantization grain injected right before the level floor",
-        "Simplex Gradient": "simplex gradient noise through the per-channel min(color, 1-color) anti-clip guard"
+        "Simplex Gradient": "simplex gradient noise through the per-channel min(color, 1-color) anti-clip guard",
+        "Correlated Grain": "normalized spatial mix with shared monochrome core and correlated RGB dye offsets"
       },
       "sharedControls": [
         "Film Grain Amount (0-1; strength normalized across all implementations: perturbation magnitude for the additive lineages, gain deviation for the multiplicative lineage, quantization coarseness for Quantized Halide, density for the Perlin lineages)",
@@ -614,13 +563,7 @@
           "family": "reduced-resolution estimation with a documented 2-px output lattice and candidate-margin ambiguity rejection"
         }
       ],
-      "qualityTiers": [
-        "Performance",
-        "Balanced",
-        "Quality",
-        "Ultra",
-        "Global"
-      ],
+      "qualityTiers": ["Performance", "Balanced", "Quality", "Ultra", "Global"],
       "qualityMatrix": "documented in the Framework technique comment and the group README; every implementation supports all five tiers",
       "sharedSettings": [
         "Enable Motion Vectors",
@@ -706,9 +649,7 @@
         "Exposure-Fusion Contrast"
       ],
       "diagnostic": "Detail / Luma Mask",
-      "privateTextures": [
-        "EFX_LC_BlockStats"
-      ],
+      "privateTextures": ["EFX_LC_BlockStats"],
       "assetTextures": [],
       "notes": "Dedicated local/general-contrast effect file, split out of EchelonFX_Sharpening.fx. Implementations 0-2 are the migrated former Local Contrast technique (uniform names and selector order preserved so existing presets keep their meaning). Edge-Protective Kuwahara follows the Kuwahara-unsharp methodology (variance-weighted quadrant means, halo-size mask); CLAHE Luma Normalization follows the per-block CLAHE methodology (min/max range stretch with a contrast floor, optional S-curve; one quarter-resolution block-statistics pass, EFX_LC_BlockStats RGBA16F); Amplitude-Gated Contrast follows the adaptive-IIR methodology (edge-avoiding average, piecewise-cosine amplitude-band gain); Exposure-Fusion Contrast follows the exposure-fusion methodology (K re-exposed unsharp responses weighted by disagreement and a Gaussian prior). The former eighth implementation (Histogram Equalization, the simplified local CDF redistribution with its CDF Equalization Strength dial) was removed: the pixel-alone CDF approximation was unsuitable for the effect's neighborhood-analysis contract. Unified contract: Strength, Intensity, Radius (pixels), Detail, Edge Protection, Highlight threshold, Shadow threshold. The Quality selector scales the analysis rings, CLAHE block size and fusion exposure count; Global follows the framework level. Task 13: Strength 0 is exactly neutral for every implementation, and the CLAHE implementation never reads the analysis neighborhood - both fold out through uniform-coherent early bypasses (the shared 4-24-tap fetch runs for the six non-CLAHE implementations only (impls 0-3, 5, 6; CLAHE reads the quarter-res block statistics instead), and the effect-specific diagnostic view stays live through the same predicate); the highlight/shadow threshold tooltips document the clamped knee width at the protected range's extremes. Task 31 defect fixes: the Amplitude-Gated amplitude-band gain transfer is continuous across its band (rises to the peak at 7/255, decays smoothly to its half-peak settle value at 21/255 - the former form jumped from the full peak to half the peak at 21/255); Quality defaults to Balanced (the suite-wide local default convention; Global stays selectable). Round 10: the Implementation tooltip's extended-range-awareness claim is corrected (CLAHE's block remap targets the display-referred [0,1] range like Exposure-Fusion - blocks above display white darken by the bounded ratio on extended-range back buffers; the other five implementations are extended-range aware, not six).",
       "uniformPrefix": "EFX_LC_",
@@ -797,11 +738,7 @@
       "file": "Color/EchelonFX_ColorTone.fx",
       "technique": "EchelonFX_ColorTone",
       "requiresDepth": false,
-      "algorithms": [
-        "None",
-        "Custom Pipeline",
-        "LUT-Only"
-      ],
+      "algorithms": ["None", "Custom Pipeline", "LUT-Only"],
       "diagnostic": "Implementation identifier; tone-mapping output; color-grading transform; gamut-mapping signal; LUT and film-look contributions; shared Debanding & Dithering diagnostics",
       "privateTextures": [],
       "assetTextures": [
@@ -997,9 +934,7 @@
         "Optical Printing Glow"
       ],
       "diagnostic": "Diffusion buffer; halation contribution; implementation identifier; shared Debanding & Dithering diagnostics",
-      "privateTextures": [
-        "EFX_Diffusion_SourceTex"
-      ],
+      "privateTextures": ["EFX_Diffusion_SourceTex"],
       "assetTextures": [],
       "uniformPrefix": "EFX_Diffusion_",
       "techniqueLabel": "EchelonFX | Diffusion",
@@ -1318,7 +1253,8 @@
       "notes": "Opt-in four-pass temporal mode (resolve, two history stores, output) consuming the shared Framework motion vectors, with temporal shimmer control, opt-in inverse-luminance history weighting, color/depth history validation and motion-blur output. Not full jittered TAA; estimated flow can mis-handle UI, transparencies and disocclusions. Enabling or disabling this effect never changes motion-vector generation, and disabling the provider degrades this effect to the documented current-frame fallback. Task 49: the history-clamp neighborhood keys on the quality level resolved through the shared EFX_Kernel_Quality mechanism - the prior raw-uniform read pinned the Global entry to the Ultra neighborhood regardless of the framework's global level (the Output pass already resolved correctly). Round 13: the depth-agreement term and the depth-history store now use the unified EFX_Kernel_DepthUsable verdict instead of the local *_DepthAvailable gate (ReShade 5.0+ drops bufready_depth; the local-only gate silently disabled the depth-rejection term and the depth-history store on modern ReShade).",
       "outputModes": [
         "Temporal Stabilization",
-        "Motion Blur (Estimated Flow)"
+        "Motion Blur (Estimated Flow)",
+        "Filtered Motion Blur"
       ],
       "uniformPrefix": "EFX_TAA_",
       "techniqueLabel": "EchelonFX | Temporal Stabilization",
@@ -1340,6 +1276,31 @@
       "motionVectorConsumer": true
     },
     {
+      "id": "EchelonFX_SkyAtmosphere",
+      "category": "Cinematic",
+      "file": "Cinematic/EchelonFX_SkyAtmosphere.fx",
+      "technique": "EchelonFX_SkyAtmosphere",
+      "requiresDepth": false,
+      "algorithms": ["Analytic Sky", "Aerial Perspective"],
+      "privateTextures": [],
+      "assetTextures": [],
+      "notes": "Texture-free analytic sky gradient and sun disk, plus an optional depth-keyed aerial-perspective pass over scene pixels. The analytic tier is usable without depth; the aerial tier requires usable ReShade depth.",
+      "uniformPrefix": "EFX_Sky_",
+      "techniqueLabel": "EchelonFX | Sky Atmosphere",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Sky Gradient",
+        "Aerial Perspective",
+        "Sun Disk",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 9
+    },
+    {
       "id": "EchelonFX_VolumetricFog",
       "category": "Cinematic",
       "file": "Cinematic/EchelonFX_VolumetricFog.fx",
@@ -1356,10 +1317,7 @@
       "assetTextures": [],
       "adaptiveSampling": {
         "control": "EFX_Fog_SamplingPolicy",
-        "policyUniformOptions": [
-          "Fixed Quality",
-          "Frame-Time Guard"
-        ],
+        "policyUniformOptions": ["Fixed Quality", "Frame-Time Guard"],
         "default": "Fixed Quality",
         "minimumSamples": "spiral: max(2, requested / 2); path march: rays >= 1, steps >= 2",
         "appliesTo": "the Scattered Fog spiral budget and the Ray Tracing path-march budgets (the analytic density models are loop-free and unaffected)",
@@ -1414,16 +1372,9 @@
       "file": "Reconstruction/EchelonFX_AtrousDenoiser.fx",
       "technique": "EchelonFX_AtrousDenoiser",
       "requiresDepth": false,
-      "algorithms": [
-        "Standard 1/2/4",
-        "Conservative 0.75/1.5/3",
-        "Wide 2/4/8"
-      ],
+      "algorithms": ["Standard 1/2/4", "Conservative 0.75/1.5/3", "Wide 2/4/8"],
       "diagnostic": "Filter response / step 1 / step 2",
-      "privateTextures": [
-        "EFX_ATR_Step1Tex",
-        "EFX_ATR_Step2Tex"
-      ],
+      "privateTextures": ["EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"],
       "assetTextures": [],
       "temporalHistory": false,
       "notes": "Three-pass edge-aware a-trous-inspired filter with two ceil-half-resolution RGBA16F pooled scratch targets. Alternative to single-pass spatial denoiser; do not stack both unless intentional. Task 49: the filter's quality tier resolves once through the shared EFX_Kernel_Quality mechanism and reaches the filter as a scale parameter - the prior raw-uniform read mapped the Global entry to the Balanced fallback regardless of the framework's global level. Round 13: the depth edge stop now uses the unified EFX_Kernel_DepthUsable verdict instead of the local *_DepthAvailable gate (ReShade 5.0+ drops bufready_depth; the local-only gate silently disabled the depth edge stop on modern ReShade).",
@@ -1570,9 +1521,7 @@
         "EchelonFX_Motion_LumaS",
         "EchelonFX_Motion_SeedS"
       ],
-      "assetTextures": [
-        "EFX_BlueNoiseTex"
-      ],
+      "assetTextures": ["EFX_BlueNoiseTex"],
       "notes": "Structural foundation of the group: hosts the global Quality, Blending, Film Grain, Depth Buffer (with automatic depth-buffer presence detection), Motion Vectors (the group's single shared motion-vector provider: Same-Pixel Validation, Nine-Point Local Match, Coarse-to-Fine Pyramid and Quantized Quarter-Res implementations publishing the versioned vector/confidence/validity contract of Core/EchelonFX_Motion.fxh - Implementation is the first Motion Vectors setting and Quality the second), Chromatic Aberration, Debanding & Dithering and Debug systems (including the framework-only Split Screen A/B side selector, the first setting of the Debug group) in that group order, publishes the shared systems once per frame into the 12x1 RGBA16F control texture declared in Core/EchelonFX_Kernel.fxh, captures the pristine pre-effect frame into the shared EchelonFX_FrameworkOriginal texture for the Split Screen A/B debug view and the motion-vector provider's current-frame input, and runs the motion provider (estimation, publication boundary and history stores) before every other EchelonFX effect. Its technique closes with the full-screen FilmGrain pass - the global Film Grain group's own application, deliberately last so the motion estimator and its frame history consume the pristine pre-grain frame - which bypasses bit-identically when the group is disabled, its Implementation is None or its Amount is 0. Not an image effect: its control-publishing pass costs twelve pixels, its capture pass one full-resolution copy per frame, and its motion passes early-out uniformly when the selected implementation does not need them (the publication and history-store passes always run). Task 46 correctness pass: the pyramid seed luma pair now assembles its 4-tap box channel-wise (R = current luma, G = previous luma; the former mixed-sum form left the previous-frame channel at exactly 0, so the seed search never matched against the previous frame), and the Adaptive-search early-out maps onto ALL THREE search-based implementations through the shared EFX_MOTION_NEAR_EXACT_COST bound (Nine-Point between its candidate rings, the pyramid after the seed match, Quantized Quarter-Res after the zero-offset match; Same-Pixel has a single hypothesis and is never ambiguous). The Motion search radius tooltip documents its neutral fallback for the pyramid (the tier ladder's 16-px seed texels exceed the slider's 1-16 px domain). Task-50 correctness pass (revised Round 12+13): the depth-history store gates on the framework's degenerate-depth verdict (texel 1.y, the 24-probe variation scan) alone - the legacy bufready_depth AND was dropped in Round 12 because ReShade 5.0+ silently drops the source string (it stays false, which would disable the depth history entirely on modern ReShade); the variation scan samples the always-bound DepthBufferTex directly and subsumes both checks, so cinematics (constant-depth menus / loading screens) still do not poison the depth history \u2014 at the next frame, MatchCost would activate the depth term against the constant, contribute 0.35 to the cost and zero out confidence for one frame on the cinematic->gameplay transition; the Nine-Point subpixel refinement stages now also honor the Adaptive-search near-exact early-out (the integer-offset stage already did), so the tooltip's 'skips the remaining candidate stages' claim holds for every search-based tier. Task-52 correctness pass: the VividLight blend mode's s >= 0.5 branch now passes 2.0 * s - 1.0 (= 2 * (s - 0.5)) as the ColorDodge argument per the W3C Compositing Level 1 spec and GIMP (the prior 2.0 * (1.0 - s) form was the algebraic inverse, producing a non-monotonic discontinuous curve that jumped to white at the midpoint and returned to baseline at the bright extreme; Hard Mix inherits the fix), and the HistoryFresh helper now uses EFX_PreviousFrameIndex consistently for both the epoch and the tag check (the prior raw subtraction for the tag was stylistically inconsistent with the helper used for the epoch). Task-54 correctness/perf pass: the EFX_Motion_FineCost function now accepts a pre-fetched EFX_Motion_FineLuma struct (the 5 current-luma values are pixel-invariant; pre-fetching once per EstimateQPixel eliminates up to 80 redundant quarter-res fetches/pixel at Pyramid/Ultra where FineCost is called up to 16x per pixel), the EstimateFPixel epoch check now uses the EFX_PreviousFrameIndex helper (consistency with CORE-NEW-6), and the dither amplitude dropped the 0.5 * factor so the peak matches the documented +/- 0.5 LSB (the prior 0.5 * produced half the documented amplitude, +/- 0.25 LSB). Task-56 consistency pass: the FineLuma struct n/s field labels were corrected to match the codebase convention (n=north/-texelQ.y/up, s=south/+texelQ.y/down; ReShade +y is down), and the tournament comment corrected from 'four' to 'five (center + 4 axial)' to match the code and the technique comment. Round 10: the motion publish boundary carries the explicit not-run bit (estimate.alpha) independently of the user's Confidence Threshold - the documented threshold-0 setting no longer lets the not-fresh- history early-out publish valid zero vectors for one frame (the Motion.fxh explicit-invalid contract holds at every threshold value); the stale 6x1/six-pixel doc references are corrected (the layout has since been extended again (now 12x1 / twelve-pixel: the shared Ray Tracing globals took it to 10 and the Film Grain globals occupy texels 10-11); the seventh texel still carries the depth-buffer baseline floor). Round 12: depth-presence publication no longer gates on the legacy bufready_depth source string (ReShade silently dropped it in 5.0; the per-effect *_DepthAvailable uniform that reads it stays false on 5.0+, so the hard AND would silently disable every depth-dependent feature on modern ReShade). The 24-probe variation scan over the always-bound DepthBufferTex is now the authoritative depth-presence signal in texel 1.y - it subsumes both the availability check (a bound-but-empty plane has zero variation) and the degenerate-content check, so it works on every ReShade version. The Motion depth-history store and the Motion depth-valid gate drop the bufready_depth AND for the same reason; the per-effect *_DepthAvailable uniform declarations are retained for 4.x compat (harmless on 5.0+). Round 13: the 8 residual per-effect *_DepthAvailable gates that fired BEFORE the central state.usable resolver (DoF CoCTile/NearLayer/FarLayer/FilterLayer/autofocus, TAA resolve/StoreDepth, Atrous filter) now route through the shared EFX_Kernel_DepthUsable helper / state.usable - completing the Round 12 fix (those opt-in effects were still silently broken on ReShade 5.0+ because their local-only early-outs fired before the framework verdict was consulted). The new helper is the lightweight two-texel form of state.usable for sites that need only the bool."
     },
     {
@@ -1660,10 +1609,7 @@
       "technique": "EchelonFX_VirtualLights",
       "techniqueLabel": "EchelonFX | Virtual Lights",
       "requiresDepth": true,
-      "privateTextures": [
-        "EFX_VL_AnchorTex",
-        "EFX_VL_AnchorHistTex"
-      ],
+      "privateTextures": ["EFX_VL_AnchorTex", "EFX_VL_AnchorHistTex"],
       "assetTextures": [],
       "uniformPrefix": "EFX_VL_",
       "chromaticAberrationCapable": true,
@@ -1722,11 +1668,7 @@
       "systemGroupOrder": "primary-then-per-element-haze-mote-groups-then-raytracing",
       "assetTextures": [],
       "privateTextures": [],
-      "algorithms": [
-        "Dust Haze",
-        "Dust Motes",
-        "Haze + Motes (Composite)"
-      ],
+      "algorithms": ["Dust Haze", "Dust Motes", "Haze + Motes (Composite)"],
       "notes": "Volumetric dust built from two distinct elements - the dust haze (a fine clinging fog that gathers around bright scene areas) and the dust motes (3D hash-cell particles with lifecycle, 3D wander and glint) - deployable individually or together as a single-pass composite through the Implementation selector (Dust Haze / Dust Motes / Haze + Motes (Composite); the former Layered/Fine/Dense/Textured presets and the retired dust plume concentrator (removed with the per-system restructure: it never produced the suite's quality bar) are gone). Each element owns its complete visual system in its own group, with every section a radio header subgroup INSIDE the element group: the 'Dust Haze' group carries Spatial Response (Camera Movement Response), Structure (Strength/Density/Max Distance), Noise Field (Scale/Strength/Cluster/Dark Floor), Lighting, Color and Animation, in that order; the 'Dust Mote' group carries Spatial Response (Camera Movement Response, 3D Wander, Wander Speed), Structure (Strength/Density/Max Distance/Size/Threshold/Radius pair), Sprite & Lifecycle, Lighting (including the glint pair and Light Emission), Color and Animation (including the Float Speed/Strength pair - wired into the mote cell field so the dancing flake drift genuinely advects the particles; the former shared Animation group computed it but never consumed it). The primary 'Volumetric Dust' group keeps the shared selectors (Implementation, Quality, Positioning Space - the centralized three-space contract through the shared EFX_Spatial_ family in Core/EchelonFX_RayTracing.fxh: View Space (Camera-Relative) / World Space (Motion-Anchored, integrating the framework's published motion vectors through EFX_Spatial_WorldOffset with a sub-pixel ease-in and a far-field damping, the same semantics the Virtual Lights anchors consume) / Screen Space (Display-Fixed); the group's former dedicated Camera Field of View and World-Space Grounding controls were superseded - the shared reconstruction FOV resolves through the Ray Tracing group's Camera Field of View contract and each element scales the World Space anchoring through its own Camera Movement Response) and shared scene responses (Atmospheric Perspective, Scene Luminance Adaptation). The retired shared Lighting/Color/Animation groups were split per element (the retired haze depth-blur pair, mote density weight, width/shape variation pair, glint color shift and phase-coupled brightness subsystem remain folded into documented heritage constants preserving the shipped look). Single-pass estimate+composite (one view ray, per-element lighting gates/winds/palettes, independent per-element transmittances so neither element occludes the other's radiance). Ray Tracing group: five implementations through the shared estimator family in Core/EchelonFX_RayTracing.fxh (the Screen-Space/Exponential-Stride/Long-Range single-scatter path marches, the volumetric path tracer with its Scattering Albedo ladder control, and the hybrid screen-space + volumetric merge with its Hybrid Weight control); budgets scale through the Adaptive Sampling group.",
       "diagnostic": "Debug views 6-11: dust opacity, scattering radiance, density field, haze subsystem, mote subsystem, path-traced light (view 11; the retired plume-field slot now carries the Ray Tracing layer's collected radiance)."
     }

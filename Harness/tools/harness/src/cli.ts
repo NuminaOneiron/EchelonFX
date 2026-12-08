@@ -56,7 +56,7 @@ Options:
   --define K=V / -D K[=V]    Extra preprocessor define for the compile (repeatable;
                              bare -D KEY defines KEY=1)
   --tolerance <json>         JSON override for visual tolerances, e.g.
-                             '{"pixelTolerance":0.004,"psnrFloor":42}'
+                             '{"pixelTolerance":0.004,"perceptualDerivativeMeanLimit":0.02}'
   --scenario <name>          Restrict stress to specific scenario(s) (repeatable)
   --allowlist <path>         Warnings allowlist file (default: config/warnings-allowlist.json)
   --timeout <ms>             Per-compile timeout (default: 120000)

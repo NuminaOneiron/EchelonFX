@@ -115,7 +115,7 @@ that the static cost model cannot see.
 
 **Semantics:** with no capture pairs in `sandbox/input/<group>/`, the gate is **`skipped`** — "No capture pairs supplied for this group (visual validation requires externally captured renders)". This is the honest behavior: absence of captures is not evidence of visual correctness. Because the gate is not required, a skip does not block promotion (the report and limitations section make the gap explicit).
 
-**Fails when:** at least one pair exceeds tolerance (failing metrics and heat-map diff artifacts are produced).
+**Fails when:** at least one pair exceeds tolerance (failing metrics and heat-map diff artifacts are produced). When configured, the clean-room perceptual-derivative mean/P99 metrics are evaluated alongside PSNR and linear-light delta metrics; they are not presented as an official FLIP implementation.
 
 ### `report.complete` (required)
 

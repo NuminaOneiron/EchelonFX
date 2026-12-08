@@ -737,9 +737,9 @@ EFX_DebandDitherState EFX_Kernel_DebandDitherState(bool overrideDD,
     bool frameworkActive, float4 texel4, float4 texel5, int frameworkQuality)
 {
     EFX_DebandDitherState state;
-    state.debandMode      = EFX_Kernel_PickI(overrideDD, localDebandMode, frameworkActive, (int)texel4.x, EFX_KERNEL_DEBAND_MODE);
-    state.debandStrength  = EFX_Kernel_PickF(overrideDD, localDebandStrength, frameworkActive, texel4.y, EFX_KERNEL_DEBAND_STRENGTH);
-    state.debandThreshold = EFX_Kernel_PickF(overrideDD, localDebandThreshold, frameworkActive, texel4.z, EFX_KERNEL_DEBAND_THRESHOLD);
+    state.debandMode      = clamp(EFX_Kernel_PickI(overrideDD, localDebandMode, frameworkActive, (int)texel4.x, EFX_KERNEL_DEBAND_MODE), 0, 2);
+    state.debandStrength  = saturate(EFX_Kernel_PickF(overrideDD, localDebandStrength, frameworkActive, texel4.y, EFX_KERNEL_DEBAND_STRENGTH));
+    state.debandThreshold = max(EFX_Kernel_PickF(overrideDD, localDebandThreshold, frameworkActive, texel4.z, EFX_KERNEL_DEBAND_THRESHOLD), 0.0);
     // Two-hop quality resolution: the framework's own Sampling selector first
     // (its Global entry falls through to the framework Quality level), then
     // the effect-local entry against that resolved level. At the shipped
@@ -753,9 +753,47 @@ EFX_DebandDitherState EFX_Kernel_DebandDitherState(bool overrideDD,
     int frameworkSampling = EFX_Kernel_Quality((int)texel4.w, frameworkActive, frameworkQuality, EFX_KERNEL_DEBAND_SAMPLING);
     state.sampling        = EFX_Kernel_Quality(overrideDD ? localSampling : EFX_QUALITY_GLOBAL,
                                                frameworkActive, frameworkSampling, EFX_KERNEL_DEBAND_SAMPLING);
-    state.ditherMode      = EFX_Kernel_PickI(overrideDD, localDitherMode, frameworkActive, (int)texel5.x, EFX_KERNEL_DITHER_MODE);
-    state.ditherStrength  = EFX_Kernel_PickF(overrideDD, localDitherStrength, frameworkActive, texel5.y, EFX_KERNEL_DITHER_STRENGTH);
-    state.bitDepth        = EFX_Kernel_PickI(overrideDD, localBitDepth, frameworkActive, (int)texel5.z, EFX_KERNEL_BIT_DEPTH);
+    state.ditherMode      = clamp(EFX_Kernel_PickI(overrideDD, localDitherMode, frameworkActive, (int)texel5.x, EFX_KERNEL_DITHER_MODE), 0, 2);
+    state.ditherStrength  = saturate(EFX_Kernel_PickF(overrideDD, localDitherStrength, frameworkActive, texel5.y, EFX_KERNEL_DITHER_STRENGTH));
+    state.bitDepth        = clamp(EFX_Kernel_PickI(overrideDD, localBitDepth, frameworkActive, (int)texel5.z, EFX_KERNEL_BIT_DEPTH), 0, 4);
+    return state;
+}
+
+// ---------------------------------------------------------------------------
+// Centralized Adaptive Sampling state. Every adaptive-sampling consumer
+// resolves the framework/local override contract through this one state so
+// policy, target time, minimum budget and low-depth behavior cannot drift.
+// ---------------------------------------------------------------------------
+struct EFX_AdaptiveSamplingState
+{
+    bool enabled;
+    int  policy;
+    float targetFrameTimeMs;
+    float minimumBudgetRatio;
+    bool  skipLowDepthWeightColor;
+    float skipLowDepthWeightThreshold;
+};
+
+EFX_AdaptiveSamplingState EFX_Kernel_AdaptiveSamplingState(bool overrideAdaptive,
+    int localPolicy, float localTargetFrameTimeMs, float localMinimumBudgetRatio,
+    float localSkipLowDepthWeightThreshold, bool frameworkActive,
+    float4 texel6, float4 texel9)
+{
+    EFX_AdaptiveSamplingState state;
+    state.policy = overrideAdaptive
+                 ? clamp(localPolicy, 0, 3)
+                 : (frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0);
+    state.enabled = state.policy != 0;
+    state.targetFrameTimeMs = overrideAdaptive || !frameworkActive
+                            ? max(localTargetFrameTimeMs, 1.0)
+                            : max(texel6.w, 1.0);
+    state.minimumBudgetRatio = overrideAdaptive || !frameworkActive
+                             ? clamp(localMinimumBudgetRatio, 0.25, 1.0)
+                             : clamp(texel9.y, 0.25, 1.0);
+    state.skipLowDepthWeightThreshold = overrideAdaptive || !frameworkActive
+                                      ? max(localSkipLowDepthWeightThreshold, 0.0)
+                                      : (texel9.z > 0.5 ? 0.02 : 0.0);
+    state.skipLowDepthWeightColor = state.skipLowDepthWeightThreshold > 0.0;
     return state;
 }
 
@@ -990,7 +1028,7 @@ EFX_RTGlobalState EFX_Kernel_RTState(
             s.rayLength = texel7.y;
             s.cameraFov = texel7.z;
             s.temporalJitter = texel7.w > 0.5;
-            s.jitterPattern = (int)texel8.x;
+            s.jitterPattern = clamp((int)texel8.x, 0, 1);
         }
     }
     else
@@ -999,7 +1037,7 @@ EFX_RTGlobalState EFX_Kernel_RTState(
         s.rayLength = localRayLength;
         s.cameraFov = localCameraFov;
         s.temporalJitter = localTemporalJitter;
-        s.jitterPattern = localJitterPattern;
+        s.jitterPattern = clamp(localJitterPattern, 0, 1);
     }
     return s;
 }

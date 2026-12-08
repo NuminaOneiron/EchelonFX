@@ -1080,6 +1080,7 @@ float3 EFX_Deband_Apply(float3 color, float2 uv, float2 pixelPos, int mode,
 // only the dither stage reads it (one point-sampled fetch per dithered pixel).
 texture EFX_BlueNoiseTex < source = "EchelonFX/EFX_BlueNoise64.png"; > { Width = 64; Height = 64; Format = R8; };
 sampler2D EFX_BlueNoiseSampler { Texture = EFX_BlueNoiseTex; AddressU = WRAP; AddressV = WRAP; MinFilter = POINT; MagFilter = POINT; };
+uniform int EFX_Dither_FrameCount < source = "framecount"; hidden = true; >;
 
 // The blue-noise tile's point-sampling coordinate - the one law for every
 // blue-noise consumer: the pixel's integer position, centered at the half
@@ -1133,8 +1134,17 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
     // by the sampler's WRAP address mode. tex2Dlod keeps the helper free of
     // implicit derivatives (fxc gradient policy, see EFX_SampleColor).
     float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
-    return (mode == 1) ? EFX_Dither_Bayer8(pixelPos)
-                       : tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;
+    if (mode == 1)
+        return EFX_Dither_Bayer8(pixelPos);
+
+    // Cranley-Patterson-style tile rotation: the 64x64 void-and-cluster rank
+    // is translated by a bounded low-discrepancy phase each frame. This keeps
+    // spatial blue-noise properties while decorrelating the same pixel's
+    // threshold across consecutive frames.
+    float2 shift = float2(frac(float(EFX_Dither_FrameCount) * 0.754877666),
+                          frac(float(EFX_Dither_FrameCount) * 0.569840291)) * 64.0;
+    float2 temporalUV = (frac((floor(pixelPos) + shift) / 64.0) + 0.5 / 64.0);
+    return tex2Dlod(EFX_BlueNoiseSampler, float4(temporalUV, 0.0, 0.0)).r;
 }
 
 // Lens-fringe delta for the composite: zero (bit-identical output) when the CA
@@ -2139,6 +2149,25 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         float3 quantized = floor(EFX_ToLinearHDR(max(color, 0.0)) * levels + noise) / levels;
         float3 outColor = EFX_FromLinearHDR(max(quantized, 0.0));
         return (outColor - color) * response;
+    }
+
+    if (implementation == 9)
+    {
+        // 9. Correlated Grain: a normalized 3x3-style spatial mix with a
+        // shared monochrome core and correlated RGB dye offsets. The channel
+        // matrix is strongest at low decorrelation and converges toward the
+        // independent dye channels as decorrelation approaches 1.
+        float2 pp = pixelPos / size;
+        float c = EFX_Grain_Cell(pixelPos, size, float2(0.0, 0.0));
+        float n = EFX_Grain_Cell(pixelPos, size, float2(0.0, -1.0));
+        float s = EFX_Grain_Cell(pixelPos, size, float2(0.0,  1.0));
+        float e = EFX_Grain_Cell(pixelPos, size, float2( 1.0, 0.0));
+        float w = EFX_Grain_Cell(pixelPos, size, float2(-1.0, 0.0));
+        float spatial = (c * 4.0 + n + s + e + w) / 8.0;
+        float rNoise = lerp(spatial, lerp(spatial, c + (e - w) * 0.35, decorr), decorr);
+        float gNoise = lerp(spatial, lerp(spatial, c + (n - s) * 0.35, decorr), decorr);
+        float bNoise = lerp(spatial, lerp(spatial, c + (n - e) * 0.35, decorr), decorr);
+        return float3(rNoise, gNoise, bNoise) * (a * 0.65 * response);
     }
 
     // 8. Simplex Gradient: gradient-noise grain applied through the
