@@ -24,6 +24,7 @@ protection, brightness protection and a light-source emitter gather.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_RayTracingTemporal.fxh"
 
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage (the "Temporal Diffuse Rays" implementation).

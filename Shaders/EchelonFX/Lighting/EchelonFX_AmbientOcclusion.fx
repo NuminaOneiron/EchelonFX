@@ -24,6 +24,7 @@ screen-space shadow casting with penumbra control.
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_RayTracingTemporal.fxh"
 
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage (the "Temporal Contact Rays" implementation).

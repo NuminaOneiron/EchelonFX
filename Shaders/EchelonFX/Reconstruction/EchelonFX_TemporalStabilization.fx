@@ -25,9 +25,8 @@ motion.
 #include "../Core/EchelonFX_Neighborhood.fxh"
 #include "../Core/EchelonFX_Motion.fxh"
 #include "../Core/EchelonFX_RayTracingTemporal.fxh"
-// EchelonFX_RayTracingStoreClamp.fxh provides the shared store-time
-// neighborhood clamp that prevents same-depth ghosting, plus the shared
-// temporal feedback distance parameter. This effect does not ray-march,
+// EchelonFX_RayTracingTemporal.fxh provides the shared validated-history
+// resolver and store-time neighborhood clamp. This effect does not ray-march,
 // generate stochastic rays, or consume the lighting bus.
 
 // History resources must NOT be pooled: their contents are deliberately reused

@@ -1552,7 +1552,7 @@ def validate(root: Path) -> dict[str, Any]:
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
-            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_TemporalStabilization"},
+            "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
             "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
@@ -1652,8 +1652,6 @@ def validate(root: Path) -> dict[str, Any]:
             rt_optical_src = rt_optical_path.read_text(encoding="utf-8") if rt_optical_path.is_file() else ""
             rt_temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
             rt_temporal_src = rt_temporal_path.read_text(encoding="utf-8") if rt_temporal_path.is_file() else ""
-            rt_store_clamp_path = group / "Core" / "EchelonFX_RayTracingStoreClamp.fxh"
-            rt_store_clamp_src = rt_store_clamp_path.read_text(encoding="utf-8") if rt_store_clamp_path.is_file() else ""
             rt_color_path = group / "Core" / "EchelonFX_RayTracingColor.fxh"
             rt_color_src = rt_color_path.read_text(encoding="utf-8") if rt_color_path.is_file() else ""
             check(rt_optical_path.is_file(), "focused Ray Tracing optical module must exist")
@@ -1665,27 +1663,35 @@ def validate(root: Path) -> dict[str, Any]:
             check(rt_temporal_path.is_file(), "focused Ray Tracing temporal-history module must exist")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src and "#pragma once" in rt_temporal_src,
                   "focused temporal-history module must provide the shared motion-distance decay and its include guard")
-            check(rt_store_clamp_path.is_file() and '#include "EchelonFX_RayTracingTemporal.fxh"' in rt_store_clamp_src,
-                  "legacy StoreClamp module name must remain as a compatibility wrapper")
             check(rt_color_path.is_file(), "focused Ray Tracing color module must exist")
-            check("#pragma once" in rt_store_clamp_src
-                  and '#include "EchelonFX_RayTracingTemporal.fxh"' in rt_store_clamp_src,
-                  "legacy StoreClamp module must remain a guarded compatibility wrapper")
-            check('#include "EchelonFX_RayTracingColor.fxh"' in rt_temporal_src,
-                  "temporal-history module must import the shared YCoCg transforms")
+            check('#include "EchelonFX_Common.fxh"' in rt_temporal_src
+                  and '#include "EchelonFX_Motion.fxh"' in rt_temporal_src
+                  and '#include "EchelonFX_RayTracingColor.fxh"' in rt_temporal_src,
+                  "temporal-history module must import Common, canonical Motion, and shared YCoCg transforms")
+            check("float4 EFX_RT_TemporalHistory(" in rt_temporal_src,
+                  "temporal-history module must own the single validated reprojection implementation")
+            check('#include "EchelonFX_RayTracingTemporal.fxh"' not in rt_src,
+                  "ray-tracing core must not force temporal accumulation into non-temporal effects")
             check("float3 EFX_RT_RGBtoYCoCg(float3 c)" in rt_color_src and "float3 EFX_RT_YCoCgtoRGB(float3 ycocg)" in rt_color_src,
                   "compact Ray Tracing color module must own the shared YCoCg transforms")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src,
                   "temporal-history module must export the motion-distance decay constant")
+            for temporal_symbol in (
+                "EFX_RT_TemporalHistory", "EFX_RT_TemporalStoreClamp",
+                "EFX_RT_TEMPORAL_DEPTH_REJECTION", "EFX_RT_TEMPORAL_MIN_SUPPORT",
+                "EFX_RT_TEMPORAL_ADAPT_DROP", "EFX_RT_TEMPORAL_ADAPT_GAIN",
+                "EFX_RT_TEMPORAL_MOTION_PIXELS", "EFX_RT_TEMPORAL_CLAMP_PAD",
+                "EFX_RT_TEMPORAL_MOMENT_GAMMA", "EFX_RT_TEMPORAL_MOMENT_RELAX",
+                "EFX_RT_TEMPORAL_CLAMP_OFFSETS",
+            ):
+                check(temporal_symbol in rt_temporal_src,
+                      f"EchelonFX_RayTracingTemporal.fxh: temporal API symbol {temporal_symbol} missing")
             check("EFX_RT_IGN" in rt_optical_src,
                   "optical module must export the shared interleaved-gradient noise source")
             for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_CosineDirection", "EFX_RT_VNDFNormal", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
-                              "EFX_RT_TemporalHistory", "EFX_RT_TEMPORAL_DEPTH_REJECTION",
-                              "EFX_RT_TEMPORAL_MIN_SUPPORT",
-                              "EFX_RT_EXP_STRIDE_GROWTH", "EFX_RT_TEMPORAL_ADAPT_DROP",
-                              "EFX_RT_TEMPORAL_ADAPT_GAIN", 
+                              "EFX_RT_EXP_STRIDE_GROWTH", 
                               # Round 33 shared quality helpers (the safe-high-impact research items):
                               "EFX_AlbedoConfidence", "EFX_OklabLerp", "EFX_VegetationConfidence"):
                 check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: shared ray-tracing symbol {rt_symbol} missing")
@@ -1717,9 +1723,9 @@ def validate(root: Path) -> dict[str, Any]:
             check("float EFX_VegetationConfidence(float depth, float strength)" in rt_src
                   and "abs(ddx(depth)) + abs(ddy(depth))" in rt_src,
                   "EchelonFX_RayTracing.fxh: the vegetation-confidence helper must be present (the BaBa_SSR lineage: depth-noise gate via hardware ddx/ddy)")
-            check("history = max(history, EFX_EPSILON.xxx);" in rt_src,
+            check("history = max(history, EFX_EPSILON.xxx);" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal resolve must floor the history (the lumenite_QuantAO lineage: data-valid guard against the degenerate zero-history case)")
-            check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_src
+            check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_temporal_src
                   and "catmullStrength * (history - cornerAvg)" in rt_src,
                   "EchelonFX_RayTracing.fxh: the temporal resolve must carry the opt-in Catmull-Rom sharpening (the BaBa lineages: 0-extra-fetch Laplacian sharpen on the existing 4-tap resample)")
             check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_src,
@@ -1736,16 +1742,16 @@ def validate(root: Path) -> dict[str, Any]:
             check(rt_src.find("#ifndef EFX_RT_NO_RAYDATA") < rt_src.find("texture2D EchelonFX_HiZMip0"),
                   "EchelonFX_RayTracing.fxh: the ray-data guard must wrap the bus texture block (Hi-Z pyramid first)")
             # Shared temporal resolve contract (the Motion Vectors consumers):
-            # the validation chain lives exactly once in the shared header.
-            check("if (!EFX_Motion_IsValid(motion))" in rt_src,
+            # the validation chain lives exactly once in the focused temporal module.
+            check("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal history resolve must gate on the published vector's explicit validity flag")
-            check("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_src,
+            check("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal history resolve must apply the consumer-side confidence threshold (negative threshold = contract default)")
-            check("previousUV.x < halfTexel.x || previousUV.y < halfTexel.y" in rt_src,
+            check("previousUV.x < halfTexel.x || previousUV.y < halfTexel.y" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: out-of-bounds reprojections must be rejected (half-texel-inset frame), never wrapped")
-            check("abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25" in rt_src,
+            check("abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
-            check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_src,
+            check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
             check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and "return clamp(payload, clampLo, clampHi);" in rt_temporal_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
@@ -1753,11 +1759,11 @@ def validate(root: Path) -> dict[str, Any]:
             # feedback modulations live exactly once in the shared header.
             check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_temporal_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
-            check("float feedback = historyWeight * saturate(weightSum);" in rt_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_src,
+            check("float feedback = historyWeight * saturate(weightSum);" in rt_temporal_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_temporal_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the temporal feedback must be the caller's History Weight ceiling scaled by the resample support and the optional adaptive-feedback / motion-decay modulations (defaults reduce to the round-2 EMA form bit-identically)")
-            check("abs(history.r - currentPayload.r)" in rt_src and "? abs(history.r - currentPayload.r)" in rt_src,
+            check("abs(history.r - currentPayload.r)" in rt_temporal_src and "? abs(history.r - currentPayload.r)" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the divergence signal must compare the payload channel only for the RG16F layout (its green channel carries the frame tag, not payload data)")
-            check("length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT))" in rt_src,
+            check("length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT))" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the motion-decay distance must be measured in pixels through the canonical PreviousUV delta convention (uv + motion.rg), scaled inside the length so the result stays scalar")
             # GGX VNDF helper (the round-3 SSR glossy port): the simplified
             # destination-domain construction lives here exactly once.
