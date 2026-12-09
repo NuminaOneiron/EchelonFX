@@ -252,30 +252,33 @@ float3 EFX_VCore_AtmosphericTint(float3 color, float depth, float strength)
 
 // --- The centralized Color Preset contract ------------------------------------
 //
-// Every EchelonFX color picker resolves through this suite-wide six-entry table.
-// Adaptive Lens dirt pickers prepend their own Texture entry; their local index
-// 0 is Texture and entries 1..6 map to shared preset IDs 0..5.
+// Every EchelonFX color picker resolves through this suite-wide table. The
+// original six IDs remain frozen so existing ReShade presets retain their
+// exact meaning. Two new hybrid modes append at IDs 6 and 7. Adaptive Lens
+// dirt pickers prepend their local Texture entry; local indices 1..8 map to
+// these shared IDs 0..7.
 //
 //   Natural: the consumer's own tuned default palette.
-//   Chroma:  the consumer's source chromaticity, normalized as a hue/chroma tint.
+//   Chroma:  the consumer's source chromaticity, normalized as hue/chroma.
+//   Source:  the consumer-supplied source RGB, clamped non-negative.
+//   Warm / Cold: the original shared golden-warm and cold-morning palettes.
+//   Custom:  the picker's Color control.
 //   Chromaticity Luma: source chromaticity at the selected Color control's luma.
 //   Luminance Hue: selected Color control's hue/chroma at the source's luma.
-//   Source:  the consumer-supplied source RGB, clamped non-negative.
-//   Custom:  the picker's Color control.
 //
-// The Color control is the palette anchor for the two hybrid modes. Each
-// picker ships with that control equal to its own Natural color, so the new
-// modes have an effect-specific starting palette without adding hidden state.
-// The fixed Warm/Cold colors are retired.
-//
-// Preset IDs are stored in ReShade INI presets. The migration utility
-// Harness/scripts/migrate-color-presets.py remaps old IDs before loading them.
+// The hybrid modes use the existing Color control as their palette anchor.
+// Existing Color Preset values 0..5 and every shipped default are unchanged.
 #define EFX_PRESET_NATURAL            0
 #define EFX_PRESET_CHROMA             1
-#define EFX_PRESET_CHROMATICITY_LUMA  2
-#define EFX_PRESET_LUMINANCE_HUE      3
-#define EFX_PRESET_SOURCE             4
+#define EFX_PRESET_SOURCE             2
+#define EFX_PRESET_WARM               3
+#define EFX_PRESET_COLD               4
 #define EFX_PRESET_CUSTOM             5
+#define EFX_PRESET_CHROMATICITY_LUMA  6
+#define EFX_PRESET_LUMINANCE_HUE      7
+
+static const float3 EFX_PRESET_WARM_COLOR = float3(0.90, 0.75, 0.45);
+static const float3 EFX_PRESET_COLD_COLOR = float3(0.55, 0.65, 0.80);
 
 // Resolve a picker color from its selector and consumer-supplied values.
 // customColor is the palette anchor; sourceColor is the consumer's source RGB;
@@ -293,24 +296,28 @@ float3 EFX_ResolveColorPreset(int preset, float3 naturalColor, float3 customColo
         c = saturate(naturalColor);
     else if (preset == EFX_PRESET_CHROMA)
         c = saturate(chromaColor);
+    else if (preset == EFX_PRESET_SOURCE)
+        c = source;
+    else if (preset == EFX_PRESET_WARM)
+        c = EFX_PRESET_WARM_COLOR;
+    else if (preset == EFX_PRESET_COLD)
+        c = EFX_PRESET_COLD_COLOR;
     else if (preset == EFX_PRESET_CHROMATICITY_LUMA)
     {
-        // Keep source chromaticity while replacing its luminance with the
-        // selected palette's luminance. Black has no defined chromaticity.
+        // Preserve source chromaticity while setting the selected Color
+        // control's luminance. Black source pixels have no defined hue.
         c = (sourceLuma > EFX_EPSILON)
           ? source * (paletteLuma / sourceLuma)
           : palette;
     }
     else if (preset == EFX_PRESET_LUMINANCE_HUE)
     {
-        // Keep source luminance while using the selected palette's hue/chroma.
-        // A black palette has no defined hue, so use neutral gray instead.
+        // Preserve source luminance while using the selected Color control's
+        // hue/chroma. A black palette has no defined hue, so return neutral.
         c = (paletteLuma > EFX_EPSILON)
           ? palette * (sourceLuma / paletteLuma)
           : sourceLuma.xxx;
     }
-    else if (preset == EFX_PRESET_SOURCE)
-        c = source;
     return c;
 }
 
