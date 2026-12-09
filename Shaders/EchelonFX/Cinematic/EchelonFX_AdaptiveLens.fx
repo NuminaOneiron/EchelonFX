@@ -2084,11 +2084,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         [unroll]
         for (int s = 0; s < 3; ++s)
         {
-            // FIXED sub-sample offset (the flicker fix): the verbatim
-            // Sobol multiplier range 0.1 / 0.6 / 1.1 from the FFT diffraction-
-            // spike reference, with NO temporal phase advancement. The fixed
-            // offsets are bit-stable across frames so a stationary bright source
-            // renders an identical streak every frame.
+            // Fixed Sobol multipliers from the FFT diffraction-spike reference.
+            // Keeping the offsets constant makes stationary-source streaks
+            // stable across frames without temporal phase advancement.
             const float jy = 0.1 + 0.5 * float(s);
             const float v = jy * kernelFreq * t0;
             // Numerically stable sinc (sin(v)/v): the Taylor series
@@ -2178,8 +2176,8 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             // per-blade — the streak-axis CA is uniform along the streak).
             const float2 caOff = bdir * anamCAOffsetUV;
             // The pair fetches split into two unrolled ten-iteration halves:
-            // the twenty-pair grid halves every tap gap (the continuity fix)
-            // while each unrolled sampling loop stays below the 16-trip
+            // The twenty-pair grid halves each tap gap while keeping each
+            // unrolled sampling loop below the 16-trip
             // threshold where forced unrolls that sample become an X3511
             // driver-rejection risk. The halves accumulate in the same
             // j = 1..20 order, so the output is bit-identical to the single
@@ -3424,11 +3422,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float amb = saturate(EFX_AL_DirtAmbient);
         // dirtDrive lerps between the per-pixel local mask (centerMask, the
         // Atmospheric Response = 0 "pure local response" pole) and the wider
-        // neighborhood average (sourceMask, the = 1 "full neighborhood
-
-        // screenMask, which was a no-op after AO-NEW-2 set screenMask =
-        // sourceMask; this restores the documented slider behavior using the
-        // centerMask exposed above.
+        // neighborhood average (sourceMask, the = 1 "full neighborhood")
+        // endpoint). The local center value preserves the slider's distinct
+        // local-to-neighborhood response.
         float dirtDrive = lerp(centerMask, sourceMask, amb);
         // The dirt pathway CA contributions were removed (the
         // Ambient Dirt CA Visibility and Dirt Modulation CA Visibility
