@@ -1604,7 +1604,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the no-depth implementation fallback must be an exact neutral passthrough")
             check("else if (EFX_Sky_Implementation == 1 && depthState.usable)" in src,
                   f"{eid}: Aerial Perspective must execute only when usable depth is available")
-            check(not re.search(r"uniform\s+(?:texture|sampler)\\w*\s+", src, re.I),
+            check(not re.search(r"uniform\s+(?:texture|sampler)\w*\s+", src, re.I),
                   f"{eid}: the analytic implementation must not add private texture or sampler resources")
         if eid == "EchelonFX_VolumetricFog":
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
