@@ -741,3 +741,99 @@ The baseline comparison reports `compileTimeMsTotal` improving from 3,673 ms to 
 The environment did not execute shaders on a physical GPU. The Linux compiler run uses real HLSL, GLSL, and SPIR-V generators; DXBC/DXIL labels are validated through the HLSL code-generation path rather than producing native D3D bytecode. Visual tolerance was skipped because no external capture pairs were provided. No GPU frame-time, actual VRAM use, ReShade live-runtime load time, or image-quality equivalence claim is made.
 
 No effect, technique, pass, implementation, quality tier, uniform, texture, sampler, user control, setting group, preset-facing name, or shared override was removed or renamed. No pass fusion or technique bundling was attempted: this change was limited to include ownership and compiler input, and does not have physical-GPU visual-equivalence evidence for more invasive render-pipeline changes.
+
+
+## 14. Consumer-specific VolumetricCore decomposition — commit 39bc7e4
+
+This stage isolates helper implementations that are consumed by exactly one effect, while keeping shared numerical and color routines in the common VolumetricCore. The implementation bodies and public helper names were relocated intact; the three consuming effects import their focused module immediately after the shared base header.
+
+### 14.1 Module ownership
+
+| Module | Original helper implementations | Sole consumer |
+|---|---|---|
+| `EchelonFX_VolumetricDustCore.fxh` | Hash33, FBM, DomainWarp, DepthRatio, AtmosphericFade, ComputeWind, MoteFloatMotion, StepTransmittance, MidTransmittance, OpacityFromTransmittance, ApplyColorPostProcess, MoteLifecycleOpacity | Volumetric Dust |
+| `EchelonFX_VolumetricFogCore.fxh` | ExtinctionTerm, AmbientColorLayered | Volumetric Fog |
+| `EchelonFX_VolumetricVirtualLightsCore.fxh` | SurfaceTint | Virtual Lights |
+
+The base retains the routines with multiple consumers, including ValueNoise3, DepthAnchoredPhase, ToneMappedLuma, SceneLumaAdapt, BrightnessGate, LightResponse, HGPhase, HGLightResponse, AmbientColor, ScatteringTint, ColorAdaptation, AtmosphericTint, DominantChroma and LocalChroma. This avoids reintroducing duplicate implementations simply to reduce include volume.
+
+The existing regression validator now checks the original function ownership, absence of these effect-specific APIs from the base, module include guards, base-before-extension include order, and sole-consumer boundaries. It also keeps the mathematical extinction regression pinned to the Fog module, where its canonical formula now resides.
+
+### 14.2 Structural inventory
+
+| Metric | Previous validated revision (8f32bafb) | Current (39bc7e4) | Delta |
+|---|---:|---:|---:|
+| Effect files | 22 | 22 | 0 |
+| EchelonFX headers | 27 | 30 | +3 |
+| Techniques | 22 | 22 | 0 |
+| Passes | 116 | 116 | 0 |
+| Effect uniform declarations | 1,492 | 1,492 | 0 |
+| Visible effect uniform declarations | 1,417 | 1,417 | 0 |
+| Texture declarations / samplers | 49 / 49 | 49 / 49 | 0 / 0 |
+| Parsed functions / unique signatures | 288 / 288 | 288 / 288 | 0 / 0 |
+| Direct effect include directives | 104 | 107 | +3 |
+| Unique transitive EchelonFX include edges | 137 | 140 | +3 |
+| Transitive edge visits across effect closures | 395 | 398 | +3 |
+| Maximum include depth | 3 | 3 | 0 |
+| Unresolved includes / cycles | 0 / 0 | 0 / 0 | 0 / 0 |
+| Raw EchelonFX source bytes | 2,880,895 | 2,884,057 | +3,162 |
+| Aggregate preprocessed source bytes | 2,660,805 | 2,637,134 | **−23,671 (−0.890%)** |
+
+The shared `EchelonFX_VolumetricCore.fxh` decreased from 33,138 bytes to 17,241 bytes (−15,897 bytes, approximately −48.0%). The three focused modules contain the relocated implementations and their contextual comments. The raw source grows slightly because it now has three explicit module boundaries; the aggregate preprocessed source falls because the effects no longer parse unrelated helper bodies.
+
+### 14.3 Per-effect preprocessed output
+
+| Effect | Previous bytes | Current bytes | Delta |
+|---|---:|---:|---:|
+| Adaptive Lens | 242,927 | 236,762 | −6,165 |
+| Depth of Field | 137,254 | 131,089 | −6,165 |
+| Volumetric Dust | 172,069 | 170,875 | −1,194 |
+| Volumetric Fog | 151,244 | 146,490 | −4,754 |
+| Virtual Lights | 234,416 | 229,023 | −5,393 |
+| Other 17 effects | unchanged | unchanged | 0 |
+
+The full 23,671-byte reduction is the sum of these five translation-unit deltas. The effects not consuming VolumetricCore are unchanged in preprocessed output.
+
+### 14.4 Current compile-cost and structural rankings
+
+The table ranks the latest architecture artifact by its compiler-cost composite and includes the measured structural components. Compile medians are single-run per-effect observations over the nine configured compiler targets; they are not repeated cold-cache measurements.
+
+| Rank | Effect | Median ms | Preprocessed bytes | Passes | Header bytes | Headers | Samples/pixel | ALU weight | Loops | Loop branches |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Reflections | 43 | 196,516 | 4 | 264,261 | 11 | 43 | 874 | 12 | 71 |
+| 2 | Adaptive Lens | 42 | 236,762 | 38 | 206,632 | 10 | 326 | 1,988 | 18 | 16 |
+| 3 | Ambient Occlusion | 38 | 176,293 | 9 | 260,676 | 13 | 55 | 865 | 12 | 82 |
+| 4 | Virtual Lights | 32 | 229,023 | 3 | 294,341 | 14 | 22 | 565 | 6 | 15 |
+| 5 | Global Illumination | 32 | 159,498 | 4 | 261,660 | 12 | 33 | 687 | 8 | 63 |
+| 6 | Volumetric Dust | 31 | 170,875 | 1 | 287,403 | 12 | 9 | 570 | 10 | 26 |
+| 7 | Volumetric Fog | 28 | 146,490 | 1 | 282,436 | 12 | 8 | 525 | 10 | 18 |
+| 8 | Depth of Field | 24 | 131,089 | 6 | 170,634 | 7 | 39 | 759 | 17 | 17 |
+| 9 | Color Tone | 21 | 120,332 | 1 | 159,440 | 6 | 10 | 474 | 2 | 10 |
+| 10 | HDR | 21 | 111,849 | 11 | 163,507 | 8 | 25 | 574 | 8 | 14 |
+
+The current transitive include-volume leaders are Virtual Lights (294,341 bytes), Volumetric Dust (287,403), Volumetric Fog (282,436), Reflections (264,261), Global Illumination (261,660), Ambient Occlusion (260,676), Adaptive Lens (206,632), Depth of Field (170,634), Framework (169,152), and Color Tone (159,440).
+
+The pass-count ranking remains Adaptive Lens (38), Framework (14), HDR (11), Ambient Occlusion (9), Bloom (7), Depth of Field (6), Reflections (4), Global Illumination (4), Temporal Stabilization (4), and Virtual Lights (3). Pass counts did not change in this refactor. The pass ranking is a runtime-structure indicator, not a substitute for measured GPU cost.
+
+### 14.5 Dedicated EchelonFX validation
+
+The dedicated deep-validation workflow completed successfully on 2026-12-09 for commit `39bc7e40087b4312b9a99d2e36a94b388b801c41`, run `48208513729`.
+
+| Validation | Result |
+|---|---:|
+| Compiler matrix | 198 / 198 passed across 9 targets |
+| Compiler warnings | 0 |
+| Selector and quality/implementation permutations | 697 / 697 passed |
+| Selector definitions / selector cases / quality cases | 47 / 229 / 468 |
+| Stress scenarios | 31 / 31 passed |
+| Source-contract checks | 4,790 passed, 0 failed |
+| Golden compatibility | Pass |
+| Include graph | 140 unique edges; depth 3; 0 unresolved includes; 0 cycles |
+| Resource-audit self-test | 39 / 39 passed |
+| Declared resource budgets | 6 / 6 resolutions passed |
+
+The Harness benchmark comparison reports `compileTimeMsTotal` changing from 3,078 ms to 2,251 ms (−26.87%) and `compileTimeMsMedian` from 26 ms to 19 ms (−26.92%). These figures are a single hosted-run comparison and are directional only; they do not prove a controlled cold-load improvement. Preprocessed bytes measure compiler input after preprocessing, not generated machine-code size. Structural samples/ALU/loop metrics are source estimates, not GPU occupancy or frametime.
+
+The generic all-groups `shader-harness` workflow remains a separate limitation. Its Linux job passed the EchelonFX source-contract and resource checks but failed the wider tree gates because the repository has no provenance manifest for that promotion gate and the environment cannot run lavapipe/vkexec for real GPU execution; the baseline sweep also reported missing expected groups. Its Windows leg was still executing the cross-platform validation step when this report was prepared. These failures are not reported as EchelonFX shader compilation failures and were not hidden by weakening those gates.
+
+No physical GPU execution, visual-tolerance capture comparison, live ReShade runtime load test, or user-supplied legacy `.ini` preset load was performed. No pass fusion, MRT merge, technique bundling, uniform consolidation or quality-tier change was introduced: this stage changes optional helper ownership only. The 22 effect identities, 22 techniques, 116 passes, 1,492 effect uniforms, 49 texture declarations, 49 samplers, implementation selectors, quality selections and shared Framework override contracts remain unchanged.
