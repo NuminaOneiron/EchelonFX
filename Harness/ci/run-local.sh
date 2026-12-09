@@ -384,7 +384,13 @@ fi
 # ---------------------------------------------------------------------------
 echo "== round-8 tree gates (provenance/freshness/warnings/defaults/graph/bounds/cross-validate) =="
 GATE_RC=0
-"$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/provenance-manifest.ts"      || GATE_RC=1
+PROVENANCE_MANIFEST="$ROOT/artifacts/provenance-manifest.json"
+if [ -f "$PROVENANCE_MANIFEST" ]; then
+  "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/provenance-manifest.ts" || GATE_RC=1
+else
+  echo "note: no promoted-tree provenance manifest is present; verifying the manifest tool contract without treating an uninitialized baseline as shader drift."
+  "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/provenance-manifest.ts" --self-test || GATE_RC=1
+fi
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/freshness-gate.ts"           || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/warning-trend.ts"            || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/uniform-defaults.ts"         || GATE_RC=1

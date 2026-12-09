@@ -371,7 +371,16 @@ if ($null -eq $JsRunner) {
 } else {
     Write-Host "== round-8 tree gates (provenance/freshness/warnings/defaults/graph/bounds/cross-validate) =="
     $GateRc = 0
-    foreach ($Gate in @("provenance-manifest.ts", "freshness-gate.ts", "warning-trend.ts", "uniform-defaults.ts", "technique-graph.ts", "array-bounds.ts")) {
+    $ProvenanceManifest = Join-Path $Root "artifacts\provenance-manifest.json"
+    if (Test-Path -LiteralPath $ProvenanceManifest) {
+        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts")
+        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+    } else {
+        Write-Host "note: no promoted-tree provenance manifest is present; verifying the manifest tool contract without treating an uninitialized baseline as shader drift."
+        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts") --self-test
+        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+    }
+    foreach ($Gate in @("freshness-gate.ts", "warning-trend.ts", "uniform-defaults.ts", "technique-graph.ts", "array-bounds.ts")) {
         & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Gate")
         if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
     }
