@@ -909,6 +909,9 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_DetailAnalysis.fxh": True,
         "EchelonFX_RayTracingVolumetric.fxh": False,
         "EchelonFX_RayTracingSpatial.fxh": False,
+        "EchelonFX_VolumetricDustCore.fxh": False,
+        "EchelonFX_VolumetricFogCore.fxh": False,
+        "EchelonFX_VolumetricVirtualLightsCore.fxh": False,
         "EchelonFX_RayTracingAO.fxh": False,
         "EchelonFX_RayTracingGI.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
@@ -928,6 +931,9 @@ def validate(root: Path) -> dict[str, Any]:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
+    volumetric_dust_source = optional_module_sources.get("EchelonFX_VolumetricDustCore.fxh", "")
+    volumetric_fog_source = optional_module_sources.get("EchelonFX_VolumetricFogCore.fxh", "")
+    volumetric_vl_source = optional_module_sources.get("EchelonFX_VolumetricVirtualLightsCore.fxh", "")
     adaptive_sampling_source = optional_module_sources.get("EchelonFX_AdaptiveSampling.fxh", "")
     quality_scaling_source = optional_module_sources.get("EchelonFX_QualityScaling.fxh", "")
     compositing_source = optional_module_sources.get("EchelonFX_Compositing.fxh", "")
@@ -970,13 +976,76 @@ def validate(root: Path) -> dict[str, Any]:
     check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in volumetric_core_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
     # ---- VolumetricCore consolidation pins: the canonical implementations
     # are isolated in an opt-in header and shared by the relevant consumers.
-    check("float EFX_VCore_ExtinctionTerm(float x)" in volumetric_core_source
-          and "saturate(1.0 - exp2(-max(x, 0.0) * 1.442695))" in volumetric_core_source,
-          "the canonical exponential extinction term must live in EchelonFX_VolumetricCore.fxh; per-effect copies remain retired")
+    check("float EFX_VCore_ExtinctionTerm(float x)" in volumetric_fog_source
+          and "saturate(1.0 - exp2(-max(x, 0.0) * 1.442695))" in volumetric_fog_source
+          and "float EFX_VCore_ExtinctionTerm(float x)" not in volumetric_core_source,
+          "the canonical exponential extinction term must live in EchelonFX_VolumetricFogCore.fxh; per-effect copies remain retired")
     check("float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)" in volumetric_core_source,
           "the luminance-preserving scattering tint must live in EchelonFX_VolumetricCore.fxh")
-    check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in volumetric_core_source,
+    check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in volumetric_fog_source
+          and "float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" not in volumetric_core_source,
           "the layered ambient estimate must live in EchelonFX_VolumetricCore.fxh")
+    # Consumer-specific VolumetricCore helpers must remain single-source and
+    # must be parsed only by the effect that consumes them.
+    const_volumetric_dust_api = (
+        "float3 EFX_VCore_Hash33(float3 p)", "float EFX_VCore_FBM(float3 p)",
+        "float2 EFX_VCore_DomainWarp(float2 p)", "float EFX_VCore_DepthRatio(float stepDepth, float marchDistance)",
+        "float EFX_VCore_AtmosphericFade(float stepDepth, float marchDistance, float atmosphericPerspective)",
+        "void EFX_VCore_ComputeWind(", "void EFX_VCore_MoteFloatMotion(",
+        "float EFX_VCore_StepTransmittance(", "float EFX_VCore_MidTransmittance(",
+        "float EFX_VCore_OpacityFromTransmittance(", "void EFX_VCore_ApplyColorPostProcess(",
+        "float EFX_VCore_MoteLifecycleOpacity(",
+    )
+    const_volumetric_fog_api = (
+        "float EFX_VCore_ExtinctionTerm(float x)",
+        "float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)",
+    )
+    check(all(name in volumetric_dust_source for name in const_volumetric_dust_api)
+          and all(name not in volumetric_core_source for name in const_volumetric_dust_api),
+          "Dust-only noise, wind, mote, transmittance and post-process helpers must live in the optional Dust core")
+    check(all(name in volumetric_fog_source for name in const_volumetric_fog_api)
+          and all(name not in volumetric_core_source for name in const_volumetric_fog_api),
+          "Fog-only extinction and layered ambient helpers must live in the optional Fog core")
+    check("float3 EFX_VCore_SurfaceTint(float3 emission, float3 sceneColor, float response)" in volumetric_vl_source
+          and "float3 EFX_VCore_SurfaceTint(float3 emission, float3 sceneColor, float response)" not in volumetric_core_source,
+          "the Virtual Lights-only surface-response helper must live in its optional core")
+    for module_name in ("EchelonFX_VolumetricDustCore.fxh",
+                        "EchelonFX_VolumetricFogCore.fxh",
+                        "EchelonFX_VolumetricVirtualLightsCore.fxh"):
+        module = optional_module_sources.get(module_name, "")
+        check(module.startswith("/*") and "#pragma once" in module
+              and "Include this header after EchelonFX_VolumetricCore.fxh" in module,
+              f"{module_name}: optional VolumetricCore module must be include-guarded and document its base-header ordering")
+    dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
+    fog_path = group / "Cinematic" / "EchelonFX_VolumetricFog.fx"
+    vl_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
+    dust_effect_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
+    fog_effect_source = fog_path.read_text(encoding="utf-8") if fog_path.is_file() else ""
+    vl_effect_source = vl_path.read_text(encoding="utf-8") if vl_path.is_file() else ""
+    def _ordered_include_pair(source: str, base: str, optional: str) -> bool:
+        base_pos = source.find(base)
+        optional_pos = source.find(optional)
+        return base_pos >= 0 and optional_pos > base_pos
+    check(_ordered_include_pair(dust_effect_source,
+                                '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                '#include "../Core/EchelonFX_VolumetricDustCore.fxh"'),
+          "Volumetric Dust must import its Dust-specific helper module after the shared VolumetricCore")
+    check(_ordered_include_pair(fog_effect_source,
+                                '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                '#include "../Core/EchelonFX_VolumetricFogCore.fxh"'),
+          "Volumetric Fog must import its Fog-specific helper module after the shared VolumetricCore")
+    check(_ordered_include_pair(vl_effect_source,
+                                '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                '#include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"'),
+          "Virtual Lights must import its surface-response helper after the shared VolumetricCore")
+    check('#include "../Core/EchelonFX_VolumetricDustCore.fxh"' not in fog_effect_source
+          and '#include "../Core/EchelonFX_VolumetricDustCore.fxh"' not in vl_effect_source
+          and '#include "../Core/EchelonFX_VolumetricFogCore.fxh"' not in dust_effect_source
+          and '#include "../Core/EchelonFX_VolumetricFogCore.fxh"' not in vl_effect_source
+          and '#include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"' not in dust_effect_source
+          and '#include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"' not in fog_effect_source,
+          "each optional volumetric helper header must remain local to its sole consuming effect")
+
     check("float3 EFX_VCore_WorldSpaceOffset(" not in volumetric_core_source,
           "the retired EFX_VCore_WorldSpaceOffset must not return (the centralized Positioning Space family is isolated in EchelonFX_RayTracingSpatial.fxh)")
     # ---- Optional Positioning Space subsystem (Core/EchelonFX_RayTracingSpatial.fxh):
@@ -2557,7 +2626,7 @@ def validate(root: Path) -> dict[str, Any]:
             # (The Height Fog signed-distance pins were retired with the
             # implementation in Task 44.)
             check(src.count("EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density)") == 2,
-                  f"{eid}: the Distance and Scattered Fog extinction call sites must pass the plain density*spanPos' product through the shared EFX_VCore_ExtinctionTerm core (the canonical exponential-extinction implementation in EchelonFX_VolumetricCore.fxh); the function already converts the natural-to-base-2 exponent internally")
+                  f"{eid}: the Distance and Scattered Fog extinction call sites must pass the plain density*spanPos' product through the shared EFX_VCore_ExtinctionTerm core (the canonical exponential-extinction implementation in EchelonFX_VolumetricFogCore.fxh); the function already converts the natural-to-base-2 exponent internally")
             check("EFX_Kernel_DepthGateD(fogDepth, depthState, 1.0)" in src
                   and "EFX_Kernel_DepthGate(uv, depthState" not in src,
                   f"{eid}: the main composite path must reuse the already-sampled linearized depth via EFX_Kernel_DepthGateD with a NEUTRAL presence of 1.0 - the raw layer already carries the extinction fade exactly once, and the prior saturate(fogAmount * strength * 2.0) presence re-applied it in Normal mode (the documented 1 - exp(-d' * density) curve rendered as 2a^2 below half extinction)")
@@ -2602,7 +2671,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the retired Light Wave functionality must not return (removed with its subgroup, its uniforms and its animation block)")
             check("noiseDebug = 0.0;" in src,
                   f"{eid}: the Motion Field diagnostic must render 0 (no motion) while the atmospheric motion is off, matching the neutral bypass path; the prior 1.0 default read as motion everywhere")
-            check("extinction 1 - 2^(-x * log2(e)) == 1 - e^(-x)" in volumetric_core_source,
+            check("extinction 1 - 2^(-x * log2(e)) == 1 - e^(-x)" in volumetric_fog_source,
                   f"{eid}: the canonical extinction identity comment must live with the shared EFX_VCore_ExtinctionTerm core implementation (1 - 2^(-x * log2(e)) == 1 - e^(-x); the prior 1 - 2^(-x * ln2) was mathematically wrong)")
             # Task 50 regression pins.
             # VF-NEW-1: the bypass path (strength=0 or density=0) must early-

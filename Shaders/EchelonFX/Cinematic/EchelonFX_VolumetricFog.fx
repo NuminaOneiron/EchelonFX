@@ -30,6 +30,7 @@ responses shared with the Volumetric Dust effect.
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_VolumetricCore.fxh"
+#include "../Core/EchelonFX_VolumetricFogCore.fxh"
 #define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
 
