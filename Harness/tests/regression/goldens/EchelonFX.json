@@ -1770,7 +1770,10 @@
     },
     {
       "n": "EFX_AL_AmbientDirtTexture",
-      "d": "0"
+      "d": "0",
+      "i": [
+        "EFX_CATALOG_DIRT_ITEMS"
+      ]
     },
     {
       "n": "EFX_AL_AmbientDirtTint",
@@ -2092,7 +2095,10 @@
     },
     {
       "n": "EFX_AL_DirtTexture",
-      "d": "0"
+      "d": "0",
+      "i": [
+        "EFX_CATALOG_DIRT_ITEMS"
+      ]
     },
     {
       "n": "EFX_AL_DirtThreshold",
@@ -4016,7 +4022,10 @@
     },
     {
       "n": "EFX_ColorTone_LUTProfile",
-      "d": "0"
+      "d": "0",
+      "i": [
+        "EFX_CATALOG_LUT_ITEMS"
+      ]
     },
     {
       "n": "EFX_ColorTone_LUTSource",
