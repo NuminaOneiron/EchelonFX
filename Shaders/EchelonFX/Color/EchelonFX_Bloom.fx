@@ -21,6 +21,7 @@ the shared blending contract inside the effect's affected region.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_LinearHDR.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
 #include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
