@@ -123,6 +123,20 @@ uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip = "Fine-versus-broad balance shared by every implementation except RCAS (whose clip-solved lobe supersedes both Detail and Edge Protection by construction): Adaptive Contrast, High-Pass Residual and Multi-Scale Residual bias the analysis weight between the tightest ring (fine texture) and the dilated rings (broader structure), and Multi-Scale Residual also blends its fine and coarse band gains; Edge-Adaptive Amplification broadens its CAS neighborhood mean toward the dilated band below the neutral point and tightens it to the axial mean above; Weighted Neural-Style Residual and Directional Edge Sharpening blend their residual toward a broad ring-mean high-pass below the neutral point (their fixed kernels stay the fine reference at 0.5 and above); Variable-Sigma (NVGFE) biases its neighborhood mean between the tight axial 4-tap and the full 8-tap form exactly like Edge-Adaptive Amplification; Local-Laplacian Sharpen widens its Gaussian base toward the shared dilated band below the neutral point (its dedicated Remap Strength slider remains the response character). At the Performance quality tier the neighborhood is a single axial ring, so the ring-weight bias (Adaptive Contrast, High-Pass Residual), the CAS and NVGFE neighborhood-mean bias and the Multi-Scale coarse band are inert there; the broad high-pass blends below 0.5 and the Multi-Scale fine gain still apply. Neutral at 0.5.";
 > = 0.5;
 
+uniform int EFX_Sharp_TonalTargetingHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Tonal Targeting"; ui_tooltip = "Section label, not a functional control. The settings below restrict sharpening by highlight and shadow luminance."; > = 0;
+
+uniform float EFX_Sharp_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Sharpening"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
+    ui_tooltip = "Luma above which the sharpening residual fades out over a soft knee (up to 0.2 wide, clamped to the remaining bright range), protecting blown highlights from amplified ringing - the same BlendIf-style dark/light keying the Local Contrast effect's threshold pair uses. 1.0 (the default) disables highlight protection entirely; lower values restrict the sharpening away from the bright range.";
+> = 1.0;
+
+uniform float EFX_Sharp_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Sharpening"; ui_label = "Shadow Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
+    ui_tooltip = "Luma below which the sharpening residual fades in over a soft knee (up to 0.2 wide, clamped to the remaining dark range), protecting crushed shadows from noise amplification. 0.0 (the default) disables shadow protection entirely; higher values restrict the sharpening away from the dark range.";
+> = 0.0;
+
+uniform int EFX_Sharp_EdgeProtectionHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Edge & Artifact Protection"; ui_tooltip = "Section label, not a functional control. The settings below protect edges and suppress ringing, halos and unstable detail."; > = 0;
+
 uniform float EFX_Sharp_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip = "Strength of the edge gating applied before the shared limiters: attenuates the residual where the axial luma contrast is already strong (Adaptive Contrast, and at half strength the plain High-Pass Residual), tightens the CAS amplification floor, sharpens the directional edge-map selectivity, scales the artifact-suppression cross of Weighted Neural-Style Residual (0.5 is its default coefficient; the cross itself joins at Balanced), drives the edge-response mask of Multi-Scale Residual, tightens the variable-sigma ceiling of Variable-Sigma (NVGFE) so protected settings cut the denoise response in low-range regions harder, and gates the Local-Laplacian residual through the same axial-contrast factor as Adaptive Contrast. 0 disables edge gating; 0.5 is the default reference response. RCAS consumes neither this control nor Detail - its clip-solved lobe supersedes both by construction.";
@@ -156,15 +170,6 @@ uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category
 // display-referred read.
 uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Local-Laplacian Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-tap remap strength for Local-Laplacian Sharpen: controls the sin+tanh bump function applied to the center pixel against its 4-tap Gaussian base (the remapped center minus the base forms the residual). Higher = more aggressive detail reshaping. Only consumed by the Local-Laplacian Sharpen implementation."; > = 0.5;
 
-uniform float EFX_Sharp_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Sharpening"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma above which the sharpening residual fades out over a soft knee (up to 0.2 wide, clamped to the remaining bright range), protecting blown highlights from amplified ringing - the same BlendIf-style dark/light keying the Local Contrast effect's threshold pair uses. 1.0 (the default) disables highlight protection entirely; lower values restrict the sharpening away from the bright range.";
-> = 1.0;
-
-uniform float EFX_Sharp_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Sharpening"; ui_label = "Shadow Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma below which the sharpening residual fades in over a soft knee (up to 0.2 wide, clamped to the remaining dark range), protecting crushed shadows from noise amplification. 0.0 (the default) disables shadow protection entirely; higher values restrict the sharpening away from the dark range.";
-> = 0.0;
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_Sharp_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the areas or regions where this effect is active (the effect's own regional composition gates the blend exactly like the effect itself). Blending is implicitly active for this effect regardless of the framework's Blending settings. When disabled, the global full-screen Blending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
