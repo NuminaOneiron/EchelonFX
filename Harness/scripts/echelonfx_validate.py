@@ -2628,7 +2628,7 @@ def validate(root: Path) -> dict[str, Any]:
             check('ui_category = "Polygonal Bokeh"' not in src and 'ui_category = "Bokeh Highlights"' not in src,
                   f"{eid}: bokeh variants remain subsections of the primary Depth of Field group")
             category_order_match = re.search(r'ui_category_order\s*=\s*"([^"]*)"', src)
-            category_order = category_order_match.group(1).split("\\0") if category_order_match else []
+            category_order = [item for item in category_order_match.group(1).split("\\0") if item] if category_order_match else []
             expected_category_order = ["Depth of Field", "Sky Atmosphere", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
             check(category_order == expected_category_order,
                   f"{eid}: Sky Atmosphere must immediately follow Depth of Field in the explicit UI order")
