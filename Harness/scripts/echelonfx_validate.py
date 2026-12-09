@@ -1578,11 +1578,11 @@ def validate(root: Path) -> dict[str, Any]:
                     for slot in (1, 2, 3)
                 ]
                 tooltip_values = [
-                    (re.search(r'ui_tooltip\\s*=\\s*"([^"]*)"', line) or [None, ""])[1]
+                    (re.search(r'ui_tooltip\s*=\s*"([^"]*)"', line) or [None, ""])[1]
                     for line in declarations
                 ]
                 defaults = [
-                    (re.search(r">\\s*=\\s*([^;]+);", line) or [None, ""])[1].strip()
+                    (re.search(r">\s*=\s*([^;]+);", line) or [None, ""])[1].strip()
                     for line in declarations
                 ]
                 check(all(declarations) and tooltip_values == [expected_tooltip] * 3
