@@ -296,20 +296,17 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip = "March reach scale (0.02, the default, is each implementation's calibrated reach). Each implementation applies it to its own reach law: Stochastic a depth-scaled length, Adaptive Thickness a 4.0 span bounded only by the screen exit, Linear Trace the perspective step size, Exponential and Glossy Blend the stride base, Hi-Z Conservative the screen-diagonal march cap. Higher reaches further in every implementation.";
 > = 0.02;
+uniform bool EFX_SSR_OverrideFOV < ui_category = "Reflections"; ui_label = "Override Camera Field Of View"; ui_tooltip = "When enabled, use this effect's local Camera Field Of View and Field Of View Axis. When disabled and the framework is active, inherit the Framework's shared vertical Camera Field Of View."; > = false;
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip = "The game's field of view in degrees, in the convention selected by 'Field Of View Axis' below. This number decides the entire reconstructed world, so it is the single most important setting here: too small and every reflection is pulled toward the screen centre (a floor's reflection of the room collapses to a point instead of spreading into the distance), too large and it spreads past the geometry. Games advertise either a horizontal or a vertical FOV, which is why entering a game's advertised '90' as a vertical value warps everything - pick the matching axis instead of converting by hand.";
+    ui_tooltip = "Local camera FOV in degrees. Used only while Override Camera Field Of View is enabled (or when the framework is inactive); otherwise the Framework shared vertical FOV is inherited.";
 > = 75.0;
-// (The FOV default aligns with the suite-wide 75 degrees the GI / AO /
-// Virtual Lights cameras and the framework's global FOV use: the former
-// 70 reconstructed a different world than the sibling effects whenever
-// both ran, unless the user aligned every dial by hand.)
 
 uniform int EFX_SSR_FieldOfViewAxis <
     ui_category = "Reflections"; ui_label = "Field Of View Axis"; ui_type = "combo";
     ui_items = "Vertical\0Horizontal\0";
-    ui_tooltip = "Which axis 'Camera Field Of View' describes. Vertical (default) suits Stochastic, Adaptive Thickness, Exponential Trace and Glossy Blend; Horizontal suits Linear Trace and matches what most games advertise. Selecting the right one is what makes the FOV enterable directly: the effect converts internally with tan(vertical/2) = tan(horizontal/2) / aspect.";
+    ui_tooltip = "Axis convention for the local Camera Field Of View. Applies only while Override Camera Field Of View is enabled (or when the framework is inactive); the Framework shared FOV is always vertical.";
 > = 0;
 
 uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
@@ -2430,6 +2427,22 @@ float EFX_SSR_LocalDepthVariation(float2 uv, float centerDepth)
 // Estimate pass: resolve the shared setup, dispatch, apply the optional
 // motion-validated temporal resolve, publish radiance + region.
 // ===========================================================================
+// Resolve one camera projection for the estimate and composite passes.
+// The framework publishes a vertical FOV; the local axis selector applies
+// only when the local override is active (or the framework is inactive).
+void EFX_SSR_CameraTangentPair(bool frameworkActive, out float tanV, out float tanH)
+{
+    const bool inheritFrameworkFov = frameworkActive && !EFX_SSR_OverrideFOV;
+    const float cameraFov = inheritFrameworkFov ? EFX_Kernel_Texel(7).z : EFX_SSR_FieldOfView;
+    EFX_RT_TangentPair(cameraFov, tanV, tanH);
+    if (!inheritFrameworkFov && EFX_SSR_FieldOfViewAxis == 1)
+    {
+        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+        tanH = tan(radians(clamp(EFX_SSR_FieldOfView, 30.0, 120.0)) * 0.5);
+        tanV = tanH * rcp(aspect);
+    }
+}
+
 void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         out float4 payloadOut : SV_Target0,
                         out float2 normalOut : SV_Target1)
@@ -2462,7 +2475,8 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the other Lighting effects, Reflections always ray-marches (every SSR
     // Ray Tracing group removed — the SSR march uses its own
     // Reflections-category controls (RayLength, FieldOfView, JitterPattern).
-    // The framework's shared RT texels are not consumed here.
+    // Ray Length and jitter remain effect-local. Camera FOV inherits the
+    // framework's shared vertical projection unless the local override is on.
 
     float centerDepth = EFX_SampleDepth(uv);
     // Uniform-control-flow derivative: the Adaptive Thickness core consumes this
@@ -2529,13 +2543,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // both cases: a horizontal FOV is converted once here rather than leaking a
         // second convention into the projection.
         float tanV, tanH;
-        EFX_RT_TangentPair((float)EFX_SSR_FieldOfView, tanV, tanH);
-        if (EFX_SSR_FieldOfViewAxis == 1)
-        {
-            float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-            tanH = tan(radians(clamp(EFX_SSR_FieldOfView, 30.0, 120.0)) * 0.5);
-            tanV = tanH * rcp(aspect);
-        }
+        EFX_SSR_CameraTangentPair(EFX_FWActive, tanV, tanH);
         float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
         float diffRatio = 1.0 - nearRatio;
 
@@ -3020,13 +3028,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // shared Schlick term as well.
             float f0 = saturate(EFX_SSR_F0);
             float tanV, tanH;
-            EFX_RT_TangentPair((float)EFX_SSR_FieldOfView, tanV, tanH);
-            if (EFX_SSR_FieldOfViewAxis == 1)
-            {
-                float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-                tanH = tan(radians(clamp(EFX_SSR_FieldOfView, 30.0, 120.0)) * 0.5);
-                tanV = tanH * rcp(aspect);
-            }
+        EFX_SSR_CameraTangentPair(EFX_FWActive, tanV, tanH);
             float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
             float diffRatio = 1.0 - nearRatio;
             float3 surfacePos = EFX_SSR_UVToViewSpace(uv, depth, tanV, tanH, nearRatio, diffRatio);

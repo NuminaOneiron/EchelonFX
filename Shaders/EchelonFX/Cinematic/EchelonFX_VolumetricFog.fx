@@ -45,7 +45,7 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Processing fidelity. Scattered Fog scales its spiral sample count 4/8/12/16 from Performance through Ultra (higher tiers gather more light at a proportionally higher sample cost). The Ray Tracing layer scales its ray/step budgets through the same ladder (rays 2/2/3/4, steps 3/4/6/8). Distance, Homogeneous and Depth Band Fog are analytic and loop-free: identical output and cost at every level. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
 
-uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space the fog's noise fields (the atmospheric motion and the organic boundaries) are positioned in.\nView Space (Camera-Relative): the default. The noise keys on the scene depth, so fog at different distances carries an independent motion phase (parallax drift through the scene).\nWorld Space (Motion-Anchored): the noise phase additionally compensates the camera motion published by the motion-vector provider (scaled by the Camera Movement Response below), so the pattern stays anchored to the world while the camera pans. Without a trusted motion vector the compensation drops to zero and the view-space behavior applies.\nScreen Space (Display-Fixed): the noise keys on the display coordinates instead (no depth parallax, no camera reaction)."; > = 0;
+uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Position Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space the fog's noise fields (the atmospheric motion and the organic boundaries) are positioned in.\nView Space (Camera-Relative): the default. The noise keys on the scene depth, so fog at different distances carries an independent motion phase (parallax drift through the scene).\nWorld Space (Motion-Anchored): the noise phase additionally compensates the camera motion published by the motion-vector provider (scaled by the Camera Movement Response below), so the pattern stays anchored to the world while the camera pans. Without a trusted motion vector the compensation drops to zero and the view-space behavior applies.\nScreen Space (Display-Fixed): the noise keys on the display coordinates instead (no depth parallax, no camera reaction)."; > = 0;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Depth-shaped scattering glow: the fog's luminous in-scattering builds toward the far end of the fog span (Fog Start -> Fog End), following aerial perspective (atmosphere accumulates with distance), while the extinction body keeps its shape. 0 (the default) keeps the glow depth-uniform."; > = 0.0;
 
@@ -86,7 +86,7 @@ uniform bool  EFX_Fog_DepthAvailable < source = "bufready_depth"; hidden = true;
 //    invisible in the panel and belong to the whole effect)
 // ===========================================================================
 uniform int EFX_Fog_LightingHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog: Lighting"; ui_tooltip = "Section label, not a functional control. The settings below are the fog's lighting response: in-scattered radiance intensity, the scene-brightness gate and response, and the Henyey-Greenstein phase asymmetry."; > = 0;
-uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The in-scattered radiance intensity: how brightly the fog glows from scattered scene light. Higher values produce brighter, more luminous fog; 0 = the fog is dark (only extinction, no glow)."; > = 0.75;
+uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The in-scattered radiance intensity: how brightly the fog glows from scattered scene light. Higher values produce brighter, more luminous fog; 0 = the fog is dark (only extinction, no glow)."; > = 0.0;
 uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance threshold above which the fog becomes more visible. Scene pixels brighter than this threshold illuminate the fog. 0.65 is the balanced default."; > = 0.65;
 uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the fog responds to scene brightness. At 0 the fog is uniformly visible; at 1.0 the fog is significantly brighter near illuminated areas."; > = 1.2;
 uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the scene-driven fog illumination after the existing Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. This does not change fog density, extinction or the original scene pixels. 1.0 preserves the current lighting response."; > = 1.0;
@@ -100,21 +100,25 @@ uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
 // ===========================================================================
 uniform int EFX_Fog_ColorHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog: Color"; ui_tooltip = "Section label, not a functional control. The settings below are the fog's palette and color post-processing: the preset resolver and the fog's own Color, the scattering tint, the ambient environmental coloration, the chroma shaping, and the humidity / visibility responses."; > = 0;
 uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use the Fog Color control as the palette anchor."; > = 0;
-uniform float3 EFX_Fog_CustomColor < ui_category = "Volumetric Fog"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The fog's color (used when the Color Preset is Custom). The default matches the fog's Natural preset, so Custom starts exactly where Natural is."; > = float3(0.65, 0.72, 0.80);
-uniform float EFX_Fog_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's chroma adaptation: progressively couples the resolved fog color toward the scene's dominant light-source chromaticity (the shared 8-tap luminance-weighted ring estimate), keeping the fog color's own luminance - warm scene light warms the haze, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Preset (unlike the Chroma preset, which replaces the palette outright, adaptation blends it continuously), so the fog keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved color unchanged (bit-identical - the shared estimate's 8 marginal fetches never execute); 1.0 fully adopts the dominant chroma."; > = 0.0;
-uniform float EFX_Fog_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the scattered scene light tints the fog color."; > = 0.5;
-uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Output gain of the additive glow terms - the two most visible light additions of the effect: the Scattered model's diffused scene light (bright sources glowing through the haze) and the path-traced layer's collected radiance. The default 1.5 is the tuned operating point; lower values hold the haze back to a flat atmospheric veil (0 removes the additive glow entirely, keeping only the scattering tint), higher values push the glow into a pronounced light-shaft read. The two terms stay coupled exactly as the implementation composes them."; > = 1.5;
-uniform float EFX_Fog_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the ambient scene color influences the fog color."; > = 0.0;
-uniform float EFX_Fog_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's aerial-perspective COLOR drift: as depth grows, the fog color drifts toward the shared aerial palette (a cool, desaturated morning-haze tone), keeping its own luminance - the color response of aerial perspective, independent of the Atmospheric Perspective intensity control (which shapes the luminous scattering, not the palette). The response builds from mid-depth toward the far plane through a smoothstep, so near haze keeps its palette and only the distant medium carries the atmospheric read. 0 (the default) keeps the resolved color unchanged (bit-identical); 1.0 is the full drift at the far plane."; > = 0.0;
-uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The fog color saturation."; > = 1.0;
-uniform float EFX_Fog_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Atmospheric humidity: adds a baseline haze floor and softens the density curve."; > = 0.0;
-uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "Gain on the light gathered by Scattered Fog and by the path-traced layer (Ray Tracing group): higher values make the gathered glow brighter, 0 removes it. Optical depth and the extinction body are unchanged; Distance, Homogeneous and Depth Band Fog ignore this control."; > = 1.0;
 
-// ---------------------------------------------------------------------------
-// 4. Volumetric Fog: Animation (time-driven atmospheric motion, organic
-//    boundaries and the light pulse, a radio header section inside the
-//    "Volumetric Fog" group)
-// ---------------------------------------------------------------------------
+uniform float3 EFX_Fog_CustomColor < ui_category = "Volumetric Fog"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The fog's color (used when the Color Preset is Custom). The default matches the fog's Natural preset, so Custom starts exactly where Natural is."; > = float3(0.65, 0.72, 0.80);
+
+uniform float EFX_Fog_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's chroma adaptation: progressively couples the resolved fog color toward the scene's dominant light-source chromaticity (the shared 8-tap luminance-weighted ring estimate), keeping the fog color's own luminance - warm scene light warms the haze, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Preset (unlike the Chroma preset, which replaces the palette outright, adaptation blends it continuously), so the fog keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved color unchanged (bit-identical - the shared estimate's 8 marginal fetches never execute); 1.0 fully adopts the dominant chroma."; > = 0.0;
+
+uniform float EFX_Fog_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the scattered scene light tints the fog color."; > = 0.0;
+
+uniform float EFX_Fog_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the ambient scene color influences the fog color."; > = 0.0;
+
+uniform float EFX_Fog_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's aerial-perspective COLOR drift: as depth grows, the fog color drifts toward the shared aerial palette (a cool, desaturated morning-haze tone), keeping its own luminance - the color response of aerial perspective, independent of the Atmospheric Perspective intensity control (which shapes the luminous scattering, not the palette). The response builds from mid-depth toward the far plane through a smoothstep, so near haze keeps its palette and only the distant medium carries the atmospheric read. 0 (the default) keeps the resolved color unchanged (bit-identical); 1.0 is the full drift at the far plane."; > = 0.0;
+
+uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The fog color saturation."; > = 1.0;
+
+uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Output gain of the additive glow terms - the two most visible light additions of the effect: the Scattered model's diffused scene light (bright sources glowing through the haze) and the path-traced layer's collected radiance. 0 (the default) disables both additive glow terms; lower values hold the haze back to a flat atmospheric veil (0 removes the additive glow entirely, keeping only the scattering tint), higher values push the glow into a pronounced light-shaft read. The two terms stay coupled exactly as the implementation composes them."; > = 0.0;
+
+uniform float EFX_Fog_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Atmospheric humidity: adds a baseline haze floor and softens the density curve."; > = 0.0;
+
+uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "Gain on the light gathered by Scattered Fog and by the path-traced layer (Ray Tracing group): higher values make the gathered glow brighter, 0 removes it. Optical depth and the extinction body are unchanged; Distance, Homogeneous and Depth Band Fog ignore this control."; > = 0.0;
+
 uniform int EFX_Fog_AnimationHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog: Animation"; ui_tooltip = "Section label, not a functional control. The settings below are the fog's animation systems: atmospheric motion (the Drift / Turbulence / Gusts layers modulating the shared fog parameters), organic boundary irregularity and the light pulse. The noise fields follow the Positioning Space selection above."; > = 0;
 uniform bool EFX_Fog_WindEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Fog Motion"; ui_tooltip = "Atmospheric motion: temporally modulates the shared fog parameters of every implementation. Fog Density thins and thickens in patches, Fog Start and Fog End breathe with decorrelated octaves, and Fog Curve warps the extinction response, across the behavior layers below. The motion phase anchors to the scene depth (World Space additionally compensates the camera motion, Screen Space keys on the display). Procedural noise only: no texture fetches."; > = false;
 uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "The behavioral variation layers of the atmospheric motion. Drift: the temporal + scene-depth advection of the noise field (the base behavior, always active). Turbulence: domain-warps the motion field through decorrelated noise octaves, adding swirling dispersion so fog curls instead of sliding. Gusts: periodic temporal density pulses - traveling fronts through the depth-anchored phase that push the fog apart and let it regroup. The Turbulence and Gusts sliders below set the intensity of their layers."; > = 0;
@@ -503,6 +507,11 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float fogAmount = 0.0;
     float fogLight = lumaC;
     float3 scatteringColor = 0.0.xxx;
+    // Density/extinction remains active independently; this gate controls
+    // only the additive scattered-light and path-traced lighting systems.
+    const bool fogScatteringActive = EFX_Fog_ColorScattering > 0.0
+        && (EFX_Fog_Scattering > 0.0
+            || (EFX_Fog_GlowGain > 0.0 && EFX_Fog_Visibility > 0.0));
     float animDebug = 0.0;
     // The Motion Field diagnostic (view 9) renders the modulation signal:
     // 0 when the atmospheric motion is off (no motion is the truthful
@@ -672,6 +681,10 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // dynamic branch: flat near-field warps exit together).
         if (fogDepth > fogStart)
         {
+        // The spiral gather only feeds the opt-in lighting/color chain.
+        // Keep the density/opacity calculation below active when disabled.
+        if (fogScatteringActive)
+        {
         int requestedCount = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
         // Real per-pixel complexity signal for the Depth/Edge Adaptive and
         // Hybrid Adaptive policies (the shared EFX_AdaptiveSampleCount
@@ -747,6 +760,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // neutral fallback when the field is empty is the pixel's own
         // luminance, matching every other implementation.
         fogLight = (scatterWeight > EFX_EPSILON) ? EFX_Luma(scatteringColor) : lumaC;
+        }
         // Same extinction-form fix as Distance Fog: the call site passes the
         // plain density*spanPos' product; the shared core extinction term
         // (EFX_VCore_ExtinctionTerm, the canonical exponential-extinction
@@ -804,7 +818,8 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // pixel across the entire near field. The gate folds the whole block out
     // there (the debug view's PT readout renders the same truthful zero the
     // composite would).
-    if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)
+    if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0
+        && (fogScatteringActive || debugMode == 13))
     {
         // Ray/step budget (the quality ladder, scaled by the resolved adaptive
         // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
@@ -1009,7 +1024,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // haze with the same treatment (additive to every base model, including
     // Scattered): the rays' collected scene color, scaled by the color
     // scattering response, the visibility and the luminance response gate.
-    if (rtState.enabled)
+    if (rtState.enabled && fogScatteringActive)
         fogColor = saturate(fogColor + ptLight * saturate(EFX_Fog_ColorScattering) * EFX_Fog_GlowGain * max(EFX_Fog_Visibility, 0.0) * fogLightResponse);
 
     // Fog Saturation (the ATMOSPHERE lineage's chroma shaping): the fog
