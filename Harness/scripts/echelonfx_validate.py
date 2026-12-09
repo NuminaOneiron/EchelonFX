@@ -1013,16 +1013,16 @@ def validate(root: Path) -> dict[str, Any]:
     for effect_path in fx_files:
         effect_text = effect_path.read_text(encoding="utf-8")
         for control, _default, _minimum, _maximum, _step in control_contracts:
-            if re.search(r"\\buniform\\s+\\w+\\s+" + re.escape(control) + r"\\b", effect_text):
+            if re.search(r"\buniform\s+\w+\s+" + re.escape(control) + r"\b", effect_text):
                 source_by_control.setdefault(control, []).append(effect_text)
     for control, default, minimum, maximum, step in control_contracts:
         declarations = source_by_control.get(control, [])
         check(len(declarations) == 1
-              and re.search(r"uniform\\s+float\\s+" + re.escape(control)
-                  + r"\\b[^\\n]*ui_min\\s*=\\s*" + re.escape(minimum)
-                  + r"\\s*;[^\\n]*ui_max\\s*=\\s*" + re.escape(maximum)
-                  + r"\\s*;[^\\n]*ui_step\\s*=\\s*" + re.escape(step)
-                  + r"\\s*;[^\\n]*>\\s*=\\s*" + re.escape(default) + r";",
+              and re.search(r"uniform\s+float\s+" + re.escape(control)
+                  + r"\b[^\n]*ui_min\s*=\s*" + re.escape(minimum)
+                  + r"\s*;[^\n]*ui_max\s*=\s*" + re.escape(maximum)
+                  + r"\s*;[^\n]*ui_step\s*=\s*" + re.escape(step)
+                  + r"\s*;[^\n]*>\s*=\s*" + re.escape(default) + r";",
                   declarations[0]) is not None,
               f"{control}: expected one slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
     check("#define EFX_PRESET_SOURCE             2" in volumetric_core_source
@@ -1050,10 +1050,12 @@ def validate(root: Path) -> dict[str, Any]:
     }
     for selector, expected_items in preset_selector_names.items():
         selector_sources = [p.read_text(encoding="utf-8") for p in fx_files
-                            if re.search(r"\\buniform\\s+int\\s+" + re.escape(selector) + r"\\b", p.read_text(encoding="utf-8"))]
-        selector_match = re.search(r"uniform\\s+int\\s+" + re.escape(selector)
-                                   + r"\\b[^\\n]*ui_items\\s*=\\s*\"([^\"]*)\"", selector_sources[0]) if len(selector_sources) == 1 else None
-        actual_items = selector_match.group(1).split(r"\\0") if selector_match else []
+                            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\b",
+                                         p.read_text(encoding="utf-8"))]
+        selector_match = re.search(r"uniform\s+int\s+" + re.escape(selector)
+                                   + r"\b[^\n]*ui_items\s*=\s*\"([^\"]*)\"",
+                                   selector_sources[0]) if len(selector_sources) == 1 else None
+        actual_items = selector_match.group(1).split(r"\0") if selector_match else []
         check(actual_items == expected_items,
               f"{selector}: original preset items and numeric IDs must remain in-place; the two new hybrid modes append after Custom")
 
