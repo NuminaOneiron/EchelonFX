@@ -8,20 +8,26 @@
 #include "effect_codegen_hlsl.cpp"
 #include "com_ptr.hpp"
 #include <d3dcompiler.h>
+#include <chrono>
 
 using namespace reshadefx;
 
 class codegen_dxbc final : public codegen_hlsl
 {
 public:
-	codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int optimization_level) :
+	codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants,
+		int optimization_level, bool disassemble_output) :
 		codegen_hlsl(shader_model, debug_info, uniforms_to_spec_constants),
-		_optimization_level(optimization_level)
+		_optimization_level(optimization_level),
+		_disassemble_output(disassemble_output)
 	{
 	}
 
+	assembly_profile last_assembly_profile() const override { return _last_profile; }
+
 	bool assemble_code_for_entry_point(const std::string &entry_point_name, std::string &cso, std::string &assembly, std::string &errors) const override
 	{
+		_last_profile = {};
 		const auto entry_point_it = std::find_if(_module.entry_points.begin(), _module.entry_points.end(),
 			[&entry_point_name](const std::pair<std::string, shader_type> &entry_point) {
 				return entry_point.first == entry_point_name;
@@ -32,6 +38,8 @@ public:
 		std::string hlsl;
 		if (!codegen_hlsl::assemble_code_for_entry_point(entry_point_name, hlsl, hlsl, errors))
 			return false;
+
+		_last_profile.generated_source_bytes = hlsl.size();
 
 		CHAR profile[] = "cs_0_0";
 		profile[0] = entry_point_it->second == shader_type::vertex ? 'v' : entry_point_it->second == shader_type::pixel ? 'p' : 'c';
@@ -60,7 +68,11 @@ public:
 		com_ptr<ID3DBlob> d3d_compiled;
 		com_ptr<ID3DBlob> d3d_disassembled;
 
+		const auto compile_begin = std::chrono::steady_clock::now();
 		const HRESULT hr = D3DCompile(hlsl.data(), hlsl.size(), nullptr, nullptr, nullptr, entry_point_name.c_str(), profile, compile_flags, 0, &d3d_compiled, &d3d_errors);
+		_last_profile.backend_compile_ms = std::chrono::duration<double, std::milli>(
+			std::chrono::steady_clock::now() - compile_begin).count();
+		_last_profile.backend_timing_available = true;
 
 		if (d3d_errors != nullptr) // Append warnings to the output error string as well
 		{
@@ -98,13 +110,22 @@ public:
 
 		if (d3d_compiled != nullptr)
 		{
-			cso.assign(static_cast<const char *>(d3d_compiled->GetBufferPointer()), d3d_compiled->GetBufferSize());
+			_last_profile.bytecode_bytes = d3d_compiled->GetBufferSize();
+			cso.assign(static_cast<const char *>(d3d_compiled->GetBufferPointer()), _last_profile.bytecode_bytes);
 			d3d_compiled.reset();
 
-			if (SUCCEEDED(D3DDisassemble(cso.data(), cso.size(), 0, nullptr, &d3d_disassembled)))
+			// Validation runs need the DXBC blob, not human-readable disassembly.
+			// Disassembly is separate work and is retained only for explicit -Fc.
+			if (_disassemble_output)
 			{
-				assembly.assign(static_cast<const char *>(d3d_disassembled->GetBufferPointer()), d3d_disassembled->GetBufferSize() - 1);
-				d3d_disassembled.reset();
+				const auto disassemble_begin = std::chrono::steady_clock::now();
+				if (SUCCEEDED(D3DDisassemble(cso.data(), cso.size(), 0, nullptr, &d3d_disassembled)))
+				{
+					assembly.assign(static_cast<const char *>(d3d_disassembled->GetBufferPointer()), d3d_disassembled->GetBufferSize() - 1);
+					d3d_disassembled.reset();
+				}
+				_last_profile.backend_disassemble_ms = std::chrono::duration<double, std::milli>(
+					std::chrono::steady_clock::now() - disassemble_begin).count();
 			}
 		}
 
@@ -121,11 +142,14 @@ public:
 
 private:
 	int _optimization_level;
+	bool _disassemble_output;
+	mutable assembly_profile _last_profile{};
 };
 
 #ifndef RESHADEFX_CODEGEN_DXBC_INLINE
-codegen *reshadefx::create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int optimization_level)
+codegen *reshadefx::create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants,
+	int optimization_level, bool disassemble_output)
 {
-	return new codegen_dxbc(shader_model, debug_info, uniforms_to_spec_constants, optimization_level);
+	return new codegen_dxbc(shader_model, debug_info, uniforms_to_spec_constants, optimization_level, disassemble_output);
 }
 #endif

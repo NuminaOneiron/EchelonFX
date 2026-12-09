@@ -17,7 +17,7 @@
 #include "effect_codegen.hpp"
 
 namespace reshadefx {
-	codegen *create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int)
+	codegen *create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int, bool)
 	{
 		return create_codegen_hlsl(shader_model, debug_info, uniforms_to_spec_constants);
 	}

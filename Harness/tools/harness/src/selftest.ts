@@ -664,6 +664,14 @@ technique T { pass { PixelShader = PS; } }
     const vk = cfg.targets.targets['vulkan-spirv'];
     const vkArgs = buildArgs({ ...base, targetName: 'vulkan-spirv', target: vk });
     assert(vkArgs[vkArgs.indexOf('--renderer') + 1] === '0x423000', 'vulkan renderer 0x423000 (0x20000|VK_MAKE_API_VERSION(1,3,0))');
+    const dxbc = cfg.targets.targets['d3d11-sm50'];
+    const profiledArgs = buildArgs({
+      ...base, targetName: 'd3d11-sm50', target: dxbc,
+      entryPointProfilePath: '/tmp/echelonfx-entry-points.json',
+    });
+    const profileIdx = profiledArgs.indexOf('--profile-entry-points');
+    assert(profileIdx >= 0 && profiledArgs[profileIdx + 1] === '/tmp/echelonfx-entry-points.json',
+      'optional entry-point profile path is passed to the native compiler');
   });
 
   // --------------------------------------------------------------- 8. promote

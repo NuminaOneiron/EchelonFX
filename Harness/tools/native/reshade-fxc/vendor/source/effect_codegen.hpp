@@ -8,9 +8,23 @@
 #include "effect_module.hpp"
 #include <memory> // std::unique_ptr
 #include <algorithm> // std::find_if
+#include <cstddef> // std::size_t
 
 namespace reshadefx
 {
+	/// <summary>
+	/// Timing and size details for the most recent entry-point assembly.
+	/// Backends without lower-level compiler timing return zero measurements.
+	/// </summary>
+	struct assembly_profile
+	{
+		double backend_compile_ms = 0.0;
+		double backend_disassemble_ms = 0.0;
+		std::size_t generated_source_bytes = 0;
+		std::size_t bytecode_bytes = 0;
+		bool backend_timing_available = false;
+	};
+
 	/// <summary>
 	/// A SSA code generation back-end interface for the parser to call into.
 	/// </summary>
@@ -41,6 +55,8 @@ namespace reshadefx
 		/// <param name="assembly">Output assembly code.</param>
 		/// <param name="errors">Output list of error messages.</param>
 		virtual bool assemble_code_for_entry_point(const std::string &entry_point_name, std::string &binary, std::string &assembly, std::string &errors) const = 0;
+		/// <summary>Returns measurements for the most recent entry-point assembly.</summary>
+		virtual assembly_profile last_assembly_profile() const { return {}; }
 
 	protected:
 		/// <summary>
@@ -408,7 +424,7 @@ namespace reshadefx
 	/// <param name="debug_info">Whether to append debug information like line directives to the generated code.</param>
 	/// <param name="uniforms_to_spec_constants">Whether to convert uniform variables to specialization constants.</param>
 	codegen *create_codegen_hlsl(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants);
-	codegen *create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int optimization_level);
+	codegen *create_codegen_dxbc(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int optimization_level, bool disassemble_output = false);
 	codegen *create_codegen_dxil(unsigned int shader_model, bool debug_info, bool uniforms_to_spec_constants, int optimization_level);
 	/// <summary>
 	/// Creates a back-end implementation for SPIR-V code generation.

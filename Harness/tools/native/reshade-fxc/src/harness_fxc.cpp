@@ -38,6 +38,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <iomanip>
 
 static void print_usage(const char *path)
 {
@@ -86,7 +88,85 @@ Runtime emulation options (defaults emulate a ReShade 6.5 runtime on D3D11):
   --permutation <n>         Set __RESHADE_PERMUTATION__ (default 0).
 
   --validate                Validate only: assemble all entry points, do not write any code output. Exits 0 on success.
+  --profile-entry-points <path> Write per-entry-point timing JSON.
         )", path);
+}
+
+struct entry_point_profile_record
+{
+        std::string name;
+        std::string stage;
+        double assembly_wall_ms = 0.0;
+        reshadefx::assembly_profile backend;
+        bool succeeded = false;
+};
+
+static std::string json_escape(const std::string &value)
+{
+        std::string escaped;
+        escaped.reserve(value.size() + 8);
+        for (unsigned char ch : value)
+        {
+                switch (ch)
+                {
+                case '"': escaped += "\\\""; break;
+                case '\\': escaped += "\\\\"; break;
+                case '\n': escaped += "\\n"; break;
+                case '\r': escaped += "\\r"; break;
+                case '\t': escaped += "\\t"; break;
+                default:
+                        if (ch < 0x20)
+                        {
+                                const char hex[] = "0123456789abcdef";
+                                escaped += "\\u00";
+                                escaped += hex[(ch >> 4) & 0x0f];
+                                escaped += hex[ch & 0x0f];
+                        }
+                        else escaped += static_cast<char>(ch);
+                        break;
+                }
+        }
+        return escaped;
+}
+
+static const char *shader_stage_name(reshadefx::shader_type stage)
+{
+        switch (stage)
+        {
+        case reshadefx::shader_type::vertex: return "vertex";
+        case reshadefx::shader_type::pixel: return "pixel";
+        case reshadefx::shader_type::compute: return "compute";
+        default: return "unknown";
+        }
+}
+
+static bool write_entry_point_profile(const char *path, const std::vector<entry_point_profile_record> &records)
+{
+        if (path == nullptr)
+                return true;
+        std::ofstream out(path, std::ios::binary);
+        if (!out)
+                return false;
+        out << "{\n  \"schemaVersion\": 1,\n  \"entries\": [";
+        for (std::size_t i = 0; i < records.size(); ++i)
+        {
+                const auto &record = records[i];
+                out << (i == 0 ? "\n" : ",\n")
+                    << "    {"
+                    << "\"name\": \"" << json_escape(record.name) << "\", "
+                    << "\"stage\": \"" << record.stage << "\", "
+                    << "\"assemblyWallMs\": " << std::fixed << std::setprecision(3) << record.assembly_wall_ms << ", "
+                    << "\"d3dCompileMs\": " << record.backend.backend_compile_ms << ", "
+                    << "\"d3dDisassembleMs\": " << record.backend.backend_disassemble_ms << ", "
+                    << "\"hlslBytes\": " << record.backend.generated_source_bytes << ", "
+                    << "\"bytecodeBytes\": " << record.backend.bytecode_bytes << ", "
+                    << "\"backendTimingAvailable\": " << (record.backend.backend_timing_available ? "true" : "false") << ", "
+                    << "\"succeeded\": " << (record.succeeded ? "true" : "false")
+                    << "}";
+        }
+        if (!records.empty()) out << "\n";
+        out << "  ]\n}\n";
+        return static_cast<bool>(out);
 }
 
 static bool parse_number(const char *text, unsigned int &value, bool hex_ok)
@@ -119,6 +199,7 @@ int main(int argc, char *argv[])
         bool vulkan_semantics = false;
         bool validate_only = false;
         const char *dump_textures_file = nullptr;
+        const char *entry_point_profile_file = nullptr;
         unsigned int shader_model = 50;
         unsigned int optimization_level = 1;
 
@@ -199,6 +280,8 @@ int main(int argc, char *argv[])
                                 validate_only = true;
                         else if (0 == std::strcmp(arg, "--dump-textures"))
                                 dump_textures_file = argv[++i];
+                        else if (0 == std::strcmp(arg, "--profile-entry-points"))
+                                entry_point_profile_file = argv[++i];
                         else if (0 == std::strcmp(arg, "--performance-mode"))
                                 performance_mode = 1;
 
@@ -332,7 +415,8 @@ int main(int argc, char *argv[])
 
         std::unique_ptr<reshadefx::codegen> backend;
         if (generate_dxbc)
-                backend.reset(reshadefx::create_codegen_dxbc(shader_model, debug_info, spec_constants, static_cast<int>(optimization_level)));
+                backend.reset(reshadefx::create_codegen_dxbc(shader_model, debug_info, spec_constants,
+                                static_cast<int>(optimization_level), assembly_file != nullptr && entry_point_name != nullptr));
         else if (generate_dxil)
                 backend.reset(reshadefx::create_codegen_dxil(shader_model, debug_info, spec_constants, static_cast<int>(optimization_level)));
         else if (generate_hlsl)
@@ -451,11 +535,33 @@ int main(int argc, char *argv[])
         }
 
         std::basic_string<char> code, assembly;
+        std::vector<entry_point_profile_record> entry_point_profiles;
+        auto assemble_profiled = [&](const std::string &name, reshadefx::shader_type stage,
+                                     std::string &binary, std::string &assembly_text, std::string &errors) -> bool {
+                const auto begin = std::chrono::steady_clock::now();
+                const bool succeeded = backend->assemble_code_for_entry_point(name, binary, assembly_text, errors);
+                const double wall_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - begin).count();
+                entry_point_profiles.push_back({ name, shader_stage_name(stage), wall_ms,
+                                                 backend->last_assembly_profile(), succeeded });
+                return succeeded;
+        };
+        auto save_entry_point_profile = [&]() {
+                if (!write_entry_point_profile(entry_point_profile_file, entry_point_profiles))
+                        std::cerr << "warning: could not write entry-point profile JSON to "
+                                  << entry_point_profile_file << std::endl;
+        };
+
         if (entry_point_name != nullptr)
         {
                 std::basic_string<char> errors;
-                if (!backend->assemble_code_for_entry_point(entry_point_name, code, assembly, errors))
+                reshadefx::shader_type stage = reshadefx::shader_type::pixel;
+                for (const auto &entry_point : backend->module().entry_points)
+                        if (entry_point.first == entry_point_name) { stage = entry_point.second; break; }
+
+                if (!assemble_profiled(entry_point_name, stage, code, assembly, errors))
                 {
+                        save_entry_point_profile();
                         if (error_file == nullptr)
                                 std::cerr << pp.errors() << parser.errors() << errors << std::endl;
                         else
@@ -465,15 +571,16 @@ int main(int argc, char *argv[])
         }
         else if (generate_spirv || generate_dxbc || generate_dxil)
         {
-                // Per-entry-point backends: assemble every entry point in the module.
-                // This is what makes whole-file validation possible without knowing
-                // entry point names up front.
+                // Assemble each entry point independently and record its stage.
+                // This exposes an expensive pixel shader instead of hiding it in
+                // the effect's aggregate compiler duration.
                 bool all_ok = true;
                 std::basic_string<char> all_errors;
                 for (const auto &entry_point : backend->module().entry_points)
                 {
                         std::basic_string<char> entry_code, entry_assembly, entry_errors;
-                        if (!backend->assemble_code_for_entry_point(entry_point.first, entry_code, entry_assembly, entry_errors))
+                        if (!assemble_profiled(entry_point.first, entry_point.second,
+                                               entry_code, entry_assembly, entry_errors))
                         {
                                 all_errors += entry_errors;
                                 all_ok = false;
@@ -482,6 +589,7 @@ int main(int argc, char *argv[])
 
                 if (!all_ok)
                 {
+                        save_entry_point_profile();
                         if (error_file == nullptr)
                                 std::cerr << pp.errors() << parser.errors() << all_errors << std::endl;
                         else
@@ -491,6 +599,7 @@ int main(int argc, char *argv[])
 
                 if (output_file != nullptr)
                 {
+                        save_entry_point_profile();
                         std::cerr << "error: more than one entry point in module, specify one with -E to write output code" << std::endl;
                         return 1;
                 }
@@ -500,6 +609,7 @@ int main(int argc, char *argv[])
                 code = backend->finalize_code();
         }
 
+        save_entry_point_profile();
         if (validate_only)
                 return 0;
 

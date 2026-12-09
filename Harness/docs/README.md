@@ -8,6 +8,7 @@ Use this page to find the operational reference. The root [Harness README](../RE
 - [CONFIG](CONFIG.md) — configuration files and defaults.
 - [CI](CI.md) — local runners and GitHub Actions.
 - [SELF-TESTS](SELF-TESTS.md) — suite coverage and fixture contracts.
+- [COMPILER-PROFILING](COMPILER-PROFILING.md) — per-entry-point DXBC compile timing and interpretation.
 
 ## Understand the pipeline
 

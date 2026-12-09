@@ -2075,7 +2075,13 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // instability that contributes to the streak's sub-pixel shimmer at the
     // very bright core.
     float kAvg[20];
+    // D3D9 keeps local-array accesses statically indexed; SM4+ uses relative
+    // indexing inside a bounded loop to avoid expanding 20 copies of the body.
+#if __RENDERER__ == 0x9000
     [unroll]
+#else
+    [loop]
+#endif
     for (int k = 1; k <= 20; ++k)
     {
         const float t = (float(k) / 20.0) * (float(k) / 20.0);
@@ -2122,7 +2128,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // to the shipped achromatic path.
     float3 w[20];
     float3 wSum = 0.0.xxx;
+#if __RENDERER__ == 0x9000
     [unroll]
+#else
+    [loop]
+#endif
     for (int i = 1; i <= 20; ++i)
     {
         const float t = (float(i) / 20.0) * (float(i) / 20.0);
@@ -2137,7 +2147,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         wSum += w[i - 1];
     }
     const float3 wScale = 6.5.xxx * rcp(max(wSum, 1e-6.xxx));
+#if __RENDERER__ == 0x9000
     [unroll]
+#else
+    [loop]
+#endif
     for (int n = 0; n < 20; ++n)
         w[n] *= wScale;
 
@@ -2151,18 +2165,15 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // lines (2 is genuinely a cross, as the tooltip documents); blades = 1
     // is bit-identical (a single blade at the same angle).
     // The outer blade loop is [loop] (dynamic, uniform-bound) so the full
-    // 1-16 blade range renders correctly; the inner sampling loops stay
-    // [unroll] at 10 trips each (below the X3511 threshold for unrolled
-    // texture-sampling loops). Every fetch inside the loop uses explicit
-    // LOD-0 sampling (tex2Dlod): the flare chain's render targets are
-    // single-mip resources, so the form is bit-identical to tex2D, and it
-    // keeps implicit-derivative instructions out of the dynamic loop (the
-    // documented X3570/X3511 runtime-compile failure class: fxc rejects
-    // gradient ops inside [fastopt]-lowered loops whose trip count it cannot
-    // Prove constant - the same cure the fixes applied to the
-    // SSGI/SSR/TemporalStabilization marches). The if (b < blades) guard is
-    // retained for structural continuity (always-true under the loop bound,
-    // compiler-eliminated).
+    // 1-16 blade range renders correctly. The D3D9 path keeps the two inner
+    // ten-tap loops unrolled because its local-array indexing path expects
+    // constant indices. SM4+ uses [loop] and dynamically indexes the
+    // precomputed w[20] array, keeping only one copy of each sample body.
+    // Every fetch uses explicit LOD-0 sampling (tex2Dlod): these flare-chain
+    // render targets are single-mip resources, so this preserves the same
+    // sample locations while avoiding implicit derivatives in a fastopt loop.
+    // The if (b < blades) guard is retained for structural continuity
+    // (always-true under the loop bound, compiler-eliminated).
     float3 streak = 0.0.xxx;
 
     [loop]
@@ -2175,14 +2186,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             // The per-channel CA offset along the blade direction (constant
             // per-blade — the streak-axis CA is uniform along the streak).
             const float2 caOff = bdir * anamCAOffsetUV;
-            // The pair fetches split into two unrolled ten-iteration halves:
-            // The twenty-pair grid halves each tap gap while keeping each
-            // unrolled sampling loop below the 16-trip
-            // threshold where forced unrolls that sample become an X3511
-            // driver-rejection risk. The halves accumulate in the same
-            // j = 1..20 order, so the output is bit-identical to the single
-            // twenty-iteration form.
+            // Keep the two ten-tap ranges separate so their sampling order
+            // remains explicit. Modern targets roll each range; D3D9 retains
+            // the fixed unrolled form and its compile-time array indices.
+#if __RENDERER__ == 0x9000
             [unroll]
+#else
+            [loop]
+#endif
             for (int j = 1; j <= 10; ++j)
             {
                 const float t = (float(j) / 20.0) * (float(j) / 20.0);
@@ -2218,7 +2229,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
                 }
                 streak += pair * (w[j - 1] * (0.5 / float(blades)));
             }
+#if __RENDERER__ == 0x9000
             [unroll]
+#else
+            [loop]
+#endif
             for (int j2 = 0; j2 < 10; ++j2)
             {
                 const int j = 11 + j2;

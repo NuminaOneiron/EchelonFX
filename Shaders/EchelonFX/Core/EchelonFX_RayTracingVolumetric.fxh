@@ -112,11 +112,20 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
     }
     float blockedSum = 0.0;
     float fPrev = 0.0;
+    // Shader Model 3 cannot dynamically index local temporary arrays, so D3D9
+    // retains its original constant-index, fully unrolled form. Shader Model 4+
+    // supports indexable temporaries: use the resolved step budget as the loop
+    // bound and keep the depth/color sampling body from expanding eight times.
+#if __RENDERER__ == 0x9000
     [unroll]
     for (int j = 1; j <= EFX_RT_VOLUMETRIC_MAX_STEPS; ++j)
     {
         if (j <= stepCount)
-        {
+#else
+    [loop]
+    for (int j = 1; j <= stepCount; ++j)
+#endif
+    {
             const float fNext = fPrev + strideW[j - 1] / max(strideSum, EFX_EPSILON);
             // The step's sample position inside its own stride: the midpoint
             // offset by the per-pixel jitter phase (clamped into the stride so
@@ -145,7 +154,9 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
             }
             blockedSum += blocker;
             fPrev = fNext;
+#if __RENDERER__ == 0x9000
         }
+#endif
     }
     m.occlusion = saturate(blockedSum * rcp(stepCountF));
     return m;
@@ -311,11 +322,20 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                                            0.05));
     int bouncesLeft = ladderActive ? EFX_RT_VOLUMETRIC_PT_MAX_BOUNCE : 0;
     float phaseStream = jitterPhase;
+    // Shader Model 3 cannot dynamically index local temporary arrays, so D3D9
+    // retains its original constant-index, fully unrolled form. Shader Model 4+
+    // supports indexable temporaries: use the resolved step budget as the loop
+    // bound and keep the depth/color sampling body from expanding eight times.
+#if __RENDERER__ == 0x9000
     [unroll]
     for (int j = 1; j <= EFX_RT_VOLUMETRIC_MAX_STEPS; ++j)
     {
         if (j <= stepCount)
-        {
+#else
+    [loop]
+    for (int j = 1; j <= stepCount; ++j)
+#endif
+    {
             const float fNext = fPrev + strideW[j - 1] / max(strideSum, EFX_EPSILON);
             const float tm = min(max(lerp(fPrev, fNext, 0.5 + (jitterPhase - 0.5) * 0.9), fPrev), fNext);
             const float2 marchUV = EFX_ClampUV(lerp(receiverUV, anchorUV, tm));
@@ -398,7 +418,9 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
             }
             blockedSum += blocker;
             fPrev = fNext;
+#if __RENDERER__ == 0x9000
         }
+#endif
     }
     m.occlusion = saturate(blockedSum * rcp(stepCountF));
     return m;

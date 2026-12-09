@@ -28,6 +28,8 @@ export interface CompileRequest {
   scenarioName: string;
   compilerOutputDir: string;     // artifacts/compiler-output/<runId>
   timeoutMs: number;
+  /** Optional JSON output for per-entry-point compiler timings. */
+  entryPointProfilePath?: string;
 }
 
 // Diagnostic line forms produced by the vendored compiler:
@@ -99,6 +101,7 @@ export function buildArgs(req: CompileRequest): string[] {
     '--permutation', String(s.permutation),
   );
   if (s.performanceMode) args.push('--performance-mode');
+  if (req.entryPointProfilePath) args.push('--profile-entry-points', req.entryPointProfilePath);
   for (const [k, v] of Object.entries(s.defines ?? {})) args.push('-D', `${k}=${v}`);
   for (const inc of req.includePaths) args.push('-I', inc);
   // The effect's own directory is searched first (runtime behavior).
@@ -108,7 +111,20 @@ export function buildArgs(req: CompileRequest): string[] {
 }
 
 export function runCompile(cfg: ResolvedConfig, req: CompileRequest): Promise<CompileRun> {
-  const args = buildArgs(req);
+  // Profile only EchelonFX's primary D3D11 target on an explicitly requested
+  // Windows run. This keeps the diagnostic focused and avoids thousands of
+  // redundant reports for unrelated shader groups or backend permutations.
+  const isEchelonFX = req.effectFile.toLowerCase().includes('echelonfx');
+  const profileEnabled = process.env.HARNESS_PROFILE_ENTRY_POINTS === '1'
+    && isEchelonFX && req.targetName === 'd3d11-sm50';
+  const profileSlug = `${req.targetName}__${req.scenarioName}__${req.effectFile.replace(/[\\/]/g, '+')}.json`
+    .replace(/[^\w+.@-]/g, '_');
+  const profilePath = profileEnabled
+    ? path.join(req.compilerOutputDir, 'entry-point-profiles', profileSlug)
+    : undefined;
+  if (profilePath) ensureDir(path.dirname(profilePath));
+  const effectiveRequest = profilePath ? { ...req, entryPointProfilePath: profilePath } : req;
+  const args = buildArgs(effectiveRequest);
   const started = Date.now();
   return new Promise((resolve) => {
     let windowsProfileDir: string | undefined;

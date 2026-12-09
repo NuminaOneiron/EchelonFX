@@ -138,6 +138,8 @@ jobs:
       - name: Validate all shader groups vs baseline (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
+        env:
+          HARNESS_PROFILE_ENTRY_POINTS: '1'
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
 
       # Upload on success as well as failure: the JSON report contains the
@@ -154,5 +156,6 @@ jobs:
             Harness/artifacts/logs/
             Harness/artifacts/ci/
             Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
           if-no-files-found: ignore
           retention-days: 30
