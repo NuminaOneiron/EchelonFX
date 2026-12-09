@@ -381,8 +381,8 @@ def annotation_findings() -> list[str]:
        sliders bounds-identical) across every file hosting them.
     """
     findings: list[str] = []
-    combo_contracts: dict[tuple[str, str], tuple[tuple[str, ...], Path]] = {}
-    slider_contracts: dict[tuple[str, str], tuple[float, float, Path]] = {}
+    combo_contracts: dict[tuple[str, str], tuple[tuple[str, ...], float | None, Path]] = {}
+    slider_contracts: dict[tuple[str, str], tuple[float, float, float | None, float | None, Path]] = {}
     for path in sorted(GROUP.rglob("EchelonFX_*.fx")) + sorted(GROUP.rglob("EchelonFX_*.fxh")):
         rel = path.relative_to(GROUP.parent)
         src = path.read_text(encoding="utf-8")
@@ -433,13 +433,16 @@ def annotation_findings() -> list[str]:
                 if label in _SHARED_COMBO_CONTRACTS:
                     norm = tuple(items)
                     if key in combo_contracts:
-                        prev_items, prev_path = combo_contracts[key]
+                        prev_items, prev_default, prev_path = combo_contracts[key]
                         shorter, longer = sorted((prev_items, norm), key=len)
                         if longer[: len(shorter)] != shorter:
                             findings.append(
                                 f"{where}: shared combo contract ({label}) not prefix-compatible with {prev_path.name}")
+                        if prev_default != default:
+                            findings.append(
+                                f"{where}: shared combo contract ({label}) has a different default index from {prev_path.name}")
                     else:
-                        combo_contracts[key] = (norm, path)
+                        combo_contracts[key] = (norm, default, path)
             if (ui_min is not None or ui_max is not None) and ui_type != "combo":
                 if utype == "bool":
                     findings.append(f"{where}: bool carries slider annotations")
@@ -477,13 +480,14 @@ def annotation_findings() -> list[str]:
                     except (TypeError, ValueError):
                         ustep = None
                     if key in slider_contracts:
-                        pmin, pmax, pstep, ppath = slider_contracts[key]
+                        pmin, pmax, pstep, pdefault, ppath = slider_contracts[key]
                         if ((pmin, pmax) != (ui_min, ui_max)
-                                or (pstep is not None and ustep is not None and pstep != ustep)):
+                                or (pstep is not None and ustep is not None and pstep != ustep)
+                                or pdefault != default):
                             findings.append(
-                                f"{where}: shared slider contract ({label}) differs from {ppath.name}")
+                                f"{where}: shared slider contract ({label}) bounds, step or default differs from {ppath.name}")
                     else:
-                        slider_contracts[key] = (ui_min, ui_max, ustep, path)
+                        slider_contracts[key] = (ui_min, ui_max, ustep, default, path)
     return findings
 
 def _degenerate_smoothstep_in(src: str) -> list[tuple[int, str]]:
