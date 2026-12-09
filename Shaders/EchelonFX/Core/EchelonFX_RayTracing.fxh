@@ -153,6 +153,9 @@ implementation consumes.
 // estimators treat the escape as an unoccluded miss.
 static const float EFX_RT_SKY_Z = 0.999;
 
+// Shared exponential stride growth used by AO/GI and the volumetric marcher.
+static const float EFX_RT_EXP_STRIDE_GROWTH = 1.35;
+
 // ---------------------------------------------------------------------------
 static const float EFX_RT_GOLDEN_RATIO = 0.6180339887;
 

@@ -2400,13 +2400,12 @@ def validate(root: Path) -> dict[str, Any]:
                       f"EchelonFX_RayTracingTemporal.fxh: temporal API symbol {temporal_symbol} missing")
             check("EFX_RT_IGN" in noise_src,
                   "shared Noise core must export the interleaved-gradient noise source")
-            for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
+            for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_EXP_STRIDE_GROWTH", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_ViewPos", "EFX_RT_ViewToUV"):
                 check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: base ray-tracing symbol {rt_symbol} missing")
             for estimator_symbol in ("EFX_RT_CosineDirection", "EFX_RT_BNRankOffset",
                                      "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult",
-                                     "EFX_RT_MarchView", "EFX_RT_EXP_STRIDE_GROWTH",
-                                     "EFX_IndoorFactor", "EFX_EnvironmentOpenness"):
+                                     "EFX_RT_MarchView", "EFX_IndoorFactor", "EFX_EnvironmentOpenness"):
                 check(estimator_symbol in rt_estimators_source,
                       f"EchelonFX_RayTracingEstimators.fxh: AO/GI estimator symbol {estimator_symbol} missing")
             check("EFX_RT_MarchResult EFX_RT_MarchView(" not in rt_src

@@ -10,8 +10,6 @@ Optional view-space traversal, cosine sampling, bent-normal ranking, and environ
 #include "EchelonFX_FilmGrain.fxh"
 #include "EchelonFX_RayTracing.fxh"
 
-static const float EFX_RT_EXP_STRIDE_GROWTH = 1.35;
-
 static const float EFX_RT_BN_PLASTIC = 0.7548776662; // the R2 plastic constant EFX_RT_SampleXi uses
 
 struct EFX_RT_MarchResult
