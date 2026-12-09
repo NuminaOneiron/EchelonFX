@@ -317,7 +317,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     // to 15% stronger smoothing, edges (high variance) receive up to 30%
     // weaker smoothing to preserve detail. Zero extra fetches (the variance
     // is computed from the color samples already fetched for the bilateral
-    // weights). Bit-identical to the round-2 form when VarianceGuided is off.
+    // weights). The base filter is unchanged when VarianceGuided is off.
 
     // unsaturated form reached 1.15 in flat regions at high Strength, so lerp
     // extrapolated past the filtered result - amplifying and inverting the
