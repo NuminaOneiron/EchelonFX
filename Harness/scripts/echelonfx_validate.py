@@ -832,6 +832,39 @@ def _effect_uniform_decls(source: str) -> list[tuple[str, str, str | None, int]]
         out.append((m.group(1), annot, cat_m.group(1) if cat_m else None, m.start()))
     return out
 
+def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
+    """Return visible primary controls and ordered named subgroups for one UI category."""
+    primary: list[str] = []
+    sections: list[tuple[str, list[str]]] = []
+    current_index: int | None = None
+    for name, annotation, ui_category, _offset in _effect_uniform_decls(source):
+        if ui_category != category:
+            continue
+        attrs = _annotation_attrs(annotation)
+        if "hidden" in attrs and attrs["hidden"].lower() == "true":
+            continue
+        if "ui_text" in attrs:
+            title = attrs["ui_text"].replace(r"\\n", "").strip()
+            sections.append((title, []))
+            current_index = len(sections) - 1
+            continue
+        if "ui_label" not in attrs:
+            continue
+        label = attrs["ui_label"].strip()
+        if not label:
+            continue
+        if current_index is None:
+            primary.append(label)
+        else:
+            sections[current_index][1].append(label)
+    return primary, sections
+
+
+def _category_order(source: str) -> list[str]:
+    match = re.search(r'ui_category_order\\s*=\\s*"([^"]*)"', source)
+    return _combo_items(match.group(1)) if match else []
+
+
 def validate(root: Path) -> dict[str, Any]:
     shaders_root = root / "Shaders"
     group = shaders_root / "EchelonFX"
@@ -1599,6 +1632,161 @@ def validate(root: Path) -> dict[str, Any]:
             check("run the efx_catalog tool" not in src
                   and "EchelonFX lens-dirt assets" in src,
                   f"{eid}: dirt texture tooltips must describe available EchelonFX assets without workflow/tool instructions")
+
+        # The four display families share one discoverable organization:
+        # primary response controls stay directly in the parent category,
+        # specialized controls are grouped by purpose, and subgroup titles
+        # identify their parent category.
+        if eid in ("EchelonFX_Clarity", "EchelonFX_LocalContrast",
+                   "EchelonFX_Relief", "EchelonFX_Sharpening",
+                   "EchelonFX_Bloom", "EchelonFX_Diffusion",
+                   "EchelonFX_HDR", "EchelonFX_AmbientOcclusion",
+                   "EchelonFX_GlobalIllumination"):
+            category = {
+                "EchelonFX_Clarity": "Clarity",
+                "EchelonFX_LocalContrast": "Local Contrast",
+                "EchelonFX_Relief": "Relief",
+                "EchelonFX_Sharpening": "Sharpening",
+                "EchelonFX_Bloom": "Bloom",
+                "EchelonFX_Diffusion": "Diffusion",
+                "EchelonFX_HDR": "HDR",
+                "EchelonFX_AmbientOcclusion": "Ambient Occlusion",
+                "EchelonFX_GlobalIllumination": "Global Illumination",
+            }[eid]
+            primary, sections = _effect_ui_sections(src, category)
+            check(all(len(controls) >= 2 for _title, controls in sections),
+                  f"{eid}: every specialized subgroup must contain at least two visible controls")
+            check(all(title.startswith(category + " : ") for title, _controls in sections),
+                  f"{eid}: subgroup titles must use the '<group> : <subgroup>' naming convention")
+            check("Implementation" in primary and "Quality" in primary,
+                  f"{eid}: Implementation and Quality must remain direct primary controls")
+            if eid == "EchelonFX_Bloom":
+                check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
+                      f"{eid}: Strength and Intensity must follow Implementation and Quality as direct primary controls")
+            if eid == "EchelonFX_Diffusion":
+                check("Diffusion Scale" in primary and "Diffusion Radius" in primary
+                      and sections and sections[0][0] == "Diffusion : Source & Thresholding"
+                      and sections[0][1] == ["Diffusion Threshold", "Diffusion Knee", "Shadow Veil"],
+                      f"{eid}: scale and radius must remain primary; the source subgroup must contain threshold controls only")
+            if eid == "EchelonFX_HDR":
+                check([title for title, _controls in sections] ==
+                      ["HDR : Highlight & Shadow Recovery", "HDR : Detail & Midtone Refinement", "HDR : Defog"],
+                      f"{eid}: specialized subgroups must follow highlight/shadow, detail/midtone, then defog order")
+            if eid == "EchelonFX_AmbientOcclusion":
+                check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
+                      f"{eid}: Strength and Intensity must remain direct primary controls")
+                check([title for title, _controls in sections] ==
+                      ["Ambient Occlusion : Radius & Kernel Geometry",
+                       "Ambient Occlusion : Composite Response Shaping"],
+                      f"{eid}: singleton technical sections must be folded into the most relevant AO subgroups")
+            if eid == "EchelonFX_GlobalIllumination":
+                check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
+                      f"{eid}: Strength and Intensity must remain direct primary controls")
+                check(all(title != "Global Illumination : Light-Source Emitter Gather"
+                          for title, _controls in sections),
+                      f"{eid}: emitter threshold must be folded into the scene-adaptation subgroup")
+
+        if eid == "EchelonFX_ColorTone":
+            category_order = _category_order(src)
+            check(category_order.index("LUTs") == category_order.index("Color Tone") + 1
+                  if "LUTs" in category_order and "Color Tone" in category_order else False,
+                  f"{eid}: LUTs must be a standalone top-level group immediately after Color Tone")
+            grading_primary, grading_sections = _effect_ui_sections(src, "Color Grading")
+            check(grading_primary[:3] == ["Enable Color Grading", "Film Look", "Film Look Strength"],
+                  f"{eid}: Film Look controls must follow Enable Color Grading as primary controls")
+            check([title for title, _controls in grading_sections] ==
+                  ["Color Grading : Lift Gamma Gain", "Color Grading : Split Tone",
+                   "Color Grading : Lab Shift", "Color Grading : Hue Palette"],
+                  f"{eid}: Color Grading subgroup order must be Lift Gamma Gain, Split Tone, Lab Shift, Hue Palette")
+            lab = next((controls for title, controls in grading_sections
+                        if title == "Color Grading : Lab Shift"), [])
+            check("Gamut Mapping" in lab,
+                  f"{eid}: Gamut Mapping controls must be inside Color Grading : Lab Shift")
+
+        if eid == "EchelonFX_Reflections":
+            _reflection_primary, reflection_sections = _effect_ui_sections(src, "Reflections")
+            geometry = next((controls for title, controls in reflection_sections
+                             if title == "Reflections : Ray Geometry & Sampling"), [])
+            check("Camera Field of View Source" in geometry
+                  and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
+                  f"{eid}: the Framework/Custom FOV selector must be in Ray Geometry & Sampling")
+            check("Override Camera Field Of View" not in src
+                  and "Override FOV" not in src,
+                  f"{eid}: obsolete camera-FOV override toggles must be absent")
+
+        if eid == "EchelonFX_VirtualLights":
+            expected_light_response = [
+                "Intensity", "Light Size", "Softness", "Bloom Radius", "Luminescence",
+                "Distance Attenuation", "Depth Perception", "Ambient Response",
+                "Surface Response", "Glow Intensity", "Scattering Intensity",
+                "Brightness Threshold", "Luminance Response", "Lighting Contrast",
+                "Anisotropy",
+            ]
+            for slot in (1, 2, 3):
+                category = f"Virtual Light {slot}"
+                primary, sections = _effect_ui_sections(src, category)
+                check(primary == [f"Enable Virtual Light {slot}"],
+                      f"{eid}: {category} must have only its enable toggle as a direct primary control")
+                light_response = next((controls for title, controls in sections
+                                       if title == f"{category} : Light Response"), [])
+                check(light_response == expected_light_response,
+                      f"{eid}: {category} Light Response controls must follow the specified visual-impact order")
+                check(all(len(controls) >= 2 for _title, controls in sections),
+                      f"{eid}: {category} must not contain a single-control subgroup")
+
+        if eid == "EchelonFX_AdaptiveLens":
+            adaptive_primary, _adaptive_sections = _effect_ui_sections(src, "Adaptive Lens")
+            check("Vignette Presence Gain" in adaptive_primary,
+                  f"{eid}: Vignette Presence Gain must be a direct Adaptive Lens control")
+            for uniform_name in ("EFX_AL_AmbientDirtInvertH", "EFX_AL_AmbientDirtInvertV",
+                                 "EFX_AL_DirtInvertH", "EFX_AL_DirtInvertV"):
+                match = re.search(r"uniform\\s+int\\s+" + re.escape(uniform_name) +
+                                  r"\\s*<(?P<attrs>.*?)>\\s*=\\s*\\d+\\s*;", src, re.S)
+                check(match is not None and _annotation_attrs(match.group("attrs")).get("ui_type") == "combo"
+                      and selector_items(src, uniform_name) == ["Normal", "Mirrored"],
+                      f"{eid}: {uniform_name} must be a Normal/Mirrored dropdown")
+            shafts_primary, flare_sections = _effect_ui_sections(src, "Lens Flare")
+            shafts = next((controls for title, controls in flare_sections
+                           if title == "Lens Flare : Flare Shafts"), [])
+            check(bool(shafts) and shafts[0] == "Enable Flare Shafts"
+                  and "Shaft Highlights" in shafts,
+                  f"{eid}: one Flare Shafts subgroup must start with the master toggle and contain shaft highlights")
+            check("Lens Flare : Flare Sprite & Starburst" not in src,
+                  f"{eid}: Flare Sprite subgroup must not carry the retired Starburst suffix")
+            check("EFX_AL_UseVignette && EFX_AL_OverrideCA" in src
+                  and "EFX_AL_UseVignetteAnimation && EFX_AL_OverrideCA" not in src,
+                  f"{eid}: vignette CA visibility must be gated by Enable Lens Vignette, not its animation toggle")
+
+        if eid == "EchelonFX_DepthOfField":
+            category_order = _category_order(src)
+            check(category_order.index("Sky Atmosphere") == category_order.index("Depth of Field") + 1
+                  if "Sky Atmosphere" in category_order and "Depth of Field" in category_order else False,
+                  f"{eid}: Sky Atmosphere must be the immediately following UI group after Depth of Field")
+            sky_primary, sky_sections = _effect_ui_sections(src, "Sky Atmosphere")
+            check(sky_primary and sky_primary[0] == "Enable Sky Atmosphere",
+                  f"{eid}: Sky Atmosphere group must begin with Enable Sky Atmosphere")
+            check("EFX_DOF_ApplySky(" in src and "skyDepthFetched ? skyDepth : EFX_SampleDepth(uv)" in src,
+                  f"{eid}: generated sky must be processed through the DOF source and reuse its center-depth sample")
+
+        if eid == "EchelonFX_VolumetricDust":
+            for category in ("Dust Haze", "Dust Mote"):
+                _primary, sections = _effect_ui_sections(src, category)
+                check(all(len(controls) >= 2 for _title, controls in sections),
+                      f"{eid}: {category} must not contain single-control subgroups")
+                check(any("Atmospheric Motion" in title for title, _controls in sections),
+                      f"{eid}: {category} must expose an Atmospheric Motion subgroup")
+            haze_titles = [title for title, _controls in _effect_ui_sections(src, "Dust Haze")[1]]
+            mote_titles = [title for title, _controls in _effect_ui_sections(src, "Dust Mote")[1]]
+            check("Dust Haze : Atmospheric Motion" in haze_titles
+                  and "Dust Mote : Atmospheric Motion" in mote_titles,
+                  f"{eid}: atmospheric motion subgroup names must use the group-prefixed convention")
+
+        if eid == "EchelonFX_VolumetricFog":
+            _primary, sections = _effect_ui_sections(src, "Volumetric Fog")
+            check(all(len(controls) >= 2 for _title, controls in sections),
+                  f"{eid}: fog must not contain single-control subgroups")
+            check("EFX_Fog_Humidity" in src and "EFX_Fog_GlowGain" in src and "EFX_Fog_Visibility" in src,
+                  f"{eid}: humidity, glow gain and visibility controls must remain fully wired")
 
         # Override-toggle category-visibility contract (ReShade 6.0
         # ui_category_toggle): the overlay reads the visibility toggle from
