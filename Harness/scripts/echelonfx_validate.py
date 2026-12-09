@@ -1614,9 +1614,23 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Aerial Perspective must execute only when usable depth is available")
             check(not re.search(r"uniform\s+(?:texture|sampler)\w*\s+", src, re.I),
                   f"{eid}: the analytic implementation must not add private texture or sampler resources")
-            check("float ddRegion = depthState.usable ? region : saturate(presence);" in src
-                  and "debugMode, 9, ddRegion" in src,
-                  f"{eid}: local Debanding & Dithering must follow the analytic sky mask without activating for depth-unavailable Aerial Perspective")
+            check("rawRGB = skyResult;" in src
+                  and "rawRGB = lerp(farScene, aerialHaze, aerial);" in src,
+                  f"{eid}: Sky and Aerial layers must remain unfaded; the composite contract applies contribution once")
+            check("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in src
+                  and "float effectPresence = saturate(presence * EFX_Sky_Strength);" in src
+                  and "EFX_CompositeScoping(blendMode, opacity, region, effectPresence," in src,
+                  f"{eid}: resolve depth and effect presence independently through the shared compositing scope contract")
+            check("float3 compositeRGB = (blendMode == 0)" in src
+                  and "lerp(src.rgb, rawRGB, effectPresence)" in src
+                  and "const float ddRegion = saturate(region * effectPresence);" in src,
+                  f"{eid}: apply presence once to Normal raw output and once to the artistic/local-D-D region")
+            check("raw.rgb, grainPresence," in src
+                  and "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta)" in src,
+                  f"{eid}: local grain and final composition must use the resolved shared presence outputs")
+            check("float3 skyMasked = lerp(src.rgb, rawRGB" not in src
+                  and "depthState.usable ? region : saturate(presence)" not in src,
+                  f"{eid}: the legacy double-faded Sky composite must not return")
         scoped_dd_effects = {
             "EchelonFX_AdaptiveLens", "EchelonFX_SkyAtmosphere",
             "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog",

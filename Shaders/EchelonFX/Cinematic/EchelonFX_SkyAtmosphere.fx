@@ -125,7 +125,7 @@ float4 EFX_Sky_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                                                EFX_Sky_HorizonHeight + EFX_Sky_HorizonSoftness,
                                                uv.y);
         presence = saturate(skyScreenMask * skyDepthMask);
-        rawRGB = lerp(src.rgb, skyResult, presence);
+        rawRGB = skyResult;
     }
     else if (EFX_Sky_Implementation == 1 && depthState.usable)
     {
@@ -134,28 +134,34 @@ float4 EFX_Sky_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float3 aerialHaze = lerp(EFX_Sky_HorizonColor, skyGradient, 0.35);
         float3 desaturated = EFX_Luma(src.rgb).xxx;
         float3 farScene = lerp(src.rgb, desaturated, EFX_Sky_AerialDesaturation);
-        rawRGB = lerp(src.rgb, lerp(farScene, aerialHaze, aerial), aerial);
+        rawRGB = lerp(farScene, aerialHaze, aerial);
         presence = aerial;
     }
 
-    float region = depthState.usable
-        ? EFX_Kernel_DepthGateD(depth, depthState, presence)
-        : (EFX_Sky_Implementation == 0 ? 1.0 : saturate(presence));
-    // The analytic branch's sky mask is already in rawRGB when depth is
-    // unavailable; use that mask only for local DD scoping, not a second
-    // composite fade. Aerial Perspective has no active region without depth.
-    float ddRegion = depthState.usable ? region : saturate(presence);
-
-    float3 skyMasked = lerp(src.rgb, rawRGB, saturate(EFX_Sky_Strength));
-    float4 raw = float4(skyMasked, src.a);
+    // The shared compositing contract applies effect presence exactly once:
+    // Normal mode carries it in the raw layer, while artistic modes apply it
+    // to the composite region so an inactive pixel never blends the source
+    // with itself. The depth gate is resolved independently and remains
+    // full-screen when no usable depth is available.
+    float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+    float effectPresence = saturate(presence * EFX_Sky_Strength);
+    float3 compositeRGB = (blendMode == 0)
+        ? lerp(src.rgb, rawRGB, effectPresence)
+        : rawRGB;
+    float effectiveOpacity, effectiveRegion, grainPresence;
+    EFX_CompositeScoping(blendMode, opacity, region, effectPresence,
+                         effectiveOpacity, effectiveRegion, grainPresence);
+    // Local DD follows the actual contribution region in either blend mode.
+    const float ddRegion = saturate(region * effectPresence);
+    float4 raw = float4(compositeRGB, src.a);
 
     bool ddNeeded = EFX_Sky_OverrideDD || (debugMode >= 9 && debugMode <= 11);
     float4 fw4 = ddNeeded ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 fw5 = ddNeeded ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Sky_OverrideDD, EFX_Sky_DebandMode, EFX_Sky_DebandStrength, EFX_Sky_DebandThreshold, EFX_Sky_DebandSampling, EFX_Sky_DitherMode, EFX_Sky_DitherStrength, EFX_Sky_OutputBitDepth, fwActive, fw4, fw5, (int)fw2.z);
 
-    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Sky_OverrideGrain, EFX_Kernel_GrainState(EFX_Sky_OverrideGrain, EFX_Sky_Grain, EFX_Sky_GrainAmount, EFX_Sky_GrainSize, EFX_Sky_GrainAnchor, EFX_Sky_GrainShadowReach, EFX_Sky_GrainHighlightReach, EFX_Sky_GrainDecorrelation, fwActive, 0.0.xxxx, 0.0.xxxx), pos.xy, raw.rgb, presence, EFX_Sky_Timer * 0.001, debugMode);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
+    float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Sky_OverrideGrain, EFX_Kernel_GrainState(EFX_Sky_OverrideGrain, EFX_Sky_Grain, EFX_Sky_GrainAmount, EFX_Sky_GrainSize, EFX_Sky_GrainAnchor, EFX_Sky_GrainShadowReach, EFX_Sky_GrainHighlightReach, EFX_Sky_GrainDecorrelation, fwActive, 0.0.xxxx, 0.0.xxxx), pos.xy, raw.rgb, grainPresence, EFX_Sky_Timer * 0.001, debugMode);
+    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);
 
     if (EFX_Sky_OverrideDD && debugMode < 9)
         finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddRegion);
