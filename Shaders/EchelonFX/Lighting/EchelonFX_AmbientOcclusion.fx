@@ -22,6 +22,7 @@ screen-space shadow casting with penumbra control.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
 #include "../Core/EchelonFX_QualityScaling.fxh"
