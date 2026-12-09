@@ -848,7 +848,7 @@ def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tup
         if "hidden" in attrs and attrs["hidden"].lower() == "true":
             continue
         if "ui_text" in attrs:
-            title = attrs["ui_text"].replace(r"\n", "").strip()
+            title = attrs["ui_text"].replace(r"\n", "").replace(r"\\n", "").strip()
             sections.append((title, []))
             current_index = len(sections) - 1
             continue
