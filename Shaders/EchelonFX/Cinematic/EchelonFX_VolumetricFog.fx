@@ -88,6 +88,7 @@ uniform int EFX_Fog_LightingHeader < ui_type = "radio"; ui_category = "Volumetri
 uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The in-scattered radiance intensity: how brightly the fog glows from scattered scene light. Higher values produce brighter, more luminous fog; 0 = the fog is dark (only extinction, no glow)."; > = 0.75;
 uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance threshold above which the fog becomes more visible. Scene pixels brighter than this threshold illuminate the fog. 0.65 is the balanced default."; > = 0.65;
 uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the fog responds to scene brightness. At 0 the fog is uniformly visible; at 1.0 the fog is significantly brighter near illuminated areas."; > = 1.2;
+uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the scene-driven fog illumination after the existing Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. This does not change fog density, extinction or the original scene pixels. 1.0 preserves the current lighting response."; > = 1.0;
 
 uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "The Henyey-Greenstein phase function asymmetry parameter. Positive values produce forward-scattering; negative values produce back-scattering; 0 = isotropic."; > = 0.0;
 
@@ -444,7 +445,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // per-effect copy; mathematically identical to the former inline form,
     // including the neutral 1.0 return when threshold or response is 0).
     const float fogLightResponse = EFX_VCore_LightResponse(EFX_VCore_ToneMappedLuma(lumaC),
-                                                           EFX_Fog_BrightnessThreshold, EFX_Fog_LightResponse);
+                                                           EFX_Fog_BrightnessThreshold, EFX_Fog_LightResponse, EFX_Fog_LightingContrast);
 
     // ---------------------------------------------------------------------
     // Positioning Space resolution (the centralized EFX_Spatial_ contract,

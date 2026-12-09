@@ -106,12 +106,25 @@ float EFX_VCore_BrightnessGate(float toneMappedLuma, float threshold)
     return smoothstep(threshold, threshold + 0.25, toneMappedLuma);
 }
 
-// Per-system light response factor.
-// Returns 1.0 (a neutral no-op) when both threshold and response are 0.
-float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response)
+// Contrast-shape a normalized scene-light response around its midpoint.
+// 1.0 is an exact no-op; values below 1 flatten the response, while values
+// above 1 separate dim and bright regions more aggressively. This operates
+// on the additional lighting response, never on the original scene color.
+float EFX_VCore_ContrastResponse(float response, float contrast)
+{
+    const float c = clamp(contrast, 0.25, 2.0);
+    if (c == 1.0) return response;
+    return saturate((response - 0.5) * c + 0.5);
+}
+
+// Per-system light response factor. The optional contrast control shapes only
+// the threshold gate; its default keeps every existing call bit-identical.
+float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
+                              float contrast = 1.0)
 {
     if (threshold <= 0.0 || response <= 0.0) return 1.0;
     float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
+    gate = EFX_VCore_ContrastResponse(gate, contrast);
     return 0.20 + gate * max(response, 0.0);
 }
 

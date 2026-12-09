@@ -75,6 +75,7 @@ uniform float EFX_Dust_Haze_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_Dust_Haze_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The haze's Beer-Lambert extinction coefficient: how strongly the haze body darkens the scene behind it. The haze density multiplies this coefficient inside its own transmittance (the haze never dims the motes' radiance)."; > = 0.28;
 uniform float EFX_Dust_Haze_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance threshold that illuminates the haze: scene pixels brighter than this threshold light the haze up (the brightness gate that concentrates the haze around light shafts)."; > = 0.65;
 uniform float EFX_Dust_Haze_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the haze responds to scene brightness. At 0 the haze is uniformly visible; at 1.0 the haze is significantly brighter near illuminated areas."; > = 1.2;
+uniform float EFX_Dust_Haze_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the haze's scene-driven illumination after its Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. Density and extinction are unaffected. 1.0 preserves the current lighting response."; > = 1.0;
 uniform float EFX_Dust_Haze_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "The Henyey-Greenstein phase function asymmetry of the haze's light response. Positive values produce forward-scattering; negative values back-scattering; 0 = isotropic. The Ray Tracing layer's phase-shaped implementations fold the average of both elements' asymmetries into their phase response."; > = 0.0;
 
 // ===========================================================================
@@ -142,6 +143,7 @@ uniform float EFX_Dust_Mote_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The motes' Beer-Lambert extinction coefficient: how strongly the mote body darkens the scene behind it. The mote density multiplies this coefficient inside its own transmittance (the motes never dim the haze's radiance)."; > = 0.28;
 uniform float EFX_Dust_Mote_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance threshold that illuminates the motes: scene pixels brighter than this threshold light the particles up (the brightness gate that concentrates motes around light shafts and lowers their acceptance threshold there)."; > = 0.65;
 uniform float EFX_Dust_Mote_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the motes respond to scene brightness. At 0 the motes are uniformly visible; at 1.0 the motes are significantly brighter near illuminated areas."; > = 1.2;
+uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the motes' scene-driven illumination after their Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. Mote density and extinction are unaffected. 1.0 preserves the current lighting response."; > = 1.0;
 uniform float EFX_Dust_Mote_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "The Henyey-Greenstein phase function asymmetry of the motes' light response. Positive values produce forward-scattering; negative values back-scattering; 0 = isotropic. The Ray Tracing layer's phase-shaped implementations fold the average of both elements' asymmetries into their phase response."; > = 0.0;
 uniform float EFX_Dust_Mote_GlintThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Glint Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance above which a mote glints (sparkles)."; > = 0.8;
 uniform float EFX_Dust_Mote_GlintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Glint Strength"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "How brightly glinting motes sparkle above their base radiance (the glint bloom real dust exhibits in direct light)."; > = 1.5;
@@ -831,16 +833,16 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     float moteLightResponseVal = 0.0;
     [flatten] if (hazeStrength > 0.0)
     {
-        hazeBrightGate = EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold);
+        hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold), EFX_Dust_Haze_LightingContrast);
         hazeLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
-            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold, EFX_Dust_Haze_LightResponse),
+            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold, EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast),
             EFX_Dust_Haze_Anisotropy);
     }
     [flatten] if (moteStrength > 0.0)
     {
-        moteBrightGate = EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold);
+        moteBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold), EFX_Dust_Mote_LightingContrast);
         moteLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
-            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse),
+            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast),
             EFX_Dust_Mote_Anisotropy);
     }
 
