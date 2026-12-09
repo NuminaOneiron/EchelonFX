@@ -14,6 +14,7 @@ motion, and jitter contracts. It does not change algorithm behavior or controls.
 =============================================================================*/
 #pragma once
 #include "EchelonFX_RayTracing.fxh"
+#include "EchelonFX_RayTracingSpatial.fxh"
 
 // --- Screen-space path-traced volumetric light gather ---------------------------
 //
