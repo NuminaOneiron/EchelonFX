@@ -225,7 +225,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // green channel. The tag term rejects the unseeded case (a freshly
     // allocated store reads exactly 0 - no valid tag is ever 0) and any
 
-    // tag's 2047-frame wrap, so a session disabled for exactly one tag
+    // tag's 2047-frame wrap, so an effect disabled for a full tag
     // period cannot re-validate its stale history for a single frame. A
     // rejected history falls back to the current frame (weight 0).
     float2 previousDepthEpoch = tex2D(EFX_TAA_HistoryDepthSampler, previousUV).rg;
