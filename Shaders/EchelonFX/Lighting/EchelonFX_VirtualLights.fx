@@ -41,7 +41,6 @@ motion-vector field.
 #include "../Core/EchelonFX_HighlightCore.fxh"
 #include "../Core/EchelonFX_VolumetricCore.fxh"
 #include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"
-#define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracing.fxh"
 #include "../Core/EchelonFX_RayTracingSpatial.fxh"
 

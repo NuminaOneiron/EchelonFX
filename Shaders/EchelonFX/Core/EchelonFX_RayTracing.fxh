@@ -22,17 +22,11 @@ implementation consumes.
 /*
  *
  * This header consolidates the ray-tracing machinery shared by the Lighting
- * effects - the stochastic jitter source, the cosine-hemisphere ray
- * generation, the view-space reconstruction and surface-normal
- * reconstruction, and the shared bounded screen-space ray marches. The AO
- * and GI ray-traced estimators re-use EFX_RT_MarchView (the same march core,
- * hit-band policy and escape rules, so "ray tracing" behaves identically
- * everywhere it is enabled); two documented exceptions keep their own
- * traversal: the Ambient Occlusion effect's Hi-Z estimators march their own
- * min-depth pyramid (the pyramid traversal IS the estimator), and the
- * Reflections effect ports each of its six implementations' reference march
- * verbatim (stride schedule, refinement and jitter are per-reference
- * contracts).
+ * effects: the stochastic jitter source and view-space reconstruction
+ * remain in this base contract. AO/GI-only surface reconstruction,
+ * cosine-hemisphere estimators and bounded view-space marching are isolated
+ * in EchelonFX_RayTracingEstimators.fxh. Bus textures and bus readers are
+ * isolated in their corresponding optional resource headers.
  *
  * Contract (enforced by the source-contract validator):
  *  - The per-effect "Enable Ray Tracing" toggle and its "Implementation"
@@ -97,7 +91,6 @@ implementation consumes.
 #include "EchelonFX_Motion.fxh"
 
 
-
 // ---------------------------------------------------------------------------
 // Cross-effect ray-data buses (the shared Lighting infrastructure). Like the
 // motion-vector publication in Core/EchelonFX_Motion.fxh, these textures are
@@ -152,110 +145,6 @@ implementation consumes.
 // these buses degrade once in the misconfiguration edge and self-correct.
 // ---------------------------------------------------------------------------
 
-// Cross-effect ray-data bus resources. Effects that consume only the
-// math helpers (the view-space reconstruction, the march cores, the
-// spatial anchor family, the temporal clamp) define EFX_RT_NO_RAYDATA
-// BEFORE including this header: the bus textures and samplers below are
-// then not declared for that effect at all, so loading it into a preset
-// without a bus participant (Ambient Occlusion, Global Illumination or
-// Reflections) allocates no ray-data storage. The declarations inside the
-// guard are identical for every effect that keeps them, so the ReShade
-// runtime's same-name texture merge still shares one storage across the
-// whole bus family.
-#ifndef EFX_RT_NO_RAYDATA
-
-// Hi-Z min-depth pyramid: six R16F levels at halving resolutions, each
-// storing the minimum linearized depth over its 2^k block. Built by the
-// Ambient Occlusion technique's six reduction passes (the separate-texture
-// form follows the reference: ReShade's GenerateMipMaps uses box-average,
-// not the min-reduction the conservative-leap traversal needs).
-texture2D EchelonFX_HiZMip0 < pooled = false; > { Width = BUFFER_WIDTH;      Height = BUFFER_HEIGHT;      Format = R16F; };
-texture2D EchelonFX_HiZMip1 < pooled = false; > { Width = BUFFER_WIDTH / 2;  Height = BUFFER_HEIGHT / 2;  Format = R16F; };
-texture2D EchelonFX_HiZMip2 < pooled = false; > { Width = BUFFER_WIDTH / 4;  Height = BUFFER_HEIGHT / 4;  Format = R16F; };
-texture2D EchelonFX_HiZMip3 < pooled = false; > { Width = BUFFER_WIDTH / 8;  Height = BUFFER_HEIGHT / 8;  Format = R16F; };
-texture2D EchelonFX_HiZMip4 < pooled = false; > { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = R16F; };
-texture2D EchelonFX_HiZMip5 < pooled = false; > { Width = BUFFER_WIDTH / 32; Height = BUFFER_HEIGHT / 32; Format = R16F; };
-sampler2D EFX_RT_HiZMip0Point { Texture = EchelonFX_HiZMip0; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-sampler2D EFX_RT_HiZMip1Point { Texture = EchelonFX_HiZMip1; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-sampler2D EFX_RT_HiZMip2Point { Texture = EchelonFX_HiZMip2; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-sampler2D EFX_RT_HiZMip3Point { Texture = EchelonFX_HiZMip3; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-sampler2D EFX_RT_HiZMip4Point { Texture = EchelonFX_HiZMip4; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-sampler2D EFX_RT_HiZMip5Point { Texture = EchelonFX_HiZMip5; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
-
-// Ambient Occlusion temporal history (RG16F: R = accumulated occlusion,
-// G = exact frame tag of the writing frame). Shared so its frame tag can
-// serve as the AO-technique-ran-this-frame freshness probe for the buses
-// above; the occlusion payload itself stays private to the AO effect's
-// temporal resolve.
-texture2D EchelonFX_AOHistory < pooled = false; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RG16F; // R: accumulated occlusion, G: exact frame tag of the writing frame
-};
-sampler2D EFX_RT_AOHistoryPoint
-{
-    Texture = EchelonFX_AOHistory;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
-
-// Bent-normal bus (RG16F octahedral encoding; see EFX_RT_OctEncode below).
-texture2D EchelonFX_BentNormals < pooled = false; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RG16F; // RG: octahedral-encoded least-occluded direction; (2,2) = no data this frame
-};
-sampler2D EFX_RT_BentNormalsPoint
-{
-    Texture = EchelonFX_BentNormals;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
-
-// Scene mip pyramid (half-res RGBA16F, six auto-generated levels). RGB =
-// scene color at the writing point in the effect chain; A of mip 0 = the
-// writing frame's tag (the auto-generation averages alpha into the coarser
-// levels, which no consumer reads - freshness reads mip 0 explicitly).
-texture2D EchelonFX_SceneMips < pooled = false; >
-{
-    Width = BUFFER_WIDTH / 2;
-    Height = BUFFER_HEIGHT / 2;
-    Format = RGBA16F;
-    MipLevels = 6;
-};
-sampler2D EFX_RT_SceneMipsLinear
-{
-    Texture = EchelonFX_SceneMips;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = LINEAR; MinFilter = LINEAR; MipFilter = LINEAR;
-};
-sampler2D EFX_RT_SceneMipsTagPoint
-{
-    Texture = EchelonFX_SceneMips;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
-
-// Reflection radiance history (RGBA16F: RGB = accumulated reflection
-// radiance, A = exact frame tag of the writing frame). Shared so GI's
-// cross-effect multi-bounce can read the temporally accumulated reflections
-// at its hit pixels as additional bounce evidence.
-texture2D EchelonFX_ReflectionHistory < pooled = false; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RGBA16F; // RGB: accumulated reflection radiance, A: exact frame tag of the writing frame
-};
-sampler2D EFX_RT_ReflectionHistoryPoint
-{
-    Texture = EchelonFX_ReflectionHistory;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
-
-#endif // EFX_RT_NO_RAYDATA
 
 // Normalized linearized depth at or beyond this value is the far plane /
 // sky: the march treats it as an explicit ray escape (a valid reflection
@@ -265,80 +154,6 @@ sampler2D EFX_RT_ReflectionHistoryPoint
 static const float EFX_RT_SKY_Z = 0.999;
 
 // ---------------------------------------------------------------------------
-// Octahedral normal encoding (the bent-normal / hit-normal bus layout).
-// A unit vector maps to [-1,1]^2 with the classic hemisphere fold; the
-// decode inverts it. Two bytes-per-component RG16F keeps full-res bus
-// textures at half the RGBA16F footprint, and the (2,2) corner sits outside
-// the encode's [-1,1] range so it serves as the unambiguous no-data
-// sentinel (no unit vector can produce it). All-float arithmetic, SM3-safe.
-// ---------------------------------------------------------------------------
-float2 EFX_RT_OctEncode(float3 n)
-{
-    // L1-length floor: a null input would divide by zero and poison the bus
-    // texture with NaN. In-contract callers feed unit vectors (L1 >= 1), so
-    // the floor never engages for them - a null vector encodes to (0,0),
-    // which OctDecode maps to the +Z axis instead of a NaN.
-    n /= max(abs(n.x) + abs(n.y) + abs(n.z), EFX_EPSILON);
-    return (n.z < 0.0)
-        ? float2((1.0 - abs(n.y)) * (n.x >= 0.0 ? 1.0 : -1.0),
-                 (1.0 - abs(n.x)) * (n.y >= 0.0 ? 1.0 : -1.0))
-        : n.xy;
-}
-float3 EFX_RT_OctDecode(float2 o)
-{
-    float3 n = float3(o, 1.0 - abs(o.x) - abs(o.y));
-    if (n.z < 0.0)
-        n.xy = float2((1.0 - abs(n.y)) * (n.x >= 0.0 ? 1.0 : -1.0),
-                      (1.0 - abs(n.x)) * (n.y >= 0.0 ? 1.0 : -1.0));
-    return EFX_SafeNormalize(n);
-}
-
-// ---------------------------------------------------------------------------
-// Bus freshness probes. Each reads the writer's frame tag from a texel the
-// writer updates every frame and compares it against the current frame's
-// tag. Acceptance policy per writer (documented so the three probes can
-// never drift apart silently):
-//  - EFX_RT_AOBusFresh accepts both the positive tag and the poisoned
-//    -(tag + 1) form - both prove the store pass ran THIS frame (poisoned
-//    texels are the documented out-of-region/diagnostic marker, not
-//    absence; the AO store pass writes the payload either way).
-// ReflectionBusFresh is owned by the GI-only module; SceneMipsFresh is
-// owned by the Reflections-only module. Keeping those probes with their
-// consumers prevents unrelated base-core importers parsing unused readers.
-// Consumers call these before reading the bus payload; a stale bus
-// degrades to the consumer's own local estimate. The probes, the bent-normal
-// sample and the Hi-Z fetch below are BUS CONSUMERS, so they live inside the
-// same EFX_RT_NO_RAYDATA guard as the resources they read: a math-only
-// includer never calls them, and leaving them outside the guard would
-// reference samplers it does not declare (undeclared identifiers).
-// ---------------------------------------------------------------------------
-#ifndef EFX_RT_NO_RAYDATA
-bool EFX_RT_AOBusFresh(float frameCount)
-{
-    if (frameCount <= 0.0) return false;
-    float tag = tex2Dlod(EFX_RT_AOHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).g;
-    float expect = EFX_FrameTag((int)frameCount);
-    return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
-}
-// Bent-normal bus fetch: returns the octahedral-decoded direction and
-// whether the texel carries data this frame (the (2,2) sentinel means the
-// writer ran but has no normal estimate for this configuration - the
-// consumer keeps its own reconstructed normal there).
-float3 EFX_RT_BentNormalSample(float2 uv, out bool valid)
-{
-    float2 o = tex2Dlod(EFX_RT_BentNormalsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
-    valid = all(o > -1.5) && all(o < 1.5);
-    return valid ? EFX_RT_OctDecode(o) : float3(0.0, 0.0, 1.0);
-}
-
-
-
-#endif // EFX_RT_NO_RAYDATA
-
-// Golden-ratio conjugate: the per-frame phase increment for Temporal
-// Jitter, chosen because successive multiples of the golden ratio visit
-// [0, 1) with maximal decorrelation (a plain additive hash would correlate
-// neighboring frames).
 static const float EFX_RT_GOLDEN_RATIO = 0.6180339887;
 
 // Per-frame counter for the temporal jitter phase (documented ReShade
@@ -396,7 +211,7 @@ float2 EFX_RT_SampleXi(float seedPhase, int rayIndex)
 // stride at a 16-step budget while still reaching the full length within
 // the same step count; the stride-consistent hit band inside the march
 // widens proportionally, so late (long) strides never tunnel.
-static const float EFX_RT_EXP_STRIDE_GROWTH = 1.35;
+
 
 // Orthonormal tangent frame around a normalized view-space normal. The
 // supporting axis is the world axis least aligned with the normal, so the
@@ -410,18 +225,11 @@ void EFX_RT_TangentFrame(float3 normal, out float3 tangent, out float3 bitangent
 }
 
 
-
-
 // Cosine-weighted hemisphere direction about a normalized normal: the
 // standard normal-plus-disk-point construction. Cosine weighting means
 // each ray directly estimates a cosine-weighted irradiance integral - no
 // extra N dot L factor is applied by callers.
-float3 EFX_RT_CosineDirection(float2 xi, float3 normal, float3 tangent, float3 bitangent)
-{
-    float r = sqrt(saturate(xi.x));
-    float phi = 6.28318530718 * xi.y;
-    return normalize(normal + tangent * (r * cos(phi)) + bitangent * (r * sin(phi)));
-}
+
 
 // ---------------------------------------------------------------------------
 // View-space reconstruction (moved from the SSR effect when the ray core
@@ -470,36 +278,13 @@ float2 EFX_RT_ViewToUV(float3 pos, float tanV, float tanH)
 // silhouettes (the exponential-stride reference side-selection trick). For a camera-facing
 // surface the cross product points back toward the camera (-z); callers
 // that need the outward geometry hemisphere already hold this convention.
-float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
-                                  float3 posU, float3 posD)
-{
-    float3 dx = posR - posC;
-    float3 dxAlt = posC - posL;
-    float3 dy = posU - posC;
-    float3 dyAlt = posC - posD;
-    dx = (abs(dx.z) <= abs(dxAlt.z)) ? dx : dxAlt;
-    dy = (abs(dy.z) <= abs(dyAlt.z)) ? dy : dyAlt;
-    // DO NOT use EFX_SafeNormalize on this cross product. Its EFX_EPSILON floor
-    // (v * rsqrt(max(dot(v,v), 1e-6))) is calibrated for unit-scale vectors, but
-    // every caller feeds positions in the NORMALIZED-depth view space (z is the
-    // linearized depth, so x/y are depth-scaled to a fraction of a unit). The
-    // cross product's squared length there is ~1e-22..1e-12, the floor is always
-    // active, and the helper returned a null vector (|n| ~ 1e-6) instead of a unit
-    // normal for the whole depth range - which silently degenerates every normal
-    // term the AO and SSGI estimators derive from it. Normalize against the
-    // vector's own length, exact-zero guard only (what HLSL normalize() does).
-    float3 n = cross(dy, dx);
-    float n2 = dot(n, n);
-    return (n2 > 0.0) ? n * rsqrt(n2) : float3(0.0, 0.0, -1.0);
-}
+
 
 // Round 33 shared quality helpers (the safe-high-impact research items).
 // Each is self-contained (no engine data, no compute shaders) and documented
 // with its reference lineage. Used by the SSGI/AO effects through opt-in
 // sliders (default 0 = bit-identical) or as unconditional numerical guards.
 // ---------------------------------------------------------------------------
-
-
 
 
 // Indoor/outdoor depth classifier (the shared Lighting-family adaptation).
@@ -542,28 +327,7 @@ float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
 //   depth test averages whatever cardinal radius the caller sampled into the
 //   same 0.3-0.7 band, so either radius produces a usable signal.
 // ---------------------------------------------------------------------------
-float EFX_IndoorFactor(float centerDepth, float4 axisDepths)
-{
-    // Depth-magnitude classifier: indoor scenes have predominantly near depth
-    // (red in the Depth Buffer view - foreground surfaces, walls, nearby
-    // geometry); outdoor scenes have extended/far depth (green - distant
-    // terrain, horizon, sky). The local average of the receiver + its 1px
-    // cardinal neighbors estimates the local depth band. Near depth -> indoor
-    // (high factor), far depth -> outdoor (low factor). This matches the Depth
-    // Buffer view's near=red/far=green color coding directly, so the
-    // Indoor/Outdoor debug view (green=indoor, blue=outdoor) aligns with what
-    // the Depth Buffer view shows: a predominantly red screen classifies as
-    // indoor, a predominantly green screen as outdoor.
-    float avgLocal = (centerDepth + dot(axisDepths, float4(1.0, 1.0, 1.0, 1.0))) * 0.2;
-    float depthIndoor = 1.0 - smoothstep(0.3, 0.7, avgLocal);
-    // Sky suppression: a receiver flanked by sky is not enclosed, regardless
-    // of the local average (a near receiver with a sky neighbor still has an
-    // open direction). The soft band (0.85*SKY_Z -> SKY_Z) catches near-sky
-    // background as partial sky.
-    float4 skySoft = smoothstep(EFX_RT_SKY_Z * 0.85, EFX_RT_SKY_Z, axisDepths);
-    float skyFraction = smoothstep(0.0, 0.5, dot(skySoft, float4(0.25, 0.25, 0.25, 0.25)));
-    return saturate(depthIndoor * (1.0 - skyFraction));
-}
+
 
 // ---------------------------------------------------------------------------
 // Environment openness probe (the screen-level classifier of the shared
@@ -595,355 +359,9 @@ float EFX_IndoorFactor(float centerDepth, float4 axisDepths)
 //      predominantly far screen (outdoor) to open, with the mixed mid-range
 //      in between.
 // ---------------------------------------------------------------------------
-float EFX_EnvironmentOpenness(float2 uv, float centerDepth)
-{
-    // Screen-level depth probe: samples FIXED screen positions (not relative
-    // to the receiver) so every pixel gets the same openness factor — the
-    // scene-level classification the user observes in the Depth Buffer view.
-    // A predominantly near screen (red) is indoor; a predominantly far screen
-    // (green) is outdoor. Five widely-spaced taps (four corners at 10% inset
-    // + the screen center) estimate the scene's depth distribution. The
-    // receiver's own uv/centerDepth are retained in the signature for API
-    // compatibility but the probe is screen-fixed (the classification is
-    // scene-level, not per-pixel), matching the "predominantly red screen =
-    // indoor, predominantly green screen = outdoor" depth-awareness the
-    // Depth Buffer view exposes.
-    float d0 = EFX_SampleDepth(float2(0.1, 0.1));
-    float d1 = EFX_SampleDepth(float2(0.9, 0.1));
-    float d2 = EFX_SampleDepth(float2(0.1, 0.9));
-    float d3 = EFX_SampleDepth(float2(0.9, 0.9));
-    float d4 = EFX_SampleDepth(float2(0.5, 0.5));
-    float avgDepth = (d0 + d1 + d2 + d3 + d4) * 0.2;
-    // Sky visibility: any sky in the probe = outdoor. step() avoids branching
-    // (the suite-wide dynamic-branch policy).
-    float skyCount = step(EFX_RT_SKY_Z, d0) + step(EFX_RT_SKY_Z, d1)
-                   + step(EFX_RT_SKY_Z, d2) + step(EFX_RT_SKY_Z, d3)
-                   + step(EFX_RT_SKY_Z, d4);
-    float skyFraction = skyCount * 0.2;
-    // Openness: high when the screen's average depth is far (outdoor) OR sky
-    // is visible in the probe. The smoothstep (0.35 -> 0.75) maps the typical
-    // indoor scene (avg < 0.35, predominantly near) to closed and the typical
-    // outdoor scene (avg > 0.75, predominantly far) to open, with the
-    // transition through the mixed mid-range.
-    float depthOpenness = smoothstep(0.35, 0.75, avgDepth);
-    return saturate(max(depthOpenness, skyFraction));
-}
-
-// ---------------------------------------------------------------------------
-// Shared bounded screen-space ray march.
-// ---------------------------------------------------------------------------
-
-struct EFX_RT_MarchResult
-{
-    bool   hit;          // a validated hit was recorded (band hit or refined crossing)
-    bool   sky;          // the hit landed on the far plane / sky (explicit ray escape);
-                       // when true, uv/t report the sky sample itself
-    float2 uv;           // hit coordinates (undefined when hit is false)
-    float  t;            // view-z fraction of the hit along the ray,
-                         // (z_hit - origin.z) / (z_end - origin.z) in [0, 1] -
-                         // the same parameterization every branch of the march
-                         // reports.
-};
-
-// The single traversal every Lighting ray-tracing implementation shares.
-// The march advances t over [0, 1] under the strideMode schedule - 0 linear
-// (uniform strides), 1 quadratic (front-loaded, reduced budgets concentrate
-// where hits are most likely and most visible: near the ray origin),
-// 2 exponential (stride EFX_RT_EXP_STRIDE_GROWTH growth per step, the
-// exponential-march SSR lineage: fine near-origin strides with long-range
-// reach in the same bounded budget) - re-projects the ray every step, and
-// validates hits against the scene surface with a stride-consistent depth
-// band:
-//   - the first guardSteps samples are exempt from the band test: the ray
-//     has not yet had a stride to leave its own surface, so band hits there
-//     would be self-intersections. The reference shaders guard the origin
-//     differently - the adaptive-thickness reference lifts the origin along the ray by a
-//     depth-proportional bias and exempts nothing, the linear-trace reference advances a
-//     full stride before the first sample - so callers pick their lineage:
-//     every current caller (the AO ray estimators, the GI Diffuse/Glossy
-//     ray estimators and the GI SSIL march) passes guardSteps = 1 on top of
-//     its reference origin lift - an unguarded first sample band-hits the
-//     receiver's own coplanar surface and the false crossing refinements
-//     converge back onto the origin texel (the joined-self-reflection
-//     smear). Callers that enable refinement must keep guardSteps >= 1:
-//     with guardSteps = 0 the first band hit's [previousT, t] interval is
-//     only ASSUMED to be a validated crossing (previousT starts at the
-//     origin, whose behindZ is exactly 0), and the bisection would collapse
-//     onto the origin texel. The Reflections effect ports each
-//     implementation's reference march verbatim and does not route through
-//     this core;
-//   - in exponential mode the band widens with the local stride (the
-//     caller's thicknessZ stays the floor): a stride that travels more
-//     view-z can legitimately land further behind the surface, and without
-//     the widening the late long strides would tunnel through thin
-//     geometry exactly like the fixed-band linear march they replace;
-//   - a sample at or beyond EFX_RT_SKY_Z while the ray travels away from
-//     the camera is an explicit sky escape (callers decide whether that is
-//     a valid source - reflections - or an unoccluded miss - AO and GI);
-//   - the traversal breaks when the ray leaves the camera plane, exits the
-//     half-pixel-inset screen bounds, or records a hit;
-//   - when refineSteps > 0 and the crossing was front-to-behind, the
-//     matched interval is bisected to a finer hit before returning
-//     (positive loop bounds, no dynamic continues; the march stays
-//     [loop]-attributed so fxc's unroller never has to prove termination
-//     over the dynamic step count, see EFX_SampleColor).
-// thicknessZ is the caller's hit-band floor; the stride-consistent lower
-// bound is the caller's responsibility (each consumer documents its own
-// stride math because it depends on the per-ray direction distribution).
-// Callers deriving that floor from a LINEAR stride assumption should note
-// that the quadratic/exponential schedules front-load their strides much
-// finer than the floor near the origin: the band is floor-dominated there
-// (wider than the crossing overshoot - conservative, never a miss) unless
-// the caller lifts the origin along its surface normal like the AO
-// estimators do.
-EFX_RT_MarchResult EFX_RT_MarchView(float3 origin, float3 direction, float rayLength,
-                                    int steps, float thicknessZ,
-                                    float tanV, float tanH, int refineSteps,
-                                    int strideMode, int guardSteps)
-{
-    EFX_RT_MarchResult result;
-    result.hit = false;
-    result.sky = false;
-    result.uv = float2(0.5, 0.5);
-    result.t = 0.0;
-    float2 px = ReShade::PixelSize;
-    float previousT = 0.0;
-    float prevBehind = 0.0;
-    // Behind-counter tracking (the uber-RT RT_HIT_BEHIND lineage):
-    // counts consecutive steps the ray has been behind the surface.
-    // When a band hit occurs after multiple behind-steps, the first
-    // behind position (the actual surface crossing) is used instead
-    // of the current position where the ray has tunneled further
-    // behind thin geometry.
-    int behindCount = 0;
-    float firstBehindT = 0.0;
-    float2 firstBehindUV = float2(0.5, 0.5);
-    // Exponential schedule (strideMode 2): the growth factors are computed
-    // iteratively (one multiply per step) instead of two pow calls per step;
-    // the accumulated rounding over the bounded step count is negligible for
-    // a stride distribution, and the final step still lands exactly on t = 1
-    // because the divisor is the same accumulated product. Guarded behind
-    // strideMode == 2 so the linear/quadratic strides (strideMode 0/1, the
-    // common AO/GI case) skip the pow entirely — ~30 ALU/pixel saved per
-    // 16-step march when the stride is not exponential.
-    float growthSteps = 1.0;
-    float growthI = 1.0;
-    if (strideMode == 2)
-    {
-        growthSteps = pow(EFX_RT_EXP_STRIDE_GROWTH, (float)steps);
-        growthI = EFX_RT_EXP_STRIDE_GROWTH;
-    }
-    [loop] for (int i = 1; i <= steps; ++i)
-    {
-        float t = (float)i / (float)steps;
-        if (strideMode == 1)
-            t *= t;
-        else if (strideMode == 2)
-            t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);
-        float3 rayPos = origin + direction * (rayLength * t);
-        if (rayPos.z <= 1.0e-4) break; // the ray left the camera plane
-        float2 marchUV = EFX_RT_ViewToUV(rayPos, tanV, tanH);
-        if (marchUV.x <= px.x * 0.5 || marchUV.y <= px.y * 0.5 || marchUV.x >= 1.0 - px.x * 0.5 || marchUV.y >= 1.0 - px.y * 0.5) break;
-        float sceneZ = EFX_SampleDepth(marchUV);
-        float behindZ = rayPos.z - sceneZ;
-        // Behind-counter: track consecutive behind-steps. The first
-        // behind step records the surface crossing position.
-        if (behindZ > 0.0)
-        {
-            if (behindCount == 0)
-            {
-                firstBehindT = t;
-                firstBehindUV = marchUV;
-            }
-            behindCount++;
-        }
-        else
-            behindCount = 0;
-        // Stride-consistent, depth-adaptive hit band (the adaptive-thickness reference adaptive
-        // thickness lineage): the band floors at the caller's thicknessZ and
-        // widens with the local stride so a stride that travels more view-z
-        // can never tunnel through its own crossing overshoot (a crossing
-        // between two samples lands at most one stride behind the surface -
-        // the band must cover that overshoot or the hit is missed entirely;
-        // the exponential-stride reference's ACCEPT_RANGE x step and the stochastic reference's pos.z x 0.05 forms are
-        // the same guarantee). The adaptive-thickness reference depth-adaptive factor (1 + rayDepth
-        // x 0.2) additionally widens the band as the ray marches deeper,
-        // matching the coarser depth precision of distant geometry. Applied
-        // identically in every stride mode - the uniform and quadratic modes
-        // need the stride floor exactly as much as the exponential mode
-        // (the former mode-gated form left the default march's band flat
-        // and tunnel-prone whenever the caller's threshold fell below the
-        // per-step z travel).
-        float localStride = rayLength * (t - previousT);
-        // The x1.25 stride-widening factor is THIS march's lineage constant
-        // (the uber-RT hit-band form, part of the reference contract, not a
-        // shared tuning knob).
-        float bandWidth = max(thicknessZ, abs(direction.z) * localStride * 1.25) * (1.0 + rayPos.z * 0.2);
-        // Far plane / sky: an explicit ray escape. A sample at the far
-        // plane is a valid source when the ray travels away from the
-        // camera (the visible sky), regardless of the band test (the ray
-        // never passes behind the far plane).
-        bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;
-        // Geometric hit: the ray just crossed the surface and sits
-        // slightly behind it, inside the stride-consistent band. The
-        // first guardSteps samples are exempt (the caller's origin guard
-        // covers them - see the contract comment above).
-        bool bandHit = i > guardSteps && behindZ > 0.0 && behindZ < bandWidth;
-        if (skyHit || bandHit)
-        {
-            if (bandHit && refineSteps > 0 && prevBehind <= 0.0)
-            {
-                // Refine the first coarse crossing interval rather than
-                // merely widening thickness: [previousT, t] is a validated
-                // crossing (in front -> slightly behind; the guardSteps
-                // contract above guarantees previousT carries a real in-front
-                // sample whenever refinement is enabled).
-                float lowerT = previousT;
-                float upperT = t;
-                [loop] for (int refineIndex = 0; refineIndex < refineSteps; ++refineIndex)
-                {
-                    float midT = (lowerT + upperT) * 0.5;
-                    float3 midPos = origin + direction * (rayLength * midT);
-                    float midBehind = midPos.z - EFX_SampleDepth(EFX_RT_ViewToUV(midPos, tanV, tanH));
-                    if (midBehind > 0.0)
-                        upperT = midT;
-                    else
-                        lowerT = midT;
-                }
-                float3 refinedPos = origin + direction * (rayLength * upperT);
-                result.uv = EFX_RT_ViewToUV(refinedPos, tanV, tanH);
-                float refinedSceneZ = EFX_SampleDepth(result.uv);
-                result.t = upperT;
-                // The refined interval is a sub-stride slice of the coarse
-                // crossing: the hit's acceptance was decided by the coarse
-                // band, the refinement only sharpens the reported position
-                // inside the already-accepted interval.
-                result.sky = refinedSceneZ >= EFX_RT_SKY_Z;
-            }
-            else
-            {
-                // Sky escapes always report the sky sample itself (the
-                // explicit ray escape is the hit); behind-hits (behindCount
-                // > 1, the uber-RT RT_HIT_BEHIND lineage) report the first
-                // behind position - the actual surface crossing - instead
-                // of the current position where the ray has tunneled
-                // further behind thin geometry. The behindCount
-                // classification never rejects a contact; it only selects
-                // which position the accepted contact reports.
-                if (skyHit)
-                {
-                    result.t = t;
-                    result.uv = marchUV;
-                }
-                else if (behindCount > 1)
-                {
-                    result.t = firstBehindT;
-                    result.uv = firstBehindUV;
-                }
-                else
-                {
-                    result.t = t;
-                    result.uv = marchUV;
-                }
-                result.sky = skyHit;
-            }
-            result.hit = true;
-            break;
-        }
-        previousT = t;
-        prevBehind = behindZ;
-        if (strideMode == 2)
-            growthI *= EFX_RT_EXP_STRIDE_GROWTH;
-    }
-    return result;
-}
 
 
-// ---------------------------------------------------------------------------
-// The shared Ray-Tracing foundation helpers that remain in this base
-// contract: blue-noise rank/offset decorrelation, bent-normal specular
-// occlusion and radial light-shaft occlusion. The AO-only Hi-Z and screen-space
-// shadow helpers live in EchelonFX_RayTracingAO.fxh; GI-only normal sampling,
-// albedo confidence, vegetation confidence and stratified blue-noise sampling
-// live in EchelonFX_RayTracingGI.fxh. This keeps non-consuming effects from
-// parsing implementation-specific helpers while preserving one canonical
-// implementation for each API.
-//
-// The Common-side foundation members (the edge-aware upsample, film-grain
-// core, neighborhood moments + guided filter and exposure-metering core)
-// live in EchelonFX_Common.fxh; the motion-consumer extensions live in
-// EchelonFX_Motion.fxh.
-//
-// All helpers reuse the header's established conventions: view-space
-// reconstruction (EFX_RT_ViewPos / EFX_RT_ViewToUV / EFX_RT_TangentPair),
-// normalized-depth space, EFX_SampleDepth, tex2Dlod-only sampling, bounded
-// [loop] marches, and divisions guarded with max(denominator, EFX_EPSILON).
-// ===========================================================================
+// AO/GI ray-tracing estimators are defined in the opt-in
+// EchelonFX_RayTracingEstimators.fxh module.
 
 
-
-
-// --- Blue-noise rank/offset decorrelation ----------------------------------------
-//
-// The per-pixel rank/offset form of the Jimenez/Drobot next-generation
-// post-processing lineage, sourced from the suite's own shared 64x64
-// high-pass-ranked dither tile (the same tile the Temporal Jitter pattern 1
-// and the Debanding & Dithering Blue Noise mode point-sample): two point
-// fetches at spatially shifted tile positions give per-pixel rank + offset,
-// and the frame phase rotates both shifts so the pair decorrelates over
-// time as well. The shifts use the two equidistribution increments this
-// header already documents (the golden-ratio conjugate and the R2 plastic
-// constant), so no pixel family shares both values at once and no frame
-// phase repeats within the wrap period.
-// contract-required: Tier 1 pinned Core API - the Tier 2 stochastic effects
-// consume this; removal would silently break the planned opt-in wiring.
-static const float EFX_RT_BN_PLASTIC = 0.7548776662; // the R2 plastic constant EFX_RT_SampleXi uses
-
-// The rank/offset pair fetch itself: two point fetches of the shared tile
-// at the phase-rotated shifts (see the block above for the lineage and the
-// shift law).
-// contract-required: Tier 1 pinned Core API - the Tier 2 stochastic effects
-// consume this; removal would silently break the planned opt-in wiring.
-void EFX_RT_BNRankOffset(float2 pixelPos, float framePhase, out float rank, out float offset)
-{
-    float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
-    float2 shiftA = tileUV + (EFX_RT_GOLDEN_RATIO * framePhase) / 64.0;
-    float2 shiftB = tileUV + (EFX_RT_BN_PLASTIC * framePhase) / 64.0;
-    rank = tex2Dlod(EFX_BlueNoiseSampler, float4(frac(shiftA), 0.0, 0.0)).r;
-    offset = tex2Dlod(EFX_BlueNoiseSampler, float4(frac(shiftB), 0.0, 0.0)).r;
-}
-
-
-
-
-// --- Bent-normal specular occlusion ------------------------------------------------
-//
-// The bent-cone specular occlusion form (the Horvath 2015 bent-normal
-// visibility model): the bent normal defines a visibility cone whose half
-// angle is fit to the GGX lobe's width (alpha = perceptual roughness
-// squared, cos(theta_u) = 1 - alpha); the visible fraction of the lobe is
-//
-//     SO = cosAv / (cosAv + tan(theta_u) * sinAv)
-//
-// with cosAv the cosine between the view direction (toward the camera, the
-// header's normal convention) and the bent normal. The energy law is exact
-// at the poles: a mirror lobe (roughness 0, theta_u = 0) keeps full energy
-// whatever the bent normal, a fully rough lobe (alpha = 1) occludes
-// completely, and a bent normal pointing away from the view clamps to zero
-// (the hemisphere fold). This is the occlusion term the Tier 2 energy-
-// compensation work multiplies the Reflections composite and the GI's
-// specular evidence with (the bent-normal bus EFX_RT_BentNormalSample
-// supplies the bent normal).
-// contract-required: Tier 1 pinned Core API - the Tier 2 energy-compensation
-// stages consume this; removal would silently break the planned opt-in wiring.
-float EFX_RT_SpecularOcclusion(float3 viewDirection, float3 bentNormal, float roughness)
-{
-    float cosAv = saturate(dot(viewDirection, bentNormal));
-    float sinAv = sqrt(max(1.0 - cosAv * cosAv, 0.0));
-    float alpha = saturate(roughness * roughness);
-    float coneCos = 1.0 - alpha;
-    float tanThetaU = (coneCos > 1.0e-4)
-        ? sqrt(max(1.0 - coneCos * coneCos, 0.0)) / coneCos
-        : 1.0e4; // the fully rough lobe's cone tangent saturates the occlusion
-    return saturate(cosAv / (cosAv + tanThetaU * sinAv + EFX_EPSILON));
-}

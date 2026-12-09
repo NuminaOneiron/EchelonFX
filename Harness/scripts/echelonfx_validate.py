@@ -954,6 +954,13 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_VolumetricVirtualLightsCore.fxh": False,
         "EchelonFX_RayTracingAO.fxh": False,
         "EchelonFX_RayTracingGI.fxh": False,
+        "EchelonFX_RayTracingAOBus.fxh": False,
+        "EchelonFX_RayTracingHiZ.fxh": False,
+        "EchelonFX_RayTracingSceneBus.fxh": False,
+        "EchelonFX_RayTracingEstimators.fxh": False,
+        "EchelonFX_RayTracingSpecular.fxh": True,
+        "EchelonFX_RayTracingSpatialFilter.fxh": True,
+        "EchelonFX_RayTracingSpatialScalar.fxh": True,
         "EchelonFX_RayTracingOklab.fxh": False,
         "EchelonFX_RayTracingReflections.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
@@ -1209,6 +1216,13 @@ def validate(root: Path) -> dict[str, Any]:
     rt_spatial_source = optional_module_sources.get("EchelonFX_RayTracingSpatial.fxh", "")
     rt_ao_source = optional_module_sources.get("EchelonFX_RayTracingAO.fxh", "")
     rt_gi_source = optional_module_sources.get("EchelonFX_RayTracingGI.fxh", "")
+    rt_aobus_source = optional_module_sources.get("EchelonFX_RayTracingAOBus.fxh", "")
+    rt_hiz_source = optional_module_sources.get("EchelonFX_RayTracingHiZ.fxh", "")
+    rt_scene_bus_source = optional_module_sources.get("EchelonFX_RayTracingSceneBus.fxh", "")
+    rt_estimators_source = optional_module_sources.get("EchelonFX_RayTracingEstimators.fxh", "")
+    rt_specular_source = optional_module_sources.get("EchelonFX_RayTracingSpecular.fxh", "")
+    rt_spatial_filter_source = optional_module_sources.get("EchelonFX_RayTracingSpatialFilter.fxh", "")
+    rt_spatial_scalar_source = optional_module_sources.get("EchelonFX_RayTracingSpatialScalar.fxh", "")
     rt_oklab_source = optional_module_sources.get("EchelonFX_RayTracingOklab.fxh", "")
     rt_reflections_module_source = optional_module_sources.get("EchelonFX_RayTracingReflections.fxh", "")
     volume_api = (
@@ -2178,6 +2192,13 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
             "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
+            "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
+            "EchelonFX_RayTracingHiZ.fxh": {"EchelonFX_AmbientOcclusion"},
+            "EchelonFX_RayTracingSceneBus.fxh": {"EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
+            "EchelonFX_RayTracingEstimators.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination"},
+            "EchelonFX_RayTracingSpecular.fxh": {"EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
+            "EchelonFX_RayTracingSpatialFilter.fxh": {"EchelonFX_GlobalIllumination"},
+            "EchelonFX_RayTracingSpatialScalar.fxh": {"EchelonFX_AmbientOcclusion"},
             "EchelonFX_RayTracingOklab.fxh": {"EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
             "EchelonFX_RayTracingReflections.fxh": {"EchelonFX_Reflections"},
             "EchelonFX_FilmGrain.fxh": {
@@ -2348,19 +2369,33 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_RT_IGN" in noise_src,
                   "shared Noise core must export the interleaved-gradient noise source")
             for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
-                              "EFX_RT_CosineDirection", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
-                              "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
-                              "EFX_RT_EXP_STRIDE_GROWTH"):
-                check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: shared ray-tracing symbol {rt_symbol} missing")
+                              "EFX_RT_ViewPos", "EFX_RT_ViewToUV"):
+                check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: base ray-tracing symbol {rt_symbol} missing")
+            for estimator_symbol in ("EFX_RT_CosineDirection", "EFX_RT_BNRankOffset",
+                                     "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult",
+                                     "EFX_RT_MarchView", "EFX_RT_EXP_STRIDE_GROWTH",
+                                     "EFX_IndoorFactor", "EFX_EnvironmentOpenness"):
+                check(estimator_symbol in rt_estimators_source,
+                      f"EchelonFX_RayTracingEstimators.fxh: AO/GI estimator symbol {estimator_symbol} missing")
+            check("EFX_RT_MarchResult EFX_RT_MarchView(" not in rt_src
+                  and "EFX_RT_MarchResult EFX_RT_MarchView(" in rt_estimators_source
+                  and "float EFX_RT_SpecularOcclusion(" not in rt_src
+                  and "float EFX_RT_SpecularOcclusion(" in rt_specular_source,
+                  "AO/GI marching and shared specular occlusion must live in consumer-specific modules")
+            check("float3 EFX_RT_SpatialFilter(" in rt_spatial_filter_source
+                  and "float3 EFX_RT_SpatialFilter(" not in rt_temporal_src
+                  and "float EFX_RT_SpatialFilterScalar(" in rt_spatial_scalar_source
+                  and "float EFX_RT_SpatialFilterScalar(" not in rt_temporal_src,
+                  "RGB and scalar spatial filters must remain single-sourced in payload-specific optional modules")
             check("#pragma once" in rt_src, "EchelonFX_RayTracing.fxh: the shared header must be include-guarded like every suite header")
             check('#include "EchelonFX_Common.fxh"' in rt_src and '#include "EchelonFX_Motion.fxh"' in rt_src,
                   "EchelonFX_RayTracing.fxh: the shared header must be self-contained (Common for the frame-tag helpers, Motion for the canonical temporal contract)")
             check('uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;' in rt_src,
                   "EchelonFX_RayTracing.fxh: the temporal jitter phase must use the documented framecount source")
-            check("bool bandHit = i > guardSteps && behindZ > 0.0 && behindZ < bandWidth;" in rt_src and "int strideMode, int guardSteps)" in rt_src,
+            check("bool bandHit = i > guardSteps && behindZ > 0.0 && behindZ < bandWidth;" in rt_estimators_source and "int strideMode, int guardSteps)" in rt_estimators_source,
                   "EchelonFX_RayTracing.fxh: band hits must be behind-side crossings validated against the stride-consistent band width, with the self-intersection guard exposed as the caller-owned guardSteps parameter (the SSR effect passes 1 - the SimpleSSR full-stride advance on top of the reference origin lift - while the AO and SSGI estimators pass 1 for the historical first-stride exemption)")
-            check("t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);" in rt_src and "growthI *= EFX_RT_EXP_STRIDE_GROWTH;" in rt_src,
-                  "EchelonFX_RayTracing.fxh: the exponential stride mode must be the bounded iterative growth form (final step lands on t = 1, no per-step pow)")
+            check("t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);" in rt_estimators_source and "growthI *= EFX_RT_EXP_STRIDE_GROWTH;" in rt_estimators_source,
+                  "EchelonFX_RayTracingEstimators.fxh: exponential stride growth must remain the bounded iterative form")
             # Round 42: the SSR screen-space march core was removed as dead
             # code (zero call sites across all effects). EFX_RT_MarchView
             # remains the shared view-space march core for AO/SSGI; Reflections
@@ -2399,14 +2434,39 @@ def validate(root: Path) -> dict[str, Any]:
             check(re.search(r"for\s*\(int\s+i\s*=\s*1;\s*i\s*<=\s*steps;", rt_src) is not None,
                   "EchelonFX_RayTracing.fxh: the shared march loop must honor the bounded step count")
             # Ray-data bus resource guard (regression pin): effects that consume
-            # only the math helpers must be able to skip the bus textures - the
-            # guard keeps the declarations identical for every effect that keeps
-            # them (the same-name texture merge still shares one storage across
-            # the bus family).
-            check("#ifndef EFX_RT_NO_RAYDATA" in rt_src and "#endif // EFX_RT_NO_RAYDATA" in rt_src,
-                  "EchelonFX_RayTracing.fxh: the cross-effect ray-data bus resources must stay behind the EFX_RT_NO_RAYDATA guard (math-only includers otherwise allocate the full bus storage in their preset)")
-            check(rt_src.find("#ifndef EFX_RT_NO_RAYDATA") < rt_src.find("texture2D EchelonFX_HiZMip0"),
-                  "EchelonFX_RayTracing.fxh: the ray-data guard must wrap the bus texture block (Hi-Z pyramid first)")
+            # The base math header is resource-free. Cross-effect textures are
+            # imported through narrow headers so each effect parses only the
+            # bus resources it participates in.
+            check("texture2D EchelonFX_HiZMip0" not in rt_src
+                  and "texture2D EchelonFX_AOHistory" not in rt_src
+                  and "texture2D EchelonFX_BentNormals" not in rt_src
+                  and "texture2D EchelonFX_SceneMips" not in rt_src
+                  and "texture2D EchelonFX_ReflectionHistory" not in rt_src,
+                  "EchelonFX_RayTracing.fxh: base math core must not declare cross-effect bus resources")
+            check("texture2D EchelonFX_HiZMip0" in rt_hiz_source
+                  and "texture2D EchelonFX_HiZMip5" in rt_hiz_source
+                  and "texture2D EchelonFX_AOHistory" not in rt_hiz_source,
+                  "RayTracingHiZ module must own only the six AO minimum-depth pyramid levels")
+            check("texture2D EchelonFX_AOHistory" in rt_aobus_source
+                  and "texture2D EchelonFX_BentNormals" in rt_aobus_source
+                  and "EFX_RT_AOBusFresh(float frameCount)" in rt_aobus_source
+                  and "EFX_RT_BentNormalSample(float2 uv, out bool valid)" in rt_aobus_source,
+                  "RayTracingAOBus module must own the AO history and bent-normal buses and readers")
+            check("texture2D EchelonFX_SceneMips" in rt_scene_bus_source
+                  and "texture2D EchelonFX_ReflectionHistory" in rt_scene_bus_source,
+                  "RayTracingSceneBus module must own scene mip and reflection history resources")
+            if isinstance(src, str) and eid == "EchelonFX_AmbientOcclusion":
+                check(src.find('#include "../Core/EchelonFX_RayTracingHiZ.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingAO.fxh"'),
+                      "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
+            if isinstance(src, str) and eid == "EchelonFX_GlobalIllumination":
+                check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
+                      and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"'),
+                      "Global Illumination: AO and scene bus resources must be declared before their reader helpers")
+            if isinstance(src, str) and eid == "EchelonFX_Reflections":
+                check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
+                      and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"'),
+                      "Reflections: AO and scene bus resources must be declared before the freshness readers")
+
             # Shared temporal resolve contract (the Motion Vectors consumers):
             # the validation chain lives exactly once in the focused temporal module.
             check("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src,
@@ -2526,15 +2586,20 @@ def validate(root: Path) -> dict[str, Any]:
             # the identical declaration - the merged-by-name mechanism the
             # motion-vector contract uses).
             rt_header_src = rt_src if isinstance(rt_src, str) else ""
+            bus_header_by_texture = {
+                "EchelonFX_AOHistory": rt_aobus_source,
+                "EchelonFX_ReflectionHistory": rt_scene_bus_source,
+            }
             for tex_name in (temporal_tex, history_tex):
-                decl_src = src if tex_name == temporal_tex else (src if f"texture2D {tex_name}" in src else rt_header_src)
+                shared_bus_src = bus_header_by_texture.get(tex_name, rt_header_src)
+                decl_src = src if tex_name == temporal_tex else (src if f"texture2D {tex_name}" in src else shared_bus_src)
                 found = re.search(r"\btexture2D\s+" + tex_name + r"\s*[<\{]", decl_src)
                 body = None
                 if found:
                     body_match = re.search(r"\btexture2D\s+" + tex_name + r"\s*(?:<[^>]*>)?\s*\{(?P<body>.*?)\};", decl_src, re.S)
                     if body_match:
                         body = body_match.group("body")
-                check(body is not None, f"{eid}: temporal texture {tex_name} must be declared (in the effect source or the shared ray-tracing header)")
+                check(body is not None, f"{eid}: temporal texture {tex_name} must be declared (in the effect source or its focused shared-bus header)")
                 if body is not None:
                     check(re.search(r"Format\s*=\s*" + temporal_fmt + r"\b", body) is not None,
                           f"{eid}/{tex_name}: the temporal payload format must stay {temporal_fmt}")

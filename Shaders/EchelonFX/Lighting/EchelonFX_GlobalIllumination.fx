@@ -27,9 +27,14 @@ protection, brightness protection and a light-source emitter gather.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_RayTracingAOBus.fxh"
+#include "../Core/EchelonFX_RayTracingSceneBus.fxh"
 #include "../Core/EchelonFX_RayTracingOklab.fxh"
 #include "../Core/EchelonFX_RayTracingGI.fxh"
+#include "../Core/EchelonFX_RayTracingEstimators.fxh"
+#include "../Core/EchelonFX_RayTracingSpecular.fxh"
 #include "../Core/EchelonFX_RayTracingTemporal.fxh"
+#include "../Core/EchelonFX_RayTracingSpatialFilter.fxh"
 
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage (the "Temporal Diffuse Rays" implementation).
@@ -70,7 +75,7 @@ sampler2D EFX_SSGI_HistoryPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 // Scene mip pyramid (the depth-damped RT / uber-RT lineage): the shared
-// EchelonFX_SceneMips texture declared once in EchelonFX_RayTracing.fxh -
+// EchelonFX_SceneMips texture declared once in EchelonFX_RayTracingSceneBus.fxh -
 // a half-resolution RGBA16F copy of the backbuffer with six auto-generated
 // mip levels, sampled at cone-tracing LODs in the gather so far neighbors
 // reach across large surfaces with very few taps (the cone-tracing fill

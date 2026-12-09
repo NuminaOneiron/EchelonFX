@@ -28,14 +28,18 @@ screen-space shadow casting with penumbra control.
 #include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_RayTracingAOBus.fxh"
+#include "../Core/EchelonFX_RayTracingHiZ.fxh"
+#include "../Core/EchelonFX_RayTracingEstimators.fxh"
 #include "../Core/EchelonFX_RayTracingAO.fxh"
 #include "../Core/EchelonFX_RayTracingTemporal.fxh"
+#include "../Core/EchelonFX_RayTracingSpatialScalar.fxh"
 
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage (the "Temporal Contact Rays" implementation).
 // EFX_AO_Temporal is the per-frame handoff between the estimate and composite
 // passes (R = accumulated occlusion, G = resolved region factor);
-// EchelonFX_AOHistory (declared once in EchelonFX_RayTracing.fxh) is the
+// EchelonFX_AOHistory (declared once in EchelonFX_RayTracingAOBus.fxh) is the
 // persistent previous-frame store (R = accumulated
 // occlusion, G = exact frame tag of the writing frame). Neither may be
 // pooled: their contents are deliberately reused across passes and frames.
