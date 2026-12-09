@@ -714,38 +714,6 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 
 
 
-// Suite-wide composite scoping: resolves the (opacity, region, grainPresence)
-// trio every EchelonFX composite feeds to EFX_CompositeMasked / the shared
-// film-grain delta from the effect's own presence factor. The rule, stated
-// once here and applied identically everywhere:
-//  - The user's blend opacity applies AS-IS. The raw layer already carries
-//    the effect's own content fade, so folding the presence into the opacity
-//    as well doubles it wherever the composite gates by the same presence
-//    (the squared-presence defect) and re-touches pixels the content already
-//    faded. DoF documents a deliberate exception (its opacity carries the
-//    OverrideBlend presence scoping by design).
-//  - The presence scopes the composite REGION under the artistic blend modes
-//    only: with the stages idle the raw layer equals the source, which an
-//    artistic mode would otherwise blend with itself (Add doubles the frame,
-//    Difference blacks it). Under Normal the raw layer IS the source wherever
-//    nothing contributes, so no scoping is needed.
-//  - The grain presence pre-scales the grain delta under Normal only: the
-//    region term already carries the presence under the artistic modes, so
-//    pre-scaling the delta there as well would fade the grain quadratically
-//    at partial coverage (the presence-squared grain defect).
-// Consumers that gate additional local work on the grain path (the lazy
-// synthesis skips) keep their own presence > 0 guards; passing 0 here makes
-// both outputs provably neutral (region untouched under Normal, 0 region
-// under artistic; a zero grain presence mutes the delta entirely).
-void EFX_CompositeScoping(int blendMode, float opacity, float region, float presence,
-                          out float outOpacity, out float outRegion, out float grainPresence)
-{
-    presence = saturate(presence);
-    outOpacity = opacity;
-    outRegion = (blendMode != 0) ? region * presence : region;
-    grainPresence = (blendMode != 0) ? 1.0 : presence;
-}
-
 // Effect-aware compositor shared by every EchelonFX effect (replaces the former
 // always-full-screen EFX_Composite).
 //  - blendMode 0 ("Normal") composites the effect's own regional composition:
@@ -799,48 +767,6 @@ float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, f
 // it renders the framework-mediated split-screen and depth-buffer diagnostic
 // views and therefore depends on the framework's shared capture texture.
 
-// Shared adaptive-work policy used by depth-based effects. The policy uses
-// ReShade's documented `frametime` source (milliseconds for the last completed
-// frame), not a GPU-only timer. Frame-time adaptation is opt-in and intentionally
-// bounded: the shader cannot identify whether CPU, GPU, synchronization, or an
-// external limiter caused a slow frame.
-float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)
-{
-    float targetMs = max(targetFrameTimeMs, 1.0);
-    float safeFrameMs = clamp(frameTimeMs, 0.0, targetMs * 4.0);
-    // Start reducing work at 90% of the frame budget and reach full pressure at
-    // 135%; smoothstep avoids a hard one-frame threshold discontinuity.
-    return smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs);
-}
-
-// policy: 0=fixed; 1=spatial/detail-adaptive; 2=frame-time guard; 3=hybrid.
-// complexity is supplied from data already needed by the effect (e.g. local
-// depth range), avoiding a second analysis pass or extra analysis texture.
-int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
-                            float complexity, float frameTimeMs,
-                            float targetFrameTimeMs, float minimumBudgetRatio)
-{
-    int requested = max(requestedCount, 1);
-    int minimum = clamp(minimumCount, 1, requested);
-    // Keep the default path cheap and behaviorally identical: the default fixed
-    // policy exits before frame-time/complexity math is executed.
-    if (policy == 0) return requested;
-    float count = (float)requested;
-
-    if (policy == 1 || policy == 3)
-        count = lerp((float)minimum, (float)requested, saturate(complexity));
-
-    if (policy == 2 || policy == 3)
-    {
-        float floorRatio = clamp(minimumBudgetRatio, 0.25, 1.0);
-        float floorCount = max((float)minimum, count * floorRatio);
-        float pressure = EFX_FrameTimePressure(frameTimeMs, targetFrameTimeMs);
-        count = lerp(count, floorCount, pressure);
-    }
-
-    return clamp((int)floor(count + 0.5), minimum, requested);
-}
-
 float EFX_AxisDepthAt(float4 axisDepths, int index)
 {
     // Explicit scalar selection is supported by legacy HLSL profiles too.
@@ -848,15 +774,6 @@ float EFX_AxisDepthAt(float4 axisDepths, int index)
          : (index == 1) ? axisDepths.y
          : (index == 2) ? axisDepths.z
          : axisDepths.w;
-}
-
-float EFX_QualityScale(int quality)
-{
-    // Common scale for sample radii, not a resource allocation/resolution control.
-    return (quality == 0) ? 0.75  // Performance
-         : (quality == 2) ? 1.25  // Quality
-         : (quality == 3) ? 1.50  // Ultra
-         : 1.0;                   // Balanced
 }
 
 // ===========================================================================

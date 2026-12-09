@@ -33,6 +33,8 @@ motion-vector field.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_AdaptiveSampling.fxh"
+#include "../Core/EchelonFX_Compositing.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_HighlightCore.fxh"

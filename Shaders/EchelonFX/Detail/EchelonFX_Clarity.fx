@@ -21,6 +21,7 @@ edge protection controls.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
 

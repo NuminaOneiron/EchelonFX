@@ -21,6 +21,8 @@ A global color transform, not a lens simulation.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Compositing.fxh"
+#include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 
 #include "../Core/EchelonFX_ExposureMetering.fxh"

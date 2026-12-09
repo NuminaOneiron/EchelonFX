@@ -68,7 +68,7 @@ def audit(root: Path) -> int:
 
     kernel = (root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
     framework = (root / "Shaders/EchelonFX/Core/EchelonFX_Framework.fx").read_text(encoding="utf-8")
-    common = (root / "Shaders/EchelonFX/Core/EchelonFX_Common.fxh").read_text(encoding="utf-8")
+    adaptive_sampling = (root / "Shaders/EchelonFX/Core/EchelonFX_AdaptiveSampling.fxh").read_text(encoding="utf-8")
 
     require(
         "clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)" in kernel
@@ -84,8 +84,8 @@ def audit(root: Path) -> int:
         "framework must publish the continuous Skip Low Depth-Weight Color threshold in control texel 9.z",
     )
     require(
-        "if (policy == 0) return requested;" in common
-        and "if (policy == 2 || policy == 3)" in common,
+        "if (policy == 0) return requested;" in adaptive_sampling
+        and "if (policy == 2 || policy == 3)" in adaptive_sampling,
         "the shared budget helper must keep the zero-work Fixed Quality path and consume the floor only for policies 2/3",
     )
 

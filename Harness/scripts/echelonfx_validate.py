@@ -908,6 +908,9 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_BrightPass.fxh": True,
         "EchelonFX_DetailAnalysis.fxh": True,
         "EchelonFX_RayTracingVolumetric.fxh": False,
+        "EchelonFX_AdaptiveSampling.fxh": False,
+        "EchelonFX_QualityScaling.fxh": False,
+        "EchelonFX_Compositing.fxh": False,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -920,6 +923,9 @@ def validate(root: Path) -> dict[str, Any]:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
+    adaptive_sampling_source = optional_module_sources.get("EchelonFX_AdaptiveSampling.fxh", "")
+    quality_scaling_source = optional_module_sources.get("EchelonFX_QualityScaling.fxh", "")
+    compositing_source = optional_module_sources.get("EchelonFX_Compositing.fxh", "")
     chromatic_aberration_source = optional_module_sources.get("EchelonFX_ChromaticAberration.fxh", "")
     highlight_core_source = optional_module_sources.get("EchelonFX_HighlightCore.fxh", "")
     gather_kernels_source = optional_module_sources.get("EchelonFX_GatherKernels.fxh", "")
@@ -946,11 +952,14 @@ def validate(root: Path) -> dict[str, Any]:
           "shared Bright Pass implementation is missing from EchelonFX_BrightPass.fxh")
     check("float EFX_ToneGate(" in detail_analysis_source and "void EFX_RingNeighborhood(" in detail_analysis_source,
           "shared Detail Analysis implementation is missing from EchelonFX_DetailAnalysis.fxh")
-    check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in core_source, "shared frame-time pressure helper missing")
-    check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in core_source, "shared bounded adaptive sample-count helper missing")
+    check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in adaptive_sampling_source, "shared frame-time pressure helper missing from the optional adaptive-sampling module")
+    check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in adaptive_sampling_source, "shared bounded adaptive sample-count helper missing from the optional adaptive-sampling module")
     check("float EFX_AxisDepthAt(float4 axisDepths, int index)" in core_source, "shared legacy-profile-compatible axis-depth selector missing")
-    check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in core_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
-    check("if (policy == 0) return requested;" in core_source, "fixed-quality policy must retain requested samples through a fast path")
+    check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in adaptive_sampling_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
+    check("if (policy == 0) return requested;" in adaptive_sampling_source, "fixed-quality policy must retain requested samples through a fast path")
+    check("float EFX_QualityScale(int quality)" in quality_scaling_source, "shared quality-radius mapping must live in the optional quality-scaling module")
+    check("(quality == 0) ? 0.75" in quality_scaling_source and "(quality == 2) ? 1.25" in quality_scaling_source and "(quality == 3) ? 1.50" in quality_scaling_source, "Performance/Balanced/Quality/Ultra quality-radius mapping changed")
+    check("void EFX_CompositeScoping(int blendMode, float opacity, float region, float presence," in compositing_source, "shared effect compositing scope helper must live in the optional compositing module")
     check("float3 EFX_Blend(float3 baseColor, float3 effectColor, int mode)" in core_source, "shared blend library missing from the core header")
     check("float3 EFX_VCore_LocalChroma(float3 srcColor)" in volumetric_core_source, "local Chroma estimate missing from the optional volumetric core header (the ghost-free preset path)")
     check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in volumetric_core_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
