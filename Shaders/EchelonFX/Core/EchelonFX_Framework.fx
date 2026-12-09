@@ -1173,11 +1173,9 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
 // across the frame border (edge replication), because the quarter-res luma
 // pyramid has no border margin to test against and the publish stage's
 // displacement bound still rejects over-far flow either way.
-// Pre-fetched pixel-invariant current-luma window for the fine cost
-// (CORE-NEW-5: the 5 current-luma fetches are loop-invariant per pixel;
-// pre-fetching once and passing to FineCost eliminates up to 80 redundant
-// quarter-res fetches/pixel at Pyramid/Ultra where FineCost is called
-// up to 16x per pixel).
+// Pixel-invariant current-luma window for the fine cost. Fetch it once
+// per pixel and reuse it across candidate offsets; only the previous-frame
+// window varies between candidates.
 struct EFX_Motion_FineLuma
 {
     float c;  // center
@@ -1241,10 +1239,8 @@ float4 EFX_Framework_MotionEstimateQPixel(float4 pos : SV_Position, float2 uv : 
     float2 bestOffset = 0.0.xx;
     float bestCost = 1000.0;
     float secondCost = 1000.0;
-    // Pre-fetch the pixel-invariant current-luma window ONCE per pixel
-    // (CORE-NEW-5: the 5 current-luma fetches are reused by every
-    // FineCost/FineCandidate call below, eliminating up to 80 redundant
-    // quarter-res fetches/pixel at Pyramid/Ultra).
+    // Reuse the current-luma window across all fine-level candidates; each
+    // candidate fetches only the previous-frame values at its offset.
     EFX_Motion_FineLuma fineLuma = EFX_Motion_FetchFineLuma(uv);
 
     if (EFX_Motion_Implementation == 2)
