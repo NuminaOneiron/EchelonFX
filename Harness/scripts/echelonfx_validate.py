@@ -2721,7 +2721,11 @@ def validate(root: Path) -> dict[str, Any]:
                                 "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
                                 "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
                                 "EFX_AO_SourceAmbientRemoval"]
-            ao_int_controls = {"EFX_AO_Implementation", "EFX_AO_Quality"}
+            ao_int_controls = {
+                "EFX_AO_Implementation", "EFX_AO_Quality",
+                "EFX_AO_KernelHeader", "EFX_AO_GTAOFarFieldMips",
+                "EFX_AO_ResponseHeader",
+            }
             ao_setting_positions = [_uniform_decl_pos(src, "int" if n in ao_int_controls else "float", n)
                                     for n in ao_setting_order]
             check(all(p >= 0 for p in ao_setting_positions)
