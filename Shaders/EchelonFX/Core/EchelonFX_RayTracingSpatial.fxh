@@ -1,16 +1,26 @@
 /*=============================================================================
 
-EchelonFX | Ray-Tracing Spatial Extensions
+/*=============================================================================
 
-Shared View / World / Screen positioning math for volumetric fields and
-persistent screen anchors. This optional module is consumed only by effects
-that expose the shared positioning-space controls; the base ray-tracing
-effects do not need to parse it.
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
 
-Include after EchelonFX_RayTracing.fxh. The base header supplies the view
-reconstruction helpers used by this module.
+
+This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+
+===============================================================================
+
+EchelonFX | Ray-Tracing Spatial
+
+Optional View / World / Screen positioning math for volumetric fields and persistent screen anchors. Import only in effects that expose the shared positioning-space controls.
 
 =============================================================================*/
+
+#pragma once
+#include "EchelonFX_RayTracing.fxh"
 
 #ifndef EFX_RAYTRACING_SPATIAL_FXH_INCLUDED
 #define EFX_RAYTRACING_SPATIAL_FXH_INCLUDED

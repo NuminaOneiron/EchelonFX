@@ -909,6 +909,8 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_DetailAnalysis.fxh": True,
         "EchelonFX_RayTracingVolumetric.fxh": False,
         "EchelonFX_RayTracingSpatial.fxh": False,
+        "EchelonFX_RayTracingAO.fxh": False,
+        "EchelonFX_RayTracingGI.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
         "EchelonFX_QualityScaling.fxh": False,
         "EchelonFX_Compositing.fxh": False,
@@ -983,6 +985,8 @@ def validate(root: Path) -> dict[str, Any]:
     rt_core = _raytracing_header_cached(group)
     rt_volumetric_source = optional_module_sources.get("EchelonFX_RayTracingVolumetric.fxh", "")
     rt_spatial_source = optional_module_sources.get("EchelonFX_RayTracingSpatial.fxh", "")
+    rt_ao_source = optional_module_sources.get("EchelonFX_RayTracingAO.fxh", "")
+    rt_gi_source = optional_module_sources.get("EchelonFX_RayTracingGI.fxh", "")
     volume_api = (
         "EFX_RT_VolumetricStrideWeight", "EFX_RT_VolumetricMarchRay",
         "EFX_RT_HGPhase", "EFX_RT_HGSampleDirection",
@@ -1046,6 +1050,47 @@ def validate(root: Path) -> dict[str, Any]:
     check(all('#include "../Core/EchelonFX_RayTracingSpatial.fxh"' not in source
               for source in non_spatial_consumer_sources),
           "Ambient Occlusion, Global Illumination, and Reflections must not import the unused positioning-space module")
+    # AO- and GI-only helper APIs are isolated from the all-consumer base.
+    ao_helpers = (
+        "float EFX_RT_HiZSample(float2 uv, int mip)",
+        "void EFX_RT_ScreenShadowMarch(float2 uv, float receiverDepth, float3 lightDirection,",
+    )
+    gi_helpers = (
+        "float3 EFX_RT_VNDFNormal(float2 xi, float3 viewTowardCamera, float3 normal, float alpha)",
+        "float EFX_AlbedoConfidence(float3 centerColor, float2 uv)",
+        "float EFX_VegetationConfidence(float depth, float strength)",
+        "float EFX_RT_BNSample(float rank, float offset, int sampleIndex, int sampleCount)",
+    )
+    check('#include "EchelonFX_RayTracing.fxh"' in rt_ao_source
+          and all(symbol in rt_ao_source for symbol in ao_helpers)
+          and all(symbol not in rt_core for symbol in ao_helpers),
+          "the AO-only Hi-Z sampler and screen-space shadow march must live in the optional AO module, not the shared base")
+    check('#include "EchelonFX_RayTracing.fxh"' in rt_gi_source
+          and all(symbol in rt_gi_source for symbol in gi_helpers)
+          and all(symbol not in rt_core for symbol in gi_helpers),
+          "the GI-only VNDF, albedo, vegetation and stratified-sampling helpers must live in the optional GI module, not the shared base")
+    ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
+    gi_path = group / "Lighting" / "EchelonFX_GlobalIllumination.fx"
+    reflections_path = group / "Lighting" / "EchelonFX_Reflections.fx"
+    ao_effect_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
+    gi_effect_source = gi_path.read_text(encoding="utf-8") if gi_path.is_file() else ""
+    reflections_source = reflections_path.read_text(encoding="utf-8") if reflections_path.is_file() else ""
+    ao_base_pos = ao_effect_source.find('#include "../Core/EchelonFX_RayTracing.fxh"')
+    ao_module_pos = ao_effect_source.find('#include "../Core/EchelonFX_RayTracingAO.fxh"')
+    ao_temporal_pos = ao_effect_source.find('#include "../Core/EchelonFX_RayTracingTemporal.fxh"')
+    gi_base_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracing.fxh"')
+    gi_module_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
+    gi_temporal_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracingTemporal.fxh"')
+    check(ao_base_pos >= 0 and ao_module_pos > ao_base_pos and ao_temporal_pos > ao_module_pos,
+          "Ambient Occlusion must import its focused AO helper module after the base contract and before temporal helpers")
+    check(gi_base_pos >= 0 and gi_module_pos > gi_base_pos and gi_temporal_pos > gi_module_pos,
+          "Global Illumination must import its focused GI helper module after the base contract and before temporal helpers")
+    check('#include "../Core/EchelonFX_RayTracingAO.fxh"' not in gi_effect_source
+          and '#include "../Core/EchelonFX_RayTracingAO.fxh"' not in reflections_source
+          and '#include "../Core/EchelonFX_RayTracingGI.fxh"' not in ao_effect_source
+          and '#include "../Core/EchelonFX_RayTracingGI.fxh"' not in reflections_source,
+          "AO and GI helper modules must remain local to their sole effect consumers")
+
     # Keep these algorithm bodies in their opt-in Core modules rather than
     # the always-imported Common header. The module ownership and signatures
     # are independently pinned above, so this block guards the compile-cost
@@ -1768,11 +1813,11 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_RT_IGN" in rt_optical_src,
                   "optical module must export the shared interleaved-gradient noise source")
             for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
-                              "EFX_RT_CosineDirection", "EFX_RT_VNDFNormal", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
+                              "EFX_RT_CosineDirection", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
-                              "EFX_RT_EXP_STRIDE_GROWTH", 
-                              # Round 33 shared quality helpers (the safe-high-impact research items):
-                              "EFX_AlbedoConfidence", "EFX_OklabLerp", "EFX_VegetationConfidence"):
+                              "EFX_RT_EXP_STRIDE_GROWTH",
+                              # Round 33 shared quality helper retained in the base:
+                              "EFX_OklabLerp"):
                 check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: shared ray-tracing symbol {rt_symbol} missing")
             check("#pragma once" in rt_src, "EchelonFX_RayTracing.fxh: the shared header must be include-guarded like every suite header")
             check('#include "EchelonFX_Common.fxh"' in rt_src and '#include "EchelonFX_Motion.fxh"' in rt_src,
@@ -1793,14 +1838,14 @@ def validate(root: Path) -> dict[str, Any]:
             # Round 33 regression pins: the 5 safe-high-impact research items.
             # Each helper must be present + the temporal resolve must carry the
             # history flooring + Catmull-Rom sharpening.
-            check("float EFX_AlbedoConfidence(float3 centerColor, float2 uv)" in rt_src
-                  and "sqrt(variance) / (M1 + M0 + 0.05)" in rt_src,
+            check("float EFX_AlbedoConfidence(float3 centerColor, float2 uv)" in rt_gi_source
+                  and "sqrt(variance) / (M1 + M0 + 0.05)" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the Albedont albedo-confidence helper must be present (the Zenteon TurboGI lineage: 5-tap cross moment statistic, variance = M1 - M0^2)")
             check("float3 EFX_OklabLerp(float3 a, float3 b, float t)" in rt_src
                   and "0.4122214708" in rt_src and "0.2104542553" in rt_src,
                   "EchelonFX_RayTracing.fxh: the Oklab perceptual-lerp helper must be present (the dh_uber_rt oklLerp lineage: the closed-form sRGB<->Oklab matrix)")
-            check("float EFX_VegetationConfidence(float depth, float strength)" in rt_src
-                  and "abs(ddx(depth)) + abs(ddy(depth))" in rt_src,
+            check("float EFX_VegetationConfidence(float depth, float strength)" in rt_gi_source
+                  and "abs(ddx(depth)) + abs(ddy(depth))" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the vegetation-confidence helper must be present (the BaBa_SSR lineage: depth-noise gate via hardware ddx/ddy)")
             check("history = max(history, EFX_EPSILON.xxx);" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must floor the history (the lumenite_QuantAO lineage: data-valid guard against the degenerate zero-history case)")
@@ -1846,7 +1891,7 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_RayTracing.fxh: the motion-decay distance must be measured in pixels through the canonical PreviousUV delta convention (uv + motion.rg), scaled inside the length so the result stays scalar")
             # GGX VNDF helper (the round-3 SSR glossy port): the simplified
             # destination-domain construction lives here exactly once.
-            check("float3 EFX_RT_VNDFNormal(float2 xi, float3 viewTowardCamera, float3 normal, float alpha)" in rt_src and "float3 t2 = cross(vh, t1);" in rt_src and "(1.0 - s) * sqrt(max(0.0, 1.0 - t1c * t1c)) + s * t2s" in rt_src,
+            check("float3 EFX_RT_VNDFNormal(float2 xi, float3 viewTowardCamera, float3 normal, float alpha)" in rt_gi_source and "float3 t2 = cross(vh, t1);" in rt_gi_source and "(1.0 - s) * sqrt(max(0.0, 1.0 - t1c * t1c)) + s * t2s" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the VNDF sample must be the shared simplified destination-domain Heitz construction (all-float, SM3-safe, built on the shared tangent frame)")
             if eid == "EchelonFX_GlobalIllumination":
                 # Hemisphere-convention regression pin (audit backlog): the
@@ -2284,7 +2329,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(re.search(r"uniform\s+float\s+EFX_AO_GTAOThickness\s*<[^>]*ui_min\s*=\s*0\.0;[^>]*ui_max\s*=\s*0\.25;[^>]*>\s*=\s*0\.01\s*;", src, re.S) is not None,
                   f"{eid}: the Occluder Thickness control must span 0-0.25 normalized view depth and default to 0.01 (the reference's thin-occluder operating point, unit-mapped to the view replica)")
             check("EFX_AO_Implementation == 5 || EFX_AO_Implementation == 6" in src and "EFX_RT_VNDFNormal" not in src,
-                  f"{eid}: all GTAO estimators (arc, bitmask, solid-angle) must share one slice scaffolding branch, and the AO file must not host a private VNDF copy (the shared helper lives in EchelonFX_RayTracing.fxh)")
+                  f"{eid}: all GTAO estimators (arc, bitmask, solid-angle) must share one slice scaffolding branch, and the AO file must not host a private VNDF copy (the shared helper lives in EchelonFX_RayTracingGI.fxh)")
             check("EFX_AO_GTAOThickness" in src and "viewVecG * EFX_AO_GTAOThickness" in src and "EFX_RT_SKY_Z" in src,
                   f"{eid}: the bitmask estimator must push the back face along the shared view vector by the thickness control and collapse the sky's wedge to zero width")
             check("covered * 0.03125" in src and "maskLo" in src and "maskHi" in src,

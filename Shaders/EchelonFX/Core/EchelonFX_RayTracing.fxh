@@ -354,18 +354,8 @@ float3 EFX_RT_BentNormalSample(float2 uv, out bool valid)
     return valid ? EFX_RT_OctDecode(o) : float3(0.0, 0.0, 1.0);
 }
 
-// Shared Hi-Z pyramid fetch: the mip-selected min-depth at uv. The ternary
-// chain keeps the selection compile-time-shapeable without dynamic sampler
-// indexing (SM3-safe); callers clamp the mip to [0, 5].
-float EFX_RT_HiZSample(float2 uv, int mip)
-{
-    return (mip >= 5) ? tex2Dlod(EFX_RT_HiZMip5Point, float4(uv, 0.0, 0.0)).r
-        : (mip >= 4) ? tex2Dlod(EFX_RT_HiZMip4Point, float4(uv, 0.0, 0.0)).r
-        : (mip >= 3) ? tex2Dlod(EFX_RT_HiZMip3Point, float4(uv, 0.0, 0.0)).r
-        : (mip >= 2) ? tex2Dlod(EFX_RT_HiZMip2Point, float4(uv, 0.0, 0.0)).r
-        : (mip >= 1) ? tex2Dlod(EFX_RT_HiZMip1Point, float4(uv, 0.0, 0.0)).r
-        : tex2Dlod(EFX_RT_HiZMip0Point, float4(uv, 0.0, 0.0)).r;
-}
+
+
 #endif // EFX_RT_NO_RAYDATA
 
 // Golden-ratio conjugate: the per-frame phase increment for Temporal
@@ -442,57 +432,8 @@ void EFX_RT_TangentFrame(float3 normal, out float3 tangent, out float3 bitangent
     bitangent = cross(normal, tangent);
 }
 
-// GGX visible-normal (VNDF) microfacet sample - the simplified
-// destination-domain construction of Heitz 2018 ("Sampling the GGX
-// Distribution of Visible Normals"; the adaptive-thickness reference glossy lineage): the
-// sampled half vector is guaranteed to lie on the visible hemisphere of
-// the view direction, so a rough reflection lobe keeps its grazing-angle
-// energy where a uniform cube jitter would wash it out. All float
-// arithmetic (SM3-safe), built on the shared tangent frame; alpha is the
-// GGX alpha (perceptual roughness squared). Returns the normalized
-// microfacet normal in the same space as the inputs; callers reflect the
-// view direction about it and keep their own camera-plane fallback.
-float3 EFX_RT_VNDFNormal(float2 xi, float3 viewTowardCamera, float3 normal, float alpha)
-{
-    float3 tangent, bitangent;
-    EFX_RT_TangentFrame(normal, tangent, bitangent);
-    // The construction works in the normal-frame basis (geometric normal
-    // = +z); express the view direction there.
-    float3 v = float3(dot(viewTowardCamera, tangent),
-                      dot(viewTowardCamera, bitangent),
-                      dot(viewTowardCamera, normal));
-    // Section 3.2: stretch the view into the hemi-ellipsoid configuration.
-    float3 vh = normalize(float3(alpha * v.x, alpha * v.y, max(v.z, EFX_EPSILON)));
-    // Section 4.1: orthonormal basis around the stretched view (the
-    // arithmetic select keeps the degenerate straight-down-view case safe).
-    float lensq = vh.x * vh.x + vh.y * vh.y;
-    float3 t1 = (lensq > 0.0)
-        ? float3(-vh.y, vh.x, 0.0) * rcp(max(sqrt(lensq), EFX_EPSILON))
-        : float3(1.0, 0.0, 0.0);
-    float3 t2 = cross(vh, t1);
-    // Section 4.2: area-preserving disk parameterization with the
-    // half-space correction (the exact 1/(1 + vh.z) form).
-    float r = sqrt(saturate(xi.x));
-    float phi = 6.28318530718 * xi.y;
-    float t1c = r * cos(phi);
-    float t2s = r * sin(phi);
-    float s = 0.5 * (1.0 + vh.z);
-    t2s = (1.0 - s) * sqrt(max(0.0, 1.0 - t1c * t1c)) + s * t2s;
-    // Section 4.3: reproject onto the hemisphere.
-    float3 nh = t1 * t1c + t2 * t2s
-              + sqrt(max(0.0, 1.0 - t1c * t1c - t2s * t2s)) * vh;
-    // Section 3.4: un-stretch to the ellipsoid configuration, then back to
-    // world space through the same basis. The z floor uses EFX_EPSILON (not
-    // 0.0): at grazing view angles with a near-zero alpha the stretched half
-    // vector can land exactly in the tangent plane (nh.z == 0), and
-    // normalize((alpha*nh.x, alpha*nh.y, 0)) is then undefined - the NaN
-    // poisoned every downstream reflect() and silently killed the Glossy VNDF
-    // lobe on grazing surfaces. EFX_EPSILON keeps the projection on the
-    // visible hemisphere without changing the sampled direction at non-
-    // degenerate inputs (the max(0, ...) sign-preservation is retained).
-    float3 ne = normalize(float3(alpha * nh.x, alpha * nh.y, max(nh.z, EFX_EPSILON)));
-    return normalize(tangent * ne.x + bitangent * ne.y + normal * ne.z);
-}
+
+
 
 // Cosine-weighted hemisphere direction about a normalized normal: the
 // standard normal-plus-disk-point construction. Cosine weighting means
@@ -575,40 +516,14 @@ float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
     return (n2 > 0.0) ? n * rsqrt(n2) : float3(0.0, 0.0, -1.0);
 }
 
-// ===========================================================================
-// Positioning Space subsystem (the EFX_Spatial_ family).
-// ---------------------------------------------------------------------------
 // Round 33 shared quality helpers (the safe-high-impact research items).
 // Each is self-contained (no engine data, no compute shaders) and documented
 // with its reference lineage. Used by the SSGI/AO effects through opt-in
 // sliders (default 0 = bit-identical) or as unconditional numerical guards.
 // ---------------------------------------------------------------------------
 
-// Albedo confidence (the albedo-modulated GI lineage): a
-// 5-tap cross-neighborhood moment statistic that estimates how FLAT the local
-// region is. Flat regions (low variance) read as high albedo confidence (the
-// surface reflects most of the indirect light); textured/edge regions (high
-// variance) read as low confidence (the surface is complex, the GI should not
-// leak through edges or over-brighten the texture). Returns a scalar in
-// [0,1]; 1 = flat (full GI), 0 = heavily textured (GI suppressed). The
-// formula: albedo = 1 - sqrt(M1 - M0^2) / (M1 + M0 + 0.05) where M0 is the
-// luma mean and M1 is the mean-of-squares over the 5-tap cross.
-float EFX_AlbedoConfidence(float3 centerColor, float2 uv)
-{
-    float lumaC = EFX_Luma(centerColor);
-    float2 px = ReShade::PixelSize;
-    // Core helper (EFX_SampleColor applies the half-texel UV clamp internally —
-    // bit-identical to the prior inline tex2Dlod + EFX_ClampUV form).
-    float3 cL = EFX_SampleColor(uv - float2(px.x, 0.0)).rgb;
-    float3 cR = EFX_SampleColor(uv + float2(px.x, 0.0)).rgb;
-    float3 cU = EFX_SampleColor(uv - float2(0.0, px.y)).rgb;
-    float3 cD = EFX_SampleColor(uv + float2(0.0, px.y)).rgb;
-    float lL = EFX_Luma(cL), lR = EFX_Luma(cR), lU = EFX_Luma(cU), lD = EFX_Luma(cD);
-    float M0 = (lumaC + lL + lR + lU + lD) * 0.2;
-    float M1 = (lumaC * lumaC + lL * lL + lR * lR + lU * lU + lD * lD) * 0.2;
-    float variance = max(M1 - M0 * M0, 0.0);
-    return saturate(1.0 - sqrt(variance) / (M1 + M0 + 0.05));
-}
+
+
 
 // Oklab perceptual color space encode/decode (the uber-RT Oklab-blend lineage).
 // Oklab is the perceptually uniform color space by Björn Ottosson, 2020.
@@ -662,25 +577,8 @@ float3 EFX_OklabLerp(float3 a, float3 b, float t)
     return EFX_RT_OKLtoRGB(lab);
 }
 
-// Vegetation confidence (the adaptive-thickness reference lineage): a depth-noise
-// gate that detects foliage and alpha-tested surfaces (rapidly varying depth)
-// and reduces the hit confidence there. Uses only the hardware ddx/ddy of the
-// depth - no extra fetches, no engine vegetation mask. Returns 1 on solid
-// surfaces (full confidence), 0 on heavy foliage (confidence suppressed).
-// strength in [0,1] gates the suppression; 0 = no suppression (bit-identical).
-// Call-site contract: the ddx/ddy derivatives require uniform control flow -
-// call this from top-level shader code with a uniform-derived strength, never
-// from inside a varying-iteration loop or after a varying early-out.
-float EFX_VegetationConfidence(float depth, float strength)
-{
-    if (strength <= 0.0) return 1.0;
-    float depthNoise = abs(ddx(depth)) + abs(ddy(depth));
-    // The threshold scales with the receiver depth (far surfaces have larger
-    // absolute depth gradients at the same geometric angle, so the gate is
-    // depth-relative like the temporal depth rejection).
-    float threshold = max(depth, 1.0e-3) * 0.02;
-    return 1.0 - strength * smoothstep(threshold, threshold * 2.0, depthNoise);
-}
+
+
 
 // ---------------------------------------------------------------------------
 // Indoor/outdoor depth classifier (the shared Lighting-family adaptation).
@@ -1041,100 +939,28 @@ EFX_RT_MarchResult EFX_RT_MarchView(float3 origin, float3 direction, float rayLe
 
 
 // ---------------------------------------------------------------------------
-// The RayTracing-side members of the Tier 1 foundation set: the screen-space
-// shadow march, the blue-noise rank/offset decorrelation, the bent-normal
-// specular occlusion and the radial light-shaft occlusion. The Common-side
-// members (the edge-aware upsample, the film-grain core, the neighborhood
-// moments + guided filter and the exposure-metering core) live in
-// EchelonFX_Common.fxh; the motion-consumer extensions live in
-// EchelonFX_Motion.fxh. Together they are the shared machinery the Tier 2
-// per-effect upgrades consume.
+// The shared Ray-Tracing foundation helpers that remain in this base
+// contract: blue-noise rank/offset decorrelation, bent-normal specular
+// occlusion and radial light-shaft occlusion. The AO-only Hi-Z and screen-space
+// shadow helpers live in EchelonFX_RayTracingAO.fxh; GI-only normal sampling,
+// albedo confidence, vegetation confidence and stratified blue-noise sampling
+// live in EchelonFX_RayTracingGI.fxh. This keeps non-consuming effects from
+// parsing implementation-specific helpers while preserving one canonical
+// implementation for each API.
 //
-// contract-required: every function in this block is pinned Core API with
-// zero shader-side callers at this tier - the Tier 2 per-effect work wires
-// each core behind its own opt-in control (default = the shipped
-// behavior), exactly as the Platform.fxh capability gates await their
-// compute/storage consumers. The contract gate outranks dead-code pruning:
-// a silent removal fails the source-contract validation instead of shipping.
+// The Common-side foundation members (the edge-aware upsample, film-grain
+// core, neighborhood moments + guided filter and exposure-metering core)
+// live in EchelonFX_Common.fxh; the motion-consumer extensions live in
+// EchelonFX_Motion.fxh.
 //
-// All helpers reuse the header's established conventions: the view-space
-// reconstruction (EFX_RT_ViewPos / EFX_RT_ViewToUV / EFX_RT_TangentPair, the
-// normalized-depth space whose z is the ReShade linearized depth), the
-// EFX_SampleDepth linearized-depth fetch, tex2Dlod-only sampling, [loop]
-// marches with positive guard forms, and divisions guarded with
-// max(denominator, EFX_EPSILON).
+// All helpers reuse the header's established conventions: view-space
+// reconstruction (EFX_RT_ViewPos / EFX_RT_ViewToUV / EFX_RT_TangentPair),
+// normalized-depth space, EFX_SampleDepth, tex2Dlod-only sampling, bounded
+// [loop] marches, and divisions guarded with max(denominator, EFX_EPSILON).
 // ===========================================================================
 
-// --- Screen-space shadow march ---------------------------------------------------
-//
-// The shared short-ray shadow march (the SIGMA/RTGI screen-space-shadow
-// lineage, written for this suite): the receiver marches toward the light in
-// VIEW space through the header's shared reconstruction, so the per-step
-// test compares the sampled scene depth against the ray's own depth at that
-// step (the accurate form - a blocker is anything between the ray point and
-// the camera) instead of a screen-space depth shell. Both resolved outputs
-// ride one march:
-//   - binaryOcclusion: the blocked-step fraction in [0,1] - the deterministic
-//     hard-shadow term (jitterPhase 0 and penumbraSpan 1 give the stable
-//     baseline; the blocked fraction over a jittered kernel smooths the
-//     banding a single-threshold test would show);
-//   - softTransmittance: the product of the per-step partial transmittance -
-//     each blocked step multiplies the remaining light by (1 - penetration x
-//     influence), where influence fades along the march by penumbraSpan (the
-//     documented penumbra-widening form: blockers farther from the receiver
-//     shade less, penumbraSpan 0 keeps full influence for the whole march,
-//     penumbraSpan 1 fades influence linearly to the ray's end).
-// lightDirection is a VIEW-space direction toward the light (the header's
-// space: +x right, +y up, +z away from the camera); rayLength is in the same
-// normalized-depth view-z units the other marches use; jitterPhase in [0,1)
-// offsets the stride sampling (pass the wrapped EFX_RT_FrameIndex phase for
-// temporal jitter, 0 for the stable form). The march exits the frame bounds
-// with its accumulated evidence (out-of-bounds geometry is unknowable, so
-// the accumulated transmittance stands - the same policy EFX_RT_MarchView
-// applies to its bounds break).
-// contract-required: Tier 1 pinned Core API - the Tier 2 shadowing effects
-// consume this; removal would silently break the planned opt-in wiring.
-void EFX_RT_ScreenShadowMarch(float2 uv, float receiverDepth, float3 lightDirection,
-                              float rayLength, int steps, float thicknessZ,
-                              float tanV, float tanH, float jitterPhase,
-                              float penumbraSpan,
-                              out float binaryOcclusion, out float softTransmittance)
-{
-    binaryOcclusion = 0.0;
-    softTransmittance = 1.0;
-    if (steps <= 0 || rayLength <= 0.0)
-        return;
-    float dirLen2 = dot(lightDirection, lightDirection);
-    if (dirLen2 <= EFX_EPSILON)
-        return;
-    float3 direction = lightDirection * rsqrt(dirLen2);
-    float3 origin = EFX_RT_ViewPos(uv, receiverDepth, tanV, tanH);
-    float2 px = ReShade::PixelSize;
-    float stepCount = (float)steps;
-    int blockedCount = 0;
-    [loop] for (int i = 1; i <= steps; ++i)
-    {
-        float t = ((float)i - jitterPhase) / stepCount;
-        t = min(max(t, 1.0 / stepCount), 1.0);
-        float3 rayPos = origin + direction * (rayLength * t);
-        if (rayPos.z <= 1.0e-4)
-            break; // the ray left the camera plane
-        float2 marchUV = EFX_RT_ViewToUV(rayPos, tanV, tanH);
-        if (marchUV.x <= px.x * 0.5 || marchUV.y <= px.y * 0.5 || marchUV.x >= 1.0 - px.x * 0.5 || marchUV.y >= 1.0 - px.y * 0.5)
-            break; // out-of-frame: the accumulated evidence stands
-        float sceneZ = EFX_SampleDepth(marchUV);
-        float penetration = EFX_RT_ShellBlocker(rayPos.z, sceneZ, thicknessZ);
-        if (penetration > 0.0)
-        {
-            blockedCount++;
-            float influence = (penumbraSpan > 0.0)
-                ? saturate(1.0 - t / max(penumbraSpan, EFX_EPSILON))
-                : 1.0;
-            softTransmittance *= 1.0 - saturate(penetration * influence);
-        }
-    }
-    binaryOcclusion = (float)blockedCount / stepCount;
-}
+
+
 
 // --- Blue-noise rank/offset decorrelation ----------------------------------------
 //
@@ -1166,21 +992,8 @@ void EFX_RT_BNRankOffset(float2 pixelPos, float framePhase, out float rank, out 
     offset = tex2Dlod(EFX_BlueNoiseSampler, float4(frac(shiftB), 0.0, 0.0)).r;
 }
 
-// The stratified per-sample sequence the rank/offset pair parameterizes:
-// sample sampleIndex of sampleCount draws frac(rank + offset + i/count) -
-// each sample occupies one stratum of 1/count, the rank rotates the stratum
-// assignment per pixel (blue-noise spatially), and the offset shifts the
-// whole sequence per pixel, so spatial neighbors decorrelate in both stratum
-// order and phase while the sequence stays stratified for temporal
-// accumulation. sampleCount floors at 1 (a division guard, not a behavior
-// branch).
-// contract-required: Tier 1 pinned Core API - the Tier 2 stochastic effects
-// consume this; removal would silently break the planned opt-in wiring.
-float EFX_RT_BNSample(float rank, float offset, int sampleIndex, int sampleCount)
-{
-    float count = max((float)sampleCount, 1.0);
-    return frac(rank + offset + (float)sampleIndex / count);
-}
+
+
 
 // --- Bent-normal specular occlusion ------------------------------------------------
 //
