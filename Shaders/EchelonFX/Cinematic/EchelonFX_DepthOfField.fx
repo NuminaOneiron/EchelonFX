@@ -75,27 +75,85 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // framework quality level), then the unified depth-of-field control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip = "Active depth-of-field implementation. All six share the unified control contract below, the same near/far layer pipeline and the same focus system; they differ in kernel shape, occlusion handling and cost. Fast Defocus is a depth-ramp defocus without per-tap depth sampling: the least expensive mode (the default). Foreground/Background Separated classifies every sample strictly into the near or far field and composites the near layer over the far layer, which gives the cleanest foreground occlusion. Soft Circle of Confusion is the smooth general-purpose circular defocus. Polygonal Bokeh gathers through the aperture polygon (Bokeh Shape) with highlight-aware weighting. Anamorphic Bokeh stretches the aperture ellipse horizontally. Physically-based Bokeh uses the thin-lens circle-of-confusion formula (Focal Length and F Number below): the near-side CoC is larger than the far-side at the same out-of-focus distance, so the defocus has the near-heavy/far-light character of a real cinema lens; it gathers through the aperture polygon when a non-Circle Bokeh Shape is selected (Circle uses the smooth circular kernel). Each implementation carries a tailored chromatic-aberration response while Override Chromatic Aberration is enabled: Fast Defocus a half-strength fringe, FG/BG Separated the baseline fringe scoped to the far field, Soft Circle of Confusion the baseline fringe, Polygonal Bokeh a 1.2x fringe rising with the defocus (CA Blade Edge Gain), Anamorphic Bokeh the horizontal CA Streak Axis, Physically-based Bokeh the CoC-edge-weighted CA Radial Power.";  ui_category_closed = 1;> = 0;
+
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the defocus kernels. Performance samples 5 taps (polygonal aperture: 1 ring), Balanced 9 taps (2 rings), Quality 13 taps (3 rings) and Ultra 21 taps (4 rings, the full kernel). Every tier's outermost ring lands at exactly the Maximum Blur Radius for every kernel - the tiers change only the gather tap density inside the same blur disc (bokeh ring precision, smoothness of the disc gradient), never the disc's extent (the former raw axial/diagonal offsets reached 1.8x at Quality and 3.68x at Ultra; the tier normalization removed that reach difference). Every tier changes both visual fidelity and per-pixel sampling cost; the artistic controls (focus, aperture, field multipliers) are independent of quality. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
+
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Master mix between the game image and the defocused result. 0 bypasses the whole effect: no layer sampling, no focus fetch, no fringe, and the frame is returned untouched in every blend mode. 1 applies the full circle-of-confusion contribution. Scales the finished defocus layer before blending and chromatic aberration, so it never alters the focus or kernel mathematics."; > = 1.0;
+
 uniform float EFX_DOF_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Slope of the circle-of-confusion ramp: how quickly blur grows as depth leaves the focal range. Values above 1 reach the maximum radius before the full focal range is exhausted; values below 1 stretch the ramp. Differs from Focal Range (the ramp width) and Aperture (the radius scale)."; > = 1.0;
+
 uniform float EFX_DOF_Aperture < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Aperture"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Lens-aperture-style scale on the circle of confusion. 1.0 is neutral, 0 closes the aperture entirely (no defocus anywhere; both layer gathers skip their work), higher values simulate wider apertures with larger blur discs at the same focal range. Scales the blur radius, not the focal range."; > = 1.0;
+
 uniform float EFX_DOF_MaxRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Maximum Blur Radius (Pixels)"; ui_min = 0.0; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "Largest blur radius in pixels, reached at full circle of confusion. With the Polygonal Bokeh aperture kernel the radius is identical at every quality tier (the tiers change the gather tap density inside this disc). Large radii expose the screen-space nature of the gather (halos at high-contrast silhouettes); reduce Aperture if they appear."; > = 5.0;
+
 uniform float EFX_DOF_NearBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Near-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Multiplier on the blur radius inside the near field (closer than the focus plane). 0 keeps the foreground sharp and blurs only the background (the default); 1 applies the full radius."; > = 0.0;
+
 uniform float EFX_DOF_FarBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Far-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Multiplier on the blur radius inside the far field (beyond the focus plane). 0 keeps the background sharp and blurs only the foreground; 1 applies the full radius (the default)."; > = 1.0;
-uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Bokeh"; ui_tooltip = "Section label, not a functional control: the settings below apply to the shaped-aperture bokeh implementations (Polygonal Bokeh, Anamorphic Bokeh and Physically-based Bokeh). This header is inert and has no effect on the image."; > = 0;
+
+uniform int EFX_DOF_PhysicalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Lens Geometry"; ui_tooltip = "Section label, not a functional control. The settings below configure lens geometry."; > = 0;
+
+uniform float EFX_DOF_FocalLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Focal Length (100mm units)"; ui_min = 0.1; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Physically-based Bokeh only: lens focal length in hundreds of millimeters (1.0 = 100mm, the default; 0.5 = 50mm, a wider lens with a smaller circle of confusion; 2.0 = 200mm, a telephoto with a larger one). Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 1.0;
+
+uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "F Number (f-stops)"; ui_min = 1.0; ui_max = 22.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only: lens f-number (aperture ratio). Lower values (wider aperture, e.g. 1.4) give a larger circle of confusion (more blur); higher values (stopped down, e.g. 8.0) a smaller one. Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 2.8;
+
+uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Bokeh Response"; ui_tooltip = "Section label, not a functional control. The settings below configure bokeh response."; > = 0;
+
 uniform float EFX_DOF_BokehThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Luminance above which highlight-aware bokeh weighting begins, in scene-referred units (every tap at or above 1.0 counts as a full highlight, so HDR highlights saturate the gate): taps brighter than this contribute proportionally more energy, the classic photographic bokeh behavior. Used by Polygonal, Anamorphic and Physically-based Bokeh; the smooth kernels stay luminance-neutral."; > = 0.7;
+
 uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Gain of the highlight-aware bokeh weighting above the Bokeh Threshold. 0 gives every tap equal weight (no bokeh pop); higher values make bright lights dominate inside the blur discs (up to 4.0). The gather stays energy-normalized through the weight sum, so a disc never exceeds its brightest tap. Used by Polygonal, Anamorphic and Physically-based Bokeh."; > = 0.4;
+
 uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Uniform scale on the gather radius of the shaped-aperture bokeh implementations: multiplies the circle-of-confusion radius so every bokeh shape grows (or shrinks below 1.0) in both axes without changing the focus solve or the field classification. 1.0 = the neutral radius. Applies to Polygonal, Anamorphic and Physically-based Bokeh only; no effect on Fast Defocus, FG/BG Separated or Soft Circle of Confusion."; > = 1.0;
 
 uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use Bokeh Tint as the palette anchor and affect only shaped highlight discs."; > = 2;
 
 uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "Bokeh Tint"; ui_type = "color"; ui_tooltip = "Tint applied to the shaped highlight bokeh discs while Bokeh Tint Mode is Custom; the general defocus blur keeps the source color. The default matches the Natural preset's warm-neutral cast, so Custom starts exactly where Natural is."; > = float3(1.0, 0.96, 0.90);
 
-uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Polygonal Bokeh"; ui_tooltip = "Section label, not a functional control: the settings below apply to the Polygonal Bokeh implementation, and to Physically-based Bokeh while a non-Circle Bokeh Shape is selected. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Polygonal Bokeh"; ui_tooltip = "Section label, not a functional control. The settings below configure polygonal bokeh."; > = 0;
+
 uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bokeh Shape"; ui_type = "combo"; ui_items = "Hexagon\0Triangle\0Square\0Pentagon\0Heptagon\0Octagon\0Circle\0"; ui_tooltip = "Aperture polygon of the Polygonal Bokeh implementation, and of Physically-based Bokeh whenever a non-Circle shape is selected: each gather ring visits the chosen polygon's vertices at the ring's radius fraction, so the highlight bokeh takes the aperture's N-fold geometry. Hexagon (6 vertices, the default), Triangle (3), Square (4), Pentagon (5), Heptagon (7), Octagon (8); Circle places 8 taps at the half-sector offsets (a round ring) and routes Physically-based Bokeh through the circular kernel. Ignored by the other implementations."; > = 0;
+
 uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Rotation (Degrees)"; ui_min = -180.0; ui_max = 180.0; ui_step = 1.0; ui_tooltip = "Rotation of the aperture polygon in degrees for Polygonal Bokeh (and Physically-based Bokeh with a non-Circle shape): rotates the bokeh shape and its highlight clusters. The gather cost is unchanged. Ignored by the other implementations."; > = 0.0;
+
 uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh (and Physically-based Bokeh with a non-Circle shape): edge darkening of the bokeh, the cat's-eye effect of a real lens whose barrel partially occludes the aperture off-axis. 0 = no darkening (the default). Values blend continuously from the undarkened ring toward the full cat's-eye model at 2.0: the cosine-fourth darkening scaled by the pixel's field angle and the ring radius (the screen corners darken most, floored at 25% brightness of the rim) plus the outer rings' occlusion-driven core shrink. No effect on the other implementations."; > = 0.0;
+
 uniform float EFX_DOF_SphericalAberration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Spherical Aberration"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh and Physically-based Bokeh (polygon shapes): spherical aberration of the aperture. Positive values (undercorrected) brighten the aperture rim, giving the soft glowing bokeh of an undercorrected lens; negative values (overcorrected) brighten the core for the harsher look of an overcorrected lens. 0 = none (the default). Neutral for the other implementations."; > = 0.0;
+
+uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Anamorphic Bokeh"; ui_tooltip = "Section label, not a functional control. The settings below configure anamorphic bokeh."; > = 0;
+
+uniform float EFX_DOF_Anamorphic < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Stretch"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.1; ui_tooltip = "Horizontal elongation of the Anamorphic Bokeh aperture ellipse (1.0 = round). The vertical reach shrinks to 1/sqrt of the stretch, so the effective squeeze ratio is stretch^1.5 (about 2.4:1 at the default 1.8, 8:1 at 4.0, 22.6:1 at 8.0); for a 2x cinema squeeze set about 1.6. Bright highlights smear horizontally. Ignored by the other implementations."; > = 1.8;
+
+uniform float EFX_DOF_AnamorphicSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the stretch grows with distance from the screen center. 0 (the default) = uniform stretch everywhere; higher values make the bokeh rounder at the screen center and more elongated toward the edges, like a real anamorphic lens. Values above 1.0 push the radial blend toward the fully stretched edge profile sooner (clamped to the Stretch value). Neutral for the other implementations."; > = 0.0;
+
+uniform float EFX_DOF_AnamorphicAlignment < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Alignment"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the ellipse axis rotates toward the screen-center radial direction. 0 (the default) = horizontal stretch; higher values make the ellipse follow the radial direction so off-axis highlights bend around the screen center, like a real anamorphic lens. Neutral for the other implementations."; > = 0.0;
+
+uniform int EFX_DOF_LayerReconstructionHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Layer Reconstruction"; ui_tooltip = "Section label, not a functional control. The settings below configure layer reconstruction."; > = 0;
+
+uniform bool EFX_DOF_EdgeAwareLift < ui_category = "Depth of Field"; ui_label = "Edge-Aware Layer Lift"; ui_tooltip = "Opt-in composite lift: the half-resolution near/far layers are upsampled with a depth-agreement-weighted joint-bilateral filter instead of plain bilinear. The four surrounding layer texels are weighted by their depth agreement with the pixel's full-resolution depth, so a silhouette edge inherits the defocus of the correct side instead of a blurred average (cleaner edges around in-focus subjects; a resolution-level disocclusion falls back to the strongest texel). Only the layer color lifts edge-aware; coverage stays bilinear. Off (the default) = bilinear lift. Costs 16 extra texture fetches per defocused pixel."; > = false;
+
+uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Lift Depth Threshold"; ui_min = 0.005; ui_max = 0.1; ui_step = 0.005; ui_tooltip = "Depth-agreement threshold of the Edge-Aware Layer Lift as a fraction of the pixel's depth: a layer texel's weight falls to half when its depth differs from the pixel's by this fraction. Smaller values track silhouettes harder (sharper edges, more disocclusion fallbacks); larger values tolerate depth variation (softer edges). Active only while Edge-Aware Layer Lift is enabled."; > = 0.02;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted to the areas or regions where the depth of field is active (the fringe is scoped by the defocus presence and is exclusive to far-field objects). CA is implicitly active for this effect (the local CA mode applies even if the framework's CA is None). When disabled, no local fringe applies here and the framework's global full-screen Chromatic Aberration settings apply.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Lens-fringe style applied to the composited result, active only inside the blurred region of the depth of field. None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Fringe sweeps an 8-tap energy-normalized wavelength spread along the radial direction, Lens Profile applies the physical radial model (aspect-corrected, radius^power falloff, red/blue amplitudes 1.0), and Spectral Dispersion sweeps a 7-wavelength prism-style dispersion (Cauchy-equation wavelength-dependent offset, shorter wavelengths bend more; CIE-palette RGB weighting, DC-normalized so flat fields reproduce exactly). The fringe is a compositing-stage signal and never touches the circle-of-confusion generation, the focus system or the near/far classification."; > = 0;
@@ -113,21 +171,21 @@ uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chro
 uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh only, while Override Chromatic Aberration is enabled: scales the local CA gain with the circle of confusion. 0 gives the uniform 1.2x fringe at every defocus; higher values raise the gain linearly with the CoC toward 1.2 x (1 + value) at full defocus (the 1.0 default = 2.4x, 3.0 = 4.8x), concentrating the fringe where the polygon vertices form. No effect on the other implementations."; > = 1.0;
 
 
-uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Anamorphic Bokeh"; ui_tooltip = "Section label, not a functional control: the settings below apply to the Anamorphic Bokeh implementation only. This header is inert and has no effect on the image."; > = 0;
 
-uniform float EFX_DOF_Anamorphic < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Stretch"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.1; ui_tooltip = "Horizontal elongation of the Anamorphic Bokeh aperture ellipse (1.0 = round). The vertical reach shrinks to 1/sqrt of the stretch, so the effective squeeze ratio is stretch^1.5 (about 2.4:1 at the default 1.8, 8:1 at 4.0, 22.6:1 at 8.0); for a 2x cinema squeeze set about 1.6. Bright highlights smear horizontally. Ignored by the other implementations."; > = 1.8;
-uniform float EFX_DOF_AnamorphicSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the stretch grows with distance from the screen center. 0 (the default) = uniform stretch everywhere; higher values make the bokeh rounder at the screen center and more elongated toward the edges, like a real anamorphic lens. Values above 1.0 push the radial blend toward the fully stretched edge profile sooner (clamped to the Stretch value). Neutral for the other implementations."; > = 0.0;
-uniform float EFX_DOF_AnamorphicAlignment < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Alignment"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the ellipse axis rotates toward the screen-center radial direction. 0 (the default) = horizontal stretch; higher values make the ellipse follow the radial direction so off-axis highlights bend around the screen center, like a real anamorphic lens. Neutral for the other implementations."; > = 0.0;
 
-uniform int EFX_DOF_PhysicalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Physically-based Bokeh"; ui_tooltip = "Section label, not a functional control: Focal Length and F Number below apply to the Physically-based Bokeh implementation only; the shared Bokeh settings above apply to it as well. This header is inert and has no effect on the image."; > = 0;
-uniform float EFX_DOF_FocalLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Focal Length (100mm units)"; ui_min = 0.1; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Physically-based Bokeh only: lens focal length in hundreds of millimeters (1.0 = 100mm, the default; 0.5 = 50mm, a wider lens with a smaller circle of confusion; 2.0 = 200mm, a telephoto with a larger one). Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 1.0;
-uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "F Number (f-stops)"; ui_min = 1.0; ui_max = 22.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only: lens f-number (aperture ratio). Lower values (wider aperture, e.g. 1.4) give a larger circle of confusion (more blur); higher values (stopped down, e.g. 8.0) a smaller one. Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 2.8;
+
+
+
+
+
+
+
 
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
 // against the receiver's full-resolution depth instead of plain bilinear.
-uniform bool EFX_DOF_EdgeAwareLift < ui_category = "Depth of Field"; ui_label = "Edge-Aware Layer Lift"; ui_tooltip = "Opt-in composite lift: the half-resolution near/far layers are upsampled with a depth-agreement-weighted joint-bilateral filter instead of plain bilinear. The four surrounding layer texels are weighted by their depth agreement with the pixel's full-resolution depth, so a silhouette edge inherits the defocus of the correct side instead of a blurred average (cleaner edges around in-focus subjects; a resolution-level disocclusion falls back to the strongest texel). Only the layer color lifts edge-aware; coverage stays bilinear. Off (the default) = bilinear lift. Costs 16 extra texture fetches per defocused pixel."; > = false;
-uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Lift Depth Threshold"; ui_min = 0.005; ui_max = 0.1; ui_step = 0.005; ui_tooltip = "Depth-agreement threshold of the Edge-Aware Layer Lift as a fraction of the pixel's depth: a layer texel's weight falls to half when its depth differs from the pixel's by this fraction. Smaller values track silhouettes harder (sharper edges, more disocclusion fallbacks); larger values tolerate depth variation (softer edges). Active only while Edge-Aware Layer Lift is enabled."; > = 0.02;
+
+
 
 // ---------------------------------------------------------------------------
 // "Focus System" group - all focus-related parameters consolidated in one
@@ -140,7 +198,7 @@ uniform int EFX_DOF_SkyImplementation < ui_category = "Sky Atmosphere"; ui_label
 
 uniform float EFX_DOF_SkyStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Strength"; ui_min = 0; ui_max = 1; ui_step = 0.05; ui_tooltip = "Scales the generated sky or aerial haze before it enters the Depth of Field source gathers. 0 leaves the scene source unchanged."; > = 1;
 
-uniform int EFX_DOF_SkyHorizonHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Horizon & Atmospheric Body"; ui_tooltip = "Section label, not a functional control. The settings below shape the horizon gradient and atmospheric haze."; > = 0;
+uniform int EFX_DOF_SkyHorizonHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere : Horizon & Atmospheric Body"; ui_tooltip = "Section label, not a functional control. The settings below shape the horizon gradient and atmospheric haze."; > = 0;
 
 uniform float EFX_DOF_SkyHorizonHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Horizon Height"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.005; ui_tooltip = "Vertical position of the horizon transition in normalized screen coordinates."; > = 0.52;
 
@@ -148,7 +206,7 @@ uniform float EFX_DOF_SkyHorizonSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category =
 
 uniform float EFX_DOF_SkyTurbidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Turbidity"; ui_min = 1; ui_max = 10; ui_step = 0.25; ui_tooltip = "Atmospheric haze density in the analytic sky. Higher values broaden and soften the horizon haze."; > = 3;
 
-uniform int EFX_DOF_SkySunHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Sun & Illumination"; ui_tooltip = "Section label, not a functional control. The settings below position and shape the analytic sun disk."; > = 0;
+uniform int EFX_DOF_SkySunHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere : Sun & Illumination"; ui_tooltip = "Section label, not a functional control. The settings below position and shape the analytic sun disk."; > = 0;
 
 uniform float EFX_DOF_SkySunAzimuth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Azimuth"; ui_min = 0; ui_max = 360; ui_step = 1; ui_tooltip = "Horizontal sun direction in degrees around the sky."; > = 45;
 
@@ -158,7 +216,7 @@ uniform float EFX_DOF_SkySunSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky At
 
 uniform float EFX_DOF_SkySunIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Intensity"; ui_min = 0; ui_max = 8; ui_step = 0.05; ui_tooltip = "Brightness of the sun disk and its forward-scattered glow."; > = 2;
 
-uniform int EFX_DOF_SkyAerialHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Aerial Perspective"; ui_tooltip = "Section label, not a functional control. The settings below shape depth-dependent haze on distant scene pixels."; > = 0;
+uniform int EFX_DOF_SkyAerialHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere : Aerial Perspective"; ui_tooltip = "Section label, not a functional control. The settings below shape depth-dependent haze on distant scene pixels."; > = 0;
 
 uniform float EFX_DOF_SkyAerialStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Perspective Strength"; ui_min = 0; ui_max = 1; ui_step = 0.01; ui_tooltip = "Amount of depth-dependent aerial haze in Aerial Perspective mode. Requires usable depth."; > = 0.65;
 
@@ -168,7 +226,7 @@ uniform float EFX_DOF_SkyAerialEnd < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky 
 
 uniform float EFX_DOF_SkyAerialDesaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Desaturation"; ui_min = 0; ui_max = 1; ui_step = 0.05; ui_tooltip = "How strongly distant scene colors move toward neutral as aerial haze increases."; > = 0.35;
 
-uniform int EFX_DOF_SkyPaletteHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Sky Palette"; ui_tooltip = "Section label, not a functional control. The settings below define the zenith and horizon colors."; > = 0;
+uniform int EFX_DOF_SkyPaletteHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere : Sky Palette"; ui_tooltip = "Section label, not a functional control. The settings below define the zenith and horizon colors."; > = 0;
 
 uniform float3 EFX_DOF_SkyZenithColor < ui_category = "Sky Atmosphere"; ui_label = "Zenith Color"; ui_type = "color"; ui_tooltip = "Color at the zenith, the upper part of the analytic sky."; > = float3(0.25, 0.50, 0.85);
 
@@ -384,7 +442,12 @@ struct EFX_DOF_LayerCtx
     bool   depthAware;    // false: Fast Defocus (no per-tap depth work)
     bool   bokehWeight;
     bool   skyEnabled;
-    EFX_DepthState depthState;   // true: highlight-aware tap weighting (impls 3-4-5)
+    int skyDepthLayer;
+    float skyDepthNearBound;
+    float skyDepthFarBound;
+    float skyDepthCull;
+    float skyDepthBaseline;
+    bool skyDepthUsable;
     float3 bokehTint;     // the resolved disc tint (the centralized Custom
                           // Preset table): multiplies the highlight discs'
                           // COLOR through the excess-gated lerp in the
@@ -474,13 +537,20 @@ void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout fl
     // on the Polygonal Bokeh kernels).
     float3 tapColor = EFX_SampleColor(uv).rgb;
     float tapDepth = ctx.centerDepth;
-    if (ctx.depthAware || (ctx.skyEnabled && ctx.depthState.usable))
+    if (ctx.depthAware || (ctx.skyEnabled && ctx.skyDepthUsable))
         tapDepth = EFX_SampleDepth(uv);
     if (ctx.skyEnabled)
     {
+        EFX_DepthState skyDepthState;
+        skyDepthState.layer = ctx.skyDepthLayer;
+        skyDepthState.nearBound = ctx.skyDepthNearBound;
+        skyDepthState.farBound = ctx.skyDepthFarBound;
+        skyDepthState.cull = ctx.skyDepthCull;
+        skyDepthState.baseline = ctx.skyDepthBaseline;
+        skyDepthState.usable = ctx.skyDepthUsable;
         float3 skyGradient;
         float skyPresence, sunDisk, aerialPresence;
-        EFX_DOF_ApplySky(tapColor, uv, tapDepth, ctx.depthState,
+        EFX_DOF_ApplySky(tapColor, uv, tapDepth, skyDepthState,
                          skyGradient, skyPresence, sunDisk, aerialPresence);
     }
     float tapCoC = ctx.centerCoC;
@@ -998,7 +1068,12 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     ctx.depthAware = depthAware;
     ctx.bokehWeight = (EFX_DOF_Implementation == 3 || EFX_DOF_Implementation == 4 || EFX_DOF_Implementation == 5);
     ctx.skyEnabled = EFX_DOF_SkyEnable && EFX_DOF_Strength > 0.0 && EFX_DOF_SkyStrength > 0.0;
-    ctx.depthState = depthState;
+    ctx.skyDepthLayer = depthState.layer;
+    ctx.skyDepthNearBound = depthState.nearBound;
+    ctx.skyDepthFarBound = depthState.farBound;
+    ctx.skyDepthCull = depthState.cull;
+    ctx.skyDepthBaseline = depthState.baseline;
+    ctx.skyDepthUsable = depthState.usable;
     // The bokeh disc tint, resolved ONCE per pixel through the centralized
     // Custom Preset table (Core/EchelonFX_Common.fxh): Natural is the subtle
     // warm-neutral cast real optical bokeh carries (the same value the

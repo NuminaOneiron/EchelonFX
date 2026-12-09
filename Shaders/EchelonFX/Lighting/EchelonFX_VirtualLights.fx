@@ -129,8 +129,8 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip = "Toggle the first virtual light source on or off. When off, the light's positioning, animation, illumination and occlusion march are all bypassed for this slot (no shader cost beyond the enable check), and its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light1PositioningHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1: Positioning";
-    ui_tooltip = "Section label, not a functional control: the settings below position this light - the anchor's coordinate space (View / World / Screen), its base position and scale, and the camera-movement response of the world-space anchor. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Positioning";
+    ui_tooltip = "Section label, not a functional control. The settings below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Position Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space of the light's Position. View Space (Camera-Relative): the default behavior - X/Y are NDC-like (-1 = left/bottom, +1 = right/top) in the aspect-corrected view frustum and Z is the normalized depth plane, so the light moves with the camera. World Space (Motion-Anchored): the light's screen anchor integrates the shared motion-vector provider's camera-motion field each frame (scaled by Camera Movement Response below), so the light stays anchored to the world while the camera pans; the integration persists in a 3x1 anchor texture (one texel per light). Screen Space (Display-Fixed): X/Y map directly onto the display (X spans the full width, Y spans the full height TOP TO BOTTOM - the +1 edge is the BOTTOM of the screen) and the light never reacts to camera movement; Z still selects the depth plane for the occlusion march."; > = 0;
@@ -142,8 +142,8 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1: Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission, spatial response, scene-lighting response, depth attenuation and surface interaction."Virtual Light 1\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 1\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform float  EFX_VL_Light1Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); raise above 0 to enable this light; at 1.0 it emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
@@ -177,8 +177,8 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
 uniform int EFX_VL_Light1ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1: Color";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission color, atmospheric color response and chromatic-aberration visibility."Virtual Light 1\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 1\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int EFX_VL_Light1ColorPreset < ui_category = "Virtual Light 1"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
@@ -197,9 +197,33 @@ uniform float  EFX_VL_Light1Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_ca
 
 uniform float  EFX_VL_Light1CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's additive chromatic-aberration enhancement, active while Override Chromatic Aberration is enabled (the same per-feature CA Visibility pattern as the Adaptive Lens Sprite / Anamorphic / Vignette sliders). At 0 (the default) this light adds no extra fringe; the base fringe from the Chromatic Aberration group below still applies across the lights' combined presence and is not gated by this slider. Above 0, an ADDITIVE copy of the same centralized fringe is applied on top, scaled by this visibility and this light's own presence, so the per-light fringe lands only where THIS light actually contributes (fully bypassed at 0 - no extra fetch cost). The enhancement adds to the base fringe - it never replaces or gates it, and the lights illuminate regardless of every CA setting. The master on/off toggle for the entire effect (lights + CA) is Enable Virtual Lights."; > = 0.0;
 
+uniform int EFX_VL_Light1HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Highlights"; ui_tooltip = "Section label, not a functional control. The settings below configure highlights."; > = 0;
+
+uniform float  EFX_VL_Light1Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light1HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light1HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
+
+uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
 uniform int EFX_VL_Light1AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1: Animation";
-    ui_tooltip = "Section label, not a functional control: the settings below are this light's animation configuration (the movement mode, its speed and strength, and this light's own Turbulence and Gust envelopes), a radio header section inside the \"Virtual Light 1\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animation";
+    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 1\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int    EFX_VL_Light1AnimMode    < ui_category = "Virtual Light 1"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
@@ -224,27 +248,101 @@ uniform float EFX_VL_Light1Gusts <
     ui_tooltip = "THIS light's gust envelope (the Volumetric Dust motion model): periodic wind surges lift the light's intensity and push its drift direction in believable pulses. Consumed by this light's Drift + Gusts and Drift + Turbulence + Gusts animation modes; scaled by its Motion Strength.";
 > = 0.3;
 
-uniform float  EFX_VL_Light1Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light1HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light1HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -354,8 +452,8 @@ uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
 uniform bool  EFX_VL_Light2Enable       < ui_category = "Virtual Light 2"; ui_label = "Enable Virtual Light 2"; ui_tooltip = "Toggle the second virtual light source on or off. When off, the light's positioning, animation, illumination and occlusion march are all bypassed for this slot (no shader cost beyond the enable check), and its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light2PositioningHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2: Positioning";
-    ui_tooltip = "Section label, not a functional control: the settings below position this light - the anchor's coordinate space (View / World / Screen), its base position and scale, and the camera-movement response of the world-space anchor. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Positioning";
+    ui_tooltip = "Section label, not a functional control. The settings below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Position Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space of the light's Position. View Space (Camera-Relative): the default behavior - X/Y are NDC-like (-1 = left/bottom, +1 = right/top) in the aspect-corrected view frustum and Z is the normalized depth plane, so the light moves with the camera. World Space (Motion-Anchored): the light's screen anchor integrates the shared motion-vector provider's camera-motion field each frame (scaled by Camera Movement Response below), so the light stays anchored to the world while the camera pans; the integration persists in a 3x1 anchor texture (one texel per light). Screen Space (Display-Fixed): X/Y map directly onto the display (X spans the full width, Y spans the full height TOP TO BOTTOM - the +1 edge is the BOTTOM of the screen) and the light never reacts to camera movement; Z still selects the depth plane for the occlusion march."; > = 0;
@@ -367,8 +465,8 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2: Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission, spatial response, scene-lighting response, depth attenuation and surface interaction."Virtual Light 2\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 2\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform float  EFX_VL_Light2Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); at 1.0 (the default) the light emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
@@ -402,8 +500,8 @@ uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
 uniform int EFX_VL_Light2ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2: Color";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission color, atmospheric color response and chromatic-aberration visibility."Virtual Light 2\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 2\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int EFX_VL_Light2ColorPreset < ui_category = "Virtual Light 2"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
@@ -422,9 +520,33 @@ uniform float  EFX_VL_Light2Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_ca
 
 uniform float  EFX_VL_Light2CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's additive chromatic-aberration enhancement, active while Override Chromatic Aberration is enabled (the same per-feature CA Visibility pattern as the Adaptive Lens Sprite / Anamorphic / Vignette sliders). At 0 (the default) this light adds no extra fringe; the base fringe from the Chromatic Aberration group below still applies across the lights' combined presence and is not gated by this slider. Above 0, an ADDITIVE copy of the same centralized fringe is applied on top, scaled by this visibility and this light's own presence, so the per-light fringe lands only where THIS light actually contributes (fully bypassed at 0 - no extra fetch cost). The enhancement adds to the base fringe - it never replaces or gates it, and the lights illuminate regardless of every CA setting."; > = 0.0;
 
+uniform int EFX_VL_Light2HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Highlights"; ui_tooltip = "Section label, not a functional control. The settings below configure highlights."; > = 0;
+
+uniform float  EFX_VL_Light2Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light2HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light2HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
+
+uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
 uniform int EFX_VL_Light2AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2: Animation";
-    ui_tooltip = "Section label, not a functional control: the settings below are this light's animation configuration (the movement mode, its speed and strength, and this light's own Turbulence and Gust envelopes), a radio header section inside the \"Virtual Light 2\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animation";
+    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 2\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int    EFX_VL_Light2AnimMode    < ui_category = "Virtual Light 2"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
@@ -449,27 +571,101 @@ uniform float EFX_VL_Light2Gusts <
     ui_tooltip = "THIS light's gust envelope (the Volumetric Dust motion model): periodic wind surges lift the light's intensity and push its drift direction in believable pulses. Consumed by this light's Drift + Gusts and Drift + Turbulence + Gusts animation modes; scaled by its Motion Strength.";
 > = 0.3;
 
-uniform float  EFX_VL_Light2Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light2HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light2HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -581,8 +777,8 @@ uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
 uniform bool  EFX_VL_Light3Enable       < ui_category = "Virtual Light 3"; ui_label = "Enable Virtual Light 3"; ui_tooltip = "Toggle the third virtual light source on or off. When off, the light's positioning, animation, illumination and occlusion march are all bypassed for this slot (no shader cost beyond the enable check), and its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light3PositioningHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3: Positioning";
-    ui_tooltip = "Section label, not a functional control: the settings below position this light - the anchor's coordinate space (View / World / Screen), its base position and scale, and the camera-movement response of the world-space anchor. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Positioning";
+    ui_tooltip = "Section label, not a functional control. The settings below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Position Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space of the light's Position. View Space (Camera-Relative): the default behavior - X/Y are NDC-like (-1 = left/bottom, +1 = right/top) in the aspect-corrected view frustum and Z is the normalized depth plane, so the light moves with the camera. World Space (Motion-Anchored): the light's screen anchor integrates the shared motion-vector provider's camera-motion field each frame (scaled by Camera Movement Response below), so the light stays anchored to the world while the camera pans; the integration persists in a 3x1 anchor texture (one texel per light). Screen Space (Display-Fixed): X/Y map directly onto the display (X spans the full width, Y spans the full height TOP TO BOTTOM - the +1 edge is the BOTTOM of the screen) and the light never reacts to camera movement; Z still selects the depth plane for the occlusion march."; > = 0;
@@ -594,8 +790,8 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3: Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission, spatial response, scene-lighting response, depth attenuation and surface interaction."Virtual Light 3\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 3\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform float  EFX_VL_Light3Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); at 1.0 (the default) the light emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
@@ -629,8 +825,8 @@ uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
 uniform int EFX_VL_Light3ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3: Color";
-    ui_tooltip = "Section label, not a functional control. The settings below configure this light emission color, atmospheric color response and chromatic-aberration visibility."Virtual Light 3\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response";
+    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 3\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int EFX_VL_Light3ColorPreset < ui_category = "Virtual Light 3"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
@@ -649,9 +845,33 @@ uniform float  EFX_VL_Light3Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_ca
 
 uniform float  EFX_VL_Light3CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's additive chromatic-aberration enhancement, active while Override Chromatic Aberration is enabled (the same per-feature CA Visibility pattern as the Adaptive Lens Sprite / Anamorphic / Vignette sliders). At 0 (the default) this light adds no extra fringe; the base fringe from the Chromatic Aberration group below still applies across the lights' combined presence and is not gated by this slider. Above 0, an ADDITIVE copy of the same centralized fringe is applied on top, scaled by this visibility and this light's own presence, so the per-light fringe lands only where THIS light actually contributes (fully bypassed at 0 - no extra fetch cost). The enhancement adds to the base fringe - it never replaces or gates it, and the lights illuminate regardless of every CA setting."; > = 0.0;
 
+uniform int EFX_VL_Light3HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Highlights"; ui_tooltip = "Section label, not a functional control. The settings below configure highlights."; > = 0;
+
+uniform float  EFX_VL_Light3Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light3HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
+
+uniform float  EFX_VL_Light3HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
+
+uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
 uniform int EFX_VL_Light3AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3: Animation";
-    ui_tooltip = "Section label, not a functional control: the settings below are this light's animation configuration (the movement mode, its speed and strength, and this light's own Turbulence and Gust envelopes), a radio header section inside the \"Virtual Light 3\" group. This header is inert and has no effect on the image.";
+    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animation";
+    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 3\" group. This header is inert and has no effect on the image.";
 > = 0;
 
 uniform int    EFX_VL_Light3AnimMode    < ui_category = "Virtual Light 3"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
@@ -676,27 +896,101 @@ uniform float EFX_VL_Light3Gusts <
     ui_tooltip = "THIS light's gust envelope (the Volumetric Dust motion model): periodic wind surges lift the light's intensity and push its drift direction in believable pulses. Consumed by this light's Drift + Gusts and Drift + Turbulence + Gusts animation modes; scaled by its Motion Strength.";
 > = 0.3;
 
-uniform float  EFX_VL_Light3Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking THIS light's rays (the streaks that wrap around an occluder's silhouette). The light sits at its scene position; scene objects occlude it and its glow passes AROUND the occluder's silhouette as a halo. Highlights boosts this light's own resolved field at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Intensity (which scales the emission - the two are orthogonal: Intensity controls how much light reaches the screen; Highlights controls where, around occluders, that light concentrates). SCENE-LUMINESCENCE LINKAGE: the highlight rides this light's resolved luminance response - the same Brightness Threshold / Luminescence / Henyey-Greenstein chain that scales the light's own contribution - so when the scene-luminescence system reports this light contributes nothing (dark scene, luminance gate closed), the highlight edge-boost vanishes with it, exactly like the Adaptive Lens Shaft Highlights vanish when their flare sprite is invisible. 0 (the default) = no edge boost (the field is the diffuse glow unchanged); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts this light's contribution - the other lights and every other system are unaffected."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of THIS light's resolved field required for its occluder-edge highlight enhancement. Independent of Highlights (the boost intensity), the light's base Intensity and the scene Brightness Threshold (the separate luminescence gate). 0 disables threshold qualification and preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Widens THIS light's highlight edge-detection kernel, extending the highlight radius around the occluder's silhouette (a sub-surface-scattering-like outward bleed). 0 (the default) keeps the 1-pixel cross kernel; 1.0 triples the kernel radius. Each light spreads independently - the kernel is fetched per light, only while this light's Highlights slider is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Softens THIS light's highlight edges (an SSS-like diffusion): feathers the highlight into the surrounding glow instead of the hard linear ramp. 0 (the default) keeps the linear saturate(edgeMagnitude x 20) ramp; higher values widen the smoothstep transition."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates THIS light's highlight band outward from the occluder's silhouette (the sub-surface-scatter band width): a second, wider depth-edge cross is max'd into the detection, so the full-strength highlight extends up to 3x farther around the occluder while the base cross keeps the crisp detection. Independent of Highlight Spread (the detection reach) and Highlight Scattering (the ramp feather). 0 (the default) keeps the exact default band (bit-identical - the dilation fetches never execute); 1.0 is the widest band. Each light dilates independently - the extra 4 depth fetches run per light, only while this light's Highlights slider is above 0 and Thickness is above 0."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette THIS light's highlight lands on (how the highlight interacts with the object's edge and the surrounding environment). 0.5 (the default) keeps the default both-sides band (bit-identical). 1.0 concentrates the highlight on the occluder's own rim - the sub-surface-scatter / rim-light read, the light wrapping onto the object itself. 0.0 moves it to the background side of the silhouette - the bounced-light / light-wrap read, the light collecting on the environment behind the occluder. Intermediate values blend continuously between the two models. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light3HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of THIS light's highlight: 0.5 (the default) is the neutral linear concentration (bit-identical); 1.0 tightens the concentration into tight, glossy specular beads at the strongest depth edges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse bounce wash (an exponent of 0.25). Combine with Highlight Occlusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with Gloss 0 for the broad bounced-light wash. Only active while this light's Highlights slider is above 0."; > = 0.5;
 
-uniform float  EFX_VL_Light3HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLOOM lobe: a wide, soft secondary glow AROUND the main highlight band, simulating the highlight's light bouncing off the occluder's surface and illuminating its surroundings (bounced surface lighting / light wrap). A far-ring depth probe (up to 5x the detection radius) is shaped into a heavily feathered band at HALF the main band's energy ceiling, landing on the same silhouette side as the Highlight Occlusion selection and fading with the same Highlight Depth Bias / Depth Falloff suppression - the glow surrounds the highlight without ever outshining it. 0 (the default) keeps no bloom lobe (bit-identical - the far-ring fetches never execute); 1.0 is the widest, brightest glow. Independent of Highlight Gloss (the main band's energy concentration) and Highlight Blur (the main band's spatial diffusion). Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Bloom."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "THIS light's highlight BLUR: the main band's independent spatial softening - a diagonal ring (up to 3x the detection radius) is averaged with the axial edge response (the 8-neighbor isotropic mean), so the band diffuses like light scattered through a frosted medium (the sub-surface diffusion read): the peak softens and the extent widens. Different from Highlight Scattering (the intensity-domain ramp feather) and Highlight Thickness (the full-strength band dilation): Blur softens the band's spatial PROFILE, Scattering softens its intensity transition, Thickness extends it at full strength. 0 (the default) keeps the crisp axial detection (bit-identical - the diagonal fetches never execute); 1.0 is the fullest diffusion. Only active while this light's Highlights slider is above 0 - costs 4 extra depth fetches per pixel while engaged. Same kernel law as the Adaptive Lens Shaft Highlight Blur."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where THIS light's highlight suppression begins (normalized linearized depth): highlights ride at full strength up to this depth and fade beyond it. 0.0 (the default) starts the fade from the camera plane; higher values extend the full-strength highlight band deeper into the scene before the fade begins."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

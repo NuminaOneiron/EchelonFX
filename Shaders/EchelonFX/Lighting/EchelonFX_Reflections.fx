@@ -256,7 +256,7 @@ sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV =
 // Hit Response).
 // ===========================================================================
 
-uniform bool EFX_SSR_OverrideFOV < ui_category = "Reflections"; ui_category_toggle = 1; ui_label = "Override Camera Field Of View"; ui_tooltip = "When enabled, use this effect's local Camera Field Of View and Field Of View Axis. When disabled and the framework is active, inherit the Framework's shared vertical Camera Field Of View."; > = false;
+
 
 
 uniform int EFX_SSR_Implementation <
@@ -271,7 +271,7 @@ uniform int EFX_SSR_Quality <
     ui_tooltip = "Ray Resolution (march steps) and Hit Refinement (bisection iterations) per tier: Stochastic 16/32/48/64 steps with 2/4/4/4 refinements; Adaptive Thickness 12/32/64/128 steps with 2; Linear Trace 16/32/32/32 steps with a 4-iteration crossing bisection added at Quality and Ultra; Exponential 12/20/28/36 steps with 2/3/4/4 refinements; Glossy Blend 17/65/161/321 steps with a tier-dependent stride growth (2.0/1.14/1.045/1.02); Hi-Z Conservative 128/256/384/512 cell crossings. Too few steps causes banded stripes on magnified reflections. Global follows the Framework quality.";
 > = 1;
 
-uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections: Composite Response"; ui_tooltip = "Section label, not a functional control: the settings below shape the composite response - blend strength, hit brightness and the shared Schlick reflectivity pair (Base Reflectivity and its angle falloff). This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Composite Response"; ui_tooltip = "Section label, not a functional control. The settings below configure composite response."; > = 0;
 
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -293,51 +293,7 @@ uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip = "Normal-incidence reflectivity of the Schlick term shared by every implementation. 0.04 is the dielectric default. Typical values: Stochastic SSR 1.0 (mirror), Adaptive Thickness SSR 0.5 (dielectric), Exponential Trace SSR 0.04, Glossy Blend SSR 0.05. Linear Trace and Hi-Z Conservative SSR combine their own core falloff with this Schlick term, so lower the value if they read too reflective.";
 > = 0.04;
 
-uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections: Ray Tracing"; ui_tooltip = "Section label, not a functional control: the settings below configure the march machinery itself - ray reach, the view reconstruction, the per-pixel noise pattern, the stride phase and every implementation's acceptance band. This header is inert and has no effect on the image."; > = 0;
-
-uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
-    ui_tooltip = "March reach scale (0.02, the default, is each implementation's calibrated reach). Each implementation applies it to its own reach law: Stochastic a depth-scaled length, Adaptive Thickness a 4.0 span bounded only by the screen exit, Linear Trace the perspective step size, Exponential and Glossy Blend the stride base, Hi-Z Conservative the screen-diagonal march cap. Higher reaches further in every implementation.";
-> = 0.02;
-
-uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip = "Local camera FOV in degrees. Used only while Override Camera Field Of View is enabled (or when the framework is inactive); otherwise the Framework shared vertical FOV is inherited.";
-> = 75.0;
-
-uniform int EFX_SSR_FieldOfViewAxis <
-    ui_category = "Reflections"; ui_label = "Field Of View Axis"; ui_type = "combo";
-    ui_items = "Vertical\0Horizontal\0";
-    ui_tooltip = "Axis convention for the local Camera Field Of View. Applies only while Override Camera Field Of View is enabled (or when the framework is inactive); the Framework shared FOV is always vertical.";
-> = 0;
-
-uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "Ray-direction scatter, consumed by every implementation through its own mechanism: Stochastic and Adaptive Thickness jitter the reflection normal, Linear Trace applies a light direction jitter, Exponential raises its stride jitter amount, Glossy Blend drives the mirror/hemisphere blend exponent, Hi-Z Conservative adds a bounded lobe jitter. The mirror-only implementations (Adaptive Thickness, Linear Trace, Exponential, Hi-Z Conservative) compensate the shared 0.1 default, so a fresh install renders a pure mirror; raising Roughness above 0.1 scatters those four. 0 = smooth mirror. Presets are not portable across implementations because of these semantic differences.";
-> = 0.1;
-
-uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "Lobe roughness for Glossy Blend SSR (impl 4). At 0 the shared Roughness slider defines the lobe; above 0 this value overrides the lobe shape for Glossy Blend only, while other implementations keep using Roughness.";
-> = 0.0;
-
-uniform int EFX_SSR_JitterPattern <
-    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
-    ui_items = "Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip = "The stochastic per-pixel phase source. Interleaved Gradient is a procedural hash (zero texture fetches). Blue Noise sources the phase from the framework's shared blue-noise dither tile: the residual sampling error concentrates at high spatial frequencies, where the temporal resolve averages it out fastest. One tile fetch per pixel. Consumed by all six implementations (the Exponential core additionally keeps a Bayer term as a stride modulation).";
-> = 0;
-
-uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Amplitude of the per-pixel march-phase jitter, as a fraction of each implementation's own amplitude. 1 (default) is the full amplitude. The Stochastic core jitters its start offset and per-step advance with it while Temporal Accumulation is on (a history is what averages it; with accumulation off that core holds its phase at the midpoint regardless, so the control cannot reintroduce grain). The Adaptive Thickness core jitters its K-space start phase with it, frame-stable. 0 holds every phase at its midpoint - the deterministic equal-stride march.";
-> = 1.0;
-
-uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "Multiplier on EVERY implementation's own acceptance band: Stochastic's dynamic thickness, Adaptive Thickness' thickness threshold, Linear Trace's depth thickness, Exponential's accept range, Glossy Blend's ray depth and Hi-Z Conservative's prepass-fed thickness window. 1 (default) is each implementation's calibrated value. Lower it to reject rays that pass behind thin geometry (fewer false reflections at silhouettes, more misses); raise it where reflections vanish on objects with real depth. This is the single most direct control over false hits and the light bleed they carry.";
-> = 1.0;
-
-uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections: Surfaces"; ui_tooltip = "Section label, not a functional control: the settings below decide which surfaces reflect (the orientation gating), where the reflection color comes from and what missed rays are filled with. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip = "Section label, not a functional control. The settings below configure surface eligibility & source."; > = 0;
 
 uniform int EFX_SSR_SurfaceTarget <
     ui_category = "Reflections"; ui_label = "Surface Target Mode"; ui_type = "combo";
@@ -367,7 +323,53 @@ uniform int EFX_SSR_SkyFallback <
     ui_tooltip = "Fill for rays that exit the frame pointing upward (applied to every implementation). Off keeps the miss unfilled (the environment term alone). Pristine Frame projects the ray into the framework-captured pristine pre-effect frame and fetches the sky there. Environment Color fills the miss with the Environment Color setting instead - a constant fill for scenes whose fallback projection lands on no usable sky pixels. All modes share an adaptive distance, the out-of-projection rejection (an out-of-range fallback is simply not taken) and the grazing-angle Fresnel fade; a fallback can never exceed a real hit.";
 > = 0;
 
-uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections: Surface Detail"; ui_tooltip = "Section label, not a functional control: the settings below configure the reconstructed surface the rays bounce off - micro-detail, the reconstruction baseline, the spatial filter and the rough-lobe guidance. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip = "Section label, not a functional control. The settings below configure ray geometry & sampling."; > = 0;
+
+uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip = "Selects the camera field-of-view source. Framework inherits the shared vertical field of view; Custom uses the local Camera Field Of View and Field Of View Axis controls."; > = 0;
+
+uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
+    ui_tooltip = "Local camera FOV in degrees. Used only while Camera Field Of View Source is enabled (or when the framework is inactive); otherwise the Framework shared vertical FOV is inherited.";
+> = 75.0;
+
+uniform int EFX_SSR_FieldOfViewAxis <
+    ui_category = "Reflections"; ui_label = "Field Of View Axis"; ui_type = "combo";
+    ui_items = "Vertical\0Horizontal\0";
+    ui_tooltip = "Axis convention for the local Camera Field Of View. Applies only while Camera Field Of View Source is enabled (or when the framework is inactive); the Framework shared FOV is always vertical.";
+> = 0;
+
+uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
+    ui_tooltip = "March reach scale (0.02, the default, is each implementation's calibrated reach). Each implementation applies it to its own reach law: Stochastic a depth-scaled length, Adaptive Thickness a 4.0 span bounded only by the screen exit, Linear Trace the perspective step size, Exponential and Glossy Blend the stride base, Hi-Z Conservative the screen-diagonal march cap. Higher reaches further in every implementation.";
+> = 0.02;
+
+uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
+    ui_tooltip = "Multiplier on EVERY implementation's own acceptance band: Stochastic's dynamic thickness, Adaptive Thickness' thickness threshold, Linear Trace's depth thickness, Exponential's accept range, Glossy Blend's ray depth and Hi-Z Conservative's prepass-fed thickness window. 1 (default) is each implementation's calibrated value. Lower it to reject rays that pass behind thin geometry (fewer false reflections at silhouettes, more misses); raise it where reflections vanish on objects with real depth. This is the single most direct control over false hits and the light bleed they carry.";
+> = 1.0;
+
+uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip = "Ray-direction scatter, consumed by every implementation through its own mechanism: Stochastic and Adaptive Thickness jitter the reflection normal, Linear Trace applies a light direction jitter, Exponential raises its stride jitter amount, Glossy Blend drives the mirror/hemisphere blend exponent, Hi-Z Conservative adds a bounded lobe jitter. The mirror-only implementations (Adaptive Thickness, Linear Trace, Exponential, Hi-Z Conservative) compensate the shared 0.1 default, so a fresh install renders a pure mirror; raising Roughness above 0.1 scatters those four. 0 = smooth mirror. Presets are not portable across implementations because of these semantic differences.";
+> = 0.1;
+
+uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip = "Lobe roughness for Glossy Blend SSR (impl 4). At 0 the shared Roughness slider defines the lobe; above 0 this value overrides the lobe shape for Glossy Blend only, while other implementations keep using Roughness.";
+> = 0.0;
+
+uniform int EFX_SSR_JitterPattern <
+    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
+    ui_items = "Interleaved Gradient\0Blue Noise\0";
+    ui_tooltip = "The stochastic per-pixel phase source. Interleaved Gradient is a procedural hash (zero texture fetches). Blue Noise sources the phase from the framework's shared blue-noise dither tile: the residual sampling error concentrates at high spatial frequencies, where the temporal resolve averages it out fastest. One tile fetch per pixel. Consumed by all six implementations (the Exponential core additionally keeps a Bayer term as a stride modulation).";
+> = 0;
+
+uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip = "Amplitude of the per-pixel march-phase jitter, as a fraction of each implementation's own amplitude. 1 (default) is the full amplitude. The Stochastic core jitters its start offset and per-step advance with it while Temporal Accumulation is on (a history is what averages it; with accumulation off that core holds its phase at the midpoint regardless, so the control cannot reintroduce grain). The Adaptive Thickness core jitters its K-space start phase with it, frame-stable. 0 holds every phase at its midpoint - the deterministic equal-stride march.";
+> = 1.0;
+
+uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Reconstruction"; ui_tooltip = "Section label, not a functional control. The settings below configure surface reconstruction."; > = 0;
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -400,6 +402,11 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip = "Radius, in pixels, of the roughness-driven spatial filter, applied to every implementation. 0 (the default) contributes no radius of its own - the kernel then follows Roughness alone (no filter and no cost at Roughness 0). Raise it to trade detail for a smoother rough reflection - the taps are a rotated eight-point ring, so a low radius smooths without leaving a lattice pattern.";
 > = 0.0;
 
+uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip = "Normal-based surface roughness modulation: uses the receiver normal's facing angle to distinguish between sharp reflections on smooth surfaces (camera-facing normals) and blurred light-bounce on rough surfaces (grazing-angle normals). 0 (the default) applies the Roughness control uniformly; higher values progressively blur reflections at grazing angles where real rough surfaces scatter light more, producing physically-plausible reflection softening on angled surfaces while keeping camera-facing reflections sharp.";
+> = 0.0;
+
 uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip = "Reorients rough reflection lobes toward the least-occluded direction (the shared Lighting-family bent-normal bus, published by the Ambient Occlusion effect's GTAO implementations): the trace normal blends toward the bent normal proportionally to roughness, so rough lobes sample unoccluded space instead of tracing rays their own geometry blocks. Requires 'EchelonFX | Ambient Occlusion' enabled with a GTAO implementation; a stale bus keeps the unmodified trace normal. 0 (the default) has no effect.";
@@ -410,12 +417,7 @@ uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip = "Energy compensation (the shared SpecularOcclusion foundation, the Horvath bent-cone visibility model): the traced hit radiance is dimmed by the visibility fraction of the reflection lobe against the shared bent-normal bus, so geometry the lobe cannot see (an occluding wall in front of the mirror direction) no longer returns full-strength reflections its own surface blocks - the energy law is exact at the poles (a smooth mirror lobe keeps full energy, a fully rough lobe occludes completely, and a bent normal folded below the view hemisphere clamps to zero). Composes with Bent Normal Guidance (which reorients the lobe; this attenuates it). Requires 'EchelonFX | Ambient Occlusion' publishing bent normals; a stale bus safely keeps the unoccluded term. 0 (the default) has no effect.";
 > = 0.0;
 
-uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Normal-based surface roughness modulation: uses the receiver normal's facing angle to distinguish between sharp reflections on smooth surfaces (camera-facing normals) and blurred light-bounce on rough surfaces (grazing-angle normals). 0 (the default) applies the Roughness control uniformly; higher values progressively blur reflections at grazing angles where real rough surfaces scatter light more, producing physically-plausible reflection softening on angled surfaces while keeping camera-facing reflections sharp.";
-> = 0.0;
-
-uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections: Hit Response"; ui_tooltip = "Section label, not a functional control: the settings below gate which hits are kept and how bright their source may be - luminance bounds, confidence and edge gating, the cone-traced mip path and the motion fade. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Validation & Fade"; ui_tooltip = "Section label, not a functional control. The settings below configure hit validation & fade."; > = 0;
 
 uniform float EFX_SSR_SourceClamp < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Source Brightness Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25;
@@ -447,6 +449,84 @@ uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip = "Controls how aggressively reflections fade during camera or object movement to minimize visual artifacts. 0 (the default) keeps reflections fully responsive at all times (may show artifacts during fast motion); higher values progressively reduce the reflection contribution when motion magnitude is high, so reflections fade smoothly instead of streaking or smearing. Applied in the temporal resolve as a motion-weighted attenuation on the history blend.";
 > = 0.0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2434,7 +2514,7 @@ float EFX_SSR_LocalDepthVariation(float2 uv, float centerDepth)
 // only when the local override is active (or the framework is inactive).
 void EFX_SSR_CameraTangentPair(bool frameworkActive, out float tanV, out float tanH)
 {
-    const bool inheritFrameworkFov = frameworkActive && !EFX_SSR_OverrideFOV;
+    const bool inheritFrameworkFov = frameworkActive && (EFX_SSR_FOVSource == 0);
     const float cameraFov = inheritFrameworkFov ? EFX_Kernel_Texel(7).z : EFX_SSR_FieldOfView;
     EFX_RT_TangentPair(cameraFov, tanV, tanH);
     if (!inheritFrameworkFov && EFX_SSR_FieldOfViewAxis == 1)

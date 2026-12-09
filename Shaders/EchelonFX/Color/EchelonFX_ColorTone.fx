@@ -166,53 +166,147 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
 // Lab a*/b* axes. Gamut Mapping is the final grading operation in this group.
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_label = "Enable Color Grading"; ui_tooltip = "Master switch of the whole Color Grading stage. When unchecked (default), ALL color grading calculations are circumvented wherever technically feasible: the contrast, gamma, temperature/tint, shadow/midtone/highlight color, saturation, vibrance, hue-palette and film-look transforms are skipped and gamut mapping (the final grading operation) does not run. Checked, the stage is fully operational. The grading-dependent diagnostics (Color-Grading Transform, Gamut-Mapping Signal, Film-Look Contribution) keep computing while it is off so the stage can be tuned before enabling.";  ui_category_closed = 1;> = false;
-uniform int EFX_ColorTone_FilmLookHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading: Film Look"; ui_tooltip = "Section label, not a functional control: the settings below are specific to the Color Grading: Film Look color-grading subgroup. This header is inert and has no effect on the image."; > = 0;
+
 uniform int EFX_ColorTone_FilmLook < ui_category = "Color Grading"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip = "Creative film grades: 52 film-stock emulation looks baked from .cube 3D LUTs into one packed panel atlas and sampled trilinearly in the display-referred domain, selected by this combo, weighted by Film Look Strength and reported by the Film-Look Contribution debug view. Off disables the film-look stage entirely. The combo lists every stock in the collection (Agfa, Fuji, Kodak, Lomography and Polaroid families)."; > = 0;
+
 uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Mix of the selected film-look LUT grade into the graded image; 0 bypasses the look."; > = 0.75;
+
 uniform float EFX_ColorTone_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Contrast"; ui_min = 0.5; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "S-curve contrast around the pivot: values above 1 blend toward the canonical smoothstep contrast curve, values below 1 flatten toward the pivot. Applied per channel. Only active while 'Use color grading' is checked."; > = 1.0;
+
 uniform float EFX_ColorTone_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Mix between the color and its luminance: 0 is monochrome, 1 unchanged, 2 doubled saturation."; > = 1.0;
-uniform float EFX_ColorTone_Vibrance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Vibrance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Saturation-weighted chroma boost: the less saturated a pixel already is, the more it gains, so already-vivid content is preserved. Negative values desaturate, pulling muted content toward gray first while vivid content stays protected."; > = 0.0;
-uniform float3 EFX_ColorTone_VibranceBalance < ui_category = "Color Grading"; ui_label = "Vibrance Balance"; ui_type = "color"; ui_tooltip = "Per-channel weighting of the Vibrance dial (the RGB-balance refinement): neutral white (1,1,1) applies the vibrance mix uniformly; lowering a channel protects that channel's content from the chroma boost - useful for skin tones (lower green/red) or brand colors. Channels are clamped at zero, never inverted."; > = float3(1.0, 1.0, 1.0);
+
 uniform float EFX_ColorTone_Gamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Gamma"; ui_min = 0.5; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Display gamma correction of the graded result; values above 1 brighten the midtones."; > = 1.0;
+
 uniform float EFX_ColorTone_Temperature < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Color Temperature"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Warm/cool white-balance axis: positive warms (red up, blue down), negative cools. Linear channel-gain approximation of the Kelvin axis - not a full white-point transform."; > = 0.0;
+
 uniform float EFX_ColorTone_Tint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Tint"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Green/magenta axis: positive shifts toward green, negative toward magenta."; > = 0.0;
-uniform int EFX_ColorTone_HuePaletteHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading: Hue Palette"; ui_tooltip = "Section label, not a functional control: the sixteen dials below are the per-hue palette stage - eight evenly spaced raised-cosine hue bands (red, orange, yellow, green, aqua, blue, purple, magenta), each with its own saturation shift and exposure gain. Near-neutral colors ramp out of the bands (pure gray has no hue to key on). Every dial is neutral at its default, so the stage costs nothing until a dial moves; the stage runs inside 'Use color grading' like the other grading transforms. This header is inert and has no effect on the image."; > = 0;
-uniform float EFX_ColorTone_HueRedSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, red band: shifts the saturation of red-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueRedExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, red band: exposure gain of red-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueOrangeSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, orange band: shifts the saturation of orange-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueOrangeExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, orange band: exposure gain of orange-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueYellowSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, yellow band: shifts the saturation of yellow-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueYellowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, yellow band: exposure gain of yellow-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueGreenSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, green band: shifts the saturation of green-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueGreenExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, green band: exposure gain of green-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueAquaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, aqua band: shifts the saturation of aqua-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueAquaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, aqua band: exposure gain of aqua-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueBlueSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, blue band: shifts the saturation of blue-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueBlueExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, blue band: exposure gain of blue-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HuePurpleSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, purple band: shifts the saturation of purple-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HuePurpleExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, purple band: exposure gain of purple-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform float EFX_ColorTone_HueMagentaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, magenta band: shifts the saturation of magenta-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
-uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, magenta band: exposure gain of magenta-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-uniform int EFX_ColorTone_SplitToneHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading: Split Tone"; ui_tooltip = "Section label, not a functional control: the settings below are specific to the Color Grading: Split Tone color-grading subgroup. This header is inert and has no effect on the image."; > = 0;
-uniform float3 EFX_ColorTone_ShadowColor < ui_category = "Color Grading"; ui_label = "Shadow Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the shadow band (band weights are smooth luminance windows). Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
-uniform float3 EFX_ColorTone_MidtoneColor < ui_category = "Color Grading"; ui_label = "Midtone Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the midtone band. Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
-uniform float3 EFX_ColorTone_HighlightColor < ui_category = "Color Grading"; ui_label = "Highlight Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the highlight band. Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
-uniform float EFX_ColorTone_ShadowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the shadow band (shadows/midtones/highlights): brightens or darkens the shadows independently of midtones and highlights. 0 (the default) is neutral."; > = 0.0;
-uniform float EFX_ColorTone_ShadowContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the shadow band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
-uniform float EFX_ColorTone_MidtoneExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the midtone band (shadows/midtones/highlights). 0 (the default) is neutral."; > = 0.0;
-uniform float EFX_ColorTone_MidtoneContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the midtone band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
-uniform float EFX_ColorTone_HighlightExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the highlight band (shadows/midtones/highlights). 0 (the default) is neutral."; > = 0.0;
-uniform float EFX_ColorTone_HighlightContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the highlight band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
-uniform float EFX_ColorTone_SplitBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Split-Tone Balance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Split-tone zone balance: shifts the shadow/highlight zone boundary. Positive values widen the highlight zone (more of the frame gets the highlight tint); negative values widen the shadow zone. 0 (the default) keeps the default zone boundaries."; > = 0.0;
-uniform int EFX_ColorTone_LGGHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading: Lift Gamma Gain"; ui_tooltip = "Section label, not a functional control: the settings below are specific to the Color Grading: Lift Gamma Gain color-grading subgroup. This header is inert and has no effect on the image."; > = 0;
+
+uniform float EFX_ColorTone_Vibrance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Vibrance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Saturation-weighted chroma boost: the less saturated a pixel already is, the more it gains, so already-vivid content is preserved. Negative values desaturate, pulling muted content toward gray first while vivid content stays protected."; > = 0.0;
+
+uniform float3 EFX_ColorTone_VibranceBalance < ui_category = "Color Grading"; ui_label = "Vibrance Balance"; ui_type = "color"; ui_tooltip = "Per-channel weighting of the Vibrance dial (the RGB-balance refinement): neutral white (1,1,1) applies the vibrance mix uniformly; lowering a channel protects that channel's content from the chroma boost - useful for skin tones (lower green/red) or brand colors. Channels are clamped at zero, never inverted."; > = float3(1.0, 1.0, 1.0);
+
+uniform int EFX_ColorTone_LGGHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Lift Gamma Gain"; ui_tooltip = "Section label, not a functional control. The settings below configure lift gamma gain."; > = 0;
+
 uniform float3 EFX_ColorTone_LiftColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Lift Color"; ui_tooltip = "LiftGammaGain shadow tint: the per-channel RGB color added to the shadows via the ASC-CDL slope-offset-power form. Neutral gray (0.5) at strength 0 leaves the image unchanged."; > = float3(0.5, 0.5, 0.5);
+
 uniform float3 EFX_ColorTone_GammaColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Gamma Color"; ui_tooltip = "LiftGammaGain midtone tint: the per-channel RGB gamma shift for the midtones. Neutral gray (0.5) at strength 0 leaves the image unchanged."; > = float3(0.5, 0.5, 0.5);
+
 uniform float3 EFX_ColorTone_GainColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Gain Color"; ui_tooltip = "LiftGammaGain highlight tint: the per-channel RGB gain for the highlights. Neutral gray (0.5) at strength 0 leaves the image unchanged."; > = float3(0.5, 0.5, 0.5);
+
 uniform float EFX_ColorTone_LGGStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "LGG Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LiftGammaGain master strength: 0 (the default) bypasses the LGG stage; 1 applies the full per-channel RGB lift/gamma/gain color grading."; > = 0.0;
-uniform int EFX_ColorTone_LabShiftHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading: Lab Shift"; ui_tooltip = "Section label, not a functional control: the settings below are specific to the Color Grading: Lab Shift color-grading subgroup. This header is inert and has no effect on the image."; > = 0;
+
+uniform int EFX_ColorTone_SplitToneHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Split Tone"; ui_tooltip = "Section label, not a functional control. The settings below configure split tone."; > = 0;
+
+uniform float3 EFX_ColorTone_ShadowColor < ui_category = "Color Grading"; ui_label = "Shadow Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the shadow band (band weights are smooth luminance windows). Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
+
+uniform float EFX_ColorTone_ShadowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the shadow band (shadows/midtones/highlights): brightens or darkens the shadows independently of midtones and highlights. 0 (the default) is neutral."; > = 0.0;
+
+uniform float EFX_ColorTone_ShadowContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the shadow band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
+
+uniform float3 EFX_ColorTone_MidtoneColor < ui_category = "Color Grading"; ui_label = "Midtone Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the midtone band. Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
+
+uniform float EFX_ColorTone_MidtoneExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the midtone band (shadows/midtones/highlights). 0 (the default) is neutral."; > = 0.0;
+
+uniform float EFX_ColorTone_MidtoneContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the midtone band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
+
+uniform float3 EFX_ColorTone_HighlightColor < ui_category = "Color Grading"; ui_label = "Highlight Color"; ui_type = "color"; ui_tooltip = "Multiplicative split-tone color for the highlight band. Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
+
+uniform float EFX_ColorTone_HighlightExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-zone exposure for the highlight band (shadows/midtones/highlights). 0 (the default) is neutral."; > = 0.0;
+
+uniform float EFX_ColorTone_HighlightContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Per-zone contrast for the highlight band (shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
+
+uniform float EFX_ColorTone_SplitBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Split-Tone Balance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Split-tone zone balance: shifts the shadow/highlight zone boundary. Positive values widen the highlight zone (more of the frame gets the highlight tint); negative values widen the shadow zone. 0 (the default) keeps the default zone boundaries."; > = 0.0;
+
+uniform int EFX_ColorTone_LabShiftHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Lab Shift"; ui_tooltip = "Section label, not a functional control. The settings below configure lab shift."; > = 0;
+
 uniform float EFX_ColorTone_LabA < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab a* (Green-Red)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip = "CIE Lab a* axis adjustment: shifts the green-red axis in perceptually uniform Lab color space (positive = toward red, negative = toward green). Unlike RGB Temperature, Lab shifts are brightness-independent (the same perceptual magnitude at all brightness levels). 0 (the default) is neutral."; > = 0.0;
+
 uniform float EFX_ColorTone_LabB < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab b* (Blue-Yellow)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip = "CIE Lab b* axis adjustment: shifts the blue-yellow axis in perceptually uniform Lab color space (positive = toward yellow, negative = toward blue). 0 (the default) is neutral."; > = 0.0;
+
 uniform float EFX_ColorTone_GamutCompression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Gamut Mapping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Luminance-preserving gamut mapping, applied as the final grading operation before the LUT stage: compresses out-of-range chroma toward the luminance axis after grading; 0 lets channels clip independently."; > = 0.0;
+
+uniform int EFX_ColorTone_HuePaletteHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Hue Palette"; ui_tooltip = "Section label, not a functional control. The settings below configure hue palette."; > = 0;
+
+uniform float EFX_ColorTone_HueRedSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, red band: shifts the saturation of red-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueRedExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, red band: exposure gain of red-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueOrangeSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, orange band: shifts the saturation of orange-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueOrangeExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, orange band: exposure gain of orange-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueYellowSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, yellow band: shifts the saturation of yellow-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueYellowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, yellow band: exposure gain of yellow-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueGreenSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, green band: shifts the saturation of green-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueGreenExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, green band: exposure gain of green-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueAquaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, aqua band: shifts the saturation of aqua-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueAquaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, aqua band: exposure gain of aqua-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueBlueSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, blue band: shifts the saturation of blue-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueBlueExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, blue band: exposure gain of blue-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HuePurpleSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, purple band: shifts the saturation of purple-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HuePurpleExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, purple band: exposure gain of purple-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueMagentaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, magenta band: shifts the saturation of magenta-keyed content proportionally (0 neutral, +1 pushes the band toward full saturation, -1 drains it toward gray)."; > = 0.0;
+
+uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, magenta band: exposure gain of magenta-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 // ---------------------------------------------------------------------------
@@ -1222,7 +1316,7 @@ technique EchelonFX_ColorTone <
         "\n"
         "********************************************************\n"
         "";
-    ui_category_order = "Color Tone\0Color Grading\0Tone Mapping\0LUTs\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
     pass Composite { VertexShader = PostProcessVS; PixelShader = EFX_ColorTone_Pixel; }

@@ -236,7 +236,7 @@
           "autoExposureSamples": 100,
           "meteringGrid": 10,
           "guidedRings": 3,
-          "radiusScale": 1.0,
+          "radiusScale": 1,
           "expansionPeakTaps": 4,
           "normalizationCellTaps": 4
         },
@@ -487,7 +487,7 @@
         },
         "Balanced": {
           "blurTapsPerSide": 3,
-          "blurRadiusScale": 1.0
+          "blurRadiusScale": 1
         },
         "Quality": {
           "blurTapsPerSide": 5,
@@ -551,8 +551,8 @@
       "textures": [
         {
           "name": "EFX_AO_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -561,8 +561,8 @@
         },
         {
           "name": "EFX_AO_SmoothedNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -571,8 +571,8 @@
         },
         {
           "name": "EchelonFX_AOHistory",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -581,8 +581,8 @@
         },
         {
           "name": "EchelonFX_HiZMip0",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "R16F",
           "pooled": false,
           "firstPass": 0,
@@ -641,8 +641,8 @@
         },
         {
           "name": "EchelonFX_BentNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
@@ -741,8 +741,8 @@
         },
         {
           "name": "EFX_SSGI_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -751,8 +751,8 @@
         },
         {
           "name": "EFX_SSGI_History",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -832,7 +832,7 @@
           "parallaxSteps": 4
         },
         "Balanced": {
-          "sampleRadiusScale": 1.0,
+          "sampleRadiusScale": 1,
           "parallaxSteps": 8
         },
         "Quality": {
@@ -869,21 +869,6 @@
       "qualitySelector": true,
       "notes": "Zero private textures: one full-resolution composite pass; the wide clarity gather samples the back buffer directly through the shared EFX_RingGather helper (the Diffusion gather-on-the-fly pattern). Octave Punch runs a second ring at 4x the spacing, so its worst-case tap count doubles (8/16/24/32).",
       "budgetNote": "Constant 1 MiB nominal floor at every resolution (the texture-free Detail precedent): no declared surfaces of its own; the cost is ALU and bandwidth, not texture footprint."
-    },
-    {
-      "id": "EchelonFX_SkyAtmosphere",
-      "file": "Cinematic/EchelonFX_SkyAtmosphere.fx",
-      "defaultBudgetMiB": 1,
-      "textures": [],
-      "qualityProfiles": {
-        "Performance": { "skySubdivisions": 0 },
-        "Balanced": { "skySubdivisions": 1 },
-        "Quality": { "skySubdivisions": 2 },
-        "Ultra": { "skySubdivisions": 3 }
-      },
-      "assets": [],
-      "notes": "Texture-free analytic sky and sun disk plus a depth-keyed aerial-perspective composite. The quality ladder changes numerical precision and subdivision density, not private texture allocation.",
-      "budgetNote": "Constant 1 MiB nominal floor at every resolution: no private texture allocation."
     },
     {
       "id": "EchelonFX_VolumetricFog",
@@ -928,8 +913,8 @@
       "textures": [
         {
           "name": "EFX_TAA_HistoryColor",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
@@ -938,8 +923,8 @@
         },
         {
           "name": "EFX_TAA_HistoryDepth",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -948,8 +933,8 @@
         },
         {
           "name": "EFX_TAA_Resolved",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
@@ -1019,7 +1004,7 @@
           "strengthScale": 0.92
         },
         "Ultra": {
-          "strengthScale": 1.0
+          "strengthScale": 1
         }
       },
       "assets": [],
@@ -1400,8 +1385,8 @@
         {
           "name": "EchelonFX_FrameworkOriginal",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA8",
           "pooled": false,
           "notes": "shared-by-name pristine-frame capture for the Split Screen A/B debug view and the motion provider's current-frame input, declared once in Core/EchelonFX_Kernel.fxh"
@@ -1409,8 +1394,8 @@
         {
           "name": "EchelonFX_MotionVectors",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 2,
@@ -1431,8 +1416,8 @@
         {
           "name": "EchelonFX_Motion_PrevColor",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 2,
@@ -1442,8 +1427,8 @@
         {
           "name": "EchelonFX_Motion_PrevDepth",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 2,
@@ -1453,8 +1438,8 @@
         {
           "name": "EchelonFX_Motion_EstimateF",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 2,
@@ -1539,8 +1524,8 @@
       "textures": [
         {
           "name": "EFX_SSR_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -1549,8 +1534,8 @@
         },
         {
           "name": "EFX_SSR_RTF",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG8",
           "pooled": false,
           "firstPass": 0,
@@ -1559,8 +1544,8 @@
         },
         {
           "name": "EFX_SSR_HitNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 1,
@@ -1569,8 +1554,8 @@
         },
         {
           "name": "EchelonFX_ReflectionHistory",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
