@@ -1370,6 +1370,15 @@
       "notes": "Six-pass depth-aware CoC pipeline (focus solve, focus store, CoC tile, near layer, far layer, composite): two fixed 1x1 RGBA16F unpooled focus-state texels (ping-pong pair) and two ceil-half-resolution RGBA16F pooled near/far layers, then a full-resolution composite. Ladder kernels sample 5/9/13/21 taps at Performance/Balanced/Quality/Ultra; the polygonal bokeh kernel samples 1-4 aperture rings x the polygon vertex count (6-8) plus center. Texture footprint is scaled with output dimensions; the focus texels are unpooled persistent state like the temporal-stabilization history."
     },
     {
+      "id": "EchelonFX_SkyAtmosphere",
+      "file": "Cinematic/EchelonFX_SkyAtmosphere.fx",
+      "defaultBudgetMiB": 1,
+      "textures": [],
+      "assets": [],
+      "notes": "Texture-free analytic sky gradient and sun disk plus an optional depth-keyed aerial-perspective composite. The analytic implementation works without depth; Aerial Perspective is a neutral passthrough when usable depth is unavailable. The retained legacy quality key is hidden because this analytic model has no distinct quality/performance algorithm.",
+      "budgetNote": "Constant 1 MiB nominal floor at every resolution: no private texture allocation."
+    },
+    {
       "id": "EchelonFX_Framework",
       "file": "Core/EchelonFX_Framework.fx",
       "textures": [
