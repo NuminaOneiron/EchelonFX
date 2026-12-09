@@ -13,11 +13,11 @@ This file is open-source and provided to the community "as is" without any expre
 EchelonFX | Kernel
 
 The framework control contract: declares the shared 13x1 control texture
-and the pristine full-resolution capture that every EchelonFX effect
-consumes by name, and owns the resolver helpers that turn the framework's
-published globals - quality, blending, film grain, depth buffer, chromatic
-aberration, ray tracing, adaptive sampling, motion vectors and debanding &
-dithering - into each effect's effective per-pixel state.
+and the pristine full-resolution capture that every EchelonFX effect consumes
+by name, and owns the always-shared framework-active, quality, depth, blending,
+debug, film-grain, chromatic-aberration and debanding/dithering resolvers.
+Ray Tracing and adaptive-sampling state resolution live in their measured,
+consumer-specific optional modules.
 
 =============================================================================*/
 /*
@@ -189,7 +189,7 @@ dithering - into each effect's effective per-pixel state.
  *             shared Ray Length multiplier in .y, the shared Camera Field Of
  *             View in .z (degrees, aspect-corrected vertical), and the shared
  *             Temporal Jitter toggle in .w. Framework-only; the
- *             EFX_Kernel_RTState resolver fetches texels 7-8 together.
+ *             EchelonFX_RayTracingState.fxh resolver fetches texels 7-8 together.
  *   texel 8 = (JitterPattern, RaySpread_RETIRED, Scatter_RETIRED, Dispersion_RETIRED) -
  *             the shared Jitter Pattern selector in .x (0 = Interleaved
  *             Gradient, 1 = Blue Noise), the only live channel of this texel.
@@ -198,7 +198,7 @@ dithering - into each effect's effective per-pixel state.
  *             EFX_Framework_RaySpread, the multi-Scatter strength and
  *             EFX_Framework_Dispersion were retired, together with every
  *             Ray Spread / Scatter / Dispersion parameter of
- *             EFX_Kernel_RTState); the framework publishes 0.0 here and the
+ *             EchelonFX_RayTracingState parameter contract); the framework publishes 0.0 here and the
  *             channels stay reserved and inert for the backward-compatible
  *             texel layout. Framework-only; the per-effect local RT
  *             parameter values apply when the framework is off.
@@ -915,4 +915,3 @@ float4 EFX_Kernel_DebandDither(float4 composite, float2 uv, float2 pixelPos,
     return float4(color, composite.a);
 }
 
-// ---------------------------------------------------------------------------
