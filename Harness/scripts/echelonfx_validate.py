@@ -3156,20 +3156,14 @@ def validate(root: Path) -> dict[str, Any]:
                 check(all(_uniform_decl_pos(src, "float", f"EFX_VL_Light{n}{control}") >= 0 for control in
                           ("ColorScattering", "AmbientColorResponse", "Saturation")),
                       f"{eid}: light {n} must carry its own atmospheric coloring controls (Color Scattering, Ambient Color Response, Saturation) in its Color section, each sourced from the shared EFX_VCore_ color cores")
-                # Ordering pins: the scene-response controls sit ABOVE the
-                # Highlights controls in the Lighting section; the atmospheric
-                # coloring controls follow the CA Visibility control in the
-                # Color section.
-                check(0 <= _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}DepthPerception")
-                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Highlights")
-                      and _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Gusts")
-                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Highlights"),
-                      f"{eid}: light {n}'s scene-response controls must sit above its Highlights controls in the Lighting section")
-                check(0 <= _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}ColorScattering")
-                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}CAVisibility")
-                      and _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Saturation")
-                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}CAVisibility"),
-                      f"{eid}: shared atmospheric color controls must precede unique CA Visibility in the Color section")
+                light_response_order = ["Intensity", "Size", "Softness", "Bloom", "Luminescence", "Attenuation", "DepthPerception", "AmbientResponse", "SurfaceResponse", "Glow", "Scattering", "BrightnessThreshold", "LuminanceResponse", "LightingContrast", "Anisotropy"]
+                light_response_positions = [_uniform_decl_pos(src, "float", f"EFX_VL_Light{n}{control}") for control in light_response_order]
+                check(all(p >= 0 for p in light_response_positions) and light_response_positions == sorted(light_response_positions),
+                      f"{eid}: light {n}'s Light Response must use the exact 15-control sequence")
+                check(f'ui_text = "\\nVirtual Light {n}: Light Response"' in src,
+                      f"{eid}: light {n} subgroup must be named Light Response")
+                check(re.search(r'uniform\\s+float\\s+EFX_VL_Light' + str(n) + r'LuminanceResponse\\s*<[^>]*>\\s*=\\s*1\\.2\\s*;', src, re.S) is not None,
+                      f"{eid}: light {n} Luminance Response must use the shared 1.2 default")
                 # Wire check: the light's own EvaluateLight call site consumes
                 # its own scene-response and atmospheric controls (the
                 # per-light dissolution wired into the evaluation), including
