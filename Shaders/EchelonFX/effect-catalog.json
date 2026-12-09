@@ -1557,6 +1557,34 @@
       "debandDitherDebugBase": 11
     },
     {
+      "id": "EchelonFX_SkyAtmosphere",
+      "category": "Cinematic",
+      "file": "Cinematic/EchelonFX_SkyAtmosphere.fx",
+      "technique": "EchelonFX_SkyAtmosphere",
+      "requiresDepth": false,
+      "algorithms": [
+        "Analytic Sky",
+        "Aerial Perspective"
+      ],
+      "privateTextures": [],
+      "assetTextures": [],
+      "notes": "Texture-free analytic sky gradient and sun disk, plus an optional depth-keyed aerial-perspective pass over scene pixels. The analytic tier is usable without depth; the aerial tier requires usable ReShade depth.",
+      "uniformPrefix": "EFX_Sky_",
+      "techniqueLabel": "EchelonFX | Sky Atmosphere",
+      "chromaticAberrationCapable": false,
+      "compositeDepthGate": true,
+      "debugViews": [
+        "Sky Gradient",
+        "Aerial Perspective",
+        "Sun Disk",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ],
+      "debandDitherCapable": true,
+      "debandDitherDebugBase": 9
+    },
+    {
       "id": "EchelonFX_Framework",
       "category": "Framework",
       "file": "Core/EchelonFX_Framework.fx",
