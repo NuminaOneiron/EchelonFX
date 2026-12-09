@@ -6,10 +6,10 @@
       "maxRegressionPercent": 10
     },
     "totalPasses": {
-      "maxAbsoluteDelta": 0
+      "maxAbsoluteDelta": 1
     },
     "totalTechniques": {
-      "maxAbsoluteDelta": 0
+      "maxAbsoluteDelta": 1
     },
     "totalTextureFootprintBytes": {
       "maxRegressionPercent": 10
@@ -23,7 +23,7 @@
   },
   "externalTiming": {
     "description": "Applied to ingested frametime measurements (sandbox/input/<run>/frametime.csv) captured on a real environment.",
-    "framerateRegressionPercent": 5.0,
+    "framerateRegressionPercent": 5,
     "minSamplesForDecision": 60,
     "warmupSamples": 10
   },
@@ -37,5 +37,5 @@
     "maxRegressionPercent": 30,
     "absoluteFloorMs": 400
   },
-  "_doc": "Documented in docs/CONFIG.md (perf). Baselines carry an environment.cpu fingerprint (since the 4th hardening pass): cross-CPU compile-time regressions are reported as info, never fail."
+  "_doc": "Documented in docs/CONFIG.md (perf). Baselines carry an environment.cpu fingerprint (since the 4th hardening pass): cross-CPU compile-time regressions are reported as info, never fail. The one-count tolerance for totalPasses/totalTechniques admits the restored standalone Sky Atmosphere technique and pass; exact technique names, pass counts, effect identities, uniforms and textures remain pinned by the EchelonFX regression golden."
 }
