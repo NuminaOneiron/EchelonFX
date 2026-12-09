@@ -302,12 +302,9 @@ float3 EFX_RT_OctDecode(float2 o)
 //    -(tag + 1) form - both prove the store pass ran THIS frame (poisoned
 //    texels are the documented out-of-region/diagnostic marker, not
 //    absence; the AO store pass writes the payload either way).
-//  - EFX_RT_ReflectionBusFresh accepts the same two forms: the reflection
-//    store likewise publishes a (possibly poisoned-tagged) payload every
-//    frame it runs.
-//  - EFX_RT_SceneMipsFresh accepts ONLY the positive tag: the GI scene
-//    copy pass never poisons texels, so the negative form would accept a
-//    scene pyramid that was not rebuilt this frame.
+// ReflectionBusFresh is owned by the GI-only module; SceneMipsFresh is
+// owned by the Reflections-only module. Keeping those probes with their
+// consumers prevents unrelated base-core importers parsing unused readers.
 // Consumers call these before reading the bus payload; a stale bus
 // degrades to the consumer's own local estimate. The probes, the bent-normal
 // sample and the Hi-Z fetch below are BUS CONSUMERS, so they live inside the
@@ -323,28 +320,6 @@ bool EFX_RT_AOBusFresh(float frameCount)
     float expect = EFX_FrameTag((int)frameCount);
     return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
 }
-bool EFX_RT_SceneMipsFresh(float frameCount)
-{
-    if (frameCount <= 0.0) return false;
-    // Positive tag only (see the section comment above): the GI scene copy
-    // never publishes the poisoned form, so accepting it here would validate
-    // a pyramid left behind by an earlier frame.
-    float tag = tex2Dlod(EFX_RT_SceneMipsTagPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
-    return abs(tag - EFX_FrameTag((int)frameCount)) < 0.25;
-}
-bool EFX_RT_ReflectionBusFresh(float frameCount)
-{
-    if (frameCount <= 0.0) return false;
-    // Dual acceptance like EFX_RT_AOBusFresh: the reflection store pass
-    // publishes its (payload-or-poisoned) texels every frame it runs, so
-    // both tag forms prove the store ran THIS frame. The payload semantics
-    // of a poisoned texel are the reader's contract (the GI cross-effect
-    // bounce treats a poisoned payload as absent data).
-    float tag = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
-    float expect = EFX_FrameTag((int)frameCount);
-    return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
-}
-
 // Bent-normal bus fetch: returns the octahedral-decoded direction and
 // whether the texel carries data this frame (the (2,2) sentinel means the
 // writer ran but has no normal estimate for this configuration - the
@@ -527,62 +502,6 @@ float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
 
 
 
-// Oklab perceptual color space encode/decode (the uber-RT Oklab-blend lineage).
-// Oklab is the perceptually uniform color space by Björn Ottosson, 2020.
-// The encode converts sRGB to Oklab L/a/b via the closed-form LMS-pow-cube-root
-// -> Oklab matrix; the decode inverts it (Oklab -> LMS-cube -> sRGB). Both are
-// shared by EFX_OklabLerp (the temporal blend helper) and by SSGI's Oklab
-// Distance Attenuation control (which divides the lightness channel by a
-// distance-dependent factor without going through the full lerp). Negative
-// LMS values are handled via sign()*pow(abs(), 1/3) so the cube root is
-// well-defined for negative inputs (no NaN).
-float3 EFX_RT_RGBtoOKL(float3 c)
-{
-    float3 lms = float3(
-        0.4122214708 * c.r + 0.5363325364 * c.g + 0.0514459929 * c.b,
-        0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
-        0.0883024649 * c.r + 0.2817188746 * c.g + 0.6299787005 * c.b);
-    float3 cube = float3(sign(lms.x) * pow(abs(lms.x), 0.3333333),
-                         sign(lms.y) * pow(abs(lms.y), 0.3333333),
-                         sign(lms.z) * pow(abs(lms.z), 0.3333333));
-    return float3(
-        0.2104542553 * cube.x + 0.7936177850 * cube.y - 0.0040720468 * cube.z,
-        1.9779984951 * cube.x - 2.4285922050 * cube.y + 0.4505937099 * cube.z,
-        0.0259040371 * cube.x + 0.7827717662 * cube.y - 0.8086757660 * cube.z);
-}
-float3 EFX_RT_OKLtoRGB(float3 lab)
-{
-    float3 cube = float3(
-        lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
-        lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
-        lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
-    float3 lms = cube * cube * cube;
-    return float3(
-        4.0767416621 * lms.x - 3.3077115913 * lms.y + 0.2309699292 * lms.z,
-        -1.2684380046 * lms.x + 2.6097574011 * lms.y - 0.3413193965 * lms.z,
-        -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z);
-}
-
-// Oklab perceptual color interpolation (the uber-RT Oklab-blend lineage):
-// converts both colors to Oklab (the perceptually uniform color space by
-// Björn Ottosson, 2020), interpolates the L/a/b channels linearly, then
-// converts back to RGB. In Oklab the midpoint of a red->green blend is a
-// perceptually correct yellow - no muddy hue shift (the artifact linear RGB
-// and YCoCg temporal blends produce during convergence). ~30 ALU per call.
-// Delegates the encode/decode to the shared EFX_RT_RGBtoOKL/EFX_RT_OKLtoRGB
-// helpers (also consumed by SSGI's Oklab Distance Attenuation).
-float3 EFX_OklabLerp(float3 a, float3 b, float t)
-{
-    float3 lab_a = EFX_RT_RGBtoOKL(a);
-    float3 lab_b = EFX_RT_RGBtoOKL(b);
-    float3 lab = lerp(lab_a, lab_b, t);
-    return EFX_RT_OKLtoRGB(lab);
-}
-
-
-
-
-// ---------------------------------------------------------------------------
 // Indoor/outdoor depth classifier (the shared Lighting-family adaptation).
 // Returns a per-pixel factor in [0,1]: ~1.0 for enclosed/indoor receivers,
 // ~0.0 for open/outdoor receivers. Consumed by the GI and AO effects to

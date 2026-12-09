@@ -954,6 +954,8 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_VolumetricVirtualLightsCore.fxh": False,
         "EchelonFX_RayTracingAO.fxh": False,
         "EchelonFX_RayTracingGI.fxh": False,
+        "EchelonFX_RayTracingOklab.fxh": False,
+        "EchelonFX_RayTracingReflections.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
         "EchelonFX_QualityScaling.fxh": False,
         "EchelonFX_Compositing.fxh": False,
@@ -1207,6 +1209,8 @@ def validate(root: Path) -> dict[str, Any]:
     rt_spatial_source = optional_module_sources.get("EchelonFX_RayTracingSpatial.fxh", "")
     rt_ao_source = optional_module_sources.get("EchelonFX_RayTracingAO.fxh", "")
     rt_gi_source = optional_module_sources.get("EchelonFX_RayTracingGI.fxh", "")
+    rt_oklab_source = optional_module_sources.get("EchelonFX_RayTracingOklab.fxh", "")
+    rt_reflections_module_source = optional_module_sources.get("EchelonFX_RayTracingReflections.fxh", "")
     volume_api = (
         "EFX_RT_VolumetricStrideWeight", "EFX_RT_VolumetricMarchRay",
         "EFX_RT_HGPhase", "EFX_RT_HGSampleDirection",
@@ -1299,12 +1303,19 @@ def validate(root: Path) -> dict[str, Any]:
     ao_module_pos = ao_effect_source.find('#include "../Core/EchelonFX_RayTracingAO.fxh"')
     ao_temporal_pos = ao_effect_source.find('#include "../Core/EchelonFX_RayTracingTemporal.fxh"')
     gi_base_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracing.fxh"')
+    gi_oklab_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracingOklab.fxh"')
     gi_module_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
     gi_temporal_pos = gi_effect_source.find('#include "../Core/EchelonFX_RayTracingTemporal.fxh"')
+    ssr_base_pos = reflections_source.find('#include "../Core/EchelonFX_RayTracing.fxh"')
+    ssr_oklab_pos = reflections_source.find('#include "../Core/EchelonFX_RayTracingOklab.fxh"')
+    ssr_module_pos = reflections_source.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
+    ssr_temporal_pos = reflections_source.find('#include "../Core/EchelonFX_RayTracingTemporal.fxh"')
     check(ao_base_pos >= 0 and ao_module_pos > ao_base_pos and ao_temporal_pos > ao_module_pos,
           "Ambient Occlusion must import its focused AO helper module after the base contract and before temporal helpers")
-    check(gi_base_pos >= 0 and gi_module_pos > gi_base_pos and gi_temporal_pos > gi_module_pos,
-          "Global Illumination must import its focused GI helper module after the base contract and before temporal helpers")
+    check(gi_base_pos >= 0 and gi_oklab_pos > gi_base_pos and gi_module_pos > gi_oklab_pos and gi_temporal_pos > gi_module_pos,
+          "Global Illumination must import Oklab and GI-only helpers after the base contract and before temporal helpers")
+    check(ssr_base_pos >= 0 and ssr_oklab_pos > ssr_base_pos and ssr_module_pos > ssr_oklab_pos and ssr_temporal_pos > ssr_module_pos,
+          "Reflections must import Oklab and its scene-mip freshness probe after the base contract and before temporal helpers")
     check('#include "../Core/EchelonFX_RayTracingAO.fxh"' not in gi_effect_source
           and '#include "../Core/EchelonFX_RayTracingAO.fxh"' not in reflections_source
           and '#include "../Core/EchelonFX_RayTracingGI.fxh"' not in ao_effect_source
@@ -2166,6 +2177,9 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
             "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
+            "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
+            "EchelonFX_RayTracingOklab.fxh": {"EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
+            "EchelonFX_RayTracingReflections.fxh": {"EchelonFX_Reflections"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
@@ -2336,9 +2350,7 @@ def validate(root: Path) -> dict[str, Any]:
             for rt_symbol in ("EFX_RT_SKY_Z", "EFX_RT_JitterEx", "EFX_RT_SampleXi", "EFX_RT_TangentFrame",
                               "EFX_RT_CosineDirection", "EFX_RT_ViewPos", "EFX_RT_ViewToUV",
                               "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult", "EFX_RT_MarchView",
-                              "EFX_RT_EXP_STRIDE_GROWTH",
-                              # Round 33 shared quality helper retained in the base:
-                              "EFX_OklabLerp"):
+                              "EFX_RT_EXP_STRIDE_GROWTH"):
                 check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: shared ray-tracing symbol {rt_symbol} missing")
             check("#pragma once" in rt_src, "EchelonFX_RayTracing.fxh: the shared header must be include-guarded like every suite header")
             check('#include "EchelonFX_Common.fxh"' in rt_src and '#include "EchelonFX_Motion.fxh"' in rt_src,
@@ -2362,9 +2374,18 @@ def validate(root: Path) -> dict[str, Any]:
             check("float EFX_AlbedoConfidence(float3 centerColor, float2 uv)" in rt_gi_source
                   and "sqrt(variance) / (M1 + M0 + 0.05)" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the Albedont albedo-confidence helper must be present (the Zenteon TurboGI lineage: 5-tap cross moment statistic, variance = M1 - M0^2)")
-            check("float3 EFX_OklabLerp(float3 a, float3 b, float t)" in rt_src
-                  and "0.4122214708" in rt_src and "0.2104542553" in rt_src,
-                  "EchelonFX_RayTracing.fxh: the Oklab perceptual-lerp helper must be present (the dh_uber_rt oklLerp lineage: the closed-form sRGB<->Oklab matrix)")
+            check("float3 EFX_RT_RGBtoOKL(float3 c)" in rt_oklab_source
+                  and "float3 EFX_RT_OKLtoRGB(float3 lab)" in rt_oklab_source
+                  and "float3 EFX_OklabLerp(float3 a, float3 b, float t)" in rt_oklab_source
+                  and "0.4122214708" in rt_oklab_source and "0.2104542553" in rt_oklab_source
+                  and "float3 EFX_OklabLerp(float3 a, float3 b, float t)" not in rt_src,
+                  "Oklab encode/decode and perceptual interpolation must have one focused optional module used only by GI and Reflections")
+            check("bool EFX_RT_ReflectionBusFresh(float frameCount)" in rt_gi_source
+                  and "bool EFX_RT_ReflectionBusFresh(float frameCount)" not in rt_src,
+                  "the reflection-history freshness probe must be owned by the GI-only module")
+            check("bool EFX_RT_SceneMipsFresh(float frameCount)" in rt_reflections_module_source
+                  and "bool EFX_RT_SceneMipsFresh(float frameCount)" not in rt_src,
+                  "the scene-mip freshness probe must be owned by the Reflections-only module")
             check("float EFX_VegetationConfidence(float depth, float strength)" in rt_gi_source
                   and "abs(ddx(depth)) + abs(ddy(depth))" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the vegetation-confidence helper must be present (the BaBa_SSR lineage: depth-noise gate via hardware ddx/ddy)")

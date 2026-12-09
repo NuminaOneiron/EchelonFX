@@ -22,6 +22,20 @@ Global Illumination-only ray-tracing helpers: GGX visible-normal sampling, local
 #pragma once
 #include "EchelonFX_RayTracing.fxh"
 
+bool EFX_RT_ReflectionBusFresh(float frameCount)
+{
+    if (frameCount <= 0.0) return false;
+    // Dual acceptance like EFX_RT_AOBusFresh: the reflection store pass
+    // publishes its (payload-or-poisoned) texels every frame it runs, so
+    // both tag forms prove the store ran THIS frame. The payload semantics
+    // of a poisoned texel are the reader's contract (the GI cross-effect
+    // bounce treats a poisoned payload as absent data).
+    float tag = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
+    float expect = EFX_FrameTag((int)frameCount);
+    return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
+}
+
+
 // GGX visible-normal (VNDF) microfacet sample - the simplified
 // destination-domain construction of Heitz 2018 ("Sampling the GGX
 // Distribution of Visible Normals"; the adaptive-thickness reference glossy lineage): the

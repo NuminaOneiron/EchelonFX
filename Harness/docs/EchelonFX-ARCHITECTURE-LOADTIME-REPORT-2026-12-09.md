@@ -979,3 +979,12 @@ The separate generic `shader-harness` workflow (run `48347034276`) remains red, 
 This stage makes source/include ownership changes only. It preserves all 21 effect and technique identities, all 1,493 uniform declarations and 1,421 visible controls, all implementation and quality selectors, all five-level UI selectors including Global semantics, all 49 texture and sampler declarations, and all 115 passes. The effect source bodies moved into SceneColor, Noise and RayTracingDepth are single-sourced; no GPU algorithm, pass order, UI default, preset ID or user-facing value was intentionally changed.
 
 The highest-value remaining structural targets are the Reflections, Virtual Lights, AO/GI and Volumetric translation units. The 38-pass Adaptive Lens technique is still the top pass-count outlier. Its blur, anamorphic, flare, motion-history and pivot-history chains were not fused because their ordering and ping-pong dependencies are semantically significant; a safe reduction needs externally captured reference renders and a ReShade runtime test. Shared Framework settings, coupled parameters and quality-tier simplification have not been consolidated in this stage.
+
+
+## 18. Consumer-specific Oklab and history-bus helpers
+
+The base ray-tracing header also contained Oklab encode/decode and interpolation even though only Global Illumination and Reflections call that family. It also held the reflection-history freshness probe used only by Global Illumination and the scene-mip freshness probe used only by Reflections.
+
+The unchanged Oklab functions now live in `EchelonFX_RayTracingOklab.fxh`, imported only by Global Illumination and Reflections. `EFX_RT_ReflectionBusFresh` moved into the already focused `EchelonFX_RayTracingGI.fxh`; `EFX_RT_SceneMipsFresh` moved into the new `EchelonFX_RayTracingReflections.fxh`, imported only by Reflections. All three helpers retain their original frame-tag acceptance rules and source expressions.
+
+This removes these single-consumer bodies from the base `EchelonFX_RayTracing.fxh` translation-unit input for AO, Virtual Lights, Dust and Fog. The validator enforces direct include ownership and ordering, single definitions, and unchanged Oklab matrix constants. No ray-march, temporal, color, uniform, quality, implementation, pass or technique semantics were changed.
