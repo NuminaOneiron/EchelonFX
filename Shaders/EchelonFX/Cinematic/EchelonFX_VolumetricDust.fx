@@ -335,14 +335,9 @@ uniform bool  EFX_Dust_DepthAvailable < source = "bufready_depth"; hidden = true
 texture EFX_Dust_MoteTex < source = "EchelonFX/EFX_DustMoteSet.png"; > { Width = 256; Height = 256; Format = RGBA8; };
 sampler EFX_Dust_MoteSampler { Texture = EFX_Dust_MoteTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 // ===========================================================================
-// Heritage constants (the retired over-engineering's shipped tuning values,
 // folded so the streamlined control set keeps the tuned default look):
-//   - MOTE_CONTRIBUTION_SCALE: the retired Mote Density Weight control's
 //     shipped 0.5 operating point.
-//   - GLINT_TINT / GLINT_TINT_AMOUNT: the retired glint Color Shift pair's
 //     shipped warm-white tint at 0.3.
-//   - MOTE_SHAPE_VARIATION: the retired Shape Variation control's shipped
-//     0.2 per-mote width spread around the retired Width Ratio's shipped 1.0.
 //   - MOTE_FIELD_ADVECTION_SCALE: the wind's advection of the mote cell
 //     field (view-space units per unit of the resolved wind offset) - the
 //     mote float and wind motion advects the particle field through this
@@ -367,7 +362,6 @@ static const float  EFX_DUST_MOTE_FIELD_ADVECTION_SCALE = 0.35;
 //
 // The density is bounded below by the Dark Floor so the haze never fully
 // disappears in dark scenes. The former depth-driven blur pair (Blur
-// Strength / Blur Depth Falloff) was retired with the overhaul: the
 // atmospheric-perspective fade already carries the depth response, and the
 // depth-blur's shipped 0.3/0.5 operating point softened the far field only
 // marginally.
@@ -416,7 +410,6 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
 //     deterministic lifetime).
 //   - the Mote 3D Wander (per-cell decorrelated drift around the anchor).
 //
-// The retired Width Ratio / Shape Variation controls' shipped operating
 // point (1.0 with a +-0.1 spread) is folded into the heritage shape
 // constant, so the per-mote silhouette variety is unchanged.
 //
@@ -486,7 +479,6 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         wanderZ = wander.z;
     }
     float3 delta = localPos - moteCenter;
-    // Shape: the heritage per-mote width spread (the retired Width Ratio /
     // Shape Variation pair's shipped 1.0 +-(0.2 * 0.5) operating point).
     float effectiveWidthRatio = 1.0 + (cellHash.x - 0.5) * EFX_DUST_MOTE_SHAPE_VARIATION;
     effectiveWidthRatio = max(effectiveWidthRatio, 0.001);
@@ -706,7 +698,6 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // Tracing contract (the Ray Tracing group's override while 'Override
     // Ray Tracing' is on, the framework global otherwise, the local RT FOV
     // default when the framework is inactive) - the former dedicated
-    // element-march FOV control was superseded by this shared resolution
     // (one camera, one FOV per effect).
     float tanV, tanH;
     EFX_RT_TangentPair(rtState.cameraFov, tanV, tanH);
@@ -880,7 +871,6 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     const float radianceStepWeight = 12.0 / float(stepCount);
     const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
-    // The heritage glint tint (the retired Color Shift pair's
     // shipped warm-white operating point): glinting motes warm
     // toward the tint in proportion to the glint.
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
@@ -986,7 +976,6 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
         // Per-element contributions (density * element density * element
         // strength; the mote element additionally carries the heritage
-        // contribution scale of the retired Density Weight control).
         const float hazeContribution = hazeD * hazeDensity * hazeStrength;
         const float moteContribution = moteD * moteDensity * EFX_DUST_MOTE_CONTRIBUTION_SCALE * moteStrength;
 

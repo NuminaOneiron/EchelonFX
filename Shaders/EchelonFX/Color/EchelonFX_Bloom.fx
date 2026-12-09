@@ -624,7 +624,6 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // One depth fetch shared by the composite depth gate (the chain gather
     // no longer consumes depth - per-tap depth-edge rejection and the in-chain
     // depth gate were removed with the depth-mask / focus machinery). The
-    // gate previously re-fetched the same texel through its uv form.
     // gateNeedsDepth carries the positive-baseline term: the pre-sampled-depth
     // gate floors its near boundary at the framework baseline, so Full Screen
     // consumes d whenever a baseline is published (the DepthGateD caller-side
@@ -705,7 +704,6 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // whenever the center sits exactly on a scale (mean 0/1/2, including
         // the shipped default 1.0). The mean/spread constants (1.0 / 0.45)
         // are the shipped defaults (CurveSpread was re-exposed as the
-        // Bloom Curve Spread control above; CurveMean stays retired - every
         // implementation centers at 1.0 except impl 3's pinned 0.75).
         // HDR Highlight Bloom centers its Gaussian mix at 0.75 (the
         // highlight-biased scale weighting); every other implementation

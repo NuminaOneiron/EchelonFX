@@ -362,7 +362,6 @@ float EFX_DOF_CoCRamp(float depth, float focus)
 
 // Near-field classification gate in [0,1] for a signed CoC value (negative =
 // nearer than focus). The transition band is fixed at the shipped default
-// width (the retired Foreground Occlusion slider's default-position value
 // 0.0074): the control was removed after review found no meaningful visual
 // contribution, so the band stays constant.
 float EFX_DOF_NearGate(float signedCoC)
@@ -1650,7 +1649,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Lens Profile CA source: the shared hardcoded lens description (the red
     // amplitude 1.0, blue amplitude 1.0, radial power 1.0 + s*3.0 form
     // EFX_CA_SourceEx derives from strength). The framework publishes the
-    // same values as stub sentinels into control texel 3 .yzw (the retired
     // lens-shape sliders' reserved slots), so the former conditional texel-3
     // fetch returned a provably bit-identical constant - the fetch is gone,
     // matching the AdaptiveLens composite's removal of the same dead fetch.
@@ -1659,7 +1657,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // override-gated fringe block above (the override-off inheritance of the
     // framework global on texel 9 was dead - see the gate note above - so the
     // EFX_FW9CA conditional fetch is gone). CA Scattering was removed (the
-    // EFX_DOF_CAScattering slider was retired); the displaced-source fetches
     // now do a direct back-buffer sample instead of the Gaussian scatter blur.
     // Deliberately NOT saturate()d: the slider's documented range is 0..2, so
     // clamping at 1.0 would alter the documented widened-fringe settings
@@ -1742,7 +1739,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // source first, then the near layer alpha-over on top of it - the
         // correct occlusion order (foreground blur covers background blur,
         // never the reverse). The near layer's full classification weight
-        // carries the over-far priority (the retired Foreground Occlusion
         // dominance floor was removed with its control).
         // 'baseColor' avoids the HLSL-reserved word 'base' (fxc rejects it as
         // an identifier even though ReShade's own parser accepts it).
@@ -1803,7 +1799,6 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     //   Fast Defocus (0): CA * 0.5 - minimal low-cost radial shift on the
     //     cheap mode (the cheapest implementation carries the cheapest fringe).
     //   FG/BG Separated (1): standard CA at the baseline 1.0 multiplier. The
-    //     former near-field +25% boost was retired together with the
     //     CANearBoost slider; the fringe is scoped to the far field by the
     //     CoC gate below, so the near field carries no local fringe at all.
     //   Soft CoC (2): standard CA at the defocus edges (the baseline).

@@ -606,7 +606,6 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     // zeroed strength mix; no curve, remap, key, roll-off or desaturation runs.
     // The operator arrives as a parameter so the composite and the
     // tone-mapping diagnostic can resolve it once and share it (the former
-    // named pipelines that pinned the operator here were retired; the
     // Tone Mapping Implementation selector under Custom Pipeline now exposes
     // every operator directly).
     if (op <= 0 || EFX_ColorTone_TMStrength <= 0.0) return inputColor;
@@ -1108,7 +1107,6 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 filmDelta = 0.0.xxx;
     // Operator resolution: the Custom Pipeline and LUT-Only implementations
     // follow the Tone Mapping Implementation selector (the former named
-    // pipelines were retired; their pinned operators - Filmic Shoulder,
     // ACES-Fit, AgX Base - are now picked directly through the selector).
     // Resolved once here so the composite and the tone-mapping diagnostic
     // share the exact same operator.

@@ -75,7 +75,6 @@ texture EFX_AL_ShaftPivotHistTex { Width = 1;  Height = 1;  Format = RGBA16F; };
 // extension (row 0 the Ghost collection + the extreme-brightness burst,
 // row 1 the Chapman collection + the intense spectral halo, row 2 the
 // Anamorphic Flares collection + the long thin streak), and cell 15 is the shared dim-light veil. Same
-// 1920x1080 RGBA8 footprint as the retired 2x2 atlas. Sampled .rgb only.
 texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width = 1920; Height = 1080; Format = RGBA8; };
 
 // The Lens Vignette: Animation subgroup's temporal motion detector. A 1/8-
@@ -284,7 +283,6 @@ uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // CA Visibility displaced-source deltas (Sprite CA, Anamorphic CA, Vignette
 // CA) run when their sliders are > 0, and the composite-tail CA fringe runs
 // the LINEAR-HDR form unconditionally. The Plain (display-referred) form was
-// retired. The actual mechanism governing whether flares appear on the
 // screen or the environment is the 'Shaft Highlight' setting (the real
 // environmental interaction mechanism: the around-occluder streaks) plus the
 // lensPresenceMask scoping for the Override pathways.
@@ -1197,7 +1195,6 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     // entirely (bit-identical: shafts appear everywhere, the current behavior).
     // A fixed 0.02 softness feathers the boundary so the gate never shows as a
     // visible edge. The depth sample is reused for the Shaft Highlights
-    // (formerly Shaft Clarity) occluder-edge detection below when Shaft
     // Highlights > 0.
     // Verification: this gate EXCLUSIVELY affects the streaks
     // produced by Shaft Scale and Shaft Curve (the light tracking rays around
@@ -2167,7 +2164,6 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // Length beyond 1.0 additionally extends the span cap (up to +1200 px at
     // the 2.0 maximum) so the visible streak keeps growing with the slider.
     // The Streak Spread slider (EFX_AL_AnamorphicSpread) was
-    // retired; the tap deposits' horizontal span is the natural span at every
     // Length / Width combination (bit-identical to the slider's neutral 1.0).
     const float spanPx = min(24.0 * exp2(9.0 * lengthParam), 300.0 + 600.0 * widthParam + 1200.0 * max(lengthParam - 1.0, 0.0)) * ReShade::PixelSize.x;
     // The streak compaction and stretch (the reference Ratio, extended):
@@ -2199,7 +2195,6 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // Visibility is 0 (the default), no per-channel displacement runs
     // (bit-identical). The centralized caMode / caStrength / caSpread are
     // resolved through the standard EFX_Kernel_PickI/PickF pattern
-    // (the per-feature Anamorphic CA Override subcategory is retired; the
     // Streak-axis CA uses the centralized CA values). The
     // Anamorphic Application Mode is removed; the streak-axis CA ALWAYS runs
     // when the Anamorphic CA Visibility slider is > 0 (the former Plain-mode
@@ -2529,7 +2524,6 @@ void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     // streak's length.
     const float lengthParamS = clamp(EFX_AL_AnamorphicLength, 0.0, 4.0);
     // The Streak Spread slider (EFX_AL_AnamorphicSpread) was
-    // retired; the cross-section bridge tracks the natural span at every
     // Length / Width combination (bit-identical to the slider's neutral 1.0).
     // The Width term is the forward pass's own mapping (saturate(Width * 0.25),
     // StreakPS): the former saturate(Width) here made the bridge's span cap
@@ -2844,7 +2838,6 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         float2 halo_vector = (sample_vector.x == 0.0 && sample_vector.y == 0.0) ? float2(0.0, 0.0) : normalize(sample_vector) * EFX_AL_ChapmanHaloSize;
 
         // The CHAPMAN category's own Flare Sharpness scales the chain's
-        // per-channel spectral spread (exp2 law, inverted from the retired
         // Flare Softness: positive = the channels converge for a tighter,
         // crisper flare; negative = disperse farther; 0 = the verbatim
         // dispersion).
@@ -3151,7 +3144,6 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
     // sensor law keys on the same reach for either form. Skipped entirely
     // at Shape 0 (the uniform-coherent branch - the pure oval path is
     // bit-identical and the SDF algebra never runs).
-    // Originally retired the Vignette Animation subgroup (the
     // Shape/Softness oscillation, Animation Speed, Enable Lens Vignette
     // Animation) and the Motion Response (the motion-vector-driven
     // radius/softness tightening) so the vignette became a pure function of
@@ -3641,7 +3633,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float dirtDrive = lerp(centerMask, sourceMask, amb);
         // The dirt pathway CA contributions were removed (the
         // Ambient Dirt CA Visibility and Dirt Modulation CA Visibility
-        // sliders retired). The dirt fetch is now the plain EFX_AL_DirtFetch
         // (no per-channel CA displacement on the dirt texture sampling). The
         // composite-tail linear-HDR CA fringe at the function tail still
         // applies the chromatic separation to the lens region as a whole,
@@ -3729,7 +3720,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         rawRGB = lerp(additiveForm, shadowForm, saturate(EFX_AL_DirtShadowMode));
 
         // The dirt pathway CA contributions were removed (the
-        // Dirt Modulation CA Visibility slider retired). No per-channel CA
         // displacement is applied to the dirt texture sampling; the
         // composite-tail linear-HDR CA fringe at the function tail applies
         // the chromatic separation to the lens region as a whole, gated by
@@ -3776,7 +3766,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // catalog re-read per full-resolution pixel (removed; bit-identical
         // output - the fetch is deterministic in its inputs).
         // The dirt pathway CA contributions were removed (the
-        // Ambient Dirt CA Visibility slider retired). The plain EFX_AL_DirtFetch
         // is the dirt sample used downstream; no per-channel CA displacement
         // is applied to the dirt texture sampling. The composite-tail
         // linear-HDR CA fringe at the function tail applies the chromatic
@@ -3868,7 +3857,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         rawRGB = baseSampleMix > 0.008 ? baseSample : lerp(alBase, highSampleMix, max(0.0f, EFX_AL_AmbientDirtLightInt * 0.85f) * baseSampleMix);
 
         // The dirt pathway CA contributions were removed (the
-        // Ambient Dirt CA Visibility slider retired). No per-channel CA
         // displacement is applied to the dirt texture sampling; the
         // composite-tail linear-HDR CA fringe at the function tail applies
         // the chromatic separation to the lens region as a whole, gated by
@@ -3940,7 +3928,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // runs when the centralized CA override is on). The centralized
         // caMode / caStrength / caSpread resolved above drive the per-channel
         // Radial shift (the per-feature Vignette CA Override
-        // subcategory was retired; the vignette CA now uses the centralized
         // CA values). The enhancement is ADDITIVE on top of the centralized
         // Implementation / CA Strength / CA Spread settings (it does NOT
         // replace them); the visibility slider scales the per-channel radial
@@ -4085,7 +4072,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // confined to where the feature actually contributes. All three per-
     // feature enhancements use the centralized Implementation / CA Strength /
     // CA Spread settings resolved above (the per-feature CA Override
-    // Subcategory was retired in — each feature's CA Visibility
     // slider scales the additive enhancement on top of the centralized CA,
     // not a separate per-feature CA value set).
     // - Sprite CA Visibility (renamed from Flare CA
@@ -4114,7 +4100,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     //     CA is part of the vignette darkening (no back-buffer fetch), so
     //     subtitle/UI text never receives a vignette CA fringe.
     // The Dirt Modulation and Ambient Dirt per-layer CA contributions were
-    // Removed in (the dirt pathway CA Visibility sliders retired);
     // the dirt fetches are now plain EFX_AL_DirtFetch calls and the
     // composite-tail linear-HDR CA fringe at the function tail applies the
     // chromatic separation to the lens region as a whole, gated by the
@@ -4314,7 +4299,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Application Mode selectors (Ghost / Chapman / Anamorphic) were REMOVED.
     // All three categories now ALWAYS composite via the Environmental path, so
     // the composite-tail fringe ALWAYS runs the LINEAR-HDR form (the former
-    // Plain display-referred form was retired). The linear form computes the
     // fringe delta in LINEAR HDR space for physically-correct chromatic
     // separation that interacts with the HDR flare-lifted content. The
     // display-referred form compressed the chromatic separation in highlights

@@ -528,7 +528,6 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Positioning Space selection resolved above (the depth-anchored phase
     // in View Space, the motion-compensated lateral domain in World Space,
     // the display-keyed phase in Screen Space). The Wind Direction control
-    // has been retired: it lacked spatial grounding in the 3D coordinate
     // system.
     if (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
     {
@@ -586,7 +585,6 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // the motion-compensated lateral term (the same noiseLateral the
         // wind domain consumes, scaled by the boundary's own noise scale so
         // the lateral frequency matches the boundary's depth frequency),
-        // Screen Space keys it on the display coordinates (the retired
         // display-fixed form returns).
         float2 bShift = noiseLateral * EFX_Fog_BoundaryNoiseScale;
         float boundaryPhase = fogDepth * EFX_Fog_BoundaryNoiseScale;
