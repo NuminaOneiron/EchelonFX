@@ -318,7 +318,8 @@ float EFX_Highlight_BoostFactor(float edgeMagnitude, float fieldLuma, float stre
                                 float boostModulation = 1.0,
                                 float occluderSide = 0.0, float occlusion = 0.5,
                                 float gloss = 0.5,
-                                float bloomMagnitude = 0.0, float bloom = 0.0)
+                                float bloomMagnitude = 0.0, float bloom = 0.0,
+                                float brightnessThreshold = 0.0)
 {
     const float s = saturate(strength);
     const float bl = saturate(bloom);
@@ -394,6 +395,12 @@ float EFX_Highlight_BoostFactor(float edgeMagnitude, float fieldLuma, float stre
         edgePortion += s * bl * bloomEdge * 1.5 * max(boostModulation, 0.0);
     }
     edgePortion *= lerp(0.35, 1.0, saturate(fieldLuma * 4.0));
+    // The threshold qualifies the resolved highlight field, not the source
+    // frame or the base illumination. Zero is an exact bypass; a soft ramp
+    // avoids popping as a pixel crosses the qualification boundary.
+    const float threshold = saturate(brightnessThreshold);
+    if (threshold > 0.0)
+        edgePortion *= smoothstep(threshold, 1.0, saturate(fieldLuma));
     edgePortion *= saturate(responseGate);
     return 1.0 + edgePortion;
 }

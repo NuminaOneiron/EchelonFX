@@ -252,6 +252,7 @@ uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
 // dominate). Only impacts the shafts - the flare sprite and other categories
 // are unaffected.
 uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking the flare shafts (the streaks that wrap around an occluder's silhouette). The flare sprite sits at the lens plane; scene objects occlude it and the radial shaft passes AROUND the occluder's silhouette as a halo. Shaft Highlights boosts the resolved shaft intensity at depth-discontinuity edges (occluder boundaries) so these around-the-object streaks create visible highlights on the occluding objects. INDEPENDENT of Shaft Intensity (Intensity controls how much shaft light reaches the screen; Highlights controls where, around occluders, that light concentrates). 0 (the default) = no edge boost (the shaft is the diffuse zoom-blur ray composite); 1.0 = the maximum edge boost (the around-object streaks dominate). Only impacts the shafts - the flare sprite and other categories are unaffected. Same pipeline as the per-light Highlights controls of Virtual Lights."; > = 0.0;
+uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of the resolved shaft field required for its around-occluder highlight boost. This qualification is independent of Shaft Highlights (the boost intensity) and Shaft Intensity (the base shaft visibility). 0 disables threshold qualification and preserves the existing result; higher values restrict the edge enhancement to brighter shaft contributions."; > = 0.0;
 
 // Shaft Highlight Depth Bias: the depth where the highlight suppression
 // BEGINS. Shaft highlights (the around-occluder streaks) ride at full strength
@@ -1173,7 +1174,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
                 depthCenter, 1.0, boostMod,
                 edgeSample.occluderSide, EFX_AL_ShaftHighlightOcclusion,
                 EFX_AL_ShaftHighlightGloss,
-                edgeSample.bloomMagnitude, saturate(EFX_AL_ShaftHighlightBloom));
+                edgeSample.bloomMagnitude, saturate(EFX_AL_ShaftHighlightBloom),
+                EFX_AL_ShaftHighlightThreshold);
             // The flare-specific Shaft Near Depth
             // Floor exclusively affects the GHOSTING (the edge-PORTION of the
             // boost above the base 1.0), NOT the diffuse shaft rays. The prior
