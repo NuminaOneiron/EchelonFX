@@ -347,7 +347,7 @@ float EFX_DOF_ClassificationGate(float signedCoC, bool nearLayer, bool hardMode)
 // meaningful visual contribution); centerCoC stays in the signature so the
 // shared weight chain's call sites remain uniform.
 //
-// SOTA bilateral refinement: the depth-edge
+// reference bilateral refinement: the depth-edge
 // rejection is now a COC-NORMALIZED bilateral weight. The absolute depth
 // delta is divided by the tap's effective CoC radius so the rejection is
 // scale-invariant: a 0.05 depth delta on a fully-defocused tap (radius 5px)
@@ -667,7 +667,7 @@ float EFX_DOF_ApertureWindow(float ringFraction)
     return window * lerp(coreScale, rimScale, rim);
 }
 
-// SOTA optical (cat's-eye) vignette: the real-
+// reference optical (cat's-eye) vignette: the real-
 // lens cat's-eye darkening at field edges, the cosine-fourth-law form.
 // Real lens apertures are partially occluded by the lens barrel at wide
 // angles, producing the characteristic cat's-eye shape on off-axis
@@ -718,11 +718,6 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     float fieldR2 = 0.0, fieldCos4 = 1.0;
     if (EFX_DOF_OpticalVignette > 0.0)
         EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);
-    // Performance Opportunity: half-resolution CoC and layer passes with
-    // CoC-aware bilinear upsampling would be ~4x faster at Ultra (currently
-    // 126 fetches/pixel at full resolution: 4 rings x 8 vertex taps x (1
-    // color + ~1 depth midpoint) plus the center tap, all in the
-    // half-res-equivalent cost band).
     int vertexCount = EFX_DOF_PolygonVertexCount();
     bool circle = (EFX_DOF_BokehShape == 6);
     int ringCount = quality + 1;
@@ -740,7 +735,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
         {
             float ringFraction = (float)(ring + 1) / (float)ringCount;
             float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
-            // SOTA field-edge cat's-eye the cosine-fourth-law
+            // reference field-edge cat's-eye the cosine-fourth-law
             // vignette at the pixel's screen position, scaled by the ring's
             // fraction (the cat's-eye narrows the outer rings more than the
             // inner). Bit-identical at OpticalVignette 0 (the field-vignette

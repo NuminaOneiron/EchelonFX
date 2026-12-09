@@ -1276,7 +1276,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // radius control's deterministic meaning is unchanged).
                 float radiusUV = min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
                 float rayLen = radiusUV * 2.0 * tanV * max(centerDepth, 0.02) * rtState.rayLength;
-                // SOTA ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
+                // reference ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
                 // the R2 stratification of EFX_RT_SampleXi at dyadic sample
                 // counts (the lattice's optimal stratification points), so each
                 // tier's added rays halve the per-pixel variance instead of
@@ -1625,7 +1625,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         }
         else
         {
-            // SOTA deterministic gather ladder: 4/8/12/16 samples (was 4/6/8/12).
+            // reference deterministic gather ladder: 4/8/12/16 samples (was 4/6/8/12).
             // The denser kernel at the higher tiers reduces per-pixel variance
             // ~2x at Ultra (16 vs 12 taps) for the same depth-aware bilateral
             // weight, and the dyadic intermediate (8 at Balanced) matches the
@@ -1659,15 +1659,6 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // Multi-Layer implementation can run it twice at two radii
                 // over this one scaffolding.
                 //
-                // Performance Opportunity: rendering the GTAO estimate at
-                // half-resolution with bilateral upsample would be ~4x
-                // faster at Ultra (currently 81 horizon samples/pixel at
-                // full resolution: the 9x9 dual-direction arc grid the
-                // Ultra tier resolves; each sample is a depth fetch against
-                // the receiver's view-space horizon). Half-res quarters the
-                // pixel count while the bilateral upsample preserves
-                // silhouette edges (the dominant AO feature).
-                // ---------------------------------------------------------
                 float2 pxG = ReShade::PixelSize;
                 // The 1 px cardinal ring reuses the estimator's hoisted fetches
                 // above (identical sampler, identical UV expression, identical
@@ -2123,7 +2114,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     if (rtEnableResolved && EFX_AO_RTSpatialFilter > 0.0 && region > 0.0)
     {
         float centerDepth = EFX_SampleDepth(uv);
-        // SOTA depth-adaptive bilateral threshold: the hardcoded 0.01 was a
+        // reference depth-adaptive bilateral threshold: the hardcoded 0.01 was a
         // fixed compromise that over-blurred near-depth contact (where 0.01 is
         // a large fraction of the receiver depth - the AO contact darkening
         // smeared across the very silhouettes it is meant to sharpen) and

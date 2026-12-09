@@ -2019,14 +2019,6 @@ bool EFX_SSR_ConservativeHit(float3 currentWp, float3 screenWp, float depth, flo
 
 EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 noise)
 {
-    // Performance Opportunity: half-resolution SSR estimate with depth-aware
-    // upsample and roughness-based early-out would be ~4x faster at Ultra
-    // (currently 512 march steps/pixel at full resolution: the Conservative
-    // DDA reference's 512-stride budget at the Ultra tier, each stride a
-    // DDA cell-crossing plus a depth compare and a per-pixel DRTF fetch).
-    // Half-res quarters the pixel count while the depth-aware upsample
-    // preserves silhouette reflection edges; a roughness threshold early-out
-    // would skip mirror-flat receivers whose contribution is zero anyway.
     EFX_SSR_TraceResult result = EFX_SSR_TraceResultEmpty();
     if (s.surfaceGate <= 0.0) return result; // Surface Target (folded into the region)
 
@@ -2727,7 +2719,7 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
     // cross-hatch of dots on the reflection - because the taps are sparse and their
     // positions are axis-aligned. Eight taps on a ring at 22.5 degrees sample the
     // disc without an axis-aligned residue, for the same eight fetches.
-    // SOTA depth-adaptive bilateral threshold: the hardcoded 0.01 was a fixed
+    // reference depth-adaptive bilateral threshold: the hardcoded 0.01 was a fixed
     // compromise that over-blurred near-depth edges (where 0.01 is a large
     // fraction of the receiver depth) and under-accepted far-depth neighbors
     // (where the depth buffer's precision is finer and the same world-distance

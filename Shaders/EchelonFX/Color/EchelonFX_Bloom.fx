@@ -169,7 +169,7 @@ float2 EFX_Bloom_BlurSpacing(float wideMul, int quality)
 }
 
 // True normalized Gaussian weight (the physically motivated separable-kernel
-// lineage, the SOTA camera-bloom ground truth): exp(-t^2/(2*sigma^2)) for tap
+// lineage, the reference camera-bloom ground truth): exp(-t^2/(2*sigma^2)) for tap
 
 // approximation falls off too slowly at the outer taps (weight ~0.10 at
 // distance 2.5, ~0.88 at distance 7) which pushes bloom energy into
@@ -185,7 +185,7 @@ float EFX_Bloom_GaussianWeight(float tap, float sigma)
     return exp(-(tap * tap) / s2);
 }
 
-// SOTA: adaptive firefly suppression coefficient. The shared EFX_KernelTap
+// reference: adaptive firefly suppression coefficient. The shared EFX_KernelTap
 // applies a 1/(1 + firefly*luma) weight that dampens high-luma taps, preventing
 // single bright pixels (fireflies, specular hotspots, emissive UI) from
 // contaminating the bloom veil with a square bloom core. The coefficient is
@@ -221,7 +221,7 @@ void EFX_Bloom_WeightTap(sampler2D src, float2 uv, float2 offset, float baseWeig
 // further while staying normalized (the divisor at the call site absorbs the
 // wider footprint, so a constant field passes the chain unchanged). The
 // Gaussian replaces the shipped smoothstep bell (which fell off too slowly
-// and produced a less-defined glow) - the SOTA camera-bloom kernel. axis is
+// and produced a less-defined glow) - the reference camera-bloom kernel. axis is
 // the per-tap UV step. The sigma stays constant per quality ladder: the kernel
 // spacing (the per-tap UV step) already scales with the master Radius dial
 // (see EFX_Bloom_BlurSpacing), so the effective pixel-space sigma tracks the
@@ -274,7 +274,7 @@ float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality
 // curve, which covers the documented Orton Glow convention (bit-identical:
 // at threshold 0 the shipped knee math evaluated to contribution 1 for
 // every pixel with nonzero output).
-// SOTA: the extract stage operates in linear-light when the HDR Highlight
+// reference: the extract stage operates in linear-light when the HDR Highlight
 // Bloom implementation is selected (impl 3). Real lens bloom is a linear
 // optical phenomenon (the Airy diffraction pattern is a linear convolution of
 // the linear-light source radiance), so the multi-scale chain runs in linear
@@ -522,18 +522,6 @@ float4 EFX_Bloom_Scale3PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
 // ---------------------------------------------------------------------------
 // Pass 0: bright pass into the half-resolution extract target.
 //
-// Performance Opportunity: a tile-level threshold gate (skip the extract when
-// the tile's max luma is below HighlightThreshold) would make the downstream
-// blur passes near-free in dim scenes via sampler-cache hits on zero texels.
-// The current pass extracts every pixel; only the master Strength/Intensity
-// zero check (the EFX_Bloom_MasterActive fast-path below) and the buffer
-// diagnostic exemptions short-circuit it whole.
-//
-// Early-Bypass: present — EFX_Bloom_MasterActive (Strength > 0 AND Intensity >
-// 0) is checked once per pixel; when false (and no buffer diagnostic view 6-8
-// is active) the extract returns a constant zero texel and the composite's
-// own MasterActive fast-path skips the chain fetches as well.
-// ---------------------------------------------------------------------------
 float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -737,7 +725,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         if (EFX_Bloom_Implementation == 3)
         {
             // HDR Highlight Bloom: ACES-Fit tonemap on the bloom layer
-            // (the SOTA Narkowicz compact ACES approximation, replacing the
+            // (the reference Narkowicz compact ACES approximation, replacing the
             // extended-Reinhard form). ACES-Fit preserves chromaticity
             // better than Reinhard in the highlight rolloff (the Reinhard
             // form desaturates the rolloff because its scalar multiplier
@@ -748,7 +736,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // preserving their hue. The white point is the highlight
             // expansion ceiling (the documented pairing with the upstream
             // bright-pass expansion).
-            // SOTA: the per-channel ACES rational is applied directly to the
+            // reference: the per-channel ACES rational is applied directly to the
             // bloom color (preserving per-channel hue ratios naturally -
 
             // channels, which desaturated the highlight rolloff slightly).
@@ -756,9 +744,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // shape (each channel compressed independently through the
             // rational); the scalar form was a perceptual compromise that
             // over-preserved chroma in the deep rolloff. The per-channel
-            // form is the SOTA shape - the rolloff matches the ACES
+            // form is the reference shape - the rolloff matches the ACES
             // reference's hue behavior in the shoulder.
-            // SOTA: when the linear-light pre-conversion is active (the HDR
+            // reference: when the linear-light pre-conversion is active (the HDR
             // impl above), the tonemapped output is converted back to the
             // display domain (sRGB gamma for LDR, identity for scRGB/HDR10)
             // so the composite contribution matches the source's display

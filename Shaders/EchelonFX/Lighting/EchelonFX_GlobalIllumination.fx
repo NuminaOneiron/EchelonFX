@@ -466,12 +466,6 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // gather estimate non-temporally in this narrow band - the
         // documented convergence exception).
         //
-        // Performance Opportunity: rendering the RTGI estimate at half-
-        // resolution with depth-aware upsample would be ~4x faster at Ultra
-        // (currently 192 march steps/pixel at full resolution: 8 rays x 24
-        // steps on the Ultra tier, each step a depth fetch plus a hit color
-        // fetch on validation). Half-res would quarter the pixel count while
-        // the depth-aware upsample preserves the contact lighting.
         if (rtEnableResolved && centerDepth < EFX_RT_SKY_Z)
         {
             // ---------------------------------------------------------------
@@ -492,7 +486,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // attenuates the RT payload in open areas; at IndoorOutdoor = 0
             // it is 1.0 (bit-identical, no-op).
             float rtEmphasis = lerp(1.0, giIndoor, EFX_SSGI_IndoorOutdoor);
-            // SOTA ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
+            // reference ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
             // the R2 stratification of EFX_RT_SampleXi at dyadic sample counts
             // (the lattice's optimal stratification points), so each tier's
             // added rays halve the per-pixel variance instead of just adding
@@ -614,7 +608,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 if (march.hit && !march.sky)
                 {
                     float hitScreenDist = length(march.uv - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
-                    // SOTA cone-tracing LOD: the cone half-angle combines
+                    // reference cone-tracing LOD: the cone half-angle combines
                     // with the hit distance to select the mip LOD, so the
                     // gather averages the hit's neighborhood at the
                     // footprint the cone actually covers (the Crassin voxel
@@ -650,7 +644,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // technique disabled, the first frame, a diagnostic-
                         // frame poison tag) contributes nothing instead of
                         // leaking a stale payload into the energy feedback.
-                        // SOTA stability: the feedback is luminance-bounded so
+                        // reference stability: the feedback is luminance-bounded so
                         // the multiplicative accumulation cannot diverge even
                         // when the hit luminance exceeds 1/MultiBounce (HDR
                         // pixels, an HDR Lightmap lift, or a firefly that
@@ -684,7 +678,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // safely skips the term (bit-identical at 0).
                         if (EFX_SSGI_CrossEffectBounce > 0.0 && EFX_RT_ReflectionBusFresh((float)EFX_SSGI_FrameCount))
                         {
-                            // SOTA stability: the cross-effect bounce is
+                            // reference stability: the cross-effect bounce is
                             // luminance-bounded by the same form as the
                             // primary multi-bounce feedback (normalized by
                             // its own luminance, capped at 4.0), so a
@@ -978,8 +972,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             //     spreads the seeded buffer with two separable blur
             //     cascades; the single-pass architecture replaces both with
             //     the direct emitter gather plus the shared region/depth
-            //     gating, and the reference's second-bounce re-gather is
-            //     superseded by the ray-traced Hit Bounce.
+            //     gating, and the ray-traced Hit Bounce supplies the second bounce.
             // The ring jitter reuses the shared interleaved gradient noise
             // (frame-stable - a fixed dither, no shimmer). The rejection rate
             // reuses the enclosing depthFalloff directly: at impl 5 the base
@@ -1180,7 +1173,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // Quality-scaled ray and step counts. Both axes are strictly monotonic
         // across the ladder (rays 4/8/12/16, steps 6/10/14/20) so every quality
         // tier meaningfully increases both the angular resolution and the
-        // radial fidelity - the SOTA dense hemisphere at Ultra (16 rays x 20
+        // radial fidelity - the reference dense hemisphere at Ultra (16 rays x 20
         // steps = 320 march samples) reduces per-pixel variance ~4x vs the
 
         // R2 stratification of EFX_RT_SampleXi well-stratified at every level.
