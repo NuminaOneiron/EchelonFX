@@ -735,7 +735,7 @@ float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength
 
 // The shared Color Tint Mode resolver (the framework's color architecture),
 // parameterized per layer: a pathway's texture color tinted through the
-// centralized Custom Preset table (Core/EchelonFX_Common.fxh) with this
+// centralized Color Preset table (Core/EchelonFX_SceneColor.fxh) with this
 // pathway's own tint / response. The local combo lists the pathway-specific
 // Texture option first (local index 0), so the six shared preset entries
 // follow at local indices 1-6 (the resolver's 0-5).

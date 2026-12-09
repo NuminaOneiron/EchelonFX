@@ -1364,7 +1364,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
     const float timeSeconds = EFX_VL_Timer * 0.001;
 
-    // The per-light emission colors, resolved through the centralized Custom
+    // The per-light emission colors, resolved through the centralized Color
     // Preset table (EchelonFX_SceneColor.fxh) exactly like the Volumetric
     // Fog / Dust media palettes: each light's own tailored Natural (the same
     // value its Color control defaults to, so the default rendering is
@@ -1373,8 +1373,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // light's glow), the two hybrid modes derived from source and the selected
     // Color control, the pixel's source color for Source, and the light's own
     // Color for Custom. The Color Adaptation path keeps the shared 8-tap
-    // ring, fetched only while any
-    // light carries an adaptation above 0.
+    // ring, fetched only while any light carries an adaptation above 0.
     const bool anyPresetChroma = (EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA)
                               || (EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA)
                               || (EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA);
