@@ -747,12 +747,9 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float tapDist = sqrt(fi / (float)sampleCount) * scatterR;
             float2 tapUV = EFX_ClampUV(uv + float2(cos(tapAngle), sin(tapAngle)) * (tapDist * ReShade::PixelSize));
             float tapDepth = EFX_SampleDepth(tapUV);
-            // VF-NEW-10: gate the color fetch + luma computation on the
-
-            // not short-circuit, so the color fetch happened every tap even
-            // when accept=0 — up to 16 wasted color fetches/pixel at Ultra
-            // with strict Edge Protection). Bit-identical image (accept=0
-            // case contributed 0 before; now skips the fetch entirely).
+            // Fetch color only for depth-accepted taps. This avoids up to 16
+            // unnecessary color samples per pixel at Ultra quality when
+            // strict Edge Protection rejects the tap.
             if (abs(tapDepth - fogDepth) < edgeThreshold)
             {
                 float3 tapColor = EFX_SampleColor(tapUV).rgb;
@@ -770,7 +767,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // luminance, matching every other implementation.
         fogLight = (scatterWeight > EFX_EPSILON) ? EFX_Luma(scatteringColor) : lumaC;
         }
-        // Same extinction-form fix as Distance Fog: the call site passes the
+        // Use the same extinction convention as Distance Fog: the call site passes the
         // plain density*spanPos' product; the shared core extinction term
         // (EFX_VCore_ExtinctionTerm, the canonical exponential-extinction
         // implementation in EchelonFX_Common.fxh) performs the natural-
