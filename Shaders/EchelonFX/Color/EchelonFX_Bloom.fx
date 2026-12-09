@@ -677,7 +677,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // and 1-(1-src)(1-screened) collapsed to <= src - the Orton
         // contribution died to exactly 0 on the halo ring around every
         // bright core while surviving on the wide < 2 mid field (the same
-        // failure class the src-operand fix below documents, on the operand
+        // The source-side clamp alone does not protect this operand.
         // it did not cover). saturate is bit-identical below wide = 1, so
         // every in-domain configuration renders exactly as before; above it
         // the glow now saturates at the screen operator's own ceiling
