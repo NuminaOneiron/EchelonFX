@@ -457,3 +457,189 @@ The current scoped run reports zero critical numerical findings, zero required-t
 The largest source and pass hotspots are now pinned to current measurements. Adaptive Lens has 38 passes, largely because its lens-dirt blur uses a multi-stage separable chain. Framework and HDR contain publication, exposure, and history paths. No stage was removed or fused because the current harness has no physical-GPU execution or image-space equivalence evidence across quality tiers, formats, and override states. The temporal and persistent-state passes remain required by their downstream consumers.
 
 This baseline does not establish a cold-load improvement or GPU frame-time gain. It is the refreshed source and Harness reference against which the next changes must be measured.
+
+
+## 12. Post-refactor measurements and final scoped validation
+
+This section records the state after the opt-in helper split, integrated test/stress scheduling, and PNG-decoder cleanup correction. The final source and workflow validation completed successfully on 2026-12-09 in deep-validation run `48202088423`, commit `c7de92d5365fd3e88de8dc283d6e1dda49a1207f`. The generated architecture artifact is `echelonfx-deep-48202088423-1`; it contains the complete 130-edge include graph, per-effect transitive header closures, preprocessed translation units, and structural measurements.
+
+### 12.1 Before/after aggregate structure
+
+| Metric | Baseline (Section 11) | Post-refactor | Delta |
+|---|---:|---:|---:|
+| Effect files | 22 | 22 | 0 |
+| EchelonFX headers | 21 | 24 | +3 |
+| Techniques | 22 | 22 | 0 |
+| Passes (parsed / compiler profile) | 116 / 116 | 116 / 116 | 0 |
+| Effect uniform declarations | 1,492 | 1,492 | 0 |
+| Visible effect uniform declarations | 1,417 | 1,417 | 0 |
+| Textures / samplers | 49 / 49 | 49 / 49 | 0 |
+| Parsed functions / unique signatures | 288 / 288 | 288 / 288 | 0 |
+| Direct effect include directives | 80 | 101 | +21 |
+| Unique transitive EchelonFX include edges | 109 | 130 | +21 |
+| Transitive include-edge visits across effect closures | 364 | 385 | +21 |
+| Maximum include depth | 3 | 3 | 0 |
+| Unresolved includes / cycles | 0 / 0 | 0 / 0 | 0 |
+| Raw effect source bytes | 2,441,377 | 2,442,376 | +999 |
+| Raw header source bytes | 433,157 | 435,620 | +2,463 |
+| Combined raw EchelonFX source bytes | 2,874,534 | 2,877,996 | +3,462 |
+| Aggregate preprocessed source bytes | 2,700,013 | 2,682,165 | **−17,848 (−0.661%)** |
+
+The raw source and include-edge counts increased because three optional headers were added and imported only by their consumers. That is deliberate: the effect translation units now parse less shared helper code even though their dependency graph has 21 additional edges. Include depth did not increase, and all includes remain resolved. No effect, technique, implementation, uniform, texture, sampler, asset, or pass was removed or renamed.
+
+### 12.2 Optional Core helper modules
+
+Three pure helper groups were moved from the universally included Common header into dedicated opt-in headers. Function bodies and comments were moved without changing the formulas or runtime settings.
+
+| Module | Helpers | Direct effect consumers |
+|---|---|---:|
+| `EchelonFX_AdaptiveSampling.fxh` | `EFX_FrameTimePressure`, `EFX_AdaptiveSampleCount` | 6 |
+| `EchelonFX_QualityScaling.fxh` | `EFX_QualityScale` | 8 |
+| `EchelonFX_Compositing.fxh` | `EFX_CompositeScoping` | 7 |
+
+The union is 15 effect translation units. Adaptive sampling is imported by Volumetric Dust, Volumetric Fog, Ambient Occlusion, Global Illumination, Reflections, and Virtual Lights. Quality scaling is imported by Ambient Occlusion, Bloom, Clarity, Diffusion, HDR, Local Contrast, Relief, and Sharpening. Compositing is imported by Adaptive Lens, Ambient Occlusion, Bloom, Color Tone, Global Illumination, HDR, and Virtual Lights. The small `EFX_AxisDepthAt` selector remains in Common because its only consumers are the closely related AO and GI paths and its source footprint does not justify another module boundary.
+
+The modules are a single source of truth, not a cross-effect compiled binary. ReShade still compiles each effect translation unit independently; the split prevents consumers from parsing functions they do not use. The final preprocessor measurement, rather than the earlier estimate, is the reported saving: 17,848 bytes across the 22 effects.
+
+### 12.3 Per-effect preprocessed output and include closure
+
+| Effect | Preprocessed bytes | Passes | EchelonFX headers | Max depth |
+|---|---:|---:|---:|---:|
+| Adaptive Lens | 242,927 | 38 | 10 | 3 |
+| Depth of Field | 137,254 | 6 | 7 | 3 |
+| Sky Atmosphere | 64,116 | 1 | 4 | 3 |
+| Volumetric Dust | 175,053 | 1 | 10 | 3 |
+| Volumetric Fog | 154,228 | 1 | 10 | 3 |
+| Bloom | 94,484 | 7 | 8 | 3 |
+| Color Tone | 120,332 | 1 | 6 | 3 |
+| Diffusion | 87,421 | 2 | 6 | 3 |
+| HDR | 111,849 | 11 | 8 | 3 |
+| Framework | 120,559 | 14 | 6 | 3 |
+| Clarity | 77,487 | 1 | 6 | 3 |
+| Local Contrast | 86,347 | 2 | 6 | 3 |
+| Relief | 83,115 | 1 | 5 | 3 |
+| Sharpening | 93,075 | 1 | 6 | 3 |
+| Ambient Occlusion | 179,695 | 9 | 12 | 3 |
+| Global Illumination | 162,551 | 4 | 11 | 3 |
+| Reflections | 202,449 | 4 | 11 | 3 |
+| Virtual Lights | 237,420 | 3 | 12 | 3 |
+| Atrous Denoiser | 56,453 | 3 | 4 | 3 |
+| Spatial AA | 52,537 | 1 | 3 | 3 |
+| Spatial Denoiser | 55,917 | 1 | 4 | 3 |
+| Temporal Stabilization | 86,896 | 4 | 7 | 3 |
+
+The complete per-effect `transitiveEfxHeaderPaths` and edge records are retained in the architecture JSON artifact for run `48202088423`. The added module edges are limited to the consumer sets listed in Section 12.2.
+
+### 12.4 Updated compile and structural hotspots
+
+The current per-effect compile medians are observations from the single final Harness run, across the compiler targets in that run. They are useful for ranking within this run, but are not repeated cold-cache load-time benchmarks and must not be compared directly with the earlier run on a different hosted CPU.
+
+| Compile rank | Effect | Median ms | Preprocessed bytes | Passes | Header bytes | Headers | Samples/pixel | ALU weight | Loops | Loop branches |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 42 | 242,927 | 38 | 222,539 | 10 | 326 | 1,988 | 18 | 16 |
+| 2 | Reflections | 42 | 202,449 | 4 | 288,318 | 11 | 43 | 874 | 12 | 71 |
+| 3 | Ambient Occlusion | 36 | 179,695 | 9 | 279,155 | 12 | 55 | 865 | 12 | 82 |
+| 4 | Virtual Lights | 32 | 237,420 | 3 | 318,209 | 12 | 22 | 565 | 6 | 15 |
+| 5 | Volumetric Dust | 32 | 175,053 | 1 | 303,198 | 10 | 9 | 570 | 10 | 26 |
+| 6 | Global Illumination | 30 | 162,551 | 4 | 278,017 | 11 | 33 | 687 | 8 | 63 |
+| 7 | Volumetric Fog | 30 | 154,228 | 1 | 303,198 | 10 | 8 | 525 | 10 | 18 |
+| 8 | Depth of Field | 26 | 137,254 | 6 | 186,541 | 7 | 39 | 759 | 17 | 17 |
+| 9 | Color Tone | 21 | 120,332 | 1 | 159,440 | 6 | 10 | 474 | 2 | 10 |
+| 10 | HDR | 21 | 111,849 | 11 | 163,507 | 8 | 25 | 574 | 8 | 14 |
+
+| Include-volume rank | Effect | Transitive header bytes | Headers | Preprocessed bytes |
+|---:|---|---:|---:|---:|
+| 1 | Virtual Lights | 318,209 | 12 | 237,420 |
+| 2 | Volumetric Dust | 303,198 | 10 | 175,053 |
+| 3 | Volumetric Fog | 303,198 | 10 | 154,228 |
+| 4 | Reflections | 288,318 | 11 | 202,449 |
+| 5 | Ambient Occlusion | 279,155 | 12 | 179,695 |
+| 6 | Global Illumination | 278,017 | 11 | 162,551 |
+| 7 | Adaptive Lens | 222,539 | 10 | 242,927 |
+| 8 | Depth of Field | 186,541 | 7 | 137,254 |
+| 9 | Framework | 169,152 | 6 | 120,559 |
+| 10 | Color Tone | 159,440 | 6 | 120,332 |
+
+| Pass rank | Effect | Passes | Preprocessed bytes |
+|---:|---|---:|---:|
+| 1 | Adaptive Lens | 38 | 242,927 |
+| 2 | Framework | 14 | 120,559 |
+| 3 | HDR | 11 | 111,849 |
+| 4 | Ambient Occlusion | 9 | 179,695 |
+| 5 | Bloom | 7 | 94,484 |
+| 6 | Depth of Field | 6 | 137,254 |
+| 7 | Reflections | 4 | 202,449 |
+| 8 | Global Illumination | 4 | 162,551 |
+| 9 | Temporal Stabilization | 4 | 86,896 |
+| 10 | Virtual Lights | 3 | 237,420 |
+
+### 12.5 Harness duplicate compile-work removal
+
+The deep workflow now runs the integrated command:
+
+`test EchelonFX --with-stress --concurrency 2`
+
+The integrated test pipeline performs the base compile matrix once, then selector/quality permutations, regression checks, benchmark comparison, and the configured stress scenarios. The previous workflow separately invoked `test` and `stress`, and each command independently ran the same base 198-case matrix. Removing the second base matrix saves 198 standard compiler invocations per deep run while preserving the same stress matrix and its version-guard classification, which uses the successful base compile result.
+
+Final observed counts:
+
+| Stage | Result |
+|---|---:|
+| Base compiler matrix | 198 / 198 across 9 targets, 0 shader compiler warnings |
+| Selector and quality/implementation permutations | 697 / 697 |
+| Selectors | 47 |
+| Selector combo-item cases | 229 |
+| Quality/implementation cases | 468 across 4 concrete quality tiers |
+| Stress scenarios | 31 / 31 |
+| Stress compiler invocations | 2,728 (31 × 4 required targets × 22 effects) |
+| Golden regression | Pass |
+| Static performance thresholds | Pass |
+| Required and informational compile targets | Pass |
+
+### 12.6 PNG decoder error-cleanup correction
+
+The Harness PNG decoder previously declared and initialized its inflated-data buffer only after parsing the PNG chunks. Earlier malformed-chunk or CRC-validation branches could jump to the shared `done` label before that initialization, while the cleanup label unconditionally called `bb_free(&raw)`. This left an uninitialized pointer reachable by cleanup.
+
+The buffer is now declared and initialized alongside the IDAT buffer before any chunk-validation branch can jump to the shared cleanup label. A targeted self-test constructs a valid PNG, corrupts the IHDR CRC without changing the probe fields, and verifies that decoding rejects the image through the error-cleanup path. The native regression step explicitly invokes `efx_texresize --self-test`; the final run reported **30/30 passed**, including `png decoder rejects corrupt IHDR CRC through cleanup`. The native compiler build no longer emits the previous `raw.d may be used uninitialized` warning.
+
+### 12.7 Final Harness validation
+
+Deep-validation run `48202088423` completed successfully on 2026-12-09 at commit `c7de92d5365fd3e88de8dc283d6e1dda49a1207f`.
+
+| Validation | Final result |
+|---|---:|
+| Required compiler matrix | 198 / 198 passed |
+| Shader compiler warnings | 0 |
+| Selector / quality / implementation permutations | 697 / 697 passed |
+| Stress scenarios | 31 / 31 passed |
+| Stress compiler invocations | 2,728 |
+| Harness self-tests | 640 passed, 0 failed |
+| Source-contract and architecture validator | 4,823 passed, 0 failed |
+| Adaptive-sampling self-test | 14 / 14 passed |
+| Adaptive-sampling contract assertions | 20 passed, 0 failed |
+| Native PNG texture-tool self-test | 30 / 30 passed |
+| Resource-audit self-test | 39 / 39 passed |
+| Resource-budget resolutions | 6 / 6 passed |
+| Include graph | 130 edges, maximum depth 3, 0 unresolved includes, 0 cycles |
+| Dead shader functions / fixture-only functions | 0 / 0 |
+| Duplicate function signatures | 0 |
+| Unreferenced raster assets / duplicate asset content | 0 / 0 |
+| Register-pressure advisory violations | 0 |
+
+The UI audit parsed 1,494 declarations: 77 source-bound, 77 hidden runtime declarations, and 1,340 user-facing controls. The source-contract validator reported no missing tooltips, invalid ranges, malformed combo choices, or unused user controls. All five quality choices (Performance, Balanced, Quality, Ultra, and Global inheritance) and all implementation selectors remain present. The six resource-budget results remain manifest-derived declared texture footprints, not physical VRAM measurements.
+
+The visual-tolerance gate was skipped because no externally captured render pairs were supplied. Required D3D target validation on the Linux runner uses the Harness's documented HLSL compilation shim; this is not a native Windows DXBC/DXIL runtime test.
+
+### 12.8 Pass-fusion and broader architectural decisions
+
+Pass count remains 116 because the largest chains do not have a proven equivalent fused form:
+
+- Adaptive Lens uses alternating horizontal/vertical render targets for its multi-stage separable lens-dirt blur. Replacing those passes with a single stage would change the sampling kernel or require a substantially different 2D convolution. No visual-equivalence captures were available to validate that change.
+- Framework motion-vector generation publishes several intermediate estimates, final vectors, metadata, and persistent prior color/depth histories. These outputs have distinct downstream consumers and lifetimes; there is no demonstrated MRT fusion that preserves their ordering and formats.
+- HDR exposure statistics, adaptation, history storage, normalization bounds, and guided base each feed later stages or persistent state. They were not collapsed without proof of equivalent reductions, history semantics, and format precision.
+
+No pass or technique was removed, no MRT fusion was introduced, and no texture allocations were merged. The 17 same-shape texture candidates from the duplicate audit remain informational only; matching descriptors do not prove identical contents or compatible history lifetimes.
+
+The work in this revision is deliberately bounded. It improves shared-header parse volume, removes one repeated Harness compile matrix, and fixes the verified native PNG cleanup defect. It does not claim that the full lighting, highlight/specular/bloom, spatial, temporal, atmospheric, and noise subsystems have all been consolidated into Framework-level intermediate passes. It also does not merge local uniforms or coupled controls: the inventory records their names and metadata, but a compatible shared semantic, unit, range, override-scope, and preset-migration mapping was not proven for the remaining candidates.
+
+No physical GPU frame-time, occupancy, actual VRAM, image-space quality, or ReShade live-runtime performance claim is made from these static and compiler-side results.
