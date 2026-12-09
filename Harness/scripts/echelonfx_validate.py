@@ -320,7 +320,7 @@ def _scan_uniforms(src: str) -> list[tuple[str, str, str, str]]:
 
 def _annotation_attrs(attr_block: str) -> dict[str, str]:
     attrs: dict[str, str] = {}
-    for m in re.finditer(r"(\w+)\s*=\s*(\"(?:[^\"\\]|\\.)*\"|[^;]+)", attr_block):
+    for m in re.finditer(r"(\w+)\s*=\s*(\"(?:[^\"\\]|\.)*\"|[^;]+)", attr_block):
         key = m.group(1)
         val = m.group(2).strip()
         if val.startswith('"') and val.endswith('"'):
@@ -722,7 +722,7 @@ def _unroll_continue_lines(source: str) -> list[int]:
     # line structure, then blank string literals so ui_items/tooltip prose can
     # never parse as loop code.
     code = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group(0)), source, flags=re.S)
-    code = re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+    code = re.sub(r'"(?:[^"\\\n]|\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
     hits: list[int] = []
     open_loops: list[tuple[int, bool]] = []  # (body_depth, is_unroll); innermost last
     depth = 0
@@ -788,7 +788,7 @@ def _reserved_identifier_lines(source: str) -> list[tuple[int, str]]:
     swizzles/struct members) are skipped so legal field syntax cannot fire.
     """
     code = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group(0)), source, flags=re.S)
-    code = re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+    code = re.sub(r'"(?:[^"\\\n]|\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
     hits: list[tuple[int, str]] = []
     for lineno, line in enumerate(code.splitlines(), start=1):
         if line.lstrip().startswith("#"):
@@ -1593,18 +1593,18 @@ def validate(root: Path) -> dict[str, Any]:
             check("technique EchelonFX_SkyAtmosphere" in src,
                   f"{eid}: the standalone technique identity must remain available")
             sky_quality = re.search(
-                r"uniform\\s+int\\s+EFX_Sky_Quality\\s*<\\s*hidden\\s*=\\s*true\\s*;\\s*>\\s*=\\s*1\\s*;",
+                r"uniform\s+int\s+EFX_Sky_Quality\s*<\s*hidden\s*=\s*true\s*;\s*>\s*=\s*1\s*;",
                 src,
             )
             check(sky_quality is not None,
                   f"{eid}: the legacy quality uniform must remain hidden for preset compatibility")
             check("EFX_Kernel_Quality(EFX_Sky_Quality" not in src,
                   f"{eid}: the unused legacy quality key must not trigger quality-resolution work")
-            check(re.search(r"float3\\s+rawRGB\\s*=\\s*src\\.rgb;\\s*float\\s+presence\\s*=\\s*0\\.0;", src) is not None,
+            check(re.search(r"float3\s+rawRGB\s*=\s*src\.rgb;\s*float\s+presence\s*=\s*0\.0;", src) is not None,
                   f"{eid}: the no-depth implementation fallback must be an exact neutral passthrough")
             check("else if (EFX_Sky_Implementation == 1 && depthState.usable)" in src,
                   f"{eid}: Aerial Perspective must execute only when usable depth is available")
-            check(not re.search(r"uniform\\s+(?:texture|sampler)\\w*\\s+", src, re.I),
+            check(not re.search(r"uniform\s+(?:texture|sampler)\\w*\s+", src, re.I),
                   f"{eid}: the analytic implementation must not add private texture or sampler resources")
         if eid == "EchelonFX_VolumetricFog":
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
