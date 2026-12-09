@@ -908,6 +908,7 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_BrightPass.fxh": True,
         "EchelonFX_DetailAnalysis.fxh": True,
         "EchelonFX_RayTracingVolumetric.fxh": False,
+        "EchelonFX_RayTracingSpatial.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
         "EchelonFX_QualityScaling.fxh": False,
         "EchelonFX_Compositing.fxh": False,
@@ -918,7 +919,9 @@ def validate(root: Path) -> dict[str, Any]:
         module_source = module_path.read_text(encoding="utf-8") if module_path.is_file() else ""
         optional_module_sources[module_name] = module_source
         check(module_path.is_file(), f"optional algorithm header missing: {module_name}")
-        check("#pragma once" in module_source, f"{module_name}: optional module must be include-guarded")
+        guard_match = re.search(r"(?m)^#ifndef\s+([A-Za-z_]\w*)\s*$\n#define\s+\1\s*$", module_source)
+        check("#pragma once" in module_source or guard_match is not None,
+              f"{module_name}: optional module must use #pragma once or a conventional include guard")
         if needs_common:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
@@ -973,13 +976,13 @@ def validate(root: Path) -> dict[str, Any]:
     check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in volumetric_core_source,
           "the layered ambient estimate must live in EchelonFX_VolumetricCore.fxh")
     check("float3 EFX_VCore_WorldSpaceOffset(" not in volumetric_core_source,
-          "the retired EFX_VCore_WorldSpaceOffset must not return (the centralized Positioning Space family remains in EchelonFX_RayTracing.fxh)")
-    # ---- The centralized Positioning Space subsystem (Core/EchelonFX_RayTracing.fxh):
-    # the shared three-space contract (View / World / Screen), the world-anchored
-    # motion compensation with its temporal-stability refinements, the per-step
-    # march-position resolver and the bounded anchor integration step.
+          "the retired EFX_VCore_WorldSpaceOffset must not return (the centralized Positioning Space family is isolated in EchelonFX_RayTracingSpatial.fxh)")
+    # ---- Optional Positioning Space subsystem (Core/EchelonFX_RayTracingSpatial.fxh):
+    # the shared three-space contract is separate from the base ray-tracing
+    # estimators, and is imported only by the effects that expose those controls.
     rt_core = _raytracing_header_cached(group)
     rt_volumetric_source = optional_module_sources.get("EchelonFX_RayTracingVolumetric.fxh", "")
+    rt_spatial_source = optional_module_sources.get("EchelonFX_RayTracingSpatial.fxh", "")
     volume_api = (
         "EFX_RT_VolumetricStrideWeight", "EFX_RT_VolumetricMarchRay",
         "EFX_RT_HGPhase", "EFX_RT_HGSampleDirection",
@@ -994,6 +997,29 @@ def validate(root: Path) -> dict[str, Any]:
           and "struct EFX_RT_VolumetricMarch" not in rt_core
           and "struct EFX_RT_VolumetricPT" not in rt_core,
           "base Ray-Tracing core must not retain the opt-in volumetric implementation bodies")
+    spatial_api = (
+        "float3 EFX_Spatial_WorldOffset(float2 motionUV, bool motionValid,",
+        "float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,",
+        "float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)",
+        "float2 EFX_Spatial_IntegrateAnchor(float2 accumulated, float2 motionUV,",
+    )
+    check(all(name in rt_spatial_source for name in spatial_api)
+          and all(name not in rt_core for name in spatial_api)
+          and "EFX_RT_ViewPos(" in rt_spatial_source
+          and "EFX_RT_ViewToUV(" in rt_spatial_source,
+          "the four Positioning Space helpers must live in the optional spatial module and consume the base view-reconstruction helpers")
+    check("static const float EFX_SPATIAL_FAR_PARALLAX_DAMP" in rt_spatial_source
+          and "static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX" in rt_spatial_source,
+          "the optional Positioning Space module must retain both temporal-stability constants and their documented semantics")
+    check("EFX_Motion_IsValid" in rt_spatial_source
+          and "EFX_Motion_Published(frameCount)" in rt_spatial_source,
+          "the optional Positioning Space module must document the safe-degradation trust chain (explicit validity plus frame-tag/epoch freshness)")
+    spatial_include = '#include "EchelonFX_RayTracingSpatial.fxh"'
+    base_include = '#include "EchelonFX_RayTracing.fxh"'
+    base_pos = rt_volumetric_source.find(base_include)
+    spatial_pos = rt_volumetric_source.find(spatial_include)
+    check(base_pos >= 0 and spatial_pos > base_pos,
+          "the volumetric extension must import the spatial helper module after the base ray-tracing reconstruction contract")
     dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
     fog_path = group / "Cinematic" / "EchelonFX_VolumetricFog.fx"
     dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
@@ -1006,16 +1032,20 @@ def validate(root: Path) -> dict[str, Any]:
     check('#include "../Core/EchelonFX_Motion.fxh"' not in dust_source
           and '#include "../Core/EchelonFX_Motion.fxh"' not in fog_source,
           "Volumetric Dust and Fog must inherit Motion through the Ray-Tracing core, without redundant direct imports")
-    check("float3 EFX_Spatial_WorldOffset(float2 motionUV, bool motionValid," in rt_core
-          and "float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth," in rt_core
-          and "float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)" in rt_core
-          and "float2 EFX_Spatial_IntegrateAnchor(float2 accumulated, float2 motionUV," in rt_core,
-          "the centralized Positioning Space family (EFX_Spatial_WorldOffset / EFX_Spatial_MarchPosition / EFX_Spatial_ScreenAnchor / EFX_Spatial_IntegrateAnchor) must live in the ray-tracing core header beside the view-space reconstruction contract it builds on")
-    check("static const float EFX_SPATIAL_FAR_PARALLAX_DAMP" in rt_core
-          and "static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX" in rt_core,
-          "the Positioning Space temporal-stability constants (the far-field parallax damping and the sub-pixel ease-in ramp) must be declared with their documented semantics in the ray-tracing core header")
-    check("EFX_Motion_IsValid" in rt_core and "EFX_Motion_Published(frameCount)" in rt_core,
-          "the Positioning Space subsystem header must document the safe-degradation trust chain (the explicit validity flag composed with the frame-tag/epoch publication freshness)")
+    virtual_lights_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
+    virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
+    vl_base_pos = virtual_lights_source.find('#include "../Core/EchelonFX_RayTracing.fxh"')
+    vl_spatial_pos = virtual_lights_source.find('#include "../Core/EchelonFX_RayTracingSpatial.fxh"')
+    check(vl_base_pos >= 0 and vl_spatial_pos > vl_base_pos,
+          "Virtual Lights must import the spatial helper module after the base ray-tracing reconstruction contract")
+    non_spatial_consumer_sources = [
+        (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8"),
+        (group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8"),
+        (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8"),
+    ]
+    check(all('#include "../Core/EchelonFX_RayTracingSpatial.fxh"' not in source
+              for source in non_spatial_consumer_sources),
+          "Ambient Occlusion, Global Illumination, and Reflections must not import the unused positioning-space module")
     # Keep these algorithm bodies in their opt-in Core modules rather than
     # the always-imported Common header. The module ownership and signatures
     # are independently pinned above, so this block guards the compile-cost
@@ -2705,7 +2735,7 @@ def validate(root: Path) -> dict[str, Any]:
             check('ui_items = "View Space (Camera-Relative)\\0World Space (Motion-Anchored)\\0Screen Space (Display-Fixed)\\0"' in src
                   and "uniform int EFX_Fog_PositionSpace <" in src
                   and 'ui_label = "Positioning Space"' in src,
-                  f"{eid}: the primary group must carry the centralized Positioning Space selector with the shared three-space items (the same contract the Volumetric Dust Positioning Space selector and the Virtual Lights Position Space combos offer; the EFX_Spatial_ family in Core/EchelonFX_RayTracing.fxh owns the semantics)")
+                  f"{eid}: the primary group must carry the centralized Positioning Space selector with the shared three-space items (the same contract the Volumetric Dust Positioning Space selector and the Virtual Lights Position Space combos offer; the EFX_Spatial_ family in Core/EchelonFX_RayTracingSpatial.fxh owns the semantics)")
             check("uniform float EFX_Fog_CameraResponse <" in src
                   and src.count('ui_label = "Camera Movement Response"') >= 1
                   and "uniform int EFX_Fog_SpatialHeader <" in src,
@@ -2739,7 +2769,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: one consolidated tangent pair must drive the noise positioning and the path-traced layer's rays alike (the Ray Tracing Camera Field of View contract; the former per-block pair must not return)")
         if eid == "EchelonFX_VolumetricDust":
             # ---- Positioning Space overhaul pins (the centralized
-            # EFX_Spatial_ contract from Core/EchelonFX_RayTracing.fxh) ----
+            # EFX_Spatial_ contract from Core/EchelonFX_RayTracingSpatial.fxh) ----
             # The primary group's Positioning Space selector carries the same
             # three items and semantics as the Virtual Lights Position Space
             # combos (View Space (Camera-Relative) / World Space
@@ -2747,7 +2777,7 @@ def validate(root: Path) -> dict[str, Any]:
             check('ui_items = "View Space (Camera-Relative)\\0World Space (Motion-Anchored)\\0Screen Space (Display-Fixed)\\0"' in src
                   and "uniform int EFX_Dust_PositionSpace <" in src
                   and 'ui_label = "Positioning Space"' in src,
-                  f"{eid}: the primary group must carry the centralized Positioning Space selector with the shared three-space items (the same contract the Virtual Lights Position Space combos offer; the EFX_Spatial_ family in Core/EchelonFX_RayTracing.fxh owns the semantics)")
+                  f"{eid}: the primary group must carry the centralized Positioning Space selector with the shared three-space items (the same contract the Virtual Lights Position Space combos offer; the EFX_Spatial_ family in Core/EchelonFX_RayTracingSpatial.fxh owns the semantics)")
             # The superseded controls must not return: the dedicated
             # element-march Camera Field of View (superseded by the shared
             # Ray Tracing Camera Field of View resolution - one camera, one
