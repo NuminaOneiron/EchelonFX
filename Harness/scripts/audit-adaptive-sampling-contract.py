@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Audit EchelonFX's shared adaptive-sampling control contract.
+
+Checks the published low-depth-weight threshold and verifies that consumers
+fetch the shared budget texel only on paths that can actually consume it.
+This is a source-contract audit, not a GPU timing benchmark.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+CONSUMERS = {
+    "AmbientOcclusion": ("EFX_AO_OverrideAS", "budget"),
+    "GlobalIllumination": ("EFX_SSGI_OverrideAS", "global-threshold"),
+    "Reflections": ("EFX_SSR_OverrideAS", "budget"),
+    "VolumetricDust": ("EFX_Dust_OverrideAS", "budget"),
+    "VolumetricFog": ("EFX_Fog_OverrideAS", "budget"),
+}
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    return min(max(value, low), high)
+
+
+def resolve_threshold(override: bool, local: float, framework_active: bool, shared: float) -> float:
+    """Mirror the source resolver's local/global threshold selection."""
+    source = local if override or not framework_active else shared
+    return clamp(source, 0.0, 0.25)
+
+
+def needs_budget_texel(override: bool, framework_active: bool, adaptive_enabled: bool, policy: int) -> bool:
+    """Only global policies 2/3 consume the shared minimum-budget channel."""
+    return not override and framework_active and adaptive_enabled and policy >= 2
+
+
+def self_test() -> int:
+    tests = [
+        (resolve_threshold(False, 0.02, True, 0.00) == 0.00, "global zero threshold disables rejection"),
+        (resolve_threshold(False, 0.02, True, 0.02) == 0.02, "global default threshold is preserved"),
+        (resolve_threshold(False, 0.02, True, 0.25) == 0.25, "global maximum threshold is preserved"),
+        (resolve_threshold(False, 0.02, True, 1.00) == 0.25, "out-of-range global threshold is clamped"),
+        (resolve_threshold(False, 0.02, True, -1.00) == 0.00, "negative global threshold is clamped"),
+        (resolve_threshold(True, 0.07, True, 0.02) == 0.07, "local override wins over global threshold"),
+        (resolve_threshold(False, 0.07, False, 0.02) == 0.07, "framework-off fallback uses local threshold"),
+        (not needs_budget_texel(False, True, False, 3), "global adaptive-off skips budget texel"),
+        (not needs_budget_texel(False, True, True, 0), "Fixed Quality skips budget texel"),
+        (not needs_budget_texel(False, True, True, 1), "Depth/Edge Adaptive skips budget floor"),
+        (needs_budget_texel(False, True, True, 2), "Frame-Time Guard reads budget floor"),
+        (needs_budget_texel(False, True, True, 3), "Hybrid Adaptive reads budget floor"),
+        (not needs_budget_texel(True, True, True, 3), "local override skips global budget texel"),
+        (not needs_budget_texel(False, False, True, 3), "framework-off path skips global budget texel"),
+    ]
+    failures = [label for passed, label in tests if not passed]
+    for passed, label in tests:
+        print(f"  {'PASS' if passed else 'FAIL'} {label}")
+    print(f"adaptive sampling self-test: {len(tests) - len(failures)}/{len(tests)} passed")
+    return 1 if failures else 0
+
+
+def audit(root: Path) -> int:
+    errors: list[str] = []
+
+    def require(condition: bool, message: str) -> None:
+        if not condition:
+            errors.append(message)
+
+    kernel = (root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
+    framework = (root / "Shaders/EchelonFX/Core/EchelonFX_Framework.fx").read_text(encoding="utf-8")
+    common = (root / "Shaders/EchelonFX/Core/EchelonFX_Common.fxh").read_text(encoding="utf-8")
+
+    require(
+        "clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)" in kernel
+        and "clamp(texel9.z, 0.0, 0.25)" in kernel
+        and "state.skipLowDepthWeightColor = state.skipLowDepthWeightThreshold > 0.0;" in kernel
+        and "texel9.z > 0.5" not in kernel,
+        "shared resolver must preserve the published 0-0.25 threshold rather than treating it as a Boolean",
+    )
+    require(
+        "ui_max = 0.25" in framework
+        and "EFX_Framework_SkipLowDepthWeightColor" in framework
+        and "outColor = float4(EFX_Framework_CASpread, EFX_Framework_MinimumBudgetRatio, EFX_Framework_SkipLowDepthWeightColor," in framework,
+        "framework must publish the continuous Skip Low Depth-Weight Color threshold in control texel 9.z",
+    )
+    require(
+        "if (policy == 0) return requested;" in common
+        and "if (policy == 2 || policy == 3)" in common,
+        "the shared budget helper must keep the zero-work Fixed Quality path and consume the floor only for policies 2/3",
+    )
+
+    for effect, (override_name, kind) in CONSUMERS.items():
+        category = "Lighting" if effect in ("AmbientOcclusion", "GlobalIllumination", "Reflections") else "Cinematic"
+        path = root / f"Shaders/EchelonFX/{category}/EchelonFX_{effect}.fx"
+        if not path.is_file():
+            errors.append(f"{effect}: source file is missing")
+            continue
+        source = path.read_text(encoding="utf-8")
+        require(
+            "EFX_Kernel_AdaptiveSamplingState(" in source
+            and "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" in source,
+            f"{effect}: shared adaptive state and framework policy texel must remain wired",
+        )
+        require(
+            "float4 EFX_FW9AS = 0.0.xxxx;" in source
+            and source.count("EFX_Kernel_Texel(9)") == 1,
+            f"{effect}: budget texel must default to neutral and have exactly one guarded read",
+        )
+        if kind == "budget":
+            condition = (
+                f"if (!{override_name} && EFX_FWActive && "
+                "EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)"
+            )
+        else:
+            condition = f"if (!{override_name} && EFX_FWActive)"
+        call = "EFX_FW9AS = EFX_Kernel_Texel(9);"
+        require(
+            condition in source and call in source and source.index(condition) < source.index(call),
+            f"{effect}: texel 9 read must be inside its exact uniform-coherent use guard",
+        )
+        require(
+            source.count(call) == 1,
+            f"{effect}: unexpected unguarded or duplicate texel 9 read",
+        )
+
+    if errors:
+        for error in errors:
+            print(f"FAIL: {error}")
+        print(f"adaptive sampling contract audit: FAILED ({len(errors)} finding(s))")
+        return 1
+
+    print(
+        "adaptive sampling contract audit: PASS "
+        f"({len(CONSUMERS)} consumers; continuous shared threshold; "
+        "four policy-gated budget reads; GI global threshold preserved)"
+    )
+    return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    root = Path(__file__).resolve().parents[2]
+    if args == ["--self-test"]:
+        return self_test()
+    if args:
+        print("usage: audit-adaptive-sampling-contract.py [--self-test]", file=sys.stderr)
+        return 2
+    return audit(root)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

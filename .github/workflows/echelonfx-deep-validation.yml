@@ -146,6 +146,8 @@ jobs:
         run: |
           python Harness/scripts/echelonfx_validate.py .
           python Harness/scripts/echelonfx_validate.py --self-test
+          python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
+          python Harness/scripts/audit-adaptive-sampling-contract.py
           bun Harness/scripts/audit-include-hygiene.ts --self-test
           bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
           bun Harness/scripts/audit-shader-dead-functions.ts --self-test

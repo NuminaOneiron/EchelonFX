@@ -790,9 +790,12 @@ EFX_AdaptiveSamplingState EFX_Kernel_AdaptiveSamplingState(bool overrideAdaptive
     state.minimumBudgetRatio = overrideAdaptive || !frameworkActive
                              ? clamp(localMinimumBudgetRatio, 0.25, 1.0)
                              : clamp(texel9.y, 0.25, 1.0);
+    // Texel 9.z publishes the actual 0-0.25 rejection threshold, not an
+    // enable bit. Keep the full precision range so the framework slider and
+    // the per-effect override have identical threshold semantics.
     state.skipLowDepthWeightThreshold = overrideAdaptive || !frameworkActive
-                                      ? max(localSkipLowDepthWeightThreshold, 0.0)
-                                      : (texel9.z > 0.5 ? 0.02 : 0.0);
+                                      ? clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)
+                                      : clamp(texel9.z, 0.0, 0.25);
     state.skipLowDepthWeightColor = state.skipLowDepthWeightThreshold > 0.0;
     return state;
 }

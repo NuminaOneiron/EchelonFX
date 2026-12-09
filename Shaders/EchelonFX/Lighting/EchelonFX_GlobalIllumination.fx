@@ -298,7 +298,15 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    float4 EFX_FW9AS = 0.0.xxxx;
+    // Global Illumination also consumes texel 9.z as the shared color-tap
+    // rejection threshold, independently of the sample-budget policy. Read
+    // it whenever the framework route is active; the local override selects
+    // only this effect's local threshold and budget controls.
+    if (!EFX_SSGI_OverrideAS && EFX_FWActive)
+    {
+        EFX_FW9AS = EFX_Kernel_Texel(9);
+    }
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_SSGI_OverrideAS, EFX_SSGI_SamplingPolicy, EFX_SSGI_TargetFrameTimeMs, EFX_SSGI_MinimumBudgetRatio, EFX_SSGI_DepthRejectThreshold, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
@@ -307,15 +315,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // local sliders are inert exactly as their tooltips document. With the
     // framework inactive the shipped local defaults keep rendering
     // identical.
-    // Texel 9 is fetched while any of its live channels is consumed with the
-    // framework active and the local override OFF: the budget pair (.y, read
-    // only under a nonzero adaptive policy - the fixed policy exits
-    // EFX_AdaptiveSampleCount before reading it) and the Skip Low
-    // Depth-Weight Color threshold (.z, read whenever the override is off).
-    // The former form's extra `policy != 0` clause fetched the texel under
-    // the override with a nonzero local policy too - the one configuration
-    // where both consumers provably take the local sliders (bit-identical;
-    // one control fetch saved per pixel there).
+    // Texel 9 is fetched only while the framework route is selected. The
+    // budget channel (.y) is consumed by Frame-Time Guard and Hybrid Adaptive;
+    // the Skip Low Depth-Weight Color threshold (.z) is independently
+    // consumed by GI even when the sample-budget policy is Fixed Quality.
+    // The local override selects both per-effect values and avoids this fetch.
     // Skip Low Depth-Weight Color Taps (the shared Skip Low Depth-Weight Color
     // setting): Override Adaptive Sampling OFF -> the framework's global
     // threshold (control texel 9.z), ON -> this effect's local slider; the

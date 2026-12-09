@@ -571,7 +571,16 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // override the local combo index maps onto the shared policy codes.
     // The policy scales the Ray Tracing path-march budget.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    float4 EFX_FW9AS = 0.0.xxxx;
+    // The minimum-budget channel (texel 9.y) is consumed only by
+    // Frame-Time Guard and Hybrid Adaptive (policy 2/3). Fixed Quality
+    // returns the requested count, and Depth/Edge Adaptive uses only its
+    // already-available complexity signal. This uniform-coherent gate avoids
+    // a per-pixel control-texture fetch whenever the shared floor is unused.
+    if (!EFX_Dust_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)
+    {
+        EFX_FW9AS = EFX_Kernel_Texel(9);
+    }
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_Dust_OverrideAS, EFX_Dust_SamplingPolicy, EFX_Dust_TargetFrameTimeMs, EFX_Dust_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
 

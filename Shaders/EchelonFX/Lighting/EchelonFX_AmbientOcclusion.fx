@@ -1038,7 +1038,16 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the local override, a framework switch that is off resolves the policy
     // to Fixed Quality (0); without the framework the local selection applies.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    float4 EFX_FW9AS = 0.0.xxxx;
+    // The minimum-budget channel (texel 9.y) is consumed only by
+    // Frame-Time Guard and Hybrid Adaptive (policy 2/3). Fixed Quality
+    // returns the requested count, and Depth/Edge Adaptive uses only its
+    // already-available complexity signal. This uniform-coherent gate avoids
+    // a per-pixel control-texture fetch whenever the shared floor is unused.
+    if (!EFX_AO_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)
+    {
+        EFX_FW9AS = EFX_Kernel_Texel(9);
+    }
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_AO_OverrideAS, EFX_AO_SamplingPolicy, EFX_AO_TargetFrameTimeMs, EFX_AO_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
     // The frame-time guard's budget resolution: while Override Adaptive
@@ -1047,12 +1056,10 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // local sliders are inert exactly as their tooltips document. With the
     // framework inactive the shipped local defaults keep rendering
     // identical.
-    // Texel 9's budget channel (.y) is consumed only in the framework-global
-    // adaptive path: the local override routes to this effect's own slider,
-    // and the fixed policy (0) exits EFX_AdaptiveSampleCount before reading
-    // the budget - so the fetch folds into the exact consuming condition
-    // (bit-identical; the default configuration saves one control fetch per
-    // pixel).
+    // The guard above reads texel 9 only when the framework-selected policy
+    // is Frame-Time Guard or Hybrid Adaptive. The policy-0 helper returns
+    // the requested count immediately; policy 1 never reads the budget floor.
+    // Both paths remain bit-identical while avoiding a redundant control fetch.
     const float asTargetMs   = adaptiveState.targetFrameTimeMs;
     const float asMinRatio   = adaptiveState.minimumBudgetRatio;
     // Centralized depth-range resolution through the shared kernel contract.
