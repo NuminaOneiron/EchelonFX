@@ -10122,7 +10122,7 @@
   "metrics": {
     "totalPasses": 116,
     "totalSamplesPerPixel": 774,
-    "estimatedAluWeight": 12209,
+    "estimatedAluWeight": 12267,
     "maxTechniqueSamplesPerPixel": 326
   }
 }
