@@ -12,34 +12,14 @@ This file is open-source and provided to the community "as is" without any expre
 
 EchelonFX | Ray-Tracing Optical
 
-Optional depth-shell blocker and radial light-shaft occlusion helpers. Imported only by Adaptive Lens and Virtual Lights; shared interleaved-gradient noise lives in the base ray-tracing core.
+Optional radial light-shaft occlusion gather used by Adaptive Lens. The shared IGN and depth-shell predicate are imported from focused Noise and Ray-Tracing Depth contracts.
 
 ===============================================================================*/
 
 #pragma once
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_Noise.fxh"
-
-// --- Depth-shell blocker contract ---------------------------------------------
-//
-// The shared blocker test of the two screen-space occlusion cores (the
-// screen-space shadow march and the radial light-shaft gather). A blocker is
-// geometry CLOSER to the camera than the tested depth (smaller
-// ReShade-normalized linearized depth) that intrudes into the thickness
-// shell in front of it; depth beyond the shell is background the tested ray
-// span does not reach, not a blocker. Returns the penetration ratio in
-// (0, 1]: 0 = no blocker, 1 = the blocker reaches the shell's inner boundary.
-// The ratio is what the soft terms map into partial transmittance - shallow
-// grazers occlude weakly, deep blockers saturate the step's occlusion.
-// contract-required: Tier 1 pinned Core API - the Tier 2 shadowing effects
-// consume this; removal would silently break the planned opt-in wiring.
-float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)
-{
-    float toward = testedDepth - sampledDepth;
-    if (toward <= EFX_EPSILON || thickness <= EFX_EPSILON || toward >= thickness)
-        return 0.0;
-    return saturate(toward / max(thickness, EFX_EPSILON));
-}
+#include "EchelonFX_RayTracingDepth.fxh"
 
 // --- Radial light-shaft occlusion gather ---------------------------------------------
 //

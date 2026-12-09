@@ -940,6 +940,7 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_ExposureMetering.fxh": False,
         "EchelonFX_VolumetricCore.fxh": True,
         "EchelonFX_Noise.fxh": False,
+        "EchelonFX_RayTracingDepth.fxh": True,
         "EchelonFX_SceneColor.fxh": True,
         "EchelonFX_ChromaticAberration.fxh": True,
         "EchelonFX_HighlightCore.fxh": True,
@@ -2164,7 +2165,7 @@ def validate(root: Path) -> dict[str, Any]:
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
-            "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
+            "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
@@ -2205,12 +2206,6 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_AdaptiveLens: import only the focused optical module")
             check('#include "../Core/EchelonFX_RayTracing.fxh"' not in src,
                   "EchelonFX_AdaptiveLens: do not import unused ray-generation and lighting modules")
-        if eid == "EchelonFX_VirtualLights":
-            base_pos = src.find('#include "../Core/EchelonFX_RayTracing.fxh"')
-            spatial_pos = src.find('#include "../Core/EchelonFX_RayTracingSpatial.fxh"')
-            optical_pos = src.find('#include "../Core/EchelonFX_RayTracingOptical.fxh"')
-            check(base_pos >= 0 and spatial_pos > base_pos and optical_pos > spatial_pos,
-                  "Virtual Lights must import the optional optical blocker helpers after the base and spatial ray-tracing contracts")
         if eid == "EchelonFX_TemporalStabilization":
             check('#include "../Core/EchelonFX_RayTracingTemporal.fxh"' in src,
                   "EchelonFX_TemporalStabilization: import only the focused store-clamp module")
@@ -2289,14 +2284,27 @@ def validate(root: Path) -> dict[str, Any]:
                   and "float EFX_RT_IGN(float2 pixelPos)" not in rt_src
                   and "float EFX_RT_IGN(float2 pixelPos)" not in rt_optical_src,
                   "single-source Noise core must export IGN and be imported by the base and optional optical contracts")
+            rt_depth_path = group / "Core" / "EchelonFX_RayTracingDepth.fxh"
+            rt_depth_src = rt_depth_path.read_text(encoding="utf-8") if rt_depth_path.is_file() else ""
+            check(rt_depth_path.is_file() and "#pragma once" in rt_depth_src
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_depth_src
+                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_src
+                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_optical_src
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_src
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_optical_src,
+                  "single-source Ray-Tracing Depth core must provide the shared shell blocker to base and optional optical contracts")
             check("#pragma once" in rt_optical_src
                   and "float EFX_RT_IGN(float2 pixelPos)" not in rt_optical_src
-                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_optical_src
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_optical_src
                   and "float EFX_RT_LightShaftOcclusion(float2 uv, float receiverDepth, float2 lightUV," in rt_optical_src,
-                  "focused optical module must own only the optional depth-shell blocker and radial light-shaft helpers")
+                  "focused optical module must own only the optional radial light-shaft gather")
             check("float EFX_RT_IGN(float2 pixelPos)" in noise_src
                   and '#include "EchelonFX_RayTracingOptical.fxh"' not in rt_src,
                   "the shared IGN implementation belongs to the single Noise core; optical helpers must remain optional")
+            check("float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_depth_src
+                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_src
+                  and '#include "EchelonFX_RayTracingOptical.fxh"' not in rt_src,
+                  "the shared depth-shell predicate belongs to its focused core, not the optical-only module")
             check(rt_temporal_path.is_file(), "focused Ray Tracing temporal-history module must exist")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src and "#pragma once" in rt_temporal_src,
                   "focused temporal-history module must provide the shared motion-distance decay and its include guard")
