@@ -844,7 +844,7 @@ def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tup
         if "hidden" in attrs and attrs["hidden"].lower() == "true":
             continue
         if "ui_text" in attrs:
-            title = attrs["ui_text"].replace(r"\\n", "").strip()
+            title = attrs["ui_text"].replace(r"\n", "").strip()
             sections.append((title, []))
             current_index = len(sections) - 1
             continue
@@ -861,7 +861,7 @@ def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tup
 
 
 def _category_order(source: str) -> list[str]:
-    match = re.search(r'ui_category_order\\s*=\\s*"([^"]*)"', source)
+    match = re.search(r'ui_category_order\s*=\s*"([^"]*)"', source)
     return _combo_items(match.group(1)) if match else []
 
 
@@ -1740,8 +1740,8 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Vignette Presence Gain must be a direct Adaptive Lens control")
             for uniform_name in ("EFX_AL_AmbientDirtInvertH", "EFX_AL_AmbientDirtInvertV",
                                  "EFX_AL_DirtInvertH", "EFX_AL_DirtInvertV"):
-                match = re.search(r"uniform\\s+int\\s+" + re.escape(uniform_name) +
-                                  r"\\s*<(?P<attrs>.*?)>\\s*=\\s*\\d+\\s*;", src, re.S)
+                match = re.search(r"uniform\s+int\s+" + re.escape(uniform_name) +
+                                  r"\s*<(?P<attrs>.*?)>\s*=\s*\d+\s*;", src, re.S)
                 check(match is not None and _annotation_attrs(match.group("attrs")).get("ui_type") == "combo"
                       and selector_items(src, uniform_name) == ["Normal", "Mirrored"],
                       f"{eid}: {uniform_name} must be a Normal/Mirrored dropdown")
