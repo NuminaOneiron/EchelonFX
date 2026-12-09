@@ -1567,6 +1567,27 @@ def validate(root: Path) -> dict[str, Any]:
             check("dustPresetChroma" in src and "dustEnvChroma" in src and "EFX_Dust_Haze_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
         if eid == "EchelonFX_VirtualLights":
             check("lightLocalChroma" in src and "lightEnvChroma" in src and "anyAdaptation" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
+            # Repeated light slots share the same intensity/scattering contract.
+            for control, expected_default, expected_tooltip in (
+                ("Intensity", "0.0", "Overall brightness of this light. 0 disables the light and skips its occlusion march; higher values increase its emitted contribution."),
+                ("Scattering", "0.0", "Strength of this light's scattered halo and volumetric in-scattering. 0 disables scattered radiance; higher values increase the glow. The source core is unaffected."),
+            ):
+                declarations = [
+                    next((line for line in src.splitlines()
+                          if f"uniform float  EFX_VL_Light{slot}{control}" in line), "")
+                    for slot in (1, 2, 3)
+                ]
+                tooltip_values = [
+                    (re.search(r'ui_tooltip\\s*=\\s*"([^"]*)"', line) or [None, ""])[1]
+                    for line in declarations
+                ]
+                defaults = [
+                    (re.search(r">\\s*=\\s*([^;]+);", line) or [None, ""])[1].strip()
+                    for line in declarations
+                ]
+                check(all(declarations) and tooltip_values == [expected_tooltip] * 3
+                      and defaults == [expected_default] * 3,
+                      f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
         if eid == "EchelonFX_Reflections":
             reflection_source = src.casefold()
             check(selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"]
