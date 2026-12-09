@@ -5,9 +5,9 @@
 **Scope:** `Shaders/EchelonFX` and its `Harness/` validation suite  
 **Branch:** `work/echelonfx`  
 **Current workstream baseline revision:** `71263fdc8eaf21204fc9435c00b9abf9c833e4e9`  
-**Current measured revision:** `fc358930f84683ea8369bfb5adbd8dc51f30c948`  
+**Current measured revision:** `9d83a3b083ccef39eddfcb2dac8a00d124e2890b`  
 **Baseline Harness run:** `EchelonFX_20261209-131903_7qud` (2026-12-09 13:19:03–13:20:22 UTC)  
-**Measured Harness run:** `EchelonFX_20261209-161807_vulv` (2026-12-09 16:18:07–16:19:09 UTC; CI run `48347034157`)
+**Measured Harness run:** `EchelonFX_20261209-163152_tr7l` (2026-12-09 16:31:52–16:32:44 UTC; CI run `48350013090`)
 
 This report records actual source and Harness measurements. It separates structural compile-input reductions from compiler timing observations and does not claim unmeasured GPU or cold-start gains.
 
@@ -863,9 +863,9 @@ This keeps one definition for IGN and preserves the deterministic noise function
 
 ## 17. Current branch baseline, measured deltas and validation
 
-### 17.1 Current source and translation-unit inventory
+### 17.1 Current inventory and include graph
 
-The starting point for this workstream is the post-standalone-SkyAtmosphere-removal tree at `71263fdc8eaf21204fc9435c00b9abf9c833e4e9`. The measured tree is `fc358930f84683ea8369bfb5adbd8dc51f30c948`.
+The starting snapshot for this workstream is the 21-effect tree at `71263fdc8eaf21204fc9435c00b9abf9c833e4e9`. The current measured tree is `9d83a3b083ccef39eddfcb2dac8a00d124e2890b`.
 
 | Metric | Baseline | Current | Change |
 |---|---:|---:|---:|
@@ -876,109 +876,114 @@ The starting point for this workstream is the post-standalone-SkyAtmosphere-remo
 | Visible / exposed UI uniforms | 1,421 | 1,421 | 0 |
 | Texture declarations | 49 | 49 | 0 |
 | Sampler declarations | 49 | 49 | 0 |
-| EchelonFX headers | 33 | 36 | +3 |
-| Direct effect include directives | 117 | 117 | 0 |
-| Unique include graph edges | 155 | 161 | +6 |
-| Transitive EFX include-edge visits | 447 | 462 | +15 |
+| EchelonFX headers | 33 | 38 | +5 |
+| Direct effect include directives | 117 | 120 | +3 |
+| Unique include graph edges | 155 | 165 | +10 |
+| Transitive EchelonFX include-edge visits | 447 | 466 | +19 |
 | Maximum include depth | 3 | 3 | 0 |
-| Effect source bytes | 2,369,018 | 2,369,011 | −7 |
-| Header source bytes | 445,873 | 449,583 | +3,710 |
-| Total EchelonFX source bytes | 2,814,891 | 2,818,594 | +3,703 |
-| Preprocessed output bytes | 2,578,287 | 2,571,273 | **−7,014 (−0.27%)** |
-| Compiler runs | 189 | 189 | 0 |
+| Effect source bytes | 2,369,018 | 2,369,164 | +146 |
+| Header source bytes | 445,873 | 451,465 | +5,592 |
+| Total EchelonFX source bytes | 2,814,891 | 2,820,629 | +5,738 |
+| Preprocessed output bytes (all 21 effects) | 2,578,287 | 2,566,322 | **−11,965 (−0.46%)** |
+| Compiler invocations | 189 | 189 | 0 |
 | Compiler warnings | 0 | 0 | 0 |
 
-The three additional headers are `EchelonFX_SceneColor.fxh`, `EchelonFX_Noise.fxh`, and `EchelonFX_RayTracingDepth.fxh`. They do not add effects, techniques, uniforms, textures, samplers or passes. The graph now has six more unique edges and fifteen more transitive edge visits; the refactor therefore does **not** reduce raw graph edge count. It instead removes broad helper bodies from translation units that did not use them. The measurable result is 7,014 fewer preprocessed bytes while preserving all 21 compile units and their public symbol/control inventory.
+The five focused headers added in this workstream are `EchelonFX_SceneColor.fxh`, `EchelonFX_Noise.fxh`, `EchelonFX_RayTracingDepth.fxh`, `EchelonFX_RayTracingOklab.fxh`, and `EchelonFX_RayTracingReflections.fxh`. The include graph has **more** edges and visits, not fewer. The optimization is therefore not a reduction in graph cardinality; it is better ownership and less irrelevant source in consumers that do not need those helper bodies. The measured preprocessed input is 11,965 bytes lower despite the extra small headers and include declarations.
 
-Texture-footprint estimates and static GPU cost metrics remain unchanged from the baseline: 394,414,620 estimated texture bytes, 769 samples/pixel, estimated ALU weight 12,065, and maximum technique sample count 326. These are source/policy estimates, not measured physical VRAM use or GPU frame time.
+The source inventory remains stable: no effect/technique identity, public control, texture, sampler, or pass was removed. The 1,493/1,421 uniform figures are declaration/exposure inventory counts, not unique labels.
 
-### 17.2 Per-effect preprocessed source changes
+Static source-cost indicators remain 769 samples/pixel, estimated ALU weight 12,065, and a 326 maximum per-technique sample estimate. These are analysis estimates, not measurements of GPU execution, VRAM use, or frame time.
 
-Only the following production translation units changed in preprocessed size. Other effect translation units remained byte-for-byte equal in the measured compiler output.
+### 17.2 Per-effect preprocessed-source changes
 
-| Effect | Baseline preprocessed bytes | Current bytes | Delta |
+The following translation units account for the net reduction. The remaining 13 effects are unchanged in preprocessed size relative to the baseline snapshot.
+
+| Effect | Baseline bytes | Current bytes | Delta |
 |---|---:|---:|---:|
-| Adaptive Lens | 233,841 | 231,092 | **−2,749** |
-| Depth of Field | 141,467 | 137,715 | **−3,752** |
-| Ambient Occlusion | 176,617 | 176,205 | −412 |
-| Global Illumination | 161,018 | 160,606 | −412 |
-| Reflections | 196,036 | 195,624 | −412 |
-| Volumetric Dust | 173,783 | 174,026 | +243 |
-| Volumetric Fog | 149,510 | 149,753 | +243 |
-| Virtual Lights | 232,338 | 232,575 | +237 |
-| Remaining 13 effects | unchanged | unchanged | 0 |
-| **Suite total** | **2,578,287** | **2,571,273** | **−7,014** |
+| Adaptive Lens | 233,841 | 231,092 | −2,749 |
+| Depth of Field | 141,467 | 137,715 | −3,752 |
+| Ambient Occlusion | 176,617 | 174,369 | −2,248 |
+| Volumetric Dust | 173,783 | 172,718 | −1,065 |
+| Volumetric Fog | 149,510 | 148,445 | −1,065 |
+| Virtual Lights | 232,338 | 231,267 | −1,071 |
+| Global Illumination | 161,018 | 160,714 | −304 |
+| Reflections | 196,036 | 196,325 | **+289** |
+| Other 13 effects | unchanged | unchanged | 0 |
+| **Suite total** | **2,578,287** | **2,566,322** | **−11,965** |
 
-The two scene-color consumers account for most of the reduction. The RT Noise/Depth extraction reduces optical helper exposure for AO, GI and Reflections, but it also adds the explicit Noise/Depth module imports to consumers that still require those shared primitives (Dust, Fog and Virtual Lights). This explains their small increases. The change is a net compiler-input improvement, not a claim that every effect got smaller.
+Reflections is a small per-effect regression (+289 preprocessed bytes): its new, consumer-specific Oklab and scene-mip modules add more include/guard overhead than the removed in-base declarations. The overall suite still improves because the other ray-tracing consumers no longer parse helper bodies that they do not call. This trade-off is recorded rather than hidden.
 
-### 17.3 Current compile-cost and pass-count rankings
+### 17.3 Current compile-cost and structural offenders
 
-The following compile-cost medians are from the current Linux run (Intel Xeon Platinum 8573C), across nine compiler targets. They are reported as current observations only; the baseline measurements were taken on a different host and are not used to claim a cross-machine timing improvement.
+The ranking below is from the current compiler-profile run on an Intel Xeon Platinum 8573C host. The median is over nine target compiles for the effect. It is a same-run comparison of current hotspots, not a before/after CPU timing claim; the original baseline used a different host.
 
-| Rank | Effect | Current median compile ms | Preprocessed bytes | Transitive headers | Header bytes | Passes |
-|---:|---|---:|---:|---:|---:|---:|
-| 1 | Reflections | 59 | 195,624 | 13 | 261,333 | 4 |
-| 2 | Adaptive Lens | 56 | 231,092 | 13 | 197,379 | 38 |
-| 3 | Ambient Occlusion | 53 | 176,205 | 16 | 261,507 | 9 |
-| 4 | Virtual Lights | 44 | 232,575 | 18 | 297,788 | 3 |
-| 5 | Volumetric Dust | 44 | 174,026 | 16 | 290,408 | 1 |
-| 6 | Global Illumination | 42 | 160,606 | 15 | 262,491 | 4 |
-| 7 | Volumetric Fog | 40 | 149,753 | 16 | 285,441 | 1 |
-| 8 | Depth of Field | 34 | 137,715 | 9 | 160,088 | 6 |
-| 9 | Color Tone | 29 | 118,842 | 7 | 155,686 | 1 |
-| 10 | Framework | 28 | 119,470 | 7 | 165,398 | 14 |
+| Compile rank | Effect | Median compile ms | Preprocessed bytes | Transitive headers | Header bytes | Passes | ALU estimate |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 48 | 231,092 | 13 | 197,379 | 38 | 2,010 |
+| 2 | Reflections | 48 | 196,325 | 15 | 262,555 | 4 | 876 |
+| 3 | Ambient Occlusion | 42 | 174,369 | 16 | 257,454 | 9 | 868 |
+| 4 | Virtual Lights | 36 | 231,267 | 18 | 293,735 | 3 | 583 |
+| 5 | Volumetric Dust | 36 | 172,718 | 16 | 286,355 | 1 | 582 |
+| 6 | Global Illumination | 36 | 160,714 | 16 | 262,906 | 4 | 690 |
+| 7 | Volumetric Fog | 32 | 148,445 | 16 | 281,388 | 1 | 536 |
+| 8 | Depth of Field | 30 | 137,715 | 9 | 160,088 | 6 | 842 |
+| 9 | Framework | 24 | 119,470 | 7 | 165,398 | 14 | 306 |
+| 10 | Color Tone | 24 | 118,842 | 7 | 155,686 | 1 | 477 |
 
-The largest current transitive header-volume consumers are Virtual Lights (18 headers / 297,788 bytes), Volumetric Dust (16 / 290,408), Volumetric Fog (16 / 285,441), Global Illumination (15 / 262,491), Ambient Occlusion (16 / 261,507), and Reflections (13 / 261,333). These are the next compile-input audit targets; any further split must be justified by consumer call graphs and kept single-sourced.
+The largest transitive include-volume consumers are Virtual Lights (18 headers / 293,735 bytes), Volumetric Dust (16 / 286,355), Volumetric Fog (16 / 281,388), Global Illumination (16 / 262,906), Reflections (15 / 262,555), and Ambient Occlusion (16 / 257,454). Include volume alone is not sufficient to decide a split: the next refactor should be driven by function-level consumer analysis and should retain one implementation per shared API.
 
-The current pass-count ranking remains:
+The pass-count ranking is:
 
-| Rank | Effect | Passes |
-|---:|---|---:|
-| 1 | Adaptive Lens | 38 |
-| 2 | Framework | 14 |
-| 3 | HDR | 11 |
-| 4 | Ambient Occlusion | 9 |
-| 5 | Bloom | 7 |
-| 6 | Depth of Field | 6 |
-| 7 | Reflections | 4 |
-| 8 | Global Illumination | 4 |
-| 9 | Temporal Stabilization | 4 |
-| 10 | Virtual Lights | 3 |
+| Pass rank | Effect | Passes | Current preprocessed bytes | Median compile ms | ALU estimate |
+|---:|---|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 38 | 231,092 | 48 | 2,010 |
+| 2 | Framework | 14 | 119,470 | 24 | 306 |
+| 3 | HDR | 11 | 111,355 | 23 | 577 |
+| 4 | Ambient Occlusion | 9 | 174,369 | 42 | 868 |
+| 5 | Bloom | 7 | 93,681 | 20 | 574 |
+| 6 | Depth of Field | 6 | 137,715 | 30 | 842 |
+| 7 | Reflections | 4 | 196,325 | 48 | 876 |
+| 8 | Global Illumination | 4 | 160,714 | 36 | 690 |
+| 9 | Temporal Stabilization | 4 | 85,908 | 19 | 335 |
+| 10 | Virtual Lights | 3 | 231,267 | 36 | 583 |
 
-No pass fusion or MRT consolidation was made. ReShade executes the enabled technique's passes sequentially, and a pass cannot sample a texture while that texture is bound as its render target. Any candidate fusion that changes ping-pong, temporal history, blur ordering or resource lifetime requires image-equivalence captures and runtime validation before being accepted.
+The 38-pass Adaptive Lens remains the clear pass-count outlier. No pass was removed or fused in this workstream. The blur, anamorphic, flare, temporal-history and pivot-history chains have ordering and ping-pong dependencies. A convolution rewrite or shared intermediate needs image-equivalence captures and a live ReShade runtime check before it can be called behavior-preserving.
 
-### 17.4 Current dedicated EchelonFX validation
+### 17.4 Dedicated EchelonFX validation
 
-The dedicated `echelonfx-deep-validation` workflow completed successfully on 2026-12-09 for commit `fc358930f84683ea8369bfb5adbd8dc51f30c948`, run `48347034157`. The run ID was `EchelonFX_20261209-161807_vulv`.
+The `echelonfx-deep-validation` workflow completed successfully for commit `9d83a3b083ccef39eddfcb2dac8a00d124e2890b`, run `48350013090`. The report run ID is `EchelonFX_20261209-163152_tr7l`.
 
 | Validation | Result |
 |---|---:|
-| Effect/target compiler matrix | 189 / 189 passed across 9 targets |
+| Effect / target compiler matrix | 189 / 189 passed across 9 targets |
 | Compiler warnings | 0 |
-| Selector and quality/implementation cases | 682 / 682 passed (45 selectors) |
+| Selector and quality/implementation cases | 682 / 682 passed |
+| Selector definitions | 45 |
 | Stress scenarios | 31 / 31 passed |
 | Stress compile operations | 2,604 |
 | Unresolved includes | 0 |
 | Include cycles | 0 |
-| Static numeric critical findings | 0 |
+| Duplicate function signatures | 0 |
+| Critical numerical findings | 0 |
 | Required-target portability violations | 0 |
-| Static semantic/structural critical findings | 0 |
+| Semantic / structural critical findings | 0 |
 | Regression golden | Pass |
 | Static performance thresholds | Pass |
-| Resource budgets | 6 / 6 resolutions passed |
-| Visual tolerance capture comparison | Skipped — no capture pairs supplied |
+| Visual-tolerance capture comparison | Skipped — no before/after captures supplied |
 
-The 189 compiles cover all 21 effects across d3d9-sm30, d3d10-sm40, d3d11-sm41, d3d11-sm50, d3d12-sm60, d3d12-sm66, OpenGL GLSL, Vulkan GLSL and Vulkan SPIR-V. On this Linux host, DXBC/DXIL bytecode generation remains a platform-specific limitation: the compiler validates the HLSL codegen path rather than producing D3D bytecode. A live ReShade runtime load, physical-GPU execution, and captured visual-equivalence tests were not performed.
+The 189 compile invocations cover every effect on d3d9-sm30, d3d10-sm40, d3d11-sm41, d3d11-sm50, d3d12-sm60, d3d12-sm66, OpenGL GLSL, Vulkan GLSL, and Vulkan SPIR-V. The matrix validates the HLSL code-generation path for Direct3D targets; this run did not build a live ReShade runtime package or test a physical GPU.
 
-### 17.5 Generic Harness workflow limitations
+### 17.5 Generic Harness limitations
 
-The separate generic `shader-harness` workflow (run `48347034276`) remains red, but the failure is not an EchelonFX production shader regression. Its Linux job explicitly reported the `EchelonFX` group as PASS; the `_root` fixture group failed because it contains intentionally broken test fixtures, and the broader round-8/9 tree gate could not execute vendored `spirv-val` / `glslangValidator` or a usable lavapipe/vkexec GPU host. The Windows job failed the generated catalog-freshness check (LUT atlas, dirt texture normalization and generated catalog header). The EchelonFX-specific deep-validation workflow is the authoritative shader-suite gate for this workstream; the generic failures remain visible and are not waived.
+The separate generic `shader-harness` workflow (run `48350012853`) remains failed. Its Linux job explicitly reports the production `EchelonFX` group as **PASS**, while the `_root` fixture group fails because its test fixtures deliberately contain broken include/resource declarations. The broader tree gates also cannot run the vendored `spirv-val` / `glslangValidator` checks or execute lavapipe/vkexec in that environment. The Windows job reaches the generated-catalog freshness checks but fails because generated LUT atlas files, a nonstandard dirt texture, and a generated catalog header are stale. These are Harness/repository-tree issues distinct from the dedicated EchelonFX production compile and validation result; they were not suppressed or allowlisted.
 
 ### 17.6 Scope and remaining work
 
-This stage makes source/include ownership changes only. It preserves all 21 effect and technique identities, all 1,493 uniform declarations and 1,421 visible controls, all implementation and quality selectors, all five-level UI selectors including Global semantics, all 49 texture and sampler declarations, and all 115 passes. The effect source bodies moved into SceneColor, Noise and RayTracingDepth are single-sourced; no GPU algorithm, pass order, UI default, preset ID or user-facing value was intentionally changed.
+This stage changes source ownership and import boundaries only. It preserves the 21 effects, 21 techniques, 115 passes, 1,493 uniform declarations, 1,421 exposed controls, texture/sampler inventory, selector values, quality choices, preset IDs, and Framework shared-setting behavior. The moved helper bodies are single-sourced and were not mathematically rewritten. The measured benefit is a 0.46% reduction in preprocessed translation-unit input; no controlled compile-time speedup or GPU frame-time improvement is claimed.
 
-The highest-value remaining structural targets are the Reflections, Virtual Lights, AO/GI and Volumetric translation units. The 38-pass Adaptive Lens technique is still the top pass-count outlier. Its blur, anamorphic, flare, motion-history and pivot-history chains were not fused because their ordering and ping-pong dependencies are semantically significant; a safe reduction needs externally captured reference renders and a ReShade runtime test. Shared Framework settings, coupled parameters and quality-tier simplification have not been consolidated in this stage.
+The include graph itself has grown from 155 to 165 unique edges, and transitive edge visits from 447 to 466, because the focused modules introduce explicit imports. This is an ownership improvement, not a smaller graph by raw edge count.
+
+The remaining requested workstreams—unified shared settings, coupled-parameter migration, five-tier quality behavior redesign, Adaptive Lens/Framework pass fusion, cross-effect intermediate reuse, and comprehensive visual/runtime validation—are not complete. The current top structural targets remain Reflections, Virtual Lights, AO/GI and the volumetric effects for further header analysis; Adaptive Lens remains the pass-count hotspot. No user setting was merged or removed, no technique was bundled, and no pass fusion was attempted without visual-equivalence evidence.
 
 
 ## 18. Consumer-specific Oklab and history-bus helpers
