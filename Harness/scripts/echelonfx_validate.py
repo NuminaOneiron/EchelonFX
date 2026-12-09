@@ -977,8 +977,7 @@ def validate(root: Path) -> dict[str, Any]:
     check("EFX_AdaptiveSamplingState" not in kernel_source
           and "EFX_Kernel_AdaptiveSamplingState(" not in kernel_source
           and "EFX_AdaptiveSamplingState" in adaptive_sampling_source
-          and "EFX_Kernel_AdaptiveSamplingState(" in adaptive_sampling_source
-          and '#include "EchelonFX_Kernel.fxh"' in adaptive_sampling_source,
+          and "EFX_Kernel_AdaptiveSamplingState(" in adaptive_sampling_source,
           "the framework/local adaptive-state resolver must remain in the six-consumer optional Adaptive Sampling module")
     check("EFX_RTGlobalState" not in kernel_source
           and "EFX_Kernel_RTState(" not in kernel_source

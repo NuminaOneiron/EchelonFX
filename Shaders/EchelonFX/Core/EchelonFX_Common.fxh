@@ -751,6 +751,7 @@ float EFX_AxisDepthAt(float4 axisDepths, int index)
 // Optional algorithm modules are kept out of this always-included core.
 // Effects import only the focused headers whose functions they consume:
 // Upsampling, FilmGrain, Neighborhood, ExposureMetering, VolumetricCore,
-// ChromaticAberration, HighlightCore, GatherKernels, BrightPass and DetailAnalysis.
+// ChromaticAberration, HighlightCore, GatherKernels, BrightPass, DetailAnalysis
+// and LinearHDR.
 // Each implementation has one definition; these headers partition ownership,
 // they do not fork or duplicate algorithms.

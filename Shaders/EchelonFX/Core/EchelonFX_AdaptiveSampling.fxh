@@ -12,7 +12,7 @@ This file is open-source and provided to the community "as is" without any expre
 
 EchelonFX | Adaptive Sampling
 
-Shared bounded sample-budget policy and frame-time response. These pure helpers are imported only by effects that expose adaptive sampling.
+Shared bounded sample-budget policy and framework/local adaptive-state resolver. This header is imported by the six adaptive-sampling consumers.
 
 =============================================================================*/
 #pragma once

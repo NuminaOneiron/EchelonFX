@@ -66,15 +66,14 @@ def audit(root: Path) -> int:
         if not condition:
             errors.append(message)
 
-    kernel = (root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
     framework = (root / "Shaders/EchelonFX/Core/EchelonFX_Framework.fx").read_text(encoding="utf-8")
     adaptive_sampling = (root / "Shaders/EchelonFX/Core/EchelonFX_AdaptiveSampling.fxh").read_text(encoding="utf-8")
 
     require(
-        "clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)" in kernel
-        and "clamp(texel9.z, 0.0, 0.25)" in kernel
-        and "state.skipLowDepthWeightColor = state.skipLowDepthWeightThreshold > 0.0;" in kernel
-        and "texel9.z > 0.5" not in kernel,
+        "clamp(localSkipLowDepthWeightThreshold, 0.0, 0.25)" in adaptive_sampling
+        and "clamp(texel9.z, 0.0, 0.25)" in adaptive_sampling
+        and "state.skipLowDepthWeightColor = state.skipLowDepthWeightThreshold > 0.0;" in adaptive_sampling
+        and "texel9.z > 0.5" not in adaptive_sampling,
         "shared resolver must preserve the published 0-0.25 threshold rather than treating it as a Boolean",
     )
     require(
