@@ -1071,12 +1071,12 @@ def validate(root: Path) -> dict[str, Any]:
                   + r"\s*;[^\n]*>\s*=\s*" + re.escape(default) + r";",
                   declarations[0]) is not None,
               f"{control}: expected one slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
-    check("#define EFX_PRESET_SOURCE             2" in volumetric_core_source
-          and "#define EFX_PRESET_WARM               3" in volumetric_core_source
-          and "#define EFX_PRESET_COLD               4" in volumetric_core_source
-          and "#define EFX_PRESET_CUSTOM             5" in volumetric_core_source
-          and "#define EFX_PRESET_CHROMATICITY_LUMA  6" in volumetric_core_source
-          and "#define EFX_PRESET_LUMINANCE_HUE      7" in volumetric_core_source,
+    check("#define EFX_PRESET_SOURCE             2" in scene_color_source
+          and "#define EFX_PRESET_WARM               3" in scene_color_source
+          and "#define EFX_PRESET_COLD               4" in scene_color_source
+          and "#define EFX_PRESET_CUSTOM             5" in scene_color_source
+          and "#define EFX_PRESET_CHROMATICITY_LUMA  6" in scene_color_source
+          and "#define EFX_PRESET_LUMINANCE_HUE      7" in scene_color_source,
           "legacy color-preset IDs 0..5 must remain unchanged and the two hybrid modes must append at IDs 6 and 7")
     expected_preset_items = ["Natural", "Chroma", "Source", "Warm", "Cold", "Custom",
                              "Chromaticity Luma", "Luminance Hue"]
