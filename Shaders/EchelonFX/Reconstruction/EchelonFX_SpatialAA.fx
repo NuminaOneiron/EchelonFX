@@ -487,7 +487,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // views remain available as on-demand previews.
     if (debugMode != 6)
         if (EFX_AA_OverrideDD || (debugMode >= 7 && debugMode <= 9))
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 7, region);
     return EFX_DebugOutput(src, raw, finalColor, debugMode, edge.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);

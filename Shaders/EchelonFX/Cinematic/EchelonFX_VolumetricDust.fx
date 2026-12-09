@@ -246,7 +246,7 @@ uniform float EFX_Dust_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category =
 uniform float EFX_Dust_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Lower bound on the Ray Tracing path-march sample budget under frame-time pressure, as a ratio of the requested count (clamped to 0.25-1.0)."; > = 0.5;
 
 // 6. Blending (centralized EchelonFX blending + standardized local override)
-//    Override presence-scaling: when Override Blending Mode is enabled, the
+//    Override region-scoping: when Override Blending Mode is enabled, the
 //    blend mode and opacity are restricted to the areas where volumetric
 //    dust is active (the dust presence factor). When the Override setting is
 //    disabled, the global full-screen settings from EchelonFX_Framework.fx
@@ -292,7 +292,7 @@ uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 // ===========================================================================
 // 8. Debanding & Dithering (centralized EchelonFX DD + local override)
 //    Override presence-scaling: when Override Debanding & Dithering is
-//    enabled, the debanding and dithering strengths are restricted to the
+//    enabled, the processed composite is restricted to the
 //    areas where volumetric dust is active (the dust presence factor). When
 //    the Override setting is disabled, the global full-screen settings from
 //    EchelonFX_Framework.fx apply.
@@ -1281,17 +1281,11 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // global full-screen settings process this effect's output.
     if (EFX_Dust_OverrideDD)
     {
-        // Override Debanding & Dithering ON: the local systems are restricted
-        // to the areas or regions where the volumetric dust is active - the
-        // strengths are pre-scaled by the dust presence so the kernel itself
-        // is presence-shaped (the Fog and GI consumers' shared contract form;
 
-        // it back down, which produces different LSB statistics at partial
-        // presence than the strength-scaled form the suite standardizes on).
-        EFX_DebandDitherState effectiveDD = ddState;
-        effectiveDD.debandStrength *= dustPresence;
-        effectiveDD.ditherStrength *= dustPresence;
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 12);
+        // Local DD is blended only into the effect's active contribution
+        // region. The scoped kernel returns the composite before sampler work
+        // when the region is zero; the Framework route remains full-screen.
+finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, saturate(region * dustPresence));
     }
     else if (debugMode >= 12 && debugMode <= 14)
     {

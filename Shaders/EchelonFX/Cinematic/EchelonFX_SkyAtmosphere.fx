@@ -140,7 +140,11 @@ float4 EFX_Sky_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
     float region = depthState.usable
         ? EFX_Kernel_DepthGateD(depth, depthState, presence)
-        : 1.0;
+        : (EFX_Sky_Implementation == 0 ? 1.0 : saturate(presence));
+    // The analytic branch's sky mask is already in rawRGB when depth is
+    // unavailable; use that mask only for local DD scoping, not a second
+    // composite fade. Aerial Perspective has no active region without depth.
+    float ddRegion = depthState.usable ? region : saturate(presence);
 
     float3 skyMasked = lerp(src.rgb, rawRGB, saturate(EFX_Sky_Strength));
     float4 raw = float4(skyMasked, src.a);
@@ -154,7 +158,7 @@ float4 EFX_Sky_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, grainDelta);
 
     if (EFX_Sky_OverrideDD && debugMode < 9)
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
+        finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, ddRegion);
     else if (debugMode >= 9 && debugMode <= 11)
         finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
 

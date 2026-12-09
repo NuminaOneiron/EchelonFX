@@ -1144,10 +1144,11 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // states as on-demand previews of the resolved systems.
     if (EFX_Fog_OverrideDD)
     {
-        EFX_DebandDitherState effectiveDD = ddState;
-        effectiveDD.debandStrength *= fogPresence;
-        effectiveDD.ditherStrength *= fogPresence;
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
+
+        // Local DD is blended only into the effect's active contribution
+        // region. The scoped kernel returns the composite before sampler work
+        // when the region is zero; the Framework route remains full-screen.
+finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * fogPresence));
     }
     else if (debugMode >= 10 && debugMode <= 12)
     {

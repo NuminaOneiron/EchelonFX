@@ -1142,10 +1142,11 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         if (EFX_ColorTone_OverrideDD)
         {
-            EFX_DebandDitherState effectiveDD = ddState;
-            effectiveDD.debandStrength *= colorTonePresence;
-            effectiveDD.ditherStrength *= colorTonePresence;
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 12);
+
+        // Local DD is blended only into the effect's active contribution
+        // region. The scoped kernel returns the composite before sampler work
+        // when the region is zero; the Framework route remains full-screen.
+finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, saturate(region * colorTonePresence));
         }
         else if (debugMode >= 12 && debugMode <= 14)
         {

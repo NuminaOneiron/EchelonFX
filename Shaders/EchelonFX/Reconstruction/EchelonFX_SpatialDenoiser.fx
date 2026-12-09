@@ -409,7 +409,7 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // views remain available as on-demand previews.
     if (debugMode != 6)
         if (EFX_DN_OverrideDD || (debugMode >= 7 && debugMode <= 9))
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 7, region);
     // (The edge/depth diagnostic computes inside the same dnActive gate as
     // the response - view 6 is the only consumer and keeps the analysis
     // fetches alive through the predicate.)

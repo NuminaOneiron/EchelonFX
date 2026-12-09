@@ -1384,6 +1384,14 @@ def validate(root: Path) -> dict[str, Any]:
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
     check('#include "EchelonFX_Common.fxh"' in kernel_source, "kernel header must build on the shared core helpers for the debug views")
+    check("float4 EFX_Kernel_DebandDitherScoped(float4 composite, float2 uv, float2 pixelPos," in kernel_source,
+          "the shared kernel must expose the region-scoped Debanding & Dithering application")
+    check("if (debugMode >= debugBase && debugMode <= debugBase + 2)" in kernel_source
+          and "float scope = saturate(activeRegion);" in kernel_source
+          and "if (scope <= 0.0)" in kernel_source
+          and "float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);" in kernel_source
+          and "lerp(composite.rgb, processed.rgb, scope)" in kernel_source,
+          "the scoped Debanding & Dithering helper must preserve full diagnostic previews, bypass zero-contribution pixels before sampling and blend partial contributions only inside the active region")
     for helper in ("float4 EFX_Kernel_Texel(int index)", "bool EFX_Kernel_Active(float4 texel0)", "bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)", "bool EFX_Kernel_DebugSplitLeft(float4 texel3, bool frameworkActive)", "float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, float globalValue, float fallback)", "int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)", "int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)", "int EFX_Kernel_Debug(int localDebug, bool frameworkActive, int globalDebug)", "struct EFX_DepthState", "EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float localNear, float localFar,", "float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)", "float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)", "float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,"):
         check(helper in kernel_source, f"framework resolution helper missing from the kernel header: {helper!r}")
     check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must let the framework's variation verdict stand alone when the framework runs (the legacy per-effect bufready_depth source was silently dropped in ReShade 5.0 and stays false on 5.0+, so a hard AND would silently disable every depth-dependent feature on modern ReShade; localDepthReady remains the 4.x framework-off fallback)")
@@ -1606,6 +1614,24 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Aerial Perspective must execute only when usable depth is available")
             check(not re.search(r"uniform\s+(?:texture|sampler)\w*\s+", src, re.I),
                   f"{eid}: the analytic implementation must not add private texture or sampler resources")
+            check("float ddRegion = depthState.usable ? region : saturate(presence);" in src
+                  and "debugMode, 9, ddRegion" in src,
+                  f"{eid}: local Debanding & Dithering must follow the analytic sky mask without activating for depth-unavailable Aerial Perspective")
+        scoped_dd_effects = {
+            "EchelonFX_AdaptiveLens", "EchelonFX_SkyAtmosphere",
+            "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog",
+            "EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_ColorTone",
+            "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
+            "EchelonFX_VirtualLights", "EchelonFX_AtrousDenoiser",
+            "EchelonFX_SpatialAA", "EchelonFX_SpatialDenoiser",
+            "EchelonFX_TemporalStabilization",
+        }
+        if eid in scoped_dd_effects:
+            check("EFX_Kernel_DebandDitherScoped(" in src,
+                  f"{eid}: local Debanding & Dithering must use the shared region-scoped kernel wrapper")
+            check("effectiveDD.debandStrength *=" not in src
+                  and "effectiveDD.ditherStrength *=" not in src,
+                  f"{eid}: local Debanding & Dithering must use the contribution mask, not globally scale filter strength")
         if eid == "EchelonFX_VolumetricFog":
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             fog_sections = [

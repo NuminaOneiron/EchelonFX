@@ -614,7 +614,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // views remain available as on-demand previews.
     if (debugMode < 6 || debugMode > 11)
         if (EFX_TAA_OverrideDD || (debugMode >= 12 && debugMode <= 14))
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 12);
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, region);
     // Published-vector diagnostic: direction around neutral at a fixed
     // 16-pixel display reference (valid published vectors up to the
     // provider's Maximum accepted displacement saturate the view),

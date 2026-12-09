@@ -457,7 +457,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // views remain available as on-demand previews.
     if (debugMode != 6)
         if (EFX_ATR_OverrideDD || (debugMode >= 9 && debugMode <= 11))
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9);
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, region);
     return EFX_DebugOutput(src, raw, finalColor, debugMode, filtered.aaa, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);

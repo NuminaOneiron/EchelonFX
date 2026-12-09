@@ -1235,7 +1235,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // untouched here and only the shared diagnostic views 10-12 keep their
         // on-demand preview (the shared settings are never applied a second time).
         if (EFX_VL_OverrideDD || (debugMode >= 10 && debugMode <= 12))
-            finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
+            finalOff = EFX_Kernel_DebandDitherScoped(finalOff, uv, pos.xy, ddState, debugMode, 10, 0.0);
         return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
@@ -1585,13 +1585,11 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
     if (EFX_VL_OverrideDD)
     {
-        // Override ON: the LOCAL systems are scoped to the effect presence
-        // (strengths scaled by where the effect actively contributes), so the
-        // local application lands exactly where the effect is active.
-        EFX_DebandDitherState effectiveDD = ddState;
-        effectiveDD.debandStrength *= lightPresence;
-        effectiveDD.ditherStrength *= lightPresence;
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
+
+        // Local DD is blended only into the effect's active contribution
+        // region. The scoped kernel returns the composite before sampler work
+        // when the region is zero; the Framework route remains full-screen.
+finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * lightPresence));
     }
     else if (debugMode >= 10 && debugMode <= 12)
     {
