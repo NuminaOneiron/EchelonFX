@@ -644,7 +644,7 @@ float4 EFX_Framework_OriginalPixel(float4 pos : SV_Position, float2 uv : TEXCOOR
 // Full-screen chromatic-aberration pass. The framework is the CA publisher
 // (EFX_Framework_Pixel writes the resolved CA mode/strength/spread into the
 // control texture every effect consumes), but publication alone does not paint
-// pixels: prior to this pass, CA reached the back buffer only inside each
+
 // effect's affected region (the local EFX_CA_Fringe call in each effect's
 // composite), so when OverrideCA was OFF the fringe appeared only where the
 // effect happened to render (e.g. the DoF circle of confusion) and the rest of

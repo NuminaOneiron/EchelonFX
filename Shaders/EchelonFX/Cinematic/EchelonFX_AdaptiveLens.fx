@@ -788,7 +788,7 @@ float EFX_AL_SourceMaskLadder(float2 uv, float lumaC, int quality, out float cen
     // averaging). Exposed so the modulation layer's dirtDrive can lerp
     // between this local response (Atmospheric Response = 0) and the
     // wider neighborhood average returned below (Atmospheric Response = 1).
-    // The prior neighborMaskSum out-param was unused after the AO-NEW-2
+
     // screenMask correction; this replaces it with the local signal the
     // dirtDrive lerp needs (AO-NEW-4).
     centerMask = saturate((lumaC - thr) * scale);
@@ -898,7 +898,7 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
     float3 cellB = lerp(EFX_AL_SpriteCell(zuv, cellBase + 2), EFX_AL_SpriteCell(zuv, cellBase + 3), bright);
     float3 baseBlend = lerp(cellA, cellB, saturate(bright * 0.7 + radial * 0.3));
     // The scenario-extension cells live in row 3 (cells 12-14, one per
-    // category in row order), indexed from the cellBase ROW: the prior
+
     // cellBase+12 form walked off the 4x4 atlas for Chapman (cell 16) and
     // Anamorphic (cell 20), clamping into the veil cell so their scenario
     // extensions never engaged.
@@ -1232,7 +1232,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
                 EFX_AL_ShaftHighlightThreshold);
             // The flare-specific Shaft Near Depth
             // Floor exclusively affects the GHOSTING (the edge-PORTION of the
-            // boost above the base 1.0), NOT the diffuse shaft rays. The prior
+
             // form multiplied the entire boost (including the base 1.0) by the
             // gate, which gated the diffuse shaft everywhere - leaking into the
 
@@ -1309,8 +1309,8 @@ float3 EFX_AL_FlareSpriteMask(float2 uv, float3 field)
     const float zoom = lerp(0.95, 1.2, bright);
     // Radial drift: a 2D positional wobble driven directly by the Starburst
     // Range slider (the hand-held camera shake). The amplitude doubled from
-    // the prior 0.01 to 0.025 so the drift stays clearly visible across the
-    // meaningful slider positions (the prior 0.01 was sub-pixel at most
+
+
     // slider positions; the default remains 0 = no drift).
     // The saturate(slider) * amplitude * sin(...) pattern naturally produces
     // a zero contribution when the slider is 0 — efficient bypass
@@ -1726,7 +1726,7 @@ float3 EFX_AL_ConeOverlap(float3 c)
 float3 EFX_AL_AnSourceGate(float2 coords)
 {
     float3 c = EFX_SampleColor(coords).rgb;
-    // The effective gate floor 0.85 + the adaptive ramp. The prior 0.25
+
     // floor still let ordinary mid-bright scene content (0.3-0.8) partially
     // pass, and the streak's DC-normalized row sum then amplified that
     // residue across the entire display at low slider positions (the user-
@@ -1811,7 +1811,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     }
 
     float3 acc = EFX_AL_AnSourceGate(texcoord) * (2.0 * daytimeAtten);
-    // Per-axis pixel radius (a disc isotropic in PIXELS): the prior scalar
+
     // (PixelSize.x only) applied the horizontal UV radius to the vertical
     // axis too, so at 16:9 the "disc" was a 10 x 5.6 px ellipse and the
     // documented "~20 px source at 1080p" held only horizontally.
@@ -1839,7 +1839,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // flares are unaffected. Decoupled from Override Depth Buffer and the
     // effect-wide Depth Layer system: this gate samples depth directly via
     // EFX_SampleDepth so the culling works whether or not Override Depth Buffer
-    // is enabled (the prior EFX_Kernel_DepthState/EFX_Kernel_DepthGate form
+
     // inherited the OverrideDepth / framework resolution path, which silently
     // disabled the cull whenever Override was off and the framework was
     // inactive). 0.0 (the default) skips the depth fetch entirely
@@ -2055,11 +2055,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // rectangular/slit-aperture diffraction profile that produces the
     // horizontal luminous streak with the central lobe and the diminishing
     // side lobes that taper at the edges (the classic anamorphic look; the
-    // circular Bessel-J1 Airy disc was the prior kernel). Averaged over the
+
     // reference's Sobol multiplier range (3 sub-samples at 0.1 / 0.6 / 1.1),
     // through the soft-knee. Blade-independent (the profile shape is shared;
     // only the direction differs per blade).
-    // Flicker fix: the prior stratified-Halton sub-sampling with a
+
     // per-frame golden-ratio temporal phase decorrelated successive frames'
     // sub-sample positions, but on a stationary bright source the frame-to-
     // frame kernel change was large enough to read as a vibrating streak (the
@@ -2095,7 +2095,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             const float jy = 0.1 + 0.5 * float(s);
             const float v = jy * kernelFreq * t0;
             // Numerically stable sinc (sin(v)/v): the Taylor series
-            // 1 - v^2/6 + v^4/120 ... is used for |v| < 1e-3 (the prior
+
             // sin(v)/(v+1e-7) form was unstable near v = 0 in fp16 - the 1e-7
             // epsilon is below the fp16 precision floor and the division
             // could swing by ~1 ULP frame-to-frame, contributing to the
@@ -2719,7 +2719,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
             // rays sharpen and soften over time. Driven directly by the
             // Starburst Range slider. At 0 the remap collapses to the
             // identity: 0.5 + (halo-0.5)*1.0 (bit-identical). The amplitude
-            // doubled from the prior 0.25 to 0.50 so the spike scintillation
+
             // stays clearly visible across the meaningful slider positions
             // (the slider default remains 0 = no scintillation).
             float haloPattern = EFX_AL_HaloPattern(texcoord, EFX_AL_FlareGeometry, EFX_AL_FlareRays, spriteAngle);
@@ -2920,7 +2920,7 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
     // half: the Top Side shapes the top half-axis and moves the vignette
     // DOWNWARD from the top edge, the Bottom Side shapes the bottom
     // half-axis and shifts the vignette UPWARD from the bottom edge (the
-    // prior mapping had the two reversed). Each side is on the shared
+
     // 0-based reach scale: 0 collapses that axis's coordinate contribution
     // (no darkening from that edge), 1.0 the neutral shared falloff, above
     // 1.0 the darkening extends further inward. The scaling is continuous
@@ -3601,7 +3601,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
             // The warm branch minus the warm-overlay texture (the catalog
             // model carries one): high += highDirt, then the colored-overlay
-            // term contributes 0. The prior chroma-decompose locals
+
             // (highMix/red/green/blue) fed a now-removed warm/cold overlay
             // term and were never read after declaration; removed.
             highOrig = highOrig + highDirt;

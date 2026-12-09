@@ -526,7 +526,7 @@ float3 EFX_ColorTone_Piecewise(float3 x)
             float t = c / max(toeLen, EFX_EPSILON);
             // max(t, 0.0) is bit-identical on the guarded branch (c <= toeLen
             // keeps t in [0, 1] for non-negative c) and defines the power curve
-            // at negative c (the prior raw pow produced NaN for lifted inputs).
+
             y[i] = toeLen * pow(max(t, 0.0), toeStr);
         }
         else if (c <= shldrLen)

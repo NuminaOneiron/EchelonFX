@@ -1568,7 +1568,7 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_VirtualLights":
             check("lightLocalChroma" in src and "lightEnvChroma" in src and "anyAdaptation" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
         if eid == "EchelonFX_Reflections":
-            check('ui_items = "Framework\\0Custom"' in src
+            check(selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"]
                   and 'ui_tooltip = "Selects the camera field-of-view source.' in src
                   and "Camera Field Of View Source is Custom" in src
                   and "Camera Field Of View Source is enabled" not in src,

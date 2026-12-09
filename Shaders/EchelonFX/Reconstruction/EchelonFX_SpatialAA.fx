@@ -318,7 +318,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // same semantics EFX_AA_SmaaSubpixelOffset's 'horizontal' parameter
         // documents), so a horizontal edge blends across N/S and a vertical
         // edge across E/W - the perpendicular of the edge, never along it.
-        // The prior (horizontalGradient >= verticalGradient) form answered
+
         // "which gradient dominates" instead of "which way the edge runs" and
         // blended ALONG straight edges (near-identical neighbors on both
         // sides), leaving dominant-gradient edges effectively un-anti-aliased

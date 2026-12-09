@@ -680,7 +680,7 @@ float4 EFX_HDR_AdaptExposure(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
                  abs(prev.b - EFX_HDR_PreviousExposureEpoch()) < 0.25;
     // Stats.r = targetStops = log2(0.18) - meanLogLuma
     // moves INVERSELY to scene brightness (brighter scene -> meanLogLuma up
-    // -> targetStops down -> stats.r < prev.r). The prior ternary used
+
     // SpeedDown when stats.r < prev.r (scene brightening) — the OPPOSITE of
     // the documented "SpeedUp when the scene grows brighter" (the Adaptation
     // Speed tooltip in the Exposure group) and the conventional
@@ -701,7 +701,7 @@ float4 EFX_HDR_AdaptExposure(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     float pupil = saturate(EFX_HDR_PupilResponse);
     // Base orientation SpeedUp when the scene brightens - stats.r =
     // targetStops moves inversely to brightness, so stats.r < prev.r IS the
-    // brightening side; the prior inverted ternary (SpeedDown on brighten)
+
     // produced the pumping the tooltip warns against.
     float rate = (stats.r < prev.r) ? EFX_HDR_ExposureSpeedUp : EFX_HDR_ExposureSpeedDown;
     // The contraction rate lerps from the bright-side

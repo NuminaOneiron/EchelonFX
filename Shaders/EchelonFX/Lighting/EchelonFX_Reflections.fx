@@ -71,19 +71,19 @@ stride law, hit band, refinement and falloff.
 //      units. Truncating a geometric march at a linear reach means the late
 //      (long) strides never happen: the exponential-stride and glossy-blend references stopped after a few
 //      near-field steps and reported a miss over most of the frame.
-//      FIX: `Ray Length` is now a per-implementation *scale*
+
 //      (EFX_SSR_RayLength / 0.02, so the shipped 0.02 reproduces each
 //      reference's own default exactly) fed to each core's native reach law.
 //  D2  The exponential-stride reference's graze/fade term `saturate(1 - dot(-eyedir, normal))` was
 //      ported verbatim although this file's normal points the other way. On a
 //      floor - the receiver SSR exists for - the term evaluated to 0, so the
 //      Exponential core's confidence was exactly 0 wherever it mattered.
-//      FIX: the sign-corrected form `saturate(1 + dot(viewDir, normal))`.
+
 //  D3  The glossy-blend reference ports as a mirror/hemisphere roughness blend (its own
 //      lineage: the reference linearly blends the mirror direction with a uniform hemisphere
 //      draw using a `pow(1 - (0.5cos(theta)+0.5), rsqrt(InvTonemapper(r)))`
 //      it, which reads as a hard mirror plus noise instead of a glossy lobe.
-//      FIX: the reference blend restored verbatim.
+
 //  D4  The conservative DDA marched in the SSR view space but evaluated the
 //      reference's hit test, which is written in the reference's own
 //      pixel-scaled world (`(uv-0.5)*depth*BUFFER_SIZE`, z = depth * FAR). The
@@ -99,7 +99,7 @@ stride law, hit band, refinement and falloff.
 //      stride (`RayLength * 2z`), so on most receivers the ray steps clean over
 //      the band. The reference has the same weakness, which is why the port
 //      looked dead rather than wrong.
-//      FIX: the reference band is kept and floored by the stride's own z
+
 //      travel (`1.5x`), the same stride-consistency every other reference
 //      implements natively. Documented deviation, methodology preserved.
 //  D6  Surface Target Mode was evaluated in the shared setup only, so a
@@ -112,13 +112,13 @@ stride law, hit band, refinement and falloff.
 //      was survivable, but the branch also consumed the *diagnostic-free*
 //      payload as the "current" estimate while the diagnostic had already been
 //      folded in on some paths.
-//      FIX: current-frame radiance is captured before the resolve, the resolve
+
 //      consumes exactly that value, and the blend is
 //      `lerp(payload, history.rgb, history.a)` on the untouched current result.
 
 //      Ceilings) with the no-gating All mode under one selector index, so the
 //      UI could not express "both horizontal classes" without also disabling
-//      gating entirely. FIX: the selector now exposes them as distinct entries
+
 //      (index 0 = All / no gating, index 4 = Floors + Ceilings / both
 //      horizontal classes gated), and the gate's early-out only short-circuits
 //      index 0 (and any out-of-contract value), so index 4 falls through to the
@@ -137,7 +137,7 @@ stride law, hit band, refinement and falloff.
 //      behind-clause, the screen-diagonal cap) was ~1000x off in meaning: the
 //      windows degenerated to always-pass and every ray's projection collapsed
 //      toward the screen centre - the reflections in unnatural positions.
-//      FIX: the whole core now lives in the reference's own world
+
 //      (EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen / 
 //      EFX_SSR_PixelViewNormal, FOV-corrected so the space is exact metric
 //      view space), the direction is built THERE (reflect of the position
@@ -164,7 +164,7 @@ stride law, hit band, refinement and falloff.
 //      c = saturate(|spec|); the code used c = region * fresnel, which is a
 //      full-replacement lerp, not the additive identity - a dark reflection
 //      could darken the receiver below its source value (impossible in every
-//      reference of the family). FIX: the weight carries the layer's own
+
 //      magnitude (c = saturate(peak(spec))) and `raw` is the peak-normalized
 //      layer, completing the identity for all six implementations.
 //

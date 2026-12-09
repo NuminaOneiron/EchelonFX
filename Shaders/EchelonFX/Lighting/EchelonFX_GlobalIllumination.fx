@@ -982,7 +982,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // is the soft 18.0 (impl 5 is outside the sharp {1,3,4} set) and
             // the shared indoor modulation (the same lerp form the hoisted
             // classifier applies to every estimator) keeps the identity, so
-            // the prior local softRate re-derivation was a
+
             // bit-exact duplicate (one exp2 + two lerps saved per pixel).
             float ringJitter = EFX_RT_IGN(pos.xy);
             [loop] for (int i = 0; i < count; ++i)
@@ -1178,7 +1178,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // tier meaningfully increases both the angular resolution and the
         // radial fidelity - the SOTA dense hemisphere at Ultra (16 rays x 20
         // steps = 320 march samples) reduces per-pixel variance ~4x vs the
-        // prior 10x12 = 120 budget, and the dyadic intermediate tiers keep the
+
         // R2 stratification of EFX_RT_SampleXi well-stratified at every level.
         int ssilRays = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
         int ssilSteps = (quality == 0) ? 6 : ((quality == 1) ? 10 : ((quality == 2) ? 14 : 20));
@@ -1224,7 +1224,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 // EFX_RT_NormalFromPositions with side selection) to keep the
                 // contact-ray budget at the Performance floor; the weight defaults
                 // to 1.0 there so every validated hit contributes at full
-                // attenuation (the prior behavior).
+
                 float normalWeight = 1.0;
                 if (quality >= 1)
                 {
@@ -1424,7 +1424,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // shadows and unlit corners. The boost is dark-targeted (smoothstep
     // 0.2 -> 0.6) so it lifts genuinely dark areas most, tapers smoothly
     // through the dark-to-mid transition, and never touches midtones,
-    // highlights or light sources (luma > 0.6) - the prior 0.3 -> 0.7 gate
+
     // leaked boost into near-bright midtones and dim light sources. The 0.8
     // cap (extended from 0.6) gives more pronounced shadow penetration while
     // the sharp dark gate confines the headroom to dark pixels so the

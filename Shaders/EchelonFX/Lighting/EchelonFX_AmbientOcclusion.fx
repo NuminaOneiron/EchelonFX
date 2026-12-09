@@ -754,7 +754,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 {
                     // True pixel-space distance: convert the UV offset per
                     // axis through the pixel size, then take the length (the
-                    // prior single-divisor form divided both axes by the x
+
                     // pixel size, overestimating y-dominant taps' stride by
                     // the aspect ratio - up to ~1.78x at 16:9 - and biasing
                     // their mip selection up to ~0.83 levels coarser).
@@ -885,7 +885,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 {
                     // True pixel-space distance: convert the UV offset per
                     // axis through the pixel size, then take the length (the
-                    // prior single-divisor form divided both axes by the x
+
                     // pixel size, overestimating y-dominant taps' stride by
                     // the aspect ratio - up to ~1.78x at 16:9 - and biasing
                     // their mip selection up to ~0.83 levels coarser).
@@ -922,7 +922,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                     // FastACos(cosNorm) with orthoDir == T, so n_EFX = -N_angle.
                     // The lineage's extent is (side*-fbh - N_angle + HALF_PI)/PI,
                     // which substituting -N_angle = +n becomes (side*-fbh + n +
-                    // HALF_PI)/PI - the form below. (The prior `- n` was a sign
+
                     // flip that mirrored the bitmask wedge across the half-circle
                     // midline for any tilted normal; bit-identical at n=0, i.e.
                     // camera-facing normals, but wrong at grazing angles.)
@@ -1398,7 +1398,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // (log2 of the pixel stride, clamped to [0, 5]). A
                         // leap that covers many pixels reads a coarser mip.
                         // The delta is taken in UV space (screen footprint),
-                        // not view space: the prior (pos - prevPos).xy form
+
                         // multiplied a view-space distance by the buffer size
                         // without the perspective division, biasing the
                         // selected level by log2(2·tan·z) — up to ~2 mips too
@@ -1414,7 +1414,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // gates a mip-0 true-surface fetch, and the thickness
                         // window anchors to the CURRENT march position's view
                         // depth (the reference's maxThickness = currentPos.z *
-                        // 0.6 form). The prior floor-anchored window
+
                         // (centerDepth * fraction) narrowed the band for
                         // deeper-going rays as their z grew past it and widened
                         // it for shallower-going rays - the opposite of the
@@ -1532,7 +1532,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // * 2 * tanV * RayLength - a value around 0.1 at the ray
                         // end for typical configs, giving exp(-1.5) ~= 0.22 there
                         // (a mild near-field weight, as the lineage intends).
-                        // The prior exp(-march.t*15) used the raw t-fraction as
+
                         // the normalized distance, which was ~10x too aggressive
                         // (exp(-15) ~= 3e-7 at the ray end - near-zero
                         // occlusion for any hit past the first few percent of
@@ -2168,7 +2168,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // visible. The attenuation ramps sharply in the dark band (smoothstep
     // 0.0 -> 0.35): deep shadows (luma < 0.1) get AO reduced toward zero, the
     // ramp tapers through the dark-to-mid transition (luma 0.1 -> 0.35), and
-    // midtones-and-above (luma > 0.35) keep full AO - the prior 0.0 -> 0.5
+
     // taper half-darkened midtones, muddying the general environment. At
     // ShadowSpread = 0 the attenuation is 1.0 (bit-identical). Applied after
     // the Luminance Protection / Source Ambient Removal passes and before the

@@ -723,7 +723,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // Hoist the per-pixel uniform-derived Blur magnitude once: the ternary
         // test and the lerp weight both read it, and the FX compiler does not
         // reliably CSE saturate(uniform) calls across a conditional branch.
-        // Bit-identical to the prior double-call form (the value is a uniform
+
         // constant per draw).
         const float blurAmount = EFX_Bloom_BlurAmount();
         float3 scale3 = (blurAmount > 0.0)

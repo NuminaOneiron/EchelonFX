@@ -171,7 +171,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Framework control resolution for this pass's own quality tier: the
     // history-clamp neighborhood is a QUALITY feature, so it must resolve
     // through the shared EFX_Kernel_Quality mechanism like every other
-    // quality consumer - the prior raw EFX_TAA_Quality read put the Global
+
     // entry (4) above both thresholds unconditionally, silently pinning the
     // neighborhood to the Ultra form regardless of the framework's global
     // level (the Output pass resolved correctly, so the two passes

@@ -772,7 +772,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     else if (lcResponse && EFX_LC_Implementation == 6)
     {
         // Exposure-Fusion Contrast: fuse K re-exposed unsharp responses,
-        // weighted by detail disagreement and a Gaussian exposure prior
+
         // centered by the Detail/Intensity controls (exposure-fusion
         // methodology, original implementation). K = 2/3/4/5 by quality.
         int exposureCount = (quality <= 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 5));

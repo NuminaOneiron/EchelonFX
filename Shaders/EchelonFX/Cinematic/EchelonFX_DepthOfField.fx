@@ -197,6 +197,7 @@ uniform float3 EFX_DOF_SkyZenithColor < ui_category = "Sky Atmosphere"; ui_label
 
 uniform float3 EFX_DOF_SkyHorizonColor < ui_category = "Sky Atmosphere"; ui_label = "Horizon Color"; ui_type = "color"; ui_tooltip = "Color at the horizon and the base tint of aerial haze."; > = float3(0.72, 0.78, 0.82);
 
+// Sky Atmosphere generates analytic sky and aerial haze on source samples before the near/far gathers.
 // Focus System: autofocus, target selection, temporal smoothing and manual focus distance.
 uniform bool EFX_DOF_Autofocus < ui_category = "Focus System"; ui_label = "Enable Autofocus"; ui_tooltip = "Resolve the focus plane from the scene depth each frame instead of the Focus Distance slider: a 9-point ring around the Autofocus Target (or the mouse position while Mouse-Driven Focus is on) is averaged with nearer samples weighted more, so the focus locks onto the closest subject under the target like a viewfinder. While no usable depth exists the previous focus is held (no snap in menus or cinematics). Off: Focus Distance rules directly.";  ui_category_closed = 1;> = false;
 uniform float2 EFX_DOF_AutofocusTarget < __UNIFORM_SLIDER_FLOAT2 ui_category = "Focus System"; ui_label = "Autofocus Target"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Screen point (normalized coordinates) the autofocus ring samples around. Place it over the subject that should stay in focus. Used only while Autofocus is enabled and Mouse-Driven Focus is off."; > = float2(0.5, 0.5);
@@ -285,7 +286,7 @@ float EFX_DOF_FocalRange(float delta)
 // multiplier (default 1.0 = lens-true). The 1e-3 epsilon on the depth
 // denominator guards near-plane samples (depth = 0, the focus fallback)
 // without introducing a singularity: the formula is well-defined for
-// every depth > 0 and has no zero-crossing. The prior 1/(focus - delta)
+
 // form was the inverse of the correct asymmetry AND blew up at depth =
 // 2*focus (where focus - delta = 2*focus - depth crosses zero); the
 // simpler |delta|/depth form eliminates both the singularity and the
@@ -299,7 +300,7 @@ float EFX_DOF_CoCRampPhysical(float depth, float focus)
     // side asymmetry (depth < focus divides by a smaller depth, giving a
     // larger CoC than the symmetric abs(delta) form) emerges directly.
     // The 1e-3 floor on depth keeps the form defined at the near plane
-    // (depth = 0) without introducing a singularity — unlike the prior
+
     // 1/(focus - delta) form, this denominator never crosses zero.
     float depthGuarded = max(depth, 1.0e-3);
     float physicalCoC = abs(delta) * lensScale / depthGuarded;
@@ -1352,7 +1353,7 @@ float4 EFX_DOF_FocusSolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         // The exponential glide runs in reciprocal-depth (diopter) space
         // (the depth-of-field reference lineage): a real rack focus covers
         // equal perceived focus travel per equal rotation, which is the
-        // reciprocal-space glide - the prior linear-depth lerp crawled
+
         // through the far field (where small depth deltas are imperceptible)
         // and snapped through the near field (where the same deltas carry
         // the whole focus change). The epsilon floors guard the reciprocals
@@ -1828,7 +1829,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // in third-person view), rising to full CA for objects beyond the
     // cutoff's fraction of the maximum circle-of-confusion range past the
     // focus depth, eliminating the chromatic halo ring around nearby
-    // subjects the prior soft (1.0 - nearW) gate leaked.
+
     float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;
     float3 fringeDelta = 0.0.xxx;
     // The strength guard is a provably dead-call skip: at dofCaStrength <= 0

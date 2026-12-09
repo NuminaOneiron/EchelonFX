@@ -615,7 +615,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // same contract the shared Depth Range system applies to the Custom Range
     // and the Depth Band model applies to its own slice): an inverted Fog
     // Start/Fog End produces a band of the same width everywhere instead of
-    // collapsing to the 0.001 span floor (the prior per-implementation
+
     // divergence turned the same user input into a hard fog cliff on
     // Distance, Homogeneous and Scattered while Depth Band normalized).
     // Runs after the wind's boundary breathing, so a transient inversion
@@ -741,7 +741,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float2 tapUV = EFX_ClampUV(uv + float2(cos(tapAngle), sin(tapAngle)) * (tapDist * ReShade::PixelSize));
             float tapDepth = EFX_SampleDepth(tapUV);
             // VF-NEW-10: gate the color fetch + luma computation on the
-            // depth-accept test (the prior `accept` ternary was a select/phi,
+
             // not short-circuit, so the color fetch happened every tap even
             // when accept=0 — up to 16 wasted color fetches/pixel at Ultra
             // with strict Edge Protection). Bit-identical image (accept=0
@@ -779,7 +779,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // extinction term already converts the natural-extinction exponent
         // to base-2 form internally (1.442695 == log2(e) inside exp2), so
         // the call site passes the plain density*spanPos' product - the
-        // prior extra * 1.442695 here doubled the conversion and made
+
         // Distance Fog ~1.44x denser than the documented 1 - exp(-d' *
         // density) formula.
         float spanPos = saturate((fogDepth - fogStart) / fogSpan);
@@ -1063,7 +1063,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // to the entire fogColor, which gates the pulse by the fog amount (at
     // fogAmount = 0 the lerp returns src, so the pulse contributes 0; at
     // fogAmount = 1 the lerp returns fogColor, so the pulse contributes
-    // fully). The prior * fogAmount here re-applied the fog-amount weighting
+
     // a second time, producing a quadratic fade at the fog boundary instead
     // of the linear response the tooltip describes (the same double-apply
     // Pattern C-1 corrected for the raw fog layer).
@@ -1076,7 +1076,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // The own-diagnostic views 6-9 bypass the composite + DD stage
     // entirely and return their diagnostic signal directly (the shared
     // exemption policy; the DD debug base is 10). The early return
-    // eliminates the composite build the prior ternary still evaluated
+
     // (HLSL's select/phi is not short-circuit).
     if (debugMode >= 6 && debugMode <= 9)
     {
@@ -1100,7 +1100,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // The gate receives a NEUTRAL presence of 1.0: the raw layer already
     // carries the fog's own extinction fade (saturate(fogAmount * strength))
     // exactly once, and the shared composite contract requires the gate to
-    // be applied exactly once - the prior saturate(fogAmount * strength *
+
     // 2.0) presence re-applied the extinction fade a second time in Normal
     // mode and rendered the documented 1 - exp(-d' * density) curve as 2a^2
     // below half extinction (the same defect the depth-of-field composite
