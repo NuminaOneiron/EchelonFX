@@ -643,3 +643,101 @@ No pass or technique was removed, no MRT fusion was introduced, and no texture a
 The work in this revision is deliberately bounded. It improves shared-header parse volume, removes one repeated Harness compile matrix, and fixes the verified native PNG cleanup defect. It does not claim that the full lighting, highlight/specular/bloom, spatial, temporal, atmospheric, and noise subsystems have all been consolidated into Framework-level intermediate passes. It also does not merge local uniforms or coupled controls: the inventory records their names and metadata, but a compatible shared semantic, unit, range, override-scope, and preset-migration mapping was not proven for the remaining candidates.
 
 No physical GPU frame-time, occupancy, actual VRAM, image-space quality, or ReShade live-runtime performance claim is made from these static and compiler-side results.
+
+
+## 13. Ray-tracing helper decomposition — commit 8f32bafb
+
+This stage continues the opt-in include strategy with three consumer-specific ray-tracing modules. The original helper function bodies were relocated without changing their shader expressions, constants, branches, loops, numerical guards, signatures, or return semantics.
+
+### 13.1 Module ownership and dependency boundaries
+
+| Module | Helpers retained in the optional header | Consumers |
+|---|---|---|
+| `EchelonFX_RayTracingSpatial.fxh` | `EFX_Spatial_WorldOffset`, `EFX_Spatial_MarchPosition`, `EFX_Spatial_ScreenAnchor`, `EFX_Spatial_IntegrateAnchor` | Volumetric Dust/Fog through `EchelonFX_RayTracingVolumetric.fxh`, and Virtual Lights |
+| `EchelonFX_RayTracingAO.fxh` | `EFX_RT_HiZSample`, `EFX_RT_ScreenShadowMarch` | Ambient Occlusion only |
+| `EchelonFX_RayTracingGI.fxh` | `EFX_RT_VNDFNormal`, `EFX_AlbedoConfidence`, `EFX_VegetationConfidence`, `EFX_RT_BNSample` | Global Illumination only |
+
+The base `EchelonFX_RayTracing.fxh` now contains the common view/depth reconstruction and ray-tracing contract, not the AO-only, GI-only, or positioning-space implementations. The AO and GI effects import their respective optional module after the base ray-tracing header and before their temporal extension. The volumetric extension imports the base ray-tracing header before the spatial extension; Virtual Lights uses the same base-then-spatial order.
+
+This is source decomposition, not cross-effect binary sharing: each `.fx` remains an independent translation unit. The purpose is to keep unrelated helper bodies out of a consumer's preprocessed source. The additional module headers follow the EchelonFX file-header template and use the existing ReShade FX include mechanism.
+
+### 13.2 Before/after structural inventory
+
+| Metric | Previous validated revision (c7de92d) | Current (8f32bafb) | Delta |
+|---|---:|---:|---:|
+| Effect files | 22 | 22 | 0 |
+| EchelonFX headers | 24 | 27 | +3 |
+| Techniques | 22 | 22 | 0 |
+| Passes | 116 | 116 | 0 |
+| Effect uniform declarations | 1,492 | 1,492 | 0 |
+| Visible effect uniform declarations | 1,417 | 1,417 | 0 |
+| Texture declarations | 49 | 49 | 0 |
+| Sampler declarations | 49 | 49 | 0 |
+| Direct effect include directives | 101 | 104 | +3 |
+| Unique transitive include edges | 130 | 137 | +7 |
+| Transitive include-edge visits | 385 | 395 | +10 |
+| Maximum include depth | 3 | 3 | 0 |
+| Unresolved includes / cycles | 0 / 0 | 0 / 0 | 0 |
+| Raw EchelonFX source bytes | 2,877,996 | 2,880,895 | +2,899 |
+| Aggregate preprocessed source bytes | 2,682,165 | 2,660,805 | **−21,360 (−0.796%)** |
+
+The raw source increase is the cost of three explicit module boundaries and their include declarations. The measured preprocessed output is lower because each effect now receives only the helper implementations it consumes. The include graph remains shallow and has no missing edges or cycles.
+
+The base `EchelonFX_RayTracing.fxh` is 56,806 bytes at this revision, down from 80,863 bytes at the previous baseline (−24,057 bytes, −29.74%). The isolated headers are 13,492 bytes (Spatial), 5,578 bytes (AO), and 7,700 bytes (GI). Those raw sizes include the required file headers and dependency declarations; the preprocessed output below is the relevant source-volume measure.
+
+### 13.3 Per-effect preprocessed output
+
+| Effect | Previous preprocessed bytes | Current bytes | Delta |
+|---|---:|---:|---:|
+| Ambient Occlusion | 179,695 | 176,293 | −3,402 |
+| Global Illumination | 162,551 | 159,498 | −3,053 |
+| Reflections | 202,449 | 196,516 | −5,933 |
+| Virtual Lights | 237,420 | 234,416 | −3,004 |
+| Volumetric Dust | 175,053 | 172,069 | −2,984 |
+| Volumetric Fog | 154,228 | 151,244 | −2,984 |
+| Other 16 effects | unchanged | unchanged | 0 |
+
+The AO/GI extraction produces a further 16,884-byte suite-wide reduction relative to the preceding spatial-only snapshot. The table reports total differences against the immediately preceding validated source baseline; it does not assign all of each per-effect delta to the latest AO/GI split alone.
+
+### 13.4 Updated structural offenders
+
+The following ranking is from the current architecture artifact. Compiler medians are single-run per-effect observations across the nine configured compiler targets; they are not repeated cold-cache measurements.
+
+| Compile rank | Effect | Median ms | Preprocessed bytes | Passes | Transitive header bytes | Samples/pixel | ALU weight |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 45 | 242,927 | 38 | 222,539 | 326 | 1,988 |
+| 2 | Reflections | 43 | 196,516 | 4 | 264,261 | 43 | 874 |
+| 3 | Ambient Occlusion | 39 | 176,293 | 9 | 260,676 | 55 | 865 |
+| 4 | Virtual Lights | 34 | 234,416 | 3 | 307,644 | 22 | 565 |
+| 5 | Volumetric Dust | 32 | 172,069 | 1 | 292,676 | 9 | 570 |
+| 6 | Global Illumination | 32 | 159,498 | 4 | 261,660 | 33 | 687 |
+| 7 | Volumetric Fog | 28 | 151,244 | 1 | 292,676 | 8 | 525 |
+| 8 | Depth of Field | 26 | 137,254 | 6 | 186,541 | 39 | 759 |
+| 9 | HDR | 21 | 111,849 | 11 | 163,507 | 25 | 574 |
+| 10 | Color Tone | 20 | 120,332 | 1 | 159,440 | 10 | 474 |
+
+The include-volume leaders are Virtual Lights (307,644 bytes), Volumetric Dust and Fog (292,676 each), Reflections (264,261), Global Illumination (261,660), Ambient Occlusion (260,676), Adaptive Lens (222,539), Depth of Field (186,541), Framework (169,152), and Temporal Stabilization (168,273). The pass-count ranking is unchanged: Adaptive Lens 38, Framework 14, HDR 11, Ambient Occlusion 9, Bloom 7, Depth of Field 6, Reflections/Global Illumination/Temporal Stabilization 4 each, and Virtual Lights 3.
+
+### 13.5 Validation on the measured revision
+
+The EchelonFX deep-validation workflow completed successfully on 2026-12-09 at commit `8f32bafb13cf9e1f4f9904787bb74ec6ed3f5d05`, run `48206455454`.
+
+| Validation | Result |
+|---|---:|
+| Compiler matrix | 198 / 198 passed across 9 targets |
+| Compiler warnings | 0 |
+| Selector and quality/implementation permutations | 697 / 697 passed |
+| Selector definitions / selector cases / quality cases | 47 / 229 / 468 |
+| Stress scenarios | 31 / 31 passed (88 compiles per scenario) |
+| EchelonFX source-contract checks | 4,774 passed, 0 failed |
+| Include graph | 137 edges; maximum depth 3; 0 unresolved includes; 0 cycles |
+| Golden compatibility gate | Pass |
+| Static numerics / required-target portability / semantics | 0 critical findings / 0 violations / 0 critical defects |
+| Resource-audit self-test | 39 / 39 passed |
+| Declared resource budgets | 6 / 6 resolutions passed |
+
+The baseline comparison reports `compileTimeMsTotal` improving from 3,673 ms to 2,315 ms and `compileTimeMsMedian` from 30 ms to 19 ms. This is a single hosted-run comparison and is useful as a directional compiler-side observation only; it does not establish a repeatable cold-load improvement. The static performance model retained 116 passes, 22 techniques, 774 samples per pixel in aggregate, 12,209 estimated ALU weight, and the same declared texture footprint.
+
+The environment did not execute shaders on a physical GPU. The Linux compiler run uses real HLSL, GLSL, and SPIR-V generators; DXBC/DXIL labels are validated through the HLSL code-generation path rather than producing native D3D bytecode. Visual tolerance was skipped because no external capture pairs were provided. No GPU frame-time, actual VRAM use, ReShade live-runtime load time, or image-quality equivalence claim is made.
+
+No effect, technique, pass, implementation, quality tier, uniform, texture, sampler, user control, setting group, preset-facing name, or shared override was removed or renamed. No pass fusion or technique bundling was attempted: this change was limited to include ownership and compiler input, and does not have physical-GPU visual-equivalence evidence for more invasive render-pipeline changes.
