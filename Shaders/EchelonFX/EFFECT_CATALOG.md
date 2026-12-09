@@ -246,6 +246,29 @@ The consumer-side temporal refinement group (sits between the primary group and 
 
 ---
 
+## EchelonFX_SkyAtmosphere
+
+*Analytic sky gradient and sun disk with optional depth-keyed aerial perspective. The effect is texture-free and uses the shared depth, blend, grain, debanding/dithering and debug contracts.*
+
+**Implementation selector** — `EFX_Sky_Implementation` — *Implementation*:
+0. Analytic Sky — single-pass horizon/zenith gradient, turbidity haze and sun disk.
+1. Aerial Perspective — blends scene pixels toward an atmospheric haze by normalized usable depth; when usable depth is absent, this implementation is an exact passthrough.
+
+### Sky Atmosphere
+- **`EFX_Sky_Implementation`** *(int/combo)* — **Implementation**: Analytic Sky or Aerial Perspective.
+- **`EFX_Sky_Quality`** *(int/hidden compatibility key)* — Retained for existing presets but hidden: this analytic effect has no distinct quality-dependent algorithm or sampling workload.
+- **`EFX_Sky_Strength`** *(float/slider)* — **Strength**: 0 is exact neutral; no sky computation runs at zero.
+- **`EFX_Sky_HorizonHeight`** / **`EFX_Sky_HorizonSoftness`**: Sky horizon position and gradient softness.
+- **`EFX_Sky_SunAzimuth`** / **`EFX_Sky_SunElevation`** / **`EFX_Sky_SunSize`** / **`EFX_Sky_SunIntensity`**: Sun position, angular size and disk glow.
+- **`EFX_Sky_ZenithColor`** / **`EFX_Sky_HorizonColor`** / **`EFX_Sky_Turbidity`**: Sky palette and haze density.
+- **`EFX_Sky_AerialStrength`** / **`EFX_Sky_AerialStart`** / **`EFX_Sky_AerialEnd`** / **`EFX_Sky_AerialDesaturation`**: Depth-weighted aerial perspective response.
+
+### Shared Groups
+- Depth Buffer, Blending, Film Grain, Debanding & Dithering, and Debug follow the established Framework override contract.
+- The implementation has no chromatic-aberration, ray-tracing or motion-vector group.
+
+---
+
 ## EchelonFX_DepthOfField
 
 *This effect is exclusively responsible for photographic defocus — circle-of-confusion generation, near/far field blur, bokeh simulation and focus control.*
