@@ -92,9 +92,10 @@ implementation consumes.
 // ReShadeUI.fxh is intentionally not included here: this header declares no
 // UI-annotated uniforms and EchelonFX_Common.fxh already includes it.
 #include "EchelonFX_Common.fxh"
+#include "EchelonFX_Noise.fxh"
 #include "EchelonFX_Motion.fxh"
 
-#include "EchelonFX_RayTracingOptical.fxh"
+
 
 // ---------------------------------------------------------------------------
 // Cross-effect ray-data buses (the shared Lighting infrastructure). Like the

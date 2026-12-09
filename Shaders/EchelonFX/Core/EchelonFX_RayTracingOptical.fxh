@@ -1,21 +1,24 @@
+/*=============================================================================
+
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+
+This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+
+===============================================================================
+
+EchelonFX | Ray-Tracing Optical
+
+Optional depth-shell blocker and radial light-shaft occlusion helpers. Imported only by Adaptive Lens and Virtual Lights; shared interleaved-gradient noise lives in the base ray-tracing core.
+
+===============================================================================*/
+
 #pragma once
-// Focused screen-space optical helpers used by Adaptive Lens and re-exported
-// through the Ray Tracing umbrella for existing ray-tracing consumers.
-// This module deliberately excludes view-space marches, stochastic
-// ray-generation systems, lighting buses, temporal-history textures,
-// and volumetric cores.
-
 #include "EchelonFX_Common.fxh"
-
-// Interleaved gradient noise (Jimenez 2014): a stable per-pixel value in
-// [0, 1), with no temporal term. Every consumer that needs a frame-stable
-// per-pixel hash (the temporal jitter below, the AO shadow march's penumbra
-// dither, the deterministic disc distributions) shares this one body, so
-// the constants exist exactly once.
-float EFX_RT_IGN(float2 pixelPos)
-{
-    return frac(52.9829189 * frac(dot(pixelPos, float2(0.06711056, 0.00583715))));
-}
+#include "EchelonFX_Noise.fxh"
 
 // --- Depth-shell blocker contract ---------------------------------------------
 //
