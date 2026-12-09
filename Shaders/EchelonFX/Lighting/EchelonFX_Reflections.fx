@@ -2833,15 +2833,9 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // The spatial filter is shared by all implementations. Filter Radius
         // controls tap spacing independently of Roughness, which controls the
         // filter blend. A zero radius returns the center sample without taps.
-        // ROUGHNESS OWNS THE BLUR. Roughness scatters each pixel's ray, and with
-        // accumulation off that scatter is a fixed per-pixel dither - the tiny
-        // cross-hatch of dots that appears as Roughness rises. Every reference that
-        // uses scatter smooths it (the stochastic reference's 9x9 normal prepass plus a 0.98 history,
-        // the glossy-blend reference's three spatial passes, the exponential-stride reference's separable blur); the equivalent here
-        // is that the filter widens with Roughness automatically, so a rougher
-        // reflection reads as a smooth glossy blur rather than as noise. Filter Radius
-        // stays as an additional user scale on top, and 0 at zero roughness keeps the
-        // sharp mirror free of any filtering at all.
+        // Roughness broadens the spatial filter to smooth the fixed per-pixel
+        // ray pattern when temporal accumulation is disabled. Filter Radius
+        // adds an independent user scale; both controls remain neutral at zero.
         // Distant receivers correlate with distant hits, and distant hits
         // jump more pixels per camera delta. Widen the kernel with receiver
         // depth so distant reflections get spatially stabilized without
@@ -2947,8 +2941,8 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // removed - the squared-presence defect: the composite gates the blend by
     // the same compositeWeight region, so the fold dimmed every
     // partial-coverage reflection twice wherever the override was on. The
-    // identical defect AO's composite documents and removed; OverrideDepth is
-    // likewise not applied to the region - it would double-gate.)
+    // OverrideDepth is not applied to the region because the shared depth
+    // mask already supplies the effect's depth restriction.
     float effectiveOpacity = saturate(opacity * EFX_SSR_Strength);
     // Grain presence: applied exactly once. compositeWeight is BOTH the
 
