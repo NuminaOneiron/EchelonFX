@@ -250,59 +250,67 @@ float3 EFX_VCore_AtmosphericTint(float3 color, float depth, float strength)
     return lerp(color, tinted, response);
 }
 
-// --- The centralized Custom Preset color contract ------------------------------
+// --- The centralized Color Preset contract ------------------------------------
 //
-// Every EchelonFX color picker (the Volumetric Fog / Dust media palettes, the
-// Virtual Lights per-light emission colors, the Depth of Field bokeh tint and
-// the Adaptive Lens dirt / sprite / streak tints) resolves through ONE shared
-// preset table. The option list is fixed suite-wide:
+// Every EchelonFX color picker resolves through this suite-wide six-entry table.
+// Adaptive Lens dirt pickers prepend their own Texture entry; their local index
+// 0 is Texture and entries 1..6 map to shared preset IDs 0..5.
 //
-//   Natural, Chroma, Source, Warm, Cold, Custom
+//   Natural: the consumer's own tuned default palette.
+//   Chroma:  the consumer's source chromaticity, normalized as a hue/chroma tint.
+//   Chromaticity Luma: source chromaticity at the selected Color control's luma.
+//   Luminance Hue: selected Color control's hue/chroma at the source's luma.
+//   Source:  the consumer-supplied source RGB, clamped non-negative.
+//   Custom:  the picker's Color control.
 //
-// The Adaptive Lens dirt pickers prepend their pathway-specific Texture
-// option (their local combo index 0 is the Texture mode; the six shared
-// entries follow, so those callers subtract 1 before resolving here).
+// The Color control is the palette anchor for the two hybrid modes. Each
+// picker ships with that control equal to its own Natural color, so the new
+// modes have an effect-specific starting palette without adding hidden state.
+// The fixed Warm/Cold colors are retired.
 //
-//   Natural: the effect's own tailored default color - every color picker
-//            carries its own tuned Natural (the fog, the dust and each
-//            virtual light differ), and the picker's Color control defaults
-//            to the same value so the Custom entry starts where Natural is.
-//   Chroma:  the pixel's own light-source chromaticity (the caller's local
-//            estimate - EFX_VCore_LocalChroma, or a feature-local
-//            equivalent). Unlike Source, which applies the pixel's raw
-//            color, Chroma normalizes that color to a luminance-preserving
-//            hue, so it tints without a neighborhood fetch or a spatial
-//            ghost.
-//   Source:  the pixel's source (scene) color, clamped non-negative (the
-//            resolved color feeds radiance arithmetic, so negative scene
-//            values - possible in wide-gamut/HDR framebuffers - must not
-//            leak through).
-//   Warm / Cold: the shared suite-wide golden-warm and cold-morning palette.
-//   Custom:  the picker's own Color control.
-#define EFX_PRESET_NATURAL 0
-#define EFX_PRESET_CHROMA  1
-#define EFX_PRESET_SOURCE  2
-#define EFX_PRESET_WARM    3
-#define EFX_PRESET_COLD    4
-#define EFX_PRESET_CUSTOM  5
+// Preset IDs are stored in ReShade INI presets. The migration utility
+// Harness/scripts/migrate-color-presets.py remaps old IDs before loading them.
+#define EFX_PRESET_NATURAL            0
+#define EFX_PRESET_CHROMA             1
+#define EFX_PRESET_CHROMATICITY_LUMA  2
+#define EFX_PRESET_LUMINANCE_HUE      3
+#define EFX_PRESET_SOURCE             4
+#define EFX_PRESET_CUSTOM             5
 
-static const float3 EFX_PRESET_WARM_COLOR = float3(0.90, 0.75, 0.45);
-static const float3 EFX_PRESET_COLD_COLOR = float3(0.55, 0.65, 0.80);
-
-// Resolve a picker color from its preset selector and the four
-// caller-supplied colors (naturalColor: the picker's tailored Natural;
-// customColor: the picker's Color control, saturated like every color-picker
-// UI value; sourceColor: the pixel's source scene color; chromaColor: the
-// scene's dominant light-source chromaticity).
+// Resolve a picker color from its selector and consumer-supplied values.
+// customColor is the palette anchor; sourceColor is the consumer's source RGB;
+// chromaColor is its local or dominant light-source chromaticity.
 float3 EFX_ResolveColorPreset(int preset, float3 naturalColor, float3 customColor,
                               float3 sourceColor, float3 chromaColor)
 {
-    float3 c = saturate(customColor);
-    if (preset == EFX_PRESET_NATURAL)      c = saturate(naturalColor);
-    else if (preset == EFX_PRESET_CHROMA)  c = saturate(chromaColor);
-    else if (preset == EFX_PRESET_SOURCE)  c = max(sourceColor, 0.0.xxx);
-    else if (preset == EFX_PRESET_WARM)    c = EFX_PRESET_WARM_COLOR;
-    else if (preset == EFX_PRESET_COLD)    c = EFX_PRESET_COLD_COLOR;
+    const float3 palette = saturate(customColor);
+    const float3 source = max(sourceColor, 0.0.xxx);
+    const float sourceLuma = max(EFX_Luma(source), 0.0);
+    const float paletteLuma = max(EFX_Luma(palette), 0.0);
+    float3 c = palette;
+
+    if (preset == EFX_PRESET_NATURAL)
+        c = saturate(naturalColor);
+    else if (preset == EFX_PRESET_CHROMA)
+        c = saturate(chromaColor);
+    else if (preset == EFX_PRESET_CHROMATICITY_LUMA)
+    {
+        // Keep source chromaticity while replacing its luminance with the
+        // selected palette's luminance. Black has no defined chromaticity.
+        c = (sourceLuma > EFX_EPSILON)
+          ? source * (paletteLuma / sourceLuma)
+          : palette;
+    }
+    else if (preset == EFX_PRESET_LUMINANCE_HUE)
+    {
+        // Keep source luminance while using the selected palette's hue/chroma.
+        // A black palette has no defined hue, so use neutral gray instead.
+        c = (paletteLuma > EFX_EPSILON)
+          ? palette * (sourceLuma / paletteLuma)
+          : sourceLuma.xxx;
+    }
+    else if (preset == EFX_PRESET_SOURCE)
+        c = source;
     return c;
 }
 
