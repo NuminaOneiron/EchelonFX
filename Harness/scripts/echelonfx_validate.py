@@ -1099,7 +1099,7 @@ def validate(root: Path) -> dict[str, Any]:
     )
     for preset_name, preset_value in preset_ids:
         check(re.search(r"(?m)^#define EFX_PRESET_" + preset_name
-                        + r"\\s+" + str(preset_value) + r"\\s*$", scene_color_source) is not None,
+                        + r"\s+" + str(preset_value) + r"\s*$", scene_color_source) is not None,
               f"EFX_PRESET_{preset_name} must have the shared option index {preset_value}")
     effect_sources = {p.name: p.read_text(encoding="utf-8") for p in fx_files}
     combined_effect_source = "\\n".join(effect_sources.values())
@@ -1128,9 +1128,9 @@ def validate(root: Path) -> dict[str, Any]:
     }
     for selector, expected_items in preset_selector_names.items():
         selector_sources = [source for source in effect_sources.values()
-                            if re.search(r"\\buniform\\s+int\\s+" + re.escape(selector) + r"\\b", source)]
+                            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\\b", source)]
         selector_match = re.search(
-            r"uniform\\s+int\\s+" + re.escape(selector)
+            r"uniform\s+int\s+" + re.escape(selector)
             + r"\\b[^\\n]*ui_items\\s*=\\s*\"([^\"]*)\"[^\\n]*>\\s*=\\s*(-?\\d+)\\s*;",
             selector_sources[0]) if len(selector_sources) == 1 else None
         actual_items = selector_match.group(1).split(r"\\0") if selector_match else []
@@ -1145,8 +1145,8 @@ def validate(root: Path) -> dict[str, Any]:
     # the local Texture-first dirt mapping, which shares one tuned tint value.
     natural_color_contracts = (
         ("EFX_DOF_BokehTint", "EchelonFX_DepthOfField.fx", r"EFX_DOF_BokehTintMode"),
-        ("EFX_AL_AmbientDirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\\s*-\\s*1"),
-        ("EFX_AL_DirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\\s*-\\s*1"),
+        ("EFX_AL_AmbientDirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\s*-\s*1"),
+        ("EFX_AL_DirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\s*-\s*1"),
         ("EFX_AL_SpriteTint", "EchelonFX_AdaptiveLens.fx", r"EFX_AL_SpriteTintMode"),
         ("EFX_AL_AnamorphicTint", "EchelonFX_AdaptiveLens.fx", r"EFX_AL_AnamorphicTintMode"),
         ("EFX_Fog_CustomColor", "EchelonFX_VolumetricFog.fx", r"EFX_Fog_ColorPreset"),
@@ -1159,12 +1159,12 @@ def validate(root: Path) -> dict[str, Any]:
     for control, filename, resolver_selector in natural_color_contracts:
         source = effect_sources.get(filename, "")
         control_match = re.search(
-            r"uniform\\s+float3\\s+" + re.escape(control)
-            + r"\\b[^\\n]*>\\s*=\\s*float3\\(([^)]*)\\)\\s*;", source)
+            r"uniform\s+float3\s+" + re.escape(control)
+            + r"\b[^\n]*>\s*=\s*float3\\(([^)]*)\\)\\s*;", source)
         natural_match = re.search(
-            r"EFX_ResolveColorPreset\\s*\\(\\s*" + resolver_selector
-            + r"\\s*,\\s*float3\\(([^)]*)\\)", source)
-        normalize_rgb = lambda value: re.sub(r"\\s+", "", value)
+            r"EFX_ResolveColorPreset\s*\(\s*" + resolver_selector
+            + r"\s*,\s*float3\\(([^)]*)\\)", source)
+        normalize_rgb = lambda value: re.sub(r"\s+", "", value)
         check(control_match is not None and natural_match is not None
               and normalize_rgb(control_match.group(1)) == normalize_rgb(natural_match.group(1)),
               f"{control}: default Color must equal the consumer's Natural preset RGB")
