@@ -344,6 +344,8 @@ The former Separable Gaussian DoF implementation (impl 6) was removed; the six k
 
 ---
 
+
+**Integrated Sky Atmosphere:** the Depth of Field group includes the analytic sky gradient, sun disk and aerial-perspective controls. Atmosphere is applied to source samples before the near/far gathers, so the sky and horizon participate in the same focus and blur pipeline.
 ## EchelonFX_AdaptiveLens
 
 *Scene-adaptive optical phenomena — three independent toggle-led feature groups (Lens Dirt, Lens Flare, Lens Vignette) plus inherent adaptive lens-sprite collections, all driven by existing scene illumination only (no bloom/synthesized energy).*
@@ -574,29 +576,6 @@ All three consume the same Radius/Softness/Shape controls and the same Strength 
 
 ### Debug
 - **`EFX_AL_Debug`** *(int/combo)* — **Debug View**: Diagnostic views (14 entries) — 0–5 shared EchelonFX contract, 6–10 AdaptiveLens-specific (Source Mask, Ambient Dirt Field, Lens Flare, Anamorphic Streak, Lens Vignette), 11–13 shared Debanding/Dithering.
-
----
-
-## EchelonFX_SkyAtmosphere
-
-*Analytic sky gradient and sun disk with optional depth-keyed aerial perspective. The effect is texture-free and uses the shared depth, blend, grain, debanding/dithering and debug contracts.*
-
-**Implementation selector** — `EFX_Sky_Implementation` — *Implementation*:
-0. Analytic Sky — single-pass horizon/zenith gradient, turbidity haze and sun disk.
-1. Aerial Perspective — blends scene pixels toward an atmospheric haze by normalized usable depth.
-
-### Sky Atmosphere
-- **`EFX_Sky_Implementation`** *(int/combo)* — **Implementation**: Analytic Sky or Aerial Perspective.
-- **`EFX_Sky_Quality`** *(int/combo)* — **Quality**: Performance/Balanced/Quality/Ultra/Global; the implementation remains texture-free and single-pass.
-- **`EFX_Sky_Strength`** *(float/slider)* — **Strength**: 0 is exact neutral; no sky computation runs at zero.
-- **`EFX_Sky_HorizonHeight`** / **`EFX_Sky_HorizonSoftness`**: Sky horizon position and gradient softness.
-- **`EFX_Sky_SunAzimuth`** / **`EFX_Sky_SunElevation`** / **`EFX_Sky_SunSize`** / **`EFX_Sky_SunIntensity`**: Sun position, angular size and disk glow.
-- **`EFX_Sky_ZenithColor`** / **`EFX_Sky_HorizonColor`** / **`EFX_Sky_Turbidity`**: Sky palette and haze density.
-- **`EFX_Sky_AerialStrength`** / **`EFX_Sky_AerialStart`** / **`EFX_Sky_AerialEnd`** / **`EFX_Sky_AerialDesaturation`**: Depth-weighted aerial perspective response.
-
-### Shared Groups
-- Depth Buffer, Blending, Film Grain, Debanding & Dithering, and Debug follow the established Framework override contract.
-- The implementation has no chromatic-aberration, ray-tracing or motion-vector group.
 
 ---
 

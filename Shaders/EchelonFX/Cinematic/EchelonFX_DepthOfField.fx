@@ -96,17 +96,33 @@ uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bok
 uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Rotation (Degrees)"; ui_min = -180.0; ui_max = 180.0; ui_step = 1.0; ui_tooltip = "Rotation of the aperture polygon in degrees for Polygonal Bokeh (and Physically-based Bokeh with a non-Circle shape): rotates the bokeh shape and its highlight clusters. The gather cost is unchanged. Ignored by the other implementations."; > = 0.0;
 uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh (and Physically-based Bokeh with a non-Circle shape): edge darkening of the bokeh, the cat's-eye effect of a real lens whose barrel partially occludes the aperture off-axis. 0 = no darkening (the default). Values blend continuously from the undarkened ring toward the full cat's-eye model at 2.0: the cosine-fourth darkening scaled by the pixel's field angle and the ring radius (the screen corners darken most, floored at 25% brightness of the rim) plus the outer rings' occlusion-driven core shrink. No effect on the other implementations."; > = 0.0;
 uniform float EFX_DOF_SphericalAberration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Spherical Aberration"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh and Physically-based Bokeh (polygon shapes): spherical aberration of the aperture. Positive values (undercorrected) brighten the aperture rim, giving the soft glowing bokeh of an undercorrected lens; negative values (overcorrected) brighten the core for the harsher look of an overcorrected lens. 0 = none (the default). Neutral for the other implementations."; > = 0.0;
-uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh only, while Override Chromatic Aberration is enabled: scales the local CA gain with the circle of confusion. 0 gives the uniform 1.2x fringe at every defocus; higher values raise the gain linearly with the CoC toward 1.2 x (1 + value) at full defocus (the 1.0 default = 2.4x, 3.0 = 4.8x), concentrating the fringe where the polygon vertices form. No effect on the other implementations."; > = 1.0;
+uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted to the areas or regions where the depth of field is active (the fringe is scoped by the defocus presence and is exclusive to far-field objects). CA is implicitly active for this effect (the local CA mode applies even if the framework's CA is None). When disabled, no local fringe applies here and the framework's global full-screen Chromatic Aberration settings apply.";  ui_category_closed = 1;> = false;
+
+uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Lens-fringe style applied to the composited result, active only inside the blurred region of the depth of field. None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Fringe sweeps an 8-tap energy-normalized wavelength spread along the radial direction, Lens Profile applies the physical radial model (aspect-corrected, radius^power falloff, red/blue amplitudes 1.0), and Spectral Dispersion sweeps a 7-wavelength prism-style dispersion (Cauchy-equation wavelength-dependent offset, shorter wavelengths bend more; CIE-palette RGB weighting, DC-normalized so flat fields reproduce exactly). The fringe is a compositing-stage signal and never touches the circle-of-confusion generation, the focus system or the near/far classification."; > = 0;
+
+uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Displacement magnitude of the selected chromatic-aberration style, additionally scaled by the circle of confusion (zero in focus, full strength at half the maximum CoC). 0 disables the fringing entirely."; > = 0.1;
+
+uniform float EFX_DOF_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scales the spatial spread of the chromatic-aberration fringe: 1.0 (the default) keeps each style's calibrated displacement, higher values widen the fringe, lower values tighten it (0 collapses the channels into one achromatic sample). Applies only while 'Override Chromatic Aberration' is enabled; otherwise the framework's global spread is inherited."; > = 1.0;
+
+uniform float EFX_DOF_CAFarFieldCutoff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Far-Field Cutoff"; ui_min = 1.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip = "How far beyond the focus plane the local chromatic aberration reaches full strength: the fringe is deliberately exclusive to distant (far-field) objects - zero at and in front of the focus plane (where the subject sits in third-person view), ramping up with the signed circle of confusion. The default 8 reaches full strength at 1/8 (0.125) of the maximum circle-of-confusion range beyond the focus depth; higher values confine the fringe to deeper background (a tighter, more distant-only halo); lower values bring it closer to the focus plane. Only active while Override Chromatic Aberration is enabled with a CA Strength above 0."; > = 8.0;
+
+uniform float EFX_DOF_CARadialPower < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Radial Power"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only, while Override Chromatic Aberration is enabled: additive CA boost concentrated at the circle-of-confusion edge, where chromatic separation is most visible. 1.0 (the default) = no change; higher values raise the fringe smoothly from the CoC center up to (value x CA) at full defocus. No effect on the other implementations."; > = 1.0;
+
+uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Streak Axis"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Anamorphic Bokeh only, while Override Chromatic Aberration is enabled and the CA Implementation is not None: adds a horizontal streak component on top of the selected CA fringe, along the anamorphic squeeze axis. The component scales the RGB Shift per-axis displacement (strength x 0.05 x spread) by this value: 2.0 (the default) is the standard squeeze strength, 0.5 halves it, 4.0 doubles it. It shares the CA Strength / CA Spread and the far-field gate of the base fringe."; > = 2.0;
+
+uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh only, while Override Chromatic Aberration is enabled: scales the local CA gain with the circle of confusion. 0 gives the uniform 1.2x fringe at every defocus; higher values raise the gain linearly with the CoC toward 1.2 x (1 + value) at full defocus (the 1.0 default = 2.4x, 3.0 = 4.8x), concentrating the fringe where the polygon vertices form. No effect on the other implementations."; > = 1.0;
+
+
 uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Anamorphic Bokeh"; ui_tooltip = "Section label, not a functional control: the settings below apply to the Anamorphic Bokeh implementation only. This header is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_DOF_Anamorphic < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Stretch"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.1; ui_tooltip = "Horizontal elongation of the Anamorphic Bokeh aperture ellipse (1.0 = round). The vertical reach shrinks to 1/sqrt of the stretch, so the effective squeeze ratio is stretch^1.5 (about 2.4:1 at the default 1.8, 8:1 at 4.0, 22.6:1 at 8.0); for a 2x cinema squeeze set about 1.6. Bright highlights smear horizontally. Ignored by the other implementations."; > = 1.8;
 uniform float EFX_DOF_AnamorphicSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the stretch grows with distance from the screen center. 0 (the default) = uniform stretch everywhere; higher values make the bokeh rounder at the screen center and more elongated toward the edges, like a real anamorphic lens. Values above 1.0 push the radial blend toward the fully stretched edge profile sooner (clamped to the Stretch value). Neutral for the other implementations."; > = 0.0;
 uniform float EFX_DOF_AnamorphicAlignment < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Alignment"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the ellipse axis rotates toward the screen-center radial direction. 0 (the default) = horizontal stretch; higher values make the ellipse follow the radial direction so off-axis highlights bend around the screen center, like a real anamorphic lens. Neutral for the other implementations."; > = 0.0;
-uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "CA Streak Axis"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Anamorphic Bokeh only, while Override Chromatic Aberration is enabled and the CA Implementation is not None: adds a horizontal streak component on top of the selected CA fringe, along the anamorphic squeeze axis. The component scales the RGB Shift per-axis displacement (strength x 0.05 x spread) by this value: 2.0 (the default) is the standard squeeze strength, 0.5 halves it, 4.0 doubles it. It shares the CA Strength / CA Spread and the far-field gate of the base fringe."; > = 2.0;
+
 uniform int EFX_DOF_PhysicalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field: Physically-based Bokeh"; ui_tooltip = "Section label, not a functional control: Focal Length and F Number below apply to the Physically-based Bokeh implementation only; the shared Bokeh settings above apply to it as well. This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_DOF_FocalLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Focal Length (100mm units)"; ui_min = 0.1; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Physically-based Bokeh only: lens focal length in hundreds of millimeters (1.0 = 100mm, the default; 0.5 = 50mm, a wider lens with a smaller circle of confusion; 2.0 = 200mm, a telephoto with a larger one). Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 1.0;
 uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "F Number (f-stops)"; ui_min = 1.0; ui_max = 22.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only: lens f-number (aperture ratio). Lower values (wider aperture, e.g. 1.4) give a larger circle of confusion (more blur); higher values (stopped down, e.g. 8.0) a smaller one. Focal Length squared divided by F Number scales the lens-derived blur. Neutral for the other implementations."; > = 2.8;
-uniform float EFX_DOF_CARadialPower < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "CA Radial Power"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only, while Override Chromatic Aberration is enabled: additive CA boost concentrated at the circle-of-confusion edge, where chromatic separation is most visible. 1.0 (the default) = no change; higher values raise the fringe smoothly from the CoC center up to (value x CA) at full defocus. No effect on the other implementations."; > = 1.0;
+
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
 // against the receiver's full-resolution depth instead of plain bilinear.
@@ -118,6 +134,46 @@ uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // place (the autofocus system, target selection, temporal focus behavior and
 // the manual focus plane with its sharp span). No framework counterpart.
 // ---------------------------------------------------------------------------
+uniform bool EFX_DOF_SkyEnable < ui_category = "Sky Atmosphere"; ui_category_toggle = 1; ui_label = "Enable Sky Atmosphere"; ui_tooltip = "Enables the analytic sky gradient, sun disk and depth-dependent aerial haze. Atmosphere is generated before the near/far gathers, so Depth of Field focus, aperture and blur also affect the sky and horizon."; ui_category_closed = 1; > = false;
+
+uniform int EFX_DOF_SkyImplementation < ui_category = "Sky Atmosphere"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Analytic Sky\0Aerial Perspective"; ui_tooltip = "Analytic Sky generates a horizon gradient and sun disk. Aerial Perspective adds depth-dependent haze and desaturation to distant scene pixels."; > = 0;
+
+uniform float EFX_DOF_SkyStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Strength"; ui_min = 0; ui_max = 1; ui_step = 0.05; ui_tooltip = "Scales the generated sky or aerial haze before it enters the Depth of Field source gathers. 0 leaves the scene source unchanged."; > = 1;
+
+uniform int EFX_DOF_SkyHorizonHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Horizon & Atmospheric Body"; ui_tooltip = "Section label, not a functional control. The settings below shape the horizon gradient and atmospheric haze."; > = 0;
+
+uniform float EFX_DOF_SkyHorizonHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Horizon Height"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.005; ui_tooltip = "Vertical position of the horizon transition in normalized screen coordinates."; > = 0.52;
+
+uniform float EFX_DOF_SkyHorizonSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Horizon Softness"; ui_min = 0.01; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the transition between horizon and zenith colors. Larger values soften the boundary."; > = 0.1;
+
+uniform float EFX_DOF_SkyTurbidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Turbidity"; ui_min = 1; ui_max = 10; ui_step = 0.25; ui_tooltip = "Atmospheric haze density in the analytic sky. Higher values broaden and soften the horizon haze."; > = 3;
+
+uniform int EFX_DOF_SkySunHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Sun & Illumination"; ui_tooltip = "Section label, not a functional control. The settings below position and shape the analytic sun disk."; > = 0;
+
+uniform float EFX_DOF_SkySunAzimuth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Azimuth"; ui_min = 0; ui_max = 360; ui_step = 1; ui_tooltip = "Horizontal sun direction in degrees around the sky."; > = 45;
+
+uniform float EFX_DOF_SkySunElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Elevation"; ui_min = -30; ui_max = 90; ui_step = 1; ui_tooltip = "Vertical sun angle in degrees. At or below the horizon, the sun disk is hidden while horizon glow remains."; > = 35;
+
+uniform float EFX_DOF_SkySunSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Disk Size"; ui_min = 0.001; ui_max = 0.08; ui_step = 0.001; ui_tooltip = "Angular-size approximation of the sun disk in normalized screen coordinates."; > = 0.012;
+
+uniform float EFX_DOF_SkySunIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Sun Intensity"; ui_min = 0; ui_max = 8; ui_step = 0.05; ui_tooltip = "Brightness of the sun disk and its forward-scattered glow."; > = 2;
+
+uniform int EFX_DOF_SkyAerialHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Aerial Perspective"; ui_tooltip = "Section label, not a functional control. The settings below shape depth-dependent haze on distant scene pixels."; > = 0;
+
+uniform float EFX_DOF_SkyAerialStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Perspective Strength"; ui_min = 0; ui_max = 1; ui_step = 0.01; ui_tooltip = "Amount of depth-dependent aerial haze in Aerial Perspective mode. Requires usable depth."; > = 0.65;
+
+uniform float EFX_DOF_SkyAerialStart < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Perspective Start"; ui_min = 0; ui_max = 0.95; ui_step = 0.005; ui_tooltip = "Normalized depth where aerial haze begins to appear."; > = 0.25;
+
+uniform float EFX_DOF_SkyAerialEnd < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Perspective End"; ui_min = 0.05; ui_max = 1; ui_step = 0.005; ui_tooltip = "Normalized depth where aerial haze reaches full strength."; > = 0.95;
+
+uniform float EFX_DOF_SkyAerialDesaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sky Atmosphere"; ui_label = "Aerial Desaturation"; ui_min = 0; ui_max = 1; ui_step = 0.05; ui_tooltip = "How strongly distant scene colors move toward neutral as aerial haze increases."; > = 0.35;
+
+uniform int EFX_DOF_SkyPaletteHeader < ui_type = "radio"; ui_category = "Sky Atmosphere"; ui_label = " "; ui_text = "\nSky Atmosphere: Sky Palette"; ui_tooltip = "Section label, not a functional control. The settings below define the zenith and horizon colors."; > = 0;
+
+uniform float3 EFX_DOF_SkyZenithColor < ui_category = "Sky Atmosphere"; ui_label = "Zenith Color"; ui_type = "color"; ui_tooltip = "Color at the zenith, the upper part of the analytic sky."; > = float3(0.25, 0.50, 0.85);
+
+uniform float3 EFX_DOF_SkyHorizonColor < ui_category = "Sky Atmosphere"; ui_label = "Horizon Color"; ui_type = "color"; ui_tooltip = "Color at the horizon and the base tint of aerial haze."; > = float3(0.72, 0.78, 0.82);
+
 uniform bool EFX_DOF_Autofocus < ui_category = "Focus System"; ui_label = "Enable Autofocus"; ui_tooltip = "Resolve the focus plane from the scene depth each frame instead of the Focus Distance slider: a 9-point ring around the Autofocus Target (or the mouse position while Mouse-Driven Focus is on) is averaged with nearer samples weighted more, so the focus locks onto the closest subject under the target like a viewfinder. While no usable depth exists the previous focus is held (no snap in menus or cinematics). Off: Focus Distance rules directly.";  ui_category_closed = 1;> = false;
 uniform float2 EFX_DOF_AutofocusTarget < __UNIFORM_SLIDER_FLOAT2 ui_category = "Focus System"; ui_label = "Autofocus Target"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Screen point (normalized coordinates) the autofocus ring samples around. Place it over the subject that should stay in focus. Used only while Autofocus is enabled and Mouse-Driven Focus is off."; > = float2(0.5, 0.5);
 uniform float EFX_DOF_AutofocusSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Autofocus Spread"; ui_min = 0.0; ui_max = 0.2; ui_step = 0.005; ui_tooltip = "Radius of the autofocus depth ring in normalized screen units. Larger spreads average a wider scene area (more stable, less precise); 0 samples exactly the target point."; > = 0.05;
@@ -159,11 +215,11 @@ uniform float EFX_DOF_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Bu
 uniform float EFX_DOF_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a hard step; larger values feather the near/far boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 
-uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted to the areas or regions where the depth of field is active (the fringe is scoped by the defocus presence and is exclusive to far-field objects). CA is implicitly active for this effect (the local CA mode applies even if the framework's CA is None). When disabled, no local fringe applies here and the framework's global full-screen Chromatic Aberration settings apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Lens-fringe style applied to the composited result, active only inside the blurred region of the depth of field. None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Fringe sweeps an 8-tap energy-normalized wavelength spread along the radial direction, Lens Profile applies the physical radial model (aspect-corrected, radius^power falloff, red/blue amplitudes 1.0), and Spectral Dispersion sweeps a 7-wavelength prism-style dispersion (Cauchy-equation wavelength-dependent offset, shorter wavelengths bend more; CIE-palette RGB weighting, DC-normalized so flat fields reproduce exactly). The fringe is a compositing-stage signal and never touches the circle-of-confusion generation, the focus system or the near/far classification."; > = 0;
-uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Displacement magnitude of the selected chromatic-aberration style, additionally scaled by the circle of confusion (zero in focus, full strength at half the maximum CoC). 0 disables the fringing entirely."; > = 0.1;
-uniform float EFX_DOF_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scales the spatial spread of the chromatic-aberration fringe: 1.0 (the default) keeps each style's calibrated displacement, higher values widen the fringe, lower values tighten it (0 collapses the channels into one achromatic sample). Applies only while 'Override Chromatic Aberration' is enabled; otherwise the framework's global spread is inherited."; > = 1.0;
-uniform float EFX_DOF_CAFarFieldCutoff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Far-Field Cutoff"; ui_min = 1.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip = "How far beyond the focus plane the local chromatic aberration reaches full strength: the fringe is deliberately exclusive to distant (far-field) objects - zero at and in front of the focus plane (where the subject sits in third-person view), ramping up with the signed circle of confusion. The default 8 reaches full strength at 1/8 (0.125) of the maximum circle-of-confusion range beyond the focus depth; higher values confine the fringe to deeper background (a tighter, more distant-only halo); lower values bring it closer to the focus plane. Only active while Override Chromatic Aberration is enabled with a CA Strength above 0."; > = 8.0;
+
+
+
+
+
 
 // ---------------------------------------------------------------------------
 // Debanding & Dithering group - the per-effect counterpart of the
@@ -180,7 +236,7 @@ uniform int EFX_DOF_DitherMode < ui_category = "Debanding & Dithering"; ui_label
 uniform float EFX_DOF_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider: 1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved output bit depth). Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector: Auto resolves through ReShade's documented runtime macros (reported back-buffer depth, 10 bits on the HDR10 encodings, half an FP16 mantissa step on scRGB); the manual entries override the detection. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 follow the shared EchelonFX debug contract (Normal, Split Screen A/B against the framework-captured pristine frame, Raw Effect, Absolute Difference, Signed Contribution and the Depth Buffer layer view), 6 shows the circle of confusion ramp (red), the near/far classification (green) and the signed out-of-focus distance (blue), 7-9 show the near layer, the far layer and the near/far classification field (magenta means no usable depth), and 10 dims the linearized depth, tints the resolved focal band green and marks the active focus target with a magenta crosshair (autofocus target, or the mouse position while Mouse-driven focus is enabled). Views 11-13 show the shared Debanding & Dithering diagnostics: 11 Banding Detection (green acceptance evidence of the debanding neighborhood over a dimmed image), 12 Debanding Contribution (signed processed-minus-composite x4) and 13 Dithering Signal (the bounded dither offset x8 at the resolved bit depth and strength). Debug views never modify settings or the non-debug rendering path.";  ui_category_closed = 1;> = 0;
+uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal\0\0Sky Gradient\0Sky Presence\0Sun Disk\0Aerial Perspective"; ui_tooltip = "Diagnostic views; 0-5 follow the shared EchelonFX debug contract (Normal, Split Screen A/B against the framework-captured pristine frame, Raw Effect, Absolute Difference, Signed Contribution and the Depth Buffer layer view), 6 shows the circle of confusion ramp (red), the near/far classification (green) and the signed out-of-focus distance (blue), 7-9 show the near layer, the far layer and the near/far classification field (magenta means no usable depth), and 10 dims the linearized depth, tints the resolved focal band green and marks the active focus target with a magenta crosshair (autofocus target, or the mouse position while Mouse-driven focus is enabled). Views 11-13 show the shared Debanding & Dithering diagnostics: 11 Banding Detection (green acceptance evidence of the debanding neighborhood over a dimmed image), 12 Debanding Contribution (signed processed-minus-composite x4) and 13 Dithering Signal (the bounded dither offset x8 at the resolved bit depth and strength). Debug views never modify settings or the non-debug rendering path. Views 14-17 show the sky gradient, sky-presence mask, sun disk and aerial-perspective mask.";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared circle-of-confusion model. Every implementation resolves the ramp,
@@ -326,7 +382,9 @@ struct EFX_DOF_LayerCtx
     bool   nearLayer;     // true: gathering the near field
     bool   hardMode;      // true: hard focus-plane classification (impl 1)
     bool   depthAware;    // false: Fast Defocus (no per-tap depth work)
-    bool   bokehWeight;   // true: highlight-aware tap weighting (impls 3-4-5)
+    bool   bokehWeight;
+    bool   skyEnabled;
+    EFX_DepthState depthState;   // true: highlight-aware tap weighting (impls 3-4-5)
     float3 bokehTint;     // the resolved disc tint (the centralized Custom
                           // Preset table): multiplies the highlight discs'
                           // COLOR through the excess-gated lerp in the
@@ -350,6 +408,61 @@ struct EFX_DOF_LayerCtx
 // taps that form them): the Bokeh Tint factor
 // is gated by the tap's highlight excess, so the general defocus blur keeps
 // the source color and the soft filmic profile.
+
+/* Generate atmosphere on scene samples before near/far gathers. */
+void EFX_DOF_ApplySky(inout float3 color, float2 uv, float depth, EFX_DepthState depthState,
+                      out float3 skyGradient, out float skyPresence, out float sunDisk,
+                      out float aerialPresence)
+{
+    float skyHeight = smoothstep(EFX_DOF_SkyHorizonHeight - EFX_DOF_SkyHorizonSoftness,
+                                 EFX_DOF_SkyHorizonHeight + EFX_DOF_SkyHorizonSoftness, uv.y);
+    float zenithWeight = 1.0 - skyHeight;
+    float hazeWeight = skyHeight * saturate(EFX_DOF_SkyTurbidity / 10.0);
+    skyGradient = lerp(EFX_DOF_SkyHorizonColor, EFX_DOF_SkyZenithColor, zenithWeight);
+    skyGradient = lerp(skyGradient, EFX_DOF_SkyHorizonColor, hazeWeight * 0.25);
+
+    float azimuth = radians(EFX_DOF_SkySunAzimuth);
+    float elevation = radians(EFX_DOF_SkySunElevation);
+    float2 sunUV = float2(0.5 + cos(azimuth) * cos(elevation) * 0.45,
+                          EFX_DOF_SkyHorizonHeight - sin(elevation) * 0.42);
+    float sunDistance = length((uv - sunUV) * float2(1.0, 0.75));
+    sunDisk = saturate(1.0 - sunDistance / max(EFX_DOF_SkySunSize, 0.001));
+    sunDisk *= (EFX_DOF_SkySunElevation > 0.0) ? 1.0 : 0.0;
+    float3 sunColor = lerp(EFX_DOF_SkyHorizonColor, float3(1.0, 0.95, 0.78),
+                           EFX_DOF_SkySunIntensity / 8.0);
+    float3 skyResult = skyGradient + sunColor * sunDisk * sunDisk * EFX_DOF_SkySunIntensity;
+
+    skyPresence = 0.0;
+    aerialPresence = 0.0;
+    float3 result = color;
+    float region = 0.0;
+    if (EFX_DOF_SkyImplementation == 0)
+    {
+        float depthMask = depthState.usable ? smoothstep(0.70, 0.95, depth) : 1.0;
+        float screenMask = 1.0 - smoothstep(EFX_DOF_SkyHorizonHeight - EFX_DOF_SkyHorizonSoftness,
+                                             EFX_DOF_SkyHorizonHeight + EFX_DOF_SkyHorizonSoftness, uv.y);
+        skyPresence = saturate(screenMask * depthMask);
+        result = lerp(color, skyResult, skyPresence);
+        region = depthState.usable
+            ? EFX_Kernel_DepthGateD(depth, depthState, skyPresence)
+            : skyPresence;
+    }
+    else if (EFX_DOF_SkyImplementation == 1 && depthState.usable)
+    {
+        float aerial = smoothstep(EFX_DOF_SkyAerialStart, EFX_DOF_SkyAerialEnd, depth)
+                     * EFX_DOF_SkyAerialStrength;
+        float3 aerialHaze = lerp(EFX_DOF_SkyHorizonColor, skyGradient, 0.35);
+        float3 desaturated = EFX_Luma(color).xxx;
+        float3 farScene = lerp(color, desaturated, EFX_DOF_SkyAerialDesaturation);
+        result = lerp(color, lerp(farScene, aerialHaze, aerial), aerial);
+        skyPresence = aerial;
+        aerialPresence = aerial;
+        region = EFX_Kernel_DepthGateD(depth, depthState, aerial);
+    }
+    if (EFX_DOF_SkyEnable && EFX_DOF_Strength > 0.0 && EFX_DOF_SkyStrength > 0.0)
+        color = lerp(color, result, saturate(EFX_DOF_SkyStrength) * saturate(region));
+}
+
 void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
     // The tap fetches go straight to the shared samplers: EFX_SampleColor and
@@ -360,11 +473,20 @@ void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout fl
     // one redundant clamp per gather tap (up to 64+ taps per half-res pixel
     // on the Polygonal Bokeh kernels).
     float3 tapColor = EFX_SampleColor(uv).rgb;
+    float tapDepth = ctx.centerDepth;
+    if (ctx.depthAware || (ctx.skyEnabled && ctx.depthState.usable))
+        tapDepth = EFX_SampleDepth(uv);
+    if (ctx.skyEnabled)
+    {
+        float3 skyGradient;
+        float skyPresence, sunDisk, aerialPresence;
+        EFX_DOF_ApplySky(tapColor, uv, tapDepth, ctx.depthState,
+                         skyGradient, skyPresence, sunDisk, aerialPresence);
+    }
     float tapCoC = ctx.centerCoC;
     float w = spatial;
     if (ctx.depthAware)
     {
-        float tapDepth = EFX_SampleDepth(uv);
         float tapSigned = tapDepth - ctx.focus;
         float tapGate = EFX_DOF_ClassificationGate(tapSigned, ctx.nearLayer, ctx.hardMode);
         tapCoC = EFX_DOF_CoCRamp(tapDepth, ctx.focus);
@@ -793,6 +915,15 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         return float4(src.rgb, 0.0);
 
     float centerDepth = EFX_SampleDepth(uv);
+    const bool skyEnabled = EFX_DOF_SkyEnable && EFX_DOF_Strength > 0.0 && EFX_DOF_SkyStrength > 0.0;
+    if (skyEnabled)
+    {
+        float3 centerColor = src.rgb;
+        float3 skyGradient;
+        float skyPresence, sunDisk, aerialPresence;
+        EFX_DOF_ApplySky(centerColor, uv, centerDepth, depthState, skyGradient, skyPresence, sunDisk, aerialPresence);
+        src.rgb = centerColor;
+    }
     // Depth-range band gate: under a named depth-range preset the composite
     // discards everything outside the band through the shared depth gate (the
     // region factor is exactly 0 there in every blend mode), so the full
@@ -866,6 +997,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     ctx.hardMode = hardMode;
     ctx.depthAware = depthAware;
     ctx.bokehWeight = (EFX_DOF_Implementation == 3 || EFX_DOF_Implementation == 4 || EFX_DOF_Implementation == 5);
+    ctx.skyEnabled = EFX_DOF_SkyEnable && EFX_DOF_Strength > 0.0 && EFX_DOF_SkyStrength > 0.0;
+    ctx.depthState = depthState;
     // The bokeh disc tint, resolved ONCE per pixel through the centralized
     // Custom Preset table (Core/EchelonFX_Common.fxh): Natural is the subtle
     // warm-neutral cast real optical bokeh carries (the same value the
@@ -879,10 +1012,14 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // suite-wide palette; Custom multiplies the discs by the Bokeh Tint
     // color. Resolved once here instead of per tap: the excess-gated lerp in
     // the accumulation consumes the same value for every tap of the pixel.
-    const float3 bokehChroma = (EFX_DOF_BokehTintMode == EFX_PRESET_CHROMA)
-        ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
-    ctx.bokehTint = EFX_ResolveColorPreset(EFX_DOF_BokehTintMode, float3(1.0, 0.96, 0.90),
-                                           EFX_DOF_BokehTint, 1.0.xxx, bokehChroma);
+    ctx.bokehTint = 1.0.xxx;
+    if (ctx.bokehWeight)
+    {
+        const float3 bokehChroma = (EFX_DOF_BokehTintMode == EFX_PRESET_CHROMA)
+            ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
+        ctx.bokehTint = EFX_ResolveColorPreset(EFX_DOF_BokehTintMode, float3(1.0, 0.96, 0.90),
+                                               EFX_DOF_BokehTint, 1.0.xxx, bokehChroma);
+    }
     ctx.colorScale = 1.0;
 
     float3 accum = 0.0;
@@ -1313,6 +1450,29 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const int blendMode = EFX_Kernel_PickI(EFX_DOF_OverrideBlend, EFX_DOF_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_DOF_OverrideBlend, EFX_DOF_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_DOF_OverrideDepth, EFX_DOF_DepthLayer, EFX_DOF_DepthNear, EFX_DOF_DepthFar, EFX_DOF_DepthCull, EFX_DOF_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
+    const bool skyDebug = (debugMode >= 14 && debugMode <= 17);
+    const bool skyEnabled = EFX_DOF_SkyEnable && EFX_DOF_Strength > 0.0 && EFX_DOF_SkyStrength > 0.0;
+    bool skyDepthFetched = false;
+    float skyDepth = 1.0;
+    float3 skyGradient = 0.0.xxx;
+    float skyPresence = 0.0;
+    float sunDisk = 0.0;
+    float aerialPresence = 0.0;
+    if (skyEnabled || skyDebug)
+    {
+        if (depthState.usable)
+        {
+            skyDepth = EFX_SampleDepth(uv);
+            skyDepthFetched = true;
+        }
+        EFX_DOF_ApplySky(src.rgb, uv, skyDepth, depthState,
+                         skyGradient, skyPresence, sunDisk, aerialPresence);
+    }
+    if (debugMode == 14) return float4(saturate(skyGradient), 1.0);
+    if (debugMode == 15) return float4(saturate(skyPresence).xxx, 1.0);
+    if (debugMode == 16) return float4(saturate(sunDisk.xxx), 1.0);
+    if (debugMode == 17) return float4(saturate(aerialPresence.xxx), 1.0);
+
 
     // Pass-through fast path: with the master Strength at zero the raw layer
     // is exactly the source (every defocus contribution is strength-scaled),
@@ -1459,7 +1619,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                                             EFX_DOF_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
-    float depth = EFX_SampleDepth(uv);
+    float depth = skyDepthFetched ? skyDepth : EFX_SampleDepth(uv);
     float signedCoC = depth - focus;
     float coc = EFX_DOF_CoCRamp(depth, focus);
     // EFX_DOF_CoCRamp already applies the shared ramp shaping for
@@ -1807,7 +1967,7 @@ technique EchelonFX_DepthOfField <
         "\n"
         "********************************************************\n"
         "";
-    ui_category_order = "Depth of Field\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Depth of Field\0Sky Atmosphere\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FocusSolve { VertexShader = PostProcessVS; PixelShader = EFX_DOF_FocusSolvePS; RenderTarget = EFX_DOF_FocusTex; }

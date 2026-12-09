@@ -1854,7 +1854,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_Clarity", "EchelonFX_LocalContrast", "EchelonFX_Relief",
                 "EchelonFX_Sharpening", "EchelonFX_AmbientOcclusion",
                 "EchelonFX_GlobalIllumination", "EchelonFX_Reflections",
-                "EchelonFX_VirtualLights", "EchelonFX_SkyAtmosphere"
+                "EchelonFX_VirtualLights"
             },
             "EchelonFX_Neighborhood.fxh": {"EchelonFX_AtrousDenoiser",
                 "EchelonFX_SpatialDenoiser", "EchelonFX_TemporalStabilization"},
@@ -3375,6 +3375,13 @@ def validate(root: Path) -> dict[str, Any]:
             contrast_pos = _uniform_decl_pos(src, "float", "EFX_ColorTone_Contrast")
             check(0 <= ucg_pos < contrast_pos, f"{eid}: 'Use color grading' must be the FIRST setting of the Color Grading group")
             check(re.search(r"uniform\s+bool\s+EFX_ColorTone_UseColorGrading\s*<[^>]*?>\s*=\s*false\s*;", src, re.S) is not None, f"{eid}: 'Use color grading' must default to false (stage bypassed out of the box)")
+            lab_header = _uniform_decl_pos(src, "int", "EFX_ColorTone_LabShiftHeader")
+            lab_a = _uniform_decl_pos(src, "float", "EFX_ColorTone_LabA")
+            lab_b = _uniform_decl_pos(src, "float", "EFX_ColorTone_LabB")
+            gamut = _uniform_decl_pos(src, "float", "EFX_ColorTone_GamutCompression")
+            hue_header = _uniform_decl_pos(src, "int", "EFX_ColorTone_HuePaletteHeader")
+            check(0 <= lab_header < lab_a < lab_b < gamut < hue_header,
+                  f"{eid}: Gamut Mapping must be the final control inside Color Grading: Lab Shift")
             # Tone-mapping stage bypass: the None operator bypasses the whole
             # stage inside the operator function, and the migrated highlight
             # desaturation is part of the stage (gated behind the None
@@ -4179,15 +4186,14 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the four Anamorphic settings must sit under their own inert 'Depth of Field: Anamorphic Bokeh' radio header, directly beneath the Polygonal Bokeh cluster and above the Physically-based Bokeh cluster")
             check('ui_category = "Polygonal Bokeh"' not in src and 'ui_category = "Bokeh Highlights"' not in src,
                   f"{eid}: preset sections must be radio headers inside the primary group, never standalone ui_category groups")
-            order_names = ["Depth of Field", "Focus System", "Blending", "Depth Buffer", "Chromatic Aberration", "Debug"]
-            order_positions = [src.find('ui_category = "%s"' % n) for n in order_names]
-            check(all(p >= 0 for p in order_positions) and order_positions == sorted(order_positions), f"{eid}: settings groups must appear in the order Depth of Field -> Focus System -> Blending -> Depth Buffer -> Chromatic Aberration -> Debug")
-            # Film Grain sits between Blending and Depth Buffer (the framework-canonical
-            # shared-tail order; the former declaration order contradicted the file's
-            # own ui_category_order).
-            order_names_full = ["Depth of Field", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
-            order_positions_full = [src.find('ui_category = "%s"' % n) for n in order_names_full]
-            check(all(p >= 0 for p in order_positions_full) and order_positions_full == sorted(order_positions_full), f"{eid}: settings groups must appear in the declared order Depth of Field -> Focus System -> Blending -> Film Grain -> Depth Buffer -> Chromatic Aberration -> Debanding & Dithering -> Debug")
+            order_names = ["Depth of Field", "Sky Atmosphere", "Focus System", "Blending", "Depth Buffer", "Chromatic Aberration", "Debug"]
+            order_positions = [src.find('ui_category = "%s"' % name) for name in order_names]
+            check(all(p >= 0 for p in order_positions) and order_positions == sorted(order_positions),
+                  f"{eid}: Sky Atmosphere must immediately follow Depth of Field")
+            order_names_full = ["Depth of Field", "Sky Atmosphere", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+            order_positions_full = [src.find('ui_category = "%s"' % name) for name in order_names_full]
+            check(all(p >= 0 for p in order_positions_full) and order_positions_full == sorted(order_positions_full),
+                  f"{eid}: full settings order must put Sky Atmosphere immediately after Depth of Field")
             # Persistent focus state: unpooled one-texel ping-pong pair with the
             # shared frame/epoch tagging and a frame-rate-independent smoothing
             # filter on the shared frametime source.
@@ -4278,6 +4284,15 @@ def validate(root: Path) -> dict[str, Any]:
             # Explicit five-pass pipeline in data-flow order.
             passes = re.findall(r"pass\s+(\w+)\s*\{", src)
             check(passes == ["FocusSolve", "FocusStore", "CoCTile", "NearLayer", "FarLayer", "Composite"], f"{eid}: technique must carry the ordered six-pass pipeline, found {passes!r}")
+            sky_decls = [d for d in effect_decls if d[2] == "Sky Atmosphere"]
+            check(bool(sky_decls) and sky_decls[0][0] == "EFX_DOF_SkyEnable"
+                  and 'ui_label = "Enable Sky Atmosphere"' in src,
+                  f"{eid}: Sky Atmosphere must begin with its enable toggle")
+            check(src.count("EFX_DOF_ApplySky(") >= 4 and "ctx.skyEnabled" in src
+                  and "ctx.depthState = depthState" in src,
+                  f"{eid}: atmosphere must be applied to the center and tap samples before DoF blur and to the composite source")
+            check("EFX_DOF_SkyImplementation" in src and "EFX_DOF_SkyAerialStrength" in src,
+                  f"{eid}: integrated atmosphere controls must drive the DoF source transform")
             check(src.count("EFX_Kernel_Quality(") == 2, f"{eid}: exactly the two layer passes may resolve quality through the shared framework Global mechanism; the composite intentionally passes the raw framework quality texel to the DD resolver (two-hop Sampling contract)")
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
