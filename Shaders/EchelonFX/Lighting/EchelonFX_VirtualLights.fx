@@ -176,7 +176,7 @@ uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 
 uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
-uniform int EFX_VL_Light1ColorPreset < ui_category = "Virtual Light 1"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
+uniform int EFX_VL_Light1ColorPreset < ui_category = "Virtual Light 1"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light1Color       < ui_category = "Virtual Light 1"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The light's emitted color tint, in linear RGB (0-1 per channel). Multiplied with the Intensity and the glow falloff to produce the final emitted color. Used when this light's Color Preset is Custom; the default matches this light's Natural preset, so Custom starts exactly where Natural is. Warm values like (1.0, 0.85, 0.6) give a sunlight-style glow, cool values like (0.6, 0.8, 1.0) give a moonlight or screen-glow tint, and saturated values produce neon-style accent lights."; > = float3(1.0, 0.85, 0.6);
 
@@ -315,7 +315,7 @@ uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 
 uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
-uniform int EFX_VL_Light2ColorPreset < ui_category = "Virtual Light 2"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
+uniform int EFX_VL_Light2ColorPreset < ui_category = "Virtual Light 2"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light2Color       < ui_category = "Virtual Light 2"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The light's emitted color tint, in linear RGB (0-1 per channel). Multiplied with the Intensity and the glow falloff to produce the final emitted color. Used when this light's Color Preset is Custom; the default matches this light's Natural preset, so Custom starts exactly where Natural is. Warm values like (1.0, 0.85, 0.6) give a sunlight-style glow, cool values like (0.6, 0.8, 1.0) give a moonlight or screen-glow tint, and saturated values produce neon-style accent lights."; > = float3(0.6, 0.8, 1.0);
 
@@ -460,7 +460,7 @@ uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 
 uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
-uniform int EFX_VL_Light3ColorPreset < ui_category = "Virtual Light 3"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
+uniform int EFX_VL_Light3ColorPreset < ui_category = "Virtual Light 3"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light3Color       < ui_category = "Virtual Light 3"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The light's emitted color tint, in linear RGB (0-1 per channel). Multiplied with the Intensity and the glow falloff to produce the final emitted color. Used when this light's Color Preset is Custom; the default matches this light's Natural preset, so Custom starts exactly where Natural is. Warm values like (1.0, 0.85, 0.6) give a sunlight-style glow, cool values like (0.6, 0.8, 1.0) give a moonlight or screen-glow tint, and saturated values produce neon-style accent lights."; > = float3(1.0, 0.6, 0.8);
 
@@ -1365,14 +1365,15 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const float timeSeconds = EFX_VL_Timer * 0.001;
 
     // The per-light emission colors, resolved through the centralized Custom
-    // Preset table (Core/EchelonFX_Common.fxh) exactly like the Volumetric
+    // Preset table (EchelonFX_SceneColor.fxh) exactly like the Volumetric
     // Fog / Dust media palettes: each light's own tailored Natural (the same
     // value its Color control defaults to, so the default rendering is
     // bit-identical), the pixel's LOCAL light chromaticity for Chroma (no
     // neighborhood fetch, so a bright source elsewhere cannot ghost into a
-    // light's glow), the pixel's source color for Source, the shared Warm /
-    // Cold palette, and the light's own Color for Custom. The Color
-    // Adaptation path keeps the shared 8-tap ring, fetched only while any
+    // light's glow), the two hybrid modes derived from source and the selected
+    // Color control, the pixel's source color for Source, and the light's own
+    // Color for Custom. The Color Adaptation path keeps the shared 8-tap
+    // ring, fetched only while any
     // light carries an adaptation above 0.
     const bool anyPresetChroma = (EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA)
                               || (EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA)

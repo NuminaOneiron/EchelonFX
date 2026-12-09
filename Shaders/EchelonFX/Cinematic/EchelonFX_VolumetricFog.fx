@@ -107,7 +107,7 @@ uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetr
 uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "Gain on the light gathered by Scattered Fog and by the path-traced layer (Ray Tracing group): higher values make the gathered glow brighter, 0 removes it. Optical depth and the extinction body are unchanged; Distance, Homogeneous and Depth Band Fog ignore this control."; > = 0.0;
 
 uniform int EFX_Fog_ColorHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Color"; ui_tooltip = "Section label, not a functional control. The settings below resolve the fog palette, chroma adaptation and color response."; > = 0;
-uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use the Fog Color control as the palette anchor."; > = 0;
+uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use the Fog Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_Fog_CustomColor < ui_category = "Volumetric Fog"; ui_label = "Color"; ui_type = "color"; ui_tooltip = "The fog's color (used when the Color Preset is Custom). The default matches the fog's Natural preset, so Custom starts exactly where Natural is."; > = float3(0.65, 0.72, 0.80);
 
@@ -266,14 +266,15 @@ float EFX_Fog_NoiseField(float2 p)
 }
 
 // Resolves the fog color from the active Color Preset through the shared
-// centralized preset resolver (Core/EchelonFX_Common.fxh): Natural uses the
-// fog's own tailored misty blue-grey (the same value the Color control
+// centralized preset resolver (Core/EchelonFX_SceneColor.fxh): Natural uses
+// the fog's own tailored misty blue-grey (the same value the Color control
 // defaults to); Chroma couples the tint to the pixel's own light-source
 // chromaticity through the local luminance-normalized estimate - no
 // neighborhood fetch, so a bright source elsewhere cannot ghost into the
-// fog; Source applies the pixel's source (scene) color, clamped
-// non-negative; Warm / Cold apply the shared suite-wide palette; Custom
-// uses the fog's Color control. The chroma adaptation (the shared
+// fog; Chromaticity Luma and Luminance Hue derive from source chroma/luma and
+// the Fog Color control; Source applies the pixel's source (scene) color,
+// clamped non-negative; Custom uses the Fog Color control. The chroma
+// adaptation (the shared
 // EFX_VCore_ColorAdaptation law) then couples the resolved palette toward
 // the neighborhood's dominant chromaticity on top of ANY preset - its 8-tap
 // ring is fetched only while the control is above 0, and the whole step is

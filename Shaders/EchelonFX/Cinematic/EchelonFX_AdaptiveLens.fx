@@ -157,11 +157,11 @@ uniform float EFX_AL_AmbientDirtInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Len
 
 uniform float EFX_AL_AmbientDirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend strength of the dirt texture overlay against the bright-field-modulated path. 0 = the dirt pattern modulates the bright field itself (the texture shapes where the light catches grime); 1 = the raw texture multiplies the bright field (a visible texture overlay driven by the light). Intermediate values blend the two paths."; > = 0.5;
 
-uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Texture, Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. The original Texture and six shared entries retain their indices. Chromaticity Luma uses source hue with the Dirt Tint palette's luma; Luminance Hue uses Dirt Tint hue with source luma."; > = 0;
+uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Texture is the default. Chromaticity Luma uses source chromaticity at the Dirt Tint luma; Luminance Hue uses Dirt Tint hue/chroma at the source luma."; > = 0;
 
 uniform float3 EFX_AL_AmbientDirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip = "The AMBIENT layer's custom dirt tint used when its Color Tint Mode is Custom (a warm lens-grime hue by default - the same value the layer's Natural preset carries, so Custom starts exactly where Natural is). Only reweights the existing light's per-channel intensity - it never adds light."; > = float3(0.82, 0.72, 0.58);
 
-uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the ambient layer's selected tint into its dirt color. In Texture mode (the default), 0 keeps the dirt texture's own color and 1 applies a soft 50% luminance lift (texColor * 1.5) - a gentle brightening that keeps the dirt's natural hue and saturation; in Chroma mode, blends toward the light's dominant chromaticity (warm sources tint the dirt warm); in Source mode, blends toward the pixel's raw source color; in Natural / Warm / Cold / Custom mode, blends toward the selected palette color. The single blend control for every tint mode."; > = 0.5;
+uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the ambient layer's selected tint into its dirt color. In Texture mode (the default), 0 keeps the dirt texture's own color and 1 applies a soft 50% luminance lift (texColor * 1.5) - a gentle brightening that keeps the dirt's natural hue and saturation; in Chroma mode, blends toward the light's dominant chromaticity (warm sources tint the dirt warm); in Source mode, blends toward the pixel's raw source color; in Natural / Chromaticity Luma / Luminance Hue / Custom mode, blends toward the selected palette color. The single blend control for every tint mode."; > = 0.5;
 
 uniform float EFX_AL_AmbientDirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The AMBIENT layer's chroma adaptation: progressively couples the resolved dirt tint toward the scene's dominant light-source chromaticity (a shared 8-tap luminance-weighted ring estimate), keeping the tint's own luminance - warm scene light warms the grime, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Tint Mode (unlike the Chroma mode, which replaces the tint outright, adaptation blends it continuously), so the layer keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved tint unchanged; 1.0 fully adopts the dominant chroma. The estimate is fetched once per pixel and shared with the modulation layer's own Color Adaptation (both defaulting to 0, the ring's 8 marginal fetches never execute)."; > = 0.0;
 
@@ -191,11 +191,11 @@ uniform float EFX_AL_DirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens D
 
 uniform float EFX_AL_DirtShadowMode < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Sensor-Dust Shadow Mode"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Continuous sensor-dust shadow control for the MODULATION layer's dirt pathway, from 0.0 (off - the default additive lens-dirt overlay) to 1.0 (on - the full absorptive sensor-dust shadow). Intermediate values (e.g. 0.5) mix both composite directions for a partial shadow response. At any value the Dirt Texture Overlay slider still gates the blend weight (0 = no effect, 1 = full density), Dirt Modulation Strength still scales the magnitude, and the light-driven Dirt Visible response still applies. The additive direction brightens the frame where the dirt is visible (lens grime that catches and re-emits light); the shadow direction instead darkens the frame multiplicatively - real sensor dust absorbs light and casts a shadow onto the sensor cover glass, with the dirt texture's luminance (its alpha-density proxy) driving the shadow density. The pathway's pre-existing attenuation term is unchanged, so partial values add a proportional multiplicative darkening on top of the additive overlay."; > = 0.0;
 
-uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Texture, Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. The original Texture and six shared entries retain their indices. The two hybrid modes cross source hue/luma with the Dirt Tint palette's luma/hue."; > = 0;
+uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Texture is the default. Chromaticity Luma uses source chromaticity at the Dirt Tint luma; Luminance Hue uses Dirt Tint hue/chroma at the source luma."; > = 0;
 
 uniform float3 EFX_AL_DirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip = "The MODULATION layer's custom dirt tint used when its Color Tint Mode is Custom (a warm lens-grime hue by default - the same value the layer's Natural preset carries, so Custom starts exactly where Natural is). Only reweights the existing light's per-channel intensity - it never adds light."; > = float3(0.82, 0.72, 0.58);
 
-uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the modulation layer's selected tint into its dirt color. In Texture mode (the default), 0 keeps the dirt texture's own color and 1 applies a soft 50% luminance lift (texColor * 1.5) - a gentle brightening that keeps the dirt's natural hue and saturation; in Chroma mode, blends toward the light's dominant chromaticity (the pixel's own chroma); in Source mode, blends toward the pixel's raw source color; in Natural / Warm / Cold / Custom mode, blends toward the selected palette color. The single blend control for every tint mode."; > = 0.5;
+uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the modulation layer's selected tint into its dirt color. In Texture mode (the default), 0 keeps the dirt texture's own color and 1 applies a soft 50% luminance lift (texColor * 1.5) - a gentle brightening that keeps the dirt's natural hue and saturation; in Chroma mode, blends toward the light's dominant chromaticity (the pixel's own chroma); in Source mode, blends toward the pixel's raw source color; in Natural / Chromaticity Luma / Luminance Hue / Custom mode, blends toward the selected palette color. The single blend control for every tint mode."; > = 0.5;
 
 uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The MODULATION layer's chroma adaptation: progressively couples the resolved dirt tint toward the scene's dominant light-source chromaticity (a shared 8-tap luminance-weighted ring estimate), keeping the tint's own luminance - warm scene light warms the grime, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Tint Mode (unlike the Chroma mode, which replaces the tint outright, adaptation blends it continuously), so the layer keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved tint unchanged; 1.0 fully adopts the dominant chroma. The estimate is fetched once per pixel and shared with the ambient layer's own Color Adaptation (both defaulting to 0, the ring's 8 marginal fetches never execute)."; > = 0.0;
 
@@ -228,7 +228,7 @@ uniform int EFX_AL_FlareRays < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare";
 
 uniform float EFX_AL_SpriteBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite Brightness"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Brightness multiplier of the shared flare sprite: scales how much of the masked flare field passes through the sprite pattern. 1.0 = the neutral selection; 0 = the sprite suppresses the flare field entirely; 2 = double brightness."; > = 1.0;
 
-uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use Sprite Tint as the palette anchor."; > = 2;
+uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use Sprite Tint as the palette anchor."; > = 0;
 
 uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprite Tint"; ui_type = "color"; ui_tooltip = "The custom tint applied to the shared flare sprite while Sprite Tint Mode is Custom. Reweights the sprite mask per-channel intensity; never adds light on its own. The default matches the sprite's Natural preset (a warm flare orange), so Custom starts exactly where Natural is."; > = float3(1.0, 0.85, 0.6);
 
@@ -342,9 +342,9 @@ uniform float EFX_AL_AnamorphicRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 uniform float EFX_AL_AnamorphicBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blends the anamorphic streak's shapes together WITHOUT altering their positions: the tap deposits stay exactly where the forward diffraction convolution placed them; the cross-section pass's along-axis bridge widens with this slider so the space between the deposits fills smoothly and the individual shapes merge into one seamless, continuous streak. 0 (the default) keeps the standard bridging; 1.0 maximizes the blend for the classic unbroken anamorphic bar. The streak's vertical cross-section (its thickness) is untouched - the blend only fills along the streak's length - and the fixed kernel normalization keeps the streak's brightness constant while the shapes merge."; > = 0.0;
 
-uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use Streak Tint as the palette anchor."; > = 0;
+uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use Streak Tint as the palette anchor."; > = 0;
 
-uniform float3 EFX_AL_AnamorphicTint < ui_category = "Lens Flare"; ui_label = "Streak Tint"; ui_type = "color"; ui_tooltip = "The custom streak tint used when Streak Tint Mode is Custom (a saturated anamorphic blue by default). Reweights the streak per-channel intensity; never adds light on its own."; > = float3(0.137, 0.216, 1.0);
+uniform float3 EFX_AL_AnamorphicTint < ui_category = "Lens Flare"; ui_label = "Streak Tint"; ui_type = "color"; ui_tooltip = "The custom streak tint used when Streak Tint Mode is Custom (a saturated anamorphic blue by default). Reweights the streak per-channel intensity; never adds light on its own."; > = float3(0.55, 0.75, 1.0);
 
 uniform float EFX_AL_AnamorphicCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Anamorphic CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-feature chromatic-aberration visibility for the anamorphic streak. When 0 (the default) no streak-axis CA runs for the streak. When > 0, applies the Chromatic Aberration group settings (Implementation / CA Strength / CA Spread / lens shape - the local Override Chromatic Aberration values or the framework-resolved ones) to the anamorphic streak as an ADDITIVE CA enhancement baked into the streak deposits (per-channel axis-direction phase offset along the streak axis), scaled by this visibility and the streak's local presence (the streak magnitude channel published in the flare buffer's alpha). It also drives the streak's chromatic ringing frequency and per-channel spectral phase offset as the chromatic ringing component of the streak's CA. The fringe lands only where the streak actually contributes. Only active while Override Chromatic Aberration is enabled."; > = 0.0;
 
@@ -749,8 +749,10 @@ float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength
 // value the Dirt Tint controls default to); Chroma and Source consume the
 // caller's chroma/source colors (the ambient pathway couples Chroma to the
 // diffused bright field's chroma, the modulation pathway to the pixel's own
-// chroma - the original Scene Chroma behavior of each, preserved); Warm /
-// Cold apply the shared suite-wide palette; Custom uses the pathway's tint.
+// chroma - the original Scene Chroma behavior of each, preserved);
+// Chromaticity Luma and Luminance Hue derive their output from the selected
+// tint and source chroma/luma; Source uses the caller's source RGB; Custom
+// uses the pathway's tint directly.
 // The response is the single blend control for every tint mode (0 = the
 // dirt texture's own color, 1 = the fully tinted dirt).
 float3 EFX_AL_DirtTinted(float3 texColor, float3 sourceColor, float3 chromaColor,
@@ -1352,16 +1354,15 @@ float3 EFX_AL_FlareSpriteMask(float2 uv, float3 field)
     // either slider is 0 — the single sin() is the only op and is folded by
     // The *0; no early-out guard needed (verified zero-cost).
     const float breathe = 1.0 + saturate(EFX_AL_StarburstPulsation) * 0.5 * sin(EFX_AL_Timer * 0.0015) + saturate(EFX_AL_StarburstFlickering) * 0.1 * sin(EFX_AL_Timer * 0.012);
-    // The Sprite Tint Mode, resolved through the centralized Custom Preset
-    // table: Natural is the sprite's own tailored warm flare glow (the same
-    // value the Sprite Tint control defaults to); Chroma couples the tint to
-    // the flare-driving light's chromaticity (the combined Ghost + Chapman
-    // field's own chroma - the scene's dominant light source in the flare
-    // context, at zero extra fetch cost); Source keeps the sprite texture's
-    // own color (the neutral 1.0 multiplier - the shipped Source Color
-    // behavior); Warm / Cold apply the shared suite-wide palette; Custom
-    // uses the Sprite Tint color. The tint reweights the sprite mask
-    // per-channel - it never adds light.
+    // The Sprite Tint Mode, resolved through the centralized Color Preset
+    // table in EchelonFX_SceneColor.fxh: Natural is the sprite's own tailored
+    // warm flare glow (the same value the Sprite Tint control defaults to);
+    // Chroma couples the tint to the flare-driving light's chromaticity (the
+    // combined Ghost + Chapman field's own chroma, at zero extra fetch cost);
+    // Chromaticity Luma and Luminance Hue derive from source chroma/luma and
+    // the Sprite Tint control; Source keeps the sprite texture's own color
+    // (the neutral 1.0 multiplier); Custom uses the Sprite Tint color. The
+    // tint reweights the sprite mask per-channel - it never adds light.
     const float spriteFieldSum = field.r + field.g + field.b;
     const float3 spriteChroma = (spriteFieldSum > 1.0e-4) ? field * rcp(spriteFieldSum) : 1.0.xxx;
     const float3 spriteTint = EFX_ResolveColorPreset(EFX_AL_SpriteTintMode, float3(1.0, 0.85, 0.6),
@@ -2265,15 +2266,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     streak = EFX_AL_ConeOverlap(streak);
 
     // The tint modes (the color mode), resolved through the centralized
-    // Custom Preset table: Natural is the classic cool anamorphic blue (the
-    // multi-layer coating wavelength response - the exact color the mode has
-    // always carried); Chroma couples the tint to the streak's own gathered
-    // light chroma (the dominant light source driving the streak, at zero
-    // extra fetch cost); Source keeps the gated source's own hue (the neutral
-    // 1.0 multiplier - the samples already carry the hue, the shipped
-    // Source Color behavior); Warm is the warm halide variant of vintage
-    // single-coated lenses (the shared suite-wide Warm palette); Cold the
-    // shared cold-morning palette; Custom uses the Streak Tint color below.
+    // Color Preset table in EchelonFX_SceneColor.fxh: Natural is the classic
+    // cool anamorphic blue (the multi-layer coating wavelength response - the
+    // exact color the mode has always carried); Chroma couples the tint to
+    // the streak's own gathered light chroma (the dominant light source
+    // driving the streak, at zero extra fetch cost); Chromaticity Luma and
+    // Luminance Hue derive from source chroma/luma and the Streak Tint control;
+    // Source keeps the gated source's own hue (the neutral 1.0 multiplier -
+    // the samples already carry the hue); Custom uses the Streak Tint color.
     const float streakSum = streak.r + streak.g + streak.b;
     const float3 streakChroma = (streakSum > 1.0e-4) ? streak * rcp(streakSum) : 1.0.xxx;
     const float3 tint = EFX_ResolveColorPreset(EFX_AL_AnamorphicTintMode, float3(0.55, 0.75, 1.0),
@@ -3607,7 +3607,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // The warm branch minus the warm-overlay texture (the catalog
             // model carries one): high += highDirt, then the colored-overlay
 
-            // (highMix/red/green/blue) fed a now-removed warm/cold overlay
+            // (highMix/red/green/blue) fed a now-retired overlay stage
             // term and were never read after declaration; removed.
             highOrig = highOrig + highDirt;
             high = high + highDirt;

@@ -104,7 +104,7 @@ uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "De
 
 uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Uniform scale on the gather radius of the shaped-aperture bokeh implementations: multiplies the circle-of-confusion radius so every bokeh shape grows (or shrinks below 1.0) in both axes without changing the focus solve or the field classification. 1.0 = the neutral radius. Applies to Polygonal, Anamorphic and Physically-based Bokeh only; no effect on Fast Defocus, FG/BG Separated or Soft Circle of Confusion."; > = 1.0;
 
-uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use Bokeh Tint as the palette anchor and affect only shaped highlight discs."; > = 2;
+uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom. Natural is the default. The hybrid modes use Bokeh Tint as the palette anchor and affect only shaped highlight discs."; > = 0;
 
 uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "Bokeh Tint"; ui_type = "color"; ui_tooltip = "Tint applied to the shaped highlight bokeh discs while Bokeh Tint Mode is Custom; the general defocus blur keeps the source color. The default matches the Natural preset's warm-neutral cast, so Custom starts exactly where Natural is."; > = float3(1.0, 0.96, 0.90);
 
@@ -1036,7 +1036,7 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     ctx.skyDepthBaseline = depthState.baseline;
     ctx.skyDepthUsable = depthState.usable;
     // The bokeh disc tint, resolved ONCE per pixel through the centralized
-    // Custom Preset table (Core/EchelonFX_Common.fxh): Natural is the subtle
+    // Color Preset table (Core/EchelonFX_SceneColor.fxh): Natural is the subtle
     // warm-neutral cast real optical bokeh carries (the same value the
     // Bokeh Tint control defaults to); Chroma couples the disc tint to the
     // CENTER PIXEL's own light-source chromaticity through the local
@@ -1044,9 +1044,10 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // source elsewhere on screen cannot tint these discs (the ring ghost);
     // Source resolves to the neutral 1.0 multiplier - each tap keeps its own
     // scene color (the shipped Source Color behavior, bit-identical:
-    // lerp(tap, tap * 1, excess) = tap); Warm / Cold apply the shared
-    // suite-wide palette; Custom multiplies the discs by the Bokeh Tint
-    // color. Resolved once here instead of per tap: the excess-gated lerp in
+    // lerp(tap, tap * 1, excess) = tap); the two hybrid modes derive their
+    // chroma and luminance from source color and the Bokeh Tint control;
+    // Custom multiplies the discs by the Bokeh Tint color. Resolved once here
+    // instead of per tap: the excess-gated lerp in
     // the accumulation consumes the same value for every tap of the pixel.
     ctx.bokehTint = 1.0.xxx;
     if (ctx.bokehWeight)
