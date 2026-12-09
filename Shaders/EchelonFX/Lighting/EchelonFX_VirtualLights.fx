@@ -141,10 +141,7 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
-uniform int EFX_VL_Light1LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 1\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Response"; ui_tooltip = "Section label, not a functional control. The settings below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light1Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); raise above 0 to enable this light; at 1.0 it emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
 
@@ -176,10 +173,7 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 
 uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
-uniform int EFX_VL_Light1ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 1\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
 uniform int EFX_VL_Light1ColorPreset < ui_category = "Virtual Light 1"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
@@ -221,10 +215,7 @@ uniform float  EFX_VL_Light1HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_cate
 
 uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
 
-uniform int EFX_VL_Light1AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animation";
-    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 1\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light1AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animation"; ui_tooltip = "Section label, not a functional control. The settings below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light1AnimMode    < ui_category = "Virtual Light 1"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
 
@@ -464,10 +455,7 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
-uniform int EFX_VL_Light2LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 2\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Response"; ui_tooltip = "Section label, not a functional control. The settings below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light2Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); at 1.0 (the default) the light emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
 
@@ -499,10 +487,7 @@ uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 
 uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
-uniform int EFX_VL_Light2ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 2\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
 uniform int EFX_VL_Light2ColorPreset < ui_category = "Virtual Light 2"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
@@ -544,10 +529,7 @@ uniform float  EFX_VL_Light2HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_cate
 
 uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
 
-uniform int EFX_VL_Light2AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animation";
-    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 2\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light2AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animation"; ui_tooltip = "Section label, not a functional control. The settings below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light2AnimMode    < ui_category = "Virtual Light 2"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
 
@@ -789,10 +771,7 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the world-space anchor compensates the published camera-motion field. Only active while Position Space is World Space (Motion-Anchored). 1.0 (the default) fully counter-shifts the anchor each frame by the sampled motion vector, so the light holds its world position as the camera pans; 0 collapses to the view-space behavior (the light moves with the camera); intermediate values integrate the motion field at a proportionally reduced rate each frame, so the light lags believably between the two - the response is applied once, at integration time, and the accumulated offset is consumed unscaled at render time. The integration consumes the shared motion-vector provider - while it is not publishing, the anchor freezes instead of drifting."; > = 1.0;
 
-uniform int EFX_VL_Light3LightHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure light response."Virtual Light 3\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Response"; ui_tooltip = "Section label, not a functional control. The settings below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light3Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The light's brightness multiplier on its emitted color, core and bloom contribution. At 0 the light is bypassed entirely (no occlusion march, no contribution); at 1.0 (the default) the light emits at its base Color; above 1.0 the contribution is amplified and may push into the Bloom halo. Combine with the per-light Luminescence slider to make the intensity reactive to scene brightness."; > = 0.0;
 
@@ -824,10 +803,7 @@ uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
 
 uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "THIS light's Henyey-Greenstein phase function asymmetry, routed through the shared phase-response core (the same law the Volumetric Fog and Dust consumers use). Positive values produce forward-scattering (the glow concentrates in the direction of bright scene content); negative values back-scatter; 0 (the default) is isotropic and costs nothing."; > = 0.0;
 
-uniform int EFX_VL_Light3ColorHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response";
-    ui_tooltip = "Section label, not a functional control. The settings below configure color response."Virtual Light 3\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response"; ui_tooltip = "Section label, not a functional control. The settings below configure color response."; > = 0;
 
 uniform int EFX_VL_Light3ColorPreset < ui_category = "Virtual Light 3"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Source\0Warm\0Cold\0Custom\0Chromaticity Luma\0Luminance Hue"; ui_tooltip = "Natural, Chroma, Source, Warm, Cold, Custom, Chromaticity Luma, Luminance Hue. Original preset IDs 0-5 are unchanged. Hybrid modes use this light's Color control as the palette anchor."; > = 0;
 
@@ -869,10 +845,7 @@ uniform float  EFX_VL_Light3HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_cate
 
 uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of THIS light's highlight fade, measured from the Highlight Depth Bias above: the suppression is a smoothstep from (bias) to (bias + falloff), so the highlights fade to zero over exactly this depth span. 1.0 (the default) completes the fade across the full remaining depth range; smaller values concentrate the fade into a tight band right after the bias; larger values stretch the fade so highlights survive deeper."; > = 1.0;
 
-uniform int EFX_VL_Light3AnimHeader <
-    ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animation";
-    ui_tooltip = "Section label, not a functional control. The settings below configure animation."Virtual Light 3\" group. This header is inert and has no effect on the image.";
-> = 0;
+uniform int EFX_VL_Light3AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animation"; ui_tooltip = "Section label, not a functional control. The settings below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light3AnimMode    < ui_category = "Virtual Light 3"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "Automated movement mode. Static = no movement; Orbit = the light orbits around its base position (a circular sweep of radius 0.25 x Motion Strength in normalized screen space); Drift = the light drifts along a smooth sinusoidal (Lissajous) path; Pulse = the light pulses in intensity (no position change); the three Drift combinations layer the shared Turbulence and Gust envelopes (the Volumetric Dust motion model: turbulence displaces the path through value-noise flow, gusts surge the intensity and push the drift direction in periodic wind pulses)."; > = 0;
 

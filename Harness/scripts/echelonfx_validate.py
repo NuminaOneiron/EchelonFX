@@ -2606,34 +2606,7 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_order_positions = [src.find('ui_category = "%s"' % n) for n in ssgi_order]
             check(all(p >= 0 for p in ssgi_order_positions) and ssgi_order_positions == sorted(ssgi_order_positions),
                   f"{eid}: settings groups must appear in the order Global Illumination -> Indirect Lighting -> Ray Tracing -> Adaptive Sampling -> Blending -> Film Grain -> Depth Buffer -> Motion Vectors -> Debanding & Dithering -> Debug (the Indirect Lighting group sits directly below the primary Global Illumination group per the spec-required file-specific ordering - the SSIL sub-stage is part of the same indirect pipeline; Ray Tracing and Adaptive Sampling follow; Film Grain sits in the canonical shared position between Blending and Depth Buffer)")
-        if eid == "EchelonFX_VolumetricFog":
-            # Task 33: the new fog effect replaces the retired VolumetricLight.
-            # Pin the structural contract: the five-implementation combo, the
-            # bounded scattered spiral (fixed 16-iteration [loop] with the
-            # positive tail-guard - no unbounded dynamic loop), the neutral
-            # bypass predicate, the unusable-depth fallback, the height-fog
-            # occlusion test, the frame-time guard mapping, and the group
-            # order (the Ray Tracing and Adaptive Sampling groups sit
-            # directly below the Animation group - the file-specific
-            # ordering the spec requires for this file - with Adaptive
-            # Sampling directly after Ray Tracing).
-            check('ui_items = "Distance Fog\\0Homogeneous Fog\\0Depth Band Fog\\0Scattered Fog\\0"' in src,
-                  f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
-            # Round 30 documentation-regression pins: the header + tooltips must
-            # say "five" density models (not the stale "four" from before God
-            # Rays was added in Round 20) and the header implementation list
-            # must include the God Rays entry. The scope statement must not
-            # claim God-ray light shafts are implemented elsewhere (they are
-            # impl 4 here); bloom and color grading are the only features that
-            # belong to other effects.
-            check("four technically distinct" in src,
-                  f"{eid}: the header comment must reference the density models count (the retired God Rays implementation must not return)")
-            check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
-                  f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
-            check("four density models" in src,
-                  f"{eid}: the technique tooltip must say 'four density models' and must not list God Rays")
-            check("God-ray light shafts, bloom" not in src,
-                  f"{eid}: the scope statement must not claim 'God-ray light shafts...belong to other effects' (God Rays is impl 4 here, added Round 20); only bloom and color grading belong elsewhere")
+        if eid == "EchelonFX_DepthOfField":
             # Subgroup order follows visual progression: lens geometry, general bokeh response,
             # aperture shape refinements, anamorphic refinements, then layer reconstruction.
             _lens_hdr = _uniform_decl_pos(src, "int", "EFX_DOF_PhysicalBokehHeader")
@@ -2654,7 +2627,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Depth of Field subgroup names must use the parent-first convention")
             check('ui_category = "Polygonal Bokeh"' not in src and 'ui_category = "Bokeh Highlights"' not in src,
                   f"{eid}: bokeh variants remain subsections of the primary Depth of Field group")
-            category_order_match = re.search(r'ui_category_order\\s*=\\s*"([^"]*)"', src)
+            category_order_match = re.search(r'ui_category_order\s*=\s*"([^"]*)"', src)
             category_order = category_order_match.group(1).split("\\0") if category_order_match else []
             expected_category_order = ["Depth of Field", "Sky Atmosphere", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
             check(category_order == expected_category_order,
@@ -2754,7 +2727,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and 'ui_label = "Enable Sky Atmosphere"' in src,
                   f"{eid}: Sky Atmosphere must begin with its enable toggle")
             check(src.count("EFX_DOF_ApplySky(") >= 4 and "ctx.skyEnabled" in src
-                  and "ctx.depthState = depthState" in src,
+                  and "ctx.skyDepthLayer = depthState.layer" in src
+                  and "ctx.skyDepthUsable = depthState.usable" in src,
                   f"{eid}: atmosphere must be applied to the center and tap samples before DoF blur and to the composite source")
             check("EFX_DOF_SkyImplementation" in src and "EFX_DOF_SkyAerialStrength" in src,
                   f"{eid}: integrated atmosphere controls must drive the DoF source transform")
@@ -2781,6 +2755,34 @@ def validate(root: Path) -> dict[str, Any]:
             # collapsed form.
             check(re.search(r"float2\s+diag\s*=\s*spread\s*\*\s*0\.707", src) is None,
                   f"{eid}: the scalar `float2 diag = spread * 0.707` collapse form must not reappear in the autofocus ring")
+        if eid == "EchelonFX_VolumetricFog":
+            # Task 33: the new fog effect replaces the retired VolumetricLight.
+            # Pin the structural contract: the five-implementation combo, the
+            # bounded scattered spiral (fixed 16-iteration [loop] with the
+            # positive tail-guard - no unbounded dynamic loop), the neutral
+            # bypass predicate, the unusable-depth fallback, the height-fog
+            # occlusion test, the frame-time guard mapping, and the group
+            # order (the Ray Tracing and Adaptive Sampling groups sit
+            # directly below the Animation group - the file-specific
+            # ordering the spec requires for this file - with Adaptive
+            # Sampling directly after Ray Tracing).
+            check('ui_items = "Distance Fog\\0Homogeneous Fog\\0Depth Band Fog\\0Scattered Fog\\0"' in src,
+                  f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
+            # Round 30 documentation-regression pins: the header + tooltips must
+            # say "five" density models (not the stale "four" from before God
+            # Rays was added in Round 20) and the header implementation list
+            # must include the God Rays entry. The scope statement must not
+            # claim God-ray light shafts are implemented elsewhere (they are
+            # impl 4 here); bloom and color grading are the only features that
+            # belong to other effects.
+            check("four technically distinct" in src,
+                  f"{eid}: the header comment must reference the density models count (the retired God Rays implementation must not return)")
+            check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
+                  f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
+            check("four density models" in src,
+                  f"{eid}: the technique tooltip must say 'four density models' and must not list God Rays")
+            check("God-ray light shafts, bloom" not in src,
+                  f"{eid}: the scope statement must not claim 'God-ray light shafts...belong to other effects' (God Rays is impl 4 here, added Round 20); only bloom and color grading belong elsewhere")
         implementation_pattern = re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Implementation"
         implementation_uniform = re.search(r"uniform\s+int\s+(" + implementation_pattern + r")\s*<", src)
         if effect.get("motionVectorConsumer") is True or effect.get("toggleLedFeatureGroups") is True:
