@@ -16,6 +16,7 @@ Shared bounded sample-budget policy and framework/local adaptive-state resolver.
 
 =============================================================================*/
 #pragma once
+#include "ReShade.fxh"
 
 // Shared adaptive-work policy used by depth-based effects. The policy uses
 // ReShade's documented `frametime` source (milliseconds for the last completed
@@ -58,11 +59,6 @@ int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
 
     return clamp((int)floor(count + 0.5), minimum, requested);
 }
-
-============================================================================*/
-
-#pragma once
-#include "ReShade.fxh"
 
 // Framework/local adaptive-sampling state. Only Fog and Dust consume this
 // resolver; the other adaptive-sampling users need only the bounded policy.

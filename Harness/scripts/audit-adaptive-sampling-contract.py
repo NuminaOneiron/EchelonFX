@@ -15,6 +15,7 @@ CONSUMERS = {
     "AmbientOcclusion": ("EFX_AO_OverrideAS", "budget"),
     "GlobalIllumination": ("EFX_SSGI_OverrideAS", "global-threshold"),
     "Reflections": ("EFX_SSR_OverrideAS", "budget"),
+    "VirtualLights": ("EFX_VL_OverrideAS", "budget"),
     "VolumetricDust": ("EFX_Dust_OverrideAS", "budget"),
     "VolumetricFog": ("EFX_Fog_OverrideAS", "budget"),
 }

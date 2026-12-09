@@ -1155,7 +1155,12 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // switch that is off resolves the policy to Fixed Quality (0); with the
     // override the local combo index maps onto the shared policy codes.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    float4 EFX_FW9AS = EFX_Kernel_Texel(9);
+    float4 EFX_FW9AS = 0.0.xxxx;
+    // The shared minimum-budget ratio is read only when the global policy can
+    // consume it: the local override is off, the framework master switch is
+    // on, and the global policy is Frame-Time Guard or Hybrid Adaptive.
+    if (!EFX_VL_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)
+        EFX_FW9AS = EFX_Kernel_Texel(9);
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
 
