@@ -1086,15 +1086,32 @@ def validate(root: Path) -> dict[str, Any]:
                   + r"\s*;[^\n]*>\s*=\s*" + re.escape(default) + r";",
                   declarations[0]) is not None,
               f"{control}: expected one slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
-    check("#define EFX_PRESET_SOURCE             2" in scene_color_source
-          and "#define EFX_PRESET_WARM               3" in scene_color_source
-          and "#define EFX_PRESET_COLD               4" in scene_color_source
-          and "#define EFX_PRESET_CUSTOM             5" in scene_color_source
-          and "#define EFX_PRESET_CHROMATICITY_LUMA  6" in scene_color_source
-          and "#define EFX_PRESET_LUMINANCE_HUE      7" in scene_color_source,
-          "legacy color-preset IDs 0..5 must remain unchanged and the two hybrid modes must append at IDs 6 and 7")
-    expected_preset_items = ["Natural", "Chroma", "Source", "Warm", "Cold", "Custom",
-                             "Chromaticity Luma", "Luminance Hue"]
+    # Central color-preset IDs intentionally match the six visible choices,
+    # in the same order across every consumer. Texture is a local Adaptive Lens
+    # option at index 0; its following choices map to shared IDs 0..5.
+    preset_ids = (
+        ("NATURAL", 0),
+        ("CHROMA", 1),
+        ("CHROMATICITY_LUMA", 2),
+        ("LUMINANCE_HUE", 3),
+        ("SOURCE", 4),
+        ("CUSTOM", 5),
+    )
+    for preset_name, preset_value in preset_ids:
+        check(re.search(r"(?m)^#define EFX_PRESET_" + preset_name
+                        + r"\\s+" + str(preset_value) + r"\\s*$", scene_color_source) is not None,
+              f"EFX_PRESET_{preset_name} must have the shared option index {preset_value}")
+    effect_sources = {p.name: p.read_text(encoding="utf-8") for p in fx_files}
+    combined_effect_source = "\\n".join(effect_sources.values())
+    check("EFX_PRESET_WARM" not in scene_color_source + combined_effect_source
+          and "EFX_PRESET_COLD" not in scene_color_source + combined_effect_source,
+          "retired Warm/Cold color-preset identifiers must be absent from shader sources")
+    check(re.search(r'ui_items\\s*=\\s*"[^"]*\\\\0(?:Warm|Cold)\\\\0',
+                    combined_effect_source) is None,
+          "retired Warm/Cold choices must be absent from shader combo lists")
+    expected_preset_items = [
+        "Natural", "Chroma", "Chromaticity Luma", "Luminance Hue", "Source", "Custom"
+    ]
     expected_texture_items = ["Texture"] + expected_preset_items
     preset_selector_names = {
         "EFX_AL_AmbientDirtTintMode": expected_texture_items,
@@ -1110,15 +1127,47 @@ def validate(root: Path) -> dict[str, Any]:
         "EFX_VL_Light3ColorPreset": expected_preset_items,
     }
     for selector, expected_items in preset_selector_names.items():
-        selector_sources = [p.read_text(encoding="utf-8") for p in fx_files
-                            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\b",
-                                         p.read_text(encoding="utf-8"))]
-        selector_match = re.search(r"uniform\s+int\s+" + re.escape(selector)
-                                   + r"\b[^\n]*ui_items\s*=\s*\"([^\"]*)\"",
-                                   selector_sources[0]) if len(selector_sources) == 1 else None
-        actual_items = selector_match.group(1).split(r"\0") if selector_match else []
+        selector_sources = [source for source in effect_sources.values()
+                            if re.search(r"\\buniform\\s+int\\s+" + re.escape(selector) + r"\\b", source)]
+        selector_match = re.search(
+            r"uniform\\s+int\\s+" + re.escape(selector)
+            + r"\\b[^\\n]*ui_items\\s*=\\s*\"([^\"]*)\"[^\\n]*>\\s*=\\s*(-?\\d+)\\s*;",
+            selector_sources[0]) if len(selector_sources) == 1 else None
+        actual_items = selector_match.group(1).split(r"\\0") if selector_match else []
+        default_index = int(selector_match.group(2)) if selector_match else None
         check(actual_items == expected_items,
-              f"{selector}: original preset items and numeric IDs must remain in-place; the two new hybrid modes append after Custom")
+              f"{selector}: visible options must follow the centralized Natural/Chroma/Chromaticity Luma/Luminance Hue/Source/Custom order")
+        check(default_index == 0,
+              f"{selector}: first option must be the default (Texture for dirt modes, Natural for all others)")
+
+    # Each picker Color control begins at the same RGB value that its resolver
+    # supplies as the consumer-specific Natural palette. This also protects
+    # the local Texture-first dirt mapping, which shares one tuned tint value.
+    natural_color_contracts = (
+        ("EFX_DOF_BokehTint", "EchelonFX_DepthOfField.fx", r"EFX_DOF_BokehTintMode"),
+        ("EFX_AL_AmbientDirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\\s*-\\s*1"),
+        ("EFX_AL_DirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\\s*-\\s*1"),
+        ("EFX_AL_SpriteTint", "EchelonFX_AdaptiveLens.fx", r"EFX_AL_SpriteTintMode"),
+        ("EFX_AL_AnamorphicTint", "EchelonFX_AdaptiveLens.fx", r"EFX_AL_AnamorphicTintMode"),
+        ("EFX_Fog_CustomColor", "EchelonFX_VolumetricFog.fx", r"EFX_Fog_ColorPreset"),
+        ("EFX_Dust_Haze_CustomColor", "EchelonFX_VolumetricDust.fx", r"EFX_Dust_Haze_ColorPreset"),
+        ("EFX_Dust_Mote_CustomColor", "EchelonFX_VolumetricDust.fx", r"EFX_Dust_Mote_ColorPreset"),
+        ("EFX_VL_Light1Color", "EchelonFX_VirtualLights.fx", r"EFX_VL_Light1ColorPreset"),
+        ("EFX_VL_Light2Color", "EchelonFX_VirtualLights.fx", r"EFX_VL_Light2ColorPreset"),
+        ("EFX_VL_Light3Color", "EchelonFX_VirtualLights.fx", r"EFX_VL_Light3ColorPreset"),
+    )
+    for control, filename, resolver_selector in natural_color_contracts:
+        source = effect_sources.get(filename, "")
+        control_match = re.search(
+            r"uniform\\s+float3\\s+" + re.escape(control)
+            + r"\\b[^\\n]*>\\s*=\\s*float3\\(([^)]*)\\)\\s*;", source)
+        natural_match = re.search(
+            r"EFX_ResolveColorPreset\\s*\\(\\s*" + resolver_selector
+            + r"\\s*,\\s*float3\\(([^)]*)\\)", source)
+        normalize_rgb = lambda value: re.sub(r"\\s+", "", value)
+        check(control_match is not None and natural_match is not None
+              and normalize_rgb(control_match.group(1)) == normalize_rgb(natural_match.group(1)),
+              f"{control}: default Color must equal the consumer's Natural preset RGB")
 
     check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in adaptive_sampling_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
     check("if (policy == 0) return requested;" in adaptive_sampling_source, "fixed-quality policy must retain requested samples through a fast path")
