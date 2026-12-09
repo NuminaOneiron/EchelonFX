@@ -222,7 +222,7 @@ The deep-validation run on the measured revision completed successfully:
 | Quality/implementation cases | 468 across 4 concrete quality levels |
 | Full stress scenarios | 31 / 31 passed |
 | Effects under stress | 22 |
-| Source-contract validator | 3,472 passed, 0 failed |
+| Source-contract validator | 4,814 passed, 0 failed in the follow-up run |
 | Include-hygiene audit | 0 findings |
 | Include-hygiene self-test | 20 assertions passed |
 | Dead-function audit | No dead functions; self-test passed |
@@ -261,3 +261,55 @@ The normal cross-platform `shader-harness` workflow also ran the EchelonFX sourc
 5. **No pass-count reduction was attempted.** A separate pass-fusion study should include render-target compatibility, active-region/override behavior, history semantics, and image-tolerance tests per implementation and quality tier.
 
 The next highest-value structural investigation is a call-graph-driven split of the universally included Kernel/Common path, followed by repeated pinned-runner compile timings. Any further module split should preserve the single source of truth and must show measured reductions in the affected translation units before it is accepted.
+
+
+## 10. Expanded follow-up: adaptive control fetches, compositing bypass, and liveness
+
+This section records the additional changes after the initial architecture report. The measured follow-up is the EchelonFX deep-validation run [48196237684](https://github.com/NuminaOneiron/EchelonFX/actions/runs/48196237684), on the work/echelonfx branch. Effect, technique, pass, uniform, texture, and sampler identifiers remain unchanged.
+
+### 10.1 Adaptive-sampling control-path optimization
+
+The shared adaptive-sampling resolver now preserves the continuous 0.0–0.25 Skip Low Depth-Weight Color threshold for both the Framework value and effect-local overrides. The former global route treated the float as a Boolean and compared it with 0.5, which could never activate for the slider's documented range. The resolver clamps the actual threshold and derives its enabled state from whether that threshold is positive.
+
+Four consumers (Ambient Occlusion, Reflections, Volumetric Dust, and Volumetric Fog) initialize the optional Framework control texel to neutral and fetch it only when the Framework route is active, global adaptive sampling is enabled, the selected policy is Frame-Time Guard or Hybrid Adaptive, and the consumer has not enabled its local override. Fixed Quality and Depth/Edge Adaptive do not consume the minimum-budget ratio, so those paths skip the full-resolution control-texture read. Global Illumination retains its separate read when the Framework route is active because its Skip Low Depth-Weight Color threshold is consumed independently of the sample-budget policy, including under Fixed Quality.
+
+The dedicated source-contract audit covers all five consumers. Its 14-case self-test and the five-consumer source audit pass. The shader-side control values and override names were not changed; no compile-time -D selector or runtime cache was introduced.
+
+### 10.2 Empty-region compositing bypass
+
+EFX_CompositeMasked now returns the untouched source color as soon as its resolved region mask is zero, before evaluating the selected artistic blend equation. This avoids blend-mode math for pixels where the effect has no contribution. Opacity-zero already had its own early return. The branch does not disable effect passes, alter regional masks, or skip required temporal publication/history writes.
+
+No motion-history, exposure-history, focus-store, ping-pong, or other persistent-state pass was removed. Those passes maintain state used by later frames even when an output path is bypassed. The new source-contract check pins the zero-region return.
+
+### 10.3 UI completeness and quality semantics
+
+The eight previously undocumented Sky Atmosphere controls now have descriptions covering their depth, blend, grain, debanding, dithering, bit-depth, and debug behavior. A validator check now requires a tooltip for every visible control while excluding hidden runtime uniforms and intentional ui_text section headings.
+
+The UI audit parses 1,494 uniform declarations: 77 source-bound/hidden declarations, 1,340 user-facing controls, and 76 intentional ui_text documentation blocks. It reports zero missing tooltips, zero missing numeric ranges, zero malformed combo declarations, and zero unused uniforms. All 22 techniques retain their labels and tooltips.
+
+The quality contract remains four concrete levels (Performance, Balanced, Quality, Ultra) plus a trailing Global inheritance choice in effect selectors; the Framework provider itself retains the four concrete values. The depth-of-field and motion-vector tier schedules were not flattened or remapped. No quality control, override toggle, coupled setting, or preset-facing identifier was merged or renamed.
+
+### 10.4 Liveness, duplicate, asset, and pressure audits
+
+| Audit | Follow-up result | Decision |
+|---|---|---|
+| Include hygiene | 45 translation units, 109 include directives, zero unused or duplicate include edges | No further include removed |
+| Dead shader functions | 477 functions in 42 definition files; no dead functions or fixture-only functions | Keep the two separately pinned Core API helpers |
+| Uniform liveness and UI | 1,494 declarations; zero unused uniforms and zero missing visible-control tooltips | No uniform removed |
+| Duplicate code/resources | 482 functions, 100 texture symbols, 119 samplers; zero duplicate functions or samplers and zero dead textures | No functions or samplers merged |
+| Texture assets | All 31 raster assets referenced by production effects; zero duplicate-content assets and zero unreferenced raster assets | No image asset removed |
+| Register-pressure estimate | 50 entry-point records; no entry exceeded the 4,096 scalar-slot or 2,048 unroll-budget advisory thresholds | No code reshaped from estimates alone |
+
+The duplicate-resource scan reported 17 same-shape/format/mip candidates. These are informational candidates, not proven aliases: matching dimensions do not establish non-overlapping live ranges, equivalent contents, or compatible temporal lifetimes. The flagged set includes ping-pong and persistent history/store resources. No allocation was merged without proof that both source and destination state can never be required simultaneously. The register-pressure numbers are deterministic source heuristics, not compiler register counts or measured GPU occupancy.
+
+### 10.5 Follow-up compile and stress measurements
+
+The follow-up architecture inventory reports 22 effect files, 22 techniques, 116 passes, 21 EchelonFX headers, 109 unique include edges, maximum include depth 3, no unresolved includes, no include cycles, and 2,700,013 bytes of preprocessed source across the 22 effects.
+
+The run completed 198/198 compiler invocations across nine HLSL/GLSL/SPIR-V validation targets with zero warnings. Summed compiler wall time was 4,636 ms; median invocation time was 19 ms with a 6 ms median absolute deviation. The reported per-child compiler peak RSS reached 15,466,496 bytes (median 7,890,944 bytes). Per-effect timings are one sample per target in one Linux runner session, not a repeated cold-cache distribution. They must not be read as a controlled load-time improvement.
+
+The selector/quality/implementation test passed 697/697 cases (47 selectors, 229 selector combo cases, and 468 quality/implementation cases across four concrete quality levels). The stress suite passed all 31 scenarios, 88 compiler invocations per scenario (2,728 scenario compiles in total). All six configured resource-budget resolutions passed. These are declared-texture-footprint estimates; they are not physical VRAM measurements.
+
+The measured preprocessed source is 4,792 bytes above the immediately preceding 2,695,221-byte report snapshot, reflecting the accumulated adaptive-sampling code/guards and UI/source documentation. It remains 23,823 bytes below the original 2,723,836-byte pre-extraction baseline. This source-size comparison does not demonstrate lower cold-load time. The source-level early-outs are designed to avoid unnecessary per-pixel work, but physical GPU execution and frame-time savings remain unmeasured.
+
+The follow-up workflow is still a compiler/static-validation environment. It does not execute shaders on a physical GPU, produce visual-difference captures, load a live ReShade runtime, or test user-supplied legacy .ini presets. The broad multi-group Harness workflow may still report its separate environment/provenance limitations; the scoped EchelonFX deep-validation workflow is the verified result for this branch.
