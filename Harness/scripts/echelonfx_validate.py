@@ -1592,6 +1592,19 @@ def validate(root: Path) -> dict[str, Any]:
                    "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         if eid == "EchelonFX_DepthOfField":
+            expected_dof_debug = [
+                "Normal", "Split Screen A/B", "Raw Effect", "Absolute Difference",
+                "Signed Contribution", "Depth Buffer", "Circle of Confusion / Depth",
+                "Near Layer", "Far Layer", "Near/Far Classification", "Focus Target & Depth",
+                "Banding Detection", "Debanding Contribution", "Dithering Signal",
+                "Sky Gradient", "Sky Presence", "Sun Disk", "Aerial Perspective",
+            ]
+            check(selector_items(src, "EFX_DOF_Debug") == expected_dof_debug,
+                  f"{eid}: Debug combo must have contiguous indices 0-17 with no empty entry before Sky Gradient")
+            check("Dithering Signal\\0\\0Sky Gradient" not in src,
+                  f"{eid}: Debug combo must not contain an empty item between shared D/D and sky diagnostics")
+            check(all(f"debugMode == {n}" in src for n in (14, 15, 16, 17)),
+                  f"{eid}: sky diagnostic branches must remain at indices 14-17 to match the Debug combo")
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
         neutral_dd_passthroughs = {
             "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
