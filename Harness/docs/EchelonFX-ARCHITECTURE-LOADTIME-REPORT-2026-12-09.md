@@ -313,3 +313,147 @@ The selector/quality/implementation test passed 697/697 cases (47 selectors, 229
 The measured preprocessed source is 4,792 bytes above the immediately preceding 2,695,221-byte report snapshot, reflecting the accumulated adaptive-sampling code/guards and UI/source documentation. It remains 23,823 bytes below the original 2,723,836-byte pre-extraction baseline. This source-size comparison does not demonstrate lower cold-load time. The source-level early-outs are designed to avoid unnecessary per-pixel work, but physical GPU execution and frame-time savings remain unmeasured.
 
 The follow-up workflow is still a compiler/static-validation environment. It does not execute shaders on a physical GPU, produce visual-difference captures, load a live ReShade runtime, or test user-supplied legacy .ini presets. The broad multi-group Harness workflow may still report its separate environment/provenance limitations; the scoped EchelonFX deep-validation workflow is the verified result for this branch.
+
+
+## 11. Refreshed baseline inventory — deep run 48196990082
+
+This baseline was captured from `work/echelonfx` at commit `24101bceb26daffbd586937169907910430bab5d`. The scoped EchelonFX deep-validation workflow completed successfully on 2026-12-09 at 00:36 UTC. The generated architecture artifact is the authoritative machine-readable companion: `echelonfx-deep-48196990082-1`, containing `reports/latest/EchelonFX-architecture.json`, preprocessed outputs, regression metrics, and resource-audit output.
+
+### 11.1 Inventory
+
+| Metric | Current value |
+|---|---:|
+| Effect files (`.fx`) | 22 |
+| EchelonFX headers (`.fxh`) | 21 |
+| Techniques | 22 |
+| Passes (parsed and compiler profile) | 116 |
+| Uniform declarations in effect files | 1,492 |
+| Visible effect uniform declarations | 1,417 |
+| User-facing controls in the UI audit | 1,340 |
+| Texture declarations | 49 |
+| Sampler declarations | 49 |
+| Parsed functions / unique signatures | 288 / 288 |
+| Duplicate function signatures | 0 |
+| Direct include directives in effect files | 80 |
+| Unique transitive include edges | 109 |
+| Transitive include-edge visits across effect closures | 364 |
+| Maximum include depth | 3 |
+| Unresolved includes / include cycles | 0 / 0 |
+| Raw effect source bytes | 2,441,377 |
+| Raw header source bytes | 433,157 |
+| Combined EchelonFX source bytes | 2,874,534 |
+| Aggregate preprocessed source bytes | 2,700,013 |
+
+The UI audit parses 1,494 declarations: 1,340 user-facing controls, 77 source-bound declarations, and 77 hidden runtime declarations. It also recognizes 76 intentional `ui_text` headings. The generated architecture parser separately records 1,492 direct effect declarations, of which 1,417 are visible. These counts come from different parsers and scopes; they are both preserved rather than incorrectly collapsed into one number.
+
+The 109-edge graph includes 101 EchelonFX-to-EchelonFX edges and eight host-API include edges. No paths outside the EchelonFX source tree are expanded in this report. Every effect has a maximum local include depth of three. The JSON artifact records each effect's complete transitive EchelonFX header closure and per-edge graph data.
+
+### 11.2 Per-effect translation-unit baseline
+
+The following table records the latest per-effect preprocessed output, compiler profile and parsed structure. Compiler milliseconds are a single-run profile observation, not repeated cold-cache measurements.
+
+| Effect | Source bytes | Preprocessed bytes | Passes | Uniforms | Textures | Samplers | EchelonFX headers | Median compile ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Adaptive Lens | 345,072 | 243,848 | 38 | 156 | 12 | 12 | 9 | 39 |
+| Depth of Field | 145,857 | 138,828 | 6 | 75 | 5 | 5 | 7 | 24 |
+| Sky Atmosphere | 20,541 | 65,690 | 1 | 44 | 0 | 0 | 4 | 13 |
+| Volumetric Dust | 131,952 | 175,230 | 1 | 132 | 1 | 1 | 9 | 29 |
+| Volumetric Fog | 111,576 | 154,406 | 1 | 90 | 0 | 0 | 9 | 27 |
+| Bloom | 78,301 | 94,941 | 7 | 47 | 4 | 4 | 6 | 17 |
+| Color Tone | 110,435 | 121,264 | 1 | 100 | 1 | 1 | 5 | 21 |
+| Diffusion | 64,270 | 88,513 | 2 | 47 | 1 | 1 | 5 | 15 |
+| HDR | 104,949 | 112,310 | 11 | 59 | 10 | 10 | 6 | 20 |
+| Framework | 113,189 | 122,133 | 14 | 54 | 0 | 0 | 6 | 19 |
+| Clarity | 50,231 | 78,579 | 1 | 37 | 0 | 0 | 5 | 14 |
+| Local Contrast | 67,404 | 87,433 | 2 | 37 | 1 | 1 | 5 | 17 |
+| Relief | 73,551 | 84,208 | 1 | 40 | 0 | 0 | 4 | 15 |
+| Sharpening | 85,510 | 94,163 | 1 | 43 | 0 | 0 | 5 | 17 |
+| Ambient Occlusion | 198,599 | 178,722 | 9 | 82 | 2 | 2 | 9 | 35 |
+| Global Illumination | 149,149 | 162,068 | 4 | 84 | 2 | 2 | 9 | 29 |
+| Reflections | 225,287 | 202,630 | 4 | 85 | 3 | 3 | 10 | 40 |
+| Virtual Lights | 190,729 | 236,948 | 3 | 186 | 2 | 2 | 10 | 31 |
+| Atrous Denoiser | 39,109 | 58,027 | 3 | 21 | 2 | 2 | 4 | 11 |
+| Spatial AA | 38,711 | 54,111 | 1 | 18 | 0 | 0 | 3 | 11 |
+| Spatial Denoiser | 34,540 | 57,491 | 1 | 19 | 0 | 0 | 4 | 12 |
+| Temporal Stabilization | 62,415 | 88,470 | 4 | 36 | 3 | 3 | 7 | 15 |
+
+### 11.3 Ranked compile-cost and pass-count offenders
+
+Compile-cost ranking uses the measured per-effect median together with preprocessed source bytes and structural work estimates. The median figures are useful for triage, not causal attribution.
+
+| Rank | Effect | Median ms | Preprocessed bytes | Passes | Samples/pixel | ALU weight | Loops | Branches in loops |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Reflections | 40 | 202,630 | 4 | 43 | 874 | 12 | 71 |
+| 2 | Adaptive Lens | 39 | 243,848 | 38 | 326 | 1,988 | 18 | 16 |
+| 3 | Ambient Occlusion | 35 | 178,722 | 9 | 55 | 865 | 12 | 82 |
+| 4 | Virtual Lights | 31 | 236,948 | 3 | 22 | 565 | 6 | 15 |
+| 5 | Volumetric Dust | 29 | 175,230 | 1 | 9 | 570 | 10 | 26 |
+| 6 | Global Illumination | 29 | 162,068 | 4 | 33 | 687 | 8 | 63 |
+| 7 | Volumetric Fog | 27 | 154,406 | 1 | 8 | 525 | 10 | 18 |
+| 8 | Depth of Field | 24 | 138,828 | 6 | 39 | 759 | 17 | 17 |
+| 9 | Color Tone | 21 | 121,264 | 1 | 10 | 474 | 2 | 10 |
+| 10 | HDR | 20 | 112,310 | 11 | 25 | 574 | 8 | 14 |
+
+| Pass rank | Effect | Passes | Preprocessed bytes | Median ms |
+|---:|---|---:|---:|---:|
+| 1 | Adaptive Lens | 38 | 243,848 | 39 |
+| 2 | Framework | 14 | 122,133 | 19 |
+| 3 | HDR | 11 | 112,310 | 20 |
+| 4 | Ambient Occlusion | 9 | 178,722 | 35 |
+| 5 | Bloom | 7 | 94,941 | 17 |
+| 6 | Depth of Field | 6 | 138,828 | 24 |
+| 7 | Reflections | 4 | 202,630 | 40 |
+| 8 | Global Illumination | 4 | 162,068 | 29 |
+| 9 | Temporal Stabilization | 4 | 88,470 | 15 |
+| 10 | Virtual Lights | 3 | 236,948 | 31 |
+
+The largest universally reached headers remain Common (44,912 bytes) and Kernel (64,236 bytes). Their call sites are broadly distributed, but the complete effect closures remain shallow. Any further split must therefore be call-graph-driven and must demonstrate reduced preprocessed output for actual consumers; adding more header boundaries alone would not improve the current maximum include depth.
+
+### 11.4 Harness and structural verification
+
+| Validation | Latest result |
+|---|---:|
+| Compiler matrix | 198 / 198 passed |
+| Compiler targets | 9 |
+| Compiler warnings | 0 |
+| Selector / quality / implementation permutations | 697 / 697 passed |
+| Selectors / combo-item cases | 47 / 229 |
+| Quality and implementation cases | 468 across four concrete quality tiers |
+| Stress scenarios | 31 / 31 passed |
+| Stress compiler invocations | 2,728 (88 per scenario) |
+| Source-contract validator | 4,814 passed, 0 failed |
+| Harness self-tests | 640 passed, 0 failed |
+| Include-hygiene findings | 0 unused or duplicate edges |
+| Dead shader functions | 0 across 477 definitions / 42 files |
+| Fixture-only shader functions | 0 |
+| Duplicate function definitions / duplicate samplers | 0 / 0 |
+| Dead texture symbols | 0 |
+| UI missing tooltips / malformed combos / missing ranges | 0 / 0 / 0 |
+| Unreferenced raster assets / duplicate asset contents | 0 / 0 |
+| Register-pressure advisory violations | 0 |
+| Resource-budget resolutions | 6 / 6 passed |
+
+The duplicate-code scan parsed 482 functions, 100 texture symbols, and 119 samplers. It identified 17 same-shape/format/mip texture consolidation candidates, but none is a proven alias. Matching descriptors do not prove equal content or compatible live ranges, and the candidates include ping-pong and persistent history resources. No texture allocation was merged.
+
+The asset scan covered 31 raster assets; every asset is referenced by a production effect, and no duplicate-content asset was found. The register-pressure audit covered 50 entry points. Its scalar-slot and unroll weights stayed below its advisory thresholds; these remain static source estimates, not hardware register counts or measured occupancy.
+
+### 11.5 Resource-budget baseline
+
+All six declared texture-footprint budgets passed. These are manifest-derived texture estimates, not physical VRAM measurements.
+
+| Resolution | Declared texture footprint | Result |
+|---|---:|---|
+| 640 × 480 | 123.7027 MiB | Pass |
+| 1280 × 720 | 203.7713 MiB | Pass |
+| 1920 × 1080 | 353.9026 MiB | Pass |
+| 2560 × 1440 | 564.0800 MiB | Pass |
+| 3840 × 2160 | 1,164.5945 MiB | Pass |
+| 7681 × 4321 | 4,409.3773 MiB | Pass |
+
+### 11.6 Interpretation and safe-refactor boundaries
+
+The current scoped run reports zero critical numerical findings, zero required-target portability failures, zero structural semantic errors, zero unresolved dependencies, and zero compiler warnings. Static performance findings are informational estimates, not measured GPU bottlenecks.
+
+The largest source and pass hotspots are now pinned to current measurements. Adaptive Lens has 38 passes, largely because its lens-dirt blur uses a multi-stage separable chain. Framework and HDR contain publication, exposure, and history paths. No stage was removed or fused because the current harness has no physical-GPU execution or image-space equivalence evidence across quality tiers, formats, and override states. The temporal and persistent-state passes remain required by their downstream consumers.
+
+This baseline does not establish a cold-load improvement or GPU frame-time gain. It is the refreshed source and Harness reference against which the next changes must be measured.
