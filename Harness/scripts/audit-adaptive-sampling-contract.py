@@ -90,7 +90,7 @@ def audit(root: Path) -> int:
     )
 
     for effect, (override_name, kind) in CONSUMERS.items():
-        category = "Lighting" if effect in ("AmbientOcclusion", "GlobalIllumination", "Reflections") else "Cinematic"
+        category = "Lighting" if effect in ("AmbientOcclusion", "GlobalIllumination", "Reflections", "VirtualLights") else "Cinematic"
         path = root / f"Shaders/EchelonFX/{category}/EchelonFX_{effect}.fx"
         if not path.is_file():
             errors.append(f"{effect}: source file is missing")
