@@ -1582,7 +1582,8 @@
         "Dithering Signal"
       ],
       "debandDitherCapable": true,
-      "debandDitherDebugBase": 9
+      "debandDitherDebugBase": 9,
+      "qualitySelector": false
     },
     {
       "id": "EchelonFX_Framework",

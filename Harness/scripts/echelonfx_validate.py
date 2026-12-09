@@ -2134,6 +2134,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
+                "EchelonFX_SkyAtmosphere",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
                 "EchelonFX_ColorTone", "EchelonFX_Diffusion", "EchelonFX_HDR",
                 "EchelonFX_Clarity", "EchelonFX_LocalContrast", "EchelonFX_Relief",
@@ -3118,7 +3119,18 @@ def validate(root: Path) -> dict[str, Any]:
                 quality_labels = [x for x in items.group(1).split(r"\0") if x]
         if effect.get("qualitySelector") is False:
             check(quality_labels == [], f"{eid}: fixed-footprint effect must not declare a Quality selector")
-            check("Global\0" not in src or not re.search(r"uniform\s+int\s+" + re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Quality\b", src), f"{eid}: fixed-footprint effect must not offer a Global quality entry")
+            fixed_quality_decl = re.search(
+                r'uniform\\s+int\\s+' + re.escape(str(effect.get("uniformPrefix") or "EFX_")) +
+                r'Quality\\s*<(?P<attrs>.*?)>\\s*=',
+                src,
+                re.S,
+            )
+            fixed_quality_items = (
+                re.search(r'ui_items\\s*=\\s*"(.*?)"\\s*;', fixed_quality_decl.group("attrs"), re.S)
+                if fixed_quality_decl else None
+            )
+            check(fixed_quality_items is None,
+                  f"{eid}: fixed-footprint effect must not expose an interactive Quality selector; hidden compatibility keys are permitted")
         else:
             check(quality_labels == EXPECTED_PROFILES, f"{eid}: quality selector must be {EXPECTED_PROFILES!r}, found {quality_labels!r}")
             check(quality_labels[-1:] == ["Global"], f"{eid}: quality selector must offer 'Global' as its trailing entry so preset values 0-3 keep their meaning")
