@@ -2429,10 +2429,10 @@ def validate(root: Path) -> dict[str, Any]:
             check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_temporal_src
                   and "catmullStrength * (history - cornerAvg)" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must carry the opt-in Catmull-Rom sharpening (the BaBa lineages: 0-extra-fetch Laplacian sharpen on the existing 4-tap resample)")
-            check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_src,
-                  "EchelonFX_RayTracing.fxh: far-plane/sky samples must be explicit ray escapes, never band hits")
-            check(re.search(r"for\s*\(int\s+i\s*=\s*1;\s*i\s*<=\s*steps;", rt_src) is not None,
-                  "EchelonFX_RayTracing.fxh: the shared march loop must honor the bounded step count")
+            check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_estimators_source,
+                  "EchelonFX_RayTracingEstimators.fxh: far-plane/sky samples must be explicit ray escapes, never band hits")
+            check(re.search(r"for\s*\(int\s+i\s*=\s*1;\s*i\s*<=\s*steps;", rt_estimators_source) is not None,
+                  "EchelonFX_RayTracingEstimators.fxh: the shared march loop must honor the bounded step count")
             # Ray-data bus resource guard (regression pin): effects that consume
             # The base math header is resource-free. Cross-effect textures are
             # imported through narrow headers so each effect parses only the
