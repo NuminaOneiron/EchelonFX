@@ -103,8 +103,8 @@ def audit(root: Path) -> int:
         )
         require(
             "float4 EFX_FW9AS = 0.0.xxxx;" in source
-            and source.count("EFX_Kernel_Texel(9)") == 1,
-            f"{effect}: budget texel must default to neutral and have exactly one guarded read",
+            and source.count("EFX_FW9AS = EFX_Kernel_Texel(9);") == 1,
+            f"{effect}: adaptive-budget channel must default to neutral and have exactly one guarded assignment",
         )
         if kind == "budget":
             condition = (
