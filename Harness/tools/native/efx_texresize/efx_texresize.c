@@ -2039,6 +2039,16 @@ static int run_self_test(void)
             ts_check(same, "png roundtrip rgb8 exact");
             free(dec.px);
         }
+        // Corrupt the IHDR CRC without changing its probe fields. The decoder
+        // must reject this before IDAT inflation and still release every
+        // buffer through its shared cleanup path.
+        bytebuf damaged; bb_init(&damaged);
+        bb_write(&damaged, enc.d, enc.n);
+        damaged.d[PNG_SIG_SIZE + 8 + 13] ^= 1u;
+        img16 rejected;
+        ts_check(png_decode(damaged.d, damaged.n, &rejected) != 0,
+                 "png decoder rejects corrupt IHDR CRC through cleanup");
+        bb_free(&damaged);
         bb_free(&enc);
     }
     {
