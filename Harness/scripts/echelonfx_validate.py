@@ -939,6 +939,8 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_Neighborhood.fxh": True,
         "EchelonFX_ExposureMetering.fxh": False,
         "EchelonFX_VolumetricCore.fxh": True,
+        "EchelonFX_VolumetricNoiseColor.fxh": True,
+        "EchelonFX_VolumetricDepthLight.fxh": True,
         "EchelonFX_Noise.fxh": False,
         "EchelonFX_RayTracingDepth.fxh": True,
         "EchelonFX_SceneColor.fxh": True,
@@ -983,6 +985,8 @@ def validate(root: Path) -> dict[str, Any]:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
+    volumetric_noise_color_source = optional_module_sources.get("EchelonFX_VolumetricNoiseColor.fxh", "")
+    volumetric_depth_light_source = optional_module_sources.get("EchelonFX_VolumetricDepthLight.fxh", "")
     scene_color_source = optional_module_sources.get("EchelonFX_SceneColor.fxh", "")
     volumetric_dust_source = optional_module_sources.get("EchelonFX_VolumetricDustCore.fxh", "")
     volumetric_fog_source = optional_module_sources.get("EchelonFX_VolumetricFogCore.fxh", "")
@@ -1140,6 +1144,18 @@ def validate(root: Path) -> dict[str, Any]:
           and "saturate(1.0 - exp2(-max(x, 0.0) * 1.442695))" in volumetric_fog_source
           and "float EFX_VCore_ExtinctionTerm(float x)" not in volumetric_core_source,
           "the canonical exponential extinction term must live in EchelonFX_VolumetricFogCore.fxh; per-effect copies remain retired")
+    check("float EFX_VCore_Hash31(float n)" in volumetric_noise_color_source
+          and "float EFX_VCore_ValueNoise3(float3 p)" in volumetric_noise_color_source
+          and "float3 EFX_VCore_AmbientColor(float2 uv, float3 srcColor, float radiusMul)" in volumetric_noise_color_source
+          and all(name not in volumetric_core_source for name in (
+              "float EFX_VCore_Hash31(float n)", "float EFX_VCore_ValueNoise3(float3 p)",
+              "float3 EFX_VCore_AmbientColor(float2 uv, float3 srcColor, float radiusMul)")),
+          "noise and ambient-sampling implementations must be single-sourced in the Dust/Virtual Lights optional module")
+    check("float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response," in volumetric_depth_light_source
+          and "float EFX_VCore_DepthAnchoredPhase(float depth)" in volumetric_depth_light_source
+          and "float EFX_VCore_LightResponse(" not in volumetric_core_source
+          and "float EFX_VCore_DepthAnchoredPhase(" not in volumetric_core_source,
+          "depth and light-response helpers must be single-sourced in the Dust/Fog optional module")
     check("float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)" in volumetric_core_source,
           "the luminance-preserving scattering tint must live in EchelonFX_VolumetricCore.fxh")
     check("float3 EFX_VCore_AmbientColorLayered(float2 uv, float3 srcColor, float radiusScale)" in volumetric_fog_source
@@ -1171,7 +1187,9 @@ def validate(root: Path) -> dict[str, Any]:
           "the Virtual Lights-only surface-response helper must live in its optional core")
     for module_name in ("EchelonFX_VolumetricDustCore.fxh",
                         "EchelonFX_VolumetricFogCore.fxh",
-                        "EchelonFX_VolumetricVirtualLightsCore.fxh"):
+                        "EchelonFX_VolumetricVirtualLightsCore.fxh",
+                        "EchelonFX_VolumetricNoiseColor.fxh",
+                        "EchelonFX_VolumetricDepthLight.fxh"):
         module = optional_module_sources.get(module_name, "")
         check(module.startswith("/*") and "#pragma once" in module
               and "Include this header after EchelonFX_VolumetricCore.fxh" in module,
@@ -1188,15 +1206,27 @@ def validate(root: Path) -> dict[str, Any]:
         return base_pos >= 0 and optional_pos > base_pos
     check(_ordered_include_pair(dust_effect_source,
                                 '#include "../Core/EchelonFX_VolumetricCore.fxh"',
-                                '#include "../Core/EchelonFX_VolumetricDustCore.fxh"'),
+                                '#include "../Core/EchelonFX_VolumetricNoiseColor.fxh"')
+          and _ordered_include_pair(dust_effect_source,
+                                    '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                    '#include "../Core/EchelonFX_VolumetricDepthLight.fxh"')
+          and _ordered_include_pair(dust_effect_source,
+                                    '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                    '#include "../Core/EchelonFX_VolumetricDustCore.fxh"'),
           "Volumetric Dust must import its Dust-specific helper module after the shared VolumetricCore")
     check(_ordered_include_pair(fog_effect_source,
                                 '#include "../Core/EchelonFX_VolumetricCore.fxh"',
-                                '#include "../Core/EchelonFX_VolumetricFogCore.fxh"'),
+                                '#include "../Core/EchelonFX_VolumetricDepthLight.fxh"')
+          and _ordered_include_pair(fog_effect_source,
+                                    '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                    '#include "../Core/EchelonFX_VolumetricFogCore.fxh"'),
           "Volumetric Fog must import its Fog-specific helper module after the shared VolumetricCore")
     check(_ordered_include_pair(vl_effect_source,
                                 '#include "../Core/EchelonFX_VolumetricCore.fxh"',
-                                '#include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"'),
+                                '#include "../Core/EchelonFX_VolumetricNoiseColor.fxh"')
+          and _ordered_include_pair(vl_effect_source,
+                                    '#include "../Core/EchelonFX_VolumetricCore.fxh"',
+                                    '#include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"'),
           "Virtual Lights must import its surface-response helper after the shared VolumetricCore")
     check('#include "../Core/EchelonFX_VolumetricDustCore.fxh"' not in fog_effect_source
           and '#include "../Core/EchelonFX_VolumetricDustCore.fxh"' not in vl_effect_source
@@ -2214,6 +2244,8 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_SpatialDenoiser", "EchelonFX_TemporalStabilization"},
             "EchelonFX_ExposureMetering.fxh": {"EchelonFX_HDR"},
             "EchelonFX_VolumetricCore.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_VolumetricNoiseColor.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"},
+            "EchelonFX_VolumetricDepthLight.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_SceneColor.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField"},
             "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_Framework", "EchelonFX_Reflections", "EchelonFX_VirtualLights"},

@@ -1,0 +1,27 @@
+/*=============================================================================
+
+EchelonFX | Volumetric Depth and Light Response
+
+Depth-anchored phase and per-system light response shared by Volumetric Dust and Volumetric Fog.
+
+Include this header after EchelonFX_VolumetricCore.fxh in the consuming effect.
+
+=============================================================================*/
+
+#pragma once
+#include "EchelonFX_Common.fxh"
+#include "EchelonFX_VolumetricCore.fxh"
+
+float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
+                              float contrast = 1.0)
+{
+    if (threshold <= 0.0 || response <= 0.0) return 1.0;
+    float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
+    gate = EFX_VCore_ContrastResponse(gate, contrast);
+    return 0.20 + gate * max(response, 0.0);
+}
+
+float EFX_VCore_DepthAnchoredPhase(float depth)
+{
+    return depth * 5.0;
+}

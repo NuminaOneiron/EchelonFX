@@ -40,6 +40,7 @@ motion-vector field.
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_HighlightCore.fxh"
 #include "../Core/EchelonFX_VolumetricCore.fxh"
+#include "../Core/EchelonFX_VolumetricNoiseColor.fxh"
 #include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 #include "../Core/EchelonFX_RayTracingSpatial.fxh"

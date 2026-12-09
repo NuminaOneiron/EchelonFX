@@ -53,36 +53,13 @@ not consume this subsystem do not preprocess its implementation.
 // max(denominator, EFX_EPSILON).
 // ===========================================================================
 
-// --- Noise / hashing subsystem ------------------------------------------------
+// Noise and ambient sampling live in EchelonFX_VolumetricNoiseColor.fxh.
 
 // Hash31: 1D -> scalar hash in [0,1).
-float EFX_VCore_Hash31(float n)
-{
-    return frac(sin(n) * 43758.5453);
-}
+
 
 // ValueNoise3: trilinear-blended 3D value noise in [0,1).
-float EFX_VCore_ValueNoise3(float3 p)
-{
-    float3 i = floor(p);
-    float3 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float n000 = EFX_VCore_Hash31(dot(i + float3(0,0,0), float3(1,57,113)));
-    float n100 = EFX_VCore_Hash31(dot(i + float3(1,0,0), float3(1,57,113)));
-    float n010 = EFX_VCore_Hash31(dot(i + float3(0,1,0), float3(1,57,113)));
-    float n110 = EFX_VCore_Hash31(dot(i + float3(1,1,0), float3(1,57,113)));
-    float n001 = EFX_VCore_Hash31(dot(i + float3(0,0,1), float3(1,57,113)));
-    float n101 = EFX_VCore_Hash31(dot(i + float3(1,0,1), float3(1,57,113)));
-    float n011 = EFX_VCore_Hash31(dot(i + float3(0,1,1), float3(1,57,113)));
-    float n111 = EFX_VCore_Hash31(dot(i + float3(1,1,1), float3(1,57,113)));
-    float nx00 = lerp(n000, n100, f.x);
-    float nx10 = lerp(n010, n110, f.x);
-    float nx01 = lerp(n001, n101, f.x);
-    float nx11 = lerp(n011, n111, f.x);
-    float nxy0 = lerp(nx00, nx10, f.y);
-    float nxy1 = lerp(nx01, nx11, f.y);
-    return lerp(nxy0, nxy1, f.z);
-}
+
 
 // --- Luminance subsystem ------------------------------------------------------
 
@@ -118,17 +95,6 @@ float EFX_VCore_ContrastResponse(float response, float contrast)
     return saturate((response - 0.5) * c + 0.5);
 }
 
-// Per-system light response factor. The optional contrast control shapes only
-// the threshold gate; its default keeps every existing call bit-identical.
-float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
-                              float contrast = 1.0)
-{
-    if (threshold <= 0.0 || response <= 0.0) return 1.0;
-    float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
-    gate = EFX_VCore_ContrastResponse(gate, contrast);
-    return 0.20 + gate * max(response, 0.0);
-}
-
 // Henyey-Greenstein phase function value (unbounded — the caller weights it).
 float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 {
@@ -147,35 +113,10 @@ float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
     return response * lerp(1.0, hg * 0.25, saturate(abs(asymmetry)));
 }
 
-// --- Shared depth phase -------------------------------------------------------
+// Depth-anchored phase and per-system light response live in EchelonFX_VolumetricDepthLight.fxh.
 
-// Depth-anchored phase for the wind/motion (depth * 5.0).
-float EFX_VCore_DepthAnchoredPhase(float depth)
-{
-    return depth * 5.0;
-}
 
 // --- Color subsystem ----------------------------------------------------------
-
-// 9-tap ring ambient estimate. Isotropic in pixels (the x radius is
-// divided by the aspect ratio so every tap sits the same pixel distance
-// from the pixel). radiusMul is the radius in multiples of the pixel size.
-float3 EFX_VCore_AmbientColor(float2 uv, float3 srcColor, float radiusMul)
-{
-    float2 px = ReShade::PixelSize;
-    float2 radius = float2(radiusMul * px.x, radiusMul * px.y);
-    float3 sum = srcColor;
-    float w = 1.0;
-    [unroll] for (int i = 0; i < 8; i++)
-    {
-        float a = float(i) * 0.785398;
-        float2 off = float2(cos(a), sin(a)) * radius;
-        float3 s = EFX_SampleColor(EFX_ClampUV(uv + off)).rgb;
-        sum += s;
-        w += 1.0;
-    }
-    return sum * rcp(w);
-}
 
 // Luminance-preserving scattering tint (the canonical shared form; the
 // Volumetric Dust color post-process chain and the Volumetric Fog color
