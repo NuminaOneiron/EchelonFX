@@ -917,6 +917,8 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_AdaptiveSampling.fxh": False,
         "EchelonFX_QualityScaling.fxh": False,
         "EchelonFX_Compositing.fxh": False,
+        "EchelonFX_LinearHDR.fxh": True,
+        "EchelonFX_RayTracingState.fxh": False,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -935,6 +937,8 @@ def validate(root: Path) -> dict[str, Any]:
     volumetric_fog_source = optional_module_sources.get("EchelonFX_VolumetricFogCore.fxh", "")
     volumetric_vl_source = optional_module_sources.get("EchelonFX_VolumetricVirtualLightsCore.fxh", "")
     adaptive_sampling_source = optional_module_sources.get("EchelonFX_AdaptiveSampling.fxh", "")
+    linear_hdr_source = optional_module_sources.get("EchelonFX_LinearHDR.fxh", "")
+    ray_tracing_state_source = optional_module_sources.get("EchelonFX_RayTracingState.fxh", "")
     quality_scaling_source = optional_module_sources.get("EchelonFX_QualityScaling.fxh", "")
     compositing_source = optional_module_sources.get("EchelonFX_Compositing.fxh", "")
     chromatic_aberration_source = optional_module_sources.get("EchelonFX_ChromaticAberration.fxh", "")
@@ -966,6 +970,93 @@ def validate(root: Path) -> dict[str, Any]:
     check("float EFX_FrameTimePressure(float frameTimeMs, float targetFrameTimeMs)" in adaptive_sampling_source, "shared frame-time pressure helper missing from the optional adaptive-sampling module")
     check("int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy" in adaptive_sampling_source, "shared bounded adaptive sample-count helper missing from the optional adaptive-sampling module")
     check("float EFX_AxisDepthAt(float4 axisDepths, int index)" in core_source, "shared legacy-profile-compatible axis-depth selector missing")
+    # Measured consumer-specific decomposition of the formerly global headers.
+    # The public APIs remain named identically, but only consumers import them.
+    check("EFX_AdaptiveSamplingState" not in kernel_source
+          and "EFX_Kernel_AdaptiveSamplingState(" not in kernel_source
+          and "EFX_AdaptiveSamplingState" in adaptive_sampling_source
+          and "EFX_Kernel_AdaptiveSamplingState(" in adaptive_sampling_source
+          and '#include "EchelonFX_Kernel.fxh"' in adaptive_sampling_source,
+          "adaptive-sampling state belongs to the opt-in module and must explicitly import the Kernel contract")
+    check("EFX_RTGlobalState" not in kernel_source
+          and "EFX_Kernel_RTState(" not in kernel_source
+          and "EFX_RTGlobalState" in ray_tracing_state_source
+          and "EFX_Kernel_RTState(" in ray_tracing_state_source,
+          "Ray Tracing state belongs to the optional five-consumer module, not the all-effect Kernel")
+    check("float3 EFX_ToLinearHDR(" not in core_source
+          and "float3 EFX_FromLinearHDR(" not in core_source
+          and "float3 EFX_ToLinearHDR(" in linear_hdr_source
+          and "float3 EFX_FromLinearHDR(" in linear_hdr_source
+          and '#include "EchelonFX_Common.fxh"' in linear_hdr_source,
+          "linear-HDR conversion pair belongs to the self-contained four-consumer optional module")
+    check("float EFX_VCore_ContrastResponse(float response, float contrast)" in volumetric_core_source
+          and "if (c == 1.0) return response;" in volumetric_core_source
+          and "saturate((response - 0.5) * c + 0.5)" in volumetric_core_source,
+          "lighting contrast must be midpoint-shaped and exactly neutral at its 1.0 default")
+    check("float brightnessThreshold = 0.0" in highlight_core_source
+          and "if (threshold > 0.0)" in highlight_core_source
+          and "smoothstep(threshold, 1.0, saturate(fieldLuma))" in highlight_core_source,
+          "highlight threshold must be opt-in and exactly bypass at its zero default")
+    control_contracts = (
+        ("EFX_Fog_LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_Dust_Haze_LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_Dust_Mote_LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_VL_Light1LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_VL_Light2LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_VL_Light3LightingContrast", "1.0", "0.25", "2.0", "0.05"),
+        ("EFX_AL_ShaftHighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
+        ("EFX_VL_Light1HighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
+        ("EFX_VL_Light2HighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
+        ("EFX_VL_Light3HighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
+    )
+    source_by_control = {}
+    for effect_path in fx_files:
+        effect_text = effect_path.read_text(encoding="utf-8")
+        for control, _default, _minimum, _maximum, _step in control_contracts:
+            if re.search(r"\\buniform\\s+\\w+\\s+" + re.escape(control) + r"\\b", effect_text):
+                source_by_control.setdefault(control, []).append(effect_text)
+    for control, default, minimum, maximum, step in control_contracts:
+        declarations = source_by_control.get(control, [])
+        check(len(declarations) == 1
+              and re.search(r"uniform\\s+float\\s+" + re.escape(control)
+                  + r"\\b[^\\n]*ui_min\\s*=\\s*" + re.escape(minimum)
+                  + r"\\s*;[^\\n]*ui_max\\s*=\\s*" + re.escape(maximum)
+                  + r"\\s*;[^\\n]*ui_step\\s*=\\s*" + re.escape(step)
+                  + r"\\s*;[^\\n]*>\\s*=\\s*" + re.escape(default) + r";",
+                  declarations[0]) is not None,
+              f"{control}: expected one slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
+    check("#define EFX_PRESET_SOURCE             2" in volumetric_core_source
+          and "#define EFX_PRESET_WARM               3" in volumetric_core_source
+          and "#define EFX_PRESET_COLD               4" in volumetric_core_source
+          and "#define EFX_PRESET_CUSTOM             5" in volumetric_core_source
+          and "#define EFX_PRESET_CHROMATICITY_LUMA  6" in volumetric_core_source
+          and "#define EFX_PRESET_LUMINANCE_HUE      7" in volumetric_core_source,
+          "legacy color-preset IDs 0..5 must remain unchanged and the two hybrid modes must append at IDs 6 and 7")
+    expected_preset_items = ["Natural", "Chroma", "Source", "Warm", "Cold", "Custom",
+                             "Chromaticity Luma", "Luminance Hue"]
+    expected_texture_items = ["Texture"] + expected_preset_items
+    preset_selector_names = {
+        "EFX_AL_AmbientDirtTintMode": expected_texture_items,
+        "EFX_AL_DirtTintMode": expected_texture_items,
+        "EFX_AL_SpriteTintMode": expected_preset_items,
+        "EFX_AL_AnamorphicTintMode": expected_preset_items,
+        "EFX_DOF_BokehTintMode": expected_preset_items,
+        "EFX_Dust_Haze_ColorPreset": expected_preset_items,
+        "EFX_Dust_Mote_ColorPreset": expected_preset_items,
+        "EFX_Fog_ColorPreset": expected_preset_items,
+        "EFX_VL_Light1ColorPreset": expected_preset_items,
+        "EFX_VL_Light2ColorPreset": expected_preset_items,
+        "EFX_VL_Light3ColorPreset": expected_preset_items,
+    }
+    for selector, expected_items in preset_selector_names.items():
+        selector_sources = [p.read_text(encoding="utf-8") for p in fx_files
+                            if re.search(r"\\buniform\\s+int\\s+" + re.escape(selector) + r"\\b", p.read_text(encoding="utf-8"))]
+        selector_match = re.search(r"uniform\\s+int\\s+" + re.escape(selector)
+                                   + r"\\b[^\\n]*ui_items\\s*=\\s*\"([^\"]*)\"", selector_sources[0]) if len(selector_sources) == 1 else None
+        actual_items = selector_match.group(1).split(r"\\0") if selector_match else []
+        check(actual_items == expected_items,
+              f"{selector}: original preset items and numeric IDs must remain in-place; the two new hybrid modes append after Custom")
+
     check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in adaptive_sampling_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
     check("if (policy == 0) return requested;" in adaptive_sampling_source, "fixed-quality policy must retain requested samples through a fast path")
     check("float EFX_QualityScale(int quality)" in quality_scaling_source, "shared quality-radius mapping must live in the optional quality-scaling module")
@@ -1767,6 +1858,12 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_GatherKernels.fxh": {"EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_Clarity"},
             "EchelonFX_BrightPass.fxh": {"EchelonFX_Bloom"},
             "EchelonFX_DetailAnalysis.fxh": {"EchelonFX_LocalContrast", "EchelonFX_Sharpening"},
+            "EchelonFX_AdaptiveSampling.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
+                "EchelonFX_Reflections", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_RayTracingState.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
+                "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_LinearHDR.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_Bloom",
+                "EchelonFX_ColorTone", "EchelonFX_HDR"},
         }
         module_dir = Path(str(rel)).parent.as_posix()
         for module_name, consumers in optional_consumers.items():
