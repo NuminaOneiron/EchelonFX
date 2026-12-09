@@ -3426,12 +3426,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // endpoint). The local center value preserves the slider's distinct
         // local-to-neighborhood response.
         float dirtDrive = lerp(centerMask, sourceMask, amb);
-        // The dirt pathway CA contributions were removed (the
-        // Ambient Dirt CA Visibility and Dirt Modulation CA Visibility
-        // (no per-channel CA displacement on the dirt texture sampling). The
-        // composite-tail linear-HDR CA fringe at the function tail still
-        // applies the chromatic separation to the lens region as a whole,
-        // gated by the lensPresenceMask.
+        // Dirt texture samples remain unshifted. The composite-tail
+        // linear-HDR fringe applies chromatic separation to the complete
+        // lens region, gated by lensPresenceMask.
         float3 dirtRGB = EFX_AL_DirtFetch(uv, EFX_AL_DirtTexture, EFX_AL_DirtSharpness,
                                           (EFX_AL_DirtInvertH != 0), (EFX_AL_DirtInvertV != 0), EFX_AL_DirtCoverage);
         float dirtCoverage = EFX_Luma(dirtRGB);
