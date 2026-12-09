@@ -1612,6 +1612,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Kernel_DebandDitherScoped(" in src,
                   f"{eid}: local Debanding & Dithering must follow both the HDR contribution mask and the depth region")
         if eid == "EchelonFX_SkyAtmosphere":
+            check('#include "../Core/EchelonFX_Compositing.fxh"' in src and "EFX_CompositeScoping(" in src,
+                  f"{eid}: shared compositing scope helper must be imported explicitly from the optional Compositing module")
             # Keep the standalone effect identity and its preset-facing key,
             # but do not expose a quality selector with no quality-dependent
             # algorithm. Aerial Perspective must remain neutral if depth is
