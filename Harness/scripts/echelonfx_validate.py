@@ -1281,7 +1281,7 @@ def validate(root: Path) -> dict[str, Any]:
         # so a newly added selector or slider cannot silently ship without a
         # tooltip even when the informational audit still completes.
         for uniform_name, annotation, _category, _offset in _effect_uniform_decls(src):
-            if re.search(r"\\bhidden\\s*=\\s*true\\b", annotation) or re.search(r"\\bui_text\\s*=", annotation):
+            if re.search(r"\bhidden\s*=\s*true\b", annotation) or re.search(r"\bui_text\s*=", annotation):
                 continue
             check("ui_tooltip" in annotation,
                   f"{eid}: user-facing control {uniform_name} is missing ui_tooltip")
