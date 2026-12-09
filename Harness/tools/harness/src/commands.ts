@@ -71,6 +71,8 @@ export interface GlobalOptions {
   checkOnly?: boolean;
   /** backup: retain optional lavapipe, vkexec, glslang and SPIR-V tools. */
   includeGpuRuntime?: boolean;
+  /** test: also execute the configured stress scenario matrix in this pipeline. */
+  includeStress?: boolean;
 }
 
 export interface PipelineResult {

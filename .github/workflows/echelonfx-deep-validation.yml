@@ -77,21 +77,21 @@ jobs:
         shell: bash
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
-      # Run the integrated test pipeline once. Its default compile matrix runs
-      # first and records compileMs before selector permutations, while the same
-      # pipeline also performs static analysis, benchmark comparison, visual
-      # capture checks, and regression goldens. Running the separate benchmark
-      # command beforehand would repeat the same compile and analysis work and
-      # could update the cached baseline before the regression comparison.
+      # Run the integrated test pipeline once, including its stress permutations.
+      # The default compile matrix supplies the base result for version-guard
+      # skip classification; stress then adds only the 31 scenario matrices.
+      # This avoids rerunning the 198-case default matrix in a second `stress`
+      # command. The same pipeline also performs selector permutations, static
+      # analysis, benchmark comparison, visual checks and regression goldens.
       # Keep concurrency at two to match the pinned runner's memory budget.
-      # continue-on-error lets the later stress and structural audits still
-      # produce their reports; the aggregate gate below remains authoritative.
-      - name: EchelonFX integrated compile-time benchmark and regression suite
+      # continue-on-error lets later structural audits still produce reports;
+      # the aggregate gate below remains authoritative.
+      - name: EchelonFX integrated compile, regression and stress suite
         id: regression
         working-directory: Harness
         shell: bash
         continue-on-error: true
-        run: bun tools/harness/bin/harness.ts test EchelonFX --concurrency 2 --json --no-color
+        run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
 
       - name: Preserve EchelonFX regression and selector report
         if: always() && steps.regression.outcome == 'success'
@@ -102,13 +102,6 @@ jobs:
           else
             echo "::warning::Harness regression report was not produced"
           fi
-
-      - name: EchelonFX full permutation stress suite (all 22 effects)
-        id: stress
-        working-directory: Harness
-        shell: bash
-        continue-on-error: true
-        run: bun tools/harness/bin/harness.ts stress EchelonFX --concurrency 2 --json --no-color
 
       - name: EchelonFX resource budget audit
         shell: bash
@@ -162,25 +155,16 @@ jobs:
         if: always()
         shell: bash
         env:
-          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
-          STRESS_OUTCOME: ${{ steps.stress.outcome }}
+          INTEGRATED_OUTCOME: ${{ steps.regression.outcome }}
         run: |
-          printf 'regression/benchmark: %s\\nstress: %s\\n' "$REGRESSION_OUTCOME" "$STRESS_OUTCOME"
-          failed=0
-          for suite in regression stress; do
-            case "$suite" in
-              regression) outcome="$REGRESSION_OUTCOME" ;;
-              stress) outcome="$STRESS_OUTCOME" ;;
-            esac
-            if [[ "$outcome" != "success" ]]; then
-              echo "::error::$suite suite failed or was skipped (outcome=$outcome)"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
+          if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
+            echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
+            exit 1
+          fi
 
-      # Save a new immutable cache entry after the integrated regression/
-      # benchmark pipeline has compared with and updated the restored baseline.
+      # Save a new immutable cache entry after the integrated compile/regression/
+      # stress pipeline has compared with and updated the restored baseline.
       # Keep the downloaded
       # baseline as an artifact too, so there is an auditable copy per run.
       - name: Save EchelonFX performance baseline

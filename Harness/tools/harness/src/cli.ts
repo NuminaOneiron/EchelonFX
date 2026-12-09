@@ -29,7 +29,7 @@ Commands:
   check-collisions           Codebase-wide cross-effect texture collision check
                              (simulates the ReShade runtime's same-name texture merge)
   validate <group>           Compile matrix + dependency + static analysis (fast gate check)
-  test <group>               validate + regression goldens
+  test <group>               validate + regression goldens (+ --with-stress)
   stress <group>             Permutation stress (defines, color spaces, resolutions, versions)
   benchmark <group>          Static perf model + baseline comparison (+ external frametime ingest)
   report <group>             Regenerate the Markdown/JSON report from the latest run
@@ -58,6 +58,7 @@ Options:
   --tolerance <json>         JSON override for visual tolerances, e.g.
                              '{"pixelTolerance":0.004,"perceptualDerivativeMeanLimit":0.02}'
   --scenario <name>          Restrict stress to specific scenario(s) (repeatable)
+  --with-stress              test only: include the configured stress scenario matrix
   --allowlist <path>         Warnings allowlist file (default: config/warnings-allowlist.json)
   --timeout <ms>             Per-compile timeout (default: 120000)
   --concurrency <n>          Parallel compiles (default: 8)
@@ -111,6 +112,7 @@ function parseArgs(argv: string[]): { command: string; positional: string[]; opt
     else if (a === '--apply') { opts.apply = true; usedOptions.add('apply'); }
     else if (a === '--check') { opts.checkOnly = true; usedOptions.add('checkOnly'); }
     else if (a === '--with-gpu') { opts.includeGpuRuntime = true; usedOptions.add('includeGpuRuntime'); }
+    else if (a === '--with-stress') { opts.includeStress = true; usedOptions.add('includeStress'); }
     else if (a === '--all') { cleanAll = true; usedOptions.add('all'); }
     else if (a === '--obsolete') { cleanObsolete = true; usedOptions.add('obsolete'); }
     else if (a === '--config') opts.config = next();
@@ -208,7 +210,7 @@ const KNOWN_COMMANDS = new Set([...RECORDED_COMMANDS, 'version', 'backup']);
 const COMMAND_OPTIONS: Record<string, readonly string[]> = {
   prepare: ['defines'],
   validate: ['targets', 'defines', 'strict', 'timeoutMs', 'concurrency', 'allowlistPath'],
-  test: ['targets', 'defines', 'strict', 'timeoutMs', 'concurrency', 'allowlistPath', 'colorSpaces', 'tolerance'],
+  test: ['targets', 'defines', 'strict', 'timeoutMs', 'concurrency', 'allowlistPath', 'colorSpaces', 'tolerance', 'includeStress'],
   stress: ['targets', 'defines', 'strict', 'timeoutMs', 'concurrency', 'allowlistPath', 'scenario'],
   benchmark: ['targets', 'defines', 'strict', 'timeoutMs', 'concurrency', 'allowlistPath', 'colorSpaces', 'tolerance'],
   promote: ['force', 'apply'],
@@ -234,6 +236,7 @@ const OPTION_FLAGS: Record<string, string> = {
   all: '--all',
   obsolete: '--obsolete',
   includeGpuRuntime: '--with-gpu',
+  includeStress: '--with-stress',
 };
 
 export async function main(argv: string[]): Promise<number> {
@@ -373,7 +376,7 @@ export async function main(argv: string[]): Promise<number> {
         const result = await runPipeline(cfg, logger, group, opts, {
           command,
           goldens: command === 'test',
-          stress: command === 'stress',
+          stress: command === 'stress' || (command === 'test' && opts.includeStress === true),
           benchmark: command === 'benchmark' || command === 'test',
           visual: command === 'test' || command === 'benchmark',
           permutations: command === 'validate' || command === 'test',
