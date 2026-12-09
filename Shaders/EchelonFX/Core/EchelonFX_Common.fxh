@@ -768,6 +768,13 @@ float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, f
     // blend mode or region (the lerp at the tail would discard the work anyway).
     if (opacity <= 0.0) return sourceColor;
     float r = saturate(region);
+    // No contribution can reach the output when the resolved region is empty.
+    // Return the original value before evaluating artistic blend equations
+    // (some modes contain per-channel divisions and non-separable color math).
+    // This is bit-exact with the previous lerp-based form: both Normal and
+    // artistic modes reduce to sourceColor when r == 0, and fringeDelta is
+    // multiplied by the same zero region factor.
+    if (r <= 0.0) return sourceColor;
     float3 blended;
     if (blendMode == 0)
     {
