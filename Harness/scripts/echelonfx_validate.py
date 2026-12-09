@@ -1101,14 +1101,16 @@ def validate(root: Path) -> dict[str, Any]:
         check(re.search(r"(?m)^#define EFX_PRESET_" + preset_name
                         + r"\s+" + str(preset_value) + r"\s*$", scene_color_source) is not None,
               f"EFX_PRESET_{preset_name} must have the shared option index {preset_value}")
+
     effect_sources = {p.name: p.read_text(encoding="utf-8") for p in fx_files}
-    combined_effect_source = "\\n".join(effect_sources.values())
+    combined_effect_source = "\n".join(effect_sources.values())
     check("EFX_PRESET_WARM" not in scene_color_source + combined_effect_source
           and "EFX_PRESET_COLD" not in scene_color_source + combined_effect_source,
           "retired Warm/Cold color-preset identifiers must be absent from shader sources")
-    check(re.search(r'ui_items\\s*=\\s*"[^"]*\\\\0(?:Warm|Cold)\\\\0',
+    check(re.search(r'ui_items\s*=\s*"[^"]*\\0(?:Warm|Cold)\\0',
                     combined_effect_source) is None,
           "retired Warm/Cold choices must be absent from shader combo lists")
+
     expected_preset_items = [
         "Natural", "Chroma", "Chromaticity Luma", "Luminance Hue", "Source", "Custom"
     ]
@@ -1127,13 +1129,15 @@ def validate(root: Path) -> dict[str, Any]:
         "EFX_VL_Light3ColorPreset": expected_preset_items,
     }
     for selector, expected_items in preset_selector_names.items():
-        selector_sources = [source for source in effect_sources.values()
-                            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\\b", source)]
+        selector_sources = [
+            source for source in effect_sources.values()
+            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\b", source)
+        ]
         selector_match = re.search(
             r"uniform\s+int\s+" + re.escape(selector)
-            + r"\\b[^\\n]*ui_items\\s*=\\s*\"([^\"]*)\"[^\\n]*>\\s*=\\s*(-?\\d+)\\s*;",
+            + r"\b[^\n]*ui_items\s*=\s*\"([^\"]*)\"[^\n]*>\s*=\s*(-?\d+)\s*;",
             selector_sources[0]) if len(selector_sources) == 1 else None
-        actual_items = selector_match.group(1).split(r"\\0") if selector_match else []
+        actual_items = selector_match.group(1).split(r"\0") if selector_match else []
         default_index = int(selector_match.group(2)) if selector_match else None
         check(actual_items == expected_items,
               f"{selector}: visible options must follow the centralized Natural/Chroma/Chromaticity Luma/Luminance Hue/Source/Custom order")
@@ -1160,10 +1164,10 @@ def validate(root: Path) -> dict[str, Any]:
         source = effect_sources.get(filename, "")
         control_match = re.search(
             r"uniform\s+float3\s+" + re.escape(control)
-            + r"\b[^\n]*>\s*=\s*float3\\(([^)]*)\\)\\s*;", source)
+            + r"\b[^\n]*>\s*=\s*float3\(([^)]*)\)\s*;", source)
         natural_match = re.search(
             r"EFX_ResolveColorPreset\s*\(\s*" + resolver_selector
-            + r"\s*,\s*float3\\(([^)]*)\\)", source)
+            + r"\s*,\s*float3\(([^)]*)\)", source)
         normalize_rgb = lambda value: re.sub(r"\s+", "", value)
         check(control_match is not None and natural_match is not None
               and normalize_rgb(control_match.group(1)) == normalize_rgb(natural_match.group(1)),
