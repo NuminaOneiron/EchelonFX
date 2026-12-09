@@ -1606,6 +1606,18 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(f"debugMode == {n}" in src for n in (14, 15, 16, 17)),
                   f"{eid}: sky diagnostic branches must remain at indices 14-17 to match the Debug combo")
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
+            # Sky Atmosphere is an opt-in part of Depth of Field, not a separate effect.
+            sky_toggle = re.search(
+                r"uniform\s+bool\s+EFX_DOF_SkyEnable\s*<[^>]*>\s*=\s*false\s*;",
+                src,
+            )
+            check(sky_toggle is not None,
+                  f"{eid}: integrated Sky Atmosphere must remain disabled by default")
+            check("ctx.skyEnabled = EFX_DOF_SkyEnable" in src
+                  and "EFX_DOF_ApplySky(tapColor, uv, tapDepth, skyDepthState," in src,
+                  f"{eid}: opt-in atmosphere must be applied to sampled source before the DOF gathers")
+            check("EFX_DOF_ApplySky(centerColor, uv, centerDepth, depthState," in src,
+                  f"{eid}: center-pixel sky composition and diagnostics must use the integrated atmosphere path")
         neutral_dd_passthroughs = {
             "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
             "EchelonFX_VirtualLights": "debugMode, 10, 1.0)",
@@ -1624,48 +1636,8 @@ def validate(root: Path) -> dict[str, Any]:
             check("saturate(region * hdrPresence)" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,
                   f"{eid}: local Debanding & Dithering must follow both the HDR contribution mask and the depth region")
-        if eid == "EchelonFX_SkyAtmosphere":
-            check('#include "../Core/EchelonFX_Compositing.fxh"' in src and "EFX_CompositeScoping(" in src,
-                  f"{eid}: shared compositing scope helper must be imported explicitly from the optional Compositing module")
-            # Keep the standalone effect identity and its preset-facing key,
-            # but do not expose a quality selector with no quality-dependent
-            # algorithm. Aerial Perspective must remain neutral if depth is
-            # unavailable rather than falling through to the analytic sky.
-            check("technique EchelonFX_SkyAtmosphere" in src,
-                  f"{eid}: the standalone technique identity must remain available")
-            sky_quality = re.search(
-                r"uniform\s+int\s+EFX_Sky_Quality\s*<\s*hidden\s*=\s*true\s*;\s*>\s*=\s*1\s*;",
-                src,
-            )
-            check(sky_quality is not None,
-                  f"{eid}: the legacy quality uniform must remain hidden for preset compatibility")
-            check("EFX_Kernel_Quality(EFX_Sky_Quality" not in src,
-                  f"{eid}: the unused legacy quality key must not trigger quality-resolution work")
-            check(re.search(r"float3\s+rawRGB\s*=\s*src\.rgb;\s*float\s+presence\s*=\s*0\.0;", src) is not None,
-                  f"{eid}: the no-depth implementation fallback must be an exact neutral passthrough")
-            check("else if (EFX_Sky_Implementation == 1 && depthState.usable)" in src,
-                  f"{eid}: Aerial Perspective must execute only when usable depth is available")
-            check(not re.search(r"uniform\s+(?:texture|sampler)\w*\s+", src, re.I),
-                  f"{eid}: the analytic implementation must not add private texture or sampler resources")
-            check("rawRGB = skyResult;" in src
-                  and "rawRGB = lerp(farScene, aerialHaze, aerial);" in src,
-                  f"{eid}: Sky and Aerial layers must remain unfaded; the composite contract applies contribution once")
-            check("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in src
-                  and "float effectPresence = saturate(presence * EFX_Sky_Strength);" in src
-                  and "EFX_CompositeScoping(blendMode, opacity, region, effectPresence," in src,
-                  f"{eid}: resolve depth and effect presence independently through the shared compositing scope contract")
-            check("float3 compositeRGB = (blendMode == 0)" in src
-                  and "lerp(src.rgb, rawRGB, effectPresence)" in src
-                  and "const float ddRegion = saturate(region * effectPresence);" in src,
-                  f"{eid}: apply presence once to Normal raw output and once to the artistic/local-D-D region")
-            check("raw.rgb, grainPresence," in src
-                  and "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta)" in src,
-                  f"{eid}: local grain and final composition must use the resolved shared presence outputs")
-            check("float3 skyMasked = lerp(src.rgb, rawRGB" not in src
-                  and "depthState.usable ? region : saturate(presence)" not in src,
-                  f"{eid}: the legacy double-faded Sky composite must not return")
         scoped_dd_effects = {
-            "EchelonFX_AdaptiveLens", "EchelonFX_SkyAtmosphere",
+            "EchelonFX_AdaptiveLens",
             "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog",
             "EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_ColorTone",
             "EchelonFX_HDR",
@@ -2182,7 +2154,6 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_FilmGrain.fxh": {
                 "EchelonFX_Framework", "EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
-                "EchelonFX_SkyAtmosphere",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_Bloom",
                 "EchelonFX_ColorTone", "EchelonFX_Diffusion", "EchelonFX_HDR",
                 "EchelonFX_Clarity", "EchelonFX_LocalContrast", "EchelonFX_Relief",

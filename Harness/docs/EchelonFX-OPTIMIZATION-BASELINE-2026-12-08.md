@@ -22,19 +22,19 @@ The latest `main` commit is titled `Updated visual effects` and dated 2026-12-08
 | UI-exposed uniform anchor | 1,392 | Not confirmed; differs from the source-derived non-hidden count by 25 |
 | Texture symbols | 100 | Golden snapshot |
 | Samplers | 20 | 18 sampler blocks in the effect sources plus the 2 ReShade built-ins |
-| Total `.fx` source bytes | 2,435,629 | Git tree byte sizes, before include expansion |
+| Total `.fx` source bytes | 2,418,023 | Git tree byte sizes, before include expansion |
 
 The 1,392 exposed-uniform anchor cannot be reconciled from the committed golden alone. It must be recomputed with the Harness parser's exact UI-exposure rules before controls are consolidated.
 
 ## Per-file source size and pass count
 
-Byte sizes are Git tree sizes. Pass counts are source declaration counts, reconciled to the 116-pass golden total.
+Byte sizes are Git tree sizes. Pass counts are source declaration counts, reconciled to the 115-pass golden total.
 
 | Effect file | Source bytes | Passes |
 |---|---:|---:|
 | Cinematic/EchelonFX_AdaptiveLens.fx | 345,017 | 38 |
 | Cinematic/EchelonFX_DepthOfField.fx | 145,707 | 6 |
-| Cinematic/EchelonFX_SkyAtmosphere.fx | 17,606 | 1 |
+
 | Cinematic/EchelonFX_VolumetricDust.fx | 131,431 | 1 |
 | Cinematic/EchelonFX_VolumetricFog.fx | 111,149 | 1 |
 | Color/EchelonFX_Bloom.fx | 78,205 | 7 |

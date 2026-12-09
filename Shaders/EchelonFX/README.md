@@ -25,7 +25,7 @@ Temporal Stabilization depends on usable motion data and should be evaluated aft
 - `Detail/`: clarity, local contrast, relief, sharpening
 - `Color/`: bloom, diffusion, HDR, color tone
 - `Lighting/`: ambient occlusion, global illumination, reflections, virtual lights
-- `Cinematic/`: standalone Sky Atmosphere, Depth of Field (with an integrated sky layer), Adaptive Lens, Volumetric Fog and Volumetric Dust
+- `Cinematic/`: Depth of Field (with opt-in Sky Atmosphere), Adaptive Lens, Volumetric Fog and Volumetric Dust
 
 ## Shared settings
 

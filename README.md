@@ -11,7 +11,7 @@ EchelonFX is a modular ReShade FX suite: one shared Framework effect and 21 inde
 | Detail | `Clarity`, `LocalContrast`, `Relief`, `Sharpening` |
 | Color | `Bloom`, `Diffusion`, `HDR`, `ColorTone` |
 | Lighting | `AmbientOcclusion`, `GlobalIllumination`, `Reflections`, `VirtualLights` |
-| Cinematic | `AdaptiveLens`, `DepthOfField`, `SkyAtmosphere`, `VolumetricDust`, `VolumetricFog` |
+| Cinematic | `AdaptiveLens`, `DepthOfField`, `VolumetricDust`, `VolumetricFog` |
 
 All effect files are under their matching category directory. See [EFFECT_CATALOG.md](EFFECT_CATALOG.md) for techniques, selectors and UI controls.
 
