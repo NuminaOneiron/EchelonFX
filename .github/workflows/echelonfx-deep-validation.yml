@@ -77,20 +77,16 @@ jobs:
         shell: bash
         run: bun tools/harness/bin/harness.ts doctor --no-color
 
-      # Run these serially. The compile concurrency is held constant at two
-      # workers to match the standard private GitHub-hosted runner allocation.
-      # benchmark runs first so its compiler timings are not preceded by the
-      # much larger permutation workload.
-      - name: EchelonFX static and compile-time benchmark
-        id: benchmark
-        working-directory: Harness
-        shell: bash
-        continue-on-error: true
-        run: bun tools/harness/bin/harness.ts benchmark EchelonFX --concurrency 2 --json --no-color
-
-      # continue-on-error lets every diagnostic suite produce its own report.
-      # The final aggregate gate below still fails the job if any suite fails.
-      - name: EchelonFX regression test suite
+      # Run the integrated test pipeline once. Its default compile matrix runs
+      # first and records compileMs before selector permutations, while the same
+      # pipeline also performs static analysis, benchmark comparison, visual
+      # capture checks, and regression goldens. Running the separate benchmark
+      # command beforehand would repeat the same compile and analysis work and
+      # could update the cached baseline before the regression comparison.
+      # Keep concurrency at two to match the pinned runner's memory budget.
+      # continue-on-error lets the later stress and structural audits still
+      # produce their reports; the aggregate gate below remains authoritative.
+      - name: EchelonFX integrated compile-time benchmark and regression suite
         id: regression
         working-directory: Harness
         shell: bash
@@ -166,15 +162,13 @@ jobs:
         if: always()
         shell: bash
         env:
-          BENCHMARK_OUTCOME: ${{ steps.benchmark.outcome }}
           REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
           STRESS_OUTCOME: ${{ steps.stress.outcome }}
         run: |
-          printf 'benchmark: %s\\nregression: %s\\nstress: %s\\n' "$BENCHMARK_OUTCOME" "$REGRESSION_OUTCOME" "$STRESS_OUTCOME"
+          printf 'regression/benchmark: %s\\nstress: %s\\n' "$REGRESSION_OUTCOME" "$STRESS_OUTCOME"
           failed=0
-          for suite in benchmark regression stress; do
+          for suite in regression stress; do
             case "$suite" in
-              benchmark) outcome="$BENCHMARK_OUTCOME" ;;
               regression) outcome="$REGRESSION_OUTCOME" ;;
               stress) outcome="$STRESS_OUTCOME" ;;
             esac
@@ -185,8 +179,9 @@ jobs:
           done
           exit "$failed"
 
-      # Save a new immutable cache entry after the benchmark/test pipeline has
-      # had the opportunity to update its baseline. Keep the downloaded
+      # Save a new immutable cache entry after the integrated regression/
+      # benchmark pipeline has compared with and updated the restored baseline.
+      # Keep the downloaded
       # baseline as an artifact too, so there is an auditable copy per run.
       - name: Save EchelonFX performance baseline
         if: always() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
