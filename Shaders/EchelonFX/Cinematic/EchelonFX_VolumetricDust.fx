@@ -28,7 +28,6 @@ path-traced light layer.
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
-#include "../Core/EchelonFX_AdaptiveSamplingState.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_VolumetricCore.fxh"
 #include "../Core/EchelonFX_VolumetricDustCore.fxh"

@@ -915,7 +915,6 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_RayTracingAO.fxh": False,
         "EchelonFX_RayTracingGI.fxh": False,
         "EchelonFX_AdaptiveSampling.fxh": False,
-        "EchelonFX_AdaptiveSamplingState.fxh": False,
         "EchelonFX_QualityScaling.fxh": False,
         "EchelonFX_Compositing.fxh": False,
         "EchelonFX_LinearHDR.fxh": True,
@@ -939,7 +938,6 @@ def validate(root: Path) -> dict[str, Any]:
     volumetric_fog_source = optional_module_sources.get("EchelonFX_VolumetricFogCore.fxh", "")
     volumetric_vl_source = optional_module_sources.get("EchelonFX_VolumetricVirtualLightsCore.fxh", "")
     adaptive_sampling_source = optional_module_sources.get("EchelonFX_AdaptiveSampling.fxh", "")
-    adaptive_sampling_state_source = optional_module_sources.get("EchelonFX_AdaptiveSamplingState.fxh", "")
     linear_hdr_source = optional_module_sources.get("EchelonFX_LinearHDR.fxh", "")
     ray_tracing_state_source = optional_module_sources.get("EchelonFX_RayTracingState.fxh", "")
     depth_usable_source = optional_module_sources.get("EchelonFX_DepthUsable.fxh", "")
@@ -978,16 +976,17 @@ def validate(root: Path) -> dict[str, Any]:
     # The public APIs remain named identically, but only consumers import them.
     check("EFX_AdaptiveSamplingState" not in kernel_source
           and "EFX_Kernel_AdaptiveSamplingState(" not in kernel_source
-          and "EFX_AdaptiveSamplingState" not in adaptive_sampling_source
-          and "EFX_Kernel_AdaptiveSamplingState(" not in adaptive_sampling_source
-          and "EFX_AdaptiveSamplingState" in adaptive_sampling_state_source
-          and "EFX_Kernel_AdaptiveSamplingState(" in adaptive_sampling_state_source,
-          "the Fog/Dust-only adaptive-sampling state resolver must live outside both the all-effect Kernel and six-consumer policy module")
+          and "EFX_AdaptiveSamplingState" in adaptive_sampling_source
+          and "EFX_Kernel_AdaptiveSamplingState(" in adaptive_sampling_source
+          and '#include "EchelonFX_Kernel.fxh"' in adaptive_sampling_source,
+          "the framework/local adaptive-state resolver must remain in the six-consumer optional Adaptive Sampling module")
     check("EFX_RTGlobalState" not in kernel_source
           and "EFX_Kernel_RTState(" not in kernel_source
           and "EFX_RTGlobalState" in ray_tracing_state_source
           and "EFX_Kernel_RTState(" in ray_tracing_state_source,
           "Ray Tracing state belongs to the optional five-consumer module, not the all-effect Kernel")
+    check('#include "EchelonFX_LinearHDR.fxh"' in film_grain_source,
+          "Film Grain's linear-light color path must explicitly import the optional Linear HDR helpers")
     check("float3 EFX_ToLinearHDR(" not in core_source
           and "float3 EFX_FromLinearHDR(" not in core_source
           and "float3 EFX_ToLinearHDR(" in linear_hdr_source
@@ -1871,7 +1870,6 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_DetailAnalysis.fxh": {"EchelonFX_LocalContrast", "EchelonFX_Sharpening"},
             "EchelonFX_AdaptiveSampling.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
                 "EchelonFX_Reflections", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
-            "EchelonFX_AdaptiveSamplingState.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_RayTracingState.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
             "EchelonFX_LinearHDR.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_Bloom",

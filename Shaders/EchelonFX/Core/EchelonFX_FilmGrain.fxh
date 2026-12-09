@@ -12,6 +12,7 @@ not consume this subsystem do not preprocess its implementation.
 #include "EchelonFX_Common.fxh"
 // EFX_GrainState is owned by Kernel; this optional module owns the synthesis wrapper.
 #include "EchelonFX_Kernel.fxh"
+#include "EchelonFX_LinearHDR.fxh"
 
 // --- Film-grain synthesis core -------------------------------------------------
 //
