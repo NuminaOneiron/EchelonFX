@@ -786,11 +786,8 @@ float EFX_AL_SourceMaskLadder(float2 uv, float lumaC, int quality, out float cen
     float2 px = ReShade::PixelSize;
     // The per-pixel local mask (the center value before neighborhood
     // averaging). Exposed so the modulation layer's dirtDrive can lerp
-    // between this local response (Atmospheric Response = 0) and the
-    // wider neighborhood average returned below (Atmospheric Response = 1).
-
-    // screenMask correction; this replaces it with the local signal the
-    // dirtDrive lerp needs (AO-NEW-4).
+    // The local response is blended with the wider neighborhood average
+    // below by the Atmospheric Response control.
     centerMask = saturate((lumaC - thr) * scale);
     float sum = centerMask;
     float count = 1.0;
