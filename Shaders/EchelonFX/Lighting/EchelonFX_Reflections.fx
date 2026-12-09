@@ -21,190 +21,54 @@ stride law, hit band, refinement and falloff.
 =============================================================================*/
 
 // ---------------------------------------------------------------------------
-// Six screen-space reflection implementations behind one shared settings
-// contract, routed through the EchelonFX framework (motion vectors,
-// CompositeMasked, DepthState, TemporalHistory, DebandDither, Debug).
+// Reflection coordinate and contribution contracts
+// ---------------------------------------------------------------------------
+// EFX_SSR_View uses +x right, +y up and normalized linear depth on +z.
+// Reconstructed normals face toward the camera. Reference-derived terms that
+// assume the opposite normal orientation are converted at their call sites.
 //
-// Each core is a line-by-line port of its reference march. The ports exist to
-// reproduce the reference *methodology* (stride law, hit band, refinement,
-// falloff), not merely its shape, so every reference-derived expression below
-// carries a comment naming the reference expression it came from.
+// Most implementations march in normalized view space. The conservative DDA
+// uses the pixel-scaled metric view space produced by
+// EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen. Metric depth conversion
+// is centralized in EFX_SSR_NormalizedToMetricDepth and
+// EFX_SSR_MetricToNormalizedDepth; the far-plane scale is not applied
+// independently in individual estimators.
+//
+// Each estimator retains its own reach law, stride, hit band and refinement.
+// The shared setup resolves surface eligibility and source selection. A
+// rejected surface contributes neither a reflection region nor history.
+// Temporal accumulation consumes only current, valid published motion.
+// Spatial filtering weights misses by hit coverage so empty taps do not pull
+// sparse reflections toward black. The composite preserves the source image
+// while applying the normalized reflection contribution.
 //
 // ---------------------------------------------------------------------------
-// THE CANONICAL SPACE (one convention, stated once)
 // ---------------------------------------------------------------------------
-//   EFX_SSR_View:  +x right, +y up, +z = ReShade-normalized linearized depth
-//                  (0 at the near plane, 1 at the far plane).
-//                  x/y carry the reference projection's near/far lerp
-//                  (ndc * tan * lerp(near/far, 1, depth)), i.e. the exact
-//                  space the spatial reference and the adaptive-
-//                  thickness reference march in.
-//
-//   Normal:        reconstructed by EFX_SSR_ReconstructNormal, which returns
-//                  cross(ddx, ddy) with ddx = pR-pC and ddy = pB-pC (B is the
-//                  +y texel). In this projection that vector points OUT of the
-//                  surface TOWARD the camera (N.y > 0 on a floor).
-//                  This is exactly the spatial reference's own convention.
-//                  Consequence, and the single most important rule in this
-//                  file: every reference expression written in the
-//                  the exponential-stride / glossy-blend convention (their normals point AWAY from
-//                  the camera) must have its normal-dependent dot products
-//                  sign-corrected when it is ported here. Each such site below
-//                  documents the substitution it applies.
-//
-//   Units:         depth comparisons are normalized; positions are normalized.
-//                  Metric conversions happen ONLY through
-//                  EFX_SSR_NormalizedToMetricDepth / EFX_SSR_MetricToNormalizedDepth
-//                  (and EFX_SSR_OneMeterNormalized for the reference constants
-//                  that mean "one metre"). No expression in this file scales by
-//                  RESHADE_DEPTH_LINEARIZATION_FAR_PLANE outside those helpers.
-//
+// Shared controls
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-//  D1  Reach was the spatial reference's `min(9 * depth, 1 - depth)` applied to
-//      ALL SIX cores. That is the stochastic reference's ray length. The adaptive-
-//      thickness reference bounds the march by its own SSR_MAX_DIST, the exponential-
-//      stride and glossy-blend references grow their stride
-//      geometrically from a depth-scaled base and need the reach to follow the
-//      stride, and the conservative DDA measures its reach in pixel-space
-//      units. Truncating a geometric march at a linear reach means the late
-//      (long) strides never happen: the exponential-stride and glossy-blend references stopped after a few
-//      near-field steps and reported a miss over most of the frame.
-
-//      (EFX_SSR_RayLength / 0.02, so the shipped 0.02 reproduces each
-//      reference's own default exactly) fed to each core's native reach law.
-//  D2  The exponential-stride reference's graze/fade term `saturate(1 - dot(-eyedir, normal))` was
-//      ported verbatim although this file's normal points the other way. On a
-//      floor - the receiver SSR exists for - the term evaluated to 0, so the
-//      Exponential core's confidence was exactly 0 wherever it mattered.
-
-//  D3  The glossy-blend reference ports as a mirror/hemisphere roughness blend (its own
-//      lineage: the reference linearly blends the mirror direction with a uniform hemisphere
-//      draw using a `pow(1 - (0.5cos(theta)+0.5), rsqrt(InvTonemapper(r)))`
-//      it, which reads as a hard mirror plus noise instead of a glossy lobe.
-
-//  D4  The conservative DDA marched in the SSR view space but evaluated the
-//      reference's hit test, which is written in the reference's own
-//      pixel-scaled world (`(uv-0.5)*depth*BUFFER_SIZE`, z = depth * FAR). The
-//      `distance(scenePos, behindWp)` term therefore mixed pixel-scaled x/y
-//      with normalized z at a different scale, and the 320-factor thickness
-//      window was compared against a differently-scaled number. The result was
-//      the probe's 142-pixel mean miss distance and a stream of false hits.
-//      FIX (superseded by the D10 rewrite, which found the deeper defect):
-//      EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen reproduce the
-//      reference world exactly - including its far-plane z - and the whole DDA
-//      runs in it.
-//  D5  The Linear core's acceptance band (`0.01 * z`) is thinner than its own
-//      stride (`RayLength * 2z`), so on most receivers the ray steps clean over
-//      the band. The reference has the same weakness, which is why the port
-//      looked dead rather than wrong.
-
-//      travel (`1.5x`), the same stride-consistency every other reference
-//      implements natively. Documented deviation, methodology preserved.
-//  D6  Surface Target Mode was evaluated in the shared setup only, so a
-//      "Walls" selection still published a live region, still ran the spatial
-//      filter and still wrote history on floors. The gate now multiplies the
-//      returned result AND the stored region, so a rejected receiver costs no
-//      march and leaves no history.
-//  D7  The temporal branch tested `EFX_Motion_Published` alone. When the
-//      provider is disabled it publishes the explicit invalid state, so this
-//      was survivable, but the branch also consumed the *diagnostic-free*
-//      payload as the "current" estimate while the diagnostic had already been
-//      folded in on some paths.
-
-//      consumes exactly that value, and the blend is
-//      `lerp(payload, history.rgb, history.a)` on the untouched current result.
-
-//      Ceilings) with the no-gating All mode under one selector index, so the
-//      UI could not express "both horizontal classes" without also disabling
-
-//      (index 0 = All / no gating, index 4 = Floors + Ceilings / both
-//      horizontal classes gated), and the gate's early-out only short-circuits
-//      index 0 (and any out-of-contract value), so index 4 falls through to the
-//      floor + ceiling branch below.
-//  D9  The Jitter Pattern control was documented as inert for the Exponential
-//      core. Stratified jitter is a shared contract now: every core consumes
-//      the shared phase, and the Exponential core keeps the reference's Bayer
-//      term as an additional stride modulation (fused into one +/-0.5-amplitude
-//      stride phase).
-//  D10 The Conservative core was rebuilt complete. Its march direction was
-//      imported from the canonical space with only y negated - dropping the
-//      Jacobian's lateral scale (x * W/(2*tanH), y * H/(2*tanV), z * FAR,
-//      ~1000x at 1440p/70deg) - and its pixel-view z was kept NORMALIZED
-//      where the reference's is in FAR-PLANE UNITS, so every z-calibrated
-//      constant (the 0.1 lift, the x320 thickness window, the +50
-//      behind-clause, the screen-diagonal cap) was ~1000x off in meaning: the
-//      windows degenerated to always-pass and every ray's projection collapsed
-//      toward the screen centre - the reflections in unnatural positions.
-
-//      (EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen / 
-//      EFX_SSR_PixelViewNormal, FOV-corrected so the space is exact metric
-//      view space), the direction is built THERE (reflect of the position
-//      vector about the pixel-view normal), and the reference's RTF prepass
-//      (thickness-continuity walk + color-gradient roughness, RG8) feeds the
-//      verbatim three-window hit test, the thin-surface pre-gate, the
-//      roughness promotion and the composite's merging coefficients.
-//  D11 The Stochastic core's dark shadowy patches on upper surfaces. Three
-//      causes, all recent: (a) an unconditional hit-DISTANCE LOD sampled
-//      mip-averaged colors for distant hits - exactly the receivers whose
-//      rays travel far across the screen - feeding area-averaged dark radiance
-//      into the reflection (REMOVED; the roughness cone is the physically
-//      correct blur and stays opt-in); (b) the composite weight carried only
-//      region x Fresnel, so a dark hit color REPLACED a bright receiver at
-//      weight ~1 (the amplifier; fixed by D12); (c) the spatial filter gave
-//      miss taps (radiance 0) their full depth weight, dragging sparse-hit
-//      neighborhoods toward black (taps are now coverage-weighted). Also
-//      fixed here: the temporal depthAtt ramp was inverted (far receivers got
-//      the MAXIMUM history ceiling), and the filter's octahedral decode
-//      expected [0,1]-biased input while the encoder emits [-1,1] (garbage
-//      normal stops; now the shared EFX_RT_OctDecode).
-//  D12 The conservation identity was documented but not implemented. The
-//      comment derived lerp(src, spec/c, c) == src*(1-c) + spec with
-//      c = saturate(|spec|); the code used c = region * fresnel, which is a
-//      full-replacement lerp, not the additive identity - a dark reflection
-//      could darken the receiver below its source value (impossible in every
-
-//      magnitude (c = saturate(peak(spec))) and `raw` is the peak-normalized
-//      layer, completing the identity for all six implementations.
+// Main Reflections group: Implementation, Quality, Strength, Intensity,
+// Reflection Exponent and Base Reflectivity.
 //
-// ---------------------------------------------------------------------------
-// SHARED SETTINGS (functional for all six implementations)
-// ---------------------------------------------------------------------------
-//   Implementation, Quality, Camera Field Of View (directly in the group),
-//   Strength, Intensity, Ray Length, Roughness, Reflection Source,
-//   Environment Color, Sky Fallback, Surface Target Mode, Surface Angle
-//   Threshold, Filter Radius, Normal-Aware Filter - and, under the radio
-//   sub-category headers: Surface Detail (Detail, Detail Radius, Normal
-//   Sample Radius, Bent Normal Guidance), Trace March (Jitter Pattern, Stride
-//   Jitter, Thickness Scale), Hit Response (Source Brightness Limit,
-//   Reflection Brightness Threshold, Confidence Threshold, Geometry Edge
-//   Masking, Roughness Cone Tracing), Material Response (Reflection
-//   Exponent, Override Base Reflectivity, Base Reflectivity), Advanced
-//   (Reflection Motion Fade, Surface Roughness), plus Adaptive Sampling,
-//   Motion Vectors, Blending, Depth Buffer, Debanding & Dithering, Debug.
+// Reflections : Surface Eligibility & Source: Surface Target Mode, Surface
+// Angle Threshold, Reflection Source, Environment Color and Sky Fallback.
 //
-//   Every one of those is consumed by the shared setup / composite, so the
-//   general controls sit directly in the main Reflections group and the
-//   implementation-specific machinery is filed under the sub-category
-//   headers. The per-implementation F0 table in the composite reproduces each
-//   reference's own reflectivity (and the per-lineage roughness compensation
-//   reproduces each reference's own mirror default).
+// Reflections : Ray Geometry & Sampling: Camera Field of View Source,
+// Camera Field Of View, Field Of View Axis, Ray Length, Thickness Scale,
+// Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
 //
-// Reference shaders (march cores ported line-for-line, each follows its
-// respective screen-space ray-march lineage):
-//   Exponential Trace SSR    - the exponential-stride lineage
-//   Adaptive Thickness SSR   - the adaptive-thickness lineage
-//   Linear Trace SSR         - the linear-trace lineage
-//   Stochastic SSR           - the stochastic lineage
-//   Glossy Blend SSR         - the glossy-blend lineage
-//   Conservative DDA SSR    - the conservative-DDA lineage
+// Reflections : Surface Reconstruction: Detail, Detail Frame Source,
+// Detail Radius, Normal Sample Radius, Normal-Aware Filter, Filter Radius,
+// Surface Roughness, Bent Normal Guidance and Specular Occlusion.
 //
-//   The structural adaptations are the EchelonFX pass convention (the
-//   Conservative core's RTF prepass, then Estimate -> Composite -> Store) and
-//   the framework substitutions: the references' private flow/confidence
-//   textures become the published motion-vector contract and their inline
-//   temporal blends become the shared EFX_RT_TemporalHistory resolve.
+// Reflections : Hit Validation & Fade: Source Brightness Limit, Reflection
+// Brightness Threshold, Confidence Threshold, Geometry Edge Masking,
+// Roughness Cone Tracing and Reflection Motion Fade.
+//
+// Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
+// Chromatic Aberration, Debanding & Dithering and Debug use the shared
+// framework contracts. Payload and history resources remain persistent when
+// their contents are reused across frames.
+// ===========================================================================
 // ===========================================================================
 
 
