@@ -2895,7 +2895,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_RT_VolumetricPathTraceRay(" in src
                   and "EFX_RT_HybridVolumetricRay(" in src,
                   f"{eid}: the Ray Tracing group must carry the Override-IS-enable contract, the five-implementation march taxonomy (three path marches + the volumetric path tracer + the hybrid merge) and the shared estimator family march cores")
-            check("if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)" in src,
+            check("if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)" in src
+                  and "if (fogScatteringActive || debugMode == 13)" in src,
                   f"{eid}: the path-traced layer must be gated on the resolved RT state (the framework master switch or the local override), a positive ray length AND a live fog amount - the early bypass before any march work (fogAmount 0 = the near-field band whose collected light the composite provably discards)")
             # The quality ladder + adaptive budgets: rays 2/2/3/4 and steps
             # 3/4/6/8 from Performance through Ultra, both resolved through
@@ -3160,11 +3161,15 @@ def validate(root: Path) -> dict[str, Any]:
                 # coloring controls follow the CA Visibility control in the
                 # Color section.
                 check(0 <= _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}DepthPerception")
+                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Highlights")
+                      and _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Gusts")
                       < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Highlights"),
                       f"{eid}: light {n}'s scene-response controls must sit above its Highlights controls in the Lighting section")
-                check(0 <= _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}CAVisibility")
-                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}ColorScattering"),
-                      f"{eid}: light {n}'s atmospheric coloring controls must follow the CA Visibility control in the Color section")
+                check(0 <= _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}ColorScattering")
+                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}CAVisibility")
+                      and _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}Saturation")
+                      < _uniform_decl_pos(src, "float", f"EFX_VL_Light{n}CAVisibility"),
+                      f"{eid}: shared atmospheric color controls must precede unique CA Visibility in the Color section")
                 # Wire check: the light's own EvaluateLight call site consumes
                 # its own scene-response and atmospheric controls (the
                 # per-light dissolution wired into the evaluation), including
@@ -3177,8 +3182,9 @@ def validate(root: Path) -> dict[str, Any]:
                       and f"EFX_VL_Light{n}Scattering, EFX_VL_Light{n}Glow, EFX_VL_Light{n}Anisotropy, EFX_VL_Light{n}DepthPerception," in src
                       and f"EFX_VL_Light{n}Highlights, EFX_VL_Light{n}HighlightThreshold, EFX_VL_Light{n}HighlightSpread," in src
                       and f"EFX_VL_Light{n}HighlightBloom, EFX_VL_Light{n}HighlightBlur," in src
-                      and f"EFX_VL_Light{n}ColorScattering, EFX_VL_Light{n}AmbientColorResponse, EFX_VL_Light{n}Saturation," in src
-                      and f"EFX_VL_Light{n}ColorAdaptation, EFX_VL_Light{n}SurfaceResponse," in src
+                      and f"EFX_VL_Light{n}ColorAdaptation, EFX_VL_Light{n}ColorScattering," in src
+                      and f"EFX_VL_Light{n}AmbientColorResponse, EFX_VL_Light{n}AtmosphericTint," in src
+                      and f"EFX_VL_Light{n}Saturation, EFX_VL_Light{n}SurfaceResponse," in src
                       and f"EFX_VL_Light{n}Turbulence, EFX_VL_Light{n}Gusts, {n}.0," in src,
                       f"{eid}: light {n}'s EvaluateLight call site must consume its own scene-response, glow, highlight and atmospheric controls (the per-light dissolution wired into the evaluation)")
             # The per-light ambient environment estimate: the shared

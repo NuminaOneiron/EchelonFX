@@ -256,6 +256,9 @@ sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV =
 // Hit Response).
 // ===========================================================================
 
+uniform bool EFX_SSR_OverrideFOV < ui_category = "Reflections"; ui_category_toggle = 1; ui_label = "Override Camera Field Of View"; ui_tooltip = "When enabled, use this effect's local Camera Field Of View and Field Of View Axis. When disabled and the framework is active, inherit the Framework's shared vertical Camera Field Of View."; > = false;
+
+
 uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Stochastic SSR\0Adaptive Thickness SSR\0Linear Trace SSR\0Exponential Trace SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
@@ -296,7 +299,6 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip = "March reach scale (0.02, the default, is each implementation's calibrated reach). Each implementation applies it to its own reach law: Stochastic a depth-scaled length, Adaptive Thickness a 4.0 span bounded only by the screen exit, Linear Trace the perspective step size, Exponential and Glossy Blend the stride base, Hi-Z Conservative the screen-diagonal march cap. Higher reaches further in every implementation.";
 > = 0.02;
-uniform bool EFX_SSR_OverrideFOV < ui_category = "Reflections"; ui_label = "Override Camera Field Of View"; ui_tooltip = "When enabled, use this effect's local Camera Field Of View and Field Of View Axis. When disabled and the framework is active, inherit the Framework's shared vertical Camera Field Of View."; > = false;
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;

@@ -45,7 +45,7 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Processing fidelity. Scattered Fog scales its spiral sample count 4/8/12/16 from Performance through Ultra (higher tiers gather more light at a proportionally higher sample cost). The Ray Tracing layer scales its ray/step budgets through the same ladder (rays 2/2/3/4, steps 3/4/6/8). Distance, Homogeneous and Depth Band Fog are analytic and loop-free: identical output and cost at every level. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
 
-uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Position Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space the fog's noise fields (the atmospheric motion and the organic boundaries) are positioned in.\nView Space (Camera-Relative): the default. The noise keys on the scene depth, so fog at different distances carries an independent motion phase (parallax drift through the scene).\nWorld Space (Motion-Anchored): the noise phase additionally compensates the camera motion published by the motion-vector provider (scaled by the Camera Movement Response below), so the pattern stays anchored to the world while the camera pans. Without a trusted motion vector the compensation drops to zero and the view-space behavior applies.\nScreen Space (Display-Fixed): the noise keys on the display coordinates instead (no depth parallax, no camera reaction)."; > = 0;
+uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space the fog's noise fields (the atmospheric motion and the organic boundaries) are positioned in.\nView Space (Camera-Relative): the default. The noise keys on the scene depth, so fog at different distances carries an independent motion phase (parallax drift through the scene).\nWorld Space (Motion-Anchored): the noise phase additionally compensates the camera motion published by the motion-vector provider (scaled by the Camera Movement Response below), so the pattern stays anchored to the world while the camera pans. Without a trusted motion vector the compensation drops to zero and the view-space behavior applies.\nScreen Space (Display-Fixed): the noise keys on the display coordinates instead (no depth parallax, no camera reaction)."; > = 0;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Depth-shaped scattering glow: the fog's luminous in-scattering builds toward the far end of the fog span (Fog Start -> Fog End), following aerial perspective (atmosphere accumulates with distance), while the extinction body keeps its shape. 0 (the default) keeps the glow depth-uniform."; > = 0.0;
 
@@ -818,9 +818,13 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // pixel across the entire near field. The gate folds the whole block out
     // there (the debug view's PT readout renders the same truthful zero the
     // composite would).
-    if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0
-        && (fogScatteringActive || debugMode == 13))
+    if (rtState.enabled && rtState.rayLength > 0.0 && fogAmount > 0.0)
     {
+        // The additive light layer is strictly opt-in. Keep the explicit
+        // path-traced diagnostic available when requested, but skip all
+        // ray-budget and march work in the normal zero-light configuration.
+        if (fogScatteringActive || debugMode == 13)
+        {
         // Ray/step budget (the quality ladder, scaled by the resolved adaptive
         // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
         // through Ultra - bounded fetch counts comparable to the Scattered
@@ -945,6 +949,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // shell evidence is heavy carry less trustworthy light) - bounded so
         // the per-step suppression stays the primary occlusion response.
         ptLight *= 1.0 - ptOcclusion * 0.35;
+        }
     }
 
     // -------------------------------------------------------------------------
