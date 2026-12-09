@@ -1093,14 +1093,9 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
 // the six fetch mips); with cone tracing on AND the shared scene mip pyramid
 // fresh, the hit color comes from the pyramid at the LOD matching the cone
 // footprint. A stale pyramid falls back safely.
-// DARK-PATCH FIX (D11): the previous build additionally applied an
-// unconditional hit-DISTANCE LOD - distant hits sampled mip-averaged colors,
-// which fed area-averaged dark radiance into exactly the receivers whose rays
-// travel far across the screen (upper surfaces: floors, tabletops) and was the
-// primary cause of the dark shadowy patches. The distance term is REMOVED:
-// distance-driven averaging changes radiance, and a mirror reflection must
-// never blur. The roughness cone is the physically correct blur and stays as
-// the explicit opt-in.
+// Hit color stays at full resolution by default. Distance-based mip
+// averaging would blur mirror reflections and alter radiance on distant hits;
+// roughness-cone sampling remains the explicit option for controlled blur.
 // ===========================================================================
 float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSource)
 {
@@ -2484,22 +2479,10 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             edgeComplexity, EFX_SSR_FrameTimeMs, asTargetMs, asMinRatio);
 
         // Shared, temporally decorrelated phase. Every implementation consumes it.
-        // FLICKER FIX. The phase advanced every frame unconditionally, which is only
-        // correct when the history can be reprojected: without a published motion
-        // vector the accumulation has nothing to align to, so a per-frame phase
-        // change becomes visible temporal noise (the shimmer on Stochastic and
-        // Conservative, and the grain everywhere). Every reference uses a
-        // FRAME-STABLE phase - the exponential-stride reference's is `bayer(vpos, 3)`, the stochastic reference's is the
-        // stratified vpos hash - and only the stochastic reference additionally accumulates. Doing
-        // the same here: advance the phase per frame only while the provider is
-        // publishing, otherwise hold it, so the residual noise becomes a fixed
-        // dither the spatial filter can smooth instead of flicker.
-        // SHIMMER FIX (found by the motion audit). The phase advanced on any valid
-        // vector even when accumulation was switched off - so every pixel re-dithered
-        // each frame with nothing to average it, which is the shimmer across all six
-        // implementations. The phase may only advance when the history it feeds is
-        // actually being accumulated; otherwise it holds, and the residual noise is a
-        // fixed dither the spatial filter can smooth.
+        // Advance the jitter phase only while valid motion publication and
+        // temporal accumulation are both active. Without a history consumer,
+        // hold the phase so the residual pattern remains spatially stable and
+        // can be smoothed by the spatial filter.
         // Single motion fetch shared by the jitter phase and the temporal resolve
         // below: the default form sampled the same texel twice on every path
         // where the phase fetch happened at all (same sampler, same coordinate).
@@ -2847,16 +2830,9 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     if (region > 0.0)
     {
         float depth = EFX_SampleDepth(uv);
-        // Roughness-driven spatial filter, now active for every implementation
-        // (the previous build excluded the Linear core, which left its noise
-        // unfiltered in the one place the reference also filters).
-        // Filter Radius is gated on ITS OWN value, not on Roughness. The previous
-        // form required Roughness > 0, so with Roughness at 0 - the setting that
-        // reads as "clearest" - the control was dead, which is why it looked
-        // non-functional in every implementation. Radius sets the tap spacing and
-        // Roughness now only shapes the blend, so each control is independently
-        // audible. Filter Radius 0 remains the reference's own early-out
-        // (SSR_FILTER_SIZE == 0 returns the centre sample untouched).
+        // The spatial filter is shared by all implementations. Filter Radius
+        // controls tap spacing independently of Roughness, which controls the
+        // filter blend. A zero radius returns the center sample without taps.
         // ROUGHNESS OWNS THE BLUR. Roughness scatters each pixel's ray, and with
         // accumulation off that scatter is a fixed per-pixel dither - the tiny
         // cross-hatch of dots that appears as Roughness rises. Every reference that
@@ -2950,19 +2926,12 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             float3 overWhite = max(spec - 1.0, 0.0);
             spec = min(spec, 1.0) + overWhite / (1.0 + overWhite);
 
-            // Composite model - the CONSERVATION IDENTITY, completed (D12).
-            // Every reference in the family expresses its blend additively with a
-            // weight drawn from the reflection's own magnitude:
-            //   lerp(src, spec / c, c)  ==  src * (1 - c) + spec,   c = saturate(|spec|)
-            // which is energy conserving for HDR radiance and needs no extra
-            // payload channel. The previous build computed the weight from the
-            // region and Fresnel ALONE (c = region * fresnel), which turned the
-            // lerp into a full replacement: on the stochastic core (F0 = 1, so
-            // fresnel = 1) a dark hit color REPLACED a bright receiver at weight ~1
-            // - the amplifier behind the dark shadowy patches on upper surfaces.
-            // The identity's c factor is restored below: the weight carries the
-            // layer's own magnitude, so a dark reflection can only ever tint, and
-            // a miss (spec = 0, c = 0) leaves the source bit-identical.
+            // Blend by the reflection layer's own magnitude so the composite
+            // preserves the source contribution:
+            //   lerp(src, spec / c, c) = src * (1 - c) + spec
+            //   c = saturate(peak(spec)).
+            // A zero-magnitude layer therefore leaves the source unchanged,
+            // while a dark reflection cannot replace the receiver.
             float specPeak = max(spec.r, max(spec.g, spec.b));
             float conservation = saturate(specPeak);
             compositeWeight = saturate(region * fresnel) * conservation;
