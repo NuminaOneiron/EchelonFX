@@ -1585,6 +1585,27 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         if eid == "EchelonFX_DepthOfField":
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
+        if eid == "EchelonFX_SkyAtmosphere":
+            # Keep the standalone effect identity and its preset-facing key,
+            # but do not expose a quality selector with no quality-dependent
+            # algorithm. Aerial Perspective must remain neutral if depth is
+            # unavailable rather than falling through to the analytic sky.
+            check("technique EchelonFX_SkyAtmosphere" in src,
+                  f"{eid}: the standalone technique identity must remain available")
+            sky_quality = re.search(
+                r"uniform\\s+int\\s+EFX_Sky_Quality\\s*<\\s*hidden\\s*=\\s*true\\s*;\\s*>\\s*=\\s*1\\s*;",
+                src,
+            )
+            check(sky_quality is not None,
+                  f"{eid}: the legacy quality uniform must remain hidden for preset compatibility")
+            check("EFX_Kernel_Quality(EFX_Sky_Quality" not in src,
+                  f"{eid}: the unused legacy quality key must not trigger quality-resolution work")
+            check(re.search(r"float3\\s+rawRGB\\s*=\\s*src\\.rgb;\\s*float\\s+presence\\s*=\\s*0\\.0;", src) is not None,
+                  f"{eid}: the no-depth implementation fallback must be an exact neutral passthrough")
+            check("else if (EFX_Sky_Implementation == 1 && depthState.usable)" in src,
+                  f"{eid}: Aerial Perspective must execute only when usable depth is available")
+            check(not re.search(r"uniform\\s+(?:texture|sampler)\\w*\\s+", src, re.I),
+                  f"{eid}: the analytic implementation must not add private texture or sampler resources")
         if eid == "EchelonFX_VolumetricFog":
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             fog_sections = [
