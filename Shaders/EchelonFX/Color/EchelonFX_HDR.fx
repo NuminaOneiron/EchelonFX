@@ -136,7 +136,7 @@ uniform float EFX_HDR_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Bu
 uniform float EFX_HDR_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a hard step; larger values feather the near/far boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_HDR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted to the areas or regions where the effect is active (the local strengths are scoped by the HDR presence factor). DD is implicitly active for this effect (the local modes apply even if the framework's modes are Off). When disabled, the global full-screen settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
+uniform bool EFX_HDR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted to the areas or regions where the effect is active (the processed output is masked to the HDR contribution region, resolved from the reconstruction's difference from the source). DD is implicitly active for this effect (the local modes apply even if the framework's modes are Off). When disabled, the global full-screen settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
 uniform int EFX_HDR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector, applied to this effect's composite output only while 'Override Debanding & Dithering' is enabled. Off costs nothing; Standard runs one neighborhood pass at the resolved sampling quality; Advanced runs two passes, the second at a doubled radius, for wider banding steps. The acceptance threshold is bit-depth aware, edges and detail above the threshold are preserved, and the stage is skipped entirely while both systems are Off."; > = 0;
 uniform float EFX_HDR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider: how far threshold-accepted neighborhood evidence may pull this effect's output toward the local average. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
 uniform float EFX_HDR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection threshold' slider, in LSB units of the resolved output bit depth: samples within this distance count as banding evidence, anything beyond is preserved as detail. Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
@@ -1185,13 +1185,11 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         if (EFX_HDR_OverrideDD)
         {
-            // Override ON: the LOCAL systems are scoped to the effect presence
-            // (strengths scaled by where the effect actively contributes), so the
-            // local application lands exactly where the effect is active.
-            EFX_DebandDitherState effectiveDD = ddState;
-            effectiveDD.debandStrength *= hdrPresence;
-            effectiveDD.ditherStrength *= hdrPresence;
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
+            // Override ON: process the composite at its resolved quality,
+            // then blend only into the HDR contribution and selected depth region.
+            finalColor = EFX_Kernel_DebandDitherScoped(
+                finalColor, uv, pos.xy, ddState, debugMode, 10,
+                saturate(region * hdrPresence));
         }
         else if (debugMode >= 10 && debugMode <= 12)
         {

@@ -1593,6 +1593,10 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         if eid == "EchelonFX_DepthOfField":
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
+        if eid == "EchelonFX_HDR":
+            check("saturate(region * hdrPresence)" in src
+                  and "EFX_Kernel_DebandDitherScoped(" in src,
+                  f"{eid}: local Debanding & Dithering must follow both the HDR contribution mask and the depth region")
         if eid == "EchelonFX_SkyAtmosphere":
             # Keep the standalone effect identity and its preset-facing key,
             # but do not expose a quality selector with no quality-dependent
@@ -1635,6 +1639,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_AdaptiveLens", "EchelonFX_SkyAtmosphere",
             "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog",
             "EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_ColorTone",
+            "EchelonFX_HDR",
             "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
             "EchelonFX_VirtualLights", "EchelonFX_AtrousDenoiser",
             "EchelonFX_SpatialAA", "EchelonFX_SpatialDenoiser",
