@@ -1753,7 +1753,7 @@ def validate(root: Path) -> dict[str, Any]:
             shafts = next((controls for title, controls in flare_sections
                            if title == "Lens Flare : Flare Shafts"), [])
             check(bool(shafts) and shafts[0] == "Enable Flare Shafts"
-                  and "Shaft Highlights" in shafts,
+                  and any(label.startswith("Shaft Highlight") for label in shafts),
                   f"{eid}: one Flare Shafts subgroup must start with the master toggle and contain shaft highlights")
             check("Lens Flare : Flare Sprite & Starburst" not in src,
                   f"{eid}: Flare Sprite subgroup must not carry the retired Starburst suffix")
@@ -2698,8 +2698,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # task contract pins the exact string, including its spelling);
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 21,
-                  f"{eid}: the twenty-one primary-group settings must carry the pinned 'Ambient Occlusion' category (now including the HBAO+ View Bias slider re-exposing the formerly fixed 0.1 reference constant) (the eight shared settings including the Luminance Protection slider added in Round 33 and the Normal Smoothing slider of the prefiltered-depth round, the Geometric Horizon Fusion slider exposing the formerly fixed 50/50 horizon blend, the Thickness-Aware Bitmask GTAO radio header and its Occluder Thickness control, the Source Ambient Removal control, the GTAO Far-Field Mips radio header and its Far-Field Mip Sampling selector (the former bool toggle, now the Off/Confidence-Weighted/Unattenuated dropdown), the Multi-Layer GTAO radio header and its Contact Radius Scale slider, the Intensity fine-grained occlusion multiplier, and the three inert radio section headers of the primary-group reorganization: Occlusion Intensity, Radius & Kernel Geometry and Composite Response Shaping)")
+            check(src.count('ui_category = "Ambient Occlusion"') == 17,
+                  f"{eid}: the Ambient Occlusion parent category must contain the 17 current declarations: its four primary controls, two subgroup headers, nine kernel/geometry controls and two composite-response controls")
             # Round 33 regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
@@ -2710,30 +2710,23 @@ def validate(root: Path) -> dict[str, Any]:
             check("float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);" in src
                   and "ao *= (1.0 - EFX_AO_LuminanceProtection * lumExtreme);" in src,
                   f"{eid}: the composite must reduce the occlusion term by the luminance-extreme factor (the dh_uber_rt lineage, midtone-correct: lumExtreme = (2*luma-1)^2, 0 at midtone 0.5 so the occlusion passes unchanged there as the tooltip promises - the former l^2+(1-l)^2 form still cut midtone AO by 50 percent at full protection -, 1 at pure black/white)")
-            # Round-3 port: the thickness-aware bitmask GTAO (BFBFX/NeoSSAO
-            # lineage). Implementation-exclusive cluster inside the primary
-            # group under an inert radio text header (the preset-section
-            # convention), SM3-safe float-bitmap estimator.
-            check(0 <= _uniform_decl_pos(src, "int", "EFX_AO_GTAOBitmaskHeader") < _uniform_decl_pos(src, "float", "EFX_AO_GTAOThickness") and 'ui_text = "\\nAmbient Occlusion: Thickness-Aware Bitmask GTAO"' in src,
-                  f"{eid}: the GTAO Bitmask cluster must sit under its inert radio header inside the primary group (the preset-section convention)")
-            # Round 35: the primary-group settings follow the logical order
-            # selectors -> master strength -> shared geometric controls ->
-            # response shaping -> the implementation-specific GTAO sub-header.
-            # Strength is the most-used control and follows Quality directly;
-            # the geometric controls (Radius, Depth Falloff, Depth Bias) group
-            # together; the response-shaping pair (Luminance Protection, Source
-            # Ambient Removal) groups together; the implementation-specific
-            # GTAO Bitmask cluster closes the group.
-            ao_setting_order = ["EFX_AO_Implementation", "EFX_AO_Quality", "EFX_AO_Strength",
-                                "EFX_AO_Radius", "EFX_AO_DepthFalloff", "EFX_AO_Bias", "EFX_AO_NormalSmoothing",
-                                "EFX_AO_GeometricHorizonFusion",
-                                "EFX_AO_LuminanceProtection", "EFX_AO_SourceAmbientRemoval",
-                                "EFX_AO_GTAOBitmaskHeader", "EFX_AO_GTAOThickness",
-                                "EFX_AO_GTAOMipHeader", "EFX_AO_GTAOFarFieldMips",
-                                "EFX_AO_MultiLayerHeader", "EFX_AO_ContactRadiusScale"]
-            ao_setting_positions = [_uniform_decl_pos(src, "int" if n in ("EFX_AO_Implementation", "EFX_AO_Quality", "EFX_AO_GTAOBitmaskHeader", "EFX_AO_GTAOMipHeader", "EFX_AO_MultiLayerHeader", "EFX_AO_GTAOFarFieldMips") else "float", n) for n in ao_setting_order]
-            check(all(p >= 0 for p in ao_setting_positions) and ao_setting_positions == sorted(ao_setting_positions),
-                  f"{eid}: the primary-group settings must follow the logical order Implementation -> Quality -> Strength -> Occlusion Radius -> Depth Falloff -> Depth Bias -> Normal Smoothing -> Geometric Horizon Fusion -> Luminance Protection -> Source Ambient Removal -> the GTAO Bitmask -> GTAO Far-Field Mips -> Multi-Layer GTAO sub-header clusters (the master strength follows the selectors; the geometric controls group, closed by the exposed horizon-fusion blend; the response-shaping pair groups; the implementation-specific clusters close)")
+            # GTAO-specific settings remain grouped with the shared kernel and
+            # geometry controls; there are no singleton algorithm subgroups.
+            ao_setting_order = ["EFX_AO_Implementation", "EFX_AO_Quality",
+                                "EFX_AO_Strength", "EFX_AO_Intensity",
+                                "EFX_AO_KernelHeader", "EFX_AO_Radius",
+                                "EFX_AO_DepthFalloff", "EFX_AO_Bias",
+                                "EFX_AO_HBAOViewBias", "EFX_AO_NormalSmoothing",
+                                "EFX_AO_GeometricHorizonFusion", "EFX_AO_GTAOThickness",
+                                "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
+                                "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
+                                "EFX_AO_SourceAmbientRemoval"]
+            ao_int_controls = {"EFX_AO_Implementation", "EFX_AO_Quality"}
+            ao_setting_positions = [_uniform_decl_pos(src, "int" if n in ao_int_controls else "float", n)
+                                    for n in ao_setting_order]
+            check(all(p >= 0 for p in ao_setting_positions)
+                  and ao_setting_positions == sorted(ao_setting_positions),
+                  f"{eid}: primary controls, kernel geometry, GTAO extensions and composite response must appear in their reviewed visual-impact order")
             # §15.3 pins: the Far-Field Mip Sampling control must be the
             # three-entry dropdown (the bool toggle retired), and the formerly
             # fixed 50/50 geometric-horizon blend must be the exposed slider
@@ -2777,7 +2770,8 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must be one contiguous block (selectors first, the eight gather controls after) that precedes the shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 20, f"{eid}: the Global Illumination group must carry exactly its twenty settings (two selectors + the Strength blend multiplier + eight gather controls + the Round 33 Albedo Extraction + Vegetation Protection sliders + the Brightness Protection control + the HDR Lightmap control + the Brightness Adaptive sample count + the Light-Source Emitter Gather radio header and its Emitter Threshold + the three inert radio section headers of the primary-group reorganization: Gather & Response, Depth & Edge Rejection and Scene Adaptation & Protection - the Oklab Distance Attenuation control moved to the Ray Tracing group where its estimator lives)")
+            check(src.count('ui_category = "Global Illumination"') == 19,
+                  f"{eid}: the Global Illumination parent category must contain its 19 current declarations after the emitter threshold was merged into Scene Adaptation & Protection")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
