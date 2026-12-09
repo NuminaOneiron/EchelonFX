@@ -13,11 +13,11 @@ This file is open-source and provided to the community "as is" without any expre
 EchelonFX | Kernel
 
 The framework control contract: declares the shared 13x1 control texture
-and the pristine full-resolution capture that every EchelonFX effect consumes
-by name, and owns the always-shared framework-active, quality, depth, blending,
-debug, film-grain, chromatic-aberration and debanding/dithering resolvers.
-Ray Tracing and adaptive-sampling state resolution live in their measured,
-consumer-specific optional modules.
+and pristine full-resolution capture consumed by every EchelonFX effect.
+It owns the all-effect framework-active, quality, depth, blending, debug,
+film-grain, chromatic-aberration and debanding/dithering resolution contracts.
+Ray Tracing, adaptive-sampling and lightweight depth-usability resolvers are
+kept in opt-in modules imported only by their measured consumer sets.
 
 =============================================================================*/
 /*
@@ -32,8 +32,8 @@ consumer-specific optional modules.
  * capture texture so every effect can render the shared Split Screen A/B
  * diagnostic. Every EchelonFX effect includes this header and therefore shares
  * both textures by name (the ReShade cross-file same-name texture merge
- * mechanism), then resolves its effective system values
- * through the helpers in this header.
+ * mechanism). Framework-wide values resolve here; RT/adaptive/depth-presence
+ * subcontracts resolve through their consumer-specific optional headers.
  *
  * Resolution semantics (inheritance ON out of the box):
  *  - Each effect keeps ONE "Depth Buffer", ONE "Chromatic Aberration" (only
@@ -198,7 +198,7 @@ consumer-specific optional modules.
  *             EFX_Framework_RaySpread, the multi-Scatter strength and
  *             EFX_Framework_Dispersion were retired, together with every
  *             Ray Spread / Scatter / Dispersion parameter of
- *             EchelonFX_RayTracingState parameter contract); the framework publishes 0.0 here and the
+ *             EchelonFX_RayTracingState.fxh parameter contract); the framework publishes 0.0 here and the
  *             channels stay reserved and inert for the backward-compatible
  *             texel layout. Framework-only; the per-effect local RT
  *             parameter values apply when the framework is off.
@@ -380,21 +380,6 @@ bool EFX_Kernel_FrameworkActive(float4 texel0, int frameCount)
 bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)
 {
     return !frameworkActive || texel1.y > 0.5;
-}
-
-// Light depth-usable verdict for sites that need only the bool (not the full
-// EFX_DepthState). Identical to state.usable in EFX_Kernel_DepthState: the
-// framework's variation scan (texel 1.y) is authoritative when the framework
-// runs; the local *_DepthAvailable (the 4.x bufready_depth source) is the
-// framework-off fallback. ReShade 5.0+ silently drops bufready_depth, so a
-// local-only check would always short-circuit on modern ReShade even when
-// depth is genuinely usable. Callers that already hold the full DepthState
-// should use state.usable directly; this helper is for sites that fetch only
-// texel 0 + texel 1 (the lightweight two-texel form, e.g. the DoF CoC tile
-// probe, the TAA depth-agreement term, the Atrous depth edge stop).
-bool EFX_Kernel_DepthUsable(bool localDepthReady, bool frameworkActive, float4 texel1)
-{
-    return (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);
 }
 
 // Split Screen A/B side selector relayed by the framework: Right (default,

@@ -22,6 +22,7 @@ motion.
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_DepthUsable.fxh"
 #include "../Core/EchelonFX_Neighborhood.fxh"
 #include "../Core/EchelonFX_Motion.fxh"
 #include "../Core/EchelonFX_RayTracingTemporal.fxh"

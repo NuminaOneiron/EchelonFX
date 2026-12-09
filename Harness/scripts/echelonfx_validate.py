@@ -920,6 +920,7 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_Compositing.fxh": False,
         "EchelonFX_LinearHDR.fxh": True,
         "EchelonFX_RayTracingState.fxh": False,
+        "EchelonFX_DepthUsable.fxh": False,
     }
     optional_module_sources: dict[str, str] = {}
     for module_name, needs_common in optional_module_dependencies.items():
@@ -941,6 +942,7 @@ def validate(root: Path) -> dict[str, Any]:
     adaptive_sampling_state_source = optional_module_sources.get("EchelonFX_AdaptiveSamplingState.fxh", "")
     linear_hdr_source = optional_module_sources.get("EchelonFX_LinearHDR.fxh", "")
     ray_tracing_state_source = optional_module_sources.get("EchelonFX_RayTracingState.fxh", "")
+    depth_usable_source = optional_module_sources.get("EchelonFX_DepthUsable.fxh", "")
     quality_scaling_source = optional_module_sources.get("EchelonFX_QualityScaling.fxh", "")
     compositing_source = optional_module_sources.get("EchelonFX_Compositing.fxh", "")
     chromatic_aberration_source = optional_module_sources.get("EchelonFX_ChromaticAberration.fxh", "")
@@ -992,6 +994,10 @@ def validate(root: Path) -> dict[str, Any]:
           and "float3 EFX_FromLinearHDR(" in linear_hdr_source
           and '#include "EchelonFX_Common.fxh"' in linear_hdr_source,
           "linear-HDR conversion pair belongs to the self-contained four-consumer optional module")
+    check("bool EFX_Kernel_DepthUsable(" not in kernel_source
+          and "bool EFX_Kernel_DepthUsable(" in depth_usable_source
+          and '#include "EchelonFX_Kernel.fxh"' in depth_usable_source,
+          "the bool-only depth-presence helper must live in its optional module and depend on the central Kernel depth-validity contract")
     check("float EFX_VCore_ContrastResponse(float response, float contrast)" in volumetric_core_source
           and "if (c == 1.0) return response;" in volumetric_core_source
           and "saturate((response - 0.5) * c + 0.5)" in volumetric_core_source,
@@ -1343,7 +1349,7 @@ def validate(root: Path) -> dict[str, Any]:
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
     check('#include "EchelonFX_Common.fxh"' in kernel_source, "kernel header must build on the shared core helpers for the debug views")
-    for helper in ("float4 EFX_Kernel_Texel(int index)", "bool EFX_Kernel_Active(float4 texel0)", "bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)", "bool EFX_Kernel_DepthUsable(bool localDepthReady, bool frameworkActive, float4 texel1)", "bool EFX_Kernel_DebugSplitLeft(float4 texel3, bool frameworkActive)", "float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, float globalValue, float fallback)", "int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)", "int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)", "int EFX_Kernel_Debug(int localDebug, bool frameworkActive, int globalDebug)", "struct EFX_DepthState", "EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float localNear, float localFar,", "float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)", "float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)", "float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,"):
+    for helper in ("float4 EFX_Kernel_Texel(int index)", "bool EFX_Kernel_Active(float4 texel0)", "bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)", "bool EFX_Kernel_DebugSplitLeft(float4 texel3, bool frameworkActive)", "float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, float globalValue, float fallback)", "int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)", "int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)", "int EFX_Kernel_Debug(int localDebug, bool frameworkActive, int globalDebug)", "struct EFX_DepthState", "EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float localNear, float localFar,", "float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)", "float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)", "float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,"):
         check(helper in kernel_source, f"framework resolution helper missing from the kernel header: {helper!r}")
     check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must let the framework's variation verdict stand alone when the framework runs (the legacy per-effect bufready_depth source was silently dropped in ReShade 5.0 and stays false on 5.0+, so a hard AND would silently disable every depth-dependent feature on modern ReShade; localDepthReady remains the 4.x framework-off fallback)")
     check("state.baseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : EFX_KERNEL_DEPTH_BASELINE;" in kernel_source, "the shared depth-state resolver must fetch the framework-only depth-buffer baseline from texel 6 (gated by the framework-active check; the split-screen side uses the same internal-fetch precedent for texel 3)")
@@ -1870,6 +1876,8 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
             "EchelonFX_LinearHDR.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_Bloom",
                 "EchelonFX_ColorTone", "EchelonFX_HDR"},
+            "EchelonFX_DepthUsable.fxh": {"EchelonFX_AtrousDenoiser",
+                "EchelonFX_DepthOfField", "EchelonFX_TemporalStabilization"},
         }
         module_dir = Path(str(rel)).parent.as_posix()
         for module_name, consumers in optional_consumers.items():
