@@ -939,6 +939,7 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_Neighborhood.fxh": True,
         "EchelonFX_ExposureMetering.fxh": False,
         "EchelonFX_VolumetricCore.fxh": True,
+        "EchelonFX_SceneColor.fxh": True,
         "EchelonFX_ChromaticAberration.fxh": True,
         "EchelonFX_HighlightCore.fxh": True,
         "EchelonFX_GatherKernels.fxh": True,
@@ -971,6 +972,7 @@ def validate(root: Path) -> dict[str, Any]:
             check('#include "EchelonFX_Common.fxh"' in module_source,
                   f"{module_name}: Common helper dependency must be explicit and self-contained")
     volumetric_core_source = optional_module_sources.get("EchelonFX_VolumetricCore.fxh", "")
+    scene_color_source = optional_module_sources.get("EchelonFX_SceneColor.fxh", "")
     volumetric_dust_source = optional_module_sources.get("EchelonFX_VolumetricDustCore.fxh", "")
     volumetric_fog_source = optional_module_sources.get("EchelonFX_VolumetricFogCore.fxh", "")
     volumetric_vl_source = optional_module_sources.get("EchelonFX_VolumetricVirtualLightsCore.fxh", "")
@@ -1109,8 +1111,18 @@ def validate(root: Path) -> dict[str, Any]:
     check("(quality == 0) ? 0.75" in quality_scaling_source and "(quality == 2) ? 1.25" in quality_scaling_source and "(quality == 3) ? 1.50" in quality_scaling_source, "Performance/Balanced/Quality/Ultra quality-radius mapping changed")
     check("void EFX_CompositeScoping(int blendMode, float opacity, float region, float presence," in compositing_source, "shared effect compositing scope helper must live in the optional compositing module")
     check("float3 EFX_Blend(float3 baseColor, float3 effectColor, int mode)" in core_source, "shared blend library missing from the core header")
-    check("float3 EFX_VCore_LocalChroma(float3 srcColor)" in volumetric_core_source, "local Chroma estimate missing from the optional volumetric core header (the ghost-free preset path)")
-    check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in volumetric_core_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
+    check("float3 EFX_VCore_LocalChroma(float3 srcColor)" in scene_color_source, "local Chroma estimate missing from the focused scene-color header (the ghost-free preset path)")
+    check("(luma > 1.0e-4) ? saturate(c * rcp(luma)) : 1.0.xxx" in scene_color_source, "local Chroma must fall back to neutral white for black pixels (a zero tint would black out fog/dust in unlit regions)")
+    check('#include "EchelonFX_SceneColor.fxh"' in volumetric_core_source
+          and "float3 EFX_VCore_ColorAdaptation(float3 color, float3 envChroma, float strength)" in scene_color_source
+          and "float3 EFX_VCore_DominantChroma(float2 uv, float3 srcColor)" in scene_color_source
+          and "float3 EFX_ResolveColorPreset(int preset, float3 naturalColor, float3 customColor," in scene_color_source
+          and "float3 EFX_VCore_ColorAdaptation(float3 color, float3 envChroma, float strength)" not in volumetric_core_source
+          and "float3 EFX_VCore_DominantChroma(float2 uv, float3 srcColor)" not in volumetric_core_source
+          and "float3 EFX_VCore_LocalChroma(float3 srcColor)" not in volumetric_core_source
+          and "float3 EFX_ResolveColorPreset(int preset, float3 naturalColor, float3 customColor," not in volumetric_core_source
+          and "#define EFX_PRESET_NATURAL" not in volumetric_core_source,
+          "scene-color helpers and preset resolution must have one focused implementation, re-exported by VolumetricCore for existing volumetric consumers")
     # ---- VolumetricCore consolidation pins: the canonical implementations
     # are isolated in an opt-in header and shared by the relevant consumers.
     check("float EFX_VCore_ExtinctionTerm(float x)" in volumetric_fog_source
@@ -2164,8 +2176,8 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_Neighborhood.fxh": {"EchelonFX_AtrousDenoiser",
                 "EchelonFX_SpatialDenoiser", "EchelonFX_TemporalStabilization"},
             "EchelonFX_ExposureMetering.fxh": {"EchelonFX_HDR"},
-            "EchelonFX_VolumetricCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
-                "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_VolumetricCore.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog", "EchelonFX_VirtualLights"},
+            "EchelonFX_SceneColor.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField"},
             "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
                 "EchelonFX_Framework", "EchelonFX_Reflections", "EchelonFX_VirtualLights"},
             "EchelonFX_HighlightCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},

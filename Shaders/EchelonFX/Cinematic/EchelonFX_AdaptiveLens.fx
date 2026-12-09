@@ -27,7 +27,7 @@ reuses scene light; nothing generates new light.
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_HighlightCore.fxh"
 
-#include "../Core/EchelonFX_VolumetricCore.fxh"
+#include "../Core/EchelonFX_SceneColor.fxh"
 #include "../Core/EchelonFX_RayTracingOptical.fxh"
 // EchelonFX_RayTracingOptical.fxh provides only the helpers consumed here:
 // EFX_RT_LightShaftOcclusion plus its depth-shell test, and EFX_RT_IGN.

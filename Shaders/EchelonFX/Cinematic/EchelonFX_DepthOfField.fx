@@ -30,7 +30,7 @@ rotation and highlight-aware tap weighting.
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_Upsampling.fxh"
 
-#include "../Core/EchelonFX_VolumetricCore.fxh"
+#include "../Core/EchelonFX_SceneColor.fxh"
 
 texture2D EFX_DOF_NearLayerTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
 texture2D EFX_DOF_FarLayerTex  < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
