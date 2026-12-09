@@ -3164,8 +3164,9 @@ def validate(root: Path) -> dict[str, Any]:
                 # glow and spatial-diffusion lobes) and the Color Adaptation /
                 # Surface Response pair (the shared color-coupling and
                 # surface-interaction laws).
-                check(f"EFX_VL_Light{n}BrightnessThreshold, EFX_VL_Light{n}LuminanceResponse, EFX_VL_Light{n}AmbientResponse," in src
+                check(f"EFX_VL_Light{n}BrightnessThreshold, EFX_VL_Light{n}LightingContrast, EFX_VL_Light{n}LuminanceResponse, EFX_VL_Light{n}AmbientResponse," in src
                       and f"EFX_VL_Light{n}Scattering, EFX_VL_Light{n}Glow, EFX_VL_Light{n}Anisotropy, EFX_VL_Light{n}DepthPerception," in src
+                      and f"EFX_VL_Light{n}Highlights, EFX_VL_Light{n}HighlightThreshold, EFX_VL_Light{n}HighlightSpread," in src
                       and f"EFX_VL_Light{n}HighlightBloom, EFX_VL_Light{n}HighlightBlur," in src
                       and f"EFX_VL_Light{n}ColorScattering, EFX_VL_Light{n}AmbientColorResponse, EFX_VL_Light{n}Saturation," in src
                       and f"EFX_VL_Light{n}ColorAdaptation, EFX_VL_Light{n}SurfaceResponse," in src
