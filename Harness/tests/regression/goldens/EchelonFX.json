@@ -175,7 +175,6 @@
     "EFX_AL_OverrideGrain",
     "EFX_AL_Quality",
     "EFX_AL_ShaftClarity",
-    "EFX_AL_ShaftHighlightThreshold",
     "EFX_AL_ShaftHighlightBloom",
     "EFX_AL_ShaftHighlightBlur",
     "EFX_AL_ShaftHighlightDepthBias",
@@ -185,6 +184,7 @@
     "EFX_AL_ShaftHighlightScattering",
     "EFX_AL_ShaftHighlightSpread",
     "EFX_AL_ShaftHighlightThickness",
+    "EFX_AL_ShaftHighlightThreshold",
     "EFX_AL_ShaftNearDepthFloor",
     "EFX_AL_ShaftOcclusionDensity",
     "EFX_AL_ShaftOcclusionThickness",
@@ -2259,10 +2259,6 @@
       "d": "0.0"
     },
     {
-      "n": "EFX_AL_ShaftHighlightThreshold",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_AL_ShaftHighlightBloom",
       "d": "0.0"
     },
@@ -2296,6 +2292,10 @@
     },
     {
       "n": "EFX_AL_ShaftHighlightThickness",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_AL_ShaftHighlightThreshold",
       "d": "0.0"
     },
     {
