@@ -89,10 +89,9 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
 // group inherits the framework's published validity and publish-side
 // confidence gate by default; the Override Motion Vectors toggle routes the
 // consumer-side confidence threshold into the resolve's rejection chain. The
-// Catmull-Rom History, Adaptive Feedback and History Clamp sliders are opt-in
-// temporal quality controls (defaults reduce to the round-2 EMA form, the
-// documented baseline; every nonzero value adds a real temporal refinement
-// without changing the resolve/store pass structure).
+// Catmull-Rom History, Adaptive Feedback and History Clamp are opt-in
+// temporal refinements. Their disabled defaults preserve the base resolve;
+// enabled controls refine filtering without adding resolve/store passes.
 uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip = "When enabled, this effect applies its own Confidence Threshold to the published motion vectors instead of relying on the provider's publish-side acceptance gate. Disabled: the effect inherits the provider's gate so the whole EchelonFX suite stays tuned from the framework's Motion Vectors group. The other controls in this group are independent opt-ins and work regardless of this toggle.";  ui_category_closed = 1;> = false;
 uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Rejects published motion vectors whose confidence is below this value; the pixel then outputs the current frame unchanged for that frame. 0 accepts every published vector, 1 requires near-exact matches. Active only while Override Motion Vectors is enabled."; > = 0.5;
 uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Contrast restore on the reprojected history: a Catmull-Rom-style Laplacian sharpen of the bilinear history fetch that uses the 4 surrounding history texels and counteracts the blur that accumulates at high history weights. 0 disables it; nonzero values add 4 history fetches and may also sharpen history noise."; > = 0.0;
@@ -172,17 +171,9 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // history-clamp neighborhood is a QUALITY feature, so it must resolve
     // through the shared EFX_Kernel_Quality mechanism like every other
 
-    // entry (4) above both thresholds unconditionally, silently pinning the
-    // neighborhood to the Ultra form regardless of the framework's global
-    // level (the Output pass resolved correctly, so the two passes
-    // disagreed). The full uniform trio is fetched per the framework
-    // contract; texel 1 routes the depth-agreement check below. The
-    // framework-active verdict is the freshness-aware canonical form: the
-    // texel 0 magic alone persists after the framework technique is disabled
-    // (the control texels keep their last written values), so the magic-only
-    // form kept this pass consuming the stale global quality routing while
-    // the Output pass had already reverted to the local defaults - the same
-    // two-pass disagreement the quality routing fix above closed.
+    // Resolve Global quality using the framework's current active state so
+    // this pass matches the output pass. The full control trio also supplies
+    // the depth-routing value consumed by the agreement test below.
     float4 EFX_FW0R = EFX_Kernel_Texel(0);
     float4 EFX_FW1R = EFX_Kernel_Texel(1); // depth-agreement routing (EFX_Kernel_DepthUsable below)
     float4 EFX_FW2R = EFX_Kernel_Texel(2);
@@ -194,7 +185,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // confidence stays separate from this effect's own agreement gates below.
     // The consumer-side confidence threshold applies only while Override
     // Motion Vectors is enabled (-1 sentinel selects the contract default:
-    // rely on the provider's publish-side gate, the documented round-2 form).
+    // rely on the provider's publish-side gate).
     if (!EFX_Motion_Published(EFX_TAA_FrameCount))
         return float4(src.rgb, 0.0);
     float4 motion = EFX_Motion_Sample(uv);
@@ -383,13 +374,10 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float shimmerGate = EFX_TAA_ShimmerReduction * calmRegion * colorAgreement * depthAgreement * motion.b;
     float shimmerTarget = min(0.95, EFX_TAA_HistoryBlend + 0.12);
     historyWeight = lerp(historyWeight, max(historyWeight, shimmerTarget), shimmerGate);
-    // Variance-aware feedback modulation (opt-in, the round-3 temporal
-    // refinement control): in high-variance regions (edges) the history
-    // weight is dropped toward 70% of the ceiling so a genuinely changing
-    // scene re-converges faster without giving up the noise resolution of
-    // the ceiling. The variance is a zero-fetch signal (the neighborhood
-    // is already in register for the history clamp above). 0 (default)
-    // keeps the fixed round-2 EMA (bit-identical).
+    // Variance-aware feedback modulation: reduce history weight in
+    // high-variance regions so changing edges converge faster. The variance
+    // uses neighborhood samples already held for the history clamp, adding
+    // arithmetic but no texture fetches. 0 leaves the base weighting intact.
     if (EFX_TAA_AdaptiveFeedback > 0.0)
     {
         // Local first/second moments from the five axial luma taps already in
@@ -412,7 +400,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // normalized by the same EFX_RT_TEMPORAL_MOTION_PIXELS reference the
     // Lighting family's Motion Decay uses inside the shared resolve), so the
     // accumulation cannot trail a fast pan while slow motion keeps the full
-    // ceiling. 0 (default) keeps the fixed round-2 EMA bit-identical.
+    // ceiling. 0 leaves the base history-weight calculation unchanged.
     if (EFX_TAA_MotionDecay > 0.0)
         historyWeight *= 1.0 - saturate(EFX_Motion_VelocityPixels(motion) / EFX_RT_TEMPORAL_MOTION_PIXELS) * EFX_TAA_MotionDecay;
     // Inverse-luminance history weighting (opt-in, the
