@@ -55,6 +55,10 @@ jobs:
           bash Harness/tools/native/reshade-fxc/build.sh
           bash Harness/tools/native/efx_catalog/build.sh
 
+      - name: EchelonFX native PNG texture-tool regression tests
+        shell: bash
+        run: Harness/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
+
       # The Harness baseline is stored as a cache entry per branch and pinned
       # runner family. Cache keys are unique per run because GitHub cache
       # entries are immutable; restore-keys retrieves the latest matching
