@@ -291,7 +291,7 @@ uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 
 // ===========================================================================
 // 8. Debanding & Dithering (centralized EchelonFX DD + local override)
-//    Override presence-scaling: when Override Debanding & Dithering is
+//    Override contribution-region scoping: when Override Debanding & Dithering is
 //    enabled, the processed composite is restricted to the
 //    areas where volumetric dust is active (the dust presence factor). When
 //    the Override setting is disabled, the global full-screen settings from

@@ -1595,13 +1595,7 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
         neutral_dd_passthroughs = {
             "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
-            "EchelonFX_VolumetricLights": "debugMode, 10, 1.0)",
-            "EchelonFX_Bloom": "debugMode, 9, 1.0)",
-            "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
-        }
-        neutral_dd_passthroughs = {
-            "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
-            "EchelonFX_VolumetricLights": "debugMode, 10, 1.0)",
+            "EchelonFX_VirtualLights": "debugMode, 10, 1.0)",
             "EchelonFX_Bloom": "debugMode, 9, 1.0)",
             "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
         }
