@@ -31,7 +31,7 @@ its local configuration to that effect's active region.
 #include "EchelonFX_FilmGrain.fxh"
 #include "EchelonFX_Motion.fxh"
 
-// Retained 4.x runtime depth-loading hook + safety net. After Round 12 this
+
 // uniform has no read site in the EchelonFX tree (the 24-probe variation scan
 // is the authoritative depth-presence signal on every ReShade version - it
 // samples the always-bound DepthBufferTex directly and subsumes both the
@@ -301,7 +301,7 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
 //                                    (center + 4 axial + 4 diagonal candi-
 //                                    dates) with optional half-texel subpixel
 //                                    refinement (the retained
-//                                    estimator of the former Temporal
+
 //                                    Stabilization effect, generalized).
 //      2 Coarse-to-Fine Pyramid    - two-level multiscale search (1/16 seed
 //                                    grid, 1/4 refinement) for large dis-
@@ -393,14 +393,14 @@ uniform int EFX_Motion_InvalidMode <
 //    deliberately do not incorporate the chromatic-aberration system, and
 //    neither does the HDR color effect (a color-grading effect, not a
 //    chromatic one) nor the Lighting effects (ambient occlusion, SSGI, SSR
-//    — their CA groups were removed after the suite-wide audit).
+
 //
 //    The Lens Profile shape parameters (red/blue amplitudes and radial
 //    power) are now hardcoded sentinels (1.0, 1.0, 2.0) published into
 //    control texel 3 .y/.z/.w - the lens description is one physical
 //    constant, not a user-tunable global, so the three Lens Profile
 //    sliders (Lens Red Amplitude, Lens Blue Amplitude, Lens Radial Power)
-//    were retired. CA Scattering was removed at the same time (the
+
 //    displaced-source fetches now do a direct back-buffer sample instead of
 //    the Gaussian scatter blur); the texel 9 .y channel it once occupied now
 //    carries the adaptive-sampling minimum budget ratio
@@ -558,7 +558,7 @@ float EFX_Framework_DetectDepthVariation()
 // Depth presence is consumed only by texel 1, so the 24-probe variation scan
 // runs only in that slot's invocation: the other eleven slots return their
 // static uniforms without touching the depth buffer (11/12 of the scan cost
-// removed; every published texel is bit-identical to the former form, which
+
 // evaluated the same expression per invocation and discarded it in eleven of
 // the twelve slots).
 float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -590,7 +590,7 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                           EFX_Framework_RayLength, EFX_Framework_CameraFOV,
                           float(EFX_Framework_TemporalJitter));
     else if (slot == 8) // Ray Tracing globals continued. Ray Spread and Dispersion
-        // were removed from the framework together with every Ray Spread /
+
         // Scatter / Dispersion parameter of EFX_Kernel_RTState (no overload
         // accepts them); the framework publishes 0.0 here so the channels
         // stay reserved and inert for the backward-compatible texel layout.
@@ -621,7 +621,7 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // deactivates every framework-driven consumer path on the next frame
         // (control texels keep their last written values while the technique
         // is off, so the texel-0 magic alone cannot distinguish "running" from
-        // "stopped this session"). Values are small integers (period 2047),
+
         // exactly representable in RGBA16F.
         outColor = float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), 1.0, 1.0);
     return outColor;
@@ -721,7 +721,7 @@ float4 EFX_Framework_GrainPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
 // kernel stage (EFX_Kernel_DebandDither) applies only while an effect's
 // Override Debanding & Dithering is enabled (region-restricted to the
 // effect's active areas), so with the override off the global systems were
-// previously carried solely by each consuming effect's composite - the frame
+
 // was debanded and dithered once per chained effect and not at all when no
 // effect was enabled. This pass makes the global systems framework-native:
 // exactly one full-screen application regardless of which (or how many)
@@ -874,7 +874,7 @@ bool EFX_Motion_HistoryFresh()
 // presence verdict (texel 1.y, the 24-probe variation scan published by the
 // FrameworkControls pass earlier in this technique). The variation scan
 // samples the always-bound DepthBufferTex directly, so it is authoritative on
-// every ReShade version (the legacy bufready_depth source string was silently
+
 // dropped in ReShade 5.0; the per-effect *_DepthAvailable uniform is retained
 // for the 4.x framework-off fallback but is no longer a hard gate when the
 // framework runs - see EFX_Kernel_DepthState).
@@ -1104,7 +1104,7 @@ float2 EFX_Framework_MotionLumaSPixel(float4 pos : SV_Position, float2 uv : TEXC
     float4 c = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + pxQ * float2(-0.5, 0.5)), 0.0, 0.0));
     float4 d = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + pxQ * 0.5), 0.0, 0.0));
     // Componentwise average: R = current luma, G = previous luma. The pair
-    // MUST be assembled channel-wise inside one expression: the former
+
     // two-helper form (float2(sumR, 0) + float2(sumG, 0)) * 0.25 added both
     // sums into R and left G at exactly 0, so the seed search compared the
     // current luma against a constant zero - the previous frame never
@@ -1129,7 +1129,7 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
     float2 bestOffset = 0.0.xx;
     // Direct dynamic loop bounds over the tier radius. The candidate set and
     // its evaluation order (dy ascending, then dx ascending) are identical to
-    // the former fixed -5..5 bounds with positive if-guards, so the strict
+
     // best-cost tie-breaking produces bit-identical results. The [loop] form
     // needs no unroller and the body contains no continue/break (the fxc loop
     // policy the fixed-bound guard form worked around does not apply), and
@@ -1352,7 +1352,7 @@ float4 EFX_Framework_MotionPublishPixel(float4 pos : SV_Position, float2 uv : TE
     // bit the not-fresh-history early-out (first frame after load/reload, or
     // any frame where the estimator uniform-coherently skipped) would publish
     // valid zero vectors for one frame, contradicting the Motion.fxh
-    // explicit-invalid contract (the prior form relied on confidence 0
+
     // 'failing the threshold', which is false at threshold 0).
     bool valid = EFX_Motion_Enable
         && estimate.a > 0.5
@@ -1411,7 +1411,7 @@ float2 EFX_Framework_MotionStoreDepthPixel(float4 pos : SV_Position, float2 uv :
     // 0.35 to the cost and zero out confidence for one frame. The sentinel
     // (depth = 0) keeps the depth term dormant through the transition. The
     // variation scan samples the always-bound DepthBufferTex directly, so it
-    // is authoritative on every ReShade version (the legacy bufready_depth
+
     // source string was silently dropped in ReShade 5.0 and is no longer a
     // reliable gate - the framework's own scan subsumes both the availability
     // check and the degenerate-content check: a cleared or dummy depth plane

@@ -63,7 +63,7 @@ uniform bool  EFX_DOF_DepthAvailable < source = "bufready_depth"; hidden = true;
 // The ReShade runtime publishes the "mousepoint" source in WINDOW PIXEL
 // coordinates (the same convention every reference mouse-focus shader
 // converts through BUFFER_PIXEL_SIZE / ReShade::PixelSize), not normalized
-// UVs. The conversion below is the ONLY consumer; the former direct
+
 // saturate(mousepoint) form read raw pixel values as UVs, which clamped
 // almost every cursor position to the bottom-right corner and pinned
 // mouse-driven focus there on any resolution above 1x1.
@@ -76,7 +76,7 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // ---------------------------------------------------------------------------
 uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip = "Active depth-of-field implementation. All six share the unified control contract below, the same near/far layer pipeline and the same focus system; they differ in kernel shape, occlusion handling and cost. Fast Defocus is a depth-ramp defocus without per-tap depth sampling: the least expensive mode (the default). Foreground/Background Separated classifies every sample strictly into the near or far field and composites the near layer over the far layer, which gives the cleanest foreground occlusion. Soft Circle of Confusion is the smooth general-purpose circular defocus. Polygonal Bokeh gathers through the aperture polygon (Bokeh Shape) with highlight-aware weighting. Anamorphic Bokeh stretches the aperture ellipse horizontally. Physically-based Bokeh uses the thin-lens circle-of-confusion formula (Focal Length and F Number below): the near-side CoC is larger than the far-side at the same out-of-focus distance, so the defocus has the near-heavy/far-light character of a real cinema lens; it gathers through the aperture polygon when a non-Circle Bokeh Shape is selected (Circle uses the smooth circular kernel). Each implementation carries a tailored chromatic-aberration response while Override Chromatic Aberration is enabled: Fast Defocus a half-strength fringe, FG/BG Separated the baseline fringe scoped to the far field, Soft Circle of Confusion the baseline fringe, Polygonal Bokeh a 1.2x fringe rising with the defocus (CA Blade Edge Gain), Anamorphic Bokeh the horizontal CA Streak Axis, Physically-based Bokeh the CoC-edge-weighted CA Radial Power.";  ui_category_closed = 1;> = 0;
 
-uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the defocus kernels. Performance samples 5 taps (polygonal aperture: 1 ring), Balanced 9 taps (2 rings), Quality 13 taps (3 rings) and Ultra 21 taps (4 rings, the full kernel). Every tier's outermost ring lands at exactly the Maximum Blur Radius for every kernel - the tiers change only the gather tap density inside the same blur disc (bokeh ring precision, smoothness of the disc gradient), never the disc's extent (the former raw axial/diagonal offsets reached 1.8x at Quality and 3.68x at Ultra; the tier normalization removed that reach difference). Every tier changes both visual fidelity and per-pixel sampling cost; the artistic controls (focus, aperture, field multipliers) are independent of quality. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
+uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the defocus kernels. Performance samples 5 taps (polygonal aperture: 1 ring), Balanced 9 taps (2 rings), Quality 13 taps (3 rings) and Ultra 21 taps (4 rings, the full kernel). Every tier's outermost ring lands at exactly the Maximum Blur Radius for every kernel - the tiers change only the gather tap density inside the same blur disc (bokeh ring precision, smoothness of the disc gradient), never the disc's extent (all tiers preserve the same blur-disc extent). Every tier changes both visual fidelity and per-pixel sampling cost; the artistic controls (focus, aperture, field multipliers) are independent of quality. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
 
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Master mix between the game image and the defocused result. 0 bypasses the whole effect: no layer sampling, no focus fetch, no fringe, and the frame is returned untouched in every blend mode. 1 applies the full circle-of-confusion contribution. Scales the finished defocus layer before blending and chromatic aberration, so it never alters the focus or kernel mathematics."; > = 1.0;
 
@@ -133,27 +133,6 @@ uniform bool EFX_DOF_EdgeAwareLift < ui_category = "Depth of Field"; ui_label = 
 uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Lift Depth Threshold"; ui_min = 0.005; ui_max = 0.1; ui_step = 0.005; ui_tooltip = "Depth-agreement threshold of the Edge-Aware Layer Lift as a fraction of the pixel's depth: a layer texel's weight falls to half when its depth differs from the pixel's by this fraction. Smaller values track silhouettes harder (sharper edges, more disocclusion fallbacks); larger values tolerate depth variation (softer edges). Active only while Edge-Aware Layer Lift is enabled."; > = 0.02;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted to the areas or regions where the depth of field is active (the fringe is scoped by the defocus presence and is exclusive to far-field objects). CA is implicitly active for this effect (the local CA mode applies even if the framework's CA is None). When disabled, no local fringe applies here and the framework's global full-screen Chromatic Aberration settings apply.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Lens-fringe style applied to the composited result, active only inside the blurred region of the depth of field. None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Fringe sweeps an 8-tap energy-normalized wavelength spread along the radial direction, Lens Profile applies the physical radial model (aspect-corrected, radius^power falloff, red/blue amplitudes 1.0), and Spectral Dispersion sweeps a 7-wavelength prism-style dispersion (Cauchy-equation wavelength-dependent offset, shorter wavelengths bend more; CIE-palette RGB weighting, DC-normalized so flat fields reproduce exactly). The fringe is a compositing-stage signal and never touches the circle-of-confusion generation, the focus system or the near/far classification."; > = 0;
@@ -171,27 +150,13 @@ uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chro
 uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh only, while Override Chromatic Aberration is enabled: scales the local CA gain with the circle of confusion. 0 gives the uniform 1.2x fringe at every defocus; higher values raise the gain linearly with the CoC toward 1.2 x (1 + value) at full defocus (the 1.0 default = 2.4x, 3.0 = 4.8x), concentrating the fringe where the polygon vertices form. No effect on the other implementations."; > = 1.0;
 
 
-
-
-
-
-
-
-
-
-
-
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
 // against the receiver's full-resolution depth instead of plain bilinear.
 
 
-
 // ---------------------------------------------------------------------------
-// "Focus System" group - all focus-related parameters consolidated in one
-// place (the autofocus system, target selection, temporal focus behavior and
-// the manual focus plane with its sharp span). No framework counterpart.
-// ---------------------------------------------------------------------------
+// Sky Atmosphere generates analytic sky and aerial haze on source samples before the near/far gathers.
 uniform bool EFX_DOF_SkyEnable < ui_category = "Sky Atmosphere"; ui_category_toggle = 1; ui_label = "Enable Sky Atmosphere"; ui_tooltip = "Enables the analytic sky gradient, sun disk and depth-dependent aerial haze. Atmosphere is generated before the near/far gathers, so Depth of Field focus, aperture and blur also affect the sky and horizon."; ui_category_closed = 1; > = false;
 
 uniform int EFX_DOF_SkyImplementation < ui_category = "Sky Atmosphere"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Analytic Sky\0Aerial Perspective"; ui_tooltip = "Analytic Sky generates a horizon gradient and sun disk. Aerial Perspective adds depth-dependent haze and desaturation to distant scene pixels."; > = 0;
@@ -232,6 +197,7 @@ uniform float3 EFX_DOF_SkyZenithColor < ui_category = "Sky Atmosphere"; ui_label
 
 uniform float3 EFX_DOF_SkyHorizonColor < ui_category = "Sky Atmosphere"; ui_label = "Horizon Color"; ui_type = "color"; ui_tooltip = "Color at the horizon and the base tint of aerial haze."; > = float3(0.72, 0.78, 0.82);
 
+// Focus System: autofocus, target selection, temporal smoothing and manual focus distance.
 uniform bool EFX_DOF_Autofocus < ui_category = "Focus System"; ui_label = "Enable Autofocus"; ui_tooltip = "Resolve the focus plane from the scene depth each frame instead of the Focus Distance slider: a 9-point ring around the Autofocus Target (or the mouse position while Mouse-Driven Focus is on) is averaged with nearer samples weighted more, so the focus locks onto the closest subject under the target like a viewfinder. While no usable depth exists the previous focus is held (no snap in menus or cinematics). Off: Focus Distance rules directly.";  ui_category_closed = 1;> = false;
 uniform float2 EFX_DOF_AutofocusTarget < __UNIFORM_SLIDER_FLOAT2 ui_category = "Focus System"; ui_label = "Autofocus Target"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Screen point (normalized coordinates) the autofocus ring samples around. Place it over the subject that should stay in focus. Used only while Autofocus is enabled and Mouse-Driven Focus is off."; > = float2(0.5, 0.5);
 uniform float EFX_DOF_AutofocusSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Autofocus Spread"; ui_min = 0.0; ui_max = 0.2; ui_step = 0.005; ui_tooltip = "Radius of the autofocus depth ring in normalized screen units. Larger spreads average a wider scene area (more stable, less precise); 0 samples exactly the target point."; > = 0.05;
@@ -271,12 +237,6 @@ uniform int EFX_DOF_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth
 uniform float EFX_DOF_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset, in normalized linearized depth (0 = near plane). Ignored by the other presets."; > = 0.0;
 uniform float EFX_DOF_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset, in normalized linearized depth (1 = far plane / sky). Ignored by the other presets."; > = 1.0;
 uniform float EFX_DOF_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a hard step; larger values feather the near/far boundaries so the gate never shows as a visible edge."; > = 0.02;
-
-
-
-
-
-
 
 
 // ---------------------------------------------------------------------------
@@ -362,7 +322,7 @@ float EFX_DOF_CoCRamp(float depth, float focus)
 
 // Near-field classification gate in [0,1] for a signed CoC value (negative =
 // nearer than focus). The transition band is fixed at the shipped default
-// 0.0074): the control was removed after review found no meaningful visual
+
 // contribution, so the band stays constant.
 float EFX_DOF_NearGate(float signedCoC)
 {
@@ -381,7 +341,7 @@ float EFX_DOF_ClassificationGate(float signedCoC, bool nearLayer, bool hardMode)
 
 // Shared per-tap weight for the depth-aware kernels: kernel geometry, field
 // classification, the tap's own circle of confusion and the continuous
-// depth-edge rejection. The former Edge protection
+
 // fourth-power rejection was removed together with its control (no
 // meaningful visual contribution); centerCoC stays in the signature so the
 // shared weight chain's call sites remain uniform.
@@ -398,7 +358,7 @@ float EFX_DOF_ClassificationGate(float signedCoC, bool nearLayer, bool hardMode)
 // visible double-edges at sharp silhouettes). The min(tapCoC, centerCoC)
 // floor keeps the rejection's CoC reference the smaller of the two so a
 // tap sitting at a depth discontinuity is rejected on the SIDE OF THE
-// DISCONTINUITY IT CROSSES (the lens-correct behavior; the prior form's
+
 // centerCoC-only reference let a near-field tap fully bleed across a
 // silhouette when the center was far-field). A 0.0 floor on the CoC
 // denominator keeps the form defined for in-focus taps (1/(1 + inf)=0).
@@ -407,7 +367,7 @@ float EFX_DOF_TapWeight(float spatial, float tapGate, float tapCoC, float center
     float cocWeight = lerp(0.20, 1.0, tapCoC);
     float cocRef = max(min(tapCoC, centerCoC), 0.015);
     float bilateral = depthDelta / max(cocRef, EFX_EPSILON);
-    // Fixed bilateral scale (8.0): the former DepthSensitivity-scaled ladder
+
     // was removed together with its control; the constant 8.0 keeps a
     // reasonable, perceptible bilateral rejection (a depth delta equal to
     // the CoC reference gives depthEdge ~ 0.11) without the slider's range.
@@ -455,7 +415,7 @@ struct EFX_DOF_LayerCtx
     float  colorScale;    // per-tap COLOR scale: multiplies the accumulated
                           // color only, never the weight sum. The optical
                           // cat's-eye darkens the bokeh disc rim WITHOUT
-                          // collapsing the layer coverage (the former form
+
                           // scaled the tap weights, so weightSum shrank at
                           // the screen edges and the composite blended the
                           // sharp source back in - the blur vanished toward
@@ -528,7 +488,7 @@ void EFX_DOF_ApplySky(inout float3 color, float2 uv, float depth, EFX_DepthState
 void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
     // The tap fetches go straight to the shared samplers: EFX_SampleColor and
-    // EFX_SampleDepth both route through EFX_ClampUV internally, so the former
+
     // explicit clamp here recomputed the identical clamped coordinate a second
     // (and third, per depth-aware tap) time per tap - clamp(clamp(uv)) is
     // exactly clamp(uv), so passing uv unchanged is bit-identical and drops
@@ -635,7 +595,7 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
 {
     // Tier-invariant reach: every tier's OUTERMOST ring lands at exactly px
     // (the field radius), so the tiers densify the core of the same disc and
-    // never enlarge it - the former raw offsets reached 1.8x (Quality) and
+
     // 3.68x (Ultra) the radius, so "largest blur radius in pixels" held only
     // at Performance/Balanced and Ultra's disc was 3.7x Performance's.
     px *= (quality >= 3) ? (1.0 / 3.677) : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
@@ -684,7 +644,7 @@ int EFX_DOF_PolygonVertexCount()
 }
 
 // Smooth filmic aperture window: taps keep full weight through 80% of the
-// disc radius and fade toward a 0.25 floor at the rim. The former uniform
+
 // ring weights gave polygon bokeh discs hard polygon-outline edges and
 // visible ring banding at the larger radii; the window gives filmic discs
 // and hides the finite-vertex "circle" approximation. The polygon coverage
@@ -724,7 +684,7 @@ float EFX_DOF_ApertureWindow(float ringFraction)
 // The pixel-invariant part of the optical-vignette response (the
 // cosine-fourth field factor and the squared field radius), hoisted out of
 // the per-ring evaluation: every ring of a layer pixel reads the same
-// screen position, so the former per-ring form re-evaluated the identical
+
 // rsqrt/pow pair once per ring (up to 4 times per layer pixel).
 // Bit-identical results - the per-ring form below consumes exactly these
 // two values.
@@ -743,7 +703,7 @@ float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
     // fraction of the aperture blocked at the field angle for this ring.
     float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
     // Continuous blend from the undarkened ring (1.0 at Optical Vignette 0)
-    // to the full cat's-eye model at the 2.0 maximum: the former form applied
+
     // the cosine-fourth term in full for ANY positive value, so the control
     // was a step for the darkening and a slider only for the occlusion term.
     return lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
@@ -783,7 +743,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
             // vignette at the pixel's screen position, scaled by the ring's
             // fraction (the cat's-eye narrows the outer rings more than the
             // inner). Bit-identical at OpticalVignette 0 (the field-vignette
-            // helper early-outs there). The former inline cat's-eye term
+
             // (ringFraction^2 * OpticalVignette * 0.5) was removed
             // as redundant with this FieldVignette helper - the two applied
             // the same effect twice (the inline scale-independent form and
@@ -882,7 +842,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     // center"): rot = (cos(angle), sin(angle)) with angle the radial angle
     // scaled by the Anamorphic Alignment control. Each tap's offset is the
     // per-axis scale (px) applied to the ring direction and THEN rotated, so
-    // the swept silhouette is a true rotated ellipse. The former dispatch
+
     // form rotated the scale vector itself and let the ladder apply it
     // per-axis: offset = (R*s) * dir (a componentwise product) is an
     // axis-aligned ellipse whose semi-axes mix with the angle - at a 45-
@@ -1024,7 +984,7 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         return float4(src.rgb, 0.0);
 
     // Shared circle-of-confusion model: aperture scale and per-field blur
-    // multiplier. The blur radius is deliberately tier-INVARIANT (the former
+
     // form multiplied it by the quality scale, so a preset's defocus size
     // changed with the quality tier - Performance produced ~55% of Ultra's
     // disc at identical settings, and "Maximum Blur Radius" was honored
@@ -1136,7 +1096,7 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         // instead of the axial/diagonal diamond-square pattern of EFX_DOF_Ladder,
         // and the radial-alignment rotation applies to each tap offset INSIDE
         // the sweep (a rotated ellipse, not a rotated scale vector - the
-        // former dispatch rotated the scale and the ladder re-applied it
+
         // per-axis, which collapsed the rotated ellipse toward a circle).
         EFX_DOF_AnamorphicLadder(uv, anamorphicPx, float2(ca, sa), quality, ctx, accum, weightSum);
         coverage = saturate(weightSum / EFX_DOF_LadderExpected(quality));
@@ -1193,7 +1153,7 @@ float4 EFX_DOF_CoCTilePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // Unified depth-presence verdict: the framework's variation scan (texel
     // 1.y) is authoritative when the framework runs; the local
     // *_DepthAvailable (the 4.x bufready_depth source) is the framework-off
-    // fallback. ReShade 5.0+ silently drops bufready_depth, so the former
+
     // local-only early-out fired always on modern ReShade even when depth was
     // genuinely usable - the framework triplet now runs unconditionally and
     // the shared verdict decides (the three control-texel fetches are one
@@ -1221,7 +1181,7 @@ float4 EFX_DOF_NearLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Framework triplet: the layer honors the unified depth-presence
     // verdict (EFX_Kernel_DepthUsable / state.usable) instead of a
     // local-only early-out - ReShade 5.0+ silently drops bufready_depth, so
-    // the former local-only check fired always on modern ReShade even when
+
     // depth was genuinely usable. The three control-texel fetches are one
     // cached 10x1 texture.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -1259,7 +1219,7 @@ float4 EFX_DOF_NearLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 float4 EFX_DOF_FarLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     // Framework triplet (see the near layer pass: the unified depth-presence
-    // verdict replaces the former local-only early-out that fired always on
+
     // ReShade 5.0+ where bufready_depth is silently dropped).
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -1467,10 +1427,10 @@ float4 EFX_DOF_FocusDebug(float2 uv, float focus, float depth)
 // displacement using the resolved strength/spread settings, stretched by the
 // anamorphicStretch factor along x. At zero strength the
 // helper short-circuits to a zero delta (bit-identical to the framework CA's
-        // (The former `scattering` parameter was removed with the Gaussian
+
         // scatter blur it fed - the displaced fetches now do a direct
         // back-buffer sample.)
-// compatibility but is a deprecated no-op (the displaced fetches now do a
+
 // direct back-buffer sample).
 float3 EFX_DOF_AnamorphicFringe(float3 plainSource, float2 uv, float strength,
                                 float spread, float anamorphicStretch)
@@ -1639,7 +1599,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Aberration is enabled (when it is off the framework applies its CA
     // full-screen and the local fringe must stay zeroed to avoid double-
     // application), so the plumbing below folds into that gate - no CA
-    // control-texel fetches ever run while the override is off (the former
+
     // unconditional PickI/PickF resolution and the framework texel-9 spread
     // fetch resolved values whose override-off results were provably never
     // consumed: caGate is 0 and the fringe block below skips entirely while
@@ -1649,7 +1609,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Lens Profile CA source: the shared hardcoded lens description (the red
     // amplitude 1.0, blue amplitude 1.0, radial power 1.0 + s*3.0 form
     // EFX_CA_SourceEx derives from strength). The framework publishes the
-    // lens-shape sliders' reserved slots), so the former conditional texel-3
+
     // fetch returned a provably bit-identical constant - the fetch is gone,
     // matching the AdaptiveLens composite's removal of the same dead fetch.
     const float3 caLens     = EFX_KERNEL_CA_LENS;
@@ -1739,7 +1699,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // source first, then the near layer alpha-over on top of it - the
         // correct occlusion order (foreground blur covers background blur,
         // never the reverse). The near layer's full classification weight
-        // dominance floor was removed with its control).
+
         // 'baseColor' avoids the HLSL-reserved word 'base' (fxc rejects it as
         // an identifier even though ReShade's own parser accepts it).
         float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farLayer.a));
@@ -1821,7 +1781,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     if (EFX_DOF_Implementation == 0) implCaMult = 0.5;
     else if (EFX_DOF_Implementation == 1) implCaMult = 1.0; // far-field-only: no near-field boost
     // The gain scales the vertex-edge concentration ABOVE the neutral 1.2:
-    // the former lerp(1.0, gain, coc) made gain 0 and gain 1 (the default)
+
     // both resolve to the uniform 1.2 - a dead slider across [0, 1].
     else if (EFX_DOF_Implementation == 3) implCaMult = 1.2 * lerp(1.0, 1.0 + EFX_DOF_CABladeEdgeGain, saturate(coc));
     else if (EFX_DOF_Implementation == 5)
@@ -1854,7 +1814,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // folds the focus system's circle-of-confusion response, the layer
     // coverage, the active field's blur multiplier and the depth-range band
     // into one gate) * the far-field cutoff saturate(signedCoC * Cutoff). The
-    // former fringeGate * depthScope * dofPresence stack multiplied the same
+
     // defocus-presence product up to three more times (depthScope carries it
     // while Override Depth Buffer is on, dofPresence again on top), so the
     // fringe fell off as the fourth/fifth power of the defocus signal and
@@ -1885,7 +1845,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // EFX_CA_Fringe, so all five CA implementations (RGB Shift, Radial
         // Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile) produce
         // their own distinct result for EVERY depth-of-field implementation -
-        // including Anamorphic Bokeh (the former dedicated
+
         // anamorphic branch funneled every selected mode into a horizontal
         // mode-1-style displacement, leaving modes 2-5 unreachable for
         // Implementation 4).
@@ -1977,7 +1937,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // Override Debanding & Dithering ON: the shared stage is restricted to
             // the areas or regions where the depth of field is active (the visible
             // defocus region). Outside it the composite passes through untouched,
-            // which replaces the former strength-scaling form (a proportional fade
+
             // leaked a residual dither/deband floor into in-focus pixels).
             float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
             // The shared DD diagnostic views (11-13) return a diagnostic IMAGE,

@@ -73,7 +73,7 @@ uniform float3 EFX_Diffusion_HalationTint < ui_category = "Diffusion"; ui_label 
 // centralized EchelonFX kernel contract with its own Override toggle
 // first; disabling an override inherits the framework globals, enabling it
 // uses the local values (stored local values are never destroyed by
-// switching). The former per-effect Chromatic Aberration group was removed:
+
 // The framework's full-screen CA covers the whole backbuffer, so a
 // per-effect fringe would double-apply; the composite's fringeDelta argument
 // is always zero now.
@@ -214,7 +214,7 @@ float3 EFX_Diffusion_VeilGamma(float3 veil)
 // ---------------------------------------------------------------------------
 float3 EFX_Diffusion_SourceTap(float3 c)
 {
-    // (The former 'gate' parameter was dead: the only call site passed 1.0
+
     // unconditionally, so the multiply was the identity - removed.)
     return max(c, 0.0);
 }
@@ -441,7 +441,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // The warm red-orange tint: the silver-halide spectral response.
             // Max-channel normalization: the tint keeps its hue with its
             // brightest channel at 1.0 (white = the neutral untinted
-            // backscatter). The former vector normalize divided by the
+
             // length, so a white tint collapsed to a 0.577 gray (a 42%
             // dimmer backscatter for the "no tint" setting).
             float3 tint = max(EFX_Diffusion_HalationTint, float3(1.0, 0.55, 0.35));
@@ -555,7 +555,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // Screen composite on the CLAMPED base (algebraically identical to
     // 1 - (1 - src)(1 - veil) for an SDR source): the veil lifts the [0,1]
     // part of the source by veil * (1 - base) while the above-white excess
-    // of an HDR source passes through unchanged. The former unsaturated
+
     // form inverted into a REDUCTION for src > 1 (10.0 linear with veil 0.5
     // became 5.5 - the diffusion darkened the highlights it should veil).
     float4 raw = float4(src.rgb + veil * (1.0 - saturate(src.rgb)), src.a);
@@ -578,7 +578,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // idle (Amount 0, halation off) the raw layer equals the source, which an
     // artistic mode would otherwise blend with itself (Add doubles the frame,
     // Difference blacks it); under Normal the raw layer IS the source wherever
-    // nothing contributes. The former form folded the presence into the
+
     // opacity under the override as well (a squared presence) and left the
     // artistic modes blending the source with itself while idle.
     float effectiveOpacity = opacity;
@@ -590,7 +590,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     // would fade the grain quadratically (presence squared) at partial
     // coverage. Under Normal the region carries no presence, so the delta
     // keeps its own presence scale (the grain rides exactly the areas where
-    // the diffusion actively contributes). The former form keyed the two
+
     // gates on different conditions (region on blendMode, delta on
     // OverrideDepth), which produced presence-squared grain in artistic
     // modes without the depth override and unscoped grain in Normal mode

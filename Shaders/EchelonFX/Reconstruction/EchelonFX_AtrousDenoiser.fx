@@ -61,7 +61,7 @@ float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, fl
 {
     // Rational bilateral weight on precomputed luminances: the caller resolves
     // the center luma once per pass and the neighbor luma once per tap (the
-    // former form re-evaluated EFX_Luma on the same invariants up to three
+
     // times per tap and relied on compiler CSE to deduplicate them). The
     // weight math is unchanged: rational bilateral form, no exp() in the tap
     // loop, smooth for LDR and HDR values.
@@ -125,7 +125,7 @@ float EFX_ATR_QualityScale(int quality)
 // Global to the Balanced fallback regardless of the framework's global level,
 // contradicting the Quality tooltip); the debug mode drives the diagnostic-
 // live policy; the depth-edge-protection validity comes from texel 1
-// (previously every pass fetched and discarded it). The routing texels are
+
 // returned so the Output pass resolves its whole framework contract from the
 // same single fetch instead of re-fetching the trio.
 void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
@@ -150,7 +150,7 @@ void EFX_ATR_ResolvePass(out float4 fw0, out float4 fw1, out float4 fw2,
     // buffer availability the Normal-Aware Weighting keys on - its tooltip
     // promises "when valid depth is available", not "when the plain stop is
     // enabled", so the plane-distance test works independently of the sibling
-    // toggle (the former form silently deadened Normal-Aware whenever
+
     // Enable Depth-Aware Weighting was off).
     depthUsable = EFX_Kernel_DepthUsable(EFX_ATR_DepthAvailable, frameworkActive, fw1);
     depthValid = EFX_ATR_UseDepth && depthUsable;
@@ -318,7 +318,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     // weaker smoothing to preserve detail. Zero extra fetches (the variance
     // is computed from the color samples already fetched for the bilateral
     // weights). Bit-identical to the round-2 form when VarianceGuided is off.
-    // The saturation keeps the boosted blend a convex combination: the former
+
     // unsaturated form reached 1.15 in flat regions at high Strength, so lerp
     // extrapolated past the filtered result - amplifying and inverting the
     // residual noise instead of smoothing it.
@@ -348,7 +348,7 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // depth-unusable path instead of always issuing and selecting).
     float centerDepth = 0.0;
     if (dv || duv) centerDepth = EFX_SampleDepth(uv);
-    // (The former `|| dbg == 6` exemption on the tap gate was removed from
+
     // the Step passes: at Strength 0 + view 6 the tap gate is off, so each
     // Step buffer's RGB output is provably the center whether the
     // taps run or not, and the only differing output - the alpha edge
@@ -378,7 +378,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     float4 src = EFX_SampleColor(uv);
     // One shared framework-resolution fetch for the whole pass: the filter's
     // quality tier, the diagnostic-live debug mode, the depth-edge-protection
-    // validity AND the routing texels come out of the same trio (previously
+
     // the resolver, the filter and this pass each re-fetched 2-3 control
     // texels - 8 control fetches per composite pixel, now 5).
     float4 EFX_FW0, EFX_FW1, EFX_FW2;
@@ -416,7 +416,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // One shared pixel-depth fetch for the filter's edge stop AND the region
     // gate: the fetch predicate carries the filter's depth-validity need plus
     // the DepthGateD caller-side obligation (usable depth with a named range
-    // or a positive baseline). The former form fetched the same texel twice
+
     // whenever both were active (the filter internally, then the uv-form
     // gate).
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);

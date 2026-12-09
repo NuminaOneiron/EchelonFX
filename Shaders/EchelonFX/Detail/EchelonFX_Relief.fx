@@ -42,7 +42,7 @@ uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 // The emboss halo-guard limit is now the user-tunable Halo Guard control
 // below (default = the shipped 0.15 constant); the light direction is the
-// user-tunable Lighting Angle (default = historical).
+
 static const float2 EFX_RELIEF_LIGHT_DIRECTION = float2(-0.4, -0.3);
 
 // Shared Height amplitude contract: an exponential slope/amplitude gain that
@@ -50,8 +50,8 @@ static const float2 EFX_RELIEF_LIGHT_DIRECTION = float2(-0.4, -0.3);
 // at the 0.5 reference, 0.25x at 0, 4x at 1). Each gain-driven path applies
 // it to its own height-driven quantity (gradient slope or emboss amplitude);
 // the directional-emboss luma pedestal
-// and the parallax displacement reach instead keep their historical linear
-// Height amplitudes (the former Emboss Detail form). The slider therefore
+
+
 // produces a perceptible, monotonic response in every implementation.
 float EFX_Relief_HeightGain()
 {
@@ -168,7 +168,7 @@ float3 EFX_Relief_ViewPos(float2 uv, float centerDepth)
     float viewZ = centerDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
     // Square-pixel planar proxy: the NDC x axis spans the frustum's full
     // tangent, so a pixel step in x covers aspect times the world distance of
-    // a pixel step in y. The former unit-square proxy assumed a square 90
+
     // degree frustum; the aspect ratio does NOT cancel in the cross product,
     // so x tilts read ~1.78x steeper than y tilts on 16:9 (anisotropic
     // Lambert shading on slanted surfaces). Float division: the macros are
@@ -190,7 +190,7 @@ float2 EFX_Relief_ColorGradient(float2 uv, float2 px, bool depthPresent, float f
     float3 s = EFX_SampleColor(uv + float2(0.0,  px.y)).rgb;
     float3 n = EFX_SampleColor(uv + float2(0.0, -px.y)).rgb;
     // Hoisted neighbor lumas: the gradient and the span weight read the SAME
-    // four dot products, so they are computed once and reused (the former form
+
     // spelled out each EFX_Luma twice; bit-identical values, half the luma ALU).
     float4 neighborLuma = float4(EFX_Luma(e), EFX_Luma(w), EFX_Luma(n), EFX_Luma(s));
     float2 gradient = float2(neighborLuma.x - neighborLuma.y, neighborLuma.w - neighborLuma.z);
@@ -235,7 +235,7 @@ float3 EFX_Relief_DepthNormal(float2 uv, float2 px, float centerDepth, float4 ne
     // one side has a much larger |dz| (a silhouette edge), it is suppressed
     // smoothly instead of being hard-selected against, so the normal
     // transitions continuously across the edge instead of snapping. This
-    // supersedes the former hard `lerp(dxR, dxL, step(|dxL.z|, |dxR.z|))`
+
     // selection. The edgeScale is calibrated to the view-space z range so
     // the weight falls to ~0.5 at a depth step of one third the far plane
     // (a typical silhouette edge), matching the hard selection's behavior at
@@ -300,7 +300,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_Relief_FrameCount);
     // Centralized depth-range resolution: the per-effect Override toggle routes
     // to this effect's own uniforms, otherwise the framework globals apply
-    // (historical defaults when the framework is not running). See the shared
+
     // EFX_Kernel_DepthState / EFX_Kernel_DepthGate contract in the kernel header.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_Relief_OverrideDepth, EFX_Relief_DepthLayer, EFX_Relief_DepthNear, EFX_Relief_DepthFar, EFX_Relief_DepthCull, EFX_Relief_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_Relief_OverrideBlend, EFX_Relief_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -417,7 +417,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // the color path keeps its Scale-only spacing (the documented split).
         const float2 pxN = (EFX_Relief_Implementation == 1) ? px * EFX_Relief_Radius : px;
         // Axial neighbor depths per spacing, fetched once and shared by both
-        // helper consumers (identical values to the former per-helper fetches;
+
         // guarded so depth-incapable configurations stay at zero depth taps).
         float4 nd1 = 0.0.xxxx;
         float4 nd2 = 0.0.xxxx;
@@ -442,7 +442,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
                 // Detail-driven second gradient at Quality and above, matching
                 // the color path: a wider depth normal at twice the spacing
                 // blends broad surface forms into the reconstruction (the
-                // former code only applied this stage to the color path, so
+
                 // the documented Detail control did nothing here). Detail 0
                 // seeds the blend with the narrow normal so the lerp weight-0
                 // result and the SafeNormalize tail stay bit-identical while
@@ -487,7 +487,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
             nLit = EFX_SafeNormalize(float3(-colorGradient, 1.0));
         }
         // Light direction: the shipped default rotated by the Lighting
-        // Angle (0 = historical). Computed here, inside the Lambert branch,
+
         // so the Strength-0 bypass and the non-Lambert modes (smart emboss,
         // directional emboss, parallax) never pay the rotation
         // trig + normalize.
@@ -495,9 +495,9 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float diffuse = saturate(dot(nLit, lightDir));
         // Strength scales the Lambert deviation around the untouched image
         // (1.0): 0 leaves the image exactly untouched - the shared contract
-        // every other implementation follows (the former form multiplied by
+
         // lerp(0.65, 1.25, 0) = 0.65 and darkened the whole frame at Strength
-        // 0) - and Strength 1 applies the full historical shading response.
+
         // Contrast scales the shading range itself: the shipped
         // 0.65..1.25 sweep at the 0.5 reference (bit-identical), compressed
         // toward 0.8..1.1 at 0 (gentler relief) and expanded to 0.5..1.4 at 1
@@ -514,7 +514,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // direction (the studied angular-emboss methodology; the Lighting
         // Angle rotates the direction), supersampled
         // along the direction by quality, with a bright-flank guard, the
-        // Height-driven luma pedestal (the former Emboss Detail behavior) and
+
         // the shared +/- contrast halo guard. Shared-contract responses:
         // Relief Scale and Radius scale the tap spacing (px carries Scale;
         // Radius multiplies the offsets), Contrast compresses/expands the
@@ -535,7 +535,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // Loop-invariant tap geometry, hoisted out of the unrolled chain: the
         // centered-spread shift and the full per-tap step are the same for every
         // iteration, and the hoisted products keep the exact left-to-right
-        // association of the former in-loop expression ((dir*px)*Radius*spread)*fi,
+
         // so every offset is bit-identical while the per-iteration work drops to
         // one scalar multiply + one vector multiply.
         const float centerShift = (float(tapCount) - 1.0) * 0.5;
@@ -574,9 +574,9 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // Bright-flank guard: attenuate on bright pixels (the studied
         // luminance^2 guard, floored by Intensity).
         float guard = saturate(lumaC * lumaC) * lerp(0.6, 1.0, EFX_Relief_Intensity);
-        // Height-driven pedestal: the former Emboss Detail mechanism.
+
         // Height-driven pedestal (linear in Height, identity at the 0.5 default;
-        // widened multiplier for a stronger Height response - the former *Height
+
         // was too weak; clamped to 0 below 0.33 so Height 0 still removes the
         // pedestal). Stays linear-in-Height per the documented contract.
         float pedestal = (lumaC - 0.5) * EFX_Relief_Strength * max(0.0, 3.0 * EFX_Relief_Height - 1.0);
@@ -605,10 +605,10 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float3 c22 = EFX_SampleColor(uv + o).rgb;
         // Smart-emboss weight floor: identity at the 0.5 Intensity default
         // (0.3); widened range 0.58..0.02 for a stronger Intensity response (the
-        // former lerp(0.45, 0.15) range was too weak). Clamped >= 0.02.
+
         float weightFloor = max(0.02, 0.3 + (0.5 - EFX_Relief_Intensity) * 0.56);
         float weightGain = lerp(0.75, 3.75, EFX_Relief_Contrast);
-        // Smart emboss weight (formerly a separate slider) is integrated into
+
         // Contrast: the weighted-tap engagement sweeps 0.2..1.0 with the
         // shared contrast-adaptivity control, 0.6 at the 0.5 reference
         // (a 20% reduction from the shipped 0.75 default).
@@ -656,7 +656,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // not true POM). Quality scales the step count (4/8/12/16); the
         // intersection refinement between the two straddling steps runs at
         // EVERY tier (the state-of-the-art POM binary-search refinement,
-        // promoted from its former Quality-only gate so the SOTA
+
         // sub-step-accurate contact point is reachable at every quality;
         // the tiers keep their distinction through the step base - Ultra's
         // denser 16-step base yields the finer sub-step accuracy). Contrast
@@ -664,7 +664,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // Scale x Radius x Height sets the maximum displacement (Relief Scale
         // joins the reach so the shared spacing control reads broader surface
         // forms here too; 1.0 = the shipped reach). The
-        // displacement reach was corrected from the former sub-pixel range
+
         // (0.35 px at the shipped defaults, visually invisible) to a
         // meaningful 0..24 px Height mapping at Radius 1 (capped at 32 px).
         // Two additional response shapings make the approximation read as
@@ -690,7 +690,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // occluder exactly when its own surface height reaches the ray, i.e.
         // diff = tapHeight - rayHeight >= 0. The seed is the exact t=0
         // difference: at the center tap the surface height IS height0, so the
-        // ray starts on the surface and diff(0) = 0. (The former test compared
+
         // the ray HEIGHT against the tap DEPTH (1 - tapHeight) - two opposite
         // spaces - so it required height0*(1-t) + tapHeight >= 1 instead of
         // height0*(1-t) <= tapHeight: genuine occluders darker than that bound
@@ -730,12 +730,12 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
             // currDiff/denom lies in [0,1]; the initialized prevDiff = 0
             // covers first-step hits (their crossing resolves back to t = 0,
             // which is what keeps flat heightfields displacement-free at
-            // every brightness at EVERY tier - the former tier restriction
+
             // left the Performance/Balanced rays resolving a flat field at
             // its first step boundary, shearing every flat region by one
             // step at those tiers). The refinement is ~5 ALU - the marching
             // ladder (4/8/12/16 steps) remains the tiers' real cost/fidelity
-            // distinction. (The former prevDiff - currDiff order inverted the
+
             // sign, so saturate() zeroed the fraction and the refinement
             // never left the step boundary at any setting.)
             // The prevDiff <= 0.0 predicate is invariantly true on every hit
@@ -783,8 +783,8 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         // the resolved displacement (tParallax is the march FRACTION in
         // [0, 1], so x2 reaches full strength at half the march and near-flat
         // heightfields keep their original texel), smoothing the step-
-        // quantized wholesale replacement the former form applied. The
-        // former tParallax * steps * 0.5 leaked the QUALITY TIER into the
+
+
         // composite: it saturated at 2/steps (0.5 / 0.25 / 0.167 / 0.125 at
         // 4 / 8 / 12 / 16 steps), so the same heightfield hit at t = 0.2
         // replaced 40% of the texel at Performance and 100% at Ultra - the
@@ -812,7 +812,7 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // documented exemption policy the depth-of-field and bloom composites use.
     if (debugMode != 6)
         {
-            // (The former Strength > 0.0 conjunct was provably dead here: the
+
             // Strength-0/debug-6 bypass above already returned, and view 6
             // never reaches the DD stage.)
             if (EFX_Relief_OverrideDD)

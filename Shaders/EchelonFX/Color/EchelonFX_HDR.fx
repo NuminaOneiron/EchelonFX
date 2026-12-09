@@ -81,12 +81,12 @@ uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_lab
 // Normalization.
 // ---------------------------------------------------------------------------
 uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip = "Master switch of the whole Exposure stage. When unchecked (default), ALL exposure calculations are circumvented wherever technically feasible: no manual stops, no auto-exposure contribution, no adaptation math and the exposure-statistics prepass early-outs (carrying its temporal state forward, so enabling the stage later resumes from the last measured exposure instead of re-adapting from scratch).";  ui_category_closed = 1;> = false;
-// The former hidden 'Motion-Reprojected History' toggle was removed (dead
+
 // control): the Adaptive Normalization history is a 1x1 texture, so every
 // reprojected UV sampled the same texel and the toggle provably could not
 // change the output - its own tooltip disclosed this. It also paid a motion
 // fetch plus a re-sample per statistics pass while enabled. The histories
-// stay stored at the same UV (the former default, bit-identical).
+
 uniform bool EFX_HDR_UseAutoExposure < ui_category = "Exposure"; ui_label = "Enable Auto Exposure"; ui_tooltip = "Single control point for auto exposure (requires 'Enable Exposure'): when checked, the exposure-statistics/adaptation prepasses keep a persistent 1x1 history and the image uses the adapted scene exposure on top of the manual Exposure (stops) offset. When unchecked the prepass state is simply carried forward."; > = false;
 uniform float EFX_HDR_MeteringWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Center-Weighted Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blends the regular full-frame metering grid toward a center-weighted photographic meter: each grid tap is weighted by a radial falloff about the Metering Center below (aspect-corrected, so the footprint stays circular on screen). 0 (the default) is the plain full-frame mean; 1 is the full center bias. Shapes every consumer of the metering grid - the adapted exposure and the Guided Range Recovery scene mean - with no extra pass."; > = 0.0;
 uniform float2 EFX_HDR_MeteringCenter < __UNIFORM_SLIDER_FLOAT2 ui_category = "Exposure"; ui_label = "Metering Center"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Focal point of the center-weighted metering falloff, in screen UV (0.5/0.5 = screen center). Only shapes the metering while 'Center-Weighted Metering' is above 0."; > = float2(0.5, 0.5);
@@ -204,7 +204,7 @@ float EFX_HDR_AdaptationBlend(float rate)
 // Guided-analysis prepass (implementation 0). Half-resolution ring ladder:
 // each texel stores the unexposed neighborhood's weighted ring mean (rgb) and
 // the ring spread luma (a) that drives the edge-aware guided weight in the
-// composite. The ring extent matches the former in-line gather exactly (the
+
 // half-resolution PixelSize is compensated by the halved multiplier), so the
 // analysis window is identical at every tier - only its evaluation density
 // changed. Neutral output while another implementation is selected.
@@ -236,7 +236,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // Defog-domain consistency: while the composite's pre-conditioning is
     // active (Defog > 0 with the exposure stage enabled or Strength above
     // 0), the ring taps measure the SAME defogged domain the center carries
-    // - the former raw taps mixed a defogged center with un-defogged
+
     // neighborhood statistics. The subtraction is the composite's exact
     // display-domain form (x - Defog * FogColor; IEEE x - 0 = x keeps the
     // defog-off configuration bit-identical - no clamping is introduced).
@@ -276,7 +276,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             // Linear-light taps (see the LocalAdaptation-0 note above): the
             // stored mean joins the composite's linear recombination, so the
             // ring gather must measure the same domain the composite feeds
-            // it into (the former display-encoded taps mixed domains).
+
             float3 t0 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
             float3 t1 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
             float3 t2 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
@@ -326,12 +326,12 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     // The GuidedBase pass ran the quality-scaled ring ladder at half
     // resolution: reconstruct the guided neighborhood mean by recombining the
     // stored ring mean with the exposed center through the same per-quality
-    // ladder weights the former in-line gather applied (1/(1+ring) per ring
+
     // tap, center weight 1). The ladder weight sum is pure ALU - the gather's
     // fetch cost is one bilinear tap at every tier. The stored ring mean is
     // PRE-exposure (the GuidedBase pass reads the raw frame); it scales by
     // the same exposure the center carries so both sides of the recombination
-    // sit in one domain (the former unexposed-ring/exposed-center mix biased
+
     // the guided anchor by the exposure stops).
     float4 analysis = tex2Dlod(EFX_HDR_GuidedBaseSampler, float4(EFX_ClampUV(uv), 0.0, 0.0));
     float rings = 2.0 + (float)quality; // 2/3/4/5 rings, 8 taps each
@@ -347,7 +347,7 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
     // center.
     float spread = max(analysis.a, 0.0);
     // (lumaC is floored at 1.0e-5 above, so lumaC + 0.25 is always > 0.25 -
-    // the former outer max() was dead.)
+
     float contrast = saturate(spread / (lumaC + 0.25));
     float eps = lerp(0.02, 2.0e-4, saturate(EFX_HDR_DetailPreservation));
     float guided = (contrast * contrast) / max(contrast * contrast + eps * 8.0, EFX_EPSILON);
@@ -395,7 +395,7 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     // The peak taps measure the neighborhood in the SAME domain as the
     // center: the center luma is the LINEAR exposed signal (x), so the raw
     // back-buffer taps convert through the shared EFX_ToLinearHDR (identity
-    // on scRGB/HDR10) and carry the same exposure factor. The former raw
+
     // taps compared display-encoded luma against linear luma - the cap was
     // inflated ~2x at midtones on LDR buffers (encoded 0.5 ~ linear 0.21)
     // and ignored the exposure scale entirely.
@@ -407,7 +407,7 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     // already read and re-resolving the clamp chain per pixel.
     // Defog-domain consistency: while the composite's pre-conditioning is
     // active (the same gate the Guided ring uses), the peak taps measure
-    // the defogged domain - the former raw taps measured fog-cast-inflated
+
     // peaks the defogged center no longer carried. IEEE x - 0 = x keeps the
     // defog-off configuration bit-identical.
     const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
@@ -455,7 +455,7 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     f = 1.0 + (f - 1.0) * hiWeight * max(EFX_HDR_Intensity, 0.0);
     // The neighborhood-headroom promise ("expanded pixels never exceed their
     // neighborhood's own headroom") must hold after every shaping term: the
-    // former form clamped before this rescale, so Intensity > 1 could push the
+
     // final factor back above the cap it had just been held to. With
     // Intensity <= 1 the rescale only shrinks f (hiWeight <= 1), so the cap
     // lands identically either way - bit-identical at the defaults and at
@@ -770,7 +770,7 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
                     // bounds (the composite routes it through
                     // EFX_ToLinearHDR), so the stats must measure the same
                     // domain - the metering grid and the GuidedBase taps
-                    // already convert, and the former display-encoded taps
+
                     // shifted every non-endpoint bound (display 0.5 measured
                     // as 0.5 linear instead of 0.217) crushing mid-tones
                     // toward black on sRGB buffers. Identity on scRGB/HDR10
@@ -847,7 +847,7 @@ float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
     // history to screen-resolution; the benefit is a stable AdaptNorm under
     // camera motion instead of a frame's-late converge.
     float4 prev = tex2Dlod(EFX_HDR_NormHistoryMinSampler, float4(0.5, 0.5, 0.0, 0.0));
-    // (The former opt-in Motion-Reprojected History block was removed with
+
     // its hidden toggle: the 1x1 history sampler returns the same texel at
     // every UV, so the reproject path could not change the output - it only
     // paid a motion fetch plus a re-sample per statistics pass. The
@@ -901,7 +901,7 @@ float4 EFX_HDR_NormAdaptMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 float4 EFX_HDR_NormAdaptMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 prev = tex2Dlod(EFX_HDR_NormHistoryMaxSampler, float4(0.5, 0.5, 0.0, 0.0));
-    // (The former opt-in Motion-Reprojected History block was removed with
+
     // its hidden toggle - see the minimum pass above for the rationale.)
     bool valid = EFX_HDR_FrameCount > 0 && !EFX_HDR_ResetExposure &&
                  abs(prev.a - EFX_HDR_PreviousExposureTag()) < 0.25;
@@ -972,7 +972,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // stage being enabled or Strength above 0 - the pre-conditioning stage
     // reaches the output through the reconstruction alone, so a disabled
     // reconstruction must not defog the passthrough frame (the documented
-    // contract in the Defog tooltip; the former unconditional form defogged
+
     // the frame even at the neutral configuration). The Guided ring and the
     // Highlight Expansion peak taps gate their defog-aware taps on this
     // exact condition.
@@ -1064,7 +1064,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // contract). The HDR reconstruction math (log2/exp2 base/detail split, SRS
     // reflectance ratio, smoothstep shadow mask, Reinhard asymptote cap) is
     // physically correct in LINEAR light - log of linear radiance, ratio of
-    // linear luminances. The historical sRGB-domain form applied the same math
+
     // to gamma-encoded values, which pre-compressed the log detail's dynamic
     // range (log2 of sRGB luma is not the same as log2 of linear luma - the
     // gamma curve pre-compresses the log range) and shifted the SRS ratio's
@@ -1124,7 +1124,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Bit-exact neutral fast path: when no stage ran (exposure off, strength
     // 0, not an implementation diagnostic), the pow round-trip is dead work
     // and only approximately neutral - the composite takes the untouched
-    // source exactly (the ColorTone contract; the former form re-quantized
+
     // every pixel through pow(x,2.2)/pow(x,1/2.2) at the zero-strength
     // setting).
     float3 postImplDisplay;
@@ -1132,7 +1132,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // implementation diagnostic). The composite then routes region 0.0 (the
     // Bloom/Diffusion neutral contract form): with raw == src and a
     // non-Normal framework blend active, blending the frame with ITSELF is
-    // not identity (Add doubles it, Multiply squares it) - the former form
+
     // handed the real region and resolved blend mode to the compositor and
     // re-blended the untouched frame.
     // The neutral verdict keys on the RESOLVED exposure (the stops after the
@@ -1164,7 +1164,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // 0, or the neutral implementation passthrough) the raw layer equals
     // the source, which an artistic mode would otherwise blend with itself
     // (Add doubles the untouched frame, Difference blacks it). The user's
-    // opacity applies as-is: the former form folded the presence into the
+
     // opacity under Override Blending as well (the squared-presence defect)
     // and dimmed legitimately active reconstruction at partial coverage.
     float effectiveOpacity, effectiveRegion, grainPresence;

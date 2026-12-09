@@ -1550,10 +1550,34 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
         if eid == "EchelonFX_VolumetricFog":
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
+            fog_sections = [
+                'ui_text = "\\nVolumetric Fog : Atmospheric Motion"',
+                'ui_text = "\\nVolumetric Fog : Organic Boundaries"',
+                'ui_text = "\\nVolumetric Fog : Light Pulse"',
+            ]
+            fog_section_positions = [src.find(section) for section in fog_sections]
+            check(all(p >= 0 for p in fog_section_positions) and fog_section_positions == sorted(fog_section_positions),
+                  f"{eid}: atmospheric motion, organic boundaries and light pulse must be separate ordered subgroups")
+            check(src.find("EFX_Fog_AnimationHeader") < src.find("EFX_Fog_BoundaryIrregularity")
+                  and src.find("EFX_Fog_OrganicBoundariesHeader") < src.find("EFX_Fog_BoundaryIrregularity")
+                  and src.find("EFX_Fog_LightPulseHeader") < src.find("EFX_Fog_PulseEnable"),
+                  f"{eid}: each fog subsystem header must immediately precede its own controls")
+
         if eid == "EchelonFX_VolumetricDust":
             check("dustPresetChroma" in src and "dustEnvChroma" in src and "EFX_Dust_Haze_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
         if eid == "EchelonFX_VirtualLights":
             check("lightLocalChroma" in src and "lightEnvChroma" in src and "anyAdaptation" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
+        if eid == "EchelonFX_Reflections":
+            check('ui_items = "Framework\\0Custom"' in src
+                  and 'ui_tooltip = "Selects the camera field-of-view source.' in src
+                  and "Camera Field Of View Source is Custom" in src
+                  and "Camera Field Of View Source is enabled" not in src,
+                  f"{eid}: camera FOV source must be a Framework/Custom selector with matching local-control tooltips")
+        if eid == "EchelonFX_AdaptiveLens":
+            check("run the efx_catalog tool" not in src
+                  and "EchelonFX lens-dirt assets" in src,
+                  f"{eid}: dirt texture tooltips must describe available EchelonFX assets without workflow/tool instructions")
+
         # Override-toggle category-visibility contract (ReShade 6.0
         # ui_category_toggle): the overlay reads the visibility toggle from
         # the FIRST uniform declared in a category, so every Override toggle

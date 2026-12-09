@@ -361,7 +361,7 @@ static const float  EFX_DUST_MOTE_FIELD_ADVECTION_SCALE = 0.35;
 //     through the volume)
 //
 // The density is bounded below by the Dark Floor so the haze never fully
-// disappears in dark scenes. The former depth-driven blur pair (Blur
+
 // atmospheric-perspective fade already carries the depth response, and the
 // depth-blur's shipped 0.3/0.5 operating point softened the far field only
 // marginally.
@@ -552,7 +552,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // EFX_Kernel_FilmGrainDelta returns the zero delta before reading the
     // state (and the state is this effect's only consumer of the texels), so
     // the fetched values never reach the output either way. Passing zeros
-    // unconditionally is bit-identical - the former form here was inverted
+
     // against its own comment (it fetched while the override was ON, the one
     // state that provably never reads them, and skipped them while OFF).
     float4 EFX_FW10 = 0.0.xxxx;
@@ -697,7 +697,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // pair). The Camera Field of View resolves through the shared Ray
     // Tracing contract (the Ray Tracing group's override while 'Override
     // Ray Tracing' is on, the framework global otherwise, the local RT FOV
-    // default when the framework is inactive) - the former dedicated
+
     // (one camera, one FOV per effect).
     float tanV, tanH;
     EFX_RT_TangentPair(rtState.cameraFov, tanV, tanH);
@@ -810,7 +810,6 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
     // No temporal jitter (single-pass estimate + composite): the march samples
     // the midpoint of each stride, so no per-step jitter term exists (the
-    // former dead `jitter * 0.7` vestige of a removed jitter path is gone).
 
 
     // ---- Independent transmittances per element (no-interference contract) ----
@@ -863,7 +862,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // once before the march instead of on every accepted step.
     const float stepLen = marchDistance / float(stepCount);
     // The radiance sums are Riemann sums over the march: each step's
-    // in-scattered light carries its step length. The former unweighted sum
+
     // scaled the haze and mote glow with the step count (Ultra's 20 steps read
     // 2.5x brighter than Performance's 8 for identical dust); the weight
     // normalizes to the 12-step reference so Balanced (the default) is
@@ -991,7 +990,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             // The radiance accumulates the UNTINTED in-scatter response (the
             // medium's scattering coefficient and light response only). The
             // palette tint is applied exactly ONCE, at the composite
-            // (hazeColor * hazeScatter below) - the former form multiplied
+
             // the palette into the accumulation AND the composite, squaring
             // it (0.78^2 = 0.61 on the shipped Natural preset: the glow read
             // ~39% darker and over-saturated than the modeled radiance), and
@@ -1023,7 +1022,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             // The mote's radiance accumulates the sprite/glint emission shape
             // WITHOUT the palette (the palette tint is applied exactly once
             // at the composite, moteColor * moteScatter - see the haze note
-            // above; the former form carried moteColor through
+
             // moteGlintColor here AND multiplied moteColor again below,
             // squaring the palette). The glint tint now lerps from white (the
             // glint is a warm MODULATION on the mote's own palette, not a
@@ -1070,7 +1069,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // complexity argument): the pixel's resolved dust opacity - a denser
         // medium interacts with more light, so the path-march budget
         // concentrates where the volume is thick and thins in clear regions.
-        // The former call sites passed a constant 1.0, which degenerated both
+
         // adaptive policies to bit-identical Fixed Quality (dead selections).
         // Resolved-policy gating (the GI estimator's pattern): at the fixed
         // policy the saturate arithmetic is skipped - the budget call
@@ -1229,7 +1228,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // source.
     // The dust layer is src * (1 - amount) + radiance (the amount already
     // weighs the radiance through the per-step density); the strength fades
-    // the WHOLE layer toward the source once. The former `amount * strength`
+
     // lerp weight applied the amount a second time: darkening went quadratic
     // (a = 0.5, strength 1 -> 25% instead of 50%) and the glow was scaled by
     // the amount again (half the modeled radiance at a = 0.5), so the
@@ -1273,7 +1272,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // to the areas or regions where the volumetric dust is active - the
         // strengths are pre-scaled by the dust presence so the kernel itself
         // is presence-shaped (the Fog and GI consumers' shared contract form;
-        // the former output-lerp ran the dither at full amplitude and blended
+
         // it back down, which produces different LSB statistics at partial
         // presence than the strength-scaled form the suite standardizes on).
         EFX_DebandDitherState effectiveDD = ddState;

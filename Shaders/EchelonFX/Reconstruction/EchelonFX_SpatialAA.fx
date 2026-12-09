@@ -73,7 +73,7 @@ float EFX_AA_SmaaEdgeWeight(float lC, float lN, float lS, float lE, float lW,
     float dH = abs(lW - lE);
     float dV = abs(lN - lS);
     // The local range covers all FIVE cross taps (center + 4 neighbors): the
-    // former C/N/S-only form bounded dV by the range while dH saturated,
+
     // making vertical-edge detection respond stronger than horizontal-edge
     // detection at the same contrast (an axis-asymmetric gate).
     float lumaRange = max(max(lC, max(max(lN, lS), max(lE, lW)))
@@ -108,7 +108,7 @@ float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW
         // Same sign convention as the horizontal branch above: positive
         // offset places the subpixel weight on perpPos (east here, south
         // there) - the neighbor the center is brighter than, i.e. across the
-        // edge. The former (wW - eW) form returned the negation, so a
+
         // vertical edge's whole subpixel weight landed on the same-luma side
         // instead of across it (inert-to-counterproductive on vertical steps
         // while the horizontal branch worked).
@@ -203,7 +203,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // aaActive (the Strength-0 path skips it).
     float depthEdgeFactor = 1.0;
     // The center depth: fetched once and shared between the depth-aware edge
-    // suppression and the composite's depth gate (the former form fetched the
+
     // same texel twice per pixel - once here, once inside
     // EFX_Kernel_DepthGate's uv form - on every gated configuration). The
     // pre-sampled EFX_Kernel_DepthGateD consumes this sample instead
@@ -412,7 +412,7 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float3 diagonal = (ne + nw + se + sw) * 0.25;
             // The corner gather scales with subpixelWeight like every other
             // SMAA-Style contribution, so Subpixel Accuracy 0 is exactly
-            // neutral (the former unscaled form shifted flat-region output
+
             // through the corner weight even with subpixel accuracy off -
             // the documented residual is eliminated, not documented).
             float cornerWeight = saturate(min(horizontalGradient, verticalGradient) / max(EFX_AA_Threshold, EFX_EPSILON)) * 0.25 * subpixelWeight;

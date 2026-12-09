@@ -97,7 +97,7 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // override inherits the framework globals, enabling it uses the local values
 // (stored local values are never destroyed by switching). This effect carries
 // NO Chromatic Aberration group: it is not a chromatic-aberration-capable
-// effect (inherited from the former monolithic HDRColor policy).
+
 // ---------------------------------------------------------------------------
 // "Tone Mapping" group - the tone mapping stage. Applied first in the
 // processing order. The "None" operator (the initial selection) bypasses the
@@ -120,7 +120,7 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Shoulder / Toe / Adaptive Toe pair and Piecewise Filmic above its
 // five Holland-lineage controls. The other operators (Filmic Shoulder,
 // Reinhard, Extended Reinhard, ACES-Fit and AgX (Base)) use only the
-// shared settings, so their former navigation-only sub-headers were
+
 // removed (they carried no settings).
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip = "Tone-mapping operator applied to the stage input (the HDR effect's reconstruction output when ordered after 'EchelonFX | HDR', otherwise the raw frame). None (default-off entry) bypasses the entire stage at zero cost. Filmic Shoulder is the neutral Hable-style rational shoulder. Reinhard is the classic x/(1+x). Extended Reinhard is the canonical Reinhard 2002 extended form. ACES-Fit Approximation is the compact Narkowicz-style fit. Parametric Filmic exposes the shoulder and toe through the Shoulder/Toe strength sliders. AgX (Base) is the Blender 4.x display transform. Piecewise Filmic is the Holland 3-segment power curve. Every shared setting below is consumed by every operator: the Black level input remap, the Middle gray curve key, the White point (curve normalization on the white-anchored operators, input-range re-key on the fixed reference transforms), the Highlight roll-off and the Tone-mapping strength mix, plus the post-curve Highlight desaturation.";  ui_category_closed = 1;> = 0;
@@ -260,55 +260,6 @@ uniform float EFX_ColorTone_HueMagentaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_ca
 uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Hue Palette, magenta band: exposure gain of magenta-keyed content in stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
 // Debanding & Dithering -> Debug. Each group resolves through the centralized
@@ -316,7 +267,7 @@ uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_cate
 // override inherits the framework globals, enabling it uses the local values
 // (stored local values are never destroyed by switching). This effect carries
 // NO Chromatic Aberration group: it is not a chromatic-aberration-capable
-// effect (inherited from the former monolithic HDRColor policy).
+
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the areas where this effect's tone-mapping and color-grading are active (the colorTone presence factor). Blending is implicitly active for this effect regardless of the framework's Blending settings. When disabled, the global full-screen Blending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
 uniform int EFX_ColorTone_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the display-transformed result: Normal composites the result through the effect's own regional composition; Add through Darken are the classic per-channel blends; Color Dodge through Hard Mix extend the set with the Photoshop-style separable equations and the W3C non-separable Hue/Saturation/Color/Luminosity modes."; > = 0;
@@ -356,7 +307,7 @@ uniform int EFX_ColorTone_Debug < ui_category = "Debug"; ui_label = "Debug View"
 // Film looks: the ONLY available options are the Film Look LUT collection
 // 52 film-stock emulations baked from the.cube 3D LUT
 // collection into one packed RGBA8 panel atlas, fetched trilinearly and mixed
-// by the same strength control. The former analytic grades were removed and
+
 // their entries replaced by the updated collection. The selector is uniform
 // for the entire draw; the atlas fetch adds two texture taps (one per z
 // slice) only while a LUT look is selected.
@@ -416,14 +367,14 @@ float3 EFX_ColorTone_FilmLookTransform(float3 color, int look)
     float3 graded = c;
 
     // (updated) - the Film Look LUT collection: the Film Look
-    // settings carry ONLY the film-stock LUT options (the former analytic
+
     // grades - Print Contrast, Bleach Bypass, Teal & Amber, Silver Retention
     // and Night Exterior - were removed and their entries replaced by the
     // updated LUT collection). Look 0 (Off) bypasses; looks 1..COUNT fetch
     // the packed atlas trilinearly, weighted by the same Film Look Strength
     // mix below. The out-of-atlas guard collapses hand-edited presets beyond
     // the collection to the identity (the same out-of-contract policy the
-    // former analytic chain documented).
+
     if (look >= EFX_FILMLOOK_LUT_BASE && look < EFX_FILMLOOK_LUT_BASE + EFX_FILMLOOK_LUT_COUNT)
         graded = EFX_ColorTone_FilmLookLUT(c, look);
 
@@ -464,7 +415,7 @@ float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
     if (EFX_ColorTone_LUTInterpolation == 3)
     {
         // Sharpen toward the nearest voxel OF THE DISPATCHED TIER (16/32/64
-        // divisions for the 17/33/65 built-in cubes): the former hardcoded
+
         // 16-division grid + quality-0 fetch sampled the smallest cube even
         // at Quality/Ultra, blending the coarser 17-point lookup into the
         // 33/65 trilinear result (a resolution downgrade, not sharpening).
@@ -605,7 +556,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     // None (operator 0) bypasses the whole stage at zero cost, exactly like a
     // zeroed strength mix; no curve, remap, key, roll-off or desaturation runs.
     // The operator arrives as a parameter so the composite and the
-    // tone-mapping diagnostic can resolve it once and share it (the former
+
     // Tone Mapping Implementation selector under Custom Pipeline now exposes
     // every operator directly).
     if (op <= 0 || EFX_ColorTone_TMStrength <= 0.0) return inputColor;
@@ -615,7 +566,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     // are all designed for LINEAR-light input - the ACES reference's 0.18
     // middle gray is a linear value, the Reinhard x/(1+x) form is the
     // canonical linear-domain tonemap, and the Hable rational's shoulder
-    // constants are tuned for linear input. The historical sRGB-domain form
+
     // applied the operators to gamma-encoded values, which pre-compressed
     // the highlight rolloff (the gamma curve's pow(2.2) shape compresses
     // highlights before the operator sees them, so the operator's shoulder
@@ -707,7 +658,7 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     return lerp(inputColor, y, saturate(EFX_ColorTone_TMStrength));
 }
 
-    // (The former helper definition was relocated below the Oklab
+
     // encode/decode pair it consumes - forward references are not legal in
     // ReShade FX.)
 
@@ -758,12 +709,12 @@ float3 EFX_ColorTone_OKLtoRGB(float3 lab)
 // lineage). The near-white rolloff desaturates in Oklab chroma space
 // (perceptually uniform) instead of the shipped RGB luma lerp: at
 // Highlight Desaturation 0 the Oklab form is bit-identical to the
-// historical RGB form (no conversion runs); at 1 the highlight chroma is
+
 // fully collapsed to the Oklab L axis (perceptual gray), which is the SOTA
 // "tame colored clipping" target - the RGB form's BT.709 luma left a subtle
 // hue shift in the rolloff that the Oklab form eliminates. Consolidated
 // into one helper consumed by BOTH the composite stage and the tone-mapping
-// diagnostic (view 7), so the two paths can never drift apart (the former
+
 // verbatim duplicate had to be kept in sync by hand).
 float3 EFX_ColorTone_ToneMapStage(float3 inputColor, int tmOperator)
 {
@@ -897,10 +848,10 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
     // Shadow/midtone/highlight split-tone through smooth luminance band weights.
     float yb = saturate(EFX_Luma(saturate(c)));
     // #4 Split-tone balance (the REGRADE lineage): shift the
-    // zone boundaries. 0 (the default) is bit-identical (historical boundaries).
+
     float bal = EFX_ColorTone_SplitBalance * 0.3;
     // `- bal` (not `+ bal`): positive SplitBalance must widen the HIGHLIGHT zone
-    // per the tooltip ("Positive values widen the highlight zone"); the former
+
     // `+ bal` form shifted both bounds upward, widening the shadow zone instead
     // (the exact opposite). The sign flip makes positive bal shift bounds
     // downward (highlight starts sooner) and negative bal shift upward (shadow
@@ -1106,7 +1057,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float3 postLUT = stageInput;
     float3 filmDelta = 0.0.xxx;
     // Operator resolution: the Custom Pipeline and LUT-Only implementations
-    // follow the Tone Mapping Implementation selector (the former named
+
     // ACES-Fit, AgX Base - are now picked directly through the selector).
     // Resolved once here so the composite and the tone-mapping diagnostic
     // share the exact same operator.
@@ -1135,7 +1086,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         //    LUT-Only is selected).
         const bool gradeRuns = (EFX_ColorTone_Implementation != 2 && EFX_ColorTone_UseColorGrading) || debugMode == 8 || debugMode == 9 || debugMode == 11;
         // Hoisted once: the clamped tone-mapped base feeds the bypass
-        // defaults and the grading input (the former form re-clamped inside
+
         // the gradeRuns call).
         float3 tmClamped = max(postTM, 0.0);
         postGrade = tmClamped;
@@ -1175,7 +1126,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // exists for the stage math, not for the passthrough - clamping here
     // would crush negative scRGB luma the file promises to pass through).
     // The same neutral contract extends to an all-stages-idle active
-    // pipeline (regression for the None-only gap): Custom Pipeline with the
+
     // None operator (or zero Tone-Mapping Strength), color grading off and
     // an idle LUT (None profile or zero strength) - or LUT-Only with an
     // idle LUT - provably reproduces the stage input (each stage's internal
@@ -1212,7 +1163,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // stage-toggle enumeration above could not see (an active pipeline with
     // every dial neutral produces raw == src, which an artistic mode would
     // otherwise blend with itself: Add doubles the frame, Difference blacks
-    // it). The user's opacity applies as-is: the former form folded the
+
     // presence into the opacity under Override Blending as well (the
     // squared-presence defect) and dimmed legitimately active grading at
     // partial coverage.

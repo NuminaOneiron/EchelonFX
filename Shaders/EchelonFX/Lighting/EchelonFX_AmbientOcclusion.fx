@@ -116,7 +116,7 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 // Dividing by depth keeps the sampled world-space neighborhood consistent at
 // every distance, and the ratio cap stops near-field kernels from inflating
 // into the artificial halos a raw screen-space radius painted around close
-// objects. 0.15 reproduces the legacy mid-depth footprint at the default
+
 // radius: min(0.06 / 0.5, 0.12) * 0.15 = 0.018 screen units at depth 0.5.
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
@@ -162,7 +162,7 @@ uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shad
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
 // shared EFX_RT_ShellBlocker contract) is the SIGMA/RTGI-lineage upgrade of
-// the legacy screen-space march, and the blue-noise rank/offset pair
+
 // (EFX_RT_BNRankOffset) decorrelates its stride sampling spatially and
 // temporally. All three cores default OFF (the shipped screen-space march
 // and its interleaved-gradient dither stay authoritative).
@@ -311,7 +311,7 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 // Tier 2 wiring: the shared view-space screen-shadow march core
 // (EFX_RT_ScreenShadowMarch + EFX_RT_ShellBlocker, the SIGMA/RTGI lineage)
 // behind the opt-in Shadow March Core selector. The mapping keeps every
-// legacy control's meaning: Light Direction X/Y (screen-space, y down)
+
 // converts into the view-space lateral direction through the shared camera
 // model's tangents (dx*tanH, -dy*tanV - the exact axis law of
 // EFX_RT_ViewToUV, so the march tracks the same screen line), the Shadow
@@ -322,7 +322,7 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 // interleaved-gradient hash, or the opt-in blue-noise rank/offset pair).
 // The resolved term is the shared march's penetration-based soft
 // transmittance blended toward fully-unshadowed by the Shadow Strength
-// dial (the legacy march's Strength scaling, applied to the shared core's
+
 // product-form transmittance).
 float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
                                  float cameraFov, float rayLengthScale)
@@ -333,17 +333,17 @@ float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
     EFX_RT_TangentPair(cameraFov, tanV, tanH);
     // Screen direction -> view-space lateral direction (y flips: view +y is
     // up, texture +y is down; the x/y tangent weights make the view-space
-    // direction track exactly the screen-space line the legacy march steps
+
     // along, at every receiver depth).
     float3 lightDirection = EFX_SafeNormalize(float3(dirXY.x * tanH, -dirXY.y * tanV, 0.0));
     // Screen span -> view-space reach: the march must cover the same
-    // normalized-UV distance the legacy march covers at the receiver depth
+
     // (UV delta per unit view offset = 1 / (2 * tan * z) per axis). The
-    // legacy core normalizes the direction (Shadow Distance is the total
+
     // span regardless of the direction vector's magnitude - the Light
     // Direction tooltips document "normalized together ... so only the
     // orientation matters"), so the reach divides the tangent-weighted
-    // magnitude by the direction's own length: the former form carried one
+
     // extra |dirXY| factor, under-covering the documented span at every
     // non-unit direction (63.6% at the shipped (0.45, -0.45) default, and
     // collapsing toward zero for small-but-valid magnitudes the >= 1e-4
@@ -369,7 +369,7 @@ float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
                              EFX_AO_ShadowThickness, tanV, tanH, jitterPhase,
                              EFX_AO_ShadowPenumbraSpan,
                              binaryOcclusion, softTransmittance);
-    // Strength maps the shared transmittance into the legacy term's domain:
+
     // 1.0 = the full penetration-based shadow, 0.5 = half strength, and the
     // call-site bypass keeps 0 at zero cost.
     return lerp(1.0, softTransmittance, EFX_AO_ShadowStrength);
@@ -439,7 +439,7 @@ bool EFX_AO_PyramidConsumed()
     // The Hi-Z estimators are selected by the RAY-TRACING implementation
     // selector (EFX_AO_RTImplementation 4 = Hi-Z Visibility Rays, 6 =
     // Temporal Hi-Z Visibility Rays); the deterministic selector
-    // (EFX_AO_Implementation, 0-9) never reads the pyramid. The former
+
     // EFX_AO_Implementation test mis-gated both directions at once: with RT
     // enabled and a Hi-Z estimator selected it left the pyramid zeroed (the
     // march's conservative leaps degenerated - the min-depth floor of 0
@@ -480,7 +480,7 @@ float EFX_AO_ReduceHiZ(float2 uv, sampler2D prevMip, int prevLevel)
 // normal (the bilateral edge preservation). The whole normal half sits
 // behind the uniform Normal Smoothing slider: at 0 (the default) the eight
 // neighbor fetches never execute and the target writes the no-data
-// sentinel - the pass is bit-identical to the former depth-only form.
+
 void EFX_AO_GenerateHiZMip0PS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                               out float depthOut : SV_Target0,
                               out float2 normalOut : SV_Target1)
@@ -600,7 +600,7 @@ float3 EFX_AO_SmoothedNormalAt(float2 uv)
 // Shared GTAO slice estimator (the Ground-Truth / Thickness-Aware Bitmask /
 // Solid-Angle / Multi-Layer implementations' common core, extracted so the
 // Multi-Layer implementation can run it twice at two radii over one shared
-// scaffolding). The estimator core is the verbatim slice loop of the former
+
 // inline block - the GTAO quality ladder, the radius/falloff mapping, the
 // horizon march with round()-snapped screen offsets, the per-implementation
 // integration (arc integral / bitmask wedge union / solid-angle span) and
@@ -941,12 +941,12 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                     // the CLAMPED start: a degenerate wedge at the
                     // extreme edge (wedge == 1.0, zero length)
                     // clamps its floor to 31 and then yields
-                    // end == start - the former unclamped base
+
                     // (floor(1.0 * 32) = 32 + ceil(0) = 32) marked
                     // sector 31 covered for a zero-width wedge
                     // (spurious occlusion at the grazing extreme).
                     // Non-degenerate wedges (floor <= 31) are
-                    // bit-identical to the former form.
+
                     int startSector = (int)min(floor(wedge.x * 32.0), 31.0);
                     int endSector = (int)min(startSector + ceil((wedge.y - wedge.x) * 32.0), 32.0);
                     [loop] for (int sector = startSector; sector < endSector; ++sector)
@@ -1090,7 +1090,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // the ladder was raised to 16 taps while the table still held 12, so the
     // outer four taps at Ultra read out of bounds (undefined directions) in
     // every non-Multi-Radius implementation. The added entries only affect
-    // the previously undefined taps.
+
     const float2 directions[16] = {
         float2(1.0, 0.0), float2(-1.0, 0.0), float2(0.0, 1.0), float2(0.0, -1.0),
         float2(0.7071068, 0.7071068), float2(-0.7071068, 0.7071068),
@@ -1164,7 +1164,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float ao = 0.0;
     float shadowTerm = 1.0;
     // Temporal resample support for the effect-specific diagnostic.
-    // (The former rtHitFraction diagnostic intermediate was a dead store: no
+
     // diagnostic handoff ever read it, and the hitCount feeder existed solely
     // for it - both removed.)
     float temporalSupport = 0.0;
@@ -1279,7 +1279,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // tier's added rays halve the per-pixel variance instead of
                 // just adding one more direction. Step counts 8/12/16/24 keep
                 // the front-load near-origin density while extending the far
-                // reach at Ultra for distant occluder events the former 16-step
+
                 // march could not reach. The Hi-Z estimators (4/6) keep their
                 // own hzSteps ladder below; this only governs the t-march
                 // estimators (0/1/2/3/5).
@@ -1480,7 +1480,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // the same occluder darkened differently per quality
                         // level). When the target lies behind the ray's
                         // travel no footprint bound exists: take the
-                        // conservative base step. The former unsigned-gap form
+
                         // leapt forward by the distance to an UNREACHABLE
                         // deeper surface on every -z ray - an arbitrary skip
                         // with no surface bound that could cross nearer
@@ -1668,7 +1668,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float2 pxG = ReShade::PixelSize;
                 // The 1 px cardinal ring reuses the estimator's hoisted fetches
                 // above (identical sampler, identical UV expression, identical
-                // linearization - bit-identical values); the former re-fetch
+
                 // paid 4 duplicate depth fetches per pixel whenever the
                 // indoor/outdoor adaptation was active alongside a GTAO
                 // implementation. The hoist guard includes the GTAO dispatch
@@ -1868,7 +1868,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // HBAO lineage): aoPosC anchors the per-sample view-space
                 // distance the geometricHorizon term divides by. The receiver
                 // normal is NOT reconstructed for the deterministic gather: the
-                // former nDotD = max(0, dot(normal, normalize(toSample)))
+
                 // multiplicative weight crushed valid occluders on camera-facing
                 // surfaces (where the normal points at the camera and lateral
                 // occluders gave nDotD ~= 0), which is why Compact SSAO (impl 0,
@@ -1918,7 +1918,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     // difference and the distance. Blended with the existing linear
                     // occlusion through the exposed Geometric Horizon Fusion slider
                     // (the 0.5 default is the reference-tuned 50/50 blend, bit-identical
-                    // to the former fixed constant).
+
                     float geometricHorizon = saturate(depthDelta / max(length(toSample), EFX_EPSILON));
                     float sampleOcclusion = lerp(saturate(depthDelta * depthResponse), geometricHorizon, EFX_AO_GeometricHorizonFusion);
                     float edgeWeight = lerp(1.0, rcp(1.0 + abs(sampleDepth - centerDepth) * 80.0), bilateral);
@@ -1962,7 +1962,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
                 asTargetMs, asMinRatio);
             // Tier 2 wiring: the march core is opt-in (default = the
-            // historical screen-space march, bit-identical); the shared
+
             // view-space core runs through the same quality ladder, the same
             // adaptive policy and the same shared Ray Length multiplier as
             // every RT consumer.
@@ -1982,7 +1982,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // (lerp toward 1.0 outdoors) so ray-traced AO and the directional
         // shadow march are pronounced indoors and limited in open areas. At
         // IndoorOutdoor = 0 rtEmphasis is 1.0 and both factors collapse to the
-        // historical behavior (bit-identical). rtOcclusionGate gates ONLY the
+
         // RT occlusion term (1.0 when RT is disabled); the shadow term is gated
         // separately by rtEmphasis regardless of the RT toggle.
         float rtOcclusionGate = rtEnableResolved ? rtEmphasis : 1.0;
@@ -1990,16 +1990,16 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
     // The stored payload: ALWAYS the physical pre-Strength occlusion (the
     // composite applies Strength exactly once, so the slider never poisons
-    // the temporal history). The historical split — temporal stores carrying
+
     // the physical estimate while non-temporal stores carried the applied
     // saturate(occlusion * Strength) form — was collapsed when all RT
     // implementations were routed through the shared temporal chain: the
     // deterministic path stores pre-Strength as well, and the composite
-    // applies Strength uniformly (bit-identical to the former
+
     // Strength-scaled store + verbatim composite read on that path).
     // Domain note (resolved): because every configuration now stores the
     // same pre-Strength domain, switching a temporal implementation on or
-    // off no longer crosses a domain boundary — the former freshly-tagged
+
     // wrong-domain history transition artifact cannot occur; the only
     // transition cost is the ordinary first-frame history warm-up.
     float payload = ao;
@@ -2022,7 +2022,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // shadow slot, which the composite's debug branch renders without the
     // region gate and the store pass poisons the tag for). The write's upper
     // lanes never survive the RG16F render target, so the region factor MUST
-    // ride the green slot on the accumulation path: the former
+
     // float4(payload.xxx, region) form wrote the payload into both visible
     // slots, so the composite read the occlusion value as its region gate
     // (the AO layer faded by its own estimate) and the store pass poisoned
@@ -2035,7 +2035,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
 // ---------------------------------------------------------------------------
 // Composite pass: applies the Strength mapping to the stored payload (the
-// historical single-pass form for every non-temporal configuration, which
+
 // already carries it bit-exactly), routes the result through the shared
 // blending / Debanding & Dithering contracts, and
 // renders the shared and effect-specific debug views.
@@ -2073,7 +2073,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // The effect-specific diagnostic handoff: view 6 renders the estimator
     // intermediates the estimate pass stored in the payload slots. The
     // payload fetch is hoisted above the diagnostic branch so both forms
-    // share one fetch expression (the former textual duplicate - same
+
     // sampler, same coordinate - was bit-identical: exactly one fetch
     // executes per path, now written once).
     float4 stored4 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
@@ -2128,7 +2128,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
         // precision is finer and the same world-distance produces a smaller
         // depth step - distant occlusion averaged too aggressively). The
         // depth-relative form max(centerDepth * 0.02, 0.005) keeps the
-        // historical 0.01 behavior at the mid-range (centerDepth = 0.5),
+
         // tightens near edges (preserves contact sharpness where it is most
         // visible) and widens far (accepts the precision-matched neighbors
         // distant occlusion needs). Bit-identical at the mid-range default,
@@ -2141,7 +2141,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
         payload = EFX_RT_SpatialFilterScalar(uv, payload, EFX_AO_TemporalPoint, centerDepth, EFX_AO_RTSpatialFilter, bilateralDepthThreshold);
     }
     // All paths store pre-Strength occlusion (RT temporal + deterministic);
-    // the composite applies Strength uniformly (bit-identical to the former
+
     // non-temporal Strength-scaled store + verbatim read at default).
     float ao = saturate(payload * EFX_AO_Strength);
     // Scene luminance protection (the uber-RT lineage): reduce the
@@ -2149,7 +2149,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // already-dark scenes (crushed blacks) or already-bright highlights
     // (false muddy shading). lumExtreme is the squared distance from the
     // midtone: 0 at midtone 0.5 (the occlusion term passes unchanged, as the
-    // tooltip promises - the former l^2+(1-l)^2 form still cut midtone AO by
+
     // 50 percent at full protection), 1 at pure black or pure white.
     // 0 (the default) is bit-identical (no reduction).
     float lumaC = EFX_Luma(src.rgb);
@@ -2188,7 +2188,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // modes only, where a raw layer equal to the source (no contribution)
     // would otherwise be blended with itself (Add doubles the untouched
     // frame, Difference blacks it). Under Normal the raw layer IS the source
-    // wherever nothing contributes, so no scoping is needed. The former form
+
     // folded the presence into the opacity under the override as well
     // (a squared presence whenever both overrides were on) and left the
     // artistic modes blending the source with itself outside the effect.
@@ -2196,7 +2196,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // EFX_CompositeScoping): the presence scopes the composite REGION under
     // the artistic blend modes only, the user's opacity applies as-is, and
     // the grain presence pre-scales the delta under Normal only. The grain
-    // form is the suite's centralized rule: the former unconditional
+
     // aoPresence pre-scale composed with the region's artistic-mode
     // presence fold into a presence-squared grain at partial coverage.
     float aoPresence = saturate(ao * 4.0);

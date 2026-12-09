@@ -199,7 +199,7 @@ float3 EFX_Clarity_Compose(float3 srcColor, float lumaC, float outLuma)
     // the sibling recompositions bound the same way, and the 0.0 floor keeps a
     // response that drives outLuma negative (reachable at in-range settings -
     // e.g. MidtoneLow 0 against a bright band) from INVERTING the pixel: the
-    // former one-sided min() let the chroma-preserving recomposition produce a
+
     // negative gain (inverted color on FP16, black-crush on UNORM), violating
     // the technique's headline contract (luma-only math, the original chroma
     // restored - colors never shift, and certainly never invert). Floored at 0
@@ -256,19 +256,19 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // sites - one in the bypass below, one in the main path further down. They
     // are mutually exclusive per pixel (the early return ends this path). The
     // bypass keeps the EXACT-IDENTITY contract in every blend mode: what was
-    // formerly a region-0.0 EFX_CompositeMasked call (region 0 returns the
+
     // source unblended) is now the provably identical direct source return -
     // see the comment inside the bypass. The sibling Detail files (Local
     // Contrast, Sharpening, Relief) hold the SAME two-site shape for the same
     // reason: their Strength-0 bypasses were aligned to this exact-identity
-    // form (the former src-with-src composite under artistic blend modes was
+
     // a non-identity output for a neutral setting). Unifying the DD call
     // sites (or routing a bypass back through the compositor) would silently
     // break the shared exact-identity contract.
     const bool strengthActive = (EFX_Clarity_Strength > 0.0) || (debugMode >= 6 && debugMode <= 8); // pinned: the Strength-0 bypass keeps the buffer diagnostics 6-8 alive
     if (!strengthActive)
     {
-        // Exact-identity bypass output: the former call evaluated the FULL
+
         // EFX_CompositeMasked machinery (including the artistic blend modes'
         // src-with-src recombination and the 23-mode dispatch) and then provably
         // discarded every result - with sourceColor == rawColor, region 0.0 and a
@@ -319,7 +319,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const float lumaC = EFX_Luma(src.rgb);
     // Shared Intensity response scale: a direct, always-visible response
     // multiplier on top of Strength (0.25x at 0, exactly 1.0x - the
-    // historical behavior - at the 0.5 reference, 1.75x at 1). Every
+
     // implementation consumes it on its resolved deviation.
     const float responseGain = lerp(0.25, 1.75, EFX_Clarity_Intensity);
     // The wide gather spacing: Radius multiples of the base spacing, scaled
@@ -371,7 +371,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         bandLuma = lerp(fineLuma, coarseLuma, coarseWeight);
         // The response routes through the shared shaped mask (the Halo
         // Balance curve over the octave-mixed band) exactly like the
-        // single-ring implementations - the former raw (lumaC - band) * 0.5
+
         // form bypassed the curve, leaving the shared Halo Balance control
         // inert for this implementation. At the 0.5 reference the
         // half-quintic blend reproduces the raw carrier's midtone response
@@ -379,7 +379,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
         midKey = EFX_Clarity_MidKey(lumaC);
         // Guided-filter halo suppression (the state-of-the-art replacement
-        // for the former pure band-discrepancy exponential). The guided
+
         // filter's signal-to-total ratio a = signal / (signal + noise)
         // bounds the response within the local evidence: signal = the
         // pixel's deviation from its octave-mixed band (genuine local
@@ -439,7 +439,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         {
             // Out-of-contract selector (hand-edited presets; ReShade clamps
             // UI selections, not preset files): keep the exact neutral luma.
-            // The former fall-through silently aliased every unknown selector
+
             // to Midtone-Keyed Gather - rendering a different implementation
             // than the one stored, the same defect the Local Contrast /
             // Sharpening / Relief out-of-contract policies document and fix

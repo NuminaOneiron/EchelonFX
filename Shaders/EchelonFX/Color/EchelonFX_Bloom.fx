@@ -77,7 +77,7 @@ uniform float3 EFX_Bloom_HighlightTint < ui_category = "Bloom"; ui_label = "High
 uniform int EFX_Bloom_SceneAdaptationHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom: Scene Adaptation"; ui_tooltip = "Section label, not a functional control: the settings below adapt the glow to the scene content - the luminance-weighted intensity scaling and the bright-scene desaturation (both neutral at their 0 defaults). This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_Bloom_SceneIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Scene-Adaptive Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scene-adaptive bloom intensity: scales the bloom contribution by the local source luminance so brighter areas receive proportionally more bloom and dark areas receive less (the 0.25 floor prevents bloom from fully dying in shadows). 0 (the default) keeps the static intensity; values up to 2 apply progressively stronger scene-adaptive scaling across all implementations."; > = 0.0;
 uniform float EFX_Bloom_SceneSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Scene-Adaptive Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scene-luma-driven bloom desaturation: desaturates the bloom toward its own luminance in bright scenes (simulating the eye's adaptation to bright light) and keeps it saturated in dark scenes. 0 (the default) keeps the static saturation; values up to 2 apply progressively stronger scene-adaptive desaturation across all implementations."; > = 0.0;
-// The former 'Pass Optimization' toggle was removed (dead control): it only
+
 // chose between a black write and an Extract copy inside BloomScale3 for
 // implementations that never read that buffer - the tooltip itself disclosed
 // that the composite-stage output was identical at both settings. The pass
@@ -166,7 +166,7 @@ float2 EFX_Bloom_BlurSpacing(float wideMul, int quality)
 
 // True normalized Gaussian weight (the physically motivated separable-kernel
 // lineage, the SOTA camera-bloom ground truth): exp(-t^2/(2*sigma^2)) for tap
-// distance t and standard deviation sigma. The historical smoothstep-bell
+
 // approximation falls off too slowly at the outer taps (weight ~0.10 at
 // distance 2.5, ~0.88 at distance 7) which pushes bloom energy into
 // neighboring highlights and produces a softer, less-defined glow than a real
@@ -201,7 +201,7 @@ float EFX_Bloom_FireflyCoeff()
 // effect's Edge Protection control. The firefly coefficient is passed in by
 // the caller, hoisted once per kernel pass (EFX_Bloom_FireflyCoeff() is a
 // pure cascade of uniform-derived values, identical for every tap - the
-// former per-tap call form re-evaluated the cascade up to 14 times per
+
 // LineStage pixel for the same value). Per-tap depth-edge rejection stays
 // off (the Common-core helper's depthEdge=false signature is preserved, no
 // per-tap depth fetch).
@@ -281,7 +281,7 @@ float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality
 // sRGB back-buffer path (the LDR contract) gets the proper pow(2.2) round-trip
 // so the blur resolves the physically-correct diffusion shape instead of the
 // darkened non-linear sRGB blur. The non-HDR implementations keep their
-// historical sRGB-domain processing (no conversion) so every other
+
 // implementation's tuned defaults are preserved.
 float3 EFX_Bloom_Extract(float3 c)
 {
@@ -353,7 +353,7 @@ float4 EFX_Bloom_DownStage(float2 uv, int stage, int quality, sampler2D srcSampl
 // level - the ENERGY-NORMALIZED fold. The naive dual-filter recombination
 // (avg4(coarse) + fine, both terms at full weight) doubles the flat-field
 // energy through every up stage (c -> 2c -> 3c across the two up stages), a
-// ~3x pump absorbed only by the Intensity dial (verified against the
+
 // canonical dual-filter reference and the documented normalized-kernel
 // form; the shipped down kernel was already energy-neutral). The fold is a
 // convex combination instead - half the blurred coarse mean + half the fine
@@ -545,7 +545,7 @@ float4 EFX_Bloom_ExtractPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // Pass 6: composite. Implementation bloom recombination, one shared blending
 // pass, the shared depth gate (through its pre-sampled-depth form: the chain
 // gather and the gate share one depth fetch), the shared Debanding & Dithering
-// stage and the shared debug compositor. The former shared diffusion/halation
+
 // gathers moved to the dedicated EchelonFX_Diffusion.fx effect (order it
 // after this effect).
 //
@@ -623,7 +623,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
 
     // One depth fetch shared by the composite depth gate (the chain gather
     // no longer consumes depth - per-tap depth-edge rejection and the in-chain
-    // depth gate were removed with the depth-mask / focus machinery). The
+
     // gateNeedsDepth carries the positive-baseline term: the pre-sampled-depth
     // gate floors its near boundary at the framework baseline, so Full Screen
     // consumes d whenever a baseline is published (the DepthGateD caller-side
@@ -666,7 +666,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         float3 wide = lerp(bloomA, bloomB, wideMix);
         // The screen operator is an SDR [0,1] algebra on BOTH operands: the
         // preserve side folds onto saturate(src) above; the glow side folds
-        // onto saturate(wide) here. The former unclamped form let the
+
         // bright-pass's inverse-Reinhard expansion push `wide` past 1 (the
         // shipped ceiling puts bloomA/B at ~12 on white cores), where
         // 1-(1-wide)^2 folds back DOWN (screened goes negative at wide >= 2)
@@ -708,7 +708,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // HDR Highlight Bloom centers its Gaussian mix at 0.75 (the
         // highlight-biased scale weighting); every other implementation
         // centers at 1.0 (the neutral curve through scale B). The
-        // max(1.0 - 0.25, 0.0) spelling is the pinned regression form of
+
         // the 0.75 constant.
         float mean = (EFX_Bloom_Implementation == 3) ? max(1.0 - 0.25, 0.0) : 1.0;
         float spread = EFX_Bloom_CurveSpread;
@@ -746,7 +746,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // bright-pass expansion).
             // SOTA: the per-channel ACES rational is applied directly to the
             // bloom color (preserving per-channel hue ratios naturally -
-            // the former scalar luma form applied a single multiplier to all
+
             // channels, which desaturated the highlight rolloff slightly).
             // The per-channel form is the documented ACES Output Transform
             // shape (each channel compressed independently through the
@@ -825,7 +825,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // layer equals the source, which an artistic mode would otherwise blend
     // with itself (Add doubles the untouched frame, Difference blacks it).
     // The user's opacity applies as-is: the raw layer already carries the
-    // bloom's own fade through its contribution term, so the former form
+
     // that folded the presence into the opacity under Override Blending
     // applied the presence twice wherever both gates were active (the
     // squared-presence defect) and dimmed legitimately active bloom at

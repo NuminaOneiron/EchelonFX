@@ -60,7 +60,7 @@ stride law, hit band, refinement and falloff.
 //                  RESHADE_DEPTH_LINEARIZATION_FAR_PLANE outside those helpers.
 //
 // ---------------------------------------------------------------------------
-// WHY THE PREVIOUS BUILD PRODUCED NO REFLECTIONS (defects found on review)
+
 // ---------------------------------------------------------------------------
 //  D1  Reach was the spatial reference's `min(9 * depth, 1 - depth)` applied to
 //      ALL SIX cores. That is the stochastic reference's ray length. The adaptive-
@@ -115,7 +115,7 @@ stride law, hit band, refinement and falloff.
 //      FIX: current-frame radiance is captured before the resolve, the resolve
 //      consumes exactly that value, and the blend is
 //      `lerp(payload, history.rgb, history.a)` on the untouched current result.
-//  D8  The gate previously conflated the combined horizontal mode (Floors +
+
 //      Ceilings) with the no-gating All mode under one selector index, so the
 //      UI could not express "both horizontal classes" without also disabling
 //      gating entirely. FIX: the selector now exposes them as distinct entries
@@ -248,15 +248,13 @@ sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV =
 
 // ===========================================================================
 // Reflections group. Always visible as the technique's primary group
-// (: the former 'Override Base Reflectivity' category toggle is
+
 // removed - Base Reflectivity (F0) is a plain always-active setting shared
 // by every implementation). Implementation and Quality keep their primary
 // positions; the remaining settings are filed under the radio sub-category
 // headers (Composite Response, Ray Tracing, Surfaces, Surface Detail,
 // Hit Response).
 // ===========================================================================
-
-
 
 
 uniform int EFX_SSR_Implementation <
@@ -329,13 +327,13 @@ uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera 
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip = "Local camera FOV in degrees. Used only while Camera Field Of View Source is enabled (or when the framework is inactive); otherwise the Framework shared vertical FOV is inherited.";
+    ui_tooltip = "Local camera field of view in degrees. Used when Camera Field of View Source is Custom, or when the Framework is inactive; otherwise the Framework vertical field of view is inherited.";
 > = 75.0;
 
 uniform int EFX_SSR_FieldOfViewAxis <
     ui_category = "Reflections"; ui_label = "Field Of View Axis"; ui_type = "combo";
     ui_items = "Vertical\0Horizontal\0";
-    ui_tooltip = "Axis convention for the local Camera Field Of View. Applies only while Camera Field Of View Source is enabled (or when the framework is inactive); the Framework shared FOV is always vertical.";
+    ui_tooltip = "Axis convention for the custom Camera Field of View. Used when Camera Field of View Source is Custom, or when the Framework is inactive; the Framework field of view is always vertical.";
 > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
@@ -449,85 +447,6 @@ uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip = "Controls how aggressively reflections fade during camera or object movement to minimize visual artifacts. 0 (the default) keeps reflections fully responsive at all times (may show artifacts during fast motion); higher values progressively reduce the reflection contribution when motion magnitude is high, so reflections fade smoothly instead of streaking or smearing. Applied in the temporal resolve as a motion-weighted attenuation on the history blend.";
 > = 0.0;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ===========================================================================
@@ -676,7 +595,7 @@ static const float SSR_DEPTH_BOUNDARY   = 0.85;     // Stochastic SSR DEPTH_BOUN
 static const float SSR_DEPTH_FADE_START = 0.75;     // Stochastic SSR DEPTH_FADE_START
 static const float SSR_TAIL_FEATHERING  = 0.0;      // Stochastic SSR TAIL_FEATHERING
 static const float SSR_EPSILON          = 1e-6;
-// (The former SSR_DIELECTRIC_F0 register entry - the conservative-DDA
+
 // reference's dielectric surface F0 - is removed: the unified-F0 rework
 // routed every composite through the EFX_SSR_F0 slider and the constant
 // ended with zero remaining references.)
@@ -1781,7 +1700,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
     // REFERENCE: rayPos += reflectDir * RayStepSize * (viewPos.z * 2.0). The
     // reference's RayStepSize is the Ray Length neutral constant; the scale
     // multiplier applies the slider exactly once, the same constant x scale
-    // law every other core uses (the former raw-RayLength form multiplied the
+
     // slider in twice - a quadratic reach response that only matched the
     // linear law at the neutral default).
     float stepBase = SSR_RAY_LENGTH_NEUTRAL * s.rayLengthScale * (s.startPos.z * SSR_LINEAR_STEP_SCALE);
@@ -2585,7 +2504,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // buffer's no-data sentinel (the references trace everything above it).
     const float receiverBoundary = EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation);
     const float geoPresence = (centerDepth > 1.0e-4 && centerDepth < receiverBoundary) ? 1.0 : 0.0;
-    // Local depth-presence fallback for a missing legacy source or a stale
+
     // Framework variation verdict. A non-trivial receiver depth plus local
     // neighbourhood variation proves the depth buffer is bound and varying;
     // constant/dummy depth remains rejected even when the Framework is active.
@@ -2873,7 +2792,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // publishes integer-pixel offsets, so anything below 1 px is
             // effectively zero flow with no bias to trail) lifts the 0.5
             // estimated-flow bound back toward the control's full range - the
-            // former unconditional min(HistoryWeight, 0.5) made the upper
+
             // half of the slider's documented 0..0.95 range dead on every
             // pixel, moving or still.
             float hwCeil = lerp(0.95, 0.5, saturate(motionPixels));
@@ -2939,7 +2858,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // the previous depth+color bilateral gave such taps their full depth weight, so
 // they dragged the neighborhood average toward black exactly where hits are
 // sparse - the hit/miss boundaries on far upper surfaces - which compounded the
-// dark-patch regression. Every tap is now weighted by its own published
+
 // coverage (alpha), so a miss contributes nothing to either sum, exactly like
 // the reference family's premultiplied blur.
 // ===========================================================================
@@ -3022,7 +2941,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // returns the zero delta before reading the state (and the state is this
     // effect's only consumer of the texels). Passing zeros unconditionally is
     // bit-identical and saves two control-texture fetches per pixel in the
-    // override-off (default) configuration (the former unconditional fetch
+
     // form paid them in every configuration).
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
@@ -3100,12 +3019,12 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             float depthFade = EFX_SSR_CompositeDepthFade(EFX_SSR_Implementation, depth);
 
             // Unified Base Reflectivity: the six implementations share
-            // ONE always-active F0 (the former per-implementation reference table
+
             // and its 'Override Base Reflectivity' toggle are removed). Each
             // reference's shipped reflectivity is restored by setting the slider
             // accordingly (the table lives in the F0 tooltip): Stochastic 1.0,
             // Adaptive Thickness 0.5, Exponential 0.04, Glossy Blend 0.05, and the
-            // Linear Trace / Conservative DDA ports - which previously carried no
+
             // Fresnel term on top of their cores' own falloff - now receive the
             // shared Schlick term as well.
             float f0 = saturate(EFX_SSR_F0);
@@ -3122,7 +3041,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // The Glossy Blend port keeps its lineage's roughness-lerped exponent,
             // so rough glossy surfaces keep full-strength Fresnel; every other
             // implementation uses the Reflection Exponent slider directly. The
-            // former coreOwnsFalloff bypass for Linear Trace / Conservative DDA is
+
             // removed together with the override: those cores' own falloff composes
             // with the shared Schlick term now (lower F0 if the composite reads too
             // reflective on those ports).
@@ -3136,7 +3055,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // keeps the exponent-0 form at exactly F0 (= 1.0 - f0 * 0 when the
             // base is floored... precisely: pow(eps, 0) = 1, so fresnel = 1)
             // while every other configuration is bit-identical (the floor
-            // only binds where the base was exactly 0, whose former result
+
             // was NaN).
             float fresnel = f0 + (1.0 - f0) * pow(max(1.0 - NdotV, 1.0e-6), fresnelExponent);
 
@@ -3191,7 +3110,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Override presence-scaling (): compositeWeight is
     // already the reflection presence, so it passes as the composite's REGION
     // argument below and the local Override systems scope to it exactly once.
-    // (The former OverrideBlend fold of compositeWeight into the opacity was
+
     // removed - the squared-presence defect: the composite gates the blend by
     // the same compositeWeight region, so the fold dimmed every
     // partial-coverage reflection twice wherever the override was on. The
@@ -3199,7 +3118,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // likewise not applied to the region - it would double-gate.)
     float effectiveOpacity = saturate(opacity * EFX_SSR_Strength);
     // Grain presence: applied exactly once. compositeWeight is BOTH the
-    // grain presence and the composite region here, so the former form
+
     // (passing compositeWeight as the delta's presence scale as well) faded
     // the grain quadratically at partial coverage; the ternary keeps the
     // lazy skip (no synthesis where nothing reflects) while the region term
@@ -3223,7 +3142,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         {
             // The shared stage is restricted to the areas or regions
             // where the reflections are active - outside the composite region it
-            // passes through untouched (replacing the former strength-scaling
+
             // form, whose proportional fade leaked a residual dither/deband floor
             // into inactive pixels).
             float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);

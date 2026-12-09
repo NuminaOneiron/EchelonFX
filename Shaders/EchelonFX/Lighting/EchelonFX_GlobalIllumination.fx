@@ -38,7 +38,7 @@ protection, brightness protection and a light-source emitter gather.
 // accumulated radiance, A = exact frame tag of the writing frame). Neither
 // may be pooled: their contents are deliberately reused across passes and
 // frames (the explicit pooled = false annotations pin that contract - the
-// runtime default happens to match, but the lifetime requirement is a
+
 // correctness one, not a hint). Both exist whenever the effect is installed;
 // ReShade allocates effect textures per effect, so the two fullscreen RGBA16F
 // targets are the cost of hosting a temporal implementation at all (the same
@@ -167,7 +167,7 @@ uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray 
 // The one raySpread consumer that survived the removal - the SceneMips
 // cone-tracing LOD - now sources its cone half-angle from the Glossy
 // Roughness control below (the lobe's own physical cone width) instead of
-// the retired framework Ray Spread channel.
+
 uniform float EFX_SSGI_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip = "Local override for the shared camera vertical FOV (degrees, aspect-corrected). Applies only while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = 75.0;
 uniform bool EFX_SSGI_RTTemporalJitter < ui_category = "Ray Tracing"; ui_label = "Temporal Jitter"; ui_tooltip = "Local override for the shared stochastic decorrelation toggle. Applies only while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = false;
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Interleaved Gradient\0Blue Noise\0"; ui_tooltip = "Local override for the shared phase source (0 = IGN, 1 = Blue Noise). Applies only while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = 0;
@@ -204,9 +204,6 @@ uniform float EFX_SSGI_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_SSGI_FrameTimeMs < source = "frametime"; hidden = true; >;
 uniform int   EFX_SSGI_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_SSGI_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-
-
-
 
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
@@ -397,7 +394,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // same view-space setup from the same four 1px-neighborhood depth
         // taps, the same FoV tangent pair, the same normal reconstruction,
         // the same indoor/outdoor classifier and the same complexity probe.
-        // The branches previously re-fetched this ring per stage (the SSIL
+
         // comment called the re-fetch "unavoidable given the pass structure"
         // - only because the branch structure hid the taps from each other).
         // Hoisting pays the block once for every consumer: identical
@@ -459,7 +456,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // (EFX_RT_SKY_Z): a receiver at or beyond it would only trace rays
         // that sky-escape - correct but wasted work - so the RT branch hands
         // those receivers to the deterministic gather below (its own
-        // historical 0.99999 gate keeps them live; their near-sky neighbors
+
         // pass the gather's bilateral test, so the ring reads mostly-sky
         // radiance there, and the temporal implementations resolve that
         // gather estimate non-temporally in this narrow band - the
@@ -497,7 +494,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // added rays halve the per-pixel variance instead of just adding
             // one more direction. Step counts 8/12/16/24 keep the front-load
             // near-origin density while extending the far reach at Ultra for
-            // distant bounce events the former 16-step march could not reach.
+
             int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));
             int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));
             rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved,
@@ -587,7 +584,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     // normal (toward -z), and EFX_RT_MarchView marches a
                     // direction toward the camera plane until it crosses it,
                     // so the valid lobe is the one above THAT hemisphere. The
-                    // former vndfDir.z test was inverted for this convention:
+
                     // it rejected the physically valid toward-camera lobe and
                     // kept back-facing rays. Test the geometric hemisphere
                     // instead and fall back to the cosine direction only when
@@ -623,9 +620,8 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     // near-mirror lobe at 0.05 keeps a tiny footprint, a
                     // fully rough lobe at 1.0 spans the prefiltered pyramid);
                     // this restores the cone term through a control the
-                    // effect owns after the framework retired the global Ray
-                    // Spread channel (the former rtState.raySpread source
-                    // publishes a retired 0.0, which silently disabled the
+
+
                     // LOD in every configuration). The diffuse
                     // implementations keep the exact screen-distance form
                     // (coneSpread 0, bit-identical to the shipped behavior).
@@ -665,7 +661,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         float3 prevGI = (abs(prevGI4.a - EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))) < 0.25)
                             ? prevGI4.rgb : 0.0.xxx;
                         // Luminance-normalized, bounded feedback: identical to
-                        // the former (1 + prevGI * MultiBounce) while prevLuma
+
                         // stays under 4.0, and capped above so HDR history
                         // cannot diverge the accumulation. prevLuma floor
                         // guards the rcp.
@@ -696,11 +692,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                             // (the bus is read regardless of that setting),
                             // so the luminance bound here - not the SSR
                             // clamp - is what guarantees non-divergence in
-                            // the default configuration (the former comment
+
                             // claimed the SSR clamp as an unconditional
                             // precondition; it is a best-effort stabilizer,
                             // not a guarantee). It is
-                            // bit-identical to the former form while
+
                             // prevReflLuma stays under 4.0.
                             float3 prevRefl = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(march.uv, 0.0, 0.0)).rgb;
                             float prevReflLuma = max(EFX_Luma(prevRefl), 1.0e-3);
@@ -720,14 +716,14 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // dependent factor for a perceptually uniform falloff.
                         // Coefficient note: the divisor's distance term is
                         // (coefficient - 1) * t, so attenuation engages only
-                        // while the coefficient exceeds 1 - the former raw
+
                         // pow(s, 8) * 30 curve stayed below 1 across the lower
                         // two-thirds of the slider (s <~ 0.65) and those steps
                         // did nothing. The remapped coefficient 1 + 29 * s^8
                         // keeps both anchors (no attenuation at 0 - the
                         // control stays off there - and the same coefficient
                         // 30 at the maximum) and rises monotonically from the
-                        // first slider step; across the formerly-effective
+
                         // upper range it reads at most one coefficient unit
                         // (3% of the maximum) above the old curve, converging
                         // exactly at the maximum.
@@ -741,9 +737,9 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     // Color Bleed saturation control (matching the gather
                     // form, applied to the ray-traced hit radiance so the
                     // control is meaningful in RT mode too): 0 = achromatic
-                    // (luma only), 1 = full hit color. The former chroma-boost
+
                     // form was too subtle (hitChroma ~1 for most colors, so
-                    // the lerp barely changed anything) and the former
+
                     // RT-neutral form left the slider dead in RT mode.
                     float hitLuma = EFX_Luma(hitColor);
                     radiance = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_ColorBleed));
@@ -777,7 +773,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 // cosine falloff and the march distance, so outdoor scenes
                 // get sky fill instead of zero indirect from sky directions.
                 // The default sky color (black) produces zero contribution
-                // (bit-identical to the former sky-exclusion behavior).
+
                 else if (march.sky && any(EFX_SSGI_SkyColor > 0.0))
                 {
                     float skyAmbient = saturate(dot(giNormal, rayDir));
@@ -883,7 +879,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             * exp2((EFX_SSGI_DepthFalloff - 0.5) * 2.0);
         // useColorBleed removed: Color Bleed is now a saturation control
         // (0=achromatic, 1=full color) applied to EVERY implementation, not a
-        // chroma boost gated to the chromatic impls only (the former form was
+
         // too subtle - the chromaticRatio has magnitude ~1, so the lerp barely
         // changed anything - and it was 0 for the default impl, so Color Bleed
         // had no effect at all there).
@@ -901,7 +897,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         float depthRadius = EFX_SSGI_Radius / max(centerDepth, 0.02) * (1.0 + EFX_SSGI_Spread * 0.5);
         // Implementation 2 (Diffuse Color Bleed) widens the gather radius
         // slightly for a broader color-bleed reach — its distinct character
-        // now that Color Bleed is a universal saturation control (the former
+
         // useColorBleed gate was removed when Color Bleed became universal).
         if (EFX_SSGI_Implementation == 2) depthRadius *= 1.15;
         // View-space normal reconstruction and the hemisphere projection run
@@ -909,7 +905,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // HBAO/GTAO/SSIL lineage): the receiver normal projects samples onto
         // the upper hemisphere, so samples above the surface contribute more
         // than grazing-angle samples. This closes the quality gap identified
-        // by the reference lineage (per-sample normal agreement — the former
+
         // “bilateral weight already approximates this” tradeoff was wrong for
         // edge-aware and multi-scale implementations).
         // Indoor/outdoor Depth Falloff adaptation: the shared giIndoor factor
@@ -972,7 +968,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             //   - the reference's per-sample normal agreement is now provided
             //     via the shared receiver normal reconstruction (the giNormal
             //     computed above) projected onto each emitter direction — the
-            //     hemisphere projection (giEmitterNDotD) replaces the former
+
             //     approximation by the bilateral depth weight;
             //   - the reference gates the RECEIVER by brightness and
             //     spreads the seeded buffer with two separable blur
@@ -1082,7 +1078,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             float giDistFalloff = 1.0 / (1.0 + length(giToSample) * 8.0);
             // Depth bias: a tolerance subtracted from the depth difference so
             // curved or rough surfaces do not over-reject their own bleeding
-            // light; 0 (the default) keeps the exact historical comparison.
+
             float depthDifference = max(abs(neighborDepth - centerDepth) - EFX_SSGI_DepthBias, 0.0);
             // Indoor/outdoor Depth Bias adaptation: extra rejection tolerance
             // outdoors (vast depth ranges self-occlude less). At IndoorOutdoor
@@ -1118,13 +1114,13 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 weight *= lerp(1.0, lumaEdgeWeight, max(edgeAware, 0.5));
                 // Gather absolute neighbor radiance (brightness-weighted, the
                 // reference SSIL/SSGI lineage): allows color bleed between
-                // equally-bright surfaces, unlike the former positive-difference
+
                 // form which only gathered light from neighbors brighter than the
                 // receiver (a white wall next to a red wall of the same brightness
                 // got zero red bleed). The brightness weighting (neighbor x luma)
                 // naturally limits dark-neighbor contributions.
                 // Color Bleed: a proper saturation control (0 = achromatic / luma-
-                // only, 1 = full neighbor color). The former chroma-boost form was
+
                 // too subtle (chromaticRatio ~1 for most colors) and gated off for
                 // the first two implementations. This lerp from luma to full color
                 // is a true saturation blend with perceptible impact at every value.
@@ -1343,7 +1339,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // The effect-specific diagnostic handoff: view 6 renders the estimator
     // intermediates the estimate pass stored in the payload slots. The
     // payload fetch is hoisted above the diagnostic branch so both forms
-    // share one fetch expression (the former textual duplicate - same
+
     // sampler, same coordinate - was bit-identical: exactly one fetch
     // executes per path, now written once). debugMode already carries the
     // screenshot-collapsed view.
@@ -1394,7 +1390,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         // Depth-adaptive bilateral threshold (the AO/SSR forms): relative to
         // the receiver depth so the filter tightens near contact edges and
         // widens for distant geometry - bit-identical at the mid-range
-        // default (0.5 x 0.02 = the former hardcoded 0.01), better
+
         // conditioned at the extremes (the shared scale-invariant form).
         payload = EFX_RT_SpatialFilter(uv, payload, EFX_SSGI_TemporalPoint, centerDepth, EFX_SSGI_RTSpatialFilter, max(centerDepth * 0.02, 0.005));
     }
@@ -1442,7 +1438,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // Composite scoping (the suite-wide rule, centralized in
     // EFX_CompositeScoping): the presence scopes the composite REGION under
     // the artistic blend modes only, the grain presence pre-scales the delta
-    // under Normal only (the former unconditional pre-scale composed with
+
     // the region's artistic-mode presence fold into a presence-squared grain
     // at partial coverage), and the user's opacity applies as-is - with the
     // GI's deliberate master-scale fold on top (the raw layer carries the
@@ -1562,7 +1558,7 @@ float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // is bit-identical (raw backbuffer).
     if (EFX_SSGI_HDRLightmap > 0.0)
     {
-        // Bounded inverse Reinhard: the former color / max(1.1 - color, 0.001)
+
         // blew up unbounded on HDR pixels (color > 1.1 made 1.1 - color
         // negative, the max(.,0.001) floor then yielded color/0.001 = 1000x+
         // lifts that swamped the GI gather). The floor at 0.0 keeps negative

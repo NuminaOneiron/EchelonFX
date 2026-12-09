@@ -218,10 +218,10 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // Tier 2 wiring: the frame-bounds-safe reprojection composition is the
     // shared EFX_Motion_ReprojectionInFrame core - the identical canonical
     // PreviousUV + half-texel-inset bounds law the whole temporal consumer
-    // family applies, in place of the formerly hand-rolled equivalent. The
+
     // helper writes previousUV exactly when it returns true (out-of-bounds
     // coordinates are rejected, never wrapped), so the reject keeps the
-    // historical current-frame fallback bit-identically.
+
     float2 previousUV;
     if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
         return float4(src.rgb, 0.0);
@@ -233,7 +233,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // color alpha and the previous frame's epoch tag in the depth history's
     // green channel. The tag term rejects the unseeded case (a freshly
     // allocated store reads exactly 0 - no valid tag is ever 0) and any
-    // history left behind by a previous session; the epoch term closes the
+
     // tag's 2047-frame wrap, so a session disabled for exactly one tag
     // period cannot re-validate its stale history for a single frame. A
     // rejected history falls back to the current frame (weight 0).
@@ -278,7 +278,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // REPROJECTED history position instead of the current pixel, so a moving
     // surface's clamp box tracks its own history (the standard TAA form that
     // suppresses ghost trails on subpixel motion). Disabled keeps the
-    // historical current-pixel box bit-identical. The current pixel's own
+
     // color still seeds the box in both forms.
     float3 historyMin = src.rgb;
     float3 historyMax = src.rgb;
@@ -331,7 +331,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // the store-time History Clamp's Variance Moments mode applies (mean -/+
     // gamma*sigma + relax*|mean|, the shared EFX_RT_TEMPORAL_MOMENT_GAMMA /
     // EFX_RT_TEMPORAL_MOMENT_RELAX constants; the dial scales the gamma so 0
-    // is the untouched historical box). The intersection direction matters:
+
     // the moments box only ever TIGHTENS the quality-ladder box (never
     // widens it), so the clamp stays a conservative ghost cure at every dial.
     if (EFX_TAA_VarianceClamp > 0.0)
@@ -339,7 +339,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 momentsMean, momentsVar, momentsLo, momentsHi;
         // The moments come from the SAME center as the quality-ladder box:
         // with Motion-Aligned Clamp Box on, both statistics describe the
-        // reprojected history's neighborhood. The former current-pixel form
+
         // intersected a history-aligned box with the background surface's
         // moments - tightening the box against the wrong surface's
         // statistics exactly on the moving edges the aligned box exists for.
@@ -361,7 +361,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float colorDelta = max(abs(src.r - historyClamped.r), max(abs(src.g - historyClamped.g), abs(src.b - historyClamped.b)));
     float colorAgreement = saturate(1.0 - colorDelta * EFX_TAA_ColorReject);
     float depthAgreement = 1.0;
-    // Reuses the pass's own trio fetch (EFX_FW0R/EFX_FW1R above) - the former
+
     // form re-fetched texels 0 and 1 here under different local names.
     if (EFX_TAA_UseDepth && EFX_Kernel_DepthUsable(EFX_TAA_DepthAvailable, EFX_FWActiveR, EFX_FW1R))
     {
@@ -519,7 +519,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // their passthrough base); the shared DD views 12-14 fall through to the
     // composite and analyze the EFFECT's output, so the fetch gate must keep
     // them on the resolved sampler exactly like the AA/DN/ATR siblings' DD
-    // views do (the former < 6 form left them previewing the DD systems over
+
     // the pristine frame instead of the stabilized output).
     float4 raw = src;
     if (debugMode < 6 || debugMode >= 12)
@@ -552,7 +552,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // The uniform-resolved tap count is the loop bound itself: [loop]
         // keeps it a real dynamic loop on every target, the per-iteration
         // tail-guard branch is gone, and the executed iterations (k = 1..
-        // radius) are identical to the former break-guarded form.
+
         [loop] for (int k = 1; k <= radius; ++k)
         {
             float t = (float)k / (float)radius * EFX_TAA_MotionBlurStrength;
@@ -696,7 +696,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // published, but its confidence sits below the local threshold, so
         // the resolve takes the current-frame fallback at this gate - a
         // distinct reason from the color/depth-agreement rejection below
-        // (the prior form bucketed these pixels as orange, misreporting the
+
         // rejection cause).
         float confidenceThresholdDebug = EFX_TAA_OverrideMotion ? EFX_TAA_MotionConfidence : -1.0;
         if (confidenceThresholdDebug >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThresholdDebug)
@@ -711,7 +711,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // The freshness comparison reads THIS frame's tags: the technique's
         // pass order is Resolve -> StoreColor -> StoreDepth -> Output, so by
         // the time Output runs the history texels already carry the current
-        // frame's tag/epoch (the former PreviousTag/PreviousEpochTag forms
+
         // compared tag(N) against tag(N-1), a difference of exactly 1 - the
         // white stale bucket fired for every pixel that passed the earlier
         // gates and the orange/green buckets below were unreachable).

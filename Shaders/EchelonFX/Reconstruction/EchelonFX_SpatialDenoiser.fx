@@ -55,7 +55,7 @@ float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float cent
     // Rational bilateral weights avoid exp() in the tap loop and behave smoothly
     // for LDR and HDR values. The center color/depth are not transformed; the
     // center luminance arrives pre-hoisted (the invariant EFX_Luma(center) call
-    // the former form re-evaluated per tap - the same hoist the A-trous
+
     // implementation performed).
     float colorDelta = max(abs(centerLuma - EFX_Luma(neighbor)),
                            max(max(abs(center.r - neighbor.r), abs(center.g - neighbor.g)), abs(center.b - neighbor.b)) * 0.25);
@@ -72,7 +72,7 @@ float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float cent
 }
 
 // Gaussian spatial weight: exp2(-(dx^2+dy^2)/(2*sigma^2)) in texel units.
-// Returns the legacy constant (1.0 axial / 0.5 diagonal) when SpatialSigma is
+
 // zero so the default behavior is bit-identical to the default form.
 float EFX_DN_SpatialWeight(float dxTexels, float dyTexels, float legacyWeight)
 {
@@ -136,7 +136,7 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // The center depth serves the filter's edge stop AND the region gate: the
     // fetch predicate carries the DepthGateD caller-side obligation (usable
     // depth with a named range or a positive baseline) plus the filter's own
-    // depth-validity need - the former form fetched the same texel twice
+
     // whenever both were active (here, then inside the uv-form gate).
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
     // The center depth is consumed by the bilateral edge stop (impls 0/1),
@@ -278,7 +278,7 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     else if (EFX_DN_Implementation >= 0 && EFX_DN_Implementation <= 1)
     {
         // The bilateral family (Cross-Bilateral 5-Tap / Atrous-Inspired 9-Tap).
-        // The former bare else also caught hand-edited out-of-contract
+
         // selector values (>= 4), silently aliasing them onto the
         // Cross-Bilateral resolve; the explicit in-contract bound routes them
         // to the neutral rawRGB = src.rgb initialization instead (the Detail
@@ -347,7 +347,7 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                 {
                     // 2nd-order diagonal taps (Ultra only): widen the corner
                     // coverage at 2x dilation. These share the existing
-                    // diagonal spatial weight (0.5 legacy) scaled by the
+
                     // Gaussian sigma when nonzero.
                     float3 ne2 = EFX_SampleColor(uv + float2( ox2.x, -oy2.y)).rgb;
                     float3 nw2 = EFX_SampleColor(uv + float2(-ox2.x, -oy2.y)).rgb;

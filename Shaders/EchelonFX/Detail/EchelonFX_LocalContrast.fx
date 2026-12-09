@@ -28,7 +28,7 @@ shape the response.
 
 // Low-resolution block statistics for the CLAHE Luma Normalization
 // implementation (4): R = block min luma, G = block max luma (B/A unused,
-// kept zero/one - a former block-mean payload no implementation reads).
+
 // Fixed quarter-resolution storage; the analyzed block size is a
 // runtime loop scaled by the Quality selector, so quality does not change
 // texture descriptors. Transient per-frame data, pooled.
@@ -181,7 +181,7 @@ uniform int EFX_LC_Debug <
 
 // Highlight/shadow protection gates from the shared contract thresholds,
 // resolving through the shared Common-core EFX_ToneGate (the mathematical
-// core was promoted in round 7 when Sharpening gained its own opt-in pair;
+
 // this wrapper binds the effect's uniform pair to the shared form).
 float EFX_LC_ToneGate(float lumaCenter)
 {
@@ -190,7 +190,7 @@ float EFX_LC_ToneGate(float lumaCenter)
 
 // The quality-scaled, Detail-biased analysis neighborhood is the shared
 // EFX_RingNeighborhood in Core/EchelonFX_Common.fxh (identical ring structure
-// and weights as the former file-local fetch; it also returns every fetched
+
 // color so the implementations below never re-sample the same taps).
 
 // Amplitude-band gain transfer (adaptive-IIR local contrast methodology):
@@ -198,7 +198,7 @@ float EFX_LC_ToneGate(float lumaCenter)
 // cosine ramp), then decays smoothly back to half the peak at 21/255 and
 // settles there beyond the band, so sub-noise and extreme-amplitude detail
 // are damped while mid-amplitude texture gets the full response. The three
-// segments join continuously (the former form held the full peak up to
+
 // 21/255 and then jumped straight to half the peak - a response cliff that
 // popped on high-detail regions as their amplitude crossed the boundary).
 float EFX_LC_AmplitudeGain(float amplitude, float peak)
@@ -245,7 +245,7 @@ float4 EFX_LC_StatsPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
               : ((statsQuality == 1) ? 6 : 4));
     float halfBlock = (float)block * 0.5;
     // Half-float range sentinels (the target format's representable span):
-    // the former [2.0, -1.0] seeds silently clamped the measured range to
+
     // that window, contradicting the documented unclamped extended-range
     // contract above (scRGB luma above 2.0 read as min = 2.0 on bright HDR
     // content, mis-anchoring the CLAHE normalization).
@@ -287,7 +287,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_LC_FrameCount);
     // Centralized depth-range resolution: the per-effect Override toggle routes
     // to this effect's own uniforms, otherwise the framework globals apply
-    // (historical defaults when the framework is not running). See the shared
+
     // EFX_Kernel_DepthState / EFX_Kernel_DepthGate contract in the kernel header.
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_LC_OverrideDepth, EFX_LC_DepthLayer, EFX_LC_DepthNear, EFX_LC_DepthFar, EFX_LC_DepthCull, EFX_LC_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_LC_OverrideBlend, EFX_LC_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -360,16 +360,16 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // consumes it; each branch adds its own response character on top.
     float responseGain = lerp(0.25, 1.75, EFX_LC_Intensity);
     // Edge Protection leverage matches Sharpening's (max(0, 0.7 + (EP-0.5)*4)):
-    // both reach 0 at EP=0 (gate fully open) and 0.7 at the 0.5 historical
+
     // reference; the upper half (0.5->1.0) widens to 2.7 so the slider has
-    // meaningful leverage at high protection (the former lerp(0, 1.4) range
+
     // was too weak — EP 0..1 only attenuated the residual ~14% at typical
     // contrast; this ~doubles the leverage, consistent with Sharpening).
     // Implementations 1-2 consume it as their edge gate; implementation 0
     // resolves its gate through the shared guided-filter coefficients
     // instead, and the CLAHE/Kuwahara/fusion implementations gate through
     // their own response shapes.
-    float edgeCoeff = max(0.0, 0.7 + (EFX_LC_EdgeProtection - 0.5) * 4.0); // 0.5 -> historical 0.7 gate
+    float edgeCoeff = max(0.0, 0.7 + (EFX_LC_EdgeProtection - 0.5) * 4.0);
     float3 result = c;
     float3 diagnostic = 0.0.xxx;
 
@@ -455,11 +455,11 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // create halos across edges: a -> 1 on edges (gate -> 0, no
         // amplification across the edge), a -> 0 on flat regions (gate -> 1,
         // full amplification of genuine local detail). This supersedes the
-        // former range-based gate (saturate(1 - (hi - lo) * edgeCoeff)) which
+
         // was an ad-hoc approximation of the same property without the
         // variance-domain derivation.
         // The variance is the TRUE ring-1 variance over the taps already in
-        // registers (E[x^2] - E[x]^2): the former Popoviciu bound (range^2/4)
+
         // over-estimates every textured distribution with an outlier by >= 2x,
         // clamping the gate near zero on textured regions the guided model
         // should enhance - while on true edges (a two-point distribution at
@@ -471,11 +471,11 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // gate entirely, gate = 1.0); small eps at EP -> 1 (tight gating,
         // strong halo suppression). The calibration matches the shipped
         // range-gate response at the 0.5 reference (eps ~0.05 reproduces the
-        // historical 0.86 gate at typical ring contrast), so the default
+
         // renders close to the default behavior while the slider endpoints
         // deliver the full SOTA range. Intensity shapes the gate softness AND
         // scales the response (preserved).
-        // (The former lumaRange local was a dead store - the range-based gate
+
         // it fed was superseded by the variance-confidence form below.)
         // True variance from the ring-1 taps: the axial four always, the
         // diagonal four at Balanced and above (Performance's ring is
@@ -493,7 +493,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float localVar = max(lumaSqSum * rcp(lumaCount) - lumaMean * lumaMean, 0.0);
         float epsGF = lerp(0.1, 0.001, saturate(EFX_LC_EdgeProtection));
         // Tier 2 wiring: the guided-filter local linear model's closed-form
-        // ridge-regression coefficient. Here the guide and the target are the
+
         // same signal (the ring span variance), so the shared
         // EFX_GuidedCoefficients solve (EchelonFX_Common.fxh) reduces to the
         // exact closed form a = localVar / (localVar + eps) with a zero
@@ -568,7 +568,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // True per-quadrant luma variance: E[x^2] - E[x]^2 over the
             // quadrant's own four members (center, its two axial taps and its
             // diagonal tap - every luma already in registers from the shared
-            // fetch). The former proxy (quadrant-mean-to-center distance plus
+
             // an axial cross difference) biased sector selection toward axial
             // structures; the canonical quadrant variance treats all
             // orientations equally and tracks diagonal edges correctly.
@@ -645,7 +645,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // bilinearly interpolated between blocks, plus an optional smoothstep
         // S-curve. Chroma is preserved through a bounded luma-ratio
         // reconstruction (CLAHE methodology, original implementation).
-        // (EFX_ClampUV removed from the stats fetch: on the PostProcessVS
+
         // pixel-center uv domain it is the identity, and its full-res
         // half-texel clamp is a no-op against this quarter-res texture with
         // CLAMP addressing - the first stats texel center sits far inside the
@@ -672,7 +672,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // stretch factor is already <= 1 (the range floor does not engage);
         // low-variance blocks (mx - mn small) are bounded to the clip ceiling
         // instead of being stretched by the full rangeFloor/(mx-mn) ratio.
-        // The historical rangeFloor behavior is preserved whenever the
+
         // stretch factor is below the clip ceiling (bit-identical for
         // in-contract block statistics where span == max(mx-mn, rangeFloor)
         // and the resulting stretch is <= the ceiling).
@@ -691,7 +691,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // Intensity response scale: the normalization excursion scales around
         // 1.0 (exactly the un-scaled remap at the 0.5 reference).
         // Symmetric regularization of the ratio (the same 0.05 on both
-        // sides): the former one-sided floor on the denominator DAMPED the
+
         // remap below lumaC 0.05 and could invert its direction (a pixel the
         // remap said to brighten x3 at lumaC 0.01 read 0.73 - darkened). The
         // symmetric form keeps the exact ratio where lumaC >> 0.05, preserves
@@ -814,7 +814,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Any other selector value (hand-edited presets; ReShade clamps UI
     // selections, not preset files) keeps the pre-initialized neutral
     // result = c - the same out-of-contract policy the Sharpening, Bloom and
-    // HDR composites document (the former silent alias to Exposure-Fusion
+
     // rendered a different implementation than the one selected).
 
     // Full-screen pass: region is the shared depth-range gate (presence 1.0),
@@ -834,7 +834,7 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // documented exemption policy the depth-of-field and bloom composites use.
     if (debugMode != 6)
         {
-            // (The former EFX_LC_Strength > 0.0 conjunct was provably dead
+
             // here: the Strength-0/debug-6 bypass above already returned, and
             // view 6 never reaches the DD stage.)
             if (EFX_LC_OverrideDD)

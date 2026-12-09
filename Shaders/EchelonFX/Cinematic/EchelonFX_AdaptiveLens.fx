@@ -120,11 +120,6 @@ uniform float EFX_AL_FlarePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Vignette Presence Gain"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Scales vignette contribution to the lens-presence mask used by local overrides. 0 excludes it; 1 preserves full vignette presence."; > = 1.0;
 
 
-
-
-
-
-
 // ---------------------------------------------------------------------------
 // 2. Lens Dirt (the unified lens dirt framework instantiated PER PATHWAY:
 //    the ambient dirt pathway and the dirt modulation pathway each carry
@@ -132,7 +127,7 @@ uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category 
 //    sharpness/softness, own flips, own color tint mode with its tint and
 //    Color Response blend, own coverage — while relying on the same
 //    underlying functional architecture: the shared EFX_AL_DirtFetch and
-//    EFX_AL_DirtTinted; the former Procedural Dirt variant and Dirt
+
 //    Scatter controls were removed — minimal visual contribution)
 // ---------------------------------------------------------------------------
 // --- Framework: the ambient dirt pathway (Layer A) ---
@@ -140,7 +135,7 @@ uniform int EFX_AL_DirtAmbientHeader < ui_type = "radio"; ui_category = "Lens Di
 
 uniform bool EFX_AL_UseAmbientDirt < ui_category = "Lens Dirt"; ui_label = "Enable Ambient Dirt"; ui_tooltip = "Toggle the ambient dirt pathway: the quadratic bright-pass diffused by a 12-pass (H,V) 9-tap Gaussian at 1/16 resolution, the clamped mirrored light field, the center-weighted smart-weight gate (Dirt Lens Threshold / Dirt Lens Intensity, 0.85 ceiling), the four-step lens accumulation through this layer's dirt texture, and the Light Intensity screen blend with the low-luminance fallback. When on, the flares also interact with this layer's dirt texture (the grime absorbs flare light). When off, the whole chain, including its passes, writes zero. Works on existing scene light only."; > = false;
 
-uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "The ambient layer's own dirt texture. The nine built-in entries hold fixed menu positions 0-8; PNGs added to Textures/EchelonFX/LensDirt are appended after them (run the efx_catalog tool after adding files, then reload effects). The texture masks the ambient pathway's lens accumulation and, with Dirt Texture Overlay enabled, is the overlay itself."; > = 0;
+uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "Texture used by the ambient dirt pathway. Built-in textures appear first, followed by available EchelonFX lens-dirt assets."; > = 0;
 
 uniform float EFX_AL_AmbientDirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The ambient layer's dirt coverage multiplier: scales the dirt texture's effective opacity before the pathway uses the pattern, and scales the flare interaction's grime occlusion. 0 = no coverage (the pattern vanishes); 1 = full coverage. A pure attenuation multiplier - never adds light."; > = 1.0;
 
@@ -174,7 +169,7 @@ uniform int EFX_AL_DirtModulationHeader < ui_type = "radio"; ui_category = "Lens
 
 uniform bool EFX_AL_UseLensDirt < ui_category = "Lens Dirt"; ui_label = "Enable Dirt Modulation"; ui_tooltip = "Toggle the dirt modulation pathway: this layer's dirt texture coverage (its own texture, sharpness, inversion, color mode and coverage settings below) attenuates the frame where the source mask makes it visible, with the light-driven Dirt Texture Overlay painted back on top and tinted through this layer's own color settings. Lens dirt blocks existing light - it never generates new light or bloom. Layers with the ambient dirt pathway above for multi-layered dirt composition."; > = false;
 
-uniform int EFX_AL_DirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "The modulation layer's own dirt texture. The nine built-in entries hold fixed menu positions 0-8; PNGs added to Textures/EchelonFX/LensDirt are appended after them (run the efx_catalog tool after adding files, then reload effects)."; > = 0;
+uniform int EFX_AL_DirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "Texture used by the dirt-modulation pathway. Built-in textures appear first, followed by available EchelonFX lens-dirt assets."; > = 0;
 
 uniform float EFX_AL_DirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The modulation layer's dirt coverage multiplier: scales the dirt texture's effective opacity before the pathway uses the pattern. 0 = no coverage (the modulation pathway attenuates nothing); 1 = full coverage. A pure attenuation multiplier - never adds light."; > = 1.0;
 
@@ -205,72 +200,7 @@ uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The MODULATION layer's chroma adaptation: progressively couples the resolved dirt tint toward the scene's dominant light-source chromaticity (a shared 8-tap luminance-weighted ring estimate), keeping the tint's own luminance - warm scene light warms the grime, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Tint Mode (unlike the Chroma mode, which replaces the tint outright, adaptation blends it continuously), so the layer keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved tint unchanged; 1.0 fully adopts the dominant chroma. The estimate is fetched once per pixel and shared with the ambient layer's own Color Adaptation (both defaulting to 0, the ring's 8 marginal fetches never execute)."; > = 0.0;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- Framework: the dirt modulation pathway (Layer B) ---
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ---------------------------------------------------------------------------
@@ -279,7 +209,7 @@ uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // ---------------------------------------------------------------------------
 // The THREE per-category Application Mode combos (Ghost /
 // Chapman / Anamorphic) were REMOVED. All three categories now ALWAYS
-// composite via the Environmental path (the former value 1): the per-feature
+
 // CA Visibility displaced-source deltas (Sprite CA, Anamorphic CA, Vignette
 // CA) run when their sliders are > 0, and the composite-tail CA fringe runs
 // the LINEAR-HDR form unconditionally. The Plain (display-referred) form was
@@ -425,28 +355,6 @@ uniform float EFX_AL_AnamorphicDaytimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Nighttime Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The average scene brightness below which anamorphic flares resume (nighttime detection). Forms a smooth transition band with the Daytime Threshold. Must be lower than the Daytime Threshold (equal or inverted values are clamped into a finite, monotone ramp)."; > = 0.4;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Shaft Highlights (the uniform name EFX_AL_ShaftClarity is kept for preset
 // compatibility; only the UI label and tooltip differ): creates HIGHLIGHTS on objects blocking the flare
 // shafts (the streaks that wrap around an occluder's silhouette). The flare
@@ -464,7 +372,6 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // ray composite); 1.0 = the maximum edge boost (the around-object streaks
 // dominate). Only impacts the shafts - the flare sprite and other categories
 // are unaffected.
-
 
 
 // Shaft Highlight Depth Bias: the depth where the highlight suppression
@@ -507,13 +414,6 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // Only active when Shaft Highlights > 0.
 
 
-
-
-
-
-
-
-
 // Shaft Response: how strongly the OBJECT-BLOCKING light tracking rays
 // (the around-occluder ghosting streaks the Shaft Highlights system boosts)
 // react to movement and to the flare's starburst animations (Starburst
@@ -543,10 +443,6 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // enabled. 0.0 (the default) disables the gate entirely (bit-identical).
 
 
-
-
-
-
 // Sprite CA Visibility: per-feature CA visibility for the FLARE SPRITE ONLY (NOT the
 // light shafts). When 0 (the default), no displaced-source CA fetch runs for
 // the flare sprite. When > 0, applies the centralized Chromatic Aberration
@@ -557,7 +453,7 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // sprite actually contributes. The light shafts are DECOUPLED from this
 // slider (the shafts have their own Shaft Intensity / Scale / Curve
 // controls) so the sprite CA never bleeds into the shaft composite. Only
-// active while Override Chromatic Aberration is enabled (the former Ghost /
+
 // Chapman Application Mode selectors were removed - every category now
 // composites via the environmental path unconditionally). The displaced
 // samples come from the FLARE BUFFER (the sprite field), not the back
@@ -589,8 +485,6 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // --- Category: Ghost Flares (independently toggleable) ---
 
 
-
-
 // The Ghost Application Mode was removed (the Plain/Environmental
 // per-category combo). The category now ALWAYS composites via the
 // Environmental path: the per-feature Sprite CA displaced-source delta runs
@@ -600,16 +494,7 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // interaction mechanism) plus the lensPresenceMask scoping.
 
 
-
-
-
-
-
-
-
 // --- Category: Chapman Flare (independently toggleable) ---
-
-
 
 
 // The Chapman Application Mode was removed (the Plain/Environmental
@@ -617,24 +502,7 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // Environmental path (see the Ghost Application Mode removal note above).
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- Category: Anamorphic Flares (independently toggleable) ---
-
-
 
 
 // The Anamorphic Application Mode was removed (the
@@ -646,41 +514,16 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // Visibility), and the linear-HDR composite-tail CA fringe runs.
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Streak Ringing (EFX_AL_AnamorphicRinging) and Streak Spectral
 // (EFX_AL_AnamorphicSpectral) were REMOVED. Their functionality is now
 // integrated into the Anamorphic CA Visibility setting as part of the
 // additive CA effects: the concentric intensity ringing frequency (the
-// former Ringing) and the per-channel spectral phase offset (the former
+
 // Spectral) are both driven by EFX_AL_AnamorphicCAVisibility inside
 // EFX_AL_AnamStreakPS. The chromatic ringing component is the chromatic CA
 // effect, and the spectral phase offset is the per-channel chromatic
 // separation the CA visibility controls — the two are unified under the
 // single Anamorphic CA Visibility slider.
-
-
-
 
 
 // Anamorphic CA Visibility: per-feature CA
@@ -693,17 +536,13 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // channel axis-direction phase offset along the streak axis), scaled by
 // this visibility slider and the streak's local presence (the streak
 // magnitude channel the streak pass publishes in the flare buffer's alpha).
-// The former Streak Ringing (the concentric intensity modulation
+
 // frequency) and Streak Spectral (the per-channel spectral phase offset)
 // sliders are now BOTH driven by this single Anamorphic CA Visibility
 // setting: the chromatic ringing frequency and the per-channel spectral
 // phase shift are folded into the additive CA effects as the chromatic
 // ringing component of the streak's CA. Only active when Override
 // Chromatic Aberration is enabled.
-
-
-
-
 
 
 // ---------------------------------------------------------------------------
@@ -713,7 +552,7 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 //    rectangle metric transition with Radius-governed corner curvature,
 //    and the bidirectional adaptive response to the Lens Dirt and Lens
 //    Flare effects; the ReGrade mechanical/cosine-fourth model lineage;
-//    the former Mouse Tracking clear zone was removed with its subgroup)
+
 // ---------------------------------------------------------------------------
 uniform bool EFX_AL_UseVignette < ui_category = "Lens Vignette"; ui_label = "Enable Lens Vignette"; ui_tooltip = "Toggle the Lens Vignette: the optical edge falloff of a real camera lens, layered between the dirt pathways and the flare composite. Two physically distinct components (the Vignette Model selector): the MECHANICAL vignette (the lens barrel occludes off-axis scene light at wide angles - a linear transmission ramp that reaches full darkening at the Radius) and the SENSOR vignette (the cosine-fourth law: illumination on the sensor plane falls with the fourth power of the cosine of the incident angle - a smooth never-zero falloff). Combined multiplies both. The falloff is adaptive: it responds to the Lens Dirt and Lens Flare effects (the Adaptive Response sliders below), the flare composite lands ON TOP of the vignetted image (internal reflections are not subject to the scene-side mechanical occlusion, so streaks and ghosts punch through the darkened corners), and the four per-side sliders (a 0-based reach: 0 = no darkening from that edge, 1.0 = the neutral shared falloff, above 1.0 = the darkening extends further inward) shape each edge independently for asymmetric falloff, while the Shape slider transitions the vignette between the oval and a rounded-rectangle form whose corner curvature follows the Radius. When off, or the master Enable is off, or Strength is 0, the whole computation is bypassed (the vignette factor short-circuits to exactly 1 and nothing is fetched). Pure multiplicative attenuation of existing light - it never adds light.";  ui_category_closed = 1;> = false;
 
@@ -754,43 +593,6 @@ uniform float EFX_AL_VignetteAnimSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_AL_VignetteAnimShape < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly scene motion contracts the vignette radius. 0 = no radius change (the radius stays at the slider value regardless of motion); 1.0 = maximum contraction (up to 30%% radius reduction at full motion)."; > = 0.5;
 
 uniform float EFX_AL_VignetteAnimSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly scene motion tightens the vignette falloff. 0 = no softness change; 1.0 = maximum tightening (up to 75%% softness reduction at full motion, producing a harder edge during fast motion)."; > = 0.5;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // Vignette CA Visibility (a STANDALONE setting in the
@@ -911,7 +713,7 @@ float3 EFX_AL_DirtFetch(float2 uv, int variant, float sharpness, bool invH, bool
 // framework's global CA pass run), so every CA implementation - RGB Shift,
 // Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile - renders
 // its own distinct result on the ghost/Chapman flare sprite exactly as it
-// does on the back buffer (the former local offset approximation collapsed
+
 // modes 2-4 into a single radial form, which broke the visual distinctness
 // the shared contract requires). When CA is disabled, returns the plain
 // sample (bit-identical). Governed by CA Strength.
@@ -941,7 +743,7 @@ float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength
 // dirt texture's own RGB untouched (the default behavior); 1 returns a
 // gentle 1.5x luminance lift of the texture color (the chromaticity
 // preserved, the brightness raised without normalizing the texture's own
-// luminance range - the former luminance normalization amplified the chroma
+
 // and produced exaggerated colors).
 // Natural applies the warm lens-grime tone every dirt layer shares (the same
 // value the Dirt Tint controls default to); Chroma and Source consume the
@@ -1196,7 +998,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     // A fixed 0.02 softness feathers the boundary so the gate never shows as a
     // visible edge. The depth sample is reused for the Shaft Highlights
     // Highlights > 0.
-    // Verification: this gate EXCLUSIVELY affects the streaks
+
     // produced by Shaft Scale and Shaft Curve (the light tracking rays around
     // objects blocking the sprite). It does NOT affect the flare sprite
     // itself — the sprite is rendered in the flare chain (EFX_AL_FlarePS,
@@ -1313,7 +1115,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
         // the highlight extends farther around the occluder's silhouette
         // (sub-surface scattering-like outward bleed). At Spread 0 the kernel
         // is the verbatim 1-pixel cross (bit-identical); the shared helper
-        // saturate()s the slider exactly like the former inline form (the
+
         // 0-2 slider range still saturates at 1, as before).
         // Thickness additionally samples a second, wider cross and max's it
         // into the magnitude (the SSS band dilation, gated on thickness > 0 -
@@ -1330,7 +1132,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
                                      saturate(EFX_AL_ShaftHighlightBlur),
                                      saturate(EFX_AL_ShaftHighlightBloom));
         const float edgeMag = edgeSample.magnitude;
-        // (edgeMag > 0 covers the main band exactly like the former
+
         // occluderEdge > 0 guard - both edge shapings are monotonic positive
         // maps of the magnitude; the bloomMagnitude term admits the pixels
         // where only the far ring sees the silhouette, which is exactly where
@@ -1393,7 +1195,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
                 const float reachMod = max(0.25, 1.0 + shaftResp * 0.20 * starburstEnv);
                 shaft *= reachMod;
                 // The edge boost modulation (a bounded swing - reduced from
-                // the former +/-50% to +/-35% so the response at 1.0 stays
+
                 // Believable instead of strobing).: the swing rides
                 // the shared boost factor's boostModulation parameter instead
                 // of multiplying a local edgeBoost (the caller-side wrapper
@@ -1418,7 +1220,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
             // so no sprite / no shaft intensity means no highlights - the
             // exact analogy Virtual Lights' scene-luminescence linkage
             // documents), so no additional gate is consumed here and the
-            // resolved boost is bit-identical to the former ungated form.
+
             const float highlightBoost = EFX_Highlight_BoostFactor(
                 edgeMag, EFX_Luma(shaft), clarityAmt, scatterAmt,
                 saturate(EFX_AL_ShaftHighlightDepthBias),
@@ -1433,7 +1235,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
             // boost above the base 1.0), NOT the diffuse shaft rays. The prior
             // form multiplied the entire boost (including the base 1.0) by the
             // gate, which gated the diffuse shaft everywhere - leaking into the
-            // flare sprite brightness. The fix: the shared factor returns
+
             // 1.0 + edge_portion, and this wrapper scales ONLY that portion by
             // the floor gate before recombining. In non-edge areas (boost =
             // 1.0) the portion is 0, so the diffuse shaft is completely
@@ -1441,7 +1243,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
             // near-depth floor does not suppress diffuse rays. NOTE the gate
             // identity: the shaftDepthGate read here is the OUTER near-floor
             // gate (1.0 while Shaft Near Depth Floor is 0 - bit-identical to
-            // the depth-uniform form); the bias/falloff suppression the former
+
             // inner const carried is consumed inside the shared factor.
             shaft *= 1.0 + (highlightBoost - 1.0) * shaftDepthGate;
         }
@@ -1466,7 +1268,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     // full-screen 'Enable Ray Tracing' switch governs it (texel 7.x) - the
     // effect has no Override Ray Tracing group, so the global setting applies
     // exactly like every other shared system. Framework-off keeps the
-    // historical thickness-gated behavior.
+
     if (EFX_AL_ShaftOcclusionThickness > 0.0)
     {
         // The master verdict (and its two control texels) sits INSIDE the
@@ -1531,7 +1333,7 @@ float3 EFX_AL_FlareSpriteMask(float2 uv, float3 field)
     // breathing stays clearly visible across the meaningful slider positions
     // (the slider default remains 0 = static scale).
     const float zoomPulse = 1.0 + saturate(EFX_AL_StarburstRange) * 0.18 * sin(EFX_AL_Timer * 0.0011);
-    // The sprite UV: the combined drift + zoom-pulse scale. The former
+
     // Starburst Length slider (a separate spike-arm length oscillation) was
     // removed — its effect overlapped with the Starburst Range zoom pulsation
     // (both animate the spike arms' radial reach using the same temporal
@@ -1815,7 +1617,7 @@ float3 EFX_AL_GetDnB(float2 coords)
     // 1.0 for a pure-white source at every threshold position; the 0.05
     // headroom floor keeps threshold 1.0 meaning 'only pure white'), while
     // the Chapman Intensity slider - applied at the chain's output in
-    // FlarePS - alone governs the lenses' visibility. The former
+
     // (luminance - threshold) x Intensity gate made the intensity track the
     // threshold: raising the threshold dimmed the Chapman lenses themselves.
     float ramp = saturate((dot(EFX_SampleColor(coords).rgb, 0.333) - EFX_AL_ChapmanThreshold)
@@ -1928,7 +1730,7 @@ float3 EFX_AL_AnSourceGate(float2 coords)
     // floor still let ordinary mid-bright scene content (0.3-0.8) partially
     // pass, and the streak's DC-normalized row sum then amplified that
     // residue across the entire display at low slider positions (the user-
-    // visible "threshold 0 floods the screen" regression). 0.85 restricts
+
     // the gate to genuinely intense sources at ANY slider position - ordinary
     // scene content at or below 0.85 can never spawn streaks - while the ramp
     // width adapts to the remaining headroom (3 x (1 - t), the maximum
@@ -1954,7 +1756,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // The sibling anamorphic-chain stages' framework-resolved diagnostic
     // routing: the keep-alive verdict follows the framework's global Debug
     // routing (EFX_Kernel_Debug) exactly like StreakPS / SoftPS / FlarePS.
-    // The former raw-local form kept this pass zero-filled while the
+
     // framework-routed streak views (8/9) were alive, so the Source pass's
     // contribution to the routed view was empty. Texels 0 and 2 only (the
     // Kernel's uniform-trio contract: stages that do not consume the
@@ -2000,7 +1802,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         // band, so the detected field is provably zero - the ladder is
         // skipped exactly like the shipped hard cut). Inside the band the
         // continuous factor scales the detected field: the documented
-        // pop-free transition (the former `>= 0.5` cut snapped the streaks
+
         // off in a single frame at the band midpoint despite the tooltip's
         // "free of popping" promise).
         if (bypassFactor >= 1.0)
@@ -2073,7 +1875,7 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 // bilateral tap pairs walk each blade direction (Rotation spins the
 // pattern; Streak Count adds rotational duplicates at even TAU/blades
 // steps, sharing the kernel); the anamorphic axis stretch (Ratio) scales
-// the offsets. The doubled pair count (the former ten) halves every tap
+
 // gap so the bright core of the streak reads as ONE CONTINUOUS LINE
 // instead of disconnected circular elements (the user-visible beading:
 // the visible kernel energy concentrates in the first taps, where ten
@@ -2095,7 +1897,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     const float4 EFX_FW0Streak = EFX_Kernel_Texel(0);
     // Texel 1 pairs the uniform trio AND feeds the streak-axis CA resolution
     // below (the centralized caMode/caStrength global values live in its
-    // .z/.w channels - the former "unused locally" note went stale when the
+
     // CA resolution moved into this pass).
     float4 EFX_FW1Streak = EFX_Kernel_Texel(1);
     float4 EFX_FW2Streak = EFX_Kernel_Texel(2);
@@ -2126,9 +1928,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // Streak Ringing and Streak Spectral were removed; the
     // chromatic ringing frequency and the per-channel spectral phase offset
     // are now BOTH driven by EFX_AL_AnamorphicCAVisibility (the additive CA
-    // visibility for the anamorphic streak). The former Streak Ringing drove
+
     // the concentric intensity modulation frequency (the chromatic ringing
-    // component of the streak's CA); the former Streak Spectral drove the
+
     // per-channel phase offset (the chromatic separation itself). Both are
     // unified under the Anamorphic CA Visibility slider — at 0 (the default)
     // there is no chromatic ringing and no per-channel spectral offset
@@ -2137,7 +1939,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // channel phase offset (green 1x, blue 2x, red 0x) apply.
     // The streak's chromatic ringing is a CA contribution: like the sibling
     // additive term below (anamCAVis) it applies only while Override
-    // Chromatic Aberration is on - the former ungated form baked the spectral
+
     // phase into the streak with the override off, against the tooltip.
     const float spectralAmount = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
     const float ringing = spectralAmount; // the chromatic ringing component
@@ -2181,7 +1983,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // chromatic RINGING component inside that loop must share the DISPLACEMENT
     // component's anamCAActive gate (one consistent gating rule for the whole
     // anamorphic CA pair - see the ring note at the weight loop), so the
-    // resolution block moved up from its former post-loop position. No
+
     // dependency inversion: the block reads only the uniform trio and the
     // Visibility slider resolved at the pass head.
     // Anamorphic CA Visibility: bake the chromatic
@@ -2197,9 +1999,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // resolved through the standard EFX_Kernel_PickI/PickF pattern
     // Streak-axis CA uses the centralized CA values). The
     // Anamorphic Application Mode is removed; the streak-axis CA ALWAYS runs
-    // when the Anamorphic CA Visibility slider is > 0 (the former Plain-mode
+
     // skip is gone, the category now always composites via the Environmental
-    // path; the dead always-true anamCAEnv flag was removed with it).
+
     // Resolve the centralized CA values through the same trio pattern the
     // composite uses (so the streak pass and the composite agree on the
     // caMode/caStrength).
@@ -2212,7 +2014,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // exactly like its siblings (the sprite CA, the vignette CA and the
     // composite tail all gate on the override): with the override OFF the
     // framework's full-screen CA covers the frame and the local streak-axis
-    // enhancement must stay inert - the former ungated form baked the
+
     // framework-resolved CA into the streak buffer, double-fringing the
     // frame and contradicting the tooltip.
     const float anamCAVis = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
@@ -2263,14 +2065,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // frame kernel change was large enough to read as a vibrating streak (the
     // per-frame sub-sample motion produced a high-frequency flicker that the
     // temporal averaging could not remove because each frame's kernel was
-    // already a different snapshot). The fix reverts to the OLD file's approach:
+
     // FIXED sub-sample offsets `0.1 + 0.5 * float(s)` (0.1 / 0.6 / 1.1 — the
     // verbatim Sobol multiplier range the FFT reference uses) and NO temporal
     // phase advancement. The fixed offsets are bit-stable across frames — the
     // kernel weights are deterministic, so a stationary source renders an
     // identical streak every frame and the flicker disappears. The Taylor-
     // series sinc stabilization (1 - v^2/6 + v^4/120 ... for |v| < 1e-3) is
-    // RETAINED from the prior form because it removes a small frame-to-frame
+
     // ULP swing in the `sin(v)/(v+1e-7)` form near v = 0 (the 1e-7 epsilon is
     // below the fp16 precision floor) — a separate, smaller numerical
     // instability that contributes to the streak's sub-pixel shimmer at the
@@ -2348,7 +2150,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // Blades space over [0, PI), not [0, TAU): every blade is ALREADY a
     // bilateral (±tap) full line, so an antipodal blade (angle + PI) re-taps
     // exactly the same texel set with weights that sum to the same total -
-    // the former TAU spacing made every even count waste half its blades
+
     // (2 rendered ONE line, 4 two, 8 four) and doubled each visible line's
     // energy against the odd counts. PI spacing makes N blades = N distinct
     // lines (2 is genuinely a cross, as the tooltip documents); blades = 1
@@ -2394,7 +2196,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
                 // center in the displaced form and the rgb pair in the plain
                 // form are textually AND runtime identical coordinates, so a
                 // single fetch per coordinate serves both branches (the
-                // former dual-branch form paid 12 fetches per displaced tap
+
                 // pair where 10 suffice and relied on compiler CSE for the
                 // duplicated centers).
                 const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
@@ -2475,7 +2277,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
 // AnamorphicSpread: the vertical + horizontal cross-section pass - a bounded
 // 5-tap vertical Gaussian and a matching 5-tap horizontal Gaussian whose
-// radii are governed by Streak Sharpness (the consolidated former Streak
+
 // Spread: a sharp kernel yields a razor-thin core, a soft kernel a thicker,
 // softer bar). The horizontal term is the streak's continuity bridge: the
 // forward convolution samples the source field at discrete tap positions,
@@ -2526,7 +2328,7 @@ void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     // The Streak Spread slider (EFX_AL_AnamorphicSpread) was
     // Length / Width combination (bit-identical to the slider's neutral 1.0).
     // The Width term is the forward pass's own mapping (saturate(Width * 0.25),
-    // StreakPS): the former saturate(Width) here made the bridge's span cap
+
     // 300 + 600 at Width 1.0 while the deposits it bridges spanned 300 + 150
     // - the bridge radius was 2x too wide (an over-blurred, dimmed streak)
     // and only matched the forward pass at Width 0 and 4.
@@ -2794,7 +2596,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
             // source at every threshold position (the 0.05 headroom floor keeps
             // threshold 1.0 meaning 'only pure white') - while the Ghost Flare
             // Intensity slider, applied at the field output below, alone governs
-            // the ghosts' visibility. The former subtractive gate made the
+
             // intensity track the threshold: raising the threshold dimmed the
             // ghosts that passed it instead of only narrowing their source set.
             lenstemp1 = saturate((lenstemp1 - EFX_AL_GhostThreshold)
@@ -2874,7 +2676,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         // The Chapman Intensity: the chain's final visibility gain, fully
         // detached from the threshold (the threshold qualifies which light
         // sources may cast Chapman ghosts; this slider alone scales the
-        // lenses' brightness - the former Chapman Emphasis multiplier is
+
         // consolidated here).
         chaplens *= EFX_AL_ChapmanIntensity;
         // The CHAPMAN category contributes to the SHARED flare-sprite field.
@@ -2957,19 +2759,19 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     // When the ambient dirt pathway is active, the flares interact
     // authentically with ITS designated lens dirt texture: the grime
     // pattern partially occludes the flare light (bright pattern = grime).
-    // The re-emitted scatter fraction was removed with the Dirt Scatter
+
     // control; the interaction stays strictly absorptive, so it never
     // exceeds the incoming flare signal.
     // The grime occlusion rides the same Light Intensity verdict as the
     // Layer A composite (0 = the pathway is bypassed, so its grime cannot
-    // occlude anything; the former toggle-only gate kept a 1-5-tap dirt fetch
+
     // per flare pixel alive at the bypassed intensity).
     if (EFX_AL_Enable && EFX_AL_UseAmbientDirt && EFX_AL_AmbientDirtLightInt > 0.0
         && (lens.r + lens.g + lens.b > 0.0))
     {
         // Grime occlusion: the ambient pathway's dirt pattern partially
-        // blocks the flare light (bright pattern = grime). The former scatter
-        // re-emission was removed with the Dirt Scatter control (minimal
+
+
         // visual contribution); the blocked light is simply absorbed.
         float3 grime = saturate(EFX_AL_DirtFetch(texcoord, EFX_AL_AmbientDirtTexture, EFX_AL_AmbientDirtSharpness,
                                                  (EFX_AL_AmbientDirtInvertH != 0), (EFX_AL_AmbientDirtInvertV != 0), EFX_AL_AmbientDirtCoverage));
@@ -3076,7 +2878,7 @@ void EFX_AL_FlareBlurH(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
 //     inward from that edge - while the falloff stays one continuous
 //     gradient with no seams (the coordinate is exactly 0 on its own axis
 //     regardless of the scale, so the four sides compose seamlessly; the
-//     former mouse-tracked clear zone was removed with its subgroup);
+
 //   - the SHAPE form: the metric transitions from the oval (Shape 0, the
 //     corner-normalized radial metric, bit-identical) to the rounded
 //     rectangle (Shape 1) - the signed distance to a rounded rectangle
@@ -3301,7 +3103,7 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
             // no-implicit-derivative policy: tex2D's gradient instructions are
             // the X3570/X3511 runtime-rejection class inside varying-iteration
             // loops - this file's GaussBlur22 documents the same rule; the
-            // former tex2D form relied on both loops here having constant
+
             // bounds, which is not the policy's shape guarantee). LOD 0 is
             // bit-identical: both textures are single-mip.
             const float previousLuma = tex2Dlod(EFX_AL_MotionPreviousSampler, float4(sampleUV, 0.0, 0.0)).r;
@@ -3501,7 +3303,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // state (and the state is this effect's only consumer of the texels), so
     // the fetched values never reach the output either way. Passing zeros
     // unconditionally is bit-identical and saves two control-texture fetches
-    // per pixel in the override-off (default) configuration - the former
+
     // conditional form still paid both fetches whenever the override was
     // off.
     float4 EFX_FW10 = 0.0.xxxx;
@@ -3523,9 +3325,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const int caMode = EFX_Kernel_PickI(EFX_AL_OverrideCA, EFX_AL_CA, EFX_FWActive, (int)EFX_FW1.z, EFX_KERNEL_CA_MODE);
     const float caStrength = EFX_Kernel_PickF(EFX_AL_OverrideCA, EFX_AL_CAStrength, EFX_FWActive, EFX_FW1.w, EFX_KERNEL_CA_STRENGTH);
     // The shared lens amplitudes: the `lens` parameter of the centralized
-    // EFX_CA_Source family is a documented deprecated no-op (the amplitudes
+
     // are hardcoded to 1.0 and the framework publishes a stub sentinel into
-    // texel 3.z that no consumer reads), so the former conditional texel-3
+
     // fetch resolved a value that cannot affect any configuration - the
     // constant sentinel is forwarded verbatim and the dead control fetch is
     // gone.
@@ -3612,7 +3414,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         // sourceMask (returned by EFX_AL_SourceMaskLadder above) is already
         // the 5/9/13-tap neighborhood average at quality >= 1 (Performance
-        // degrades to the per-pixel value at quality 0). The prior form
+
         // re-added the 4 axis neighbors via neighborMaskSum and divided by
         // 5, double-counting them: sourceMask already includes them once, so
         // the re-add gave (center + 6N)/25 instead of the correct 5-tap
@@ -3626,7 +3428,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // dirtDrive lerps between the per-pixel local mask (centerMask, the
         // Atmospheric Response = 0 "pure local response" pole) and the wider
         // neighborhood average (sourceMask, the = 1 "full neighborhood
-        // response" pole). The prior form lerped sourceMask against
+
         // screenMask, which was a no-op after AO-NEW-2 set screenMask =
         // sourceMask; this restores the documented slider behavior using the
         // centerMask exposed above.
@@ -3662,7 +3464,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // Strength scalar so the response tracks grime, not effect strength).
         vignetteDirtSignal = max(vignetteDirtSignal, saturate(dirtCoverage * dirtDrive));
         // Pure attenuation: the modulation layer's dirt blocks light (the
-        // former energy-preserving scatter re-emission was removed with the
+
         // Dirt Scatter control - minimal visual contribution; the layer's
         // color settings shape the visible Dirt Texture Overlay below).
         rawRGB -= rawRGB * dirtAttenuation;
@@ -3695,7 +3497,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float dirtVisible = saturate(lightField);
         float dirtOverlayAmt = saturate(EFX_AL_DirtOverlay);
         // AL-SHADOW /: Sensor-Dust Shadow Mode blends the overlay's
-        // composite direction. The historical additive form brightens the
+
         // frame where the dirt is visible (rawRGB + dirtTint * strength *
         // dirtVisible * 1.75), modeling lens grime that catches and
         // re-emits light. The opt-in shadow form instead darkens the frame
@@ -3732,7 +3534,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // composite is provably the identity and Dirt Intensity alone contributes
     // nothing) - the Light Intensity tooltip's "0 = the pathway is bypassed"
     // contract gates the whole subsystem here AND the three diffusion-chain
-    // passes on the same verdict. The former `|| DirtInt > 0` arm ran the
+
     // per-pixel lens accumulation (and the 25-pass chain) for a no-op and
     // leaked a nonzero alFieldDebug / vignetteDirtSignal into the presence
     // mask, which switched the Override CA fringe, grain, DD and Blend/Depth
@@ -3762,7 +3564,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // 3.2 renormalization quirk is kept.
         // ONE shared fetch per pixel: the dirt block below and the lens
         // accumulation consume the IDENTICAL framework fetch (the same layer
-        // settings), so the former second call was a redundant 1-5-tap
+
         // catalog re-read per full-resolution pixel (removed; bit-identical
         // output - the fetch is deterministic in its inputs).
         // The dirt pathway CA contributions were removed (the
@@ -3790,8 +3592,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             }
 
             // Continuous overlay blend: 0 = bright-field modulation, 1 = the
-            // dirt texture overlay (the former scatter re-emission term was
-            // removed with the Dirt Scatter control; the overlay path is the
+
+
             // layer's visible dirt contribution).
             float3 highDirt = lerp(highOrig * high * EFX_AL_AmbientDirtInt,
                                    highOrig * dirt * EFX_AL_AmbientDirtInt,
@@ -4020,7 +3822,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // zero, so spriteVis is zero and the shafts do not appear.
     // Computed OUTSIDE the shaft gate: the per-feature Sprite CA Visibility
     // consumes this signal and its tooltip documents it DECOUPLED from the
-    // shaft composite. The historical placement inside the shaft gate
+
     // silently zeroed the sprite CA whenever Shaft Intensity sat at its
     // default 0 (or only the Anamorphic category was active) - a dead
     // feature under exactly the configurations the Sprite CA tooltip
@@ -4124,7 +3926,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // (the sprite field), not the back buffer, so the chromatic separation is
     // baked into the sprite itself. The delta (caDisplacedFlare -
     // lensflareSample) is added to rawRGB as an additive contribution. Gated
-    // on (the former spriteCAEnv Application-Mode flag was removed as dead -
+
     // Removed the modes and left the constant pinned at true):
     //   - Use Flare Sprite (the toggle gate)
     //   - a Ghost or Chapman sprite actually contributes (ghostChapmanActive):
@@ -4132,7 +3934,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     //     configuration the flare buffer carries the streak, which already
     //     bakes its own streak-axis CA in the streak pass, so chromatically
     //     displacing the combined buffer here double-fringed the streak and
-    //     fired where no flare sprite exists (the former block ran on the
+
     //     combined-buffer luminance alone). In mixed configurations the
     //     displaced fetch sees the combined field (the streak's share
     //     participates at the same centralized strength - the two enhance-
@@ -4239,7 +4041,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             regionDepth = EFX_SampleDepth(uv);
         region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     }
-    // / verification: scope Override effects to
+
     // lens regions. When an Override toggle is ON, restrict the respective
     // contribution to where the lens effects (ambient dirt, dirt modulation,
     // flare, vignette) actually contribute, by multiplying by the
@@ -4251,7 +4053,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // effectiveRegion, and the DD contribution is gated at the DD stage. When
     // an Override toggle is OFF, the framework's resolved value passes through
     // unmodified (the contribution applies across the full effect region —
-    // The historical behavior). For CA specifically: with the
+
     // Framework now applying CA full-screen, when OverrideCA is
     // OFF this effect applies NO CA itself — the composite-tail CA fringe
     // gate (EFX_AL_OverrideCA) below skips the local displaced-source fetch
@@ -4289,7 +4091,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // master toggle off) the raw layer equals the source, which an artistic
     // mode would otherwise blend with itself (Add doubles the untouched
     // frame, Difference blacks it). The user's opacity applies as-is: the
-    // former form folded the presence into the opacity under Override
+
     // Blending as well (the squared-presence defect) and dimmed
     // legitimately active flare/dirt at partial coverage.
     float effectiveOpacity, effectiveRegion, grainPresence;
@@ -4298,7 +4100,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Composite-tail chromatic aberration fringe. The per-category
     // Application Mode selectors (Ghost / Chapman / Anamorphic) were REMOVED.
     // All three categories now ALWAYS composite via the Environmental path, so
-    // the composite-tail fringe ALWAYS runs the LINEAR-HDR form (the former
+
     // fringe delta in LINEAR HDR space for physically-correct chromatic
     // separation that interacts with the HDR flare-lifted content. The
     // display-referred form compressed the chromatic separation in highlights

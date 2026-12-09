@@ -111,7 +111,7 @@ uniform float EFX_Fog_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
 
 uniform float EFX_Fog_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's aerial-perspective COLOR drift: as depth grows, the fog color drifts toward the shared aerial palette (a cool, desaturated morning-haze tone), keeping its own luminance - the color response of aerial perspective, independent of the Atmospheric Perspective intensity control (which shapes the luminous scattering, not the palette). The response builds from mid-depth toward the far plane through a smoothstep, so near haze keeps its palette and only the distant medium carries the atmospheric read. 0 (the default) keeps the resolved color unchanged (bit-identical); 1.0 is the full drift at the far plane."; > = 0.0;
 
-uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The fog color saturation."; > = 1.0;
+uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scales fog color chroma around luminance. 1 is neutral; below 1 desaturates the fog and above 1 increases its color intensity."; > = 1.0;
 
 uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Output gain of the additive glow terms - the two most visible light additions of the effect: the Scattered model's diffused scene light (bright sources glowing through the haze) and the path-traced layer's collected radiance. 0 (the default) disables both additive glow terms; lower values hold the haze back to a flat atmospheric veil (0 removes the additive glow entirely, keeping only the scattering tint), higher values push the glow into a pronounced light-shaft read. The two terms stay coupled exactly as the implementation composes them."; > = 0.0;
 
@@ -119,7 +119,7 @@ uniform float EFX_Fog_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetr
 
 uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "Gain on the light gathered by Scattered Fog and by the path-traced layer (Ray Tracing group): higher values make the gathered glow brighter, 0 removes it. Optical depth and the extinction body are unchanged; Distance, Homogeneous and Depth Band Fog ignore this control."; > = 0.0;
 
-uniform int EFX_Fog_AnimationHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog: Animation"; ui_tooltip = "Section label, not a functional control. The settings below are the fog's animation systems: atmospheric motion (the Drift / Turbulence / Gusts layers modulating the shared fog parameters), organic boundary irregularity and the light pulse. The noise fields follow the Positioning Space selection above."; > = 0;
+uniform int EFX_Fog_AnimationHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Atmospheric Motion"; ui_tooltip = "Section label, not a functional control. The settings below control atmospheric drift, turbulence, gusts, motion speed and motion strength."; > = 0;
 uniform bool EFX_Fog_WindEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Fog Motion"; ui_tooltip = "Atmospheric motion: temporally modulates the shared fog parameters of every implementation. Fog Density thins and thickens in patches, Fog Start and Fog End breathe with decorrelated octaves, and Fog Curve warps the extinction response, across the behavior layers below. The motion phase anchors to the scene depth (World Space additionally compensates the camera motion, Screen Space keys on the display). Procedural noise only: no texture fetches."; > = false;
 uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip = "The behavioral variation layers of the atmospheric motion. Drift: the temporal + scene-depth advection of the noise field (the base behavior, always active). Turbulence: domain-warps the motion field through decorrelated noise octaves, adding swirling dispersion so fog curls instead of sliding. Gusts: periodic temporal density pulses - traveling fronts through the depth-anchored phase that push the fog apart and let it regroup. The Turbulence and Gusts sliders below set the intensity of their layers."; > = 0;
 uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Temporal velocity of the motion field (and of the gust fronts through the depth-anchored phase). 0 slows the drift to its base floor (the field still creeps at the built-in minimum rate); set Motion Strength to 0 to freeze the motion entirely."; > = 0.3;
@@ -127,10 +127,14 @@ uniform float EFX_Fog_WindStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volu
 uniform float EFX_Fog_WindTurbulence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Turbulence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Amplitude of the turbulence layer (Motion Behavior: Drift + Turbulence or the full combination): how strongly decorrelated noise octaves domain-warp the motion field, curling the fog into swirling dispersion instead of uniform temporal breathing."; > = 0.35;
 uniform float EFX_Fog_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Gusts"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Amplitude of the gust layer (Motion Behavior: Drift + Gusts or the full combination): the periodic temporal density pulses that push the fog apart and let it regroup - traveling fronts through the depth-anchored phase at the configured intensity level."; > = 0.3;
 
+uniform int EFX_Fog_OrganicBoundariesHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Organic Boundaries"; ui_tooltip = "Section label, not a functional control. The settings below shape boundary noise scale, strength and drift."; > = 0;
+
 uniform bool EFX_Fog_BoundaryIrregularity < ui_category = "Volumetric Fog"; ui_label = "Enable Organic Boundaries"; ui_tooltip = "When enabled, fog boundaries become organic, uneven, and dynamic, preventing unnatural straight-line cutoffs. A noise field modulates the fog start/end per pixel, creating wavy, irregular edges that drift over time. The noise follows the Positioning Space selection above: View Space keys it on the scene depth (the boundary stays fixed to the fog during camera movement), World Space additionally compensates the published camera motion, and Screen Space keys it on the display (the pattern hangs on the screen)."; > = false;
 uniform float EFX_Fog_BoundaryNoiseScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Scale"; ui_min = 1.0; ui_max = 50.0; ui_step = 1.0; ui_tooltip = "The spatial frequency of the boundary irregularity noise. Higher values create finer edge variations; lower values create broader waves."; > = 10.0;
 uniform float EFX_Fog_BoundaryNoiseStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Strength"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip = "The amplitude of the per-pixel boundary wobble."; > = 0.1;
 uniform float EFX_Fog_BoundaryDriftSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Drift Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The temporal drift speed of the boundary noise, how fast the irregular edges breathe. Independent of the wind system."; > = 0.3;
+
+uniform int EFX_Fog_LightPulseHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Light Pulse"; ui_tooltip = "Section label, not a functional control. The settings below control pulse timing, intensity and color."; > = 0;
 
 uniform bool EFX_Fog_PulseEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Light Pulse"; ui_tooltip = "Brightens the fog layer periodically (a light source pulsing through the haze). The pulse adds luminous energy in the Pulse Color, weighted by the local fog amount, so it glows only where fog exists."; > = false;
 uniform float EFX_Fog_PulseInterval < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Pulse Interval"; ui_min = 0.5; ui_max = 30.0; ui_step = 0.1; ui_tooltip = "Period of the pulsation in seconds."; > = 4.0;
@@ -316,7 +320,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // to Fixed Quality (0); with the override the local combo applies
     // directly - its four entries match the framework's selector exactly
     // (Fixed Quality 0 / Depth/Edge Adaptive 1 / Frame-Time Guard 2 / Hybrid
-    // Adaptive 3), so the former re-indexing shim (local 1 -> shared 2) is
+
     // gone and a stored preset value keeps the same policy semantics in both
     // override states.
     float4 EFX_FW6AS = EFX_Kernel_Texel(6);
@@ -328,7 +332,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // state (and the state is this effect's only consumer of the texels), so
     // the fetched values never reach the output either way. Passing zeros
     // unconditionally is bit-identical and saves two control-texture fetches
-    // per pixel in the override-off (default) configuration - the former
+
     // conditional form still paid both fetches whenever the override was
     // off.
     float4 EFX_FW10 = 0.0.xxxx;
@@ -447,7 +451,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Routed through the shared VCore lighting subsystem (the same
     // ToneMappedLuma / BrightnessGate / LightResponse cores the Volumetric
     // Dust effect consumes - one shared implementation instead of a
-    // per-effect copy; mathematically identical to the former inline form,
+
     // including the neutral 1.0 return when threshold or response is 0).
     const float fogLightResponse = EFX_VCore_LightResponse(EFX_VCore_ToneMappedLuma(lumaC),
                                                            EFX_Fog_BrightnessThreshold, EFX_Fog_LightResponse, EFX_Fog_LightingContrast);
@@ -560,7 +564,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             gustMod = lerp(1.0, 0.35 + 0.9 * gust, saturate(EFX_Fog_WindGusts));
         }
         // Density: patches thin toward nothing and thicken elsewhere (the
-        // historical multiplicative form, extended by the gust fronts).
+
         density *= lerp(1.0, 0.35 + 1.3 * motion, motionStrength) * gustMod;
         // Boundaries: Fog Start and Fog End breathe with decorrelated octaves
         // (sampled at offset domains so the edges move independently of the
@@ -653,7 +657,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // band starting at the near plane skips the near ramp, a band ending
         // at the far plane skips the far ramp, the transition width clamps to
         // half the band width so the interior always reaches 1.0, and a
-        // degenerate zero-width band selects nothing. The prior form floored
+
         // the near edge at the feather width, which silently shifted bands
         // that start at the near plane (the first 12.5-25% of the range could
         // never fog) and let a zero-width band produce a residual 0.25-peak
@@ -691,7 +695,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // resolves its amount from, evaluated cheaply per pixel (no fetch).
         // A denser, deeper medium contributes more visible scatter, so the
         // budget concentrates where the volume is thick and thins in the
-        // clear near field. The former call passed a constant 1.0, which
+
         // degenerated both adaptive policies to bit-identical Fixed Quality
         // (dead selections - the Dust RT layer's complexity signal is the
         // resolved pattern).
@@ -710,7 +714,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // the explicit const lets the compiler fold it once instead of
         // Re-evaluating the max per spiral tap. - the shared Fog
         // Radius setting (below Fog Density) governs the scattered gather's
-        // disk radius (the former dedicated Scatter Radius control).
+
         const float scatterR = max(EFX_Fog_Radius, 0.0);
         float3 scatterAccum = 0.0.xxx;
         float scatterWeight = 0.0;
@@ -833,7 +837,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // Hybrid Adaptive policies (the Dust RT layer's pattern): the
         // resolved fog opacity - a denser medium interacts with more light,
         // so the path-march budget concentrates where the fog is thick and
-        // thins in clear regions. The former constant 1.0 degenerated both
+
         // adaptive policies to bit-identical Fixed Quality (dead selections);
         // resolved-policy gating skips the saturate arithmetic at the fixed
         // policy (the budget call discards the result there anyway).
@@ -976,7 +980,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // (luma-mapped to [-1,1]), the same convention the shared core uses; a
     // 2D post pass carries no true view/light angle. Zero at the isotropic
     // default (the core returns the response unchanged when anisotropy is
-    // 0, bit-identical to the former inline form).
+
     fogLight = EFX_VCore_HGLightResponse(lumaC, fogLight, EFX_Fog_Anisotropy);
 
     float3 fogColor = EFX_Fog_ResolveColor(uv, src.rgb);
@@ -1110,7 +1114,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // blend modes only, where a raw layer equal to the source (no fog) would
     // otherwise be blended with itself (Add doubles the fog-free near field,
     // Difference blacks it). Under Normal the raw layer IS the source wherever
-    // there is no fog, so no scoping is needed; the former form also folded the
+
     // presence into the opacity under the override and re-applied the fade.
     float effectiveOpacity = opacity;
     float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;

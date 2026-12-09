@@ -75,7 +75,7 @@ uniform int EFX_VL_FrameCount < source = "framecount"; hidden = true; >;
 //    gate here - the CA Visibility control lives in each
 //    "Virtual Light N: Color" section as a per-light ADDITIVE enhancement of
 //    the centralized Chromatic Aberration fringe, the suite's per-feature CA
-//    Visibility architecture. The former shared "Virtual Lights: Scene
+
 //    Response" and "Virtual Lights: Atmosphere" radio header sections were
 //    dissolved into the per-light Lighting / Color configurations - each
 //    virtual light manages its own scene response and atmosphere)
@@ -123,7 +123,7 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
 //    first, then the Positioning / Lighting / Color / Animation radio header
 //    sections inside the group; the Lighting section opens with this light's
 //    own scene response controls and the Color section closes with its own
-//    atmospheric coloring - the former shared subgroups dissolved)
+
 // ===========================================================================
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip = "Toggle the first virtual light source on or off. When off, the light's positioning, animation, illumination and occlusion march are all bypassed for this slot (no shader cost beyond the enable check), and its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
@@ -240,108 +240,7 @@ uniform float EFX_VL_Light1Gusts <
 > = 0.3;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- Virtual Light 1: Positioning ---
-
-
-
-
 
 
 // --- Virtual Light 1: Lighting ---
@@ -349,89 +248,15 @@ uniform float EFX_VL_Light1Gusts <
 // Light Response lists source geometry before scene-lighting response.
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
 
-
-
-
-
-
-
-
-
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ===========================================================================
@@ -554,108 +379,7 @@ uniform float EFX_VL_Light2Gusts <
 > = 0.3;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- Virtual Light 2: Positioning ---
-
-
-
-
 
 
 // --- Virtual Light 2: Lighting ---
@@ -663,91 +387,21 @@ uniform float EFX_VL_Light2Gusts <
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
 
-
-
-
-
-
-
-
-
-
 // Per-light geometry, direct intensity, glow and depth-response extensions.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Per-light optical and chromatic-aberration extensions.
-
 
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
 
-
-
-
-
-
-
-
-
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ===========================================================================
@@ -870,108 +524,7 @@ uniform float EFX_VL_Light3Gusts <
 > = 0.3;
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // --- Virtual Light 3: Positioning ---
-
-
-
-
 
 
 // --- Virtual Light 3: Lighting ---
@@ -979,90 +532,21 @@ uniform float EFX_VL_Light3Gusts <
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
 
-
-
-
-
-
-
-
-
-
 // Per-light geometry, direct intensity, glow and depth-response extensions.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Per-light optical and chromatic-aberration extensions.
-
 
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
 
-
-
-
-
-
-
-
-
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 // ===========================================================================
@@ -1249,7 +733,7 @@ float2 EFX_VL_LightAnchor(int space, float3 basePos, float2 anchorOffset,
 
 // ===========================================================================
 // Helper: the unified occlusion march (one skeleton, three estimators)
-//   impl 0: Binary Occlusion Rays (the deterministic historical march)
+
 //   impl 1: Standard Ray Tracing (binary evidence + the shared shell contract)
 //   impl 2: Volumetric Raymarching (impl 1's visibility + Beer-Lambert
 //           in-scattered scene-light collection)
@@ -1321,7 +805,7 @@ float EFX_VL_OcclusionMarch(
                 // PT methodology: unblocked steps gather the scene the light
                 // shines through; the medium's absorption rides only the
                 // unblocked steps, exactly like the shared march core).
-                // (The former path-integrated transmittance accumulator had
+
                 // no consumer: the visibility estimator returns the blocked
                 // fraction and the glow uses the per-step share directly -
                 // the dead multiply per unblocked step is removed.)
@@ -1447,7 +931,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // Occlusion: the unified march toward the light anchor. The march folds
     // out where the light's spatial footprint is provably negligible. The
     // halo is a Gaussian tail that never reaches exactly zero in float, so
-    // the former `spatial > 0.0` test skipped almost nothing; the explicit
+
     // 1e-4 floor bounds the discarded contribution to 0.01% of the light's
     // emission (far below one 8-bit step) while removing the up-to-steps
     // depth fetches + view-space projections for the large majority of
@@ -1468,7 +952,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
                                     opticalDepth, marchGlow);
     r.visibility = occ;
 
-    // Scene response (THIS light's own, the former shared "Virtual Lights:
+
     // Scene Response" section dissolved into the per-light Lighting
     // configurations): the brightness gate, the ambient-lift boost and the
     // Henyey-Greenstein phase shaping resolve from THIS light's own
@@ -1636,7 +1120,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // (the same bounded step every texture-integrated World Space anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
     // applied once at integration time, the +-2 clamp - bit-identical to the
-    // former inline form).
+
     const float4 motion = EFX_Motion_Sample(anchorUV);
     // Canonical two-part motion trust verdict (the shared contract form):
     // EFX_Motion_IsValid alone reads the vector's flag, which persists in the
@@ -1686,7 +1170,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // runs only while a diagnostic view is selected (the composite path pays
     // nothing); with the framework inactive the guard is inert. The fetched
     // texel is hoisted into fw9 and reused by the adaptive-budget resolution
-    // below - the former three call sites (this guard, the budget ternary
+
     // and EFX_DebugOutput's internal guard) fetched the same 1x1 control
     // texel up to three times per pixel through differently-written
     // expressions.
@@ -1804,9 +1288,9 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // The per-light scene responses resolve inside each light's own
     // evaluation (THIS light's Brightness Threshold / Luminance Response /
     // Ambient Response / Anisotropy through the shared EFX_VCore_ cores -
-    // the former shared "Virtual Lights: Scene Response" section dissolved).
+
     // The shared ambient environment estimate for the per-light atmospheric
-    // coloring (the former shared "Virtual Lights: Atmosphere" gather):
+
     // fetched ONCE per pixel through the shared EFX_VCore_AmbientColor ring
     // (the documented fixed-radius 9-tap pixel-isotropic ring at 0.3 x frame
     // height) while ANY light's Ambient Color Response is above 0
@@ -1833,7 +1317,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool policyUsesComplexity = (samplingPolicyResolved == 1 || samplingPolicyResolved == 3);
     // The adaptive-sampling complexity evidence: the shared EFX_Highlight_
     // cross-Sobel (Core/EchelonFX_Common.fxh) at the fixed 1-pixel kernel.
-    // The former highlight/complexity pooling retired with the global Shaft
+
     // Highlights section the per-light highlight kernels fetch
     // their own spread-scaled evidence inside each light's evaluation, so no
     // single radius exists to pool anymore.
@@ -1997,12 +1481,12 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     totalPresence = saturate(totalPresence * sceneLumaAdapt);
     // (The Shaft Highlight edge boost moved INTO EFX_VL_EvaluateLight above -
     // each light boosts its own emission through the shared EFX_Highlight_
-    // core, gated by its own scene-luminescence response. The former global
+
     // post-sum boost over the accumulated field is gone with the global
     // "Virtual Lights: Shaft Highlights" section. The atmospheric coloring
     // moved in there as well - each light colors its own emission through the
     // shared EFX_VCore_ color cores with its own Atmosphere controls; the
-    // former post-sum ambient ring / scattering tint / saturation chain is
+
     // gone with the shared "Virtual Lights: Atmosphere" section.)
 
     float3 fringeDelta = 0.0.xxx;
@@ -2082,14 +1566,14 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // modes only, where a raw layer equal to the source (no contribution)
     // would otherwise be blended with itself (Add doubles the untouched
     // frame, Difference blacks it). Under Normal the raw layer IS the source
-    // wherever nothing contributes, so no scoping is needed. The former form
+
     // folded the presence into the opacity under the override as well
     // (a squared presence whenever both overrides were on) and left the
     // artistic modes blending the source with itself outside the effect.
     // Composite scoping (the suite-wide rule, centralized in
     // EFX_CompositeScoping): the presence scopes the composite REGION under
     // the artistic blend modes only, the user's opacity applies as-is, and
-    // the grain presence pre-scales the delta under Normal only - the former
+
     // unconditional lightPresence pre-scale composed with the region's
     // artistic-mode presence fold into a presence-squared grain at partial
     // coverage.
