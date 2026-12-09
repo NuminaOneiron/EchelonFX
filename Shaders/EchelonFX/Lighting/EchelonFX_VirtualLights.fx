@@ -1235,7 +1235,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // untouched here and only the shared diagnostic views 10-12 keep their
         // on-demand preview (the shared settings are never applied a second time).
         if (EFX_VL_OverrideDD || (debugMode >= 10 && debugMode <= 12))
-            finalOff = EFX_Kernel_DebandDitherScoped(finalOff, uv, pos.xy, ddState, debugMode, 10, 0.0);
+            finalOff = EFX_Kernel_DebandDitherScoped(finalOff, uv, pos.xy, ddState, debugMode, 10, 1.0);
         return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);

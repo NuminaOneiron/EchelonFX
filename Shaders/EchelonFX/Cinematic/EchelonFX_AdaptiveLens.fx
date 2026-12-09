@@ -3283,7 +3283,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         float4 passthrough = src;
         if (EFX_AL_OverrideDD)
-            passthrough = EFX_Kernel_DebandDitherScoped(passthrough, uv, pos.xy, ddState, debugMode, 11, 0.0);
+            passthrough = EFX_Kernel_DebandDitherScoped(passthrough, uv, pos.xy, ddState, debugMode, 11, 1.0);
         return passthrough;
     }
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AL_OverrideDepth, EFX_AL_DepthLayer, EFX_AL_DepthNear, EFX_AL_DepthFar, EFX_AL_DepthCull, EFX_AL_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);

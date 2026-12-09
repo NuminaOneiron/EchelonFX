@@ -1593,6 +1593,26 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         if eid == "EchelonFX_DepthOfField":
             check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
+        neutral_dd_passthroughs = {
+            "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
+            "EchelonFX_VolumetricLights": "debugMode, 10, 1.0)",
+            "EchelonFX_Bloom": "debugMode, 9, 1.0)",
+            "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
+        }
+        neutral_dd_passthroughs = {
+            "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
+            "EchelonFX_VolumetricLights": "debugMode, 10, 1.0)",
+            "EchelonFX_Bloom": "debugMode, 9, 1.0)",
+            "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
+        }
+        if eid in {"EchelonFX_AdaptiveLens", "EchelonFX_Bloom", "EchelonFX_Diffusion"}:
+            check("EFX_Kernel_DebandDitherScoped(" in src
+                  and neutral_dd_passthroughs[eid] in src,
+                  f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override")
+        if eid == "EchelonFX_VirtualLights":
+            check("EFX_Kernel_DebandDitherScoped(" in src
+                  and "debugMode, 10, 1.0)" in src,
+                  f"{eid}: the no-lights pass-through retains its documented full-screen local DD override")
         if eid == "EchelonFX_HDR":
             check("saturate(region * hdrPresence)" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,

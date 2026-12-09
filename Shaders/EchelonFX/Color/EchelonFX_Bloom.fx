@@ -607,7 +607,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         // untouched here and only the shared diagnostic views 9-11 keep their
         // on-demand preview (the shared settings are never applied a second time).
         if (EFX_Bloom_OverrideDD || (debugMode >= 9 && debugMode <= 11))
-            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, 0.0);
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 9, 1.0);
         return EFX_DebugOutput(src, src, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
