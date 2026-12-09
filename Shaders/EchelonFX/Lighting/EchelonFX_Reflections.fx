@@ -187,15 +187,15 @@ uniform int EFX_SSR_SkyFallback <
 
 uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip = "Section label, not a functional control. The settings below configure ray geometry & sampling."; > = 0;
 
-uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip = "Selects the camera field-of-view source. Framework inherits the shared vertical field of view; Custom uses the local Camera Field Of View and Field Of View Axis controls."; > = 0;
+uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip = "Selects the camera field-of-view source. Framework inherits the shared vertical field of view; Custom uses the local Camera Field of View and Field of View Axis controls."; > = 0;
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Camera Field Of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
+    ui_category = "Reflections"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
     ui_tooltip = "Local camera field of view in degrees. Used when Camera Field of View Source is Custom, or when the Framework is inactive; otherwise the Framework vertical field of view is inherited.";
 > = 75.0;
 
 uniform int EFX_SSR_FieldOfViewAxis <
-    ui_category = "Reflections"; ui_label = "Field Of View Axis"; ui_type = "combo";
+    ui_category = "Reflections"; ui_label = "Field of View Axis"; ui_type = "combo";
     ui_items = "Vertical\0Horizontal\0";
     ui_tooltip = "Axis convention for the custom Camera Field of View. Used when Camera Field of View Source is Custom, or when the Framework is inactive; the Framework field of view is always vertical.";
 > = 0;

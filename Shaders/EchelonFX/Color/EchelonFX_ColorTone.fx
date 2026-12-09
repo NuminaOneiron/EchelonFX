@@ -106,23 +106,9 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // The operators are analytic curves: they have no quality-dependent path
 // (identical output at every quality tier, documented).
 //
-// Stored-preset migration (the None entry shifted every operator by one,
-// preserved from the pre-split migration): old 0 Filmic Shoulder -> 1, old
-// 1 Reinhard -> 2, old 2 Extended Reinhard -> 3, old 3 ACES-Fit -> 4, old
-// 4 Parametric Filmic -> 5. AgX (Base) appended as 6 -> Piecewise Filmic (the Holland lineage) appended last as 7.
-//
-// Operator subgroup layout: the Tone Mapping Implementation selector and the
-// shared settings (Tone-Mapping Strength, White Point, Middle Gray,
-// Highlight Roll-Off, Black Level, Highlight Desaturation) sit ungrouped
-// at the top; only the two operators that expose operator-specific
-// settings carry their own inert radio sub-header ("Tone Mapping:
-// <Operator>") above those settings - Parametric Filmic above its
-// Shoulder / Toe / Adaptive Toe pair and Piecewise Filmic above its
-// five Holland-lineage controls. The other operators (Filmic Shoulder,
-// Reinhard, Extended Reinhard, ACES-Fit and AgX (Base)) use only the
-
-// removed (they carried no settings).
-// ---------------------------------------------------------------------------
+// Tone Mapping keeps its implementation and common response controls in the
+// parent group. Operator-specific parameters are separated into the
+// Parametric Filmic and Piecewise Filmic subgroups.
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip = "Tone-mapping operator applied to the stage input (the HDR effect's reconstruction output when ordered after 'EchelonFX | HDR', otherwise the raw frame). None (default-off entry) bypasses the entire stage at zero cost. Filmic Shoulder is the neutral Hable-style rational shoulder. Reinhard is the classic x/(1+x). Extended Reinhard is the canonical Reinhard 2002 extended form. ACES-Fit Approximation is the compact Narkowicz-style fit. Parametric Filmic exposes the shoulder and toe through the Shoulder/Toe strength sliders. AgX (Base) is the Blender 4.x display transform. Piecewise Filmic is the Holland 3-segment power curve. Every shared setting below is consumed by every operator: the Black level input remap, the Middle gray curve key, the White point (curve normalization on the white-anchored operators, input-range re-key on the fixed reference transforms), the Highlight roll-off and the Tone-mapping strength mix, plus the post-curve Highlight desaturation.";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_TMStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Tone-Mapping Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Mix between the stage input and the operator output. 0 bypasses the tone-mapping stage entirely - no operator curve, no black-level remap, no middle-gray key, no highlight roll-off and no highlight desaturation."; > = 1.0;
 uniform float EFX_ColorTone_WhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "White Point"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "Input anchor of the tone-curve highlight roll-off, consumed by every operator: Filmic Shoulder, Parametric Filmic and Extended Reinhard map exactly this input to white (all three curves are normalized at the anchor), while the four fixed reference transforms (Reinhard, ACES-Fit Approximation, AgX (Base), Piecewise Filmic) take it as an input-range re-key of the linear signal - 4.0 is their calibrated neutral, lower values pull the shoulder engagement earlier, higher values extend the linear reach."; > = 4.0;
@@ -130,11 +116,11 @@ uniform float EFX_ColorTone_MiddleGray < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_ColorTone_HighlightRollOff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Highlight Roll-Off"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Extra shoulder compression above mid-white: softens the final stops toward white for all operators. 0 keeps the operator curve untouched."; > = 0.0;
 uniform float EFX_ColorTone_BlackLevel < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Black Level"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Input floor remap ahead of every operator: values at or below the level map to black, the rest rescales into the remaining range. 0 is neutral."; > = 0.0;
 uniform float EFX_ColorTone_HighlightDesaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Highlight Desaturation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Pulls near-white highlight pixels toward neutral gray after the tone curve to tame colored clipping; the effect ramps in above roughly half luma."; > = 0.0;
-uniform int EFX_ColorTone_TMParametricHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping: Parametric Filmic"; ui_tooltip = "Section label, not a functional control: the settings below (if any) are specific to the Parametric Filmic tone-mapping operator. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_ColorTone_TMParametricHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping : Parametric Filmic"; ui_tooltip = "Section label, not a functional control: the settings below (if any) are specific to the Parametric Filmic tone-mapping operator. This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_ColorTone_ShoulderStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Shoulder Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shoulder aggression of the Parametric Filmic operator (scales its rational shoulder constant). Neutral for the fixed-constant Filmic Shoulder and for Reinhard/Extended Reinhard/ACES-Fit. At the joint minimum with Toe strength the operator renders the neutral Filmic Shoulder curve instead."; > = 1.0;
 uniform float EFX_ColorTone_ToeStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Toe Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Toe depth of the Parametric Filmic operator (scales its shadow constant). Neutral for the other operators. At the joint minimum with Shoulder strength the operator renders the neutral Filmic Shoulder curve instead."; > = 1.0;
 uniform float EFX_ColorTone_AdaptiveToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Adaptive Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Scene-luma-driven toe scaling: deepens the tonemap toe in bright scenes (up to 8x for dramatic shadow crushing) and preserves shadow detail in dark scenes. 0 (the default) keeps the static toe; 1 applies the full scene-adaptive toe scaling."; > = 0.0;
-uniform int EFX_ColorTone_TMPiecewiseHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping: Piecewise Filmic"; ui_tooltip = "Section label, not a functional control: the settings below (if any) are specific to the Piecewise Filmic tone-mapping operator. This header is inert and has no effect on the image."; > = 0;
+uniform int EFX_ColorTone_TMPiecewiseHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping : Piecewise Filmic"; ui_tooltip = "Section label, not a functional control: the settings below (if any) are specific to the Piecewise Filmic tone-mapping operator. This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_ColorTone_PiecewiseToeStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Toe Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Piecewise Filmic toe strength: controls the darkness of the toe region. 1 (the default) is linear from 0 to the toe length; values above 1 crush the toe (darker shadows, pow(t, strength)); values below 1 harden the toe toward a step function at the toe length. Only consumed by the Piecewise Filmic operator (index 7)."; > = 1.0;
 uniform float EFX_ColorTone_PiecewiseToeLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Toe Length"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip = "Piecewise Filmic toe length: how far the toe extends into the midtones (0 = no toe, 0.5 = toe reaches mid-gray). Only consumed by the Piecewise Filmic operator (index 7)."; > = 0.1;
 uniform float EFX_ColorTone_PiecewiseShoulderLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Shoulder Length"; ui_min = 0.5; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Piecewise Filmic shoulder length: where the shoulder begins (0.5 = shoulder from mid-gray, 1.0 = shoulder at whitepoint only). Only consumed by the Piecewise Filmic operator (index 7)."; > = 0.8;
@@ -142,28 +128,11 @@ uniform float EFX_ColorTone_PiecewiseShoulderStrength < __UNIFORM_SLIDER_FLOAT1 
 uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Shoulder Angle"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Piecewise Filmic shoulder angle: the overshoot past the whitepoint (0 = no overshoot, 1 = maximum overshoot for a soft highlight roll-off). Only consumed by the Piecewise Filmic operator (index 7)."; > = 0.0;
 
 
-// ---------------------------------------------------------------------------
-// "Color Grading" group - the color grading stage, available with every
-// implementation that runs the pipeline. "Use color grading" is the FIRST,
-// primary setting of the group: unchecked (default) it circumvents the entire
-// stage at zero cost - no contrast/gamma/temperature/tint/split-tone/
-// saturation/vibrance/hue-palette/film-look math and no gamut mapping (gamut
-// mapping is the final grading operation, so it is gated by the same toggle).
-// Checked, the stage is fully operational. Order inside the stage: contrast,
-// gamma, temperature/tint, shadow/midtone/highlight color, SMH per-zone
-// exposure/contrast, lift-gamma-gain, Lab A/B shift, saturation,
-// vibrance, the per-hue palette, film look, then gamut mapping as the final
-// grading operation.
-//
-// Subgroup layout: 'Use color grading' master toggle (ungrouped, first);
-// 'Color Grading: Film Look' radio (Film Look + strength) comes FIRST as a
-// creative preset entry point; basic grading (Contrast, Saturation, Vibrance,
-// Vibrance Balance, Gamma, Temperature, Tint) ungrouped; 'Color Grading: Hue
-// Palette' radio wraps the 16 per-hue dials; 'Color Grading: Split Tone'
-// radio wraps the shadow/midtone/highlight color + per-zone exposure/contrast
-// + Split-Tone Balance; 'Color Grading: Lift Gamma Gain' radio wraps the LGG
-// color triple and strength; 'Color Grading: Lab Shift' radio wraps the
-// Lab a*/b* axes. Gamut Mapping is the final grading operation in this group.
+// Color Grading controls are ordered by visual impact: the master switch,
+// Film Look preset and strength, then global contrast, saturation, gamma,
+// temperature, tint and vibrance. Specialized corrections follow in the
+// subgroup order Lift Gamma Gain, Split Tone, Lab Shift and Hue Palette.
+// Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_label = "Enable Color Grading"; ui_tooltip = "Master switch of the whole Color Grading stage. When unchecked (default), ALL color grading calculations are circumvented wherever technically feasible: the contrast, gamma, temperature/tint, shadow/midtone/highlight color, saturation, vibrance, hue-palette and film-look transforms are skipped and gamut mapping (the final grading operation) does not run. Checked, the stage is fully operational. The grading-dependent diagnostics (Color-Grading Transform, Gamut-Mapping Signal, Film-Look Contribution) keep computing while it is off so the stage can be tuned before enabling.";  ui_category_closed = 1;> = false;
 
