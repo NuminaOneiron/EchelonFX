@@ -993,3 +993,122 @@ The base ray-tracing header also contained Oklab encode/decode and interpolation
 The unchanged Oklab functions now live in `EchelonFX_RayTracingOklab.fxh`, imported only by Global Illumination and Reflections. `EFX_RT_ReflectionBusFresh` moved into the already focused `EchelonFX_RayTracingGI.fxh`; `EFX_RT_SceneMipsFresh` moved into the new `EchelonFX_RayTracingReflections.fxh`, imported only by Reflections. All three helpers retain their original frame-tag acceptance rules and source expressions.
 
 This removes these single-consumer bodies from the base `EchelonFX_RayTracing.fxh` translation-unit input for AO, Virtual Lights, Dust and Fog. The validator enforces direct include ownership and ordering, single definitions, and unchanged Oklab matrix constants. No ray-march, temporal, color, uniform, quality, implementation, pass or technique semantics were changed.
+
+## 19. Further consumer-scoped compile-input reduction
+
+This section supersedes the earlier “current” measurements in sections 17.1–17.5. It records the validated source state at commit `7b36ebf5257e09abea393f66e07c1d7d32a8e55b` and deep-validation run `48360233073` (report run ID `EchelonFX_20261209-172053_6esh`).
+
+### 19.1 Ray-tracing dependency ownership
+
+The general ray-tracing header no longer owns resource declarations or large consumer-only implementations. The new focused modules are:
+
+- `EchelonFX_RayTracingAOBus.fxh`: AO history, bent-normal resources, octahedral encode/decode and bus readers.
+- `EchelonFX_RayTracingHiZ.fxh`: the six AO min-depth pyramid resources.
+- `EchelonFX_RayTracingSceneBus.fxh`: scene-mip radiance and reflection-history resources.
+- `EchelonFX_RayTracingEstimators.fxh`: AO/GI-only view-space marching, cosine sampling and environment classification.
+- `EchelonFX_RayTracingSpecular.fxh`: bent-normal specular occlusion shared by GI and Reflections.
+- `EchelonFX_RayTracingSpatialFilter.fxh` and `EchelonFX_RayTracingSpatialScalar.fxh`: separate RGB and scalar spatial-filter payloads.
+
+The exponential-stride constant remains in the base ray-tracing contract because the volumetric marcher also consumes it. Moving it to the AO/GI-only module broke 95 generated Dust selector/quality cases; it was restored before the passing run. The validator now asserts both function ownership and this cross-family constant dependency.
+
+### 19.2 Volumetric dependency ownership
+
+The shared VolumetricCore was reduced from 10,513 to 8,062 source bytes. Unchanged helper bodies were moved to two focused modules:
+
+- `EchelonFX_VolumetricNoiseColor.fxh`: hash, value-noise and ambient-color helpers used by Dust and Virtual Lights.
+- `EchelonFX_VolumetricDepthLight.fxh`: light-response and depth-anchored phase helpers used by Dust and Fog.
+
+The existing Dust-only, Fog-only and Virtual-Lights-only helper modules remain separate. Volumetric Dust imports both new modules; Fog imports DepthLight; Virtual Lights imports NoiseColor. All moved implementations remain single-sourced; no effect calculation or control was rewritten.
+
+### 19.3 Measured source and preprocessor input
+
+The previous validated checkpoint was run on a different host, so the compile-time medians are not suitable for a before/after timing comparison. The source-size comparison below uses the previous checkpoint’s preprocessed artifacts and the current checkpoint’s artifacts.
+
+| Metric | Previous checkpoint | Current | Delta |
+|---|---:|---:|---:|
+| Effects | 21 | 21 | 0 |
+| Headers | 38 | 47 | +9 |
+| Techniques | 21 | 21 | 0 |
+| Passes | 115 | 115 | 0 |
+| Uniform declarations / exposed controls | 1,493 / 1,421 | 1,493 / 1,421 | 0 |
+| Effect source bytes | 2,369,164 | 2,369,991 | +827 |
+| Header source bytes | 451,465 | 443,583 | −7,882 |
+| Total EchelonFX source bytes | 2,820,629 | 2,813,574 | −7,055 |
+| Raw preprocessed bytes (all effects) | 2,566,322 | 2,542,573 | **−23,749 (−0.925%)** |
+| Preprocessed bytes excluding `#line` mapping directives | 2,348,970 | 2,314,750 | **−34,220 (−1.457%)** |
+| `#line` mapping-directive bytes | 217,352 | 227,823 | +10,471 |
+| Compiler invocations | 189 | 189 | 0 |
+| Compiler warnings | 0 | 0 | 0 |
+
+The “preprocessed bytes excluding `#line` mapping directives” measure removes only source-location directives from the captured compiler inputs. It is a useful shader-payload comparison, not a claim about generated machine-code size or GPU execution cost. The additional header boundaries increased line-mapping metadata; raw preprocessed input still declined by 23,749 bytes.
+
+Per-effect comparison (the non-directive payload is computed from the same preprocessed artifacts):
+
+| Effect | Raw preprocessed delta | Shader payload delta (excluding `#line`) |
+|---|---:|---:|
+| Reflections | −6,728 bytes | **−8,365 bytes** |
+| Virtual Lights | −5,863 bytes | **−6,193 bytes** |
+| Volumetric Dust | −4,432 bytes | **−5,799 bytes** |
+| Volumetric Fog | −6,566 bytes | **−7,234 bytes** |
+| Ambient Occlusion | +730 bytes | **−2,193 bytes** |
+| Global Illumination | +1,194 bytes | **−2,422 bytes** |
+| Adaptive Lens | 0 bytes | 0 bytes |
+
+AO and GI therefore do have smaller shader payloads, although their raw preprocessed files are slightly larger because their additional module boundaries emit more source-location metadata. The data does not support claiming a raw-file reduction for AO or GI. It does support a code-payload reduction for both. The overall suite reduction is not based on these two effects alone.
+
+Current same-run compile hotspot profile (nine-target median, AMD EPYC 9V45 host; do not compare these medians to the prior Intel Xeon 8573C run):
+
+| Rank | Effect | Median compile ms | Raw preprocessed bytes | Transitive headers | Passes |
+|---:|---|---:|---:|---:|---:|
+| 1 | Adaptive Lens | 37 | 231,092 | 13 | 38 |
+| 2 | Reflections | 36 | 189,597 | 18 | 4 |
+| 3 | Ambient Occlusion | 31 | 175,099 | 20 | 9 |
+| 4 | Virtual Lights | 27 | 225,404 | 19 | 3 |
+| 5 | Volumetric Dust | 26 | 168,286 | 18 | 1 |
+| 6 | Global Illumination | 26 | 161,908 | 21 | 4 |
+| 7 | Volumetric Fog | 23 | 141,879 | 17 | 1 |
+
+These rankings identify current compile hotspots only. They are not a before/after performance result.
+
+### 19.4 Adaptive Lens pass-chain investigation
+
+The Adaptive Lens effect remains at 38 passes. Its pass sequence is:
+
+1. Source generation: `AnamorphicSource`, `AnamorphicStreak`, `AnamorphicSoftness`, `ChapmanSource`.
+2. Ambient-dirt source: `AmbientDirtBrightPass`.
+3. Dirt diffusion: twelve ordered horizontal/vertical pairs, `AmbientDirtH1`/`AmbientDirtV1` through `AmbientDirtH12`/`AmbientDirtV12` (24 passes).
+4. Flare blur: `FlarePass0`, `FlareBlurV`, `FlareBlurH`.
+5. Shaft and final composition/history: `ShaftCoarse`, `ShaftTrack`, `ShaftSavePivot`, `VignetteMotionResponse`, `VignetteMotionHistory`, `AdaptiveLens`.
+
+The twelve dirt-blur iterations are explicit ping-pong stages; the horizontal and vertical passes exchange the `EFX_AL_AlInTex` and `EFX_AL_AlOutTex` intermediates. The tracked shaft path also depends on the coarse/track/pivot sequence, and the vignette motion stages read/write temporal response/history state. These are not safe candidates for simple pass deletion or reordering.
+
+A single-pass rewrite of the dirt chain would change the sampling pattern unless its kernel is constructed to reproduce the existing sequence. Replacing separable horizontal/vertical stages with a broad two-dimensional gather can also raise tap count and alter edge response. The tracked shaft and temporal history stages have explicit frame dependencies. No pass was fused, removed, reordered, or numerically rewritten.
+
+The visual-diff tool is available at `Harness/scripts/visual-diff.ts` and can compare captured before/after PNGs. The current validation artifacts contain no matched Adaptive Lens image pairs, and the CI report marks `visual.tolerance` as skipped. Accordingly, the investigation is a static pass/resource dependency analysis only: **visual equivalence has not been established**. A candidate pass rewrite should remain unmerged until captures with identical scene, resolution, depth input, effect settings, quality tier, and frame-history warm-up can be compared against the unmodified chain.
+
+### 19.5 Latest deep-validation result
+
+Dedicated EchelonFX run: `48360233073` — **PASS**.
+
+| Gate | Result |
+|---|---:|
+| Effect / target compiler matrix | 189 / 189 across 9 targets |
+| Compiler warnings | 0 |
+| Selector and quality/implementation permutations | 682 / 682 |
+| Selector definitions | 45 |
+| Quality levels exercised | 4 |
+| Stress scenarios | 31 / 31 |
+| Stress compile operations | 2,604 |
+| Source-contract validator | 4,975 passed, 0 failed |
+| Include resolution / cycles | 0 unresolved / 0 cycles |
+| Duplicate function signatures | 0 |
+| Critical numerical, portability and semantic findings | 0 |
+| Golden regression | Pass |
+| Static performance thresholds | Pass |
+| Visual-tolerance comparison | Skipped — no matched captures |
+
+The separate generic `shader-harness` workflow remains failed. Its EchelonFX source validator reports 4,975 passed and zero failed, and its standalone EchelonFX compiler checks pass. The generic Linux tree gate still fails on the unrelated `_root` harness fixtures and cannot run the unavailable `spirv-val`, `glslangValidator`, and runnable Vulkan host checks. The generic workflow result is not represented as an EchelonFX production-shader pass; the dedicated deep-validation workflow is the authoritative production-shader result.
+
+### 19.6 Remaining scope
+
+This workstream further reduces compile input but does not complete the broader optimization request. Shared setting consolidation, coupled-control mapping, the full five-tier quality behavior design, cross-effect intermediate reuse, any Adaptive Lens pass fusion, and visual/runtime validation remain outstanding. No quality option, preset identity, setting, effect, technique, or pass was removed as part of these changes.
