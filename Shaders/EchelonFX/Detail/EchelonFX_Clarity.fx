@@ -439,15 +439,9 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         }
         else
         {
-            // Out-of-contract selector (hand-edited presets; ReShade clamps
-            // UI selections, not preset files): keep the exact neutral luma.
-
-            // to Midtone-Keyed Gather - rendering a different implementation
-            // than the one stored, the same defect the Local Contrast /
-            // Sharpening / Relief out-of-contract policies document and fix
-            // ("keeps the pre-initialized neutral result"). The gather above
-            // still feeds the 6/7 buffer diagnostics with well-defined values
-            // (the mask/base of the shared band), so the views stay live.
+            // Out-of-range preset values fall back to the neutral luma rather
+            // than silently selecting a different implementation. The gather
+            // still supplies defined values to the buffer diagnostics.
             outLuma = lumaC;
         }
     }
