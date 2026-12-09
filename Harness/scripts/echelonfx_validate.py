@@ -1274,6 +1274,17 @@ def validate(root: Path) -> dict[str, Any]:
         if not path.is_file():
             continue
         src = path.read_text(encoding="utf-8")
+        # Every visible control must explain its behavior in ReShade's UI.
+        # Runtime/source uniforms are hidden, while ui_text radio declarations
+        # are intentional section headings rather than interactive controls.
+        # Keep this source-contract gate aligned with audit-ui-annotations.ts
+        # so a newly added selector or slider cannot silently ship without a
+        # tooltip even when the informational audit still completes.
+        for uniform_name, annotation, _category, _offset in _effect_uniform_decls(src):
+            if re.search(r"\\bhidden\\s*=\\s*true\\b", annotation) or re.search(r"\\bui_text\\s*=", annotation):
+                continue
+            check("ui_tooltip" in annotation,
+                  f"{eid}: user-facing control {uniform_name} is missing ui_tooltip")
         # Chroma preset source contract: the scene-media effects resolve the
         # Chroma preset from the pixel's own luminance-normalized light
         # chromaticity (no neighborhood fetch), while the shared 8-tap ring
