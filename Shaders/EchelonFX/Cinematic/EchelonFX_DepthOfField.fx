@@ -728,7 +728,13 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     // count - hoisted out of the ring x vertex double loop (bit-identical
     // value; the sibling normalizer already documents this hoist discipline).
     const float apothemCos = cos(PI / (float)vertexCount);
-    [unroll]
+    // Keep the outer ring traversal dynamic. Each ring contains an eight-vertex
+    // unrolled sweep, and each vertex can inline the depth/sky-aware accumulator.
+    // Unrolling this four-iteration loop duplicates that full helper tree and
+    // can exceed FXC's instruction/unroll budget (X3511). The gather's reachable
+    // texture reads use explicit LOD, so [loop] does not introduce implicit-
+    // derivative sampling; active ring order and tap coordinates are unchanged.
+    [loop]
     for (int ring = 0; ring < 4; ++ring)
     {
         if (ring < ringCount)

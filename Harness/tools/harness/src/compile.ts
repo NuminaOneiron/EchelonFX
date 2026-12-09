@@ -31,13 +31,13 @@ export interface CompileRequest {
 }
 
 // Diagnostic line forms produced by the vendored compiler:
-//   file(line,col): error X3004: message        (parser/codegen, X-codes)
-//   file(line,col): preprocessor error: message (preprocessor, no X-code)
-//   file(line,col): warning X3571: message
+//   file(line,col[-end]): error X3004: message (parser/codegen, X-codes)
+//   file(line,col[-end]): preprocessor error: message (preprocessor, no X-code)
+//   file(line,col[-end]): warning X3571: message
 // The optional category word ("preprocessor") is captured into `code` so
 // intentional `#error` guards (e.g. minimum-ReShade-version checks) are
 // structured diagnostics instead of unparseable "failed" runs.
-const DIAG_RE = /^(.*?)\((\d+),\s*(\d+)\):\s*(?:(preprocessor)\s+)?(error|warning)(?:\s+([A-Za-z]\d+))?:\s*(.*)$/;
+const DIAG_RE = /^(.*?)\((\d+),\s*(\d+)(?:-\d+)?\):\s*(?:(preprocessor)\s+)?(error|warning)(?:\s+([A-Za-z]\d+))?:\s*(.*)$/;
 
 /** Parse the compiler's MSVC-style diagnostics; dedupes the doubled preprocessor lines. */
 export function parseDiagnostics(raw: string, pathMapper?: (p: string) => string): Diagnostic[] {

@@ -1999,10 +1999,38 @@ technique T { pass { VertexShader = PostProcessVS; PixelShader = PS; } }
       const hits = findings.filter((f) => f.rule === 'FXC-UNROLL-CASCADE-RISK' || f.rule === 'FXC-UNROLL-CASCADE-FAILURE');
       assert(hits.length === 0, '8-tap idiomatic loop below every budget', JSON.stringify(findings.map((f) => f.rule)));
     }
+    // Regression guard for the production DoF fix: only the costly four-ring
+    // loop stays dynamic; the small fixed vertex sweep remains unrolled.
+    {
+      const dofPath = path.join(cfg.shadersRoot, 'EchelonFX', 'Cinematic', 'EchelonFX_DepthOfField.fx');
+      assert(isFile(dofPath), 'Depth of Field shader is present for the X3511 regression guard');
+      if (isFile(dofPath)) {
+        const source = fs.readFileSync(dofPath, 'utf8');
+        const polygonStart = source.indexOf('void EFX_DOF_PolygonLadder(');
+        const polygonEnd = polygonStart >= 0 ? source.indexOf('\n}', polygonStart) : -1;
+        const polygon = polygonStart >= 0 && polygonEnd > polygonStart ? source.slice(polygonStart, polygonEnd) : '';
+        assert(/\[loop\]\s*for\s*\(int ring = 0; ring < 4; \+\+ring\)/.test(polygon),
+          'DoF polygon ring loop remains dynamic to avoid X3511 expansion');
+        assert(/\[unroll\]\s*for\s*\(int v = 0; v < 8; \+\+v\)/.test(polygon),
+          'DoF polygon vertex loop retains its small fixed unroll');
+      }
+    }
   });
 
   // ------------------------------------------------------- 18. compilerDiag
   await run('compilerDiag', () => {
+    // The ReShade runtime D3D compiler reports a column range for this X3511
+    // failure. Keep the exact log shape under test so the parser cannot silently
+    // drop the diagnostic and leave only an unstructured process exit code.
+    const x3511 = parseDiagnostics(
+      String.raw`A:\Games\Batman - Arkham Knight\Binaries\Win64\Shader@0x000000018FB29180(1582,11-26): error X3511: unable to unroll loop, loop does not appear to terminate in a timely manner (4 iterations) or unrolled loop is too large`,
+    );
+    assert(x3511.length === 1, 'runtime X3511 diagnostic with a column range is parsed', JSON.stringify(x3511));
+    assert(x3511[0]?.severity === 'error' && x3511[0]?.code === 'X3511',
+      'runtime X3511 remains a structured compile error', JSON.stringify(x3511[0]));
+    assert(x3511[0]?.line === 1582 && x3511[0]?.column === 11,
+      'runtime X3511 retains source location start', JSON.stringify(x3511[0]));
+
     if (!isFile(cfg.fxcPath)) {
       assert(true, 'compilerDiag skipped: no compiler binary (environment)');
       return;

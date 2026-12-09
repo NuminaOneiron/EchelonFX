@@ -36,8 +36,8 @@ The optional positional argument is a substring filter: `harness selftest color`
 | `generatedPermutations` | Quality tiers crossed independently with every `_Implementation`/`_RTImplementation` value; local Quality uses `Global` when present. |
 | `crossEffect` | `--dump-textures` parsing and runtime-style texture merge conflicts, pooled resources and namespace isolation. |
 | `newRules` | Forced-unroll sampling hazards and reads from mip chains that are never generated. |
-| `fxcCompat` | FXC `pow` domain/X3571 analysis, helper return envelopes, nested unroll cost and gradient-forced sampling. |
-| `compilerDiag` | Real compiler exit codes, non-fatal warnings, feedback-loop errors and texture-dump fidelity. |
+| `fxcCompat` | FXC `pow` domain/X3571 analysis, helper return envelopes, nested unroll cost and gradient-forced sampling; the production DoF ring-loop regression guard. |
+| `compilerDiag` | Real compiler exit codes, non-fatal warnings, feedback-loop errors, column-range X3511 diagnostic parsing and texture-dump fidelity. |
 | `versionGuard` | Intentional minimum-ReShade-version guards are distinguished from unexpected compile failures. |
 | `warningAllowlist` | Warnings match only their configured rule/context; drift and unknown warnings remain visible. |
 | `computeRules` | Compute-reachable barriers, atomics and groupshared footprints; dead, pixel, comment and string cases stay silent. |
