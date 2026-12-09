@@ -1072,8 +1072,11 @@ static int png_decode(const uint8_t *d, size_t n, img16 *im)
     int trns_n = 0;
     int have_trns_gray = 0, have_trns_rgb = 0;
     uint16_t trns_gray = 0, trns_rgb[3] = { 0, 0, 0 };
-    bytebuf idat;
+    // Both buffers are owned by the common cleanup label. Initialize them
+    // before any chunk-validation branch can jump to `done`.
+    bytebuf idat, raw;
     bb_init(&idat);
+    bb_init(&raw);
     int seen_idat = 0, seen_iend = 0, rc = -1;
 
     while (off + 12 <= n) {
@@ -1140,8 +1143,6 @@ static int png_decode(const uint8_t *d, size_t n, img16 *im)
     int bpp_bits = pre_ch * depth;
     int bpp = (bpp_bits + 7) / 8;                     /* bytes per pixel unit */
 
-    bytebuf raw;
-    bb_init(&raw);
     if (inflate_zlib(idat.d, idat.n, &raw) != 0) { bb_free(&raw); goto done; }
 
     /* expected inflated size */
