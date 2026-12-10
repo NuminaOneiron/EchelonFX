@@ -976,6 +976,12 @@ def validate(root: Path) -> dict[str, Any]:
           and "$resizerHashPattern" in shader_workflow
           and "$catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count" in shader_workflow
           and "$resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count" in shader_workflow
+          and "$catalogObjectPattern = [regex]::new" in shader_workflow
+          and "$resizerObjectPattern = [regex]::new" in shader_workflow
+          and "if ($catalogVersionCount -eq 0)" in shader_workflow
+          and "if ($resizerVersionCount -eq 0)" in shader_workflow
+          and "if ($catalogRebuildCount -eq 1)" in shader_workflow
+          and "if ($resizerRebuildCount -eq 1)" in shader_workflow
           and "$catalogRebuildCount = $catalogRebuildPattern.Matches($manifest).Count" in shader_workflow
           and "$resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count" in shader_workflow
           and "if ($catalogRebuildCount -gt 1)" in shader_workflow

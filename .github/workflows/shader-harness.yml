@@ -208,14 +208,25 @@ jobs:
           $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
           $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
           $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
-          # Binary versions and hashes are required runtime provenance. Rebuild
-          # flags are optional in the catalog schema, so update them only when
-          # present. Report each missing/duplicate field independently to make
-          # malformed generated manifests diagnosable from the CI log.
+          # The catalog generator can rewrite these provenance objects and
+          # omit binaryToolVersion. Reinsert the required version if absent,
+          # update it if present, and reject duplicates. Hashes remain required
+          # above. Rebuild flags are optional and are updated only when present.
           $catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count
           $resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count
-          if ($catalogVersionCount -ne 1) { throw "Expected exactly one portable catalog binaryToolVersion field; found $catalogVersionCount." }
-          if ($resizerVersionCount -ne 1) { throw "Expected exactly one portable texture-resizer binaryToolVersion field; found $resizerVersionCount." }
+          if ($catalogVersionCount -gt 1) { throw "Portable catalog binaryToolVersion field is duplicated." }
+          if ($resizerVersionCount -gt 1) { throw "Portable texture-resizer binaryToolVersion field is duplicated." }
+
+          $catalogObjectPattern = [regex]::new('("portableExecutable"\\s*:\\s*\\{)')
+          $resizerObjectPattern = [regex]::new('("portableTextureResizer"\\s*:\\s*\\{)')
+          if ($catalogVersionCount -eq 0) {
+            if ($catalogObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable catalog metadata object is missing or duplicated." }
+            $manifest = $catalogObjectPattern.Replace($manifest, ('$1' + "`n        `"binaryToolVersion`": 16,"), 1)
+          }
+          if ($resizerVersionCount -eq 0) {
+            if ($resizerObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable texture-resizer metadata object is missing or duplicated." }
+            $manifest = $resizerObjectPattern.Replace($manifest, ('$1' + "`n        `"binaryToolVersion`": 3,"), 1)
+          }
 
           $catalogRebuildCount = $catalogRebuildPattern.Matches($manifest).Count
           $resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count
