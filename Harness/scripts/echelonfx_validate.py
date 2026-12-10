@@ -3739,7 +3739,7 @@ def validate(root: Path) -> dict[str, Any]:
                    f"{eid}: the Quality tooltip must distinguish smooth/anamorphic tap counts from shape-dependent polygonal aperture counts")
              _poly_start = src.find("void EFX_DOF_PolygonLadder(")
              _poly_open = src.find("{", _poly_start) if _poly_start >= 0 else -1
-             _poly_close = src.find("\\n}", _poly_open) if _poly_open >= 0 else -1
+             _poly_close = src.find("\n}", _poly_open) if _poly_open >= 0 else -1
              _poly_body = src[_poly_open + 1:_poly_close] if _poly_close > _poly_open else ""
              check(bool(_poly_body)
                    and "int ringCount = quality + 1;" in _poly_body
