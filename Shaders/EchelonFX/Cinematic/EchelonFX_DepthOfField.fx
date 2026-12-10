@@ -825,7 +825,7 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // untouched source with zero coverage is then exactly what the kernel
     // would have produced, so the whole gather (and its per-tap depth
     // sampling) is skipped for free in every fully-in-focus region (menus,
-    // sky, wide focal ranges).
+    // in-focus regions and wide focal ranges).
     if (tex2Dlod(EFX_DOF_CoCTileSampler, float4(uv, 0.0, 0.0)).r <= 0.0)
         return float4(src.rgb, 0.0);
 
