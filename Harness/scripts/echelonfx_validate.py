@@ -974,6 +974,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "ConvertTo-Json -Depth 100" not in shader_workflow
           and "$catalogHashPattern" in shader_workflow
           and "$resizerHashPattern" in shader_workflow
+          and shader_workflow.count("[^}]*?") == 6
           and "$catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count" in shader_workflow
           and "$resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count" in shader_workflow
           and "$catalogObjectPattern = [regex]::new" in shader_workflow

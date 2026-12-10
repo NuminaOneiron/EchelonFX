@@ -197,17 +197,17 @@ jobs:
           # Update only portable-tool provenance. A full ConvertFrom-Json /
           # ConvertTo-Json round trip rewrites the hand-maintained catalog and
           # has previously reverted unrelated Framework and motion metadata.
-          $catalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
-          $resizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+          $catalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+          $resizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
           if ($catalogHashPattern.Matches($manifest).Count -ne 1) { throw "Expected exactly one portable catalog SHA-256 field." }
           if ($resizerHashPattern.Matches($manifest).Count -ne 1) { throw "Expected exactly one portable texture-resizer SHA-256 field." }
           $manifest = $catalogHashPattern.Replace($manifest, ('$1' + $catalogHash + '$2'), 1)
           $manifest = $resizerHashPattern.Replace($manifest, ('$1' + $resizerHash + '$2'), 1)
 
-          $catalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
-          $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
-          $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
-          $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
+          $catalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+          $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+          $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+          $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
           # The catalog generator can rewrite these provenance objects and
           # omit binaryToolVersion. Reinsert the required version if absent,
           # update it if present, and reject duplicates. Hashes remain required
