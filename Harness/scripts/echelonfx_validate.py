@@ -946,6 +946,12 @@ def validate(root: Path) -> dict[str, Any]:
     check(len(catalog_ids) == len(set(catalog_ids)), "catalog effect IDs must be unique")
     check(len(policy_ids) == len(set(policy_ids)), "resource-policy effect IDs must be unique")
     check(set(catalog_ids) == set(policy_ids), "catalog and resource-policy effect IDs must match")
+    framework_policy = next((entry for entry in resources
+                             if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
+    framework_policy_notes = framework_policy.get("notes", "") if isinstance(framework_policy, dict) else ""
+    check("shared 13x1 RGBA16F control texture" in framework_policy_notes
+          and "shared 10x1 RGBA16F control texture" not in framework_policy_notes,
+          "Framework resource-policy notes must describe the current 13x1 control texture, not the obsolete 10x1 layout")
     # Catalog-tool contract: the shipped portable Windows build must match the
     # pinned provenance in effect-catalog.json, and the generated catalog
     # headers' tool-version line must agree with the manifest.
@@ -2521,6 +2527,32 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_FrameTag(frameCount)" in motion_source,
                   f"{eid}: the shared meta-freshness helper must fold the epoch and tag terms (a provider disabled for exactly one tag period must not re-validate a 2047-frames-old history for one frame)")
             check("previousDepth.r > 0.0 && abs(previousDepth.g - expectedEpoch) < 0.25" in src, f"{eid}: the depth history must validate its epoch per sample site and treat stored zero depth as unavailable")
+            _depth_cost = re.search(r"float EFX_Motion_DepthCost\\(.*?\\n\\}", src, re.S)
+            check(_depth_cost is not None
+                  and "if (!depthValid)" in _depth_cost.group(0)
+                  and _depth_cost.group(0).find("if (!depthValid)") < _depth_cost.group(0).find("tex2Dlod(EFX_Motion_PrevDepthPoint")
+                  and "return min(depthDelta, 1.0) * 0.35;" in _depth_cost.group(0),
+                  f"{eid}: all motion implementations must share the same relative-depth penalty, with disabled/unavailable depth returning before a previous-depth texture fetch")
+            _seed = re.search(r"float4 EFX_Framework_MotionSeedSPixel\\(.*?\\n\\}", src, re.S)
+            _fine = re.search(r"float EFX_Motion_FineCost\\(.*?\\n\\}", src, re.S)
+            _fine_fetch = re.search(r"EFX_Motion_FineLuma EFX_Motion_FetchFineLuma\\(.*?\\n\\}", src, re.S)
+            _meta = re.search(r"float4 EFX_Framework_MotionMetaPixel\\(.*?\\n\\}", src, re.S)
+            check(_seed is not None
+                  and "depthValid = EFX_Motion_DepthValid()" in _seed.group(0)
+                  and "currentDepth = depthValid ? EFX_SampleDepth(uv) : 0.0" in _seed.group(0)
+                  and "EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch)" in _seed.group(0),
+                  f"{eid}: the Coarse-to-Fine Pyramid seed must add the shared, epoch-checked depth penalty per candidate using one current-depth sample per seed pixel")
+            check(_fine_fetch is not None
+                  and "l.depthValid = EFX_Motion_DepthValid()" in _fine_fetch.group(0)
+                  and "l.currentDepth = l.depthValid ? EFX_SampleDepth(uv) : 0.0" in _fine_fetch.group(0)
+                  and "l.expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in _fine_fetch.group(0)
+                  and _fine is not None
+                  and "EFX_Motion_DepthCost(EFX_ClampUV(uv + offsetUV), luma.currentDepth," in _fine.group(0),
+                  f"{eid}: the shared reduced-resolution fine cost must reuse one current-depth sample and apply the same previous-depth epoch-checked penalty to Pyramid and Quantized candidates")
+            check(_meta is not None
+                  and "if (EFX_Motion_Enable && EFX_Motion_DepthValid())" in _meta.group(0)
+                  and "EFX_Motion_Implementation <= 1" not in _meta.group(0),
+                  f"{eid}: motion publication metadata must report the depth-assisted path for all four estimators when enabled and usable")
             check("EFX_Kernel_Quality(EFX_Motion_Quality, true, EFX_Framework_Quality, EFX_KERNEL_QUALITY)" in src, f"{eid}: the provider's Global quality entry must inherit through the shared EFX_Kernel_Quality mechanism (the provider IS the framework effect; a private copy of the inheritance rule can drift)")
             check("bool valid = EFX_Motion_Enable" in src and "confidence >= EFX_Motion_ConfidenceThreshold" in src and "EFX_Motion_MaxDisplacement" in src and "EFX_Motion_InvalidMode == 1" in src, f"{eid}: the publish boundary must enforce the enable state, confidence threshold, displacement clamp and invalid-vector handling for every implementation")
             check("EFX_FrameTag(EFX_Motion_FrameCount)" in src and "EFX_MOTION_INTERFACE_VERSION" in src, f"{eid}: the meta record must be tagged with the publishing frame and the interface version")

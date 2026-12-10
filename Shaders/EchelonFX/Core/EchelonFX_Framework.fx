@@ -360,7 +360,7 @@ uniform bool EFX_Motion_AdaptiveSearch <
 uniform bool EFX_Motion_DepthAssist <
     ui_category = "Motion Vectors";
     ui_label = "Depth-Assisted Validation";
-    ui_tooltip = "Includes the linearized depth buffer in the match cost (relative depth change between the current pixel and each previous-frame candidate) whenever depth presence detection reports usable depth, which suppresses matches across depth discontinuities. Only the full-resolution implementations fold the depth term into their match cost (Same-Pixel Validation and Nine-Point Local Match); the reduced-resolution implementations (Coarse-to-Fine Pyramid and Quantized Quarter-Res) use a luma-only fine cost, so this toggle does not change their match cost (the depth history is still stored every frame so a switch to a full-resolution implementation converges immediately). Without usable depth the cost is color-only.";
+    ui_tooltip = "Adds the same epoch-validated relative-depth penalty to candidate matching in all four implementations, suppressing matches across depth discontinuities. Same-Pixel and Nine-Point evaluate it at full resolution; Coarse-to-Fine and Quantized Quarter-Res combine their luma costs with one center-depth comparison per candidate at the active estimation scale. This center-depth approximation preserves shared depth-discontinuity rejection without a full-resolution depth gather. Depth is sampled only when this toggle is enabled and the Framework reports usable depth; otherwise matching remains color/luma-only.";
 > = true;
 uniform float EFX_Motion_AmbiguityReject <
     __UNIFORM_SLIDER_FLOAT1
@@ -790,7 +790,7 @@ float4 EFX_Framework_DebandDitherPS(float4 pos : SV_Position, float2 uv : TEXCOO
 //                            U: 9 candidates + half- and quarter-texel
 //                               subpixel iterations
 //  Coarse-to-Fine Pyramid    P: 1/16 seed grid radius 2 (25 candidates,
-//                               single-texel luma cost), bilinear seed
+//                               single-texel luma + optional depth cost), bilinear seed
 //                               upsample, no fine refinement
 //                            B: seed radius 3 (49), 5-candidate fine
 //                               tournament, 4 axial +/-1 fine-texel refinement
@@ -831,9 +831,12 @@ float4 EFX_Framework_DebandDitherPS(float4 pos : SV_Position, float2 uv : TEXCOO
 //    candidates the quality ladder defines).
 //  - Confidence threshold / Maximum accepted displacement / Invalid-vector
 //    handling: enforced once at the publish boundary for every implementation.
-//  - Depth-assisted validation: folds the relative depth term into the match
-//    cost whenever usable depth exists (per-pixel epoch check included);
-//    without depth the documented color-only form applies.
+//  - Depth-assisted validation: folds the same relative-depth penalty into
+//    candidate matching for all four implementations. Full-resolution paths
+//    use color deltas; reduced-resolution paths combine their luma windows
+//    with one center-depth sample per candidate at the active estimation
+//    scale. Previous-depth epoch is checked at every candidate; when the
+//    toggle is off or depth is unusable, no depth fetch is performed.
 //  - Ambiguity rejection: best-vs-runner-up margin for the search-based
 //    implementations; Same-Pixel has a single hypothesis and is never
 //    ambiguous.
@@ -883,6 +886,25 @@ bool EFX_Motion_DepthValid()
     return EFX_Motion_DepthAssist && EFX_Kernel_Texel(1).y > 0.5;
 }
 
+// Shared relative-depth penalty used by all motion-estimation resolutions.
+// The previous depth sample must belong to the expected history epoch; a
+// missing, stale or disabled depth source contributes exactly zero. Keeping
+// this early-out before tex2Dlod makes Depth-Assisted Validation a true
+// no-depth-fetch path when the setting is off or Framework depth is unusable.
+float EFX_Motion_DepthCost(float2 previousUV, float currentDepth,
+                           bool depthValid, float expectedEpoch)
+{
+    if (!depthValid)
+        return 0.0;
+    float2 previousDepth = tex2Dlod(EFX_Motion_PrevDepthPoint, float4(previousUV, 0.0, 0.0)).rg;
+    if (previousDepth.r > 0.0 && abs(previousDepth.g - expectedEpoch) < 0.25)
+    {
+        float depthDelta = abs(currentDepth - previousDepth.r) / max(abs(currentDepth), 0.025);
+        return min(depthDelta, 1.0) * 0.35;
+    }
+    return 0.0;
+}
+
 // Match cost of one previous-frame candidate position. Retained from the
 // Temporal Stabilization estimator (max-channel color delta,
 // optional relative depth term, tiny displacement regularizer that resolves
@@ -901,15 +923,7 @@ float EFX_Motion_MatchCost(float2 prevUV, float3 currentColor, float currentDept
     float3 previousColor = tex2Dlod(EFX_Motion_PrevColorLinear, float4(prevUV, 0.0, 0.0)).rgb;
     float3 delta = abs(currentColor - previousColor);
     float cost = max(delta.r, max(delta.g, delta.b)) * 2.0;
-    if (depthValid)
-    {
-        float2 previousDepth = tex2Dlod(EFX_Motion_PrevDepthPoint, float4(prevUV, 0.0, 0.0)).rg;
-        if (previousDepth.r > 0.0 && abs(previousDepth.g - expectedEpoch) < 0.25)
-        {
-            float depthDelta = abs(currentDepth - previousDepth.r) / max(abs(currentDepth), 0.025);
-            cost += min(depthDelta, 1.0) * 0.35;
-        }
-    }
+    cost += EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch);
     float2 offsetPx = offsetUV / max(ReShade::PixelSize, float2(EFX_EPSILON, EFX_EPSILON));
     cost += dot(offsetPx, offsetPx) * 0.00002;
     return cost;
@@ -1124,6 +1138,9 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
     int radius = (quality == 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 5));
     float2 texelS = ReShade::PixelSize * 16.0;
     float currentLuma = tex2Dlod(EFX_Motion_LumaSPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+    bool depthValid = EFX_Motion_DepthValid();
+    float currentDepth = depthValid ? EFX_SampleDepth(uv) : 0.0;
+    float expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
     float2 halfTexel = texelS * 0.5;
     float bestCost = 1000.0;
     float2 bestOffset = 0.0.xx;
@@ -1148,6 +1165,7 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
                 prevUV.x <= 1.0 - halfTexel.x && prevUV.y <= 1.0 - halfTexel.y)
             {
                 float cost = abs(currentLuma - tex2Dlod(EFX_Motion_LumaSPoint, float4(prevUV, 0.0, 0.0)).g);
+                cost += EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch);
                 if (cost < bestCost)
                 {
                     bestCost = cost;
@@ -1183,6 +1201,9 @@ struct EFX_Motion_FineLuma
     float w;  // west  (-texelQ.x)
     float n;  // north (-texelQ.y; ReShade +y is down, so -y is up/north)
     float s;  // south (+texelQ.y; +y is down/south)
+    float currentDepth;  // current center depth shared by every candidate
+    float expectedEpoch; // history epoch every previous-depth sample must match
+    bool depthValid;     // false bypasses all depth samples for this pixel
 };
 
 EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(float2 uv)
@@ -1194,6 +1215,9 @@ EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(float2 uv)
     l.w = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + float2(-texelQ.x, 0.0)), 0.0, 0.0)).r;
     l.n = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + float2(0.0, -texelQ.y)), 0.0, 0.0)).r;
     l.s = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + float2(0.0,  texelQ.y)), 0.0, 0.0)).r;
+    l.depthValid = EFX_Motion_DepthValid();
+    l.currentDepth = l.depthValid ? EFX_SampleDepth(uv) : 0.0;
+    l.expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
     return l;
 }
 
@@ -1207,7 +1231,14 @@ float EFX_Motion_FineCost(float2 uv, float2 offsetUV, EFX_Motion_FineLuma luma)
     cost += abs(luma.w - tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + offsetUV + float2(-texelQ.x, 0.0)), 0.0, 0.0)).g);
     cost += abs(luma.n - tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + offsetUV + float2(0.0, -texelQ.y)), 0.0, 0.0)).g);
     cost += abs(luma.s - tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + offsetUV + float2(0.0,  texelQ.y)), 0.0, 0.0)).g);
-    return cost / 5.0;
+    cost = cost / 5.0;
+    // One depth sample at the candidate center complements the five-tap
+    // luma window. This is the shared relative-depth approximation at quarter
+    // resolution; the full-resolution variants use the same penalty in their
+    // color-delta match cost.
+    cost += EFX_Motion_DepthCost(EFX_ClampUV(uv + offsetUV), luma.currentDepth,
+                                 luma.depthValid, luma.expectedEpoch);
+    return cost;
 }
 
 // Fine-level bookkeeping for the reduced-resolution implementations.
@@ -1374,15 +1405,12 @@ float4 EFX_Framework_MotionPublishPixel(float4 pos : SV_Position, float2 uv : TE
 float4 EFX_Framework_MotionMetaPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float status = EFX_Motion_Enable ? 1.0 : 0.0;
-    // The depth term lives only in EFX_Motion_MatchCost, which is called by
-    // the full-resolution estimators (impl 0 = Same-Pixel Validation, impl 1
-    // = Nine-Point Local Match). The reduced-resolution estimators (impl 2 =
-    // Coarse-to-Fine Pyramid, impl 3 = Quantized Quarter-Res) use
-    // EFX_Motion_FineCost (luma-only, no depth term), so DepthAssist is a
-    // no-op for their match cost. Gate the status bit on the implementations
-    // that actually evaluate the depth term so the meta record does not
-    // misleadingly report "depth-assisted path active" for impls 2/3.
-    if (EFX_Motion_Enable && EFX_Motion_DepthValid() && EFX_Motion_Implementation <= 1)
+    // All four estimators now evaluate the shared relative-depth penalty:
+    // full-resolution color matching uses it per candidate, while reduced-
+    // resolution matching combines a center-depth comparison with each
+    // candidate's luma cost. Publish the status bit for every implementation
+    // whenever the setting and Framework depth-presence verdict enable it.
+    if (EFX_Motion_Enable && EFX_Motion_DepthValid())
         status += 2.0;
     return float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), status, EFX_MOTION_INTERFACE_VERSION);
 }
