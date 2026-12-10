@@ -223,6 +223,15 @@ jobs:
           } else {
             git commit -m "Regenerate EchelonFX catalogs and portable tools"
             if ($LASTEXITCODE -ne 0) { throw "Could not commit regenerated EchelonFX assets." }
+
+            # This matrix job may finish after another run has advanced the
+            # branch. Rebase this narrow generated-artifact commit onto the
+            # current branch tip before pushing so stale checkouts do not fail
+            # with a non-fast-forward rejection.
+            git fetch origin "$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch latest branch tip for $env:GITHUB_REF_NAME." }
+            git rebase FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw "Could not rebase regenerated EchelonFX assets onto $env:GITHUB_REF_NAME." }
             git push origin "HEAD:$env:GITHUB_REF_NAME"
             if ($LASTEXITCODE -ne 0) { throw "Could not push regenerated EchelonFX assets to $env:GITHUB_REF_NAME." }
           }
