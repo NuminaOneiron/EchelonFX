@@ -3062,6 +3062,7 @@ static void rmtree(const char *path)
 static int run_self_test(void)
 {
     int failures = 0, checks = 0;
+    catalog *test_cat = (catalog *)malloc(sizeof(catalog));
     char root[MAX_PATH_BUF];
     char dirt_dir[MAX_PATH_BUF], lut_dir[MAX_PATH_BUF];
 
@@ -3077,6 +3078,16 @@ static int run_self_test(void)
     g_dirt_std_w = 61;
     g_dirt_std_h = 37;
 
+    /* The catalog model contains fixed-capacity arrays for all discovered
+     * textures and LUT metadata. Reuse one heap workspace across this
+     * sequential fixture suite instead of reserving several copies in the
+     * Windows 1 MiB default thread stack. */
+    if (!test_cat) {
+        warn_line("self-test: cannot allocate catalog workspace");
+        return 2;
+    }
+    memset(test_cat, 0, sizeof(*test_cat));
+
     snprintf(root, sizeof(root), ".efx_catalog_selftest");
     snprintf(dirt_dir, sizeof(dirt_dir), "%s/Textures/EchelonFX/LensDirt", root);
     snprintf(lut_dir, sizeof(lut_dir), "%s/Textures/EchelonFX/LUTs", root);
@@ -3084,6 +3095,7 @@ static int run_self_test(void)
     rmtree(root); /* best-effort pre-clean (portable, all platforms) */
     if (ensure_dir(dirt_dir) != 0 || ensure_dir(lut_dir) != 0) {
         warn_line("self-test: cannot create fixture dirs");
+        free(test_cat);
         return 2;
     }
 
@@ -3167,27 +3179,26 @@ static int run_self_test(void)
     }
     /* 3. regenerate + inspect (only assert the catalog when generation worked) */
     {
-        catalog cat;
         char fxh[MAX_PATH_BUF], lfxh[MAX_PATH_BUF];
-        int generated = (regenerate(root, &cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0);
+        int generated = (regenerate(root, test_cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0);
         CHECK(generated, "regenerate succeeds");
         if (generated) {
             unsigned char *fxh_data;
             long long fxh_len;
-            CHECK(cat.dirt_count == DIRT_STANDARD_COUNT + 1, "dirt count = 4 standard + 1 user");
-            CHECK(strcmp(cat.dirt[0].label, "Cosmic Dirty Lens Flare Overlay") == 0, "stable dirt index 0");
-            CHECK(strcmp(cat.dirt[4].label, "User Added Overlay") == 0, "user file appended after the stable prefix");
-            CHECK(cat.lut_profile_count == 1 + LUT_STANDARD_COUNT + 3, "profile count = Off + 3 builtin + 3 custom families");
-            CHECK(find_lut_texture(&cat, "Warm Film-Inspired", 17) == 0, "Warm Film 17 texture index 0");
-            CHECK(find_lut_texture(&cat, "Cool Cinema", 33) == 4, "Cool Cinema 33 texture index 4");
-            CHECK(cat.lut_count == 9 + 1 + 3 + 1, "texture count = 9 builtin + 1 single + 3 tiers + 1 single");
-            CHECK(strcmp(cat.lut[9].label, "Custom: My Studio Look") == 0 && cat.lut[9].size == 9,
+            CHECK(test_cat->dirt_count == DIRT_STANDARD_COUNT + 1, "dirt count = 4 standard + 1 user");
+            CHECK(strcmp(test_cat->dirt[0].label, "Cosmic Dirty Lens Flare Overlay") == 0, "stable dirt index 0");
+            CHECK(strcmp(test_cat->dirt[4].label, "User Added Overlay") == 0, "user file appended after the stable prefix");
+            CHECK(test_cat->lut_profile_count == 1 + LUT_STANDARD_COUNT + 3, "profile count = Off + 3 builtin + 3 custom families");
+            CHECK(find_lut_texture(test_cat, "Warm Film-Inspired", 17) == 0, "Warm Film 17 texture index 0");
+            CHECK(find_lut_texture(test_cat, "Cool Cinema", 33) == 4, "Cool Cinema 33 texture index 4");
+            CHECK(test_cat->lut_count == 9 + 1 + 3 + 1, "texture count = 9 builtin + 1 single + 3 tiers + 1 single");
+            CHECK(strcmp(test_cat->lut[9].label, "Custom: My Studio Look") == 0 && test_cat->lut[9].size == 9,
                   "suffixless custom keeps its single-tier entry");
-            CHECK(strcmp(cat.lut[10].label, "Custom: Solo Tier") == 0 && cat.lut[10].size == 33,
+            CHECK(strcmp(test_cat->lut[10].label, "Custom: Solo Tier") == 0 && test_cat->lut[10].size == 33,
                   "size-suffixed single-tier custom groups under its family");
-            CHECK(strcmp(cat.lut[11].label, "Custom: Tiered Look") == 0 && cat.lut[11].size == 17 &&
-                  strcmp(cat.lut[12].label, "Custom: Tiered Look") == 0 && cat.lut[12].size == 33 &&
-                  strcmp(cat.lut[13].label, "Custom: Tiered Look") == 0 && cat.lut[13].size == 65,
+            CHECK(strcmp(test_cat->lut[11].label, "Custom: Tiered Look") == 0 && test_cat->lut[11].size == 17 &&
+                  strcmp(test_cat->lut[12].label, "Custom: Tiered Look") == 0 && test_cat->lut[12].size == 33 &&
+                  strcmp(test_cat->lut[13].label, "Custom: Tiered Look") == 0 && test_cat->lut[13].size == 65,
                   "tiered family merges into ONE profile with ascending tiers");
             CHECK(read_whole_file(fxh, &fxh_data, &fxh_len) == 0, "dirt fxh written");
             CHECK(fxh_data && strstr((const char *)fxh_data, "EchelonFX | Adaptive Lens | Dirt Texture Catalog") != NULL,
@@ -3198,9 +3209,9 @@ static int run_self_test(void)
             CHECK(fxh_data && strstr((const char *)fxh_data, "EchelonFX/LensDirt/User Added Overlay.png") != NULL, "dirt fxh user dirt source");
             {
                 int source_index;
-                for (source_index = 0; source_index < cat.dirt_count; source_index++) {
+                for (source_index = 0; source_index < test_cat->dirt_count; source_index++) {
                     char expected_source[768];
-                    snprintf(expected_source, sizeof(expected_source), "source = \"%s\"", cat.dirt[source_index].source);
+                    snprintf(expected_source, sizeof(expected_source), "source = \"%s\"", test_cat->dirt[source_index].source);
                     CHECK(fxh_data && strstr((const char *)fxh_data, expected_source) != NULL,
                           "every discovered dirt PNG has a texture declaration");
                 }
@@ -3214,9 +3225,9 @@ static int run_self_test(void)
             CHECK(fxh_data && strstr((const char *)fxh_data, "Custom: My Studio Look") != NULL, "lut fxh custom LUT label");
             {
                 int source_index;
-                for (source_index = 0; source_index < cat.lut_count; source_index++) {
+                for (source_index = 0; source_index < test_cat->lut_count; source_index++) {
                     char expected_panel[768];
-                    snprintf(expected_panel, sizeof(expected_panel), "source = \"%s\"", cat.lut[source_index].gen_source);
+                    snprintf(expected_panel, sizeof(expected_panel), "source = \"%s\"", test_cat->lut[source_index].gen_source);
                     CHECK(fxh_data && strstr((const char *)fxh_data, expected_panel) != NULL,
                           "every discovered CUBE or valid PNG atlas has a catalog texture declaration");
                 }
@@ -3263,7 +3274,7 @@ static int run_self_test(void)
                 file_list all_cubes;
                 memset(&all_cubes, 0, sizeof(all_cubes));
                 int cube_scan = scan_dir(lut_dir, ".cube", &all_cubes);
-                CHECK(cube_scan >= 0 && all_cubes.count == cat.lut_count,
+                CHECK(cube_scan >= 0 && all_cubes.count == test_cat->lut_count,
                       "every synthetic CUBE source has one generated catalog texture entry");
                 if (cube_scan >= 0) {
                     int cube_index;
@@ -3275,22 +3286,22 @@ static int run_self_test(void)
                         snprintf(cube_source, sizeof(cube_source), "source = \"%s\"", cube_rel);
                         CHECK(fxh_data && strstr((const char *)fxh_data, cube_source) != NULL,
                               "direct-cube catalog declares every CUBE source, including custom families");
-                        for (k = 0; k < cat.lut_count; k++)
-                            if (cat.lut[k].has_cube && strcmp(cat.lut[k].source, cube_rel) == 0) {
+                        for (k = 0; k < test_cat->lut_count; k++)
+                            if (test_cat->lut[k].has_cube && strcmp(test_cat->lut[k].source, cube_rel) == 0) {
                                 entry_index = k;
                                 break;
                             }
                         CHECK(entry_index >= 0,
                               "each CUBE source maps to a generated LUT catalog entry");
                         if (entry_index >= 0) {
-                            snprintf(panel_path, sizeof(panel_path), "%s", cat.lut[entry_index].gen_path);
-                            panel_dims(cat.lut[entry_index].size, &want_w, &want_h, &panel_cols, &panel_rows);
+                            snprintf(panel_path, sizeof(panel_path), "%s", test_cat->lut[entry_index].gen_path);
+                            panel_dims(test_cat->lut[entry_index].size, &want_w, &want_h, &panel_cols, &panel_rows);
                             CHECK(file_exists(panel_path) == 1 &&
                                   png_read_ihdr(panel_path, &panel_w, &panel_h) == 0 &&
                                   panel_w == want_w && panel_h == want_h,
                                   "every CUBE emits a correctly-sized PNG slice-grid panel");
                             CHECK(sha256_file(panel_path, panel_sha) == 0 &&
-                                  strcmp(panel_sha, cat.lut[entry_index].gen_sha) == 0,
+                                  strcmp(panel_sha, test_cat->lut[entry_index].gen_sha) == 0,
                                   "every CUBE panel is losslessly optimized before catalog hashing");
                         }
                     }
@@ -3305,7 +3316,7 @@ static int run_self_test(void)
                 CHECK(write_whole_file(fxh, (const unsigned char *)stale, sizeof(stale) - 1) == 0 &&
                       write_whole_file(lfxh, (const unsigned char *)stale, sizeof(stale) - 1) == 0,
                       "stale catalog sentinels can be written before overwrite test");
-                CHECK(regenerate(root, &cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0,
+                CHECK(regenerate(root, test_cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0,
                       "regeneration replaces both pre-existing catalog files");
                 CHECK(read_whole_file(fxh, &dirt_after, &dirt_after_len) == 0 &&
                       strstr((const char *)dirt_after, "EchelonFX | Adaptive Lens | Dirt Texture Catalog") != NULL &&
@@ -3338,7 +3349,7 @@ static int run_self_test(void)
                               after_len == original_len && memcmp(after, original, (size_t)original_len) == 0,
                               "check-mode leaves corrupted generated panel bytes untouched");
                         free(after); after = NULL;
-                        CHECK(regenerate(root, &cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0,
+                        CHECK(regenerate(root, test_cat, fxh, sizeof(fxh), lfxh, sizeof(lfxh)) == 0,
                               "mutating regeneration repairs generated panel");
                         CHECK(catalog_fresh(root) == 0,
                               "repaired generated panel passes freshness check");
@@ -3358,7 +3369,6 @@ static int run_self_test(void)
                 unsigned char *png = NULL;
                 size_t png_len = 0, original_png_len = 0, unknown_len = 0;
                 char p_png[MAX_PATH_BUF], p_unknown[MAX_PATH_BUF], out_dirt[MAX_PATH_BUF], out_lut[MAX_PATH_BUF];
-                catalog png_cat;
                 panel_dims(17, &pw, &ph, &cols, &rows);
                 make_test_png(&png, &png_len, pw, ph);
                 original_png_len = png_len;
@@ -3377,7 +3387,7 @@ static int run_self_test(void)
                 snprintf(p_unknown, sizeof(p_unknown), "%s/Unlisted Artwork.png", lut_dir);
                 write_whole_file(p_unknown, png, unknown_len);
                 free(png);
-                if (regenerate(root, &png_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0 &&
+                if (regenerate(root, test_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0 &&
                     read_whole_file(out_lut, &fxh_data, &fxh_len) == 0) {
                     CHECK(strstr((const char *)fxh_data, "Custom PNG: PNGOnly") != NULL,
                           "valid PNG-only atlas is appended to LUT selector");
@@ -3390,15 +3400,15 @@ static int run_self_test(void)
                           "all PNG quality tiers of one LUT family are referenced by the generated selector header");
                     free(fxh_data); fxh_data = NULL;
                 } else CHECK(0, "PNG-only atlas and tier-family regeneration succeeds");
-                CHECK(png_cat.lut_count == 18,
+                CHECK(test_cat->lut_count == 18,
                       "one PNG-only atlas and three tiered PNG atlases contribute four LUT textures");
-                CHECK(strcmp(png_cat.lut[14].label, "Custom PNG: PNGOnly") == 0 &&
-                      strcmp(png_cat.lut[15].label, "Custom PNG: Tiered PNG") == 0 &&
-                      png_cat.lut[15].size == 17 && strcmp(png_cat.lut[16].label, "Custom PNG: Tiered PNG") == 0 &&
-                      png_cat.lut[16].size == 33 && strcmp(png_cat.lut[17].label, "Custom PNG: Tiered PNG") == 0 &&
-                      png_cat.lut[17].size == 65,
+                CHECK(strcmp(test_cat->lut[14].label, "Custom PNG: PNGOnly") == 0 &&
+                      strcmp(test_cat->lut[15].label, "Custom PNG: Tiered PNG") == 0 &&
+                      test_cat->lut[15].size == 17 && strcmp(test_cat->lut[16].label, "Custom PNG: Tiered PNG") == 0 &&
+                      test_cat->lut[16].size == 33 && strcmp(test_cat->lut[17].label, "Custom PNG: Tiered PNG") == 0 &&
+                      test_cat->lut[17].size == 65,
                       "PNG tier family merges to one profile with detected tiers in ascending order");
-                CHECK(png_cat.lut_profile_count == 9,
+                CHECK(test_cat->lut_profile_count == 9,
                       "PNG tier family increments profile count once, not once per quality tier");
                 {
                     unsigned char *optimized = NULL;
@@ -3447,7 +3457,7 @@ static int run_self_test(void)
                           "failed source preflight leaves dirt textures untouched");
                     remove(p_unknown);
                 }
-                CHECK(regenerate(root, &png_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0,
+                CHECK(regenerate(root, test_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0,
                       "removing PNG-only atlases restores original catalog");
             }
             {   /* v9: a dirt PNG deviating from the resolution standard must
@@ -3480,9 +3490,8 @@ static int run_self_test(void)
                 char d2[MAX_PATH_BUF], l2[MAX_PATH_BUF];
                 unsigned char *a = NULL, *b = NULL;
                 long long la = 0, lb = 0;
-                catalog cat2;
                 read_whole_file(fxh, &a, &la);
-                if (regenerate(root, &cat2, d2, sizeof(d2), l2, sizeof(l2)) == 0 && read_whole_file(fxh, &b, &lb) == 0 && a && b) {
+                if (regenerate(root, test_cat, d2, sizeof(d2), l2, sizeof(l2)) == 0 && read_whole_file(fxh, &b, &lb) == 0 && a && b) {
                     CHECK(la == lb && la > 0 && memcmp(a, b, (size_t)la) == 0, "regeneration is byte-identical");
                 } else {
                     CHECK(0, "regeneration is byte-identical");
@@ -3500,13 +3509,12 @@ static int run_self_test(void)
         unsigned char *png;
         size_t len;
         char p[MAX_PATH_BUF], dirt[MAX_PATH_BUF];
-        catalog cat;
         make_test_png(&png, &len, 8, 8);
         snprintf(p, sizeof(p), "%s/user added overlay.PNG", dirt_dir);
         write_whole_file(p, png, len);
         free(png);
         snprintf(dirt, sizeof(dirt), "%s/Textures/EchelonFX/LensDirt", root);
-        CHECK(build_dirt_catalog(dirt, &cat) != 0, "case-insensitive collision rejected");
+        CHECK(build_dirt_catalog(dirt, test_cat) != 0, "case-insensitive collision rejected");
         snprintf(p, sizeof(p), "%s/user added overlay.PNG", dirt_dir);
         remove(p);
     }
@@ -3516,23 +3524,21 @@ static int run_self_test(void)
     /* 5. missing standard is fatal */
     {
         char p[MAX_PATH_BUF], dirt[MAX_PATH_BUF];
-        catalog cat;
         snprintf(p, sizeof(p), "%s/%s", dirt_dir, DIRT_STANDARD[2]);
         remove(p);
         snprintf(dirt, sizeof(dirt), "%s/Textures/EchelonFX/LensDirt", root);
-        CHECK(build_dirt_catalog(dirt, &cat) != 0, "missing shipped standard rejected");
+        CHECK(build_dirt_catalog(dirt, test_cat) != 0, "missing shipped standard rejected");
     }
     /* 6. tier suffix contradicting the cube content is fatal */
     {
         char *cube;
         size_t len;
         char p[MAX_PATH_BUF];
-        catalog cat;
         make_test_cube(&cube, &len, 17);
         snprintf(p, sizeof(p), "%s/Mismatch_33.cube", lut_dir);
         write_whole_file(p, (const unsigned char *)cube, len);
         free(cube);
-        CHECK(build_lut_catalog(root, &cat) != 0, "tier suffix / LUT_3D_SIZE mismatch rejected");
+        CHECK(build_lut_catalog(root, test_cat) != 0, "tier suffix / LUT_3D_SIZE mismatch rejected");
         remove(p);
     }
     /* 7. two files claiming the same family tier are fatal */
@@ -3540,7 +3546,6 @@ static int run_self_test(void)
         char *cube;
         size_t len;
         char p[MAX_PATH_BUF];
-        catalog cat;
         make_test_cube(&cube, &len, 33);
         snprintf(p, sizeof(p), "%s/Dup_33.cube", lut_dir);
         write_whole_file(p, (const unsigned char *)cube, len);
@@ -3549,7 +3554,7 @@ static int run_self_test(void)
         make_test_cube(&cube, &len, 33);
         write_whole_file(p, (const unsigned char *)cube, len);
         free(cube);
-        CHECK(build_lut_catalog(root, &cat) != 0, "duplicate family tier rejected");
+        CHECK(build_lut_catalog(root, test_cat) != 0, "duplicate family tier rejected");
         snprintf(p, sizeof(p), "%s/Dup_33.cube", lut_dir);
         remove(p);
         snprintf(p, sizeof(p), "%s/Dup_033.cube", lut_dir);
@@ -3559,7 +3564,6 @@ static int run_self_test(void)
     /* 8. legacy generated/ layout migration + orphan panel policy */
     {
         char legacy[MAX_PATH_BUF], p[MAX_PATH_BUF];
-        catalog cat;
         char d3[MAX_PATH_BUF], l3[MAX_PATH_BUF];
         unsigned char *png;
         size_t len;
@@ -3577,7 +3581,7 @@ static int run_self_test(void)
         snprintf(legacy, sizeof(legacy), "%s/Textures/EchelonFX/LUTs/generated", root);
         snprintf(p, sizeof(p), "%s/EFX_FilmWarm_17.png", legacy);
         if (ensure_dir(legacy) == 0 && write_whole_file(p, (const unsigned char *)"legacy", 6) == 0) {
-            gen_ok = (regenerate(root, &cat, d3, sizeof(d3), l3, sizeof(l3)) == 0);
+            gen_ok = (regenerate(root, test_cat, d3, sizeof(d3), l3, sizeof(l3)) == 0);
             CHECK(gen_ok, "regenerate succeeds with the legacy layout present");
             if (gen_ok)
                 CHECK(!dir_exists(legacy), "legacy LUTs/generated folder migrated away when fully regenerable");
@@ -3589,6 +3593,7 @@ static int run_self_test(void)
 
     printf("efx_catalog self-test: %d checks, %d failures\n", checks, failures);
     rmtree(root); /* best-effort cleanup (portable, all platforms) */
+    free(test_cat);
     return failures ? 2 : 0;
 }
 
