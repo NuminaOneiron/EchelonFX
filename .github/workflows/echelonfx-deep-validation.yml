@@ -249,7 +249,7 @@ jobs:
           # have advanced the tip after this job checked out GITHUB_SHA. Rebase
           # this isolated golden commit onto the latest branch tip before push.
           git fetch origin "$GITHUB_REF_NAME"
-          git rebase FETCH_HEAD
+          git rebase --autostash FETCH_HEAD
           git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Enforce aggregate EchelonFX suite result
