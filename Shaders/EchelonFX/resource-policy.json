@@ -1367,7 +1367,7 @@
         }
       },
       "assets": [],
-      "notes": "Six-pass depth-aware CoC pipeline (focus solve, focus store, CoC tile, near layer, far layer, composite): two fixed 1x1 RGBA16F unpooled focus-state texels (ping-pong pair) and two ceil-half-resolution RGBA16F pooled near/far layers, then a full-resolution composite. Ladder kernels sample 5/9/13/21 taps at Performance/Balanced/Quality/Ultra; the polygonal bokeh kernel samples 1-4 aperture rings x the polygon vertex count (6-8) plus center. Texture footprint is scaled with output dimensions; the focus texels are unpooled persistent state like the temporal-stabilization history."
+      "notes": "Six-pass depth-aware CoC pipeline (focus solve, focus store, CoC tile, near layer, far layer, composite): two fixed 1x1 RGBA16F unpooled focus-state texels (ping-pong pair) and two ceil-half-resolution RGBA16F pooled near/far layers, then a full-resolution composite. Smooth and anamorphic ladder kernels sample 5/9/13/21 taps at Performance/Balanced/Quality/Ultra (center plus 4/8/12/20 ring taps). Polygonal Bokeh and Physically-based Bokeh with a non-Circle shape use 1-4 aperture rings plus center; each ring adds one tap per 3-8 aperture vertices and one half-weight edge-midpoint tap per vertex, while the Circle shape uses eight perimeter taps. The actual shaped-aperture count therefore depends on Bokeh Shape. Texture footprint is scaled with output dimensions; the focus texels are unpooled persistent state like the temporal-stabilization history."
     },
     {
       "id": "EchelonFX_Framework",

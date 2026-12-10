@@ -262,7 +262,7 @@ The former Separable Gaussian DoF implementation (impl 6) was removed; the six k
 
 ### Depth of Field
 - **`EFX_DOF_Implementation`** *(int)* — **Implementation**: Active depth-of-field implementation; all six share the unified control contract, near/far layer pipeline and focus system.
-- **`EFX_DOF_Quality`** *(int)* — **Quality**: Sampling fidelity of the defocus kernels (Performance 5 taps, Balanced 9, Quality 13, Ultra 21) sweeping the SAME tier-invariant blur disc - the tiers change the tap density and bokeh ring precision, never the defocus size.
+- **`EFX_DOF_Quality`** *(int)* — **Quality**: Sampling fidelity of the defocus kernels. Smooth and anamorphic kernels use 5/9/13/21 taps (center plus 4/8/12/20 ring taps); Polygonal Bokeh and Physically-based Bokeh with non-Circle shapes use 1/2/3/4 aperture rings plus center, with per-ring vertex and edge-midpoint taps determined by the selected 3-8-vertex shape (Circle uses eight perimeter taps). Every tier preserves the same outer blur-disc extent; quality changes ring density and aperture precision, not defocus size.
 - **`EFX_DOF_Strength`** *(float)* — **Strength**: Master mix between the game image and the defocused result; 0 leaves the image untouched, 1 applies full CoC.
 - **`EFX_DOF_Aperture`** *(float)* — **Aperture**: Lens-aperture-style scale on the circle of confusion; 1.0 neutral, 0 closes aperture entirely.
 - **`EFX_DOF_Intensity`** *(float)* — **Intensity**: Slope of the circle-of-confusion ramp: how quickly blur grows as depth leaves the focal range.
