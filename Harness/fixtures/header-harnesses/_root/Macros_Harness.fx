@@ -13,8 +13,8 @@
 // documents them: BOOL, FLOAT2 (categorized slider), COMBO, COLOR and
 // full-control FLOAT uniform generators, the TEXTURE_FULL + SAMPLER pair, and
 // the TECHNIQUE/PASS technique generators (wired with the reserved
-// __harness_ technique-name prefix). Stage.png is an in-tree texture used to
-// give the TEXTURE_FULL macro a real, resolvable source.
+// __harness_ technique-name prefix). EFX_BlueNoise64.png is a shipped texture under the configured Textures root,
+// used to give the TEXTURE_FULL macro a real, resolvable source.
 // ============================================================================
 
 #include "ReShade.fxh"
@@ -26,7 +26,7 @@ CAT_FLOAT2_S(__harness_Params, "Harness Category", "Parameters", "Harness catego
 UI_COMBO(__harness_Choice, "Choice", "Harness combo.", 0, 2, 0, "Item 1\0Item 2\0Item 3\0")
 CAT_COLOR(__harness_Tint, "Harness Category", "Tint", "Harness categorized color.", 0.5, 0.5, 0.5)
 UI_FLOAT_FULL(__harness_Amount, "slider", "Amount", "Harness full-control float (ui_step).", 0.05, 0.0, 1.0, 0.5)
-TEXTURE_FULL(__harness_Tex, "Stage.png", 3840, 2160, RGBA8)
+TEXTURE_FULL(__harness_Tex, "EchelonFX/EFX_BlueNoise64.png", 64, 64, RGBA8)
 SAMPLER(__harness_Sampler, __harness_Tex)
 
 float4 PS_Harness_Macros(float4 vpos : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
