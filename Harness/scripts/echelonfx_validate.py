@@ -1983,7 +1983,7 @@ def validate(root: Path) -> dict[str, Any]:
     dither_decl = "float EFX_Dither_Pattern(float2 pixelPos, int mode)"
     dither_start = core_source.find(dither_decl)
     dither_open = core_source.find("{", dither_start) if dither_start >= 0 else -1
-    dither_close = core_source.find("}", dither_open) if dither_open >= 0 else -1
+    dither_close = core_source.find("\n}", dither_open) if dither_open >= 0 else -1
     dither_body = core_source[dither_open + 1:dither_close] if dither_close > dither_open else ""
     check("return (floor(pixelPos) + 0.5) / 64.0;" in core_source
           and "if (mode == 1)" in dither_body
