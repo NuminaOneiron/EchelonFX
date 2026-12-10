@@ -1991,8 +1991,9 @@ def validate(root: Path) -> dict[str, Any]:
           and dither_body.index("if (mode == 1)") < dither_body.index("float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);")
           and "return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;" in dither_body
           and "EFX_Dither_FrameCount" not in dither_body
-          and "temporalUV" not in dither_body,
-          "the Blue Noise path must sample the fixed pixel-centered tile without a frame-counter phase shift; Ordered must exit before tile-coordinate math, and Blue Noise must not introduce temporal variation")
+          and "temporalUV" not in dither_body
+          and core_source.count("EFX_Dither_FrameCount") == 1,
+          "the Blue Noise path must sample the fixed pixel-centered tile without a frame-counter phase shift; Ordered must exit before tile-coordinate math, and the legacy frame-count binding must remain declaration-only")
     # Platform capability contract (Core/EchelonFX_Platform.fxh): the single
     # source of truth for renderer identity, the feature gates future
     # compute/storage/atomic fast paths consume, and the canonical color-space

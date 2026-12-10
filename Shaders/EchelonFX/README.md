@@ -29,10 +29,11 @@ Temporal Stabilization depends on usable motion data and should be evaluated aft
 
 ## Shared settings
 
-Effect-specific groups appear first. Shared groups follow only when applicable and use the suite-wide override contract:
+Effect-specific groups appear first. Shared groups follow only when applicable. The shared groups have different execution roles:
 
-- Override disabled inherits the Framework setting and applies its effect at framework scope.
-- Override enabled uses the effect-local setting and region-gates the effect contribution.
+- **Framework full-screen stages:** Chromatic Aberration, Film Grain, and Debanding & Dithering run as Framework-owned passes across the full back buffer. Their local Override controls enable additional effect-local settings; those local contributions are restricted to the effect's active region and do not shrink or replace the Framework pass.
+- **Framework-wide provider:** Motion Vectors are estimated once from the pristine full-frame input and published through the shared motion interface. A consumer's local Override changes only the consumer-side acceptance controls it exposes; it does not create another motion-vector provider.
+- **Shared effect policies:** Blending, Depth Buffer, Ray Tracing, and Adaptive Sampling are centrally resolved settings consumed by every effect that implements the corresponding functionality. They are not standalone post-processing passes: each requires that effect's own contribution to operate on. With the local Override disabled, every participating effect inherits the Framework values. With it enabled, only that effect uses its local values, and any local processing is restricted to that effect's active contribution region.
 - Global quality selectors inherit the Framework quality tier.
 - Strength 0 and implementation-neutral configurations bypass processing where the effect implements an exact neutral path.
 
