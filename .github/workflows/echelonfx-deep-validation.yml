@@ -59,6 +59,17 @@ jobs:
         shell: bash
         run: Harness/tools/native/efx_catalog/../efx_texresize/efx_texresize --self-test
 
+      # The generated-catalog contract is tested by Harness self-test. Refresh
+      # both live headers first so the test validates the current generator,
+      # not stale checked-in output from the previous tool version.
+      - name: Regenerate and verify EchelonFX catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE"
+          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
+          Harness/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
+
       # The Harness baseline is stored as a cache entry per branch and pinned
       # runner family. Cache keys are unique per run because GitHub cache
       # entries are immutable; restore-keys retrieves the latest matching
