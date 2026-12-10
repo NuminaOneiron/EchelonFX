@@ -10,7 +10,8 @@
  *   - Vulkan loader (libvulkan) + software ICDs (lavapipe/lvp, SwiftShader)
  *   - Wine (WARP / d3dcompiler for the HLSL SM4/5 path)
  *   - X11/Xvfb (headless GL/Vulkan hosts need a display or surfaceless ext)
- *   - the vendored static validators (glslang, spirv-val) — always available
+ *   - optional static validators (glslang, spirv-val), resolved from the
+ *     vendored tool directory first and then from PATH
  *
  * Used by scripts/runtime-gpu.ts to decide RUN vs SKIP. Exit codes:
  *   0 = report produced (any capability level); 1 = --strict and NO execution
@@ -21,6 +22,26 @@ import { execFile } from 'node:child_process';
 import { loadConfigs } from '../tools/harness/src/config.ts';
 
 interface Capability { name: string; present: boolean; detail: string; unlocks: string }
+
+/**
+ * Resolve an optional executable from PATH, respecting Windows PATHEXT.
+ * Returning an absolute path lets capability reports identify the exact tool
+ * selected instead of merely echoing a command name.
+ */
+function findOnPath(names: string[]): string | null {
+  const extensions = process.platform === 'win32'
+    ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';')
+    : [''];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    for (const name of names) {
+      for (const ext of extensions) {
+        const candidate = path.join(dir, name.toLowerCase().endsWith(ext.toLowerCase()) ? name : name + ext);
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+  }
+  return null;
+}
 
 function probe(bin: string, args: string[]): Promise<{ present: boolean; detail: string }> {
   return new Promise((resolve) => {
@@ -46,11 +67,25 @@ async function main(): Promise<number> {
   const cfg = loadConfigs(undefined);
   const capabilities: Capability[] = [];
 
-  // Static validators (vendored).
-  const glslang = path.join(cfg.root, 'tools', 'bin', 'glslang', 'bin', 'glslangValidator');
-  const spirvVal = path.join(cfg.root, 'tools', 'bin', 'spirv-tools', 'spirv-val');
-  capabilities.push({ name: 'glslang (GLSL validation)', present: fs.existsSync(glslang), detail: glslang, unlocks: 'Tier-1 GLSL cross-validation' });
-  capabilities.push({ name: 'spirv-val (SPIR-V validation)', present: fs.existsSync(spirvVal), detail: spirvVal, unlocks: 'Tier-1 SPIR-V cross-validation' });
+  // Optional static validators. Prefer pinned tool bundles, then system PATH.
+  const exeSuffix = process.platform === 'win32' ? '.exe' : '';
+  const bundledGlslangDir = path.join(cfg.root, 'tools', 'bin', 'glslang', 'bin');
+  const bundledGlslang = ['glslangValidator', 'glslang']
+    .map((name) => path.join(bundledGlslangDir, name + exeSuffix))
+    .find((candidate) => fs.existsSync(candidate));
+  const glslang = bundledGlslang ?? findOnPath(['glslangValidator', 'glslang']);
+  const bundledSpirvVal = path.join(cfg.root, 'tools', 'bin', 'spirv-tools', 'spirv-val' + exeSuffix);
+  const spirvVal = fs.existsSync(bundledSpirvVal) ? bundledSpirvVal : findOnPath(['spirv-val']);
+  capabilities.push({
+    name: 'glslang (GLSL validation)', present: glslang !== null,
+    detail: glslang ?? 'not installed (pipeline will be SKIP)',
+    unlocks: 'Tier-1 GLSL cross-validation',
+  });
+  capabilities.push({
+    name: 'spirv-val (SPIR-V validation)', present: spirvVal !== null,
+    detail: spirvVal ?? 'not installed (pipeline will be SKIP)',
+    unlocks: 'Tier-1 SPIR-V cross-validation',
+  });
 
   // Vulkan loader + software ICDs.
   let vulkanLoader = false;
@@ -77,7 +112,10 @@ async function main(): Promise<number> {
   // Env-var ICDs (VK_DRIVER_FILES / VK_ICD_FILENAMES) and the vendored
   // lavapipe bundle both count: the loader honors either.
   const envIcd = process.env.VK_DRIVER_FILES ?? process.env.VK_ICD_FILENAMES ?? '';
-  if (envIcd) icdFiles.push(...envIcd.split(':').filter((f) => f.endsWith('.json')));
+  const harnessIcd = process.env.HARNESS_VULKAN_ICD ?? '';
+  for (const value of [envIcd, harnessIcd]) {
+    if (value) icdFiles.push(...value.split(path.delimiter).filter((f) => f.endsWith('.json')));
+  }
   const vendoredLvp = path.join(cfg.root, 'tools', 'bin', 'lavapipe', 'libvulkan_lvp.so');
   const hasVendoredLvp = fs.existsSync(vendoredLvp);
   if (hasVendoredLvp) icdFiles.push(vendoredLvp);
