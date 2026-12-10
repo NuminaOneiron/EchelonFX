@@ -208,18 +208,25 @@ jobs:
           $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
           $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
           $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
-          foreach ($pattern in @($catalogVersionPattern, $resizerVersionPattern, $catalogRebuildPattern)) {
-            if ($pattern.Matches($manifest).Count -ne 1) { throw "Required portable tool metadata field is missing or duplicated." }
-          }
-          # portableTextureResizer.rebuildRequired is optional in the manifest:
-          # older and regenerated manifests may omit it. If present, it must be
-          # unique and is reset to false; its SHA-256 and binaryToolVersion above
-          # remain mandatory and are always validated.
+          # Binary versions and hashes are required runtime provenance. Rebuild
+          # flags are optional in the catalog schema, so update them only when
+          # present. Report each missing/duplicate field independently to make
+          # malformed generated manifests diagnosable from the CI log.
+          $catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count
+          $resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count
+          if ($catalogVersionCount -ne 1) { throw "Expected exactly one portable catalog binaryToolVersion field; found $catalogVersionCount." }
+          if ($resizerVersionCount -ne 1) { throw "Expected exactly one portable texture-resizer binaryToolVersion field; found $resizerVersionCount." }
+
+          $catalogRebuildCount = $catalogRebuildPattern.Matches($manifest).Count
           $resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count
+          if ($catalogRebuildCount -gt 1) { throw "Portable catalog rebuildRequired field is duplicated." }
           if ($resizerRebuildCount -gt 1) { throw "Portable texture-resizer rebuildRequired field is duplicated." }
+
           $manifest = $catalogVersionPattern.Replace($manifest, ('$1' + '16'), 1)
           $manifest = $resizerVersionPattern.Replace($manifest, ('$1' + '3'), 1)
-          $manifest = $catalogRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          if ($catalogRebuildCount -eq 1) {
+            $manifest = $catalogRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          }
           if ($resizerRebuildCount -eq 1) {
             $manifest = $resizerRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
           }
