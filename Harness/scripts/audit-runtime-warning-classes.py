@@ -82,7 +82,21 @@ from typing import NoReturn
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SHADERS = os.path.join(ROOT, "Shaders")
-FXC = os.path.join(ROOT, "Harness", "tools", "bin", "reshade-fxc")
+
+
+def compiler_path(root: str, platform_name: str | None = None) -> str:
+    """Resolve the platform-specific ReShade compiler staged by build scripts.
+
+    Linux publishes the ELF binary without a suffix; the Windows build emits
+    reshade-fxc.exe. Prefer the exact Windows path so a checked-in Linux ELF
+    with the extensionless name is never passed to CreateProcess.
+    """
+    current_platform = platform_name or os.name
+    executable = "reshade-fxc.exe" if current_platform == "nt" else "reshade-fxc"
+    return os.path.join(root, "Harness", "tools", "bin", executable)
+
+
+FXC = compiler_path(ROOT)
 
 def _reshade_version_macro():
     """Derive the --reshade-version macro (e.g. 60800 for 6.8.0) from the
@@ -300,6 +314,22 @@ def scan_gradient_loops(lines):
     return findings
 
 def self_test():
+    # The Windows and POSIX build scripts intentionally use different binary
+    # names; verify both paths so the Windows audit cannot execute the Linux
+    # ELF compiler which is tracked beside the Windows .exe.
+    path_failures = 0
+    path_cases = (
+        ("nt", "reshade-fxc.exe"),
+        ("posix", "reshade-fxc"),
+    )
+    for platform_name, expected_name in path_cases:
+        actual = compiler_path(".", platform_name)
+        ok = actual.endswith(expected_name)
+        print("  [%s] compiler path for %s -> %s"
+              % ("ok" if ok else "FAIL", platform_name, actual))
+        if not ok:
+            path_failures += 1
+
     S = "S"
     cases = [
         (0, "fastopt literal 25, break-free + Sample (SHADERDECK shape: fxc "
@@ -402,7 +432,7 @@ def self_test():
         (0, "do-while closer line not treated as loop opener",
          ["do", "{", "\tacc += 1.0;", "} while (i < n_1);"])
     ]
-    failures = 0
+    failures = path_failures
     for expected, desc, lines in cases:
         got = len(scan_gradient_loops(lines))
         status = "ok" if got == expected else "FAIL"
