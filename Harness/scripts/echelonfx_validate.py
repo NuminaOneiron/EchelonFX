@@ -2970,7 +2970,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_VolumetricDepthLight.fxh": {"EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_SceneColor.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField"},
             "EchelonFX_ChromaticAberration.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_DepthOfField",
-                "EchelonFX_Framework", "EchelonFX_Reflections", "EchelonFX_VirtualLights"},
+                "EchelonFX_Framework", "EchelonFX_VirtualLights"},
             "EchelonFX_HighlightCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
             "EchelonFX_GatherKernels.fxh": {"EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_Clarity"},
             "EchelonFX_BrightPass.fxh": {"EchelonFX_Bloom"},
