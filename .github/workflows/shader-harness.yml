@@ -75,12 +75,28 @@ jobs:
           python-version: '3.12'
 
       # --- Native ReShade FX compiler -------------------------------------
+      - name: Install Linux shader validators and software Vulkan runtime
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools spirv-tools mesa-vulkan-drivers
+          LVP_ICD="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' -print -quit)"
+          if [[ -z "$LVP_ICD" ]]; then
+            echo "error: Mesa lavapipe ICD JSON was not installed." >&2
+            exit 1
+          fi
+          echo "HARNESS_VULKAN_ICD=$LVP_ICD" >> "$GITHUB_ENV"
+          echo "Using Mesa software Vulkan ICD: $LVP_ICD"
+
       - name: Build native compiler and EchelonFX catalog tools (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
         run: |
           bash Harness/tools/native/reshade-fxc/build.sh
           bash Harness/tools/native/efx_catalog/build.sh
+          bash Harness/tools/native/vkexec/build.sh
 
       - name: Regenerate and verify EchelonFX catalogs and textures (Linux)
         if: matrix.os == 'ubuntu-24.04'
@@ -240,6 +256,8 @@ jobs:
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
+        env:
+          HARNESS_VULKAN_ICD: ${{ env.HARNESS_VULKAN_ICD }}
         run: bash Harness/ci/run-local.sh --skip-setup
 
       - name: Validate all shader groups vs baseline (Windows)
