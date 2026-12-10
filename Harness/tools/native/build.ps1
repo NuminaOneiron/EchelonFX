@@ -142,10 +142,15 @@ $verified = $true
 foreach ($probe in $probes) {
     $exe = Join-Path $outDir "$($probe.tool).exe"
     if (-not (Test-Path $exe)) { Write-Host "MISSING: $exe"; $verified = $false; continue }
-    $cmdLine = if ($probe.args) { "`"$exe`" $($probe.args) 2>&1" } else { "`"$exe`" 2>&1" }
-    $out = (cmd.exe /d /c $cmdLine | Out-String)
-    if ($out -notmatch [regex]::Escape($probe.marker)) {
-        Write-Host "NOT EXECUTABLE: $exe (no '$($probe.marker)' in output)"
+    # Invoke the native executable directly. Routing through cmd.exe /c
+    # double-quotes a quoted executable path and can swallow stdout for native
+    # console tools on Windows, causing a healthy --self-test to look silent.
+    $probeArgs = if ($probe.args) { @($probe.args -split '\\s+') } else { @() }
+    $out = (& $exe @probeArgs 2>&1 | Out-String)
+    $probeExitCode = $LASTEXITCODE
+    if ($probeExitCode -ne 0 -or $out -notmatch [regex]::Escape($probe.marker)) {
+        Write-Host "NOT EXECUTABLE: $exe (exit $probeExitCode; expected output marker '$($probe.marker)')"
+        if ($out) { Write-Host $out }
         $verified = $false
     } else {
         Write-Host "verified: $($probe.tool)"
