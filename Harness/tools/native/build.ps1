@@ -147,18 +147,20 @@ foreach ($probe in $probes) {
     # Invoke the native executable directly. Routing through cmd.exe /c
     # double-quotes a quoted executable path and can swallow stdout for native
     # console tools on Windows, causing a healthy --self-test to look silent.
-    # Current smoke tests take either no argument or one token.
-    # Pass it directly so PowerShell does not interpret the hashtable's args
-    # field as an empty splatted array on Windows.
-    if ($probe.args) {
-        $out = (& $exe $probe.args 2>&1 | Out-String)
+    # Current smoke tests take either no argument or one token. Use explicit
+    # hashtable indexing for the "args" key and pass its value as one argument.
+    $probeArgument = $probe["args"]
+    if ($probeArgument) {
+        $out = (& $exe $probeArgument 2>&1 | Out-String)
     } else {
         $out = (& $exe 2>&1 | Out-String)
     }
     $probeExitCode = $LASTEXITCODE
-    $exitMismatch = $null -ne $probe.expectedExit -and $probeExitCode -ne $probe.expectedExit
-    if ($exitMismatch -or $out -notmatch [regex]::Escape($probe.marker)) {
-        Write-Host "NOT EXECUTABLE: $exe (exit $probeExitCode; expected exit $($probe.expectedExit) and output marker '$($probe.marker)')"
+    $expectedExit = $probe["expectedExit"]
+    $expectedMarker = $probe["marker"]
+    $exitMismatch = $null -ne $expectedExit -and $probeExitCode -ne $expectedExit
+    if ($exitMismatch -or $out -notmatch [regex]::Escape($expectedMarker)) {
+        Write-Host "NOT EXECUTABLE: $exe (exit $probeExitCode; expected exit $expectedExit and output marker '$expectedMarker')"
         if ($out) { Write-Host $out }
         $verified = $false
     } else {
