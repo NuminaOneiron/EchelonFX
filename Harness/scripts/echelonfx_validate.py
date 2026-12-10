@@ -973,8 +973,10 @@ def validate(root: Path) -> dict[str, Any]:
     check(shader_workflow_path.is_file()
           and "ConvertTo-Json -Depth 100" not in shader_workflow
           and "$catalogHashPattern" in shader_workflow
-          and "$resizerHashPattern" in shader_workflow,
-          "portable tool provenance must patch only its manifest fields; a whole-manifest JSON serialization must not rewrite hand-maintained catalog metadata")
+          and "$resizerHashPattern" in shader_workflow
+          and "$resizerRebuildPattern.Matches($manifest).Count -gt 1" in shader_workflow
+          and "if ($resizerRebuildCount -eq 1)" in shader_workflow,
+          "portable tool provenance must patch only its manifest fields, preserve hand-maintained catalog metadata, and treat the optional resizer rebuildRequired flag as optional")
     # Catalog-tool contract: the shipped portable Windows build must match the
     # pinned provenance in effect-catalog.json, and the generated catalog
     # headers' tool-version line must agree with the manifest.

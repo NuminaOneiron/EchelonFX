@@ -208,13 +208,21 @@ jobs:
           $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
           $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
           $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
-          foreach ($pattern in @($catalogVersionPattern, $resizerVersionPattern, $catalogRebuildPattern, $resizerRebuildPattern)) {
-            if ($pattern.Matches($manifest).Count -ne 1) { throw "Portable tool metadata field is missing or duplicated." }
+          foreach ($pattern in @($catalogVersionPattern, $resizerVersionPattern, $catalogRebuildPattern)) {
+            if ($pattern.Matches($manifest).Count -ne 1) { throw "Required portable tool metadata field is missing or duplicated." }
           }
+          # portableTextureResizer.rebuildRequired is optional in the manifest:
+          # older and regenerated manifests may omit it. If present, it must be
+          # unique and is reset to false; its SHA-256 and binaryToolVersion above
+          # remain mandatory and are always validated.
+          $resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count
+          if ($resizerRebuildCount -gt 1) { throw "Portable texture-resizer rebuildRequired field is duplicated." }
           $manifest = $catalogVersionPattern.Replace($manifest, ('$1' + '16'), 1)
           $manifest = $resizerVersionPattern.Replace($manifest, ('$1' + '3'), 1)
           $manifest = $catalogRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
-          $manifest = $resizerRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          if ($resizerRebuildCount -eq 1) {
+            $manifest = $resizerRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          }
           $null = $manifest | ConvertFrom-Json
           Set-Content -Path $manifestPath -Value $manifest -NoNewline -Encoding utf8
 
