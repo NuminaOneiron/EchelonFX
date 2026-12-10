@@ -1980,10 +1980,11 @@ def validate(root: Path) -> dict[str, Any]:
     check("#ifndef BUFFER_COLOR_SPACE" in core_source and "#ifndef BUFFER_COLOR_BIT_DEPTH" in core_source, "the runtime bit-depth macros must carry safe #ifndef fallbacks in the core header")
     check("texture EFX_BlueNoiseTex < source = \"EchelonFX/EFX_BlueNoise64.png\"; > { Width = 64; Height = 64; Format = R8; };" in core_source, "the framework-shared blue-noise dither tile declaration missing from the core header")
     check("sampler2D EFX_BlueNoiseSampler { Texture = EFX_BlueNoiseTex; AddressU = WRAP; AddressV = WRAP; MinFilter = POINT; MagFilter = POINT; };" in core_source, "the blue-noise tile must be point-sampled and wrapped so dither pixels never blend or leak")
-    dither_pattern = re.search(
-        r"float EFX_Dither_Pattern\\(float2 pixelPos, int mode\\)\\s*\\{(?P<body>.*?)\\n\\}",
-        core_source, re.DOTALL)
-    dither_body = dither_pattern.group("body") if dither_pattern else ""
+    dither_decl = "float EFX_Dither_Pattern(float2 pixelPos, int mode)"
+    dither_start = core_source.find(dither_decl)
+    dither_open = core_source.find("{", dither_start) if dither_start >= 0 else -1
+    dither_close = core_source.find("\\n}", dither_open) if dither_open >= 0 else -1
+    dither_body = core_source[dither_open + 1:dither_close] if dither_close > dither_open else ""
     check("return (floor(pixelPos) + 0.5) / 64.0;" in core_source
           and "if (mode == 1)" in dither_body
           and "float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);" in dither_body
