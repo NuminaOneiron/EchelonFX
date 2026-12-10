@@ -217,7 +217,7 @@ jobs:
               raise SystemExit("Refusing golden refresh: duplicate uniform names in candidate metadata.")
           if old.get("schemaVersion") != new.get("schemaVersion"):
               raise SystemExit("Refusing golden refresh: snapshot schema version changed.")
-          golden_path.write_text(json.dumps(new, indent=2) + "\\n", encoding="utf-8")
+          golden_path.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
           print(f"Approved uniform default/label metadata refresh for {len(new_names)} stable uniforms.")
           PY
           rm "$marker"
@@ -248,37 +248,18 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ "${{ steps.golden_refresh.outputs.requested }}" == "true" ]]; then
-            INTEGRATED_OUTCOME="${{ steps.regression_recheck.outcome }}"
-            COMMIT_OUTCOME="${{ steps.commit_golden.outcome }}"
-            printf 'refreshed golden recheck: %s; commit: %s\\n' "$INTEGRATED_OUTCOME" "$COMMIT_OUTCOME"
-            if [[ "$INTEGRATED_OUTCOME" != "success" || "$COMMIT_OUTCOME" != "success" ]]; then
-              echo "::error::approved golden refresh did not pass the full recheck/commit gate."
-              exit 1
-            fi
-          else
-            INTEGRATED_OUTCOME="${{ steps.regression.outcome }}"
-            printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
-            if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
-              echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
-              exit 1
-            fi
-          fi      - name: Enforce aggregate EchelonFX suite result
-        if: always()
-        shell: bash
-        run: |
           set -euo pipefail
           if [[ "${{ steps.golden_refresh.outputs.requested }}" == "true" ]]; then
             INTEGRATED_OUTCOME="${{ steps.regression_recheck.outcome }}"
             COMMIT_OUTCOME="${{ steps.commit_golden.outcome }}"
-            printf 'refreshed golden recheck: %s; commit: %s\\n' "$INTEGRATED_OUTCOME" "$COMMIT_OUTCOME"
+            printf 'refreshed golden recheck: %s; commit: %s\n' "$INTEGRATED_OUTCOME" "$COMMIT_OUTCOME"
             if [[ "$INTEGRATED_OUTCOME" != "success" || "$COMMIT_OUTCOME" != "success" ]]; then
               echo "::error::approved golden refresh did not pass the full recheck/commit gate."
               exit 1
             fi
           else
             INTEGRATED_OUTCOME="${{ steps.regression.outcome }}"
-            printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
+            printf 'integrated compile/regression/stress: %s\n' "$INTEGRATED_OUTCOME"
             if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
               echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
               exit 1
