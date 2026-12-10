@@ -3079,6 +3079,17 @@ static int run_self_test(void)
             free(cube);
         }
     }
+    /* --check now verifies that dirt PNGs are already losslessly optimized.
+     * The production entry point performs this pass before regenerate(); mirror
+     * that ordering here so the fixture's first freshness assertion is valid. */
+    {
+        char texresize[MAX_PATH_BUF];
+        if (locate_texresize(root, texresize, sizeof(texresize)))
+            CHECK(standardize_dirt_textures(root) == 0,
+                  "self-test standardizes and losslessly optimizes dirt fixtures before catalog generation");
+        else
+            CHECK(0, "self-test requires the paired efx_texresize executable");
+    }
     /* 3. regenerate + inspect (only assert the catalog when generation worked) */
     {
         catalog cat;

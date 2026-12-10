@@ -946,6 +946,7 @@ def validate(root: Path) -> dict[str, Any]:
         "Optimize every unpaired PNG before testing",
         "source preflight rejects a corrupt unpaired LUT PNG before resizing dirt",
         "unrecognized PNG is still optimized but not cataloged",
+        "self-test standardizes and losslessly optimizes dirt fixtures before catalog generation",
     ):
         check(required in catalog_source,
               f"efx_catalog source is missing required behavior or regression coverage: {required}")
