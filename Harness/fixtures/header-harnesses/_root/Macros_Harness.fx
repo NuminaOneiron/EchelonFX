@@ -18,6 +18,7 @@
 // ============================================================================
 
 #include "ReShade.fxh"
+#include "ReShadeUI.fxh"
 #include "Macros.fxh"
 
 UI_BOOL(__harness_Toggle, "Toggle", "Harness boolean toggle.", true)
