@@ -1371,7 +1371,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // (bit-identical to the default march); the temporal phase comes from
     // the shared jitter source.
     const float jitterPhase = rtState.temporalJitter
-        ? EFX_RT_JitterEx(pos.xy, true, rtState.jitterPattern)
+        ? EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern)
         : 0.0;
     // The world-anchor offsets: fetched only while any light is world-anchored
     // (a uniform-coherent branch - the three fetches never execute otherwise).
