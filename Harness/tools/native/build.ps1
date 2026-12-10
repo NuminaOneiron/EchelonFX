@@ -132,11 +132,13 @@ if ($failures.Count -gt 0) {
 # implement --version, so each is probed with an argument it does support and
 # a marker from its own output.
 $probes = @(
-    @{ tool = "reshade-fxc";   args = "";            marker = "usage:"; only = "reshade-fxc" },
-    @{ tool = "vkexec";        args = "self-check";  marker = "devices"; only = "vkexec" },
-    @{ tool = "efx_catalog";   args = "--self-test"; marker = "self-test"; only = "efx_catalog" },
-    @{ tool = "efx_texresize"; args = "";            marker = "efx_texresize"; only = "efx_texresize" },
-    @{ tool = "harness-process-profiler"; args = "--self-test"; marker = "peakRssBytes"; only = "process-profiler" }
+    # reshade-fxc without arguments is intentionally a usage-banner probe;
+    # its documented usage exit code is not required to be zero.
+    @{ tool = "reshade-fxc";   args = "";            marker = "usage:";       expectedExit = $null; only = "reshade-fxc" },
+    @{ tool = "vkexec";        args = "self-check";  marker = "devices";      expectedExit = 0;    only = "vkexec" },
+    @{ tool = "efx_catalog";   args = "--self-test"; marker = "self-test";    expectedExit = 0;    only = "efx_catalog" },
+    @{ tool = "efx_texresize"; args = "";            marker = "efx_texresize"; expectedExit = 0;   only = "efx_texresize" },
+    @{ tool = "harness-process-profiler"; args = "--self-test"; marker = "peakRssBytes"; expectedExit = 0; only = "process-profiler" }
 ) | Where-Object { $Only -eq "all" -or $_.only -eq $Only }
 $verified = $true
 foreach ($probe in $probes) {
@@ -148,8 +150,9 @@ foreach ($probe in $probes) {
     $probeArgs = if ($probe.args) { @($probe.args -split '\\s+') } else { @() }
     $out = (& $exe @probeArgs 2>&1 | Out-String)
     $probeExitCode = $LASTEXITCODE
-    if ($probeExitCode -ne 0 -or $out -notmatch [regex]::Escape($probe.marker)) {
-        Write-Host "NOT EXECUTABLE: $exe (exit $probeExitCode; expected output marker '$($probe.marker)')"
+    $exitMismatch = $null -ne $probe.expectedExit -and $probeExitCode -ne $probe.expectedExit
+    if ($exitMismatch -or $out -notmatch [regex]::Escape($probe.marker)) {
+        Write-Host "NOT EXECUTABLE: $exe (exit $probeExitCode; expected exit $($probe.expectedExit) and output marker '$($probe.marker)')"
         if ($out) { Write-Host $out }
         $verified = $false
     } else {
