@@ -1,20 +1,34 @@
-/*=============================================================================
+/*===============================================================================
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/| (_) | | | |  _|  /  \
-|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | | _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
 
-This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================
 
 EchelonFX | Ray-Tracing Oklab
 
-Optional Oklab encode/decode and perceptual interpolation shared by Global Illumination and Reflections. This module is math-only and has no texture or sampler dependencies.
+Optional Oklab encode/decode and perceptual interpolation shared by Global
+Illumination and Reflections. This module is math-only and has no texture or
+sampler dependencies.
 
 ===============================================================================*/
+
+
 
 #pragma once
 #ifndef EFX_RAYTRACING_OKLAB_FXH_INCLUDED

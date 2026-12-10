@@ -1,14 +1,30 @@
-/*=============================================================================
+/*===============================================================================
+
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
+
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
 
 EchelonFX | Chromatic Aberration
 
 The six shared chromatic-aberration styles and the displaced-source wrappers.
 
-These shared routines were moved intact from EchelonFX_Common.fxh. Effects
-import this header only when they call this subsystem, avoiding the parsing
-of unrelated implementation bodies in other effect translation units.
-
-=============================================================================*/
+===============================================================================*/
 #pragma once
 #include "EchelonFX_Common.fxh"
 

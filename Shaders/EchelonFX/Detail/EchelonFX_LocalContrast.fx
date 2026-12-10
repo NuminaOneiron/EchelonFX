@@ -1,23 +1,31 @@
-/*=============================================================================
+/*===============================================================================
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | | _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
 
-This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================
 
 EchelonFX | Local Contrast
 
-Local contrast enhancement: edge-respecting unsharp masks, per-block
-CLAHE normalization, adaptive amplitude-band gain and exposure-fusion
-local contrast behind one selector. Detail radius and edge protection
-shape the response.
+Enhances neighborhood contrast with edge-aware filtering, local histogram
+adjustment and adaptive tonal gain.
 
-=============================================================================*/
+===============================================================================*/
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
@@ -47,58 +55,58 @@ sampler2D EFX_LC_BlockStatsSampler { Texture = EFX_LC_BlockStats; AddressU = CLA
 uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Amplitude-Gated Contrast\0Exposure-Fusion Contrast\0";
-    ui_tooltip = "Wide-radius local/general contrast method. Local Contrast applies a guided-filter-gated wide-radius unsharp mask. Contrast-Adaptive Detail Clamp attenuates gain on strong edges and clamps the result to a margin around the local envelope. Noise-Aware Detail Recovery suppresses amplification in nearly-flat regions where noise would be magnified. Edge-Protective Kuwahara derives the detail source from variance-weighted quadrant means so the blur is edge-respecting by construction. CLAHE Luma Normalization stretches each block's luma range with a contrast floor and a clip ceiling (a spatially-varying tonal remap, not a high-pass). Amplitude-Gated Contrast shapes the gain over the detail amplitude itself, damping sub-noise and extreme-amplitude response. Exposure-Fusion Contrast fuses several re-exposed versions of the pixel to recover highlight and shadow detail. Exposure-Fusion Contrast and CLAHE Luma Normalization are calibrated for the SDR [0,1] range: on extended-range (HDR) back buffers the re-exposed lumas saturate at display white and the bounded luma ratio darkens pixels above display white instead of stretching them; the other five implementations are extended-range aware.";
+    ui_tooltip = "******************************************************************************\n*                                                                            *\n*                         EchelonFX | Local Contrast                         *\n*                                                                            *\n******************************************************************************\n\n* Description:                                                               *\n* Enhances neighborhood contrast with edge-aware filtering, local histogram  *\n* adjustment and adaptive tonal gain.                                        *\n\n* Implementations:                                                           *\n* 1. Local Contrast: a guided-filter-gated wide-radius unsharp mask.         *\n* 2. Contrast-Adaptive Detail Clamp: attenuates gain on strong edges and     *\n* clamps the result to a margin around the local envelope.                   *\n* 3. Noise-Aware Detail Recovery: suppresses amplification in nearly-flat    *\n* regions where noise would be magnified.                                    *\n* 4. Edge-Protective Kuwahara: derives the detail source from                *\n* variance-weighted quadrant means so the blur is edge-respecting by         *\n* construction.                                                              *\n* 5. CLAHE Luma Normalization: stretches each block's luma range with a      *\n* contrast floor and a clip ceiling (a spatially-varying tonal remap, not a  *\n* high-pass).                                                                *\n* 6. Amplitude-Gated Contrast: shapes the gain over the detail amplitude     *\n* itself, damping sub-noise and extreme-amplitude response.                  *\n* 7. Exposure-Fusion Contrast: fuses several re-exposed versions of the      *\n* pixel to recover highlight and shadow detail. Exposure-Fusion Contrast and *\n* CLAHE Luma…                                                                *\n******************************************************************************";
  ui_category_closed = 1;> = 0;
 
 uniform int EFX_LC_Quality <
     ui_category = "Local Contrast"; ui_label = "Quality"; ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
-    ui_tooltip = "Analysis quality for the quality-scaled implementations: the unsharp-family modes add dilation rings to the detail source (Performance 1 axial ring, Balanced adds the diagonal ring, Quality a second dilated ring, Ultra a third), Edge-Protective Kuwahara widens its variance support, CLAHE analyzes larger blocks, Amplitude-Gated Contrast joins the diagonal edge-avoiding gates at Balanced and widens the broad mean at Quality/Ultra, and Exposure-Fusion Contrast evaluates more exposures (2/3/4/5). The shared quality scale also tightens the analysis sample spacing at Performance (0.75x) and widens it at Quality/Ultra (1.25x/1.5x). Global follows the shared quality level of the 'EchelonFX | Framework' effect.";
+    ui_tooltip = "Analysis quality for the quality-scaled implementations: the\nunsharp-family modes add dilation rings to the detail source\n(Performance 1 axial ring, Balanced adds the diagonal ring, Quality a\nsecond dilated ring, Ultra a third), Edge-Protective Kuwahara widens\nits variance support, CLAHE analyzes larger blocks, Amplitude-Gated\nContrast joins the diagonal edge-avoiding gates at Balanced and widens\nthe broad mean at Quality/Ultra, and Exposure-Fusion Contrast\nevaluates more exposures (2/3/4/5). The shared quality scale also\ntightens the analysis sample spacing at Performance (0.75x) and widens\nit at Quality/Ultra (1.25x/1.5x). Global follows the shared quality\nlevel of the 'EchelonFX | Framework' effect.";
 > = 1;
 
 uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
-    ui_tooltip = "Detail amplification applied to the wide-radius contrast residual; each implementation shapes the gain differently. 0 is exactly neutral for every implementation in every blend mode: the composite returns the untouched source before any analysis neighborhood, CLAHE block-statistics pass, response math or composite work runs. Values above 1 are deliberate overdrive; the clamp-margin, bounded-ratio and tone-gate forms keep the response bounded.";
+    ui_tooltip = "Detail amplification applied to the wide-radius contrast residual;\neach implementation shapes the gain differently. 0 is exactly neutral\nfor every implementation in every blend mode: the composite returns\nthe untouched source before any analysis neighborhood, CLAHE\nblock-statistics pass, response math or composite work runs. Values\nabove 1 are deliberate overdrive; the clamp-margin, bounded-ratio and\ntone-gate forms keep the response bounded.";
 > = 0.4;
 uniform float EFX_LC_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Response shaping shared by every implementation: a direct response scale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5 reference) applied on top of Strength, plus each implementation's response character - the Local Contrast range-gate softness, the Kuwahara sector decisiveness, the CLAHE S-curve amount, the edge-avoiding contrast exponent, and the exposure prior center (shared with Detail, which also owns the noise gate width and the CLAHE normalization floor). 0.5 is the default reference response.";
+    ui_tooltip = "Response shaping shared by every implementation: a direct response\nscale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5 reference)\napplied on top of Strength, plus each implementation's response\ncharacter - the Local Contrast range-gate softness, the Kuwahara\nsector decisiveness, the CLAHE S-curve amount, the edge-avoiding\ncontrast exponent, and the exposure prior center (shared with Detail,\nwhich also owns the noise gate width and the CLAHE normalization\nfloor). 0.5 is the default reference response.";
 > = 0.5;
 
 uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5;
-    ui_tooltip = "Scales the pixel offsets of the analysis neighborhood for every implementation except CLAHE Luma Normalization (which analyzes fixed quarter-resolution block statistics instead). 1.0 is a classic per-texel neighborhood; larger values widen the contrast band the enhancement reacts to, shifting from fine texture toward large-scale local contrast.";
+    ui_tooltip = "Scales the pixel offsets of the analysis neighborhood for every\nimplementation except CLAHE Luma Normalization (which analyzes fixed\nquarter-resolution block statistics instead). 1.0 is a classic\nper-texel neighborhood; larger values widen the contrast band the\nenhancement reacts to, shifting from fine texture toward large-scale\nlocal contrast.";
 > = 1.5;
 
 uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Fine-versus-broad balance shared by every implementation: for the unsharp-family modes it biases the analysis weight between the tightest ring (fine texture) and the dilated rings (broad tonal structure); the clamp implementations widen their envelope margin with it and Noise-Aware Detail Recovery widens its noise gate; Edge-Protective Kuwahara blends its detail source between the dilated band mean (0), the Kuwahara mean (0.5) and the tight ring mean (1); CLAHE Luma Normalization maps it to its block-range floor (tight local adaptation at 1, gentle at 0); Amplitude-Gated Contrast shifts its edge-avoiding average between the broad frame mean and the tightest ring; Exposure-Fusion Contrast also centers its exposure prior with it. At the Performance quality tier the neighborhood is a single axial ring, so the ring-weight bias (Local Contrast, Contrast-Adaptive Detail Clamp, Noise-Aware Detail Recovery) is inert there; the clamp-margin, Kuwahara band-blend, noise-gate, block-floor, edge-avoiding-average and exposure-prior mappings still apply. Neutral at 0.5.";
+    ui_tooltip = "Fine-versus-broad balance shared by every implementation: for the\nunsharp-family modes it biases the analysis weight between the\ntightest ring (fine texture) and the dilated rings (broad tonal\nstructure); the clamp implementations widen their envelope margin with\nit and Noise-Aware Detail Recovery widens its noise gate;\nEdge-Protective Kuwahara blends its detail source between the dilated\nband mean (0), the Kuwahara mean (0.5) and the tight ring mean (1);\nCLAHE Luma Normalization maps it to its block-range floor (tight local\nadaptation at 1, gentle at 0); Amplitude-Gated Contrast shifts its\nedge-avoiding average between the broad frame mean and the tightest\nring; Exposure-Fusion Contrast also centers its exposure prior with\nit. At the Performance quality tier the neighborhood is a single axial\nring, so the ring-weight bias (Local Contrast, Contrast-Adaptive\nDetail Clamp, Noise-Aware Detail Recovery) is inert there; the\nclamp-margin, Kuwahara band-blend, noise-gate, block-floor,\nedge-avoiding-average and exposure-prior mappings still apply. Neutral\nat 0.5.";
 > = 0.5;
 
-uniform int EFX_LC_TonalEdgeHeader < ui_type = "radio"; ui_category = "Local Contrast"; ui_label = " "; ui_text = "\nLocal Contrast : Tonal Targeting & Edge Protection"; ui_tooltip = "Section label, not a functional control. The settings below limit local contrast by luminance and protect strong edges."; > = 0;
+uniform int EFX_LC_TonalEdgeHeader < ui_type = "radio"; ui_category = "Local Contrast"; ui_label = " "; ui_text = "\nLocal Contrast : Tonal Targeting & Edge Protection"; ui_tooltip = "Section label, not a functional control. The settings below limit\nlocal contrast by luminance and protect strong edges."; > = 0;
 
 uniform float EFX_LC_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Strength of the edge and halo gating shared by the unsharp-family, Kuwahara and Amplitude-Gated modes: attenuates enhancement where the local envelope is already wide, tightens the rational gain falloff, strengthens the Kuwahara halo mask and scales the Amplitude-Gated edge-avoiding average's luma-agreement sensitivity (identity at the 0.5 default; higher = stronger edge avoidance). CLAHE Luma Normalization and Exposure-Fusion Contrast do not use a high-pass edge gate (CLAHE is a tonal remap that already preserves high-contrast blocks by not stretching them; Exposure-Fusion blends by exposure disagreement, not edge contrast). 0 disables edge gating; 0.5 is the default reference response.";
+    ui_tooltip = "Strength of the edge and halo gating shared by the unsharp-family,\nKuwahara and Amplitude-Gated modes: attenuates enhancement where the\nlocal envelope is already wide, tightens the rational gain falloff,\nstrengthens the Kuwahara halo mask and scales the Amplitude-Gated\nedge-avoiding average's luma-agreement sensitivity (identity at the\n0.5 default; higher = stronger edge avoidance). CLAHE Luma\nNormalization and Exposure-Fusion Contrast do not use a high-pass edge\ngate (CLAHE is a tonal remap that already preserves high-contrast\nblocks by not stretching them; Exposure-Fusion blends by exposure\ndisagreement, not edge contrast). 0 disables edge gating; 0.5 is the\ndefault reference response.";
 > = 0.5;
 
 uniform float EFX_LC_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma above which the enhancement fades out over a soft knee (up to 0.2 wide, clamped to the remaining bright range at high thresholds), protecting blown highlights from over-amplification. 1.0 disables highlight protection; lower values protect more of the bright range.";
+    ui_tooltip = "Luma above which the enhancement fades out over a soft knee (up to 0.2\nwide, clamped to the remaining bright range at high thresholds),\nprotecting blown highlights from over-amplification. 1.0 disables\nhighlight protection; lower values protect more of the bright range.";
 > = 0.8;
 
 uniform float EFX_LC_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Shadow Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma below which the enhancement fades in over a soft knee (up to 0.2 wide, clamped to the remaining dark range at low thresholds), protecting crushed shadows from noise amplification. 0.0 disables shadow protection; higher values protect more of the dark range.";
+    ui_tooltip = "Luma below which the enhancement fades in over a soft knee (up to 0.2\nwide, clamped to the remaining dark range at low thresholds),\nprotecting crushed shadows from noise amplification. 0.0 disables\nshadow protection; higher values protect more of the dark range.";
 > = 0.2;
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_LC_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the areas or regions where this effect is active (the effect's own regional composition gates the blend exactly like the effect itself). Blending is implicitly active for this effect regardless of the framework's Blending settings. When disabled, the global full-screen Blending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
+uniform bool EFX_LC_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where this effect is active (the effect's own\nregional composition gates the blend exactly like the effect itself).\nBlending is implicitly active for this effect regardless of the\nframework's Blending settings. When disabled, the global full-screen\nBlending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_LC_Blend <
     ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo";
     ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0";
-    ui_tooltip = "Composite method for the enhanced layer: Normal composites the layer through the effect's own regional composition; Add through Darken are the classic per-channel blends; Color Dodge through Hard Mix extend the set with the Photoshop-style separable equations and the W3C non-separable Hue/Saturation/Color/Luminosity modes.";
+    ui_tooltip = "Composite method for the enhanced layer: Normal composites the layer\nthrough the effect's own regional composition; Add through Darken are\nthe classic per-channel blends; Color Dodge through Hard Mix extend\nthe set with the Photoshop-style separable equations and the W3C\nnon-separable Hue/Saturation/Color/Luminosity modes.";
 > = 0;
 
 uniform float EFX_LC_Opacity < __UNIFORM_SLIDER_FLOAT1
@@ -110,38 +118,38 @@ uniform bool EFX_LC_OverrideGrain <
     ui_category = "Film Grain";
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
-    ui_tooltip = "When enabled, this effect applies its own film grain (the settings below) restricted to the areas or regions where this effect is active, layered on top of the framework's global full-screen grain pass. When disabled, no local grain is applied here and the frame inherits the framework's global Film Grain settings.";
+    ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where this effect is active,\nlayered on top of the framework's global full-screen grain pass. When\ndisabled, no local grain is applied here and the frame inherits the\nframework's global Film Grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_LC_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is enabled - the same synthesis methods the framework's Film Grain Implementation selector offers (Emulsion value-noise cells, Digital Sensor gaussians, Energy Conservative white noise, Rotated Perlin fields, Gaussian Multiplicative gain, Density Perlin, Quantized Halide, Simplex Gradient).";
+    ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is\nenabled - the same synthesis methods the framework's Film Grain\nImplementation selector offers (Emulsion value-noise cells, Digital\nSensor gaussians, Energy Conservative white noise, Rotated Perlin\nfields, Gaussian Multiplicative gain, Density Perlin, Quantized\nHalide, Simplex Gradient).";
 > = 0;
 uniform float EFX_LC_GrainAmount < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when Override Film Grain is enabled. Strength of the grain (0 bypasses before any noise evaluation).";
+    ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation).";
 > = 0.0;
 uniform float EFX_LC_GrainSize < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when Override Film Grain is enabled. Grain cell size in pixels.";
+    ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels.";
 > = 1.0;
 uniform float EFX_LC_GrainAnchor < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when Override Film Grain is enabled. The luminance the grain response is centered on.";
+    ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on.";
 > = 0.18;
 uniform float EFX_LC_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active when Override Film Grain is enabled. How far below the anchor the grain response fades out.";
+    ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out.";
 > = 0.18;
 uniform float EFX_LC_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active when Override Film Grain is enabled. How far above the anchor the grain response fades out.";
+    ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out.";
 > = 0.5;
 uniform float EFX_LC_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only active when Override Film Grain is enabled. Mix between monochrome grain and independent per-channel dye-layer grain.";
+    ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain.";
 > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
@@ -153,27 +161,27 @@ uniform float EFX_LC_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_LC_Timer < source = "timer"; hidden = true; >;
 uniform int   EFX_LC_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_LC_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-uniform bool  EFX_LC_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the effect presence factor. Depth is implicitly active for this effect. When disabled, the global full-screen settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int   EFX_LC_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized depth."; > = 0;
+uniform bool  EFX_LC_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the effect\npresence factor. Depth is implicitly active for this effect. When\ndisabled, the global full-screen settings from EchelonFX_Framework.fx\napply.";  ui_category_closed = 1;> = false;
+uniform int   EFX_LC_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized\ndepth."; > = 0;
 uniform float EFX_LC_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset."; > = 0.0;
 uniform float EFX_LC_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset."; > = 1.0;
 uniform float EFX_LC_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_LC_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted to the areas or regions where this effect is active (outside the region the stage passes the composite through untouched). DD is implicitly active for this effect (the local modes apply even if the framework's modes are Off). When disabled, the global full-screen settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_LC_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector, applied to this effect's composite output only while 'Override Debanding & Dithering' is enabled. Off costs nothing; Standard runs one neighborhood pass at the resolved sampling quality; Advanced runs two passes, the second at a doubled radius, for wider banding steps."; > = 0;
-uniform float EFX_LC_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider: how far threshold-accepted neighborhood evidence may pull this effect's output toward the local average. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_LC_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection threshold' slider, in LSB units of the resolved output bit depth: samples within this distance count as banding evidence, anything beyond is preserved as detail. Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
-uniform int EFX_LC_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector: Performance and Balanced sample 4 taps in one iteration, Quality and Ultra run two iterations (8 taps) with Ultra fading acceptance smoothly. Global follows the shared quality level of the 'EchelonFX | Framework' effect. Applies only while 'Override Debanding & Dithering' is enabled."; > = 4;
-uniform int EFX_LC_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector, applied to this effect's composite output after debanding: Off, Ordered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared original high-pass-ranked dither tile, point-sampled and tiled). Both are temporally stable and bounded to half an LSB of the resolved output bit depth. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0;
-uniform float EFX_LC_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider: 1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved output bit depth). Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
-uniform int EFX_LC_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector: Auto follows ReShade's runtime back-buffer format (reported back-buffer depth, 10 bits on the HDR10 encodings, half an FP16 mantissa step on scRGB); the manual entries override the detection. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_LC_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where this effect is active (outside the\nregion the stage passes the composite through untouched). DD is\nimplicitly active for this effect (the local modes apply even if the\nframework's modes are Off). When disabled, the global full-screen\nsettings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
+uniform int EFX_LC_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps."; > = 0;
+uniform float EFX_LC_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_LC_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
+uniform int EFX_LC_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
+uniform int EFX_LC_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
+uniform float EFX_LC_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
+uniform int EFX_LC_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto follows ReShade's runtime back-buffer format (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
 // Debug group (last).
 uniform int EFX_LC_Debug <
     ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Detail / Luma Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
-    ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal, Split Screen A/B against the framework-captured pristine frame, Raw Effect, Absolute Difference, Signed Contribution and the Depth Buffer layer view), 6 shows the active implementation's diagnostic mask (the detail residual for Contrast-Adaptive Detail Clamp and the other unsharp-family modes, noise gate, Kuwahara halo mask, CLAHE normalization gain, amplitude-band gain weight, fusion weight spread). Views 7-9 show the shared Debanding & Dithering diagnostics: 7 Banding Detection (green acceptance evidence of the debanding neighborhood over a dimmed image), 8 Debanding Contribution (signed processed-minus-composite x4) and 9 Dithering Signal (the bounded dither offset x8 at the resolved bit depth and strength).";
+    ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal,\nSplit Screen A/B against the framework-captured pristine frame, Raw\nEffect, Absolute Difference, Signed Contribution and the Depth Buffer\nlayer view), 6 shows the active implementation's diagnostic mask (the\ndetail residual for Contrast-Adaptive Detail Clamp and the other\nunsharp-family modes, noise gate, Kuwahara halo mask, CLAHE\nnormalization gain, amplitude-band gain weight, fusion weight spread).\nViews 7-9 show the shared Debanding & Dithering diagnostics: 7 Banding\nDetection (green acceptance evidence of the debanding neighborhood\nover a dimmed image), 8 Debanding Contribution (signed\nprocessed-minus-composite x4) and 9 Dithering Signal (the bounded\ndither offset x8 at the resolved bit depth and strength).";
  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------

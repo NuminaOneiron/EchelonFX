@@ -1,12 +1,33 @@
-/*=============================================================================
+/*===============================================================================
+
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | | _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
+
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
 
 EchelonFX | Volumetric Noise and Ambient Sampling
 
-Hashing, value noise, and the 9-tap ambient scene estimate shared by Volumetric Dust and Virtual Lights.
+Hashing, value noise, and the 9-tap ambient scene estimate shared by
+Volumetric Dust and Virtual Lights.
 
-Include this header after EchelonFX_VolumetricCore.fxh in the consuming effect.
+===============================================================================*/
 
-=============================================================================*/
+
 
 #pragma once
 #include "EchelonFX_Common.fxh"

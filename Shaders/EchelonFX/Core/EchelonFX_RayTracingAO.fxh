@@ -1,23 +1,34 @@
-/*=============================================================================
-
-/*=============================================================================
+/*===============================================================================
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | | _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
 
+MIT License
 
-This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================
 
 EchelonFX | Ray-Tracing AO
 
-Ambient Occlusion-only ray-tracing helpers: the mip-selected Hi-Z pyramid sampler and the short screen-space shadow march. These are imported only by Ambient Occlusion, not the shared base header.
+Ambient Occlusion-only ray-tracing helpers: the mip-selected Hi-Z pyramid
+sampler and the short screen-space shadow march. These are imported only by
+Ambient Occlusion, not the shared base header.
 
-=============================================================================*/
+===============================================================================*/
+
+
 
 #pragma once
 #include "EchelonFX_RayTracing.fxh"

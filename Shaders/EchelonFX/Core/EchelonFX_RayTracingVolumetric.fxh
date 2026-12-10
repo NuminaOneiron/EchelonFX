@@ -1,17 +1,36 @@
-/*=============================================================================
+/*===============================================================================
+
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | | _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
+
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
 
 EchelonFX | Ray-Tracing Volumetric Extensions
 
 Optional volumetric march, Henyey-Greenstein phase, path-tracing, and hybrid
 estimators. Only Volumetric Dust and Volumetric Fog consume this module; the
 base ray-tracing core deliberately excludes these routines so AO, GI,
-Reflections, and Virtual Lights do not parse unused volumetric implementations.
+Reflections, and Virtual Lights do not parse unused volumetric
+implementations.
 
-All implementations below are moved verbatim from EchelonFX_RayTracing.fxh.
-The module imports the base core for its sampling, depth-shell, tangent-frame,
-motion, and jitter contracts. It does not change algorithm behavior or controls.
+===============================================================================*/
 
-=============================================================================*/
+
 #pragma once
 #include "EchelonFX_RayTracing.fxh"
 #include "EchelonFX_RayTracingSpatial.fxh"

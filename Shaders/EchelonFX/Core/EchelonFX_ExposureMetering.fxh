@@ -1,13 +1,30 @@
-/*=============================================================================
+/*===============================================================================
+
+ _____     _          _             _______  __
+| ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
+
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
 
 EchelonFX | Exposure Metering
 
 Pure exposure-metering transforms shared by the HDR exposure pipeline.
 
-These routines were moved intact from EchelonFX_Common.fxh so effects that do
-not consume this subsystem do not preprocess its implementation.
-
-=============================================================================*/
+===============================================================================*/
 #pragma once
 
 // --- Exposure metering core ------------------------------------------------------

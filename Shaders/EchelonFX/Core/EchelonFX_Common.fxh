@@ -1,27 +1,37 @@
-/*=============================================================================
+/*===============================================================================
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
+|  _| / __| '_ \ / _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_|\___|_|___|_| |_|_|   /_/\_\\
 
-This file is open-source and provided to the community "as is" without any express or implied warranties. It may be used and copied freely and without restriction.
+MIT License
+
+Copyright (c) 2026 Numina Oneiron
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================
 
 EchelonFX | Common
 
-Core helpers imported by every effect through EchelonFX_Kernel.fxh:
-scalar and vector utilities, luma/chroma conversions, depth-band masking,
-effect compositing, blend modes and shared output processing. The linear-HDR
+Core helpers imported by every effect through EchelonFX_Kernel.fxh: scalar
+and vector utilities, luma/chroma conversions, depth-band masking, effect
+compositing, blend modes and shared output processing. The linear-HDR
 conversion pair is isolated in EchelonFX_LinearHDR.fxh. Algorithms used by
 only a subset of effects live in focused optional headers, so unrelated
-effects do not preprocess their implementation bodies. ReShade FX
-exposes no general-purpose shader-side dynamic GPU allocator, so every
-declared texture is static and its peak footprint is budgeted offline.
+effects do not preprocess their implementation bodies. ReShade FX exposes no
+general-purpose shader-side dynamic GPU allocator, so every declared texture
+is static and its peak footprint is budgeted offline.
 
-=============================================================================*/
+===============================================================================*/
 #pragma once
 #include "ReShade.fxh"
 #include "ReShadeUI.fxh"
