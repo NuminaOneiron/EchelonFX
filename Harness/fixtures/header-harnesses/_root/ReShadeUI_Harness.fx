@@ -5,6 +5,7 @@
 // This is harness instrumentation, not a shipping shader.
 // ============================================================================
 
+#include "ReShade.fxh"
 #include "ReShadeUI.fxh"
 
 uniform float _harness_ReShadeUI_Slider
