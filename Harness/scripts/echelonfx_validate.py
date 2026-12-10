@@ -1021,7 +1021,7 @@ def validate(root: Path) -> dict[str, Any]:
                 check(hdr_path.is_file(), f"generated catalog header missing: Catalogs/{hdr_name}")
                 if hdr_path.is_file():
                     hdr_text = hdr_path.read_text(encoding="utf-8")
-                    version_match = re.search(r"// Tool version (\d+)\.", hdr_text)
+                    version_match = re.search(r"(?m)^[ \t]*(?://|\*)[ \t]*Tool version (\d+)\.", hdr_text)
                     check(version_match is not None and int(version_match.group(1)) == tool_version, f"{hdr_name} tool-version line must match catalogTool.toolVersion")
     # Native asset-tool source contract. These checks cover both executables
     # independently of platform-specific prebuilt binaries: source validation,
@@ -1033,8 +1033,8 @@ def validate(root: Path) -> dict[str, Any]:
     check(resizer_source_path.is_file(), "native efx_texresize source must exist")
     catalog_source = catalog_source_path.read_text(encoding="utf-8") if catalog_source_path.is_file() else ""
     resizer_source = resizer_source_path.read_text(encoding="utf-8") if resizer_source_path.is_file() else ""
-    check(re.search(r"(?m)^#define TOOL_VERSION\s+16\b", catalog_source) is not None,
-          "efx_catalog source version must be 16 for lossless PNG-source processing")
+    check(re.search(r"(?m)^#define TOOL_VERSION\s+17\b", catalog_source) is not None,
+          "efx_catalog source version must be 17 for standard-header and atomic catalog generation")
     check(re.search(r"(?m)^#define TOOL_VERSION\s+3\b", resizer_source) is not None,
           "efx_texresize source version must be 3 for general PNG optimization")
 

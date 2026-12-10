@@ -195,7 +195,7 @@ jobs:
           $resizerHash = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
 
           # Update only portable-tool scalar values. MatchEvaluator avoids replacement
-          # token parsing ($1/$2) and preserves all unrelated hand-maintained metadata.
+          # token parsing ($1/$2) and preserves unrelated hand-maintained metadata.
           $catalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
           $resizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
           $catalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
@@ -205,16 +205,39 @@ jobs:
 
           foreach ($field in @(
             @{ Name = "portable catalog SHA-256"; Pattern = $catalogHashPattern },
-            @{ Name = "portable texture-resizer SHA-256"; Pattern = $resizerHashPattern },
-            @{ Name = "portable catalog binaryToolVersion"; Pattern = $catalogVersionPattern },
-            @{ Name = "portable texture-resizer binaryToolVersion"; Pattern = $resizerVersionPattern },
-            @{ Name = "portable catalog rebuildRequired"; Pattern = $catalogRebuildPattern },
-            @{ Name = "portable texture-resizer rebuildRequired"; Pattern = $resizerRebuildPattern }
+            @{ Name = "portable texture-resizer SHA-256"; Pattern = $resizerHashPattern }
           )) {
             if ($field.Pattern.Matches($manifest).Count -ne 1) {
               throw "Expected exactly one $($field.Name) field in effect-catalog.json."
             }
           }
+
+          # binaryToolVersion is mandatory in the final provenance document, but
+          # this workflow also upgrades older manifests that predate that field.
+          $catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count
+          $resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count
+          if ($catalogVersionCount -gt 1) { throw "Portable catalog binaryToolVersion field is duplicated." }
+          if ($resizerVersionCount -gt 1) { throw "Portable texture-resizer binaryToolVersion field is duplicated." }
+
+          $catalogObjectPattern = [regex]::new('("portableExecutable"\s*:\s*\{)')
+          $resizerObjectPattern = [regex]::new('("portableTextureResizer"\s*:\s*\{)')
+          if ($catalogVersionCount -eq 0) {
+            if ($catalogObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable catalog metadata object is missing or duplicated." }
+            $manifest = $catalogObjectPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [Environment]::NewLine + '        "binaryToolVersion": 17,'
+            }, 1)
+          }
+          if ($resizerVersionCount -eq 0) {
+            if ($resizerObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable texture-resizer metadata object is missing or duplicated." }
+            $manifest = $resizerObjectPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [Environment]::NewLine + '        "binaryToolVersion": 3,'
+            }, 1)
+          }
+
+          $catalogRebuildCount = $catalogRebuildPattern.Matches($manifest).Count
+          $resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count
+          if ($catalogRebuildCount -gt 1) { throw "Portable catalog rebuildRequired field is duplicated." }
+          if ($resizerRebuildCount -gt 1) { throw "Portable texture-resizer rebuildRequired field is duplicated." }
 
           $manifest = $catalogHashPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
             param($match) return $match.Groups[1].Value + $catalogHash + $match.Groups[2].Value
@@ -228,12 +251,16 @@ jobs:
           $manifest = $resizerVersionPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
             param($match) return $match.Groups[1].Value + "3"
           }, 1)
-          $manifest = $catalogRebuildPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
-            param($match) return $match.Groups[1].Value + "false"
-          }, 1)
-          $manifest = $resizerRebuildPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
-            param($match) return $match.Groups[1].Value + "false"
-          }, 1)
+          if ($catalogRebuildCount -eq 1) {
+            $manifest = $catalogRebuildPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+          }
+          if ($resizerRebuildCount -eq 1) {
+            $manifest = $resizerRebuildPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+          }
           $null = $manifest | ConvertFrom-Json -ErrorAction Stop
           Set-Content -Path $manifestPath -Value $manifest -NoNewline -Encoding utf8
       - name: Commit regenerated EchelonFX assets and portable tools
