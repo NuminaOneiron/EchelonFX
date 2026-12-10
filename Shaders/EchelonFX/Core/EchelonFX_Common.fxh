@@ -613,6 +613,8 @@ float3 EFX_Deband_Apply(float3 color, float2 uv, float2 pixelPos, int mode,
 // only the dither stage reads it (one point-sampled fetch per dithered pixel).
 texture EFX_BlueNoiseTex < source = "EchelonFX/EFX_BlueNoise64.png"; > { Width = 64; Height = 64; Format = R8; };
 sampler2D EFX_BlueNoiseSampler { Texture = EFX_BlueNoiseTex; AddressU = WRAP; AddressV = WRAP; MinFilter = POINT; MagFilter = POINT; };
+// Retained as a hidden shared host binding for uniform-layout compatibility;
+// the spatial dither patterns deliberately do not consume the frame count.
 uniform int EFX_Dither_FrameCount < source = "framecount"; hidden = true; >;
 
 // The blue-noise tile's point-sampling coordinate - the one law for every
@@ -663,21 +665,18 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 {
     if (mode < 1)
         return 0.5;
-    // mode 2: point-sampled tile fetch at the pixel's integer position, tiled
-    // by the sampler's WRAP address mode. tex2Dlod keeps the helper free of
-    // implicit derivatives (fxc gradient policy, see EFX_SampleColor).
-    float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
+    // The ordered path is entirely arithmetic and does not calculate texture
+    // coordinates or touch the shared blue-noise texture.
     if (mode == 1)
         return EFX_Dither_Bayer8(pixelPos);
 
-    // Cranley-Patterson-style tile rotation: the 64x64 void-and-cluster rank
-    // is translated by a bounded low-discrepancy phase each frame. This keeps
-    // spatial blue-noise properties while decorrelating the same pixel's
-    // threshold across consecutive frames.
-    float2 shift = float2(frac(float(EFX_Dither_FrameCount) * 0.754877666),
-                          frac(float(EFX_Dither_FrameCount) * 0.569840291)) * 64.0;
-    float2 temporalUV = (frac((floor(pixelPos) + shift) / 64.0) + 0.5 / 64.0);
-    return tex2Dlod(EFX_BlueNoiseSampler, float4(temporalUV, 0.0, 0.0)).r;
+    // Blue Noise is a spatially fixed, pixel-centered 64x64 tile. Keeping its
+    // phase constant across frames avoids temporal noise/flicker while
+    // preserving the tile's blue-noise spatial error spectrum. Point sampling
+    // and the sampler's WRAP mode make every screen pixel select one stable
+    // rank from the shared tile.
+    float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
+    return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;
 }
 
 

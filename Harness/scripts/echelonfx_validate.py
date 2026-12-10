@@ -1980,9 +1980,18 @@ def validate(root: Path) -> dict[str, Any]:
     check("#ifndef BUFFER_COLOR_SPACE" in core_source and "#ifndef BUFFER_COLOR_BIT_DEPTH" in core_source, "the runtime bit-depth macros must carry safe #ifndef fallbacks in the core header")
     check("texture EFX_BlueNoiseTex < source = \"EchelonFX/EFX_BlueNoise64.png\"; > { Width = 64; Height = 64; Format = R8; };" in core_source, "the framework-shared blue-noise dither tile declaration missing from the core header")
     check("sampler2D EFX_BlueNoiseSampler { Texture = EFX_BlueNoiseTex; AddressU = WRAP; AddressV = WRAP; MinFilter = POINT; MagFilter = POINT; };" in core_source, "the blue-noise tile must be point-sampled and wrapped so dither pixels never blend or leak")
-    check("float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);" in core_source
-          and "return (floor(pixelPos) + 0.5) / 64.0;" in core_source,
-          "the Blue Noise pattern must fetch the shared tile at the pixel's integer position through the centralized EFX_BlueNoiseTileUV helper (deterministic, no temporal term)")
+    dither_pattern = re.search(
+        r"float EFX_Dither_Pattern\\(float2 pixelPos, int mode\\)\\s*\\{(?P<body>.*?)\\n\\}",
+        core_source, re.DOTALL)
+    dither_body = dither_pattern.group("body") if dither_pattern else ""
+    check("return (floor(pixelPos) + 0.5) / 64.0;" in core_source
+          and "if (mode == 1)" in dither_body
+          and "float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);" in dither_body
+          and dither_body.index("if (mode == 1)") < dither_body.index("float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);")
+          and "return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;" in dither_body
+          and "EFX_Dither_FrameCount" not in dither_body
+          and "temporalUV" not in dither_body,
+          "the Blue Noise path must sample the fixed pixel-centered tile without a frame-counter phase shift; Ordered must exit before tile-coordinate math, and Blue Noise must not introduce temporal variation")
     # Platform capability contract (Core/EchelonFX_Platform.fxh): the single
     # source of truth for renderer identity, the feature gates future
     # compute/storage/atomic fast paths consume, and the canonical color-space
