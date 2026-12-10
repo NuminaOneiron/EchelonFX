@@ -2530,7 +2530,7 @@ def validate(root: Path) -> dict[str, Any]:
             def _motion_body(signature: str) -> str:
                 start = src.find(signature)
                 opening = src.find("{", start) if start >= 0 else -1
-                closing = src.find("\\n}", opening) if opening >= 0 else -1
+                closing = src.find("\n}", opening) if opening >= 0 else -1
                 return src[opening + 1:closing] if closing > opening else ""
             _depth_cost = _motion_body("float EFX_Motion_DepthCost(")
             _match = _motion_body("float EFX_Motion_MatchCost(")
