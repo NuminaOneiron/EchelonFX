@@ -2548,12 +2548,17 @@ def validate(root: Path) -> dict[str, Any]:
                 opening = src.find("{", start) if start >= 0 else -1
                 closing = src.find("\n}", opening) if opening >= 0 else -1
                 return src[opening + 1:closing] if closing > opening else ""
+            _depth_valid = _motion_body("bool EFX_Motion_DepthValid()")
             _depth_cost = _motion_body("float EFX_Motion_DepthCost(")
             _match = _motion_body("float EFX_Motion_MatchCost(")
             _seed = _motion_body("float4 EFX_Framework_MotionSeedSPixel(")
             _fine = _motion_body("float EFX_Motion_FineCost(")
             _fine_fetch = _motion_body("EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(")
             _meta = _motion_body("float4 EFX_Framework_MotionMetaPixel(")
+            check(bool(_depth_valid)
+                  and "if (!EFX_Motion_DepthAssist)" in _depth_valid
+                  and _depth_valid.find("if (!EFX_Motion_DepthAssist)") < _depth_valid.find("EFX_Kernel_Texel(1)"),
+                  f"{eid}: disabling Depth-Assisted Validation must return before the Framework depth-presence control fetch")
             check(bool(_depth_cost)
                   and "if (!depthValid)" in _depth_cost
                   and _depth_cost.find("if (!depthValid)") < _depth_cost.find("tex2Dlod(EFX_Motion_PrevDepthPoint")
@@ -2564,12 +2569,12 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the full-resolution estimators must consume the shared relative-depth helper")
             check(bool(_seed)
                   and "depthValid = EFX_Motion_DepthValid()" in _seed
-                  and "currentDepth = depthValid ? EFX_SampleDepth(uv) : 0.0" in _seed
+                  and "if (depthValid)" in _seed and "currentDepth = EFX_SampleDepth(uv)" in _seed
                   and "EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch)" in _seed,
                   f"{eid}: the Coarse-to-Fine Pyramid seed must add the shared, epoch-checked depth penalty per candidate using one current-depth sample per seed pixel")
             check(bool(_fine_fetch)
                   and "l.depthValid = EFX_Motion_DepthValid()" in _fine_fetch
-                  and "l.currentDepth = l.depthValid ? EFX_SampleDepth(uv) : 0.0" in _fine_fetch
+                  and "if (l.depthValid)" in _fine_fetch and "l.currentDepth = EFX_SampleDepth(uv)" in _fine_fetch
                   and "l.expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in _fine_fetch
                   and bool(_fine)
                   and "EFX_Motion_DepthCost(EFX_ClampUV(uv + offsetUV), luma.currentDepth," in _fine,

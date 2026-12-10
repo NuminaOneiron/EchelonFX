@@ -883,7 +883,11 @@ bool EFX_Motion_HistoryFresh()
 // framework runs - see EFX_Kernel_DepthState).
 bool EFX_Motion_DepthValid()
 {
-    return EFX_Motion_DepthAssist && EFX_Kernel_Texel(1).y > 0.5;
+    // This switch is uniform across the provider draw. Return before reading
+    // the Framework control texture when depth assistance is not requested.
+    if (!EFX_Motion_DepthAssist)
+        return false;
+    return EFX_Kernel_Texel(1).y > 0.5;
 }
 
 // Shared relative-depth penalty used by all motion-estimation resolutions.
@@ -982,8 +986,13 @@ float4 EFX_Framework_MotionEstimateFPixel(float4 pos : SV_Position, float2 uv : 
 
     float3 currentColor = tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
     bool depthValid = EFX_Motion_DepthValid();
-    float currentDepth = depthValid ? EFX_SampleDepth(uv) : 0.0;
-    float expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    float currentDepth = 0.0;
+    float expectedEpoch = 0.0;
+    if (depthValid)
+    {
+        currentDepth = EFX_SampleDepth(uv);
+        expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    }
     int quality = EFX_Motion_ResolvedQuality();
 
     if (EFX_Motion_Implementation == 0)
@@ -1216,8 +1225,13 @@ EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(float2 uv)
     l.n = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + float2(0.0, -texelQ.y)), 0.0, 0.0)).r;
     l.s = tex2Dlod(EFX_Motion_LumaQPoint, float4(EFX_ClampUV(uv + float2(0.0,  texelQ.y)), 0.0, 0.0)).r;
     l.depthValid = EFX_Motion_DepthValid();
-    l.currentDepth = l.depthValid ? EFX_SampleDepth(uv) : 0.0;
-    l.expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    l.currentDepth = 0.0;
+    l.expectedEpoch = 0.0;
+    if (l.depthValid)
+    {
+        l.currentDepth = EFX_SampleDepth(uv);
+        l.expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    }
     return l;
 }
 
