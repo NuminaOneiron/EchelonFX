@@ -909,8 +909,15 @@ def validate(root: Path) -> dict[str, Any]:
             exe_path = root / portable.get("path", "")
             check(exe_path.is_file() and exe_path.stat().st_size > 0, f"shipped portable catalog executable missing: {portable.get('path')}")
             if exe_path.is_file():
-                exe_sha = hashlib.sha256(exe_path.read_bytes()).hexdigest()
-                check(exe_sha == portable.get("sha256"), "shipped portable catalog executable sha256 must match catalogTool.portableExecutable.sha256")
+                if portable.get("rebuildRequired", False):
+                    check(isinstance(portable.get("binaryToolVersion"), int),
+                          "stale portable catalog binary must record its version until rebuilt")
+                else:
+                    exe_sha = hashlib.sha256(exe_path.read_bytes()).hexdigest()
+                    check(exe_sha == portable.get("sha256"),
+                          "shipped portable catalog executable sha256 must match catalogTool.portableExecutable.sha256")
+                    check(portable.get("binaryToolVersion") == tool_version,
+                          "rebuilt portable catalog executable version must match catalogTool.toolVersion")
         if isinstance(tool_version, int):
             for hdr_name in ("EchelonFX_DirtCatalog.fxh", "EchelonFX_LUTCatalog.fxh"):
                 hdr_path = group / "Catalogs" / hdr_name
@@ -938,6 +945,8 @@ def validate(root: Path) -> dict[str, Any]:
         "validate_texture_png_directory(root, DIRT_DIR_REL)",
         "validate_lut_source_png(root, full)",
         "optimize_lut_source_png(root, full, optimized_full)",
+        'argv[argc++] = (char *)"--output-file";',
+        "sha256_file(optimized_full, e->sha) != 0",
         "static int unpaired_lut_pngs_match(const char *root, const char *scratch)",
         "static int dirt_pngs_match(const char *root, const char *scratch)",
         "static int standardize_dirt_textures(const char *root)",
@@ -963,6 +972,8 @@ def validate(root: Path) -> dict[str, Any]:
         "MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)",
         "--validate-png <PNG>",
         "--validate-pngs",
+        "--output-file <PNG>",
+        '--output-file requires --optimize-file',
         "All non-IDAT chunks (including ICC/gamma profiles,",
         "generic optimizer preserves all non-IDAT chunks byte-for-byte",
         "generic optimizer preserves decoded pixel samples exactly",
@@ -1024,8 +1035,14 @@ def validate(root: Path) -> dict[str, Any]:
         check(resizer_exe.is_file() and resizer_exe.stat().st_size > 0,
               "shipped portable efx_texresize.exe must exist")
         if resizer_exe.is_file():
-            check(hashlib.sha256(resizer_exe.read_bytes()).hexdigest() == portable_resizer.get("sha256"),
-                  "shipped portable efx_texresize.exe sha256 must match effect-catalog.json")
+            if portable_resizer.get("rebuildRequired", False):
+                check(isinstance(portable_resizer.get("binaryToolVersion"), int),
+                      "stale portable texture resizer must record its version until rebuilt")
+            else:
+                check(hashlib.sha256(resizer_exe.read_bytes()).hexdigest() == portable_resizer.get("sha256"),
+                      "shipped portable efx_texresize.exe sha256 must match effect-catalog.json")
+                check(portable_resizer.get("binaryToolVersion") == resizer_tool_version,
+                      "rebuilt portable texture resizer version must match catalogTool.textureResizerToolVersion")
 
     # Explicit selector binding: generated directory catalogs must feed the
     # exact ReShade UI controls that expose these files to users.

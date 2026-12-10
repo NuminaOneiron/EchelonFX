@@ -1312,7 +1312,7 @@ static int texresize_relative_path(const char *root, const char *path, char *out
 }
 
 /* Run the companion's single-file PNG operation. When output_path is NULL the
- * action is validation-only; when it is present, --out writes a separate
+ * action is validation-only; when it is present, --output-file writes a separate
  * scratch copy (used exclusively by the catalog's read-only --check pass). */
 static int run_texresize_png(const char *root, const char *operation,
                              const char *input_path, const char *output_path)
@@ -1332,7 +1332,7 @@ static int run_texresize_png(const char *root, const char *operation,
     if (output_path != NULL) {
         if (texresize_relative_path(root, output_path, output_rel, sizeof(output_rel)) != 0)
             return die_env("PNG output path is too long for efx_texresize: %s", output_path);
-        argv[argc++] = (char *)"--out";
+        argv[argc++] = (char *)"--output-file";
         argv[argc++] = output_rel;
     }
     argv[argc] = NULL;
@@ -2085,7 +2085,7 @@ static int build_lut_catalog(const char *root, catalog *cat)
             /* The collection pass above has already created the optimized
              * destination for this atlas (live path or --check scratch). */
             if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows) ||
-                inferred != png_records[i].size || sha256_file(full, e->sha) != 0 ||
+                inferred != png_records[i].size || sha256_file(optimized_full, e->sha) != 0 ||
                 sha256_file(optimized_full, e->gen_sha) != 0) { rc = 2; break; }
             snprintf(e->source, sizeof(e->source), "EchelonFX/LUTs/%s", png_records[i].filename);
             snprintf(e->gen_source, sizeof(e->gen_source), "EchelonFX/LUTs/%s", png_records[i].filename);

@@ -153,7 +153,7 @@ static int die_usage(const char *msg)
     fprintf(stderr,
         "usage: " TOOL_NAME " [--root <dir>] [--dir <root-relative dir>]\n"
         "                      [--width <W>] [--height <H>] [--out <root-relative dir>]\n"
-        "                      [--verify] [--validate-png <PNG>] [--validate-pngs] [--optimize-file <PNG> [--out <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
+        "                      [--verify] [--validate-png <PNG>] [--validate-pngs] [--optimize-file <PNG> [--output-file <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
         "                      [--quiet] [--version] [-h | --help]\n"
         "  %s\n", msg);
     return 2;
@@ -2522,8 +2522,9 @@ static int run_self_test(void)
 
     /* ---- verify logic on files ---------------------------------------- */
     {
-        char p_good[MAX_PATH_BUF], p_bad[MAX_PATH_BUF], p_corrupt[MAX_PATH_BUF];
+        char p_good[MAX_PATH_BUF], p_good_out[MAX_PATH_BUF], p_bad[MAX_PATH_BUF], p_corrupt[MAX_PATH_BUF];
         snprintf(p_good, sizeof(p_good), "%s/good.png", tmpdir);
+        snprintf(p_good_out, sizeof(p_good_out), "%s/good-copy.png", tmpdir);
         snprintf(p_bad, sizeof(p_bad), "%s/bad.png", tmpdir);
         snprintf(p_corrupt, sizeof(p_corrupt), "%s/corrupt.png", tmpdir);
 
@@ -2558,10 +2559,29 @@ static int run_self_test(void)
         verify_file(p_corrupt, 4, 4, &viol);
         ts_check(viol == 1, "verify flags corrupt file");
 
-        /* process_file identity path: correct-dims file is left untouched */
-        int resized = 0, already = 0;
-        process_file(p_good, p_good, 4, 4, 0.0, &resized, &already);
-        ts_check(resized == 0 && already == 1, "process_file skips resampling but optimizes standard dims");
+        /* --out remains a copy operation for already-standard-size images:
+         * optimize the destination without changing any source byte. */
+        {
+            int copy_resized = 0, copy_already = 0;
+            bytebuf source_copy, output_copy;
+            bb_init(&source_copy); bb_init(&output_copy);
+            process_file(p_good, p_good_out, 4, 4, 0.0, &copy_resized, &copy_already);
+            read_file(p_good, &source_copy);
+            read_file(p_good_out, &output_copy);
+            ts_check(copy_resized == 0 && copy_already == 1 &&
+                     source_copy.n == enc.n && memcmp(source_copy.d, enc.d, enc.n) == 0,
+                     "standard-size --out preserves the source PNG byte-for-byte");
+            ts_check(output_copy.n > 0 && output_copy.n < enc.n,
+                     "standard-size --out writes an optimized PNG copy");
+            bb_free(&source_copy); bb_free(&output_copy);
+        }
+
+        /* In-place identity path: skip resampling but optimize when smaller. */
+        {
+            int resized = 0, already = 0;
+            process_file(p_good, p_good, 4, 4, 0.0, &resized, &already);
+            ts_check(resized == 0 && already == 1, "process_file skips resampling but optimizes standard dims");
+        }
 
         bb_free(&raw); bb_free(&enc); bb_free(&raw2); bb_free(&enc2);
     }
@@ -2696,6 +2716,7 @@ int main(int argc, char **argv)
     char root[MAX_PATH_BUF];
     char dir[MAX_PATH_BUF] = DEFAULT_DIR;
     char outdir[MAX_PATH_BUF] = "";
+    char output_file[MAX_PATH_BUF] = "";
     int std_w = DEFAULT_STD_W, std_h = DEFAULT_STD_H;
     int do_verify = 0, do_selftest = 0, do_version = 0, do_validate_pngs = 0;
     char optimize_path[MAX_PATH_BUF] = "";
@@ -2709,6 +2730,8 @@ int main(int argc, char **argv)
             snprintf(dir, sizeof(dir), "%s", argv[++i]);
         } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
             snprintf(outdir, sizeof(outdir), "%s", argv[++i]);
+        } else if (strcmp(argv[i], "--output-file") == 0 && i + 1 < argc) {
+            snprintf(output_file, sizeof(output_file), "%s", argv[++i]);
         } else if (strcmp(argv[i], "--width") == 0 && i + 1 < argc) {
             std_w = parse_dim(argv[++i], "width");
         } else if (strcmp(argv[i], "--height") == 0 && i + 1 < argc) {
@@ -2738,11 +2761,11 @@ int main(int argc, char **argv)
                 "usage: " TOOL_NAME " [--root <dir>] [--dir <root-relative dir>]\n"
                 "                      [--width <W>] [--height <H>] [--out <root-relative dir>]\n"
                 "                      [--verify] [--validate-png <PNG>] [--validate-pngs]\n"
-                "                      [--optimize-file <PNG> [--out <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
+                "                      [--optimize-file <PNG> [--output-file <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
                 "                      [--quiet] [--version] [-h | --help]\n"
                 "\n"
                 "--optimize-file recompresses PNG IDAT losslessly; non-IDAT chunks stay byte-identical.\n"
-                "--out writes a separate copy; --validate-png(s) validates without mutation.\n"
+                "--output-file writes a separate copy for --optimize-file; --out remains a batch output directory; --validate-png(s) validates without mutation.\n"
                 "\n"
                 "Standardize texture PNGs (default: Textures/EchelonFX/LensDirt) to the\n"
                 "EchelonFX lens-dirt standard 1920x1080 with a detail-preserving Lanczos3\n"
@@ -2772,10 +2795,18 @@ int main(int argc, char **argv)
     if (EFX_CHDIR(root) == 0)
         snprintf(root, sizeof(root), "%s", ".");
     if (optimize_path[0]) {
-        if (do_validate_pngs)
+        if (do_validate_pngs) {
+            if (output_file[0] || outdir[0])
+                return die_usage("PNG validation cannot be combined with --out or --output-file");
             return optimize_png_file(optimize_path, NULL, 0);
-        return optimize_png_file(optimize_path, outdir[0] ? outdir : optimize_path, 1);
+        }
+        /* --output-file is the explicit single-file destination. Retain the
+         * legacy --out destination form for existing automation; in batch
+         * mode --out continues to mean a directory. */
+        return optimize_png_file(optimize_path,
+                                 output_file[0] ? output_file : (outdir[0] ? outdir : optimize_path), 1);
     }
+    if (output_file[0]) return die_usage("--output-file requires --optimize-file");
 
     char dirpath[MAX_PATH_BUF];
     if (snprintf(dirpath, sizeof(dirpath), "%s", dir) >= (int)sizeof(dirpath))
