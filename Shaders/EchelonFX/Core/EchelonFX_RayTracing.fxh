@@ -48,7 +48,7 @@ implementation consumes.
  *    refinement is an interval bisection on a validated front-to-behind
  *    crossing; the caller chooses the iteration count.
  *  - Stochastic rays average per-ray results; without accumulation the
- *    per-frame variance is the honest cost of the method. Temporal Jitter
+ *    per-frame variance is the honest cost of the method. A non-Off Jitter Pattern
  *    (off by default) decorrelates the pattern frame-to-frame for temporal
  *    upscaling setups; the default keeps the pattern frame-stable so
  *    single-frame noise does not shimmer.
@@ -159,9 +159,9 @@ static const float EFX_RT_EXP_STRIDE_GROWTH = 1.35;
 // ---------------------------------------------------------------------------
 static const float EFX_RT_GOLDEN_RATIO = 0.6180339887;
 
-// Per-frame counter for the temporal jitter phase (documented ReShade
+// Per-frame counter for the selected non-Off Jitter Pattern phase (documented ReShade
 // framecount source). Declared once here so every consumer shares the same
-// contract; the value is meaningless when Temporal Jitter is off.
+// contract; the value is meaningless when Jitter Pattern is Off.
 uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;
 
 // ---------------------------------------------------------------------------
@@ -169,10 +169,10 @@ uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;
 // ---------------------------------------------------------------------------
 
 // The stochastic jitter source: the interleaved gradient noise above, with
-// Temporal Jitter on decorrelating consecutive frames through the
+// a non-Off Jitter Pattern decorrelating consecutive frames through the
 // golden-ratio increment (successive multiples of the golden ratio visit
 // [0, 1) with maximal decorrelation - a plain additive hash would correlate
-// neighboring frames). With Temporal Jitter off the pattern is frame-stable
+// neighboring frames). With Jitter Pattern Off the pattern is frame-stable
 // - the noise is a fixed dither, not shimmer. The frame phase wraps at 256
 // through a floor-and-subtract form (ReShade FX has no fmod intrinsic; with
 // a power-of-two wrap the arithmetic stays exact for any frame count the
@@ -185,7 +185,7 @@ uniform float EFX_RT_FrameIndex < source = "framecount"; hidden = true; >;
 // it - so a 1-4 ray kernel converges in fewer frames than the IGN phase
 // under temporal accumulation. One tile fetch per call (tex2Dlod, the shared
 // no-implicit-derivative policy); the temporal golden-ratio phase applies
-// identically on top of either base pattern.
+// identically on top of either non-Off base pattern.
 float EFX_RT_JitterEx(float2 pixelPos, bool temporal, int pattern)
 {
     float phaseBase = (pattern == 1)

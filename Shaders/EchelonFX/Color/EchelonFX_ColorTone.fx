@@ -51,14 +51,14 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // Quality second (with the trailing Global entry resolving through the
 // shared framework quality level).
 // ---------------------------------------------------------------------------
-uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Custom Pipeline\0LUT-Only\0"; ui_tooltip = "Active display-transform pipeline. None bypasses the whole effect: the frame passes through untouched (pure passthrough composite). Custom Pipeline runs every stage below through its own controls - tone mapping (Implementation + strength), color grading (master toggle + transforms + gamut mapping) and the 3D LUT stage. LUT-Only runs the LUT stage alone: the tone-mapping and grading stages are bypassed regardless of their settings, so a creative cube can grade the frame without any curve reshaping - useful for HDR-to-HDR display transforms and for grading on top of an already display-referred frame. Under Custom Pipeline the Tone Mapping Implementation selector picks every operator directly (Filmic Shoulder, ACES-Fit Approximation, AgX (Base) and the rest).";  ui_category_closed = 1;> = 1;
+uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Custom Pipeline\0LUT-Only\0"; ui_tooltip = "Active display-transform pipeline. Off bypasses the whole effect: the frame passes through untouched (pure passthrough composite). Custom Pipeline runs every stage below through its own controls - tone mapping (Implementation + strength), color grading (master toggle + transforms + gamut mapping) and the 3D LUT stage. LUT-Only runs the LUT stage alone: the tone-mapping and grading stages are bypassed regardless of their settings, so a creative cube can grade the frame without any curve reshaping - useful for HDR-to-HDR display transforms and for grading on top of an already display-referred frame. Under Custom Pipeline the Tone Mapping Implementation selector picks every operator directly (Filmic Shoulder, ACES-Fit Approximation, AgX (Base) and the rest).";  ui_category_closed = 1;> = 1;
 uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the LUT dispatch: the interpolation resolves against each profile's detected cube tiers (the built-in looks ship 17/33/65 cubes; the dispatch samples the tier ladder 17-point / 17-trilinear / 33-trilinear / 65-trilinear from Performance to Ultra, matching the LUT Interpolation tooltip). Global follows the shared quality level of the 'EchelonFX | Framework' effect. The analytic tone-mapping operators and grading transforms have no quality-dependent path by design (identical output at every tier)."; > = 1;
 
 // ---------------------------------------------------------------------------
 // "LUTs" group - the independent 3D LUT stage. Catalog metadata supplies
 // profile selection, domain, size tiers and texel-center mapping.
 // ---------------------------------------------------------------------------
-uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip = "3D LUT applied after grading. None (the initial selection) bypasses the whole stage: no LUT fetch, no domain handling, no interpolation and no strength mix run. LUT quality tiers are detected per profile: the built-in looks ship 17/33/65 cubes and the dispatch follows the quality ladder (17-point at Performance, 17/33/65 trilinear from Balanced up - the same ladder the Quality and LUT Interpolation tooltips document).";  ui_category_closed = 1;> = 0;
+uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip = "3D LUT applied after grading. Off (the initial selection) bypasses the whole stage: no LUT fetch, no domain handling, no interpolation and no strength mix run. LUT quality tiers are detected per profile: the built-in looks ship 17/33/65 cubes and the dispatch follows the quality ladder (17-point at Performance, 17/33/65 trilinear from Balanced up - the same ladder the Quality and LUT Interpolation tooltips document).";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_LUTStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "LUT Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Mix of the selected LUT into the graded image."; > = 0.6;
 uniform int EFX_ColorTone_LUTDomain < ui_category = "LUTs"; ui_label = "LUT Domain Handling"; ui_type = "combo"; ui_items = "Clamp to domain\0Fade outside domain\0Extrapolate beyond domain\0"; ui_tooltip = "How input outside the catalog domain (an LUT describes an SDR cube, while the upstream HDR reconstruction can leave values above white) is treated. Clamp to domain (the default): out-of-range energy collapses into the cube boundary. Fade outside domain hands expanded energy off softly; Extrapolate beyond domain lets the LUT shape in-domain color while the excess passes through."; > = 0;
 uniform int EFX_ColorTone_LUTInterpolation < ui_category = "LUTs"; ui_label = "LUT Interpolation Quality"; ui_type = "combo"; ui_items = "Match quality tier\0Force linear (trilinear)\0Force point (nearest)\0Sharpened (trilinear + nearest)\0"; ui_tooltip = "Interpolation of the cube lookup. Match quality tier keeps the generated dispatch's mapping (point on the profile's smallest detected tier at Performance; trilinear from Balanced up). The force entries override for every tier. The Sharpened entry blends the trilinear result 50/50 toward the nearest voxel of the nominal grid (a sharpened lookup that crisps color transitions; the grid assumes the built-in 17/33/65 cube divisions - a custom single-size LUT family dispatches its only tier at every quality, so the sharpening targets the nominal grid rather than the custom cube's voxels, a limitation of the sharpened form)."; > = 0;
@@ -77,7 +77,7 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 
 // ---------------------------------------------------------------------------
 // "Tone Mapping" group - the tone mapping stage. Applied first in the
-// processing order. The "None" operator (the initial selection) bypasses the
+// processing order. The "Off" operator (the initial selection) bypasses the
 // whole stage - no operator curve, no black remap, no middle-gray key, no
 // roll-off, no strength mix and no highlight desaturation - at zero cost.
 // The operators are analytic curves: they have no quality-dependent path
@@ -86,7 +86,7 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Tone Mapping keeps its implementation and common response controls in the
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
-uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip = "Tone-mapping operator applied to the stage input (the HDR effect's reconstruction output when ordered after 'EchelonFX | HDR', otherwise the raw frame). None (default-off entry) bypasses the entire stage at zero cost. Filmic Shoulder is the neutral Hable-style rational shoulder. Reinhard is the classic x/(1+x). Extended Reinhard is the canonical Reinhard 2002 extended form. ACES-Fit Approximation is the compact Narkowicz-style fit. Parametric Filmic exposes the shoulder and toe through the Shoulder/Toe strength sliders. AgX (Base) is the Blender 4.x display transform. Piecewise Filmic is the Holland 3-segment power curve. Every shared setting below is consumed by every operator: the Black level input remap, the Middle gray curve key, the White point (curve normalization on the white-anchored operators, input-range re-key on the fixed reference transforms), the Highlight roll-off and the Tone-mapping strength mix, plus the post-curve Highlight desaturation.";  ui_category_closed = 1;> = 0;
+uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip = "Tone-mapping operator applied to the stage input (the HDR effect's reconstruction output when ordered after 'EchelonFX | HDR', otherwise the raw frame). Off (default-off entry) bypasses the entire stage at zero cost. Filmic Shoulder is the neutral Hable-style rational shoulder. Reinhard is the classic x/(1+x). Extended Reinhard is the canonical Reinhard 2002 extended form. ACES-Fit Approximation is the compact Narkowicz-style fit. Parametric Filmic exposes the shoulder and toe through the Shoulder/Toe strength sliders. AgX (Base) is the Blender 4.x display transform. Piecewise Filmic is the Holland 3-segment power curve. Every shared setting below is consumed by every operator: the Black level input remap, the Middle gray curve key, the White point (curve normalization on the white-anchored operators, input-range re-key on the fixed reference transforms), the Highlight roll-off and the Tone-mapping strength mix, plus the post-curve Highlight desaturation.";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_TMStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Tone-Mapping Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Mix between the stage input and the operator output. 0 bypasses the tone-mapping stage entirely - no operator curve, no black-level remap, no middle-gray key, no highlight roll-off and no highlight desaturation."; > = 1.0;
 uniform float EFX_ColorTone_WhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "White Point"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "Input anchor of the tone-curve highlight roll-off, consumed by every operator: Filmic Shoulder, Parametric Filmic and Extended Reinhard map exactly this input to white (all three curves are normalized at the anchor), while the four fixed reference transforms (Reinhard, ACES-Fit Approximation, AgX (Base), Piecewise Filmic) take it as an input-range re-key of the linear signal - 4.0 is their calibrated neutral, lower values pull the shoulder engagement earlier, higher values extend the linear reach."; > = 4.0;
 uniform float EFX_ColorTone_MiddleGray < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Middle Gray"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.01; ui_tooltip = "Curve key: the input value anchored at mid-gray output. Lower values re-key the curve brighter (camera-style key). 0.5 is neutral."; > = 0.5;
@@ -247,7 +247,7 @@ uniform int EFX_ColorTone_DitherMode < ui_category = "Debanding & Dithering"; ui
 uniform float EFX_ColorTone_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider: 1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved output bit depth). Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_ColorTone_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector: Auto resolves through ReShade's runtime color-space macros (reported back-buffer depth, 10 bits on the HDR10 encodings, half an FP16 mantissa step on scRGB); the manual entries override the detection. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_ColorTone_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Implementation Identifier\0Tone-Mapping Output\0Color-Grading Transform\0Gamut-Mapping Signal\0LUT Contribution\0Film-Look Contribution\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal, Split Screen A/B against the framework-captured pristine frame, Raw Effect, Absolute Difference, Signed Contribution and the Depth Buffer layer view). 6 identifies the active implementation by a color bar at the bottom of the screen (gray = None, white = Custom Pipeline, amber = LUT-Only). 7 shows the tone-mapping operator output (computed for the view even while LUT-Only bypasses the stage, so the curve can be tuned before switching), 8 the color-grading transform delta, 9 the gamut-mapping signal, 10 the LUT contribution and 11 the film-look contribution. The exposure and HDR reconstruction diagnostics live in the dedicated 'EchelonFX | HDR' effect. Views 12-14 show the shared Debanding & Dithering diagnostics: 12 Banding Detection, 13 Debanding Contribution and 14 Dithering Signal. Debug views never modify settings or the non-debug rendering path.";  ui_category_closed = 1;> = 0;
+uniform int EFX_ColorTone_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Implementation Identifier\0Tone-Mapping Output\0Color-Grading Transform\0Gamut-Mapping Signal\0LUT Contribution\0Film-Look Contribution\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal, Split Screen A/B against the framework-captured pristine frame, Raw Effect, Absolute Difference, Signed Contribution and the Depth Buffer layer view). 6 identifies the active implementation by a color bar at the bottom of the screen (gray = Off, white = Custom Pipeline, amber = LUT-Only). 7 shows the tone-mapping operator output (computed for the view even while LUT-Only bypasses the stage, so the curve can be tuned before switching), 8 the color-grading transform delta, 9 the gamut-mapping signal, 10 the LUT contribution and 11 the film-look contribution. The exposure and HDR reconstruction diagnostics live in the dedicated 'EchelonFX | HDR' effect. Views 12-14 show the shared Debanding & Dithering diagnostics: 12 Banding Detection, 13 Debanding Contribution and 14 Dithering Signal. Debug views never modify settings or the non-debug rendering path.";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Film looks: the ONLY available options are the Film Look LUT collection
@@ -499,7 +499,7 @@ float3 EFX_ColorTone_Piecewise(float3 x)
 
 float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
 {
-    // None (operator 0) bypasses the whole stage at zero cost, exactly like a
+    // Off (operator 0) bypasses the whole stage at zero cost, exactly like a
     // zeroed strength mix; no curve, remap, key, roll-off or desaturation runs.
     // The operator arrives as a parameter so the composite and the
 
@@ -993,7 +993,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                                             EFX_ColorTone_GrainAnchor, EFX_ColorTone_GrainShadowReach, EFX_ColorTone_GrainHighlightReach,
                                                             EFX_ColorTone_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
 
-    // Implementation gate. None (0) leaves every stage output at the input -
+    // Implementation gate. Off (0) leaves every stage output at the input -
     // the composite below then resolves to the exact passthrough (raw = src,
     // bit-exact on every display encoding).
     float3 stageInput = max(src.rgb, 0.0);
@@ -1012,10 +1012,10 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         // 1. Tone mapping stage. Runs for the Custom Pipeline (operator per
         //    the selector); LUT-Only bypasses it regardless of its settings.
-        //    The None operator (selection 0) bypasses the whole stage inside
+        //    The Off operator (selection 0) bypasses the whole stage inside
         //    EFX_ColorTone_ToneMap; the migrated highlight desaturation is
         //    part of the stage and is skipped with it - for BOTH bypass
-        //    forms (the None operator and a zeroed Tone-mapping strength
+        //    forms (the Off operator and a zeroed Tone-mapping strength
         //    resolve identically: no curve, remap, key, roll-off, strength
         //    mix or desaturation).
         if (EFX_ColorTone_Implementation == 1)
@@ -1042,10 +1042,10 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         if (gradeRuns)
             postGamut = EFX_ColorTone_GamutCompress(postGrade);
 
-        // 3. LUT stage (runs for every implementation except None; the
-        //    None-profile/zero-strength bypass lives inside ApplyLUT). The
+        // 3. LUT stage (runs for every implementation except Off; the
+        //    Off-profile/zero-strength bypass lives inside ApplyLUT). The
         //    whole stage block additionally runs under the LUT Contribution
-        //    diagnostic (view 10) while None is selected, so the selected
+        //    diagnostic (view 10) while Off is selected, so the selected
         //    LUT can be previewed before switching implementations - the
         //    same tuning-exemption policy the grading diagnostics (8/9/11)
         //    and the tone-mapping diagnostic (7) carry.
@@ -1053,7 +1053,7 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     }
     else if (debugMode == 10)
     {
-        // View-10 tuning exemption under Implementation None: populate the
+        // View-10 tuning exemption under Implementation Off: populate the
         // LUT stage output alone (parts 1 and 2 stay bypassed - postTM and
         // postGrade keep the passthrough), so LUT Contribution shows the
         // real LUT delta instead of the flat mid-gray the bypass produced.
@@ -1067,14 +1067,14 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     //    composite; view 6 renders the diagnostic slot through the shared
     //    compositor) - the documented exemption policy. The shared
     //    diagnostic views 12-14 stay live.
-    // None (0) resolves to the exact passthrough: src is returned
+    // Off (0) resolves to the exact passthrough: src is returned
     // unchanged, bit-exact on every display encoding (the stageInput clamp
     // exists for the stage math, not for the passthrough - clamping here
     // would crush negative scRGB luma the file promises to pass through).
     // The same neutral contract extends to an all-stages-idle active
 
-    // None operator (or zero Tone-Mapping Strength), color grading off and
-    // an idle LUT (None profile or zero strength) - or LUT-Only with an
+    // Off operator (or zero Tone-Mapping Strength), color grading off and
+    // an idle LUT (Off profile or zero strength) - or LUT-Only with an
     // idle LUT - provably reproduces the stage input (each stage's internal
     // bypass returns it unchanged), so the composite takes the region-0.0
     // bypass form too: an artistic blend override without an active effect
@@ -1205,7 +1205,7 @@ technique EchelonFX_ColorTone <
         "AgX (Base): Blender 4.x display transform\n"
         "Piecewise Filmic: Holland 3-segment power curve\n"
         "\n"
-        "Pipeline modes: None, Custom Pipeline and LUT-Only.\n"
+        "Pipeline modes: Off, Custom Pipeline and LUT-Only.\n"
         "Order after 'EchelonFX | HDR' so the operators\n"
         "map the expanded signal to the display range.\n"
         "Runs standalone on any LDR frame as well.\n"

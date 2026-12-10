@@ -1335,9 +1335,9 @@ def validate(root: Path) -> dict[str, Any]:
     if lut_items is None:
         check(False, "LUTCatalog must define EFX_CATALOG_LUT_ITEMS")
         lut_items = []
-    check(bool(lut_items) and lut_items[0] == "None",
-          "LUTCatalog must retain None at selector index zero")
-    builtin_prefix = ["None", *LUT_STANDARD.keys()]
+    check(bool(lut_items) and lut_items[0] == "Off",
+          "LUTCatalog must retain Off at selector index zero")
+    builtin_prefix = ["Off", *LUT_STANDARD.keys()]
     check(lut_items[:len(builtin_prefix)] == builtin_prefix,
           "LUTCatalog must preserve the shipped LUT selector prefix and indices")
     check(len(lut_items) == len(set(lut_items)),
@@ -2344,10 +2344,99 @@ def validate(root: Path) -> dict[str, Any]:
             check(light3_space_index >= 0
                   and declaration_names[light3_space_index + 1:light3_space_index + 4] == projection_names,
                   f"{eid}: the shared Camera Projection controls must immediately follow the final per-light Positioning Space declaration")
+        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
+        # Index 0 is Off; either non-Off entry enables temporal decorrelation and selects
+        # its respective phase source. Framework inheritance and local Override RT
+        # must resolve the same enum through EFX_Kernel_RTState.
+        jitter_contracts = {
+            "EchelonFX_Framework": ("EFX_Framework_JitterPattern", None, 0),
+            "EchelonFX_VolumetricFog": ("EFX_Fog_RTJitterPattern", "EFX_Fog", 1),
+            "EchelonFX_VolumetricDust": ("EFX_Dust_RTJitterPattern", "EFX_Dust", 1),
+            "EchelonFX_VirtualLights": ("EFX_VL_RTJitterPattern", "EFX_VL", 1),
+            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 3),
+            "EchelonFX_AmbientOcclusion": ("EFX_AO_RTJitterPattern", "EFX_AO", 4),
+        }
+        if eid in jitter_contracts:
+            jitter_selector, jitter_prefix, expected_rt_calls = jitter_contracts[eid]
+            check(selector_items(src, jitter_selector) ==
+                  ["Off", "Interleaved Gradient", "Blue Noise"],
+                  f"{eid}: Jitter Pattern must expose Off, Interleaved Gradient and Blue Noise in that order")
+            if jitter_prefix is None:
+                check(re.search(r"uniform\s+bool\s+EFX_Framework_TemporalJitter\b", src) is None
+                      and "((EFX_Framework_JitterPattern > 0) ? 1.0 : 0.0)" in src
+                      and "float(EFX_Framework_JitterPattern)" in src,
+                      f"{eid}: the Framework must publish Jitter Pattern and derive its enabled bit without a separate toggle")
+                rt_state_file = group / "Core" / "EchelonFX_RayTracingState.fxh"
+                rt_state_text = rt_state_file.read_text(encoding="utf-8") if rt_state_file.is_file() else ""
+                check("int localJitterSelection" in rt_state_text
+                      and "const int selectedGlobal = clamp((int)texel8.x, 0, 2);" in rt_state_text
+                      and "s.temporalJitter = selected > 0;" in rt_state_text
+                      and "s.jitterPattern = (selected == 2) ? 1 : 0;" in rt_state_text,
+                      f"{eid}: shared RT state must derive temporal enable and internal IGN/Blue Noise source from one selector")
+            else:
+                old_toggle = jitter_prefix + "_RTTemporalJitter"
+                check(re.search(r"uniform\s+bool\s+" + re.escape(old_toggle) + r"\b", src) is None,
+                      f"{eid}: the old separate Temporal Jitter uniform must be removed")
+                check(src.count("EFX_Kernel_RTState(") == expected_rt_calls
+                      and jitter_selector in src,
+                      f"{eid}: every RT state resolution must use Jitter Pattern (expected {expected_rt_calls} call sites)")
+                rt_calls = re.findall(r"EFX_Kernel_RTState\s*\(([^;]+?)\);", src, re.S)
+                check(len(rt_calls) == expected_rt_calls
+                      and all(re.search(r",\s*" + re.escape(jitter_selector) + r"\s*\)$", call.strip()) for call in rt_calls),
+                      f"{eid}: each RT-state call must route Jitter Pattern as its final argument")
+                check("rtState.rayLength" in src and "rtState.temporalJitter" in src
+                      and "rtState.jitterPattern" in src,
+                      f"{eid}: ray length and both derived jitter fields must feed the implementation")
+                rt_technique_contracts = {
+                    "EchelonFX_VolumetricFog": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
+                    "EchelonFX_VolumetricDust": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
+                    "EchelonFX_VirtualLights": ["Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)", "Volumetric Raymarching"],
+                    "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
+                    "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Temporal Contact Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Hi-Z Visibility Rays"],
+                }
+                if eid in rt_technique_contracts:
+                    impl_prefix = jitter_prefix
+                    impl_selector = impl_prefix + "_RTImplementation"
+                    check(selector_items(src, impl_selector) == rt_technique_contracts[eid],
+                          f"{eid}: all documented ray-tracing techniques must share the same resolved Ray Length/FOV/Jitter state contract")
+                    if eid in ("EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
+                        check(f"{impl_prefix}_CameraTangentPair(" in src,
+                              f"{eid}: the resolved camera projection must feed the common ray path before implementation dispatch")
+                    else:
+                        check("rtState.cameraFov" in src,
+                              f"{eid}: the resolved camera FOV must feed view-space reconstruction for every technique")
+                if eid == "EchelonFX_AmbientOcclusion":
+                    check("const bool aoJitterRotates = rtState.temporalJitter" in src
+                          and "EFX_AO_RTImplementation == 2 || EFX_AO_RTImplementation == 6" in src,
+                          f"{eid}: temporal AO variants must retain their intrinsic per-frame rotation while standard variants obey Off")
+
         if eid == "EchelonFX_Reflections":
             check(re.search(r"chromatic\s+aberration|EFX_CA_|EFX_SSR_(?:OverrideCA|CA(?:Strength|Spread)?)\b|caFringe|caMode|caStrength|caSpread|EFX_FW9CA|EchelonFX_ChromaticAberration", src, re.I) is None
                   and "Chromatic Aberration" not in src,
                   f"{eid}: chromatic-aberration code, controls, imports and UI groups are prohibited in Reflections")
+            reflection_modes = [
+                "All", "Floors", "Walls", "Ceilings", "Floors + Ceilings",
+                "Floors + Walls", "Walls + Ceiling",
+            ]
+            check(selector_items(src, "EFX_SSR_SurfaceTarget") == reflection_modes,
+                  f"{eid}: Surface Target Mode must expose the six surface classes and both requested pair combinations")
+            check(selector_items(src, "EFX_SSR_Implementation") == [
+                "Stochastic SSR", "Adaptive Thickness SSR", "Linear Trace SSR",
+                "Exponential Trace SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+            ], f"{eid}: Surface Target Mode must be shared by all six reflection implementations")
+            surface_gate = re.search(
+                r"float\s+EFX_SSR_SurfaceTargetGate\s*\(float3\s+normal\)\s*\{(?P<body>.*?)\n\}",
+                src, re.S)
+            check(surface_gate is not None
+                  and "mode > 6" in surface_gate.group("body")
+                  and "const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));" in surface_gate.group("body")
+                  and "return saturate(floorFactor + wallFactor);" in surface_gate.group("body")
+                  and "return saturate(wallFactor + ceilingFactor);" in surface_gate.group("body"),
+                  f"{eid}: floor, wall and ceiling masks must be calculated independently and combined modes must union both class factors")
+            check(src.count("float targetGate = EFX_SSR_SurfaceTargetGate(normal);") == 1
+                  and "region *= targetGate * geoMask;" in src
+                  and src.find("float targetGate = EFX_SSR_SurfaceTargetGate(normal);") < src.find("EFX_SSR_ResolveQuality(quality, EFX_SSR_Implementation"),
+                  f"{eid}: surface gating must resolve once before all six implementation dispatches")
         if eid == "EchelonFX_AdaptiveLens":
             check("run the efx_catalog tool" not in src
                   and "EchelonFX lens-dirt assets" in src,
@@ -2407,6 +2496,13 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: emitter threshold must be folded into the scene-adaptation subgroup")
 
         if eid == "EchelonFX_ColorTone":
+            check(selector_items(src, "EFX_ColorTone_Implementation") ==
+                  ["Off", "Custom Pipeline", "LUT-Only"],
+                  f"{eid}: Color Tone Implementation must use Off as its zero-index bypass option")
+            check(selector_items(src, "EFX_ColorTone_TMOperator")[0] == "Off",
+                  f"{eid}: Tone Mapping Implementation must use Off as its zero-index bypass option")
+            check(re.search(r"uniform\s+int\s+EFX_ColorTone_LUTProfile\b[^>]*ui_items\s*=\s*EFX_CATALOG_LUT_ITEMS", src) is not None,
+                  f"{eid}: LUT Selection must remain bound to the generated catalog whose first option is Off")
             category_order = _category_order(src)
             check(category_order.index("LUTs") == category_order.index("Color Tone") + 1
                   if "LUTs" in category_order and "Color Tone" in category_order else False,
@@ -3148,6 +3244,53 @@ def validate(root: Path) -> dict[str, Any]:
                 check("dot(vndfDir, hemisphereNormal) > 1.0e-3" in src
                       and "vndfDir.z > 1.0e-3" not in src,
                       f"{eid}: the Glossy VNDF lobe must be accepted against the camera-facing geometric hemisphere (dot test), not the view-z sign")
+        # Ray Tracing : Advanced controls are technique-scoped where appropriate:
+        # shared march controls feed every selected estimator while specialized
+        # parameters are consumed only by the algorithm that gives them meaning.
+        advanced_contracts = {
+            "EchelonFX_VolumetricFog": (
+                ["EFX_Fog_RTStepLength", "EFX_Fog_RTOcclusionBias", "EFX_Fog_RTScatteringAlbedo", "EFX_Fog_RTHybridWeight", "EFX_Fog_RTLightingStrength"],
+                ["max(EFX_Fog_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "saturate(EFX_Fog_RTScatteringAlbedo)", "saturate(EFX_Fog_RTHybridWeight)", "rtLightingStrength > 0.0"],
+            ),
+            "EchelonFX_VolumetricDust": (
+                ["EFX_Dust_RTGatherRadius", "EFX_Dust_RTStepLength", "EFX_Dust_RTOcclusionBias", "EFX_Dust_RTScatteringAlbedo", "EFX_Dust_RTHybridWeight", "EFX_Dust_RTLightingStrength"],
+                ["EFX_Dust_RTGatherRadius", "max(EFX_Dust_RTStepLength, 0.05)", "EFX_RT_VolumetricMarchRay(", "saturate(EFX_Dust_RTScatteringAlbedo)", "saturate(EFX_Dust_RTHybridWeight)", "rtLightingStrength > 0.0"],
+            ),
+            "EchelonFX_VirtualLights": (
+                ["EFX_VL_RTStepLength", "EFX_VL_RTOcclusionBias", "EFX_VL_RTOcclusionDensity"],
+                ["(stepScale != 1.0) ? pow", "EFX_RT_ShellBlocker(samplePos.z, sceneDepth, thickness)", "if (impl == 2)", "opticalDepth * stepSpan"],
+            ),
+            "EchelonFX_GlobalIllumination": (
+                ["EFX_SSGI_RTRoughness", "EFX_SSGI_BentNormalGuidance", "EFX_SSGI_SpecularOcclusion", "EFX_SSGI_BNStratification", "EFX_SSGI_CrossEffectBounce", "EFX_SSGI_RTSpatialFilter", "EFX_SSGI_OklabDistance", "EFX_SSGI_SkyColor", "EFX_SSGI_MultiBounce"],
+                ["EFX_SSGI_RTImplementation == 3", "EFX_SSGI_BentNormalGuidance > 0.0", "EFX_SSGI_SpecularOcclusion > 0.0", "if (EFX_SSGI_BNStratification)", "EFX_SSGI_CrossEffectBounce > 0.0", "EFX_SSGI_RTSpatialFilter > 0.0", "EFX_SSGI_OklabDistance > 0.0", "any(EFX_SSGI_SkyColor > 0.0)", "EFX_SSGI_MultiBounce > 0.0"],
+            ),
+            "EchelonFX_AmbientOcclusion": (
+                ["EFX_AO_HiZThickness", "EFX_AO_RTSpatialFilter"],
+                ["hzRayPos.z * EFX_AO_HiZThickness", "EFX_AO_RTSpatialFilter > 0.0"],
+            ),
+        }
+        if eid in advanced_contracts:
+            advanced_names, advanced_consumers = advanced_contracts[eid]
+            advanced_header = str(effect.get("uniformPrefix") or "") + "RTAdvancedHeader"
+            check(re.search(r"uniform\s+int\s+" + re.escape(advanced_header) + r"\b", src) is not None,
+                  f"{eid}: Ray Tracing : Advanced subgroup header is missing")
+            check(all(src.count(name) >= 2 for name in advanced_names),
+                  f"{eid}: each Ray Tracing : Advanced control must have at least one shader read site")
+            check(all(consumer in src for consumer in advanced_consumers),
+                  f"{eid}: Advanced controls must remain wired to their shared or implementation-specific consumers")
+        if eid == "EchelonFX_VolumetricFog":
+            check("if (EFX_Fog_RTImplementation == 3)" in src and "if (EFX_Fog_RTImplementation == 4)" in src,
+                  f"{eid}: Scattering Albedo and Hybrid Weight must be routed to their corresponding selected implementations")
+        if eid == "EchelonFX_VolumetricDust":
+            check("if (EFX_Dust_RTImplementation == 3)" in src and "if (EFX_Dust_RTImplementation == 4)" in src,
+                  f"{eid}: Scattering Albedo and Hybrid Weight must be routed to their corresponding selected implementations")
+        if eid == "EchelonFX_VirtualLights":
+            check("if (impl == 0)" in src and "if (impl == 2)" in src,
+                  f"{eid}: binary, shell-thickness and volumetric-density advanced controls must follow the selected estimator")
+        if eid == "EchelonFX_AmbientOcclusion":
+            check("EFX_AO_RTImplementation == 4 || EFX_AO_RTImplementation == 6" in src,
+                  f"{eid}: Hi-Z Thickness Window must affect both Hi-Z implementations, not unrelated AO estimators")
+
         rt_contracts = {
             # eid: RT implementation items. The new architecture: OverrideRT
             # (implicit enable - no local RTEnable) -> RTImplementation ->

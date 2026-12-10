@@ -38,7 +38,7 @@
 
 // --------------------------- LUT catalog -----------------------------------
 #define EFX_CATALOG_LUT_PROFILE_COUNT 4
-#define EFX_CATALOG_LUT_ITEMS "None\0Warm Film-Inspired\0Cool Cinema\0Soft Neutral\0"
+#define EFX_CATALOG_LUT_ITEMS "Off\0Warm Film-Inspired\0Cool Cinema\0Soft Neutral\0"
 
 #define EFX_CATALOG_LUT_PROFILE_1_TIER_COUNT 3
 #define EFX_CATALOG_LUT_PROFILE_1_TIERS "17,33,65"
@@ -136,7 +136,7 @@ float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)
         if (quality == 3) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
         return EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    return inputColor; // None or unknown profile
+    return inputColor; // Off or unknown profile
 }
 
 // ---- opt-in direct .cube sampling path ------------------------------------
@@ -220,7 +220,7 @@ float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)
         if (quality == 3) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
         return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    return inputColor; // None or unknown profile
+    return inputColor; // Off or unknown profile
 }
 
 #else

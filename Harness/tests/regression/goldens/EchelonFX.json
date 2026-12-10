@@ -287,7 +287,6 @@
     "EFX_AO_RTJitterPattern",
     "EFX_AO_RTRayLength",
     "EFX_AO_RTSpatialFilter",
-    "EFX_AO_RTTemporalJitter",
     "EFX_AO_SamplingPolicy",
     "EFX_AO_ShadowBlueNoise",
     "EFX_AO_ShadowDirectionX",
@@ -784,7 +783,6 @@
     "EFX_Dust_RTRayLength",
     "EFX_Dust_RTScatteringAlbedo",
     "EFX_Dust_RTStepLength",
-    "EFX_Dust_RTTemporalJitter",
     "EFX_Dust_SamplingPolicy",
     "EFX_Dust_SceneLuminanceAdaptation",
     "EFX_Dust_TargetFrameTimeMs",
@@ -868,7 +866,6 @@
     "EFX_Fog_RTRayLength",
     "EFX_Fog_RTScatteringAlbedo",
     "EFX_Fog_RTStepLength",
-    "EFX_Fog_RTTemporalJitter",
     "EFX_Fog_SamplingPolicy",
     "EFX_Fog_Saturation",
     "EFX_Fog_Scattering",
@@ -924,7 +921,6 @@
     "EFX_Framework_ScreenshotActive",
     "EFX_Framework_SkipLowDepthWeightColor",
     "EFX_Framework_TargetFrameTimeMs",
-    "EFX_Framework_TemporalJitter",
     "EFX_Framework_Timer",
     "EFX_HDR_Blend",
     "EFX_HDR_DebandMode",
@@ -1197,7 +1193,6 @@
     "EFX_SSGI_RTRayLength",
     "EFX_SSGI_RTRoughness",
     "EFX_SSGI_RTSpatialFilter",
-    "EFX_SSGI_RTTemporalJitter",
     "EFX_SSGI_SamplingPolicy",
     "EFX_SSGI_SkyColor",
     "EFX_SSGI_SpecularOcclusion",
@@ -1520,7 +1515,6 @@
     "EFX_VL_RTOcclusionDensity",
     "EFX_VL_RTRayLength",
     "EFX_VL_RTStepLength",
-    "EFX_VL_RTTemporalJitter",
     "EFX_VL_SamplingPolicy",
     "EFX_VL_SceneLuminanceAdaptation",
     "EFX_VL_TargetFrameTimeMs",
@@ -2820,6 +2814,7 @@
       "n": "EFX_AO_RTJitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -2831,10 +2826,6 @@
     {
       "n": "EFX_AO_RTSpatialFilter",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_AO_RTTemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_AO_SamplingPolicy",
@@ -3917,7 +3908,7 @@
       "n": "EFX_ColorTone_Implementation",
       "d": "1",
       "i": [
-        "None",
+        "Off",
         "Custom Pipeline",
         "LUT-Only"
       ]
@@ -4106,7 +4097,7 @@
       "n": "EFX_ColorTone_TMOperator",
       "d": "0",
       "i": [
-        "None",
+        "Off",
         "Filmic Shoulder",
         "Reinhard",
         "Extended Reinhard",
@@ -5648,6 +5639,7 @@
       "n": "EFX_Dust_RTJitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -5671,10 +5663,6 @@
     {
       "n": "EFX_Dust_RTStepLength",
       "d": "1.0"
-    },
-    {
-      "n": "EFX_Dust_RTTemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_Dust_SamplingPolicy",
@@ -6120,6 +6108,7 @@
       "n": "EFX_Fog_RTJitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -6143,10 +6132,6 @@
     {
       "n": "EFX_Fog_RTStepLength",
       "d": "1.0"
-    },
-    {
-      "n": "EFX_Fog_RTTemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_Fog_SamplingPolicy",
@@ -6422,6 +6407,7 @@
       "n": "EFX_Framework_JitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -6484,10 +6470,6 @@
     {
       "n": "EFX_Framework_TargetFrameTimeMs",
       "d": "16.7"
-    },
-    {
-      "n": "EFX_Framework_TemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_Framework_Timer",
@@ -8077,6 +8059,7 @@
       "n": "EFX_SSGI_RTJitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -8092,10 +8075,6 @@
     {
       "n": "EFX_SSGI_RTSpatialFilter",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_SSGI_RTTemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_SSGI_SamplingPolicy",
@@ -8583,7 +8562,9 @@
         "Floors",
         "Walls",
         "Ceilings",
-        "Floors + Ceilings"
+        "Floors + Ceilings",
+        "Floors + Walls",
+        "Walls + Ceiling"
       ]
     },
     {
@@ -9758,6 +9739,7 @@
       "n": "EFX_VL_RTJitterPattern",
       "d": "0",
       "i": [
+        "Off",
         "Interleaved Gradient",
         "Blue Noise"
       ]
@@ -9777,10 +9759,6 @@
     {
       "n": "EFX_VL_RTStepLength",
       "d": "1.0"
-    },
-    {
-      "n": "EFX_VL_RTTemporalJitter",
-      "d": "false"
     },
     {
       "n": "EFX_VL_SamplingPolicy",

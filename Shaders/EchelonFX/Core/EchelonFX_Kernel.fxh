@@ -183,16 +183,18 @@ kept in opt-in modules imported only by their measured consumer sets.
  *             split-screen side is fetched by the debug compositor. The
  *             fallback is 0.0 (standard whole-depth behavior, master switches
  *             off) when the framework is not running.
- *   texel 7 = (RayTracingEnable, RayLength, CameraFOV, TemporalJitter) -
+ *   texel 7 = (RayTracingEnable, RayLength, CameraFOV, JitterEnabled) -
  *             the global Ray Tracing master switch in .x (1.0 enabled, 0.0
  *             disabled; also published in texel 5.w for backward compat), the
  *             shared Ray Length multiplier in .y, the shared Camera Field Of
- *             View in .z (degrees, aspect-corrected vertical), and the shared
- *             Temporal Jitter toggle in .w. Framework-only; the
- *             EchelonFX_RayTracingState.fxh resolver fetches texels 7-8 together.
+ *             View in .z (degrees, aspect-corrected vertical), and a derived
+ *             enabled bit in .w (1 when the Jitter Pattern is not Off).
+ *             Framework-only; the EchelonFX_RayTracingState.fxh resolver fetches
+ *             texels 7-8 together.
  *   texel 8 = (JitterPattern, RaySpread_RETIRED, Scatter_RETIRED, Dispersion_RETIRED) -
- *             the shared Jitter Pattern selector in .x (0 = Interleaved
- *             Gradient, 1 = Blue Noise), the only live channel of this texel.
+ *             public selector index in .x (0 = Off, 1 = Interleaved Gradient,
+ *             2 = Blue Noise). The resolver derives temporal enable and maps
+ *             this index to its internal 0 = IGN / 1 = Blue Noise phase source.
  *             The .y (Ray Spread), .z (Scatter) and .w (Dispersion) channels
  *             were removed from the framework globals (the uniforms
  *             EFX_Framework_RaySpread, the multi-Scatter strength and

@@ -87,7 +87,7 @@
  * Stable-prefix contract (preset-index stability)
  *   Shipped standard entries hold FIXED combo indices: dirt 0-3 are the four
  *   professional overlays, LUT profiles 1-3 are the three built-in looks
- *   (0 = None). User-added profiles append AFTER the stable prefix in
+ *   (0 = Off). User-added profiles append AFTER the stable prefix in
  *   case-insensitive family order (tiered families group before the sort, so
  *   <Family>_<size>.cube sets occupy one position; tiers inside a family sort
  *   ascending by size) — adding or removing supplementary files therefore
@@ -1809,7 +1809,7 @@ static int build_lut_catalog(const char *root, catalog *cat)
     }
 
     cat->lut_count = 0;
-    cat->lut_profile_count = 1; /* None */
+    cat->lut_profile_count = 1; /* Off */
 
     for (p = 0; p < LUT_STANDARD_COUNT && rc == 0; p++) {
         static const int tier_size[3] = {17, 33, 65};
@@ -2250,7 +2250,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
         fprintf(f, "    }\n");
         i = j;
     }
-    fprintf(f, "    return inputColor; // None or unknown profile\n");
+    fprintf(f, "    return inputColor; // Off or unknown profile\n");
     fprintf(f, "}\n\n");
 }
 
@@ -2348,7 +2348,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
         fprintf(f, "    }\n");
         i = j;
     }
-    fprintf(f, "    return inputColor; // None or unknown profile\n");
+    fprintf(f, "    return inputColor; // Off or unknown profile\n");
     fprintf(f, "}\n\n");
     fprintf(f, "#else\n");
     fprintf(f, "#define EFX_CATALOG_LUT_DIRECT_AVAILABLE 0\n");
@@ -2422,7 +2422,7 @@ static void emit_fxh_lut(FILE *f, const catalog *cat)
         "// profile combo items and the sampling dispatch for the Color Tone\n"
         "// effect's 'LUT selection' selector (EchelonFX_ColorTone.fx), plus the\n"
         "// opt-in direct .cube sampling block (EFX_LUT_DIRECT_CUBE).",
-        LUT_STANDARD_COUNT + 1 /* None + the builtin families = the stable shipped prefix */);
+        LUT_STANDARD_COUNT + 1 /* Off + the builtin families = the stable shipped prefix */);
     fprintf(f, "#ifndef EFX_LUT_CATALOG_FXH_INCLUDED\n");
     fprintf(f, "#define EFX_LUT_CATALOG_FXH_INCLUDED\n\n");
     fprintf(f, "// ---- provenance (SHA-256 verified by the contract validator) --------------\n");
@@ -2437,7 +2437,7 @@ static void emit_fxh_lut(FILE *f, const catalog *cat)
         char items[8192];
         const char *labels[MAX_LUT_TEXTURES + 1];
         int n = 0;
-        labels[n++] = "None";
+        labels[n++] = "Off";
         for (i = 0; i < cat->lut_count; i++) {
             if (i > 0 && strcmp(cat->lut[i].label, cat->lut[i-1].label) == 0) continue;
             labels[n++] = cat->lut[i].label;
@@ -2447,7 +2447,7 @@ static void emit_fxh_lut(FILE *f, const catalog *cat)
     }
     /* per-profile tier metadata: the quality tiers the tool detected for
      * each profile (profile index matches the dispatch: 1 = first profile
-     * after None). Consumers use these to detect which LUT quality tiers
+     * after Off). Consumers use these to detect which LUT quality tiers
      * are available without parsing the dispatch. */
     {
         char info[16384];
@@ -3102,7 +3102,7 @@ static int run_self_test(void)
             CHECK(cat.dirt_count == DIRT_STANDARD_COUNT + 1, "dirt count = 4 standard + 1 user");
             CHECK(strcmp(cat.dirt[0].label, "Cosmic Dirty Lens Flare Overlay") == 0, "stable dirt index 0");
             CHECK(strcmp(cat.dirt[4].label, "User Added Overlay") == 0, "user file appended after the stable prefix");
-            CHECK(cat.lut_profile_count == 1 + LUT_STANDARD_COUNT + 3, "profile count = None + 3 builtin + 3 custom families");
+            CHECK(cat.lut_profile_count == 1 + LUT_STANDARD_COUNT + 3, "profile count = Off + 3 builtin + 3 custom families");
             CHECK(find_lut_texture(&cat, "Warm Film-Inspired", 17) == 0, "Warm Film 17 texture index 0");
             CHECK(find_lut_texture(&cat, "Cool Cinema", 33) == 4, "Cool Cinema 33 texture index 4");
             CHECK(cat.lut_count == 9 + 1 + 3 + 1, "texture count = 9 builtin + 1 single + 3 tiers + 1 single");
@@ -3122,7 +3122,7 @@ static int run_self_test(void)
             CHECK(fxh_data && strstr((const char *)fxh_data, "Custom: My Studio Look") != NULL, "lut fxh custom LUT label");
             CHECK(fxh_data && strstr((const char *)fxh_data, "source = \"EchelonFX/LUTs/EFX_FilmWarm_17.png\"") != NULL, "lut fxh panel source (beside the cube)");
             CHECK(fxh_data && strstr((const char *)fxh_data,
-                  "\"None\\0Warm Film-Inspired\\0Cool Cinema\\0Soft Neutral\\0Custom: My Studio Look\\0Custom: Solo Tier\\0Custom: Tiered Look\\0\"") != NULL,
+                  "\"Off\\0Warm Film-Inspired\\0Cool Cinema\\0Soft Neutral\\0Custom: My Studio Look\\0Custom: Solo Tier\\0Custom: Tiered Look\\0\"") != NULL,
                   "tiered family occupies ONE menu position (no per-size entries)");
             CHECK(fxh_data && strstr((const char *)fxh_data, "Custom: Tiered Look_17") == NULL,
                   "per-size custom labels are gone");

@@ -163,8 +163,8 @@ uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Refle
 
 uniform int EFX_SSR_SurfaceTarget <
     ui_category = "Reflections"; ui_label = "Surface Target Mode"; ui_type = "combo";
-    ui_items = "All\0Floors\0Walls\0Ceilings\0Floors + Ceilings\0";
-    ui_tooltip = "Receiver orientation gating, applied identically to all six implementations: the gate resolves once in the shared setup and folds into the published region, so it costs one comparison per core, a rejected receiver traces nothing, publishes a closed region and leaves no history. Approximated as a narrow ramp about the threshold instead of a hard step, so a receiver curving through the threshold (a floor-to-wall fillet, the rim of a bowl) fades instead of showing a seam; exact at the poles. All = no gating (default). Y-up: floors = normal.y > threshold, ceilings = normal.y < -threshold, walls = the remainder of the domain, Floors + Ceilings = both horizontal classes.";
+    ui_items = "All\0Floors\0Walls\0Ceilings\0Floors + Ceilings\0Floors + Walls\0Walls + Ceiling\0";
+    ui_tooltip = "Receiver orientation gating, applied identically to all six implementations: the gate resolves once in the shared setup and folds into the published region, so it costs one comparison per core, a rejected receiver traces nothing, publishes a closed region and leaves no history. Approximated as a narrow ramp about the threshold instead of a hard step, so a receiver curving through the threshold (a floor-to-wall fillet, the rim of a bowl) fades instead of showing a seam; exact at the poles. All = no gating (default). Y-up: floors = normal.y > threshold, ceilings = normal.y < -threshold, walls are the remainder. Floors + Ceilings selects both horizontal classes; Floors + Walls selects every class except ceilings; Walls + Ceiling selects every class except floors.";
 > = 0;
 
 uniform float EFX_SSR_SurfaceAngle < __UNIFORM_SLIDER_FLOAT1
@@ -934,40 +934,32 @@ bool EFX_SSR_IsOOB(float2 uv)
 }
 
 // ===========================================================================
-// Surface Target gate (the adaptive-thickness lineage's orientationIntensity,
-// remapped onto the EchelonFX selector order: 0 All, 1 Floors, 2 Walls,
-// 3 Ceilings, 4 Floors + Ceilings. The lineage's own ReflectionMode order is
-// not followed verbatim because EchelonFX places All at index 0 (the more
-// conventional default-position); D8).
-// ===========================================================================
+// Surface Target gate is resolved once in the common receiver setup and folded
+// into the shared active region before implementation dispatch. The selector
+// indices are stable: 0 All, 1 Floors, 2 Walls, 3 Ceilings,
+// 4 Floors + Ceilings, 5 Floors + Walls, 6 Walls + Ceiling. Y is up.
+// The three smooth class factors partition the orientation domain continuously:
+// the wall factor is the complement of the floor/ceiling factors, and combined
+// modes sum their two class masks so the class boundary does not fade a receiver
+// that is eligible under either side of the combination.
 float EFX_SSR_SurfaceTargetGate(float3 normal)
 {
-    int mode = EFX_SSR_SurfaceTarget;
-    if (mode <= 0 || mode > 4) return 1.0; // All (index 0) and any out-of-contract value
-    float thr = EFX_SSR_SurfaceAngle;
-    bool showFloor = (mode == 1 || mode == 4);
-    bool showWall  = (mode == 2);
-    bool showCeil  = (mode == 3 || mode == 4);
-    // DOCUMENTED APPROXIMATION. The reference's orientationIntensity is a hard
-    // 0/1 step about OrientationThreshold, which paints a visible seam wherever a
-    // receiver curves through the threshold (the floor-to-wall fillet of a
-    // corridor, the rim of a bowl). The gate here ramps across a narrow band
-    // about the threshold instead: identical at the poles, continuous through the
-    // transition, and consumed as an ordinary mask multiplier by every core (the
-    // reference's own finalMask form is reflectionAlpha * fresnelFade *
-    // orientationIntensity, so the multiply IS the reference structure - only the
-    // step becomes a ramp). The band is half a thousandth of the angle's own
-    // domain per step so the visible footprint stays sub-pixel on flat receivers.
-    float soft = SSR_SURFACE_GATE_SOFTNESS;
-    float floorFactor = showFloor ? smoothstep(thr - soft, thr + soft, normal.y) : 0.0;
-    float ceilFactor  = showCeil  ? smoothstep(thr - soft, thr + soft, -normal.y) : 0.0;
-    if (showWall)
-    {
-        // Walls own the remainder of the orientation domain, so the three
-        // classes always partition it exactly (no gap, no double count).
-        return saturate(1.0 - max(floorFactor, ceilFactor));
-    }
-    return saturate(max(floorFactor, ceilFactor));
+    const int mode = EFX_SSR_SurfaceTarget;
+    if (mode <= 0 || mode > 6) return 1.0; // All (index 0) and invalid values.
+
+    const float threshold = saturate(EFX_SSR_SurfaceAngle);
+    const float softness = SSR_SURFACE_GATE_SOFTNESS;
+    const float floorFactor = smoothstep(threshold - softness, threshold + softness, normal.y);
+    const float ceilingFactor = smoothstep(threshold - softness, threshold + softness, -normal.y);
+    const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));
+
+    if (mode == 1) return saturate(floorFactor);
+    if (mode == 2) return wallFactor;
+    if (mode == 3) return saturate(ceilingFactor);
+    if (mode == 4) return saturate(max(floorFactor, ceilingFactor));
+    if (mode == 5) return saturate(floorFactor + wallFactor);
+    if (mode == 6) return saturate(wallFactor + ceilingFactor);
+    return 1.0;
 }
 
 // ===========================================================================

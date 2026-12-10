@@ -22,7 +22,7 @@ Framework control textures and general resolvers remain in Kernel.
 
 // Shared Ray Tracing global state. Every ray-tracing / ray-marching
 // implementation resolves its effective RT enable and the shared RT parameters
-// (Ray Length, Camera FOV, Temporal Jitter, Jitter Pattern, Ray Spread,
+// (Ray Length, Camera FOV, Jitter Pattern with derived temporal enable, Ray Spread,
 // Scatter, Dispersion) through this one call. The per-effect "Override Ray
 // Tracing" toggle implicitly enables RT for that effect regardless of the
 // framework's global toggle (the local "Enable Ray Tracing" toggle is retired
@@ -36,48 +36,30 @@ struct EFX_RTGlobalState
     bool  enabled;        // resolved: overrideRT || (frameworkActive && globalRTEnable)
     float rayLength;      // shared ray march reach multiplier
     float cameraFov;      // shared camera vertical FOV (degrees, aspect-corrected)
-    bool  temporalJitter; // shared stochastic decorrelation toggle
-    int   jitterPattern;  // shared phase source (0 = IGN, 1 = Blue Noise)
+    bool  temporalJitter; // derived: selected Jitter Pattern is not Off
+    int   jitterPattern;  // internal phase source: 0 = IGN, 1 = Blue Noise
 };
 
-// Local-RT-params overload: the per-effect "Override Ray Tracing" toggle
-// (overrideRT) controls the parameter SOURCE, not just the enable. When
-// overrideRT is true, the resolver returns the effect's own local RT
-// parameter values (the EFX_<prefix>RT* uniforms the effect declares); when
-// false, it returns the framework's shared texel 7-8 values. The enable
-// verdict follows the same rule (overrideRT forces enable on; otherwise the
-// framework's global RT toggle on texel 7.x governs). When the framework is
-// inactive the local values apply directly with enable = overrideRT (so the
-// effect's own Override Ray Tracing toggle is still honored in standalone
-// operation).
+// Local RT parameters are routed when Override Ray Tracing is enabled;
+// otherwise active Framework values are inherited. The public Jitter Pattern
+// enum is shared by both paths: 0 = Off (stable phase), 1 = Interleaved
+// Gradient (IGN phase plus temporal rotation), 2 = Blue Noise (blue-noise
+// phase plus temporal rotation). Deriving both internal fields from this
+// single selector removes the former independent temporal-jitter toggle.
 EFX_RTGlobalState EFX_Kernel_RTState(
     bool overrideRT, bool frameworkActive, float4 texel7, float4 texel8,
-    float localRayLength,
-    float localCameraFov, bool localTemporalJitter, int localJitterPattern)
+    float localRayLength, float localCameraFov, int localJitterSelection)
 {
     EFX_RTGlobalState s;
-    if (frameworkActive)
-    {
-        s.enabled = overrideRT || texel7.x > 0.5;
-        if (overrideRT) {
-            s.rayLength = localRayLength;
-            s.cameraFov = localCameraFov;
-            s.temporalJitter = localTemporalJitter;
-            s.jitterPattern = localJitterPattern;
-        } else {
-            s.rayLength = texel7.y;
-            s.cameraFov = texel7.z;
-            s.temporalJitter = texel7.w > 0.5;
-            s.jitterPattern = clamp((int)texel8.x, 0, 1);
-        }
-    }
-    else
-    {
-        s.enabled = overrideRT;
-        s.rayLength = localRayLength;
-        s.cameraFov = localCameraFov;
-        s.temporalJitter = localTemporalJitter;
-        s.jitterPattern = clamp(localJitterPattern, 0, 1);
-    }
+    const int selectedLocal = clamp(localJitterSelection, 0, 2);
+    const int selectedGlobal = clamp((int)texel8.x, 0, 2);
+    const int selected = (frameworkActive && !overrideRT)
+        ? selectedGlobal : selectedLocal;
+
+    s.enabled = overrideRT || (frameworkActive && texel7.x > 0.5);
+    s.rayLength = (frameworkActive && !overrideRT) ? texel7.y : localRayLength;
+    s.cameraFov = (frameworkActive && !overrideRT) ? texel7.z : localCameraFov;
+    s.temporalJitter = selected > 0;
+    s.jitterPattern = (selected == 2) ? 1 : 0;
     return s;
 }

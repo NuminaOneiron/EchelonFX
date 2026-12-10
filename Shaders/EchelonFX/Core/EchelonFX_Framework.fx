@@ -243,17 +243,11 @@ uniform float EFX_Framework_CameraFOV < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip = "Shared approximate vertical field of view of the game camera (aspect-corrected), used by every ray-tracing/ray-marching implementation to reconstruct view-space positions, surface normals and ray lobes. Match the game's FoV for correct perspective; the deterministic (non-ray-traced) estimators also consume it where they reconstruct view space.";
 > = 75.0;
 
-uniform bool EFX_Framework_TemporalJitter <
-    ui_category = "Ray Tracing";
-    ui_label = "Temporal Jitter";
-    ui_tooltip = "Shared stochastic decorrelation toggle for every ray-tracing/ray-marching implementation. Off (the default): the stochastic pattern is frame-stable. On: the pattern decorrelates every frame with a golden-ratio phase so the temporal accumulation averages out the noise. Recommended only when temporal accumulation is active.";
-> = false;
-
 uniform int EFX_Framework_JitterPattern <
     ui_category = "Ray Tracing";
     ui_label = "Jitter Pattern";
-    ui_type = "combo"; ui_items = "Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip = "Shared stochastic per-pixel phase source. Interleaved Gradient (the default) is a procedural hash - zero texture fetches. Blue Noise sources per-pixel phase from the shared high-pass-ranked, blue-noise-inspired dither tile (not a spectrally certified STBP set). The Temporal Jitter toggle controls frame-to-frame decorrelation; it is most useful when temporal accumulation is active.";
+    ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
+    ui_tooltip = "Off (the default) disables temporal decorrelation and keeps the phase frame-stable, matching the fixed-phase (no frame-to-frame rotation) behavior of Off. Interleaved Gradient uses the procedural IGN phase and enables frame-to-frame golden-ratio decorrelation. Blue Noise uses the shared blue-noise phase and enables the same decorrelation. Either non-Off selection enables Jitter; temporal accumulation is recommended to resolve the resulting per-frame noise.";
 > = 0;
 
 // ---------------------------------------------------------------------------
@@ -585,11 +579,11 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else if (slot == 6) // depth-buffer baseline; independent of presence detection.
         outColor = float4(saturate(EFX_Framework_DepthBaseline / 100.0),
                           float(EFX_Framework_AdaptiveSamplingEnable), float(EFX_Framework_SamplingPolicy), EFX_Framework_TargetFrameTimeMs);
-    else if (slot == 7) // Ray Tracing globals: enable + shared reach/FOV/jitter.
+    else if (slot == 7) // Ray Tracing globals: enable + shared reach/FOV and derived Jitter Pattern state.
         outColor = float4(float(EFX_Framework_RayTracingEnable),
                           EFX_Framework_RayLength, EFX_Framework_CameraFOV,
-                          float(EFX_Framework_TemporalJitter));
-    else if (slot == 8) // Ray Tracing globals continued. Ray Spread and Dispersion
+                          ((EFX_Framework_JitterPattern > 0) ? 1.0 : 0.0));
+    else if (slot == 8) // Ray Tracing globals continued: Jitter Pattern is published as Off (0), Interleaved Gradient (1) or Blue Noise (2). Ray Spread and Dispersion
 
         // Scatter / Dispersion parameter of EFX_Kernel_RTState (no overload
         // accepts them); the framework publishes 0.0 here so the channels
