@@ -230,10 +230,32 @@ jobs:
             # with a non-fast-forward rejection.
             git fetch origin "$env:GITHUB_REF_NAME"
             if ($LASTEXITCODE -ne 0) { throw "Could not fetch latest branch tip for $env:GITHUB_REF_NAME." }
-            git rebase FETCH_HEAD
+            # Native compiler builds leave tracked local build outputs outside
+            # the asset allowlist above. Autostash those outputs while rebasing
+            # the generated-artifact commit; reapply them before the CI sweep.
+            git rebase --autostash FETCH_HEAD
             if ($LASTEXITCODE -ne 0) { throw "Could not rebase regenerated EchelonFX assets onto $env:GITHUB_REF_NAME." }
-            git push origin "HEAD:$env:GITHUB_REF_NAME"
-            if ($LASTEXITCODE -ne 0) { throw "Could not push regenerated EchelonFX assets to $env:GITHUB_REF_NAME." }
+
+            # Another workflow may push between fetch/rebase and this push.
+            # Retry after refreshing the branch rather than failing on a
+            # transient non-fast-forward race.
+            $pushSucceeded = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              git push origin "HEAD:$env:GITHUB_REF_NAME"
+              $pushExitCode = $LASTEXITCODE
+              if ($pushExitCode -eq 0) {
+                $pushSucceeded = $true
+                break
+              }
+              if ($attempt -lt 3) {
+                Write-Host "Branch advanced during push (attempt $attempt); rebasing and retrying."
+                git fetch origin "$env:GITHUB_REF_NAME"
+                if ($LASTEXITCODE -ne 0) { throw "Could not refresh branch tip for $env:GITHUB_REF_NAME." }
+                git rebase --autostash FETCH_HEAD
+                if ($LASTEXITCODE -ne 0) { throw "Could not rebase regenerated EchelonFX assets on retry." }
+              }
+            }
+            if (-not $pushSucceeded) { throw "Could not push regenerated EchelonFX assets to $env:GITHUB_REF_NAME after retries." }
           }
 
       # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
