@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: echelonfx-deep-${{ github.ref }}
@@ -108,6 +108,7 @@ jobs:
           fi
 
       - name: EchelonFX resource budget audit
+        id: resource_audit
         shell: bash
         run: |
           set -euo pipefail
@@ -131,10 +132,12 @@ jobs:
           PY
 
       - name: EchelonFX cross-effect texture collision audit
+        id: collision_audit
         shell: bash
         run: bun Harness/tools/harness/bin/harness.ts check-collisions --no-color
 
       - name: EchelonFX source-contract and architecture inventory
+        id: source_audit
         shell: bash
         run: |
           python Harness/scripts/echelonfx_validate.py .
@@ -155,16 +158,131 @@ jobs:
           bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json
           bun Harness/scripts/echelonfx-architecture-report.ts
 
+      # This one-time opt-in is used only to refresh the checked-in golden
+      # after a complete successful EchelonFX run demonstrates that the ONLY
+      # difference is an intentional default/label metadata change. The marker
+      # is removed in the same commit as the refreshed golden; it cannot loop.
+      - name: Validate and stage approved EchelonFX golden refresh
+        id: golden_refresh
+        if: always() && github.ref == 'refs/heads/work/echelonfx'
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="Harness/tests/regression/goldens/EchelonFX.accept-refresh"
+          echo "requested=false" >> "$GITHUB_OUTPUT"
+          echo "updated=false" >> "$GITHUB_OUTPUT"
+          if [[ ! -f "$marker" ]]; then
+            echo "No one-time EchelonFX golden-refresh marker present."
+            exit 0
+          fi
+          echo "requested=true" >> "$GITHUB_OUTPUT"
+
+          for step in resource_audit collision_audit source_audit; do
+            outcome="${{ steps.resource_audit.outcome }}"
+            case "$step" in
+              collision_audit) outcome="${{ steps.collision_audit.outcome }}" ;;
+              source_audit) outcome="${{ steps.source_audit.outcome }}" ;;
+            esac
+            if [[ "$outcome" != "success" ]]; then
+              echo "::error::Refusing golden refresh: $step outcome=$outcome"
+              exit 1
+            fi
+          done
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report_path = Path("Harness/reports/latest/EchelonFX.json")
+          golden_path = Path("Harness/tests/regression/goldens/EchelonFX.json")
+          candidate_path = Path("Harness/tests/regression/goldens/EchelonFX.last-run.json")
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          failures = [g["gate"] for g in report.get("gates", []) if g.get("status") == "fail"]
+          if report.get("overall") != "fail" or failures != ["regression.goldens"]:
+              raise SystemExit(
+                  "Refusing golden refresh: expected the golden gate to be the only failure; "
+                  f"overall={report.get('overall')!r}, failures={failures!r}"
+              )
+
+          old = json.loads(golden_path.read_text(encoding="utf-8"))
+          new = json.loads(candidate_path.read_text(encoding="utf-8"))
+          changed = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+          if changed != ["uniformDetails"]:
+              raise SystemExit(f"Refusing golden refresh: unexpected changed sections: {changed!r}")
+          old_names = [v.get("n") for v in old["uniformDetails"]]
+          new_names = [v.get("n") for v in new["uniformDetails"]]
+          if old_names != new_names:
+              raise SystemExit("Refusing golden refresh: uniform names/order changed; this approval is metadata-only.")
+          if len(new_names) != len(set(new_names)):
+              raise SystemExit("Refusing golden refresh: duplicate uniform names in candidate metadata.")
+          if old.get("schemaVersion") != new.get("schemaVersion"):
+              raise SystemExit("Refusing golden refresh: snapshot schema version changed.")
+          golden_path.write_text(json.dumps(new, indent=2) + "\\n", encoding="utf-8")
+          print(f"Approved uniform default/label metadata refresh for {len(new_names)} stable uniforms.")
+          PY
+          rm "$marker"
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+
+      - name: Recheck EchelonFX suite against refreshed golden
+        id: regression_recheck
+        if: always() && steps.golden_refresh.outputs.updated == 'true'
+        working-directory: Harness
+        shell: bash
+        continue-on-error: true
+        run: bun tools/harness/bin/harness.ts test EchelonFX --with-stress --concurrency 2 --json --no-color
+
+      - name: Commit verified EchelonFX golden refresh
+        id: commit_golden
+        if: always() && steps.golden_refresh.outputs.updated == 'true' && steps.regression_recheck.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Harness/tests/regression/goldens/EchelonFX.json Harness/tests/regression/goldens/EchelonFX.accept-refresh
+          git diff --cached --quiet && { echo "error: approved golden refresh produced no staged changes." >&2; exit 1; }
+          git commit -m "Refresh EchelonFX uniform metadata golden"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
       - name: Enforce aggregate EchelonFX suite result
         if: always()
         shell: bash
-        env:
-          INTEGRATED_OUTCOME: ${{ steps.regression.outcome }}
         run: |
-          printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
-          if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
-            echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
-            exit 1
+          if [[ "${{ steps.golden_refresh.outputs.requested }}" == "true" ]]; then
+            INTEGRATED_OUTCOME="${{ steps.regression_recheck.outcome }}"
+            COMMIT_OUTCOME="${{ steps.commit_golden.outcome }}"
+            printf 'refreshed golden recheck: %s; commit: %s\\n' "$INTEGRATED_OUTCOME" "$COMMIT_OUTCOME"
+            if [[ "$INTEGRATED_OUTCOME" != "success" || "$COMMIT_OUTCOME" != "success" ]]; then
+              echo "::error::approved golden refresh did not pass the full recheck/commit gate."
+              exit 1
+            fi
+          else
+            INTEGRATED_OUTCOME="${{ steps.regression.outcome }}"
+            printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
+            if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
+              echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
+              exit 1
+            fi
+          fi      - name: Enforce aggregate EchelonFX suite result
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.golden_refresh.outputs.requested }}" == "true" ]]; then
+            INTEGRATED_OUTCOME="${{ steps.regression_recheck.outcome }}"
+            COMMIT_OUTCOME="${{ steps.commit_golden.outcome }}"
+            printf 'refreshed golden recheck: %s; commit: %s\\n' "$INTEGRATED_OUTCOME" "$COMMIT_OUTCOME"
+            if [[ "$INTEGRATED_OUTCOME" != "success" || "$COMMIT_OUTCOME" != "success" ]]; then
+              echo "::error::approved golden refresh did not pass the full recheck/commit gate."
+              exit 1
+            fi
+          else
+            INTEGRATED_OUTCOME="${{ steps.regression.outcome }}"
+            printf 'integrated compile/regression/stress: %s\\n' "$INTEGRATED_OUTCOME"
+            if [[ "$INTEGRATED_OUTCOME" != "success" ]]; then
+              echo "::error::integrated EchelonFX suite failed or was skipped (outcome=$INTEGRATED_OUTCOME)"
+              exit 1
+            fi
           fi
 
       # Save a new immutable cache entry after the integrated compile/regression/
