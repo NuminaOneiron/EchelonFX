@@ -12,8 +12,11 @@
  * dimensions are resampled to the standard with a detail-preserving
  * separable Lanczos3 filter (adaptive support for minification), operating
  * on premultiplied color so transparent overlays never grow dark or bright
- * halos. Files that already carry the standard resolution are left
- * byte-identical; everything else is rewritten in place (or into --out).
+ * halos. Files already at the standard resolution skip resampling but still
+ * pass through the lossless PNG optimizer; an optimized replacement is
+ * written only when its IDAT stream is smaller. Resized outputs are also
+ * losslessly optimized after encoding. The optimizer preserves every
+ * non-IDAT chunk byte-for-byte and verifies the decoded scanlines are exact.
  * After mutating the folder the dirt catalog MUST be regenerated with
  * efx_catalog (it reads the PNG IHDR and hashes the files) and the effects
  * reloaded.
@@ -39,8 +42,9 @@
  * -----
  *   efx_texresize [--root <dir>] [--dir <root-relative dir>]
  *                 [--width <W>] [--height <H>] [--out <root-relative dir>]
- *                 [--verify] [--optimize-file <PNG>] [--sharpen <0.0..1.5>] [--self-test]
- *                 [--quiet] [-h | --help]
+ *                 [--verify] [--validate-png <PNG> | --validate-pngs]
+ *                 [--optimize-file <PNG> [--output-file <PNG>]]
+ *                 [--sharpen <0.0..1.5>] [--self-test] [--quiet] [-h | --help]
  *
  *   --root      Codebase root (dir containing Shaders/EchelonFX and
  *               Textures/EchelonFX). Default: derived from the executable

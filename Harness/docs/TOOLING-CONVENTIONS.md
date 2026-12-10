@@ -28,15 +28,20 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   LUT atlases. `--check` builds expected headers and cube panels in scratch,
   checks live generated-panel SHA-256 values, and never writes to runtime
   assets. `--watch` hashes dirt PNG, LUT `.cube` and LUT `.png` contents, so
-  same-size edits are detected. The current sources are catalog v15 and
-  resizer v2; the checked-in Windows PE files remain catalog v9/resizer v1
-  until the paired Windows build script is run.
-  `efx_texresize` uses Lanczos3 with premultiplied alpha; the Harness gate
-  restores supported color metadata and runs its additional lossless zlib PNG
-  optimizer, verifying decoded samples and non-IDAT metadata before replacing
-  resized dirt images. This post-pass is part of Harness-managed validation,
-  not the standalone executable. Both tools accept `--root` and `--version`;
-  the catalog tool also supports `--self-test` and `--watch`.
+  same-size edits are detected. The current sources are catalog v16 and
+  resizer v3; the checked-in Windows PE pair is also catalog v16/resizer v3,
+  with SHA-256 pins recorded in `Shaders/EchelonFX/effect-catalog.json`.
+  The paired build scripts stage both tools together. The Linux catalog
+  build additionally cross-builds BOTH portable Windows executables when
+  MinGW-w64 or Zig is available, avoiding a catalog/resizer version mismatch.
+  `efx_texresize` uses Lanczos3 with premultiplied alpha. Its integrated PNG
+  optimizer recompresses IDAT losslessly, preserves non-IDAT chunks byte-for-
+  byte, and verifies decoded scanlines; same-size images skip resampling but
+  are still optimized when a smaller encoding is available. Harness-managed
+  validation additionally restores supported color metadata and checks the
+  resized outputs before replacement. Both tools accept `--root` and
+  `--version`; both support `--self-test`, and the catalog tool also
+  supports `--check` and `--watch`.
 - Every tool resolves its roots from the harness configuration
   (`loadConfigs()` for TS, the `ROOT = <repo>/Harness/..` derivation or the
   `--root` override for Python). No tool depends on the caller's working

@@ -5,10 +5,9 @@
 # When run WITHOUT an output-path argument, this script additionally refreshes
 # the harness binary (Harness/tools/bin/efx_catalog) and - if a Windows cross
 # toolchain is available (x86_64-w64-mingw32-gcc, or zig via `zig cc`) -
-# rebuilds the SHIPPED portable executable at
-# Shaders/EchelonFX/Tools/efx_catalog.exe and prints its SHA-256 (the pin in
-# Shaders/EchelonFX/effect-catalog.json -> catalogTool.portableExecutable must
-# be updated after a rebuild).
+# rebuilds BOTH SHIPPED portable executables at Shaders/EchelonFX/Tools/ and
+# prints both SHA-256 values (the pins in effect-catalog.json -> catalogTool
+# must be updated after a rebuild).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../../../.." && pwd)"
@@ -43,18 +42,26 @@ fi
 # isolated under the native tool's temporary self-test directory.
 EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize" "$ROOT/Harness/tools/bin/efx_catalog" --self-test
 
-# Rebuild + reship the portable Windows executable when a cross toolchain exists.
+# Rebuild + reship BOTH portable Windows tools as one matched pair whenever a
+# Windows cross toolchain exists. The catalog launches its companion resizer,
+# so shipping a newly built catalog beside an older resizer is not a valid
+# portable tool release.
 PACK_EXE_DIR="$ROOT/Shaders/EchelonFX/Tools"
 if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
     mkdir -p "$PACK_EXE_DIR"
+    x86_64-w64-mingw32-gcc -std=c99 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -ffp-contract=off -static -s \
+        -o "$PACK_EXE_DIR/efx_texresize.exe" "$DIR/../efx_texresize/efx_texresize.c" -lm
     x86_64-w64-mingw32-gcc -std=c99 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -static -s \
         -o "$PACK_EXE_DIR/efx_catalog.exe" "$DIR/efx_catalog.c"
 elif command -v zig >/dev/null 2>&1; then
     mkdir -p "$PACK_EXE_DIR"
+    zig cc -target x86_64-windows-gnu -std=c99 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -ffp-contract=off -s \
+        -o "$PACK_EXE_DIR/efx_texresize.exe" "$DIR/../efx_texresize/efx_texresize.c" -lm
     zig cc -target x86_64-windows-gnu -std=c99 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -s \
         -o "$PACK_EXE_DIR/efx_catalog.exe" "$DIR/efx_catalog.c"
 else
-    exit 0   # no cross toolchain: the previously shipped exe stays in place
+    exit 0   # no cross toolchain: the previously shipped pair stays in place
 fi
-echo "portable exe rebuilt -> $PACK_EXE_DIR/efx_catalog.exe"
-sha256sum "$PACK_EXE_DIR/efx_catalog.exe" | awk '{print "sha256 " $1 "  (update catalogTool.portableExecutable.sha256 in effect-catalog.json)"}'
+echo "portable exe pair rebuilt -> $PACK_EXE_DIR"
+sha256sum "$PACK_EXE_DIR/efx_catalog.exe" | awk '{print "catalog sha256 " $1 "  (update catalogTool.portableExecutable.sha256 in effect-catalog.json)"}'
+sha256sum "$PACK_EXE_DIR/efx_texresize.exe" | awk '{print "resizer sha256 " $1 "  (update catalogTool.portableTextureResizer.sha256 in effect-catalog.json)"}'
