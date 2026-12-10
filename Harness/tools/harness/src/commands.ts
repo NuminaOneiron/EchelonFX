@@ -298,7 +298,7 @@ function expectedEfxToolVersions(cfg: ResolvedConfig): { catalog: number; resize
       };
     }>(metadataPath);
     return {
-      catalog: metadata.catalogTool?.toolVersion ?? 16,
+      catalog: metadata.catalogTool?.toolVersion ?? 17,
       // The native source version is authoritative. The portable binary pin
       // is the next-best source for older manifests; validated harness builds
       // remain the final compatibility fallback for pre-v3 metadata.
@@ -309,7 +309,7 @@ function expectedEfxToolVersions(cfg: ResolvedConfig): { catalog: number; resize
     };
   } catch {
     // Keep the current native source contract explicit when metadata is absent.
-    return { catalog: 16, resizer: 3 };
+    return { catalog: 17, resizer: 3 };
   }
 }
 

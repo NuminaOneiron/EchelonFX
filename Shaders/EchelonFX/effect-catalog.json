@@ -4,13 +4,13 @@
   "catalogPurpose": "Stable machine-readable effect and algorithm selector contract. Selector labels follow FX ui_items order; additions must update source, catalog, tests, and documentation together.",
   "catalogTool": {
     "source": "Harness/tools/native/efx_catalog/efx_catalog.c",
-    "toolVersion": 16,
+    "toolVersion": 17,
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
       "sha256": "fd19454edec071e93b3d12807232294ec1f5663980b1d65cd7eb9121036b0e6f",
-      "binaryToolVersion": 16,
-      "rebuildRequired": false
+      "binaryToolVersion": 17,
+      "rebuildRequired": true
     },
     "contract": "C99 cross-platform catalog generator. Mutating runs preflight every direct-child LensDirt PNG and every unpaired LUT PNG, standardize all LensDirt images to 1920x1080 with efx_texresize, losslessly optimize PNG IDAT streams while preserving every non-IDAT chunk, convert each CUBE into an optimized RGBA8 slice-grid PNG, and regenerate both selector headers. Every direct-child LUT PNG is optimized; recognized slice-grid PNGs become LUT options, while unsupported PNG artwork is retained but not exposed as a LUT. Optional _<size> PNG/CUBE suffixes must match detected LUT quality, and same-family PNG tiers are grouped in ascending order. --check generates expected headers and optimized PNG copies in scratch, validates all source PNGs, compares live LUT/dirt PNGs against optimized expectations, and does not modify runtime assets.",
     "portableTextureResizer": {

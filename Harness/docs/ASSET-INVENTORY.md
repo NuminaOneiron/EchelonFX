@@ -93,7 +93,7 @@ Canonical inputs are the loose files under `Textures/EchelonFX/`:
 
 Keep these inputs and both native C tools:
 
-- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 16)
+- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 17)
 - `Harness/tools/native/efx_texresize/efx_texresize.c` (source version 3)
 
 `efx_catalog` preflights the required dirt/CUBE inputs and validates every
@@ -214,7 +214,7 @@ the validator pins were updated; the provenance manifest was rewritten.
 
 ## EchelonFX lens-dirt asset regeneration (2026-10-13, folder-based since 2026-10-17)
 
-`efx_catalog` (current C99 source v16: `Harness/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. PNG quality tiers sharing a `<Family>_<size>.png` stem form one profile with ascending tiers. The 32 runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `--check` builds expected outputs in scratch, verifies both headers, cube panels and PNG optimization states without writing to the live tree; `--watch` hashes content and watches dirt PNGs, LUT cubes and LUT PNGs.
+`efx_catalog` (current C99 source v17: `Harness/tools/native/efx_catalog/efx_catalog.c`; this paragraph supersedes the earlier v15 behavior) validates all dirt PNGs and unpaired LUT PNGs before resizing, then regenerates `EchelonFX_DirtCatalog.fxh` and `EchelonFX_LUTCatalog.fxh`. New direct-child assets append deterministically after the stable prefix. Each `.cube` produces an optimized sibling atlas; every unpaired PNG is losslessly optimized, and valid slice-grid PNG atlases are cataloged. PNG quality tiers sharing a `<Family>_<size>.png` stem form one profile with ascending tiers. The 32 runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `--check` builds expected outputs in scratch, verifies both headers, cube panels and PNG optimization states without writing to the live tree; `--watch` hashes content and watches dirt PNGs, LUT cubes and LUT PNGs.
 
 ## EchelonFX lens-dirt resolution standardization (2026-10-19)
 
@@ -328,5 +328,5 @@ The maintenance script supports dry-run, `--apply` and `--check`; it deliberatel
 
 The Harness catalog gate preflights the required four dirt PNGs and nine built-in `.cube` sources before resizing. It preserves supported color chunks, runs Lanczos3 with premultiplied alpha, then losslessly optimizes resized dirt PNGs and verifies decoded samples and metadata. The 32 EchelonFX runtime assets are canonical loose files under `Textures/EchelonFX/` and are included directly in backups. `efx_catalog` generates both selector headers, optimizes `.cube`-derived sibling atlases, and includes valid PNG-only LUT atlases. Watch mode uses file-content hashes for dirt PNGs, LUT cubes and LUT PNGs. Missing required assets must be restored from a project backup; the catalog tool never reconstructs them from a secondary package.
 
-C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 15 and the resizer source is version 2; the previously shipped Windows PE files remain older and must be rebuilt and tested on Windows before they are considered current. Windows-native build/execution is not verified in this environment.
+C sources for `efx_catalog` and `efx_texresize` are retained under `Harness/tools/native/`. The paired build script rebuilds and stages both executables. The catalog source is tool version 17 and the resizer source is version 3. The Windows workflow builds the matching portable PE pair from these sources, runs their self-tests, regenerates both catalogs, verifies catalog freshness and refreshes the SHA-256 pins in effect-catalog.json.
 

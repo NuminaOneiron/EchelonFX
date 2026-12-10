@@ -317,6 +317,102 @@ export async function runSelfTests(cfg: ResolvedConfig, logger: Logger, filter?:
     assert(untrackedValid === untrackedPngs.length, 'all dynamically cataloged PNGs are valid');
   });
 
+
+  await run('EchelonFX generated catalog options', () => {
+    const efxShaderRoot = path.join(cfg.shadersRoot, 'EchelonFX');
+    const efxTextureRoot = path.join(cfg.texturesRoot, 'EchelonFX');
+    const catalogDir = path.join(efxShaderRoot, 'Catalogs');
+    const dirtDir = path.join(efxTextureRoot, 'LensDirt');
+    const lutDir = path.join(efxTextureRoot, 'LUTs');
+    const dirtHeaderPath = path.join(catalogDir, 'EchelonFX_DirtCatalog.fxh');
+    const lutHeaderPath = path.join(catalogDir, 'EchelonFX_LUTCatalog.fxh');
+    const adaptiveLensPath = path.join(efxShaderRoot, 'Cinematic', 'EchelonFX_AdaptiveLens.fx');
+    const colorTonePath = path.join(efxShaderRoot, 'Color', 'EchelonFX_ColorTone.fx');
+    const required = [dirtHeaderPath, lutHeaderPath, adaptiveLensPath, colorTonePath, dirtDir, lutDir];
+    const missing = required.filter((item) => !fs.existsSync(item));
+    assert(missing.length === 0, 'EchelonFX generated catalogs, consumers and runtime asset folders exist', missing.join('; '));
+    if (missing.length > 0) return;
+
+    const dirtHeader = fs.readFileSync(dirtHeaderPath, 'utf8');
+    const lutHeader = fs.readFileSync(lutHeaderPath, 'utf8');
+    const adaptiveLens = fs.readFileSync(adaptiveLensPath, 'utf8');
+    const colorTone = fs.readFileSync(colorTonePath, 'utf8');
+    assert(dirtHeader.startsWith('/*=============================================================================') &&
+      dirtHeader.includes('EchelonFX | Adaptive Lens | Dirt Texture Catalog') &&
+      dirtHeader.includes('This file is open-source and provided to the community'),
+      'generated dirt catalog uses the standard EchelonFX header template');
+    assert(lutHeader.startsWith('/*=============================================================================') &&
+      lutHeader.includes('EchelonFX | Color Tone | LUT Catalog') &&
+      lutHeader.includes('This file is open-source and provided to the community'),
+      'generated LUT catalog uses the standard EchelonFX header template');
+
+    const directPngs = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
+      .map((entry) => entry.name);
+    const dirtFiles = directPngs(dirtDir);
+    const dirtCount = Number(dirtHeader.match(/^#define EFX_CATALOG_DIRT_COUNT (\d+)$/m)?.[1] ?? -1);
+    const dirtItems = dirtHeader.match(/^#define EFX_CATALOG_DIRT_ITEMS "([^"]*)"$/m)?.[1];
+    const dirtLabels = dirtItems?.split('\\0').filter(Boolean) ?? [];
+    assert(dirtFiles.length > 0 && dirtCount === dirtFiles.length,
+      'every direct-child LensDirt PNG is represented in the generated dirt catalog',
+      String(dirtFiles.length) + ' source PNGs / ' + dirtCount + ' generated entries');
+    assert(dirtLabels.length === dirtFiles.length,
+      'every discovered dirt PNG contributes a selectable Dirt Texture item',
+      String(dirtLabels.length) + ' menu items / ' + dirtFiles.length + ' source PNGs');
+    for (const file of dirtFiles) {
+      assert(dirtHeader.includes('source = "EchelonFX/LensDirt/' + file + '"'),
+        'dirt catalog declares discovered image ' + file);
+    }
+
+    const ambientDirtControl = adaptiveLens.split('\n').find((line) => line.includes('uniform int EFX_AL_AmbientDirtTexture'));
+    const dirtControl = adaptiveLens.split('\n').find((line) => line.includes('uniform int EFX_AL_DirtTexture'));
+    assert(ambientDirtControl?.includes('ui_items = EFX_CATALOG_DIRT_ITEMS') === true,
+      'EFX_AL_AmbientDirtTexture consumes the generated dirt options');
+    assert(dirtControl?.includes('ui_items = EFX_CATALOG_DIRT_ITEMS') === true,
+      'EFX_AL_DirtTexture consumes the generated dirt options');
+
+    const cubeFiles = fs.readdirSync(lutDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.cube'))
+      .map((entry) => entry.name);
+    const lutPngs = directPngs(lutDir);
+    const cubeStems = new Set(cubeFiles.map((file) => path.basename(file, path.extname(file)).toLowerCase()));
+    for (const file of cubeFiles) {
+      const stem = path.basename(file, path.extname(file));
+      const panel = stem + '.png';
+      assert(fs.existsSync(path.join(lutDir, panel)), 'CUBE source ' + file + ' has its generated PNG atlas');
+      assert(lutHeader.includes('source = "EchelonFX/LUTs/' + file + '"'),
+        'LUT catalog retains direct CUBE source ' + file);
+      assert(lutHeader.includes('source = "EchelonFX/LUTs/' + panel + '"'),
+        'LUT catalog declares generated PNG atlas ' + panel);
+    }
+    for (const file of lutPngs) {
+      const stem = path.basename(file, path.extname(file));
+      if (cubeStems.has(stem.toLowerCase())) continue; // cube-owned PNG output
+      const fullPath = path.join(lutDir, file);
+      const dims = probeImageDims(fs.readFileSync(fullPath), fullPath);
+      if (!dims) continue;
+      let isAtlas = false;
+      for (let size = 2; size <= 65 && !isAtlas; size++) {
+        const columns = Math.ceil(Math.sqrt(size));
+        const rows = Math.ceil(size / columns);
+        isAtlas = dims[0] === size * columns && dims[1] === size * rows;
+      }
+      if (!isAtlas) continue; // ordinary PNG artwork is intentionally not a LUT
+      assert(lutHeader.includes('source = "EchelonFX/LUTs/' + file + '"'),
+        'recognized PNG-only LUT ' + file + ' is declared in the catalog');
+    }
+    const lutCount = Number(lutHeader.match(/^#define EFX_CATALOG_LUT_PROFILE_COUNT (\d+)$/m)?.[1] ?? -1);
+    const lutItems = lutHeader.match(/^#define EFX_CATALOG_LUT_ITEMS "([^"]*)"$/m)?.[1];
+    const lutLabels = lutItems?.split('\\0').filter(Boolean) ?? [];
+    assert(lutCount > 0 && lutLabels.length === lutCount,
+      'each detected LUT profile appears exactly once in the LUT Selection menu',
+      String(lutLabels.length) + ' menu items / ' + lutCount + ' profiles');
+
+    const lutControl = colorTone.split('\n').find((line) => line.includes('uniform int EFX_ColorTone_LUTProfile'));
+    assert(lutControl?.includes('ui_items = EFX_CATALOG_LUT_ITEMS') === true,
+      'EFX_ColorTone_LUTProfile consumes the generated LUT options');
+  });
+
   // ---------------------------------------------------------------- 3. diff
   await run('diff', () => {
     const refDir = path.join(cfg.fixturesDir, 'reference-images');

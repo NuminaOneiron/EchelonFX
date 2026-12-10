@@ -28,7 +28,7 @@ standalone TypeScript (`bun scripts/<name>.ts`) and Python
   LUT atlases. `--check` builds expected headers and cube panels in scratch,
   checks live generated-panel SHA-256 values, and never writes to runtime
   assets. `--watch` hashes dirt PNG, LUT `.cube` and LUT `.png` contents, so
-  same-size edits are detected. The current sources are catalog v16 and
+  same-size edits are detected. The current sources are catalog v17 and
   resizer v3; the checked-in Windows PE pair is also catalog v16/resizer v3,
   with SHA-256 pins recorded in `Shaders/EchelonFX/effect-catalog.json`.
   The paired build scripts stage both tools together. The Linux catalog
