@@ -103,10 +103,11 @@
 #endif
 
 #define TOOL_NAME     "efx_texresize"
-#define TOOL_VERSION  2
+#define TOOL_VERSION  3
 #define MAX_PATH_BUF  4096
 #define PNG_SIG_SIZE  8
 #define PNG_MAX_DIM   16384       /* sanity cap; real PNGs may be far larger */
+#define PNG_MAX_RAW_BYTES (1024u * 1024u * 1024u)
 #define DEFAULT_STD_W 1920
 #define DEFAULT_STD_H 1080
 #define DEFAULT_DIR   "Textures/EchelonFX/LensDirt"
@@ -152,7 +153,7 @@ static int die_usage(const char *msg)
     fprintf(stderr,
         "usage: " TOOL_NAME " [--root <dir>] [--dir <root-relative dir>]\n"
         "                      [--width <W>] [--height <H>] [--out <root-relative dir>]\n"
-        "                      [--verify] [--optimize-file <PNG>] [--sharpen <0.0..1.5>] [--self-test]\n"
+        "                      [--verify] [--validate-png <PNG>] [--validate-pngs] [--optimize-file <PNG> [--out <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
         "                      [--quiet] [--version] [-h | --help]\n"
         "  %s\n", msg);
     return 2;
@@ -393,6 +394,9 @@ static const uint8_t DEXT[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6
 static const uint8_t CLORDER[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12,
     3, 13, 2, 14, 1, 15 };
 
+/* Cap inflated data to the scanline footprint declared by PNG IHDR. */
+static size_t g_inflate_limit = (size_t)-1;
+
 static int inflate_zlib(const uint8_t *src, size_t n, bytebuf *out)
 {
     bitreader br;
@@ -415,7 +419,7 @@ static int inflate_zlib(const uint8_t *src, size_t n, bytebuf *out)
             unsigned nlen = (unsigned)br.d[br.pos + 2] | ((unsigned)br.d[br.pos + 3] << 8);
             if ((len ^ 0xFFFFu) != nlen) return -1;
             br.pos += 4;
-            if (br.pos + len > br.n) return -1;
+            if (br.pos + len > br.n || len > g_inflate_limit - out->n) return -1;
             bb_write(out, br.d + br.pos, len);
             br.pos += len;
         } else if (btype == 1 || btype == 2) {
@@ -473,6 +477,7 @@ static int inflate_zlib(const uint8_t *src, size_t n, bytebuf *out)
                 int sym = huff_decode(&br, &lit);
                 if (sym < 0) return -1;
                 if (sym < 256) {
+                    if (out->n >= g_inflate_limit) return -1;
                     bb_push(out, (uint8_t)sym);
                 } else if (sym == 256) {
                     break;
@@ -483,7 +488,7 @@ static int inflate_zlib(const uint8_t *src, size_t n, bytebuf *out)
                     int ds = huff_decode(&br, &dst);
                     if (ds < 0 || ds >= 30) return -1;
                     unsigned dist = DBASE[ds] + br_bits(&br, DEXT[ds]);
-                    if ((size_t)dist > out->n) return -1;
+                    if ((size_t)dist > out->n || len > g_inflate_limit - out->n) return -1;
                     for (unsigned k = 0; k < len; k++) {
                         uint8_t v = out->d[out->n - dist];
                         bb_push(out, v);
@@ -503,7 +508,7 @@ static int inflate_zlib(const uint8_t *src, size_t n, bytebuf *out)
     uint32_t want = ((uint32_t)br.d[br.pos] << 24) | ((uint32_t)br.d[br.pos + 1] << 16) |
                     ((uint32_t)br.d[br.pos + 2] << 8) | (uint32_t)br.d[br.pos + 3];
     br.pos += 4;
-    if (adler32_buf(out->d, out->n) != want) return -1;
+    if (adler32_buf(out->d, out->n) != want || br.pos != br.n) return -1;
     return 0;
 }
 
@@ -1566,13 +1571,22 @@ static int read_file(const char *path, bytebuf *out)
 static int write_file(const char *path, const uint8_t *d, size_t n)
 {
     char tmp[MAX_PATH_BUF];
-    if (snprintf(tmp, sizeof(tmp), "%s.efx-tmp", path) >= (int)sizeof(tmp)) return -1;
-    FILE *f = fopen(tmp, "wb");
+    FILE *f;
+    /* Keep the temporary on the destination volume and retain the old file
+     * until the replacement is complete. */
+    if (snprintf(tmp, sizeof(tmp), "%s.efx-tmp-%d", path, (int)EFX_GETPID()) >= (int)sizeof(tmp)) return -1;
+    f = fopen(tmp, "wb");
     if (!f) return -1;
     if (n > 0 && fwrite(d, 1, n, f) != n) { fclose(f); remove(tmp); return -1; }
     if (fclose(f) != 0) { remove(tmp); return -1; }
-    remove(path);                                     /* Windows rename semantics */
+#if defined(_WIN32)
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        remove(tmp);
+        return -1;
+    }
+#else
     if (rename(tmp, path) != 0) { remove(tmp); return -1; }
+#endif
     return 0;
 }
 
@@ -1690,6 +1704,8 @@ static void default_root(char *out, size_t cap)
 /* core operations                                                     */
 /* ------------------------------------------------------------------ */
 
+static int optimize_png_file(const char *path, const char *output_path, int write_output);
+
 static int process_file(const char *path, const char *out_path, int std_w, int std_h,
                         double sharpen, int *resized, int *already)
 {
@@ -1706,8 +1722,11 @@ static int process_file(const char *path, const char *out_path, int std_w, int s
     }
     if (w == std_w && h == std_h) {
         (*already)++;
-        report_line("%s: already %dx%d (unchanged)", path, std_w, std_h);
         bb_free(&src);
+        /* --out remains a copy operation even when no resampling is needed.
+         * The optimizer writes to that destination and leaves the source intact. */
+        if (optimize_png_file(path, out_path, 1) != 0) return 3;
+        report_line("%s: already %dx%d; losslessly optimized when smaller", path, std_w, std_h);
         return 0;
     }
     img16 im;
@@ -1731,6 +1750,7 @@ static int process_file(const char *path, const char *out_path, int std_w, int s
         return die_env("cannot write %s", out_path);
     }
     bb_free(&enc);
+    if (optimize_png_file(out_path, out_path, 1) != 0) return 3;
     (*resized)++;
     report_line("%s: resized %dx%d -> %dx%d%s", path, w, h, std_w, std_h,
                 (strcmp(out_path, path) != 0) ? " (to --out)" : "");
@@ -1763,87 +1783,254 @@ static int verify_file(const char *path, int std_w, int std_h, int *violations)
     return 0;
 }
 
-/* Confirm the exact minimal PNG envelope emitted by efx_catalog: signature,
- * one RGBA8 IHDR, one or more contiguous IDAT chunks, and IEND only. This
- * restriction lets the native optimizer safely rebuild IDAT without dropping
- * color profiles, palettes, text or other ancillary metadata from user PNGs. */
-static int is_catalog_panel_png(const uint8_t *d, size_t n)
+/* Compute the exact filtered scanline byte count from IHDR, including
+ * Adam7 pass geometry, without allocating or decoding pixels. */
+static int png_expected_raw_size(const uint8_t *ihdr, size_t *expected_out)
 {
-    size_t off = PNG_SIG_SIZE;
-    int seen_ihdr = 0, seen_idat = 0, seen_iend = 0;
-    if (n < PNG_SIG_SIZE + 12 || memcmp(d, PNG_SIG, PNG_SIG_SIZE) != 0) return 0;
-    while (off + 12 <= n) {
-        uint32_t len = rd_be32(d + off);
-        const uint8_t *type = d + off + 4;
-        if ((size_t)len > n - off - 12) return 0;
-        if (!seen_ihdr) {
-            if (memcmp(type, "IHDR", 4) != 0 || len != 13) return 0;
-            if (d[off + 8 + 8] != 8 || d[off + 8 + 9] != 6 || d[off + 8 + 12] != 0) return 0;
-            seen_ihdr = 1;
-        } else if (memcmp(type, "IDAT", 4) == 0) {
-            if (seen_iend) return 0;
-            seen_idat = 1;
-        } else if (memcmp(type, "IEND", 4) == 0) {
-            if (!seen_idat || len != 0) return 0;
-            seen_iend = 1;
-            off += 12;
-            return seen_ihdr && seen_idat && off == n;
+    static const int ax[7] = {0, 4, 0, 2, 0, 1, 0};
+    static const int ay[7] = {0, 0, 4, 0, 2, 0, 1};
+    static const int dx[7] = {8, 8, 4, 4, 2, 2, 1};
+    static const int dy[7] = {8, 8, 8, 4, 4, 2, 2};
+    uint32_t width = rd_be32(ihdr), height = rd_be32(ihdr + 4);
+    int depth = ihdr[8], colour = ihdr[9], interlace = ihdr[12], channels;
+    uint64_t bits_per_pixel, total = 0;
+    int pass_count = interlace ? 7 : 1;
+    if (colour == 0) channels = 1;
+    else if (colour == 2) channels = 3;
+    else if (colour == 3) channels = 1;
+    else if (colour == 4) channels = 2;
+    else if (colour == 6) channels = 4;
+    else return -1;
+    bits_per_pixel = (uint64_t)channels * (uint64_t)depth;
+    for (int pass = 0; pass < pass_count; pass++) {
+        uint64_t pass_w, pass_h, row_bits, row_bytes, pass_bytes;
+        if (!interlace) {
+            pass_w = width;
+            pass_h = height;
         } else {
-            /* Do not strip or rewrite ancillary chunks. */
-            return 0;
+            pass_w = width <= (uint32_t)ax[pass] ? 0 :
+                ((uint64_t)width - (uint64_t)ax[pass] + (uint64_t)dx[pass] - 1u) / (uint64_t)dx[pass];
+            pass_h = height <= (uint32_t)ay[pass] ? 0 :
+                ((uint64_t)height - (uint64_t)ay[pass] + (uint64_t)dy[pass] - 1u) / (uint64_t)dy[pass];
         }
-        off += (size_t)len + 12;
+        if (pass_w == 0 || pass_h == 0) continue;
+        row_bits = pass_w * bits_per_pixel;
+        row_bytes = (row_bits + 7u) / 8u;
+        if (row_bytes >= (uint64_t)SIZE_MAX || pass_h > UINT64_MAX / (row_bytes + 1u)) return -1;
+        pass_bytes = pass_h * (row_bytes + 1u);
+        if (total > UINT64_MAX - pass_bytes) return -1;
+        total += pass_bytes;
+        if (total > PNG_MAX_RAW_BYTES) return -1;
     }
+    if (total == 0 || total > (uint64_t)SIZE_MAX) return -1;
+    *expected_out = (size_t)total;
     return 0;
 }
 
-/* Recompress one catalog-generated RGBA8 atlas without resampling it. The
- * existing encoder uses adaptive PNG row filters and an LZ77/Huffman zlib
- * stream. The candidate is independently decoded and sample-compared before
- * replacement; only a smaller output is installed. */
-static int optimize_catalog_png(const char *path)
+/* Validate filter-byte tags along each non-interlaced or Adam7 scanline. */
+static int png_validate_scanline_filters(const uint8_t *ihdr, const uint8_t *raw, size_t raw_size)
 {
-    bytebuf source, encoded;
-    img16 decoded, check;
-    img8 pixels;
-    int w, h, ch;
-    size_t samples, i;
-    int rc = 0;
-    bb_init(&source); bb_init(&encoded);
-    memset(&decoded, 0, sizeof(decoded)); memset(&check, 0, sizeof(check));
-    if (read_file(path, &source) != 0) { rc = die_env("cannot read generated LUT panel %s", path); goto done; }
-    if (!is_catalog_panel_png(source.d, source.n) || png_probe(source.d, source.n, &w, &h, &ch) != 0 || ch != 4) {
-        rc = die_env("%s is not a metadata-free generated RGBA8 catalog panel", path); goto done;
+    static const int ay[7] = {0, 0, 4, 0, 2, 0, 1};
+    static const int dy[7] = {8, 8, 8, 4, 4, 2, 2};
+    static const int ax[7] = {0, 4, 0, 2, 0, 1, 0};
+    static const int dx[7] = {8, 8, 4, 4, 2, 2, 1};
+    uint32_t width = rd_be32(ihdr), height = rd_be32(ihdr + 4);
+    int depth = ihdr[8], colour = ihdr[9], interlace = ihdr[12], channels;
+    uint64_t bits_per_pixel;
+    size_t offset = 0;
+    int passes = interlace ? 7 : 1;
+    if (colour == 0) channels = 1;
+    else if (colour == 2) channels = 3;
+    else if (colour == 3) channels = 1;
+    else if (colour == 4) channels = 2;
+    else if (colour == 6) channels = 4;
+    else return 0;
+    bits_per_pixel = (uint64_t)channels * (uint64_t)depth;
+    for (int pass = 0; pass < passes; pass++) {
+        uint64_t pw, ph, rowbytes;
+        if (!interlace) { pw = width; ph = height; }
+        else {
+            pw = width <= (uint32_t)ax[pass] ? 0 :
+                ((uint64_t)width - (uint64_t)ax[pass] + (uint64_t)dx[pass] - 1u) / (uint64_t)dx[pass];
+            ph = height <= (uint32_t)ay[pass] ? 0 :
+                ((uint64_t)height - (uint64_t)ay[pass] + (uint64_t)dy[pass] - 1u) / (uint64_t)dy[pass];
+        }
+        if (pw == 0 || ph == 0) continue;
+        rowbytes = (pw * bits_per_pixel + 7u) / 8u;
+        for (uint64_t y = 0; y < ph; y++) {
+            if (offset >= raw_size || raw[offset] > 4u) return 0;
+            offset += (size_t)rowbytes + 1u;
+        }
     }
-    if (png_decode(source.d, source.n, &decoded) != 0 || decoded.w != w || decoded.h != h || decoded.ch != 4) {
-        rc = die_env("cannot fully decode generated LUT panel %s", path); goto done;
+    return offset == raw_size;
+}
+
+/* Append a PNG chunk and calculate the CRC across its type and payload. */
+static void png_append_chunk(bytebuf *out, const char type[4], const uint8_t *data, size_t len)
+{
+    size_t start = out->n;
+    bb_be32(out, (uint32_t)len);
+    bb_write(out, type, 4);
+    if (len) bb_write(out, data, len);
+    bb_be32(out, crc32_buf(out->d + start + 4, len + 4));
+}
+
+/* Recompress only IDAT. All non-IDAT chunks (including ICC/gamma profiles,
+ * palette/transparency and text metadata) are copied byte-for-byte. Pixel
+ * scanlines are inflated and recompressed verbatim; replacement is made only
+ * when the complete PNG becomes smaller.
+ *
+ * output_path == NULL performs read-only validation. A distinct output_path
+ * receives the optimized PNG, or an exact copy if recompression is not
+ * smaller. Catalog --check uses this to build expected assets in scratch. */
+static int optimize_png_file(const char *path, const char *output_path, int write_output)
+{
+    bytebuf source, idat, raw, compressed, encoded, verify;
+    int w = 0, h = 0, ch = 0, rc = 0, optimized = 0;
+    size_t expected = 0, off, chosen_size = 0;
+    const uint8_t *ihdr = NULL, *chosen = NULL;
+    int seen_ihdr = 0, seen_idat = 0, idat_ended = 0, seen_iend = 0;
+    bb_init(&source); bb_init(&idat); bb_init(&raw); bb_init(&compressed);
+    bb_init(&encoded); bb_init(&verify);
+    if (read_file(path, &source) != 0) {
+        rc = die_env("cannot read PNG %s", path); goto done;
     }
-    samples = (size_t)w * (size_t)h * 4;
-    pixels.w = w; pixels.h = h; pixels.ch = 4;
-    pixels.px = (uint8_t *)xmalloc(samples);
-    for (i = 0; i < samples; i++) {
-        if (decoded.px[i] % 257u != 0u) { free(pixels.px); rc = die_env("unexpected non-8-bit sample in %s", path); goto done; }
-        pixels.px[i] = (uint8_t)(decoded.px[i] / 257u);
+    if (png_probe(source.d, source.n, &w, &h, &ch) != 0) {
+        rc = die_env("%s is not a supported PNG", path); goto done;
     }
-    png_encode(&pixels, &encoded);
-    free(pixels.px);
-    if (png_decode(encoded.d, encoded.n, &check) != 0 || check.w != w || check.h != h || check.ch != 4) {
-        rc = die_internal("optimized panel failed decode verification: %s", path); goto done;
+
+    /* Validate the entire chunk chain and every CRC before changing bytes. */
+    off = PNG_SIG_SIZE;
+    while (off + 12u <= source.n) {
+        uint32_t len = rd_be32(source.d + off);
+        const uint8_t *type = source.d + off + 4;
+        const uint8_t *data = source.d + off + 8;
+        if ((size_t)len > source.n - off - 12u) {
+            rc = die_env("%s contains a truncated PNG chunk", path); goto done;
+        }
+        if (crc32_buf(type, (size_t)len + 4u) != rd_be32(data + len)) {
+            rc = die_env("%s contains a PNG chunk with an invalid CRC", path); goto done;
+        }
+        if (!seen_ihdr) {
+            if (memcmp(type, "IHDR", 4) != 0 || len != 13u) {
+                rc = die_env("%s does not begin with a valid IHDR chunk", path); goto done;
+            }
+            ihdr = data;
+            seen_ihdr = 1;
+        } else if (memcmp(type, "IHDR", 4) == 0) {
+            rc = die_env("%s contains a duplicate IHDR chunk", path); goto done;
+        }
+        if (memcmp(type, "IDAT", 4) == 0) {
+            if (!seen_ihdr || idat_ended) {
+                rc = die_env("%s contains non-contiguous PNG IDAT chunks", path); goto done;
+            }
+            if ((size_t)len > SIZE_MAX - idat.n) {
+                rc = die_env("%s IDAT stream is too large", path); goto done;
+            }
+            bb_write(&idat, data, len);
+            seen_idat = 1;
+        } else if (seen_idat) {
+            idat_ended = 1;
+        }
+        if (memcmp(type, "IEND", 4) == 0) {
+            if (!seen_idat || len != 0u) {
+                rc = die_env("%s has an invalid IEND chunk", path); goto done;
+            }
+            seen_iend = 1;
+            off += (size_t)len + 12u;
+            if (off != source.n) {
+                rc = die_env("%s contains trailing bytes after IEND", path); goto done;
+            }
+            break;
+        }
+        off += (size_t)len + 12u;
     }
-    for (i = 0; i < samples; i++) {
-        if (decoded.px[i] != check.px[i]) { rc = die_internal("optimized panel changed decoded sample %lu in %s", (unsigned long)i, path); goto done; }
+    if (!seen_ihdr || !seen_idat || !seen_iend || idat.n < 6u || ihdr == NULL) {
+        rc = die_env("%s is missing a required PNG chunk or has an empty IDAT stream", path);
+        goto done;
     }
-    if (encoded.n < source.n) {
-        if (write_file(path, encoded.d, encoded.n) != 0) { rc = die_env("cannot atomically replace optimized panel %s", path); goto done; }
-        report_line("optimized LUT panel: %s (%lu -> %lu bytes; samples exact)", path,
-                    (unsigned long)source.n, (unsigned long)encoded.n);
+    if (png_expected_raw_size(ihdr, &expected) != 0) {
+        rc = die_env("%s has unsupported or excessive PNG scanline dimensions", path);
+        goto done;
+    }
+
+    /* Bound inflation to the IHDR-derived scanline footprint. */
+    {
+        size_t previous_limit = g_inflate_limit;
+        g_inflate_limit = expected;
+        if (inflate_zlib(idat.d, idat.n, &raw) != 0) {
+            g_inflate_limit = previous_limit;
+            rc = die_env("%s has an invalid PNG IDAT zlib stream", path); goto done;
+        }
+        g_inflate_limit = previous_limit;
+    }
+    if (raw.n != expected || !png_validate_scanline_filters(ihdr, raw.d, raw.n)) {
+        rc = die_env("%s does not contain the IHDR-declared PNG scanlines", path); goto done;
+    }
+
+    zlib_compress(raw.d, raw.n, &compressed);
+    {
+        size_t previous_limit = g_inflate_limit;
+        g_inflate_limit = expected;
+        if (inflate_zlib(compressed.d, compressed.n, &verify) != 0) {
+            g_inflate_limit = previous_limit;
+            rc = die_internal("recompressed PNG stream failed zlib verification: %s", path);
+            goto done;
+        }
+        g_inflate_limit = previous_limit;
+    }
+    if (verify.n != raw.n || memcmp(verify.d, raw.d, raw.n) != 0) {
+        rc = die_internal("recompressed PNG stream changed scanline bytes: %s", path); goto done;
+    }
+
+    /* Preserve all non-IDAT chunks and replace original IDAT chunks with one. */
+    bb_write(&encoded, PNG_SIG, PNG_SIG_SIZE);
+    off = PNG_SIG_SIZE;
+    {
+        int emitted_idat = 0;
+        while (off + 12u <= source.n) {
+            uint32_t len = rd_be32(source.d + off);
+            const uint8_t *type = source.d + off + 4;
+            if (memcmp(type, "IDAT", 4) == 0) {
+                if (!emitted_idat) {
+                    if (compressed.n > UINT32_MAX) {
+                        rc = die_env("%s optimized IDAT exceeds the PNG chunk limit", path); goto done;
+                    }
+                    png_append_chunk(&encoded, "IDAT", compressed.d, compressed.n);
+                    emitted_idat = 1;
+                }
+            } else {
+                bb_write(&encoded, source.d + off, (size_t)len + 12u);
+            }
+            off += (size_t)len + 12u;
+        }
+    }
+    optimized = encoded.n < source.n;
+    chosen = optimized ? encoded.d : source.d;
+    chosen_size = optimized ? encoded.n : source.n;
+    if (write_output && output_path != NULL &&
+        (strcmp(path, output_path) != 0 || optimized)) {
+        if (write_file(output_path, chosen, chosen_size) != 0) {
+            rc = die_env("cannot atomically write optimized PNG %s", output_path); goto done;
+        }
+    }
+    if (optimized) {
+        report_line("optimized PNG: %s (%lu -> %lu bytes; scanlines and metadata exact)",
+                    path, (unsigned long)source.n, (unsigned long)encoded.n);
     } else {
-        report_line("kept LUT panel: %s (%lu bytes; optimized candidate not smaller)", path, (unsigned long)source.n);
+        report_line("kept PNG: %s (%lu bytes; recompressed candidate not smaller)",
+                    path, (unsigned long)source.n);
     }
 done:
-    free(decoded.px); free(check.px);
-    bb_free(&source); bb_free(&encoded);
+    bb_free(&source); bb_free(&idat); bb_free(&raw); bb_free(&compressed);
+    bb_free(&encoded); bb_free(&verify);
     return rc;
+}
+
+/* Internal legacy name retained for the catalog-panel optimizer self-test. */
+static int optimize_catalog_png(const char *path)
+{
+    return optimize_png_file(path, path, 1);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2012,6 +2199,39 @@ static void build_raw8_adam7(int w, int h, const uint8_t *px, bytebuf *raw)
                 const uint8_t *s = px + ((size_t)dy * w + dx) * 3;
                 bb_write(raw, s, 3);
             }
+        }
+    }
+}
+
+/* Compare ordered non-IDAT chunks, including original CRC bytes. IDAT chunk
+ * boundaries may change, but ancillary and other non-IDAT chunks must not. */
+static int png_non_idat_chunks_equal(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+{
+    size_t ao = PNG_SIG_SIZE, bo = PNG_SIG_SIZE;
+    if (an < PNG_SIG_SIZE || bn < PNG_SIG_SIZE ||
+        memcmp(a, PNG_SIG, PNG_SIG_SIZE) != 0 || memcmp(b, PNG_SIG, PNG_SIG_SIZE) != 0)
+        return 0;
+    for (;;) {
+        while (ao + 12u <= an && memcmp(a + ao + 4, "IDAT", 4) == 0) {
+            size_t size = (size_t)rd_be32(a + ao) + 12u;
+            if (size > an - ao) return 0;
+            ao += size;
+        }
+        while (bo + 12u <= bn && memcmp(b + bo + 4, "IDAT", 4) == 0) {
+            size_t size = (size_t)rd_be32(b + bo) + 12u;
+            if (size > bn - bo) return 0;
+            bo += size;
+        }
+        if (ao == an || bo == bn) return ao == an && bo == bn;
+        if (ao + 12u > an || bo + 12u > bn) return 0;
+        {
+            size_t asz = (size_t)rd_be32(a + ao) + 12u;
+            size_t bsz = (size_t)rd_be32(b + bo) + 12u;
+            if (asz != bsz || asz > an - ao || bsz > bn - bo ||
+                memcmp(a + ao, b + bo, asz) != 0)
+                return 0;
+            ao += asz;
+            bo += bsz;
         }
     }
 }
@@ -2341,7 +2561,7 @@ static int run_self_test(void)
         /* process_file identity path: correct-dims file is left untouched */
         int resized = 0, already = 0;
         process_file(p_good, p_good, 4, 4, 0.0, &resized, &already);
-        ts_check(resized == 0 && already == 1, "process_file skips standard dims");
+        ts_check(resized == 0 && already == 1, "process_file skips resampling but optimizes standard dims");
 
         bb_free(&raw); bb_free(&enc); bb_free(&raw2); bb_free(&enc2);
     }
@@ -2374,6 +2594,81 @@ static int run_self_test(void)
         bb_free(&reread);
     }
 
+    /* ---- general PNG optimizer: ancillary metadata and exact pixels ---- */
+    {
+        const int w = 128, h = 64;
+        uint8_t *pixels = (uint8_t *)xmalloc((size_t)w * h * 4);
+        uint8_t gamma[4] = {0, 0, 0xB1, 0x8F}; /* 45455 / 100000 */
+        const uint8_t text_chunk[] = {'T','i','t','l','e',0,'P','r','e','s','e','r','v','e',' ','m','e'};
+        bytebuf raw, base, decorated, optimized, stable_before, stable_after, corrupt;
+        img16 source_decoded, optimized_decoded;
+        char p_meta[MAX_PATH_BUF], p_bad[MAX_PATH_BUF];
+        size_t ihdr_end;
+        int decode_a, decode_b, exact = 0;
+        snprintf(p_meta, sizeof(p_meta), "%s/metadata.png", tmpdir);
+        snprintf(p_bad, sizeof(p_bad), "%s/corrupt-idat.png", tmpdir);
+        for (size_t i = 0; i < (size_t)w * h * 4; i++)
+            pixels[i] = (uint8_t)((i / 64u) & 0x0Fu);
+        bb_init(&raw); bb_init(&base); bb_init(&decorated); bb_init(&optimized);
+        bb_init(&stable_before); bb_init(&stable_after); bb_init(&corrupt);
+        build_raw8(w, h, 4, pixels, &raw);
+        test_png(&base, w, h, 8, 6, 0, raw.d, raw.n);
+        ihdr_end = PNG_SIG_SIZE + 12u + 13u;
+        bb_write(&decorated, base.d, ihdr_end);
+        png_append_chunk(&decorated, "gAMA", gamma, sizeof(gamma));
+        png_append_chunk(&decorated, "tEXt", text_chunk, sizeof(text_chunk));
+        bb_write(&decorated, base.d + ihdr_end, base.n - ihdr_end);
+        ts_check(write_file(p_meta, decorated.d, decorated.n) == 0,
+                 "metadata PNG fixture written");
+        ts_check(optimize_png_file(p_meta, p_meta, 1) == 0,
+                 "generic optimizer accepts metadata-bearing PNG");
+        ts_check(read_file(p_meta, &optimized) == 0 && optimized.n < decorated.n,
+                 "generic optimizer reduces a stored IDAT stream");
+        ts_check(png_non_idat_chunks_equal(decorated.d, decorated.n, optimized.d, optimized.n),
+                 "generic optimizer preserves all non-IDAT chunks byte-for-byte");
+        memset(&source_decoded, 0, sizeof(source_decoded));
+        memset(&optimized_decoded, 0, sizeof(optimized_decoded));
+        decode_a = png_decode(decorated.d, decorated.n, &source_decoded);
+        decode_b = png_decode(optimized.d, optimized.n, &optimized_decoded);
+        if (decode_a == 0 && decode_b == 0 &&
+            source_decoded.w == optimized_decoded.w &&
+            source_decoded.h == optimized_decoded.h &&
+            source_decoded.ch == optimized_decoded.ch) {
+            size_t samples = (size_t)w * h * 4;
+            exact = memcmp(source_decoded.px, optimized_decoded.px,
+                           samples * sizeof(uint16_t)) == 0;
+        }
+        ts_check(exact, "generic optimizer preserves decoded pixel samples exactly");
+        free(source_decoded.px); free(optimized_decoded.px);
+
+        bb_write(&stable_before, optimized.d, optimized.n);
+        ts_check(optimize_png_file(p_meta, p_meta, 1) == 0,
+                 "second PNG optimization succeeds");
+        ts_check(read_file(p_meta, &stable_after) == 0 &&
+                 stable_after.n == stable_before.n &&
+                 memcmp(stable_after.d, stable_before.d, stable_before.n) == 0,
+                 "PNG optimizer is byte-idempotent");
+        ts_check(optimize_png_file(p_meta, NULL, 0) == 0,
+                 "read-only single-file validation succeeds");
+
+        bb_write(&corrupt, optimized.d, optimized.n);
+        for (size_t off = PNG_SIG_SIZE; off + 12u <= corrupt.n; ) {
+            uint32_t len = rd_be32(corrupt.d + off);
+            if (memcmp(corrupt.d + off + 4, "IDAT", 4) == 0) {
+                corrupt.d[off + 8u + len] ^= 1u; /* flip one IDAT CRC byte */
+                break;
+            }
+            off += (size_t)len + 12u;
+        }
+        ts_check(write_file(p_bad, corrupt.d, corrupt.n) == 0,
+                 "corrupt IDAT CRC fixture written");
+        ts_check(optimize_png_file(p_bad, NULL, 0) != 0,
+                 "optimizer rejects corrupt PNG chunk CRC");
+        bb_free(&raw); bb_free(&base); bb_free(&decorated); bb_free(&optimized);
+        bb_free(&stable_before); bb_free(&stable_after); bb_free(&corrupt);
+        free(pixels);
+    }
+
     printf(TOOL_NAME " self-test: %d/%d passed\n", ts_pass, ts_pass + ts_fail);
     rmtree(tmpdir);
     return ts_fail ? 1 : 0;
@@ -2402,7 +2697,7 @@ int main(int argc, char **argv)
     char dir[MAX_PATH_BUF] = DEFAULT_DIR;
     char outdir[MAX_PATH_BUF] = "";
     int std_w = DEFAULT_STD_W, std_h = DEFAULT_STD_H;
-    int do_verify = 0, do_selftest = 0, do_version = 0;
+    int do_verify = 0, do_selftest = 0, do_version = 0, do_validate_pngs = 0;
     char optimize_path[MAX_PATH_BUF] = "";
     double sharpen = 0.0;
 
@@ -2422,6 +2717,11 @@ int main(int argc, char **argv)
             do_verify = 1;
         } else if (strcmp(argv[i], "--optimize-file") == 0 && i + 1 < argc) {
             snprintf(optimize_path, sizeof(optimize_path), "%s", argv[++i]);
+        } else if (strcmp(argv[i], "--validate-png") == 0 && i + 1 < argc) {
+            snprintf(optimize_path, sizeof(optimize_path), "%s", argv[++i]);
+            do_validate_pngs = 1;
+        } else if (strcmp(argv[i], "--validate-pngs") == 0) {
+            do_validate_pngs = 1;
         } else if (strcmp(argv[i], "--sharpen") == 0 && i + 1 < argc) {
             char *end = NULL;
             sharpen = strtod(argv[++i], &end);
@@ -2437,16 +2737,18 @@ int main(int argc, char **argv)
             printf(
                 "usage: " TOOL_NAME " [--root <dir>] [--dir <root-relative dir>]\n"
                 "                      [--width <W>] [--height <H>] [--out <root-relative dir>]\n"
-                "                      [--verify] [--optimize-file <PNG>] [--sharpen <0.0..1.5>] [--self-test]\n"
+                "                      [--verify] [--validate-png <PNG>] [--validate-pngs]\n"
+                "                      [--optimize-file <PNG> [--out <PNG>]] [--sharpen <0.0..1.5>] [--self-test]\n"
                 "                      [--quiet] [--version] [-h | --help]\n"
                 "\n"
-                "--optimize-file losslessly recompresses one generated RGBA8 catalog\n"
-                "panel in place; other PNG layouts are rejected so metadata is never lost.\n"
+                "--optimize-file recompresses PNG IDAT losslessly; non-IDAT chunks stay byte-identical.\n"
+                "--out writes a separate copy; --validate-png(s) validates without mutation.\n"
                 "\n"
                 "Standardize texture PNGs (default: Textures/EchelonFX/LensDirt) to the\n"
                 "EchelonFX lens-dirt standard 1920x1080 with a detail-preserving Lanczos3\n"
                 "resampler (premultiplied alpha). Files already at the standard resolution\n"
-                "are left byte-identical. After resizing run efx_catalog to refresh the\n"
+                "are losslessly optimized without resampling; output changes only when smaller.\n"
+                "After resizing run efx_catalog to refresh the\n"
                 "dirt catalog, then reload the effects.\n"
                 "\n"
                 "Exit codes: 0 pass, 1 findings, 2 usage error, 3 environment error,\n"
@@ -2469,7 +2771,11 @@ int main(int argc, char **argv)
      * only (identical contract to efx_catalog). */
     if (EFX_CHDIR(root) == 0)
         snprintf(root, sizeof(root), "%s", ".");
-    if (optimize_path[0]) return optimize_catalog_png(optimize_path);
+    if (optimize_path[0]) {
+        if (do_validate_pngs)
+            return optimize_png_file(optimize_path, NULL, 0);
+        return optimize_png_file(optimize_path, outdir[0] ? outdir : optimize_path, 1);
+    }
 
     char dirpath[MAX_PATH_BUF];
     if (snprintf(dirpath, sizeof(dirpath), "%s", dir) >= (int)sizeof(dirpath))
@@ -2484,7 +2790,9 @@ int main(int argc, char **argv)
     if (scan_dir_png(dirpath, &files, &nfiles) != 0)
         return die_env("cannot scan dir %s", dirpath);
 
-    int resized = 0, already = 0, violations = 0, rc = 0;
+    int resized = 0, already = 0, violations = 0, validated = 0, rc = 0;
+    if (do_validate_pngs && do_verify)
+        return die_usage("--validate-pngs cannot be combined with --verify");
     for (int i = 0; i < nfiles; i++) {
         char path[MAX_PATH_BUF], opath[MAX_PATH_BUF];
         snprintf(path, sizeof(path), "%s/%s", dirpath, files[i].name);
@@ -2492,7 +2800,10 @@ int main(int argc, char **argv)
             snprintf(opath, sizeof(opath), "%s/%s", outdir, files[i].name);
         else
             snprintf(opath, sizeof(opath), "%s", path);
-        if (do_verify) {
+        if (do_validate_pngs) {
+            if (optimize_png_file(path, NULL, 0) != 0) { rc = 3; break; }
+            validated++;
+        } else if (do_verify) {
             if (verify_file(path, std_w, std_h, &violations) != 0) { rc = 3; break; }
         } else {
             if (process_file(path, opath, std_w, std_h, sharpen, &resized, &already) != 0) {
@@ -2504,6 +2815,10 @@ int main(int argc, char **argv)
     free(files);
 
     if (rc != 0) return rc;
+    if (do_validate_pngs) {
+        info("%s: %d PNG(s) fully validated for lossless optimization", TOOL_NAME, validated);
+        return 0;
+    }
     if (do_verify) {
         info("%s: %d scanned, %d violation(s) against %dx%d", TOOL_NAME,
              nfiles, violations, std_w, std_h);

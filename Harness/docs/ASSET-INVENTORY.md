@@ -93,31 +93,42 @@ Canonical inputs are the loose files under `Textures/EchelonFX/`:
 
 Keep these inputs and both native C tools:
 
-- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 15)
-- `Harness/tools/native/efx_texresize/efx_texresize.c` (source version 2)
+- `Harness/tools/native/efx_catalog/efx_catalog.c` (source version 16)
+- `Harness/tools/native/efx_texresize/efx_texresize.c` (source version 3)
 
-`efx_catalog` validates the four required dirt images and nine built-in `.cube`
-files before it modifies any dirt PNG. It then standardizes all direct-child
-dirt images, regenerates both selector headers, and creates/overwrites a sibling
-PNG atlas for each `.cube`. Each generated atlas is losslessly optimized by
-`efx_texresize --optimize-file` and hashed only after optimization. An unpaired
-LUT PNG is cataloged only when its dimensions match the supported slice-grid
-geometry for a size from 2 through 65; other PNGs are kept but not cataloged.
-New entries append after the stable built-in prefix in deterministic order.
+`efx_catalog` preflights the required dirt/CUBE inputs and validates every
+direct-child PNG in `LensDirt/` plus every unpaired PNG in `LUTs/` before it
+mutates the asset tree. It then standardizes the dirt textures to 1920×1080
+through `efx_texresize` (resampling only when dimensions differ and applying
+lossless PNG optimization in either case), regenerates both selector headers,
+and creates/overwrites an optimized PNG atlas for each `.cube`. Every unpaired
+LUT PNG is also losslessly optimized, including ordinary artwork that is
+intentionally excluded from the selector. A PNG is exposed as a LUT option
+only when its dimensions match the supported slice-grid geometry for a size
+from 2 through 65. A trailing `_<size>` tier suffix groups CUBE or PNG variants
+with the same family name into one profile; actual cube size / atlas geometry
+must agree with the suffix, and duplicate family-size entries are rejected.
+All entries are deterministic and supplementary profiles append after the
+stable built-in prefix.
 
-`efx_texresize` uses separable Lanczos3 with premultiplied alpha, preserves
-already-standard 1920×1080 files byte-for-byte, and verifies its supported PNG
-formats through native self-tests. The Harness catalog gate additionally
-restores supported source color metadata and tries lossless zlib strategies on
-resized dirt PNGs; decoded samples and non-IDAT metadata are checked before
-replacement. The manifest records optimizer and content hashes.
+`efx_texresize` uses separable Lanczos3 with premultiplied alpha for
+resampling. Its optimizer validates PNG chunk CRCs and the IHDR-declared
+scanline layout, recompresses only IDAT, preserves every non-IDAT chunk
+(including color profiles, gamma, palette, transparency and text metadata)
+byte-for-byte, and verifies the inflated scanline stream exactly before
+replacement. It writes only when the complete candidate is smaller; a
+second run is byte-identical. The tool exposes read-only single-file and
+directory PNG validation modes. Native self-tests cover metadata retention,
+exact decoded pixel samples, idempotence and corrupt-CRC rejection.
 
 Build both tools together with `Harness/tools/native/efx_catalog/build.sh`
-(Linux/macOS) or `build.cmd` (Windows). The scripts build and stage the paired
-resizer and catalog in the same platform directory. The checked-in Windows
-PE files are still older than the source (catalog v9; resizer v1) and must be
-rebuilt on Windows before they are treated as current. Their current hashes
-remain pinned in `Shaders/EchelonFX/effect-catalog.json` and this inventory.
+(Linux) or `build.cmd` (Windows). Both scripts build and self-test the paired
+tools; Windows builds use the static MSVC runtime and stage the two PE files
+beside one another in `Shaders/EchelonFX/Tools/`. The shader-harness CI jobs
+regenerate both headers and runtime PNGs on Linux and Windows, then run the
+non-mutating catalog freshness gate. The portable binaries are version-pinned
+separately from the C source and their hashes are recorded in
+`Shaders/EchelonFX/effect-catalog.json`.
 
 ## Duplicate content (sha-256 identical, 9 groups)
 

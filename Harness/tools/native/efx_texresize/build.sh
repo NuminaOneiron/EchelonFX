@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the EchelonFX lens-dirt texture standardizer (no dependencies beyond
+# Build the EchelonFX lens-dirt texture standardizer and metadata-preserving PNG optimizer (no dependencies beyond
 # the C runtime). Usage: ./build.sh [output-path]   (default: ./efx_texresize
 # next to this script)
 #

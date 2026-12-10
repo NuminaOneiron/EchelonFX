@@ -9,7 +9,7 @@ set ROOT=%DIR%..\..\..\..
 set OUT=%DIR%efx_texresize.exe
 where cl >nul 2>nul
 if %errorlevel%==0 (
-    cl /nologo /O2 /W3 /Fe:"%OUT%" "%DIR%efx_texresize.c"
+    cl /nologo /O2 /W3 /MT /Fe:"%OUT%" "%DIR%efx_texresize.c"
     if errorlevel 1 exit /b 1
     goto :done
 )

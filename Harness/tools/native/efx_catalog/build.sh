@@ -37,6 +37,11 @@ if [ "$OUT" != "$ROOT/Harness/tools/bin/efx_catalog" ]; then
     echo "harness binary refreshed -> $ROOT/Harness/tools/bin/efx_catalog"
 fi
 
+# Exercise catalog generation, companion discovery and tier tests using the
+# exact paired Linux binaries staged above. Fixture-root operations are
+# isolated under the native tool's temporary self-test directory.
+EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize" "$ROOT/Harness/tools/bin/efx_catalog" --self-test
+
 # Rebuild + reship the portable Windows executable when a cross toolchain exists.
 PACK_EXE_DIR="$ROOT/Shaders/EchelonFX/Tools"
 if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then

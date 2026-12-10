@@ -214,7 +214,7 @@
 #define efx_chdir chdir
 #endif
 
-#define TOOL_VERSION 15
+#define TOOL_VERSION 16
 #define DIRT_STANDARD_W 1920
 #define DIRT_STANDARD_H 1080
 #define MAX_FILES 512
@@ -1296,36 +1296,93 @@ static int standardize_dirt_textures(const char *root)
     return 0;
 }
 
-/* Optimize a freshly generated LUT atlas before hashing it into the catalog.
- * This is intentionally restricted to the companion's metadata-free RGBA8
- * panel format; the resizer refuses arbitrary PNGs rather than stripping
- * their ancillary color/profile chunks. */
-static int optimize_generated_lut_panel(const char *root, const char *png_path)
+/* Convert an absolute or root-prefixed path into the root-relative form
+ * consumed by efx_texresize after it changes its working directory. */
+static int texresize_relative_path(const char *root, const char *path, char *out, size_t cap)
 {
-    char exe[MAX_PATH_BUF];
-    char *argv[7];
-    const char *relative = png_path;
     size_t root_len = strlen(root);
-    int code;
+    const char *relative = path;
+    if (root_len > 0 && strncmp(path, root, root_len) == 0 &&
+        (path[root_len] == '/' || path[root_len] == '\\'))
+        relative = path + root_len + 1;
+    else if (strcmp(root, ".") == 0 && strncmp(path, "./", 2) == 0)
+        relative = path + 2;
+    if (snprintf(out, cap, "%s", relative) >= (int)cap) return -1;
+    return 0;
+}
+
+/* Run the companion's single-file PNG operation. When output_path is NULL the
+ * action is validation-only; when it is present, --out writes a separate
+ * scratch copy (used exclusively by the catalog's read-only --check pass). */
+static int run_texresize_png(const char *root, const char *operation,
+                             const char *input_path, const char *output_path)
+{
+    char exe[MAX_PATH_BUF], input_rel[MAX_PATH_BUF], output_rel[MAX_PATH_BUF];
+    char *argv[9];
+    int argc = 0, code;
     if (!locate_texresize(root, exe, sizeof(exe)))
-        return die_env("the companion efx_texresize was not found; it is required to losslessly optimize generated LUT panels");
-    /* The child switches to --root before opening the file. Strip that root
-     * prefix when the parent supplied a fixture-root-relative full path. */
-    if (root_len > 0 && strncmp(png_path, root, root_len) == 0 &&
-        (png_path[root_len] == '/' || png_path[root_len] == '\\'))
-        relative = png_path + root_len + 1;
-    else if (strcmp(root, ".") == 0 && strncmp(png_path, "./", 2) == 0)
-        relative = png_path + 2;
-    argv[0] = exe;
-    argv[1] = "--root";
-    argv[2] = (char *)root;
-    argv[3] = "--optimize-file";
-    argv[4] = (char *)relative;
-    argv[5] = NULL;
+        return die_env("the companion efx_texresize was not found beside efx_catalog, on PATH or via EFX_TEXRESIZE_TOOL");
+    if (texresize_relative_path(root, input_path, input_rel, sizeof(input_rel)) != 0)
+        return die_env("PNG path is too long for efx_texresize: %s", input_path);
+    argv[argc++] = exe;
+    argv[argc++] = (char *)"--root";
+    argv[argc++] = (char *)root;
+    argv[argc++] = (char *)operation;
+    argv[argc++] = input_rel;
+    if (output_path != NULL) {
+        if (texresize_relative_path(root, output_path, output_rel, sizeof(output_rel)) != 0)
+            return die_env("PNG output path is too long for efx_texresize: %s", output_path);
+        argv[argc++] = (char *)"--out";
+        argv[argc++] = output_rel;
+    }
+    argv[argc] = NULL;
     code = efx_spawn_wait(exe, argv);
     if (code != 0) {
-        if (code < 0) return die_env("cannot launch LUT PNG optimizer %s", exe);
-        return die_env("LUT PNG optimizer %s failed with exit code %d", exe, code);
+        if (code < 0) return die_env("cannot launch efx_texresize %s for %s", operation, input_path);
+        return die_env("efx_texresize %s failed for %s with exit code %d",
+                       operation, input_path, code);
+    }
+    return 0;
+}
+
+/* Generated CUBE panels and user-supplied PNG atlases use the same lossless
+ * IDAT-only optimizer. No color samples or ancillary metadata are rewritten. */
+static int optimize_generated_lut_panel(const char *root, const char *png_path)
+{
+    return run_texresize_png(root, "--optimize-file", png_path, png_path);
+}
+
+static int validate_lut_source_png(const char *root, const char *png_path)
+{
+    return run_texresize_png(root, "--validate-png", png_path, NULL);
+}
+
+static int optimize_lut_source_png(const char *root, const char *input_path,
+                                   const char *output_path)
+{
+    return run_texresize_png(root, "--optimize-file", input_path, output_path);
+}
+
+/* Batch-read every direct-child PNG in one texture folder. This is used by
+ * source preflight so all dirt PNGs are validated before the first resize. */
+static int validate_texture_png_directory(const char *root, const char *relative_dir)
+{
+    char exe[MAX_PATH_BUF];
+    char *argv[8];
+    int code;
+    if (!locate_texresize(root, exe, sizeof(exe)))
+        return die_env("the companion efx_texresize was not found; required for PNG source validation");
+    argv[0] = exe;
+    argv[1] = (char *)"--root";
+    argv[2] = (char *)root;
+    argv[3] = (char *)"--dir";
+    argv[4] = (char *)relative_dir;
+    argv[5] = (char *)"--validate-pngs";
+    argv[6] = NULL;
+    code = efx_spawn_wait(exe, argv);
+    if (code != 0) {
+        if (code < 0) return die_env("cannot launch efx_texresize PNG validation for %s", relative_dir);
+        return die_env("efx_texresize PNG validation failed for %s with exit code %d", relative_dir, code);
     }
     return 0;
 }
@@ -1520,6 +1577,8 @@ static int preflight_required_sources(const char *root)
     memset(&dirt_probe, 0, sizeof(dirt_probe));
     if (build_dirt_catalog(dirt_dir, &dirt_probe) != 0)
         return 2;
+    if (validate_texture_png_directory(root, DIRT_DIR_REL) != 0)
+        return 2;
 
     memset(&cubes, 0, sizeof(cubes));
     if (scan_dir(lut_dir, ".cube", &cubes) < 0)
@@ -1600,6 +1659,7 @@ static int preflight_required_sources(const char *root)
             }
             if (paired) continue;
             snprintf(full, sizeof(full), "%s/%s", lut_dir, pngs.names[i]);
+            if (validate_lut_source_png(root, full) != 0) { rc = 2; break; }
             if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows)) continue;
             suffix = parse_tier_suffix(stem, &suffix_size);
             if (suffix && suffix_size != inferred) {
@@ -1940,7 +2000,7 @@ static int build_lut_catalog(const char *root, catalog *cat)
             return die_env("cannot scan LUT atlas directory: %s", lut_dir);
         }
         for (i = 0; i < pngs.count && rc == 0; i++) {
-            char png_stem[MAX_NAME], family[MAX_NAME], full[MAX_PATH_BUF], *dot;
+            char png_stem[MAX_NAME], family[MAX_NAME], full[MAX_PATH_BUF], optimized_full[MAX_PATH_BUF], *dot;
             uint32_t w, h;
             int inferred = 0, cols = 0, rows = 0, suffix = 0, tier = 0;
             custom_record *rec;
@@ -1956,6 +2016,14 @@ static int build_lut_catalog(const char *root, catalog *cat)
                 if (paired) continue;
             }
             snprintf(full, sizeof(full), "%s/%s", lut_dir, pngs.names[i]);
+            if (g_emit_dir_override != NULL)
+                snprintf(optimized_full, sizeof(optimized_full), "%s/%s", g_emit_dir_override, pngs.names[i]);
+            else
+                snprintf(optimized_full, sizeof(optimized_full), "%s", full);
+            /* Optimize every unpaired PNG before testing whether it is a
+             * recognized atlas. Unsupported artwork is preserved on disk
+             * and excluded from the selector, but is still recompressed. */
+            if (optimize_lut_source_png(root, full, optimized_full) != 0) { rc = 2; break; }
             if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows)) {
                 warn_line("efx_catalog: LUT PNG is not a recognized slice-grid atlas (kept, not cataloged): %s", pngs.names[i]);
                 continue;
@@ -1998,7 +2066,7 @@ static int build_lut_catalog(const char *root, catalog *cat)
                 snprintf(png_records[i].family, sizeof(png_records[i].family), "%s", png_records[i-1].family);
         for (i = 0; i < png_count && rc == 0; i++) {
             lut_entry *e;
-            char full[MAX_PATH_BUF], label[160], *dot;
+            char full[MAX_PATH_BUF], optimized_full[MAX_PATH_BUF], label[160], *dot;
             uint32_t w = 0, h = 0;
             int inferred = 0, cols = 0, rows = 0;
             int new_family = (i == 0 || strcmp(png_records[i].folded, png_records[i-1].folded) != 0);
@@ -2009,10 +2077,18 @@ static int build_lut_catalog(const char *root, catalog *cat)
             }
             e = &cat->lut[cat->lut_count];
             snprintf(full, sizeof(full), "%s/%s", lut_dir, png_records[i].filename);
-            if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows) || inferred != png_records[i].size || sha256_file(full, e->sha) != 0) { rc = 2; break; }
+            if (g_emit_dir_override != NULL)
+                snprintf(optimized_full, sizeof(optimized_full), "%s/%s", g_emit_dir_override, png_records[i].filename);
+            else
+                snprintf(optimized_full, sizeof(optimized_full), "%s", full);
+            /* The collection pass above has already created the optimized
+             * destination for this atlas (live path or --check scratch). */
+            if (!infer_png_lut_size(full, &inferred, &w, &h, &cols, &rows) ||
+                inferred != png_records[i].size || sha256_file(full, e->sha) != 0 ||
+                sha256_file(optimized_full, e->gen_sha) != 0) { rc = 2; break; }
             snprintf(e->source, sizeof(e->source), "EchelonFX/LUTs/%s", png_records[i].filename);
             snprintf(e->gen_source, sizeof(e->gen_source), "EchelonFX/LUTs/%s", png_records[i].filename);
-            snprintf(e->gen_path, sizeof(e->gen_path), "%s", full);
+            snprintf(e->gen_path, sizeof(e->gen_path), "%s", optimized_full);
             snprintf(e->key, sizeof(e->key), "png:%s:%d", png_records[i].family, inferred);
             snprintf(label, sizeof(label), "%s", png_records[i].family);
             sanitize_label(label, e->label, sizeof(e->label));
@@ -2023,7 +2099,8 @@ static int build_lut_catalog(const char *root, catalog *cat)
             e->pw = w; e->ph = h; e->cols = cols; e->rows = rows;
             e->domain_min[0]=e->domain_min[1]=e->domain_min[2]=0.0;
             e->domain_max[0]=e->domain_max[1]=e->domain_max[2]=1.0;
-            memcpy(e->gen_sha, e->sha, sizeof(e->gen_sha));
+            /* gen_sha records the losslessly optimized bytes, which may live
+             * in catalog --check scratch while sha records the live source. */
             (void)dot;
             cat->lut_count++;
         }
@@ -2598,6 +2675,73 @@ static int generated_panels_match(const char *root, const catalog *cat)
     return 1;
 }
 
+/* During --check every unpaired LUT PNG, including an unrecognized PNG
+ * which is deliberately not added to the selector, is optimized into scratch.
+ * Compare the live copy with that expected output so the check detects work
+ * the mutating generator would perform without writing to the source tree. */
+static int unpaired_lut_pngs_match(const char *root, const char *scratch)
+{
+    char lut_dir[MAX_PATH_BUF];
+    file_list pngs, cubes;
+    int i, rc = 1;
+    snprintf(lut_dir, sizeof(lut_dir), "%s/%s", root, LUT_DIR_REL);
+    memset(&pngs, 0, sizeof(pngs));
+    memset(&cubes, 0, sizeof(cubes));
+    if (scan_dir(lut_dir, ".png", &pngs) < 0 || scan_dir(lut_dir, ".cube", &cubes) < 0) {
+        file_list_free(&pngs); file_list_free(&cubes);
+        return 0;
+    }
+    for (i = 0; i < pngs.count; i++) {
+        char stem[MAX_NAME], cube_name[MAX_NAME], actual[MAX_PATH_BUF], expected[MAX_PATH_BUF];
+        char actual_sha[65], expected_sha[65];
+        char *dot;
+        int k, paired = 0;
+        snprintf(stem, sizeof(stem), "%s", pngs.names[i]);
+        dot = strrchr(stem, '.'); if (dot) *dot = 0;
+        snprintf(cube_name, sizeof(cube_name), "%s.cube", stem);
+        for (k = 0; k < cubes.count; k++)
+            if (ascii_casecmp(cubes.names[k], cube_name) == 0) { paired = 1; break; }
+        if (paired) continue; /* generated_panels_match checks these */
+        snprintf(actual, sizeof(actual), "%s/%s", lut_dir, pngs.names[i]);
+        snprintf(expected, sizeof(expected), "%s/%s", scratch, pngs.names[i]);
+        if (sha256_file(actual, actual_sha) != 0 ||
+            sha256_file(expected, expected_sha) != 0 ||
+            strcmp(actual_sha, expected_sha) != 0) {
+            warn_line("efx_catalog: LUT PNG is not losslessly optimized or its expected copy is missing: %s", actual);
+            rc = 0;
+            break;
+        }
+    }
+    file_list_free(&pngs); file_list_free(&cubes);
+    return rc;
+}
+
+static int dirt_pngs_match(const char *root, const char *scratch)
+{
+    char dirt_dir[MAX_PATH_BUF], expected_dir[MAX_PATH_BUF], actual[MAX_PATH_BUF], expected[MAX_PATH_BUF];
+    file_list files;
+    int i, rc = 1;
+    snprintf(dirt_dir, sizeof(dirt_dir), "%s/%s", root, DIRT_DIR_REL);
+    snprintf(expected_dir, sizeof(expected_dir), "%s/dirt", scratch);
+    if (ensure_dir(expected_dir) != 0) return 0;
+    if (scan_dir(dirt_dir, ".png", &files) < 0) return 0;
+    for (i = 0; i < files.count; i++) {
+        char actual_sha[65], expected_sha[65];
+        snprintf(actual, sizeof(actual), "%s/%s", dirt_dir, files.names[i]);
+        snprintf(expected, sizeof(expected), "%s/%s", expected_dir, files.names[i]);
+        if (run_texresize_png(root, "--optimize-file", actual, expected) != 0 ||
+            sha256_file(actual, actual_sha) != 0 ||
+            sha256_file(expected, expected_sha) != 0 ||
+            strcmp(actual_sha, expected_sha) != 0) {
+            warn_line("efx_catalog: dirt PNG is not losslessly optimized: %s", actual);
+            rc = 0;
+            break;
+        }
+    }
+    file_list_free(&files);
+    return rc;
+}
+
 static void rmtree(const char *path);
 
 static int catalog_fresh(const char *root)
@@ -2688,6 +2832,14 @@ static int catalog_fresh(const char *root)
         fresh = 0;
         panels_stale = 1;
     }
+    if (fresh && !unpaired_lut_pngs_match(root, scratch)) {
+        fresh = 0;
+        panels_stale = 1;
+    }
+    if (fresh && !dirt_pngs_match(root, scratch)) {
+        fresh = 0;
+        panels_stale = 1;
+    }
     /* Remove generated headers and PNGs together; the live tree was only
      * read during this check. */
     rmtree(scratch);
@@ -2701,7 +2853,7 @@ static int catalog_fresh(const char *root)
         else if (dims_stale)
             warn_line("efx_catalog: catalog is stale (dirt resolution and generated headers differ)");
         else if (panels_stale)
-            warn_line("efx_catalog: catalog is stale (a generated LUT atlas is missing or differs from its .cube source)");
+            warn_line("efx_catalog: catalog is stale (a LUT or dirt PNG requires lossless optimization, or a generated LUT panel differs from its .cube source)");
         else
             warn_line("efx_catalog: catalog is stale (a generated catalog header differs)");
         return 1;
@@ -3027,17 +3179,32 @@ static int run_self_test(void)
                 }
             }
             CHECK(catalog_fresh(root) == 0, "check-mode fresh on unchanged tree");
-            {   /* v11: valid PNG-only LUT atlases become catalog entries. */
+            {   /* v16: PNG-only atlases and their quality tiers become catalog entries. */
+                static const int png_tier_sizes[3] = {17, 33, 65};
+                char tier_paths[3][MAX_PATH_BUF];
                 uint32_t pw, ph;
-                int cols, rows;
+                int cols, rows, tier_index;
                 unsigned char *png = NULL;
-                size_t png_len = 0;
-                char p_png[MAX_PATH_BUF], out_dirt[MAX_PATH_BUF], out_lut[MAX_PATH_BUF];
+                size_t png_len = 0, original_png_len = 0, unknown_len = 0;
+                char p_png[MAX_PATH_BUF], p_unknown[MAX_PATH_BUF], out_dirt[MAX_PATH_BUF], out_lut[MAX_PATH_BUF];
                 catalog png_cat;
                 panel_dims(17, &pw, &ph, &cols, &rows);
                 make_test_png(&png, &png_len, pw, ph);
+                original_png_len = png_len;
                 snprintf(p_png, sizeof(p_png), "%s/PNGOnly_17.png", lut_dir);
                 write_whole_file(p_png, png, png_len);
+                free(png);
+                for (tier_index = 0; tier_index < 3; tier_index++) {
+                    panel_dims(png_tier_sizes[tier_index], &pw, &ph, &cols, &rows);
+                    make_test_png(&png, &png_len, pw, ph);
+                    snprintf(tier_paths[tier_index], sizeof(tier_paths[tier_index]),
+                             "%s/Tiered PNG_%d.png", lut_dir, png_tier_sizes[tier_index]);
+                    write_whole_file(tier_paths[tier_index], png, png_len);
+                    free(png);
+                }
+                make_test_png(&png, &unknown_len, 10, 10); /* valid PNG, not an atlas geometry */
+                snprintf(p_unknown, sizeof(p_unknown), "%s/Unlisted Artwork.png", lut_dir);
+                write_whole_file(p_unknown, png, unknown_len);
                 free(png);
                 if (regenerate(root, &png_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0 &&
                     read_whole_file(out_lut, &fxh_data, &fxh_len) == 0) {
@@ -3045,14 +3212,72 @@ static int run_self_test(void)
                           "valid PNG-only atlas is appended to LUT selector");
                     CHECK(strstr((const char *)fxh_data, "EchelonFX/LUTs/PNGOnly_17.png") != NULL,
                           "PNG-only atlas is referenced by generated header");
+                    CHECK(strstr((const char *)fxh_data, "Custom PNG: Tiered PNG") != NULL &&
+                          strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_17.png") != NULL &&
+                          strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_33.png") != NULL &&
+                          strstr((const char *)fxh_data, "EchelonFX/LUTs/Tiered PNG_65.png") != NULL,
+                          "all PNG quality tiers of one LUT family are referenced by the generated selector header");
                     free(fxh_data); fxh_data = NULL;
-                } else CHECK(0, "PNG-only atlas regenerates successfully");
-                CHECK(png_cat.lut_count == 15, "PNG-only atlas contributes one LUT entry");
+                } else CHECK(0, "PNG-only atlas and tier-family regeneration succeeds");
+                CHECK(png_cat.lut_count == 18,
+                      "one PNG-only atlas and three tiered PNG atlases contribute four LUT textures");
+                CHECK(strcmp(png_cat.lut[14].label, "Custom PNG: PNGOnly") == 0 &&
+                      strcmp(png_cat.lut[15].label, "Custom PNG: Tiered PNG") == 0 &&
+                      png_cat.lut[15].size == 17 && strcmp(png_cat.lut[16].label, "Custom PNG: Tiered PNG") == 0 &&
+                      png_cat.lut[16].size == 33 && strcmp(png_cat.lut[17].label, "Custom PNG: Tiered PNG") == 0 &&
+                      png_cat.lut[17].size == 65,
+                      "PNG tier family merges to one profile with detected tiers in ascending order");
+                CHECK(png_cat.lut_profile_count == 9,
+                      "PNG tier family increments profile count once, not once per quality tier");
+                {
+                    unsigned char *optimized = NULL;
+                    long long optimized_len = 0;
+                    CHECK(read_whole_file(p_png, &optimized, &optimized_len) == 0 &&
+                          optimized_len > 0 && (size_t)optimized_len < original_png_len,
+                          "PNG-only LUT source is optimized in place before catalog hashing");
+                    free(optimized);
+                    optimized = NULL;
+                    optimized_len = 0;
+                    CHECK(read_whole_file(p_unknown, &optimized, &optimized_len) == 0 &&
+                          optimized_len > 0 && (size_t)optimized_len < unknown_len,
+                          "unrecognized LUT PNG is still optimized but not cataloged");
+                    free(optimized);
+                    if (read_whole_file(out_lut, &fxh_data, &fxh_len) == 0) {
+                        CHECK(strstr((const char *)fxh_data, "Unlisted Artwork") == NULL,
+                              "unrecognized PNG is kept out of the LUT selector");
+                        free(fxh_data); fxh_data = NULL;
+                    } else CHECK(0, "generated LUT catalog can be re-read for orphan check");
+                }
                 CHECK(catalog_fresh(root) == 0 && file_exists(p_png) == 1,
-                      "check-mode preserves PNG-only LUT input and validates its catalog");
+                      "check-mode preserves optimized PNG-only LUT tiers and validates their catalog");
                 remove(p_png);
+                remove(p_unknown);
+                for (tier_index = 0; tier_index < 3; tier_index++) remove(tier_paths[tier_index]);
+                {
+                    char dirt_source[MAX_PATH_BUF], before_sha[65], after_sha[65];
+                    unsigned char *bad = NULL;
+                    size_t bad_len = 0;
+                    snprintf(dirt_source, sizeof(dirt_source), "%s/%s", dirt_dir, DIRT_STANDARD[0]);
+                    sha256_file(dirt_source, before_sha);
+                    CHECK(preflight_required_sources(root) == 0,
+                          "source preflight validates all dirt and unpaired LUT PNGs before mutation");
+                    sha256_file(dirt_source, after_sha);
+                    CHECK(strcmp(before_sha, after_sha) == 0,
+                          "source preflight never mutates a dirt PNG");
+                    make_test_png(&bad, &bad_len, 10, 10);
+                    if (bad_len > 36) bad[bad_len - 5] ^= 1u; /* corrupt the IEND chunk type */
+                    snprintf(p_unknown, sizeof(p_unknown), "%s/Broken PNG.png", lut_dir);
+                    write_whole_file(p_unknown, bad, bad_len);
+                    free(bad);
+                    CHECK(preflight_required_sources(root) != 0,
+                          "source preflight rejects a corrupt unpaired LUT PNG before resizing dirt");
+                    sha256_file(dirt_source, after_sha);
+                    CHECK(strcmp(before_sha, after_sha) == 0,
+                          "failed source preflight leaves dirt textures untouched");
+                    remove(p_unknown);
+                }
                 CHECK(regenerate(root, &png_cat, out_dirt, sizeof(out_dirt), out_lut, sizeof(out_lut)) == 0,
-                      "removing PNG-only atlas restores original catalog");
+                      "removing PNG-only atlases restores original catalog");
             }
             {   /* v9: a dirt PNG deviating from the resolution standard must
                  * read as stale in --check (the mutating run standardizes it

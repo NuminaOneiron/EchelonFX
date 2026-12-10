@@ -12,7 +12,7 @@ if errorlevel 1 exit /b 1
 set OUT=%DIR%efx_catalog.exe
 where cl >nul 2>nul
 if %errorlevel%==0 (
-    cl /nologo /O2 /W3 /Fe:"%OUT%" "%DIR%efx_catalog.c"
+    cl /nologo /O2 /W3 /MT /Fe:"%OUT%" "%DIR%efx_catalog.c"
     if errorlevel 1 exit /b 1
     goto :done
 )

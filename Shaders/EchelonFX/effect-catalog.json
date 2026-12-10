@@ -4,7 +4,7 @@
   "catalogPurpose": "Stable machine-readable effect and algorithm selector contract. Selector labels follow FX ui_items order; additions must update source, catalog, tests, and documentation together.",
   "catalogTool": {
     "source": "Harness/tools/native/efx_catalog/efx_catalog.c",
-    "toolVersion": 15,
+    "toolVersion": 16,
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
@@ -12,8 +12,15 @@
       "binaryToolVersion": 9,
       "rebuildRequired": true
     },
-    "contract": "C99 catalog generator. Runtime assets are canonical loose files under Textures/EchelonFX and are included directly in project backups. Mutating runs preflight the required dirt and cube sources, standardize LensDirt PNGs with efx_texresize, regenerate both selector headers, and generate optimized RGBA8 slice-grid panels from every .cube. Unpaired LUT PNGs are cataloged only when their dimensions match supported slice-grid geometry for a LUT size 2..65; optional _<size> suffixes must agree. PNG-only profiles use atlas sampling; the optional direct-cube path falls back to the atlas. --check generates expected headers and cube panels in scratch, verifies both headers and live generated-panel SHA-256 values, and does not modify runtime assets.",
-    "validatedHarnessBuilds": {
+    "contract": "C99 cross-platform catalog generator. Mutating runs preflight every LensDirt PNG and every unpaired LUT PNG before changing any source; standardize LensDirt PNGs to 1920x1080 through efx_texresize, losslessly optimize their PNG IDAT streams, convert every CUBE LUT to an optimized PNG atlas, and optimize every unpaired LUT PNG (including PNGs that are kept as artwork and are not selector atlases). Recognized PNG slice-grid atlases are added to the LUT selector; CUBE and PNG profile variants ending in _<size> are grouped into one quality-tier family with ascending detected sizes. Both generated headers are overwritten deterministically. --check builds expected outputs in scratch and verifies headers, CUBE panels, all unpaired LUT PNGs and dirt PNG optimization without mutating the live source tree.",
+    "portableTextureResizer": {
+      "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
+      "target": "Windows x86-64 console, statically linked C runtime (/MT), Windows system APIs only",
+      "sha256": "c050c410844a6247e37546079f901d92ec00a5d134250a9dc32138f9340c493f",
+      "binaryToolVersion": 1,
+      "rebuildRequired": true
+    },
+    "previousValidatedHarnessBuilds": {
       "catalog": {
         "platform": "linux-x64",
         "toolVersion": 15,
@@ -24,7 +31,9 @@
         "toolVersion": 2,
         "sha256": "5065dfff19a27cb659715229e27a06df350fc3e03e829dfee80fa77811ccbe9f"
       }
-    }
+    },
+    "textureResizerSource": "Harness/tools/native/efx_texresize/efx_texresize.c",
+    "textureResizerToolVersion": 3
   },
   "sharedContracts": {
     "qualityProfiles": [

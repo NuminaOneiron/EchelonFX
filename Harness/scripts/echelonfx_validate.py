@@ -919,6 +919,116 @@ def validate(root: Path) -> dict[str, Any]:
                     hdr_text = hdr_path.read_text(encoding="utf-8")
                     version_match = re.search(r"// Tool version (\d+)\.", hdr_text)
                     check(version_match is not None and int(version_match.group(1)) == tool_version, f"{hdr_name} tool-version line must match catalogTool.toolVersion")
+    # Native asset-tool source contract. These checks cover both executables
+    # independently of platform-specific prebuilt binaries: source validation,
+    # metadata-preserving PNG optimization, catalog binding and read-only
+    # freshness verification must all remain present in the compiled tools.
+    catalog_source_path = root / "Harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
+    resizer_source_path = root / "Harness" / "tools" / "native" / "efx_texresize" / "efx_texresize.c"
+    check(catalog_source_path.is_file(), "native efx_catalog source must exist")
+    check(resizer_source_path.is_file(), "native efx_texresize source must exist")
+    catalog_source = catalog_source_path.read_text(encoding="utf-8") if catalog_source_path.is_file() else ""
+    resizer_source = resizer_source_path.read_text(encoding="utf-8") if resizer_source_path.is_file() else ""
+    check(re.search(r"(?m)^#define TOOL_VERSION\s+16\b", catalog_source) is not None,
+          "efx_catalog source version must be 16 for lossless PNG-source processing")
+    check(re.search(r"(?m)^#define TOOL_VERSION\s+3\b", resizer_source) is not None,
+          "efx_texresize source version must be 3 for general PNG optimization")
+
+    for required in (
+        "validate_texture_png_directory(root, DIRT_DIR_REL)",
+        "validate_lut_source_png(root, full)",
+        "optimize_lut_source_png(root, full, optimized_full)",
+        "static int unpaired_lut_pngs_match(const char *root, const char *scratch)",
+        "static int dirt_pngs_match(const char *root, const char *scratch)",
+        "static int standardize_dirt_textures(const char *root)",
+        "static int build_dirt_catalog(const char *dirt_dir, catalog *cat)",
+        "static int build_lut_catalog(const char *root, catalog *cat)",
+        "Optimize every unpaired PNG before testing",
+        "source preflight rejects a corrupt unpaired LUT PNG before resizing dirt",
+        "unrecognized PNG is still optimized but not cataloged",
+    ):
+        check(required in catalog_source,
+              f"efx_catalog source is missing required behavior or regression coverage: {required}")
+    check("if (do_check) return catalog_fresh(root);" in catalog_source,
+          "efx_catalog --check must remain the read-only freshness gate")
+    check("PNG LUT tier suffix _%d does not match inferred atlas size" in catalog_source and
+          "duplicate PNG-only LUT tier" in catalog_source,
+          "PNG LUT quality-tier families must validate suffix sizes and reject duplicate tiers")
+
+    for required in (
+        "static int png_expected_raw_size(const uint8_t *ihdr, size_t *expected_out)",
+        "static int png_validate_scanline_filters(const uint8_t *ihdr, const uint8_t *raw, size_t raw_size)",
+        "static int optimize_png_file(const char *path, const char *output_path, int write_output)",
+        "MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)",
+        "--validate-png <PNG>",
+        "--validate-pngs",
+        "All non-IDAT chunks (including ICC/gamma profiles,",
+        "generic optimizer preserves all non-IDAT chunks byte-for-byte",
+        "generic optimizer preserves decoded pixel samples exactly",
+        "PNG optimizer is byte-idempotent",
+        "optimizer rejects corrupt PNG chunk CRC",
+    ):
+        check(required in resizer_source,
+              f"efx_texresize source is missing required optimizer behavior or regression coverage: {required}")
+    check("optimize_png_file(path, path, 1)" in resizer_source and
+          "if (w == std_w && h == std_h)" in resizer_source,
+          "already-standard LensDirt PNGs must still pass through lossless optimization")
+    check("if (optimize_png_file(out_path, out_path, 1) != 0) return 3;" in resizer_source,
+          "resized LensDirt PNGs must be optimized before the tool reports success")
+
+    # Both executable build systems must stage a matched companion pair and
+    # exercise the native catalog suite; Windows must use the static MSVC CRT.
+    catalog_build_sh = (root / "Harness" / "tools" / "native" / "efx_catalog" / "build.sh").read_text(encoding="utf-8")
+    catalog_build_cmd = (root / "Harness" / "tools" / "native" / "efx_catalog" / "build.cmd").read_text(encoding="utf-8")
+    resizer_build_cmd = (root / "Harness" / "tools" / "native" / "efx_texresize" / "build.cmd").read_text(encoding="utf-8")
+    check('EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize"' in catalog_build_sh
+          and 'efx_catalog" --self-test' in catalog_build_sh,
+          "Linux catalog build must execute its self-test with the paired resizer")
+    check('set "EFX_TEXRESIZE_TOOL=%DIR%..\\efx_texresize\\efx_texresize.exe"' in catalog_build_cmd
+          and '"%OUT%" --self-test' in catalog_build_cmd,
+          "Windows catalog build must execute its self-test with the paired resizer")
+    check('/MT /Fe:' in catalog_build_cmd and '/MT /Fe:' in resizer_build_cmd,
+          "Windows portable tools must use the statically linked MSVC runtime")
+    check('copy /y "%OUT%" "%ROOT%Shaders\\EchelonFX\\Tools\\efx_catalog.exe"' in catalog_build_cmd
+          and 'copy /y "%OUT%" "%PACK_EXE%"' in resizer_build_cmd,
+          "Windows build must stage both companion executables in Shaders/EchelonFX/Tools")
+
+    resizer_tool_version = catalog_tool.get("textureResizerToolVersion")
+    check(catalog_tool.get("textureResizerSource") == "Harness/tools/native/efx_texresize/efx_texresize.c",
+          "catalogTool.textureResizerSource must point at the companion PNG optimizer source")
+    check(resizer_tool_version == 3,
+          "catalogTool.textureResizerToolVersion must be 3 for metadata-preserving PNG optimization")
+    portable_resizer = catalog_tool.get("portableTextureResizer")
+    check(isinstance(portable_resizer, dict)
+          and portable_resizer.get("path") == "Shaders/EchelonFX/Tools/efx_texresize.exe",
+          "catalogTool.portableTextureResizer must pin the shipped Windows PNG optimizer")
+    if isinstance(portable_resizer, dict):
+        resizer_exe = root / portable_resizer.get("path", "")
+        check(resizer_exe.is_file() and resizer_exe.stat().st_size > 0,
+              "shipped portable efx_texresize.exe must exist")
+        if resizer_exe.is_file():
+            check(hashlib.sha256(resizer_exe.read_bytes()).hexdigest() == portable_resizer.get("sha256"),
+                  "shipped portable efx_texresize.exe sha256 must match effect-catalog.json")
+
+    # Explicit selector binding: generated directory catalogs must feed the
+    # exact ReShade UI controls that expose these files to users.
+    adaptive_source_for_selectors = (group / "Cinematic" / "EchelonFX_AdaptiveLens.fx").read_text(encoding="utf-8")
+    color_tone_source_for_selectors = (group / "Color" / "EchelonFX_ColorTone.fx").read_text(encoding="utf-8")
+    for selector in ("EFX_AL_AmbientDirtTexture", "EFX_AL_DirtTexture"):
+        check(re.search(r"uniform\s+int\s+" + selector
+                        + r"\b[^>]*ui_items\s*=\s*EFX_CATALOG_DIRT_ITEMS",
+                        adaptive_source_for_selectors) is not None,
+              f"{selector} must bind to EFX_CATALOG_DIRT_ITEMS")
+    check(re.search(r"uniform\s+int\s+EFX_ColorTone_LUTProfile"
+                    + r"\b[^>]*ui_items\s*=\s*EFX_CATALOG_LUT_ITEMS",
+                    color_tone_source_for_selectors) is not None,
+          "EFX_ColorTone_LUTProfile must bind to EFX_CATALOG_LUT_ITEMS")
+
+    check("PNG tier family merges to one profile with detected tiers in ascending order" in catalog_source,
+          "native catalog self-test must validate PNG-only LUT tier-family grouping")
+    check("PNG tier family increments profile count once, not once per quality tier" in catalog_source,
+          "native catalog self-test must ensure a tier family adds exactly one selector option")
+
     stress_resolutions = stress_config.get("scenarios", {}).get("resolution-extremes", {}).get("values", [])
     resolution_pairs = {(item.get("width"), item.get("height")) for item in stress_resolutions if isinstance(item, dict)}
     for required_resolution in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):

@@ -79,6 +79,15 @@ jobs:
           bash Harness/tools/native/reshade-fxc/build.sh
           bash Harness/tools/native/efx_catalog/build.sh
 
+      - name: Regenerate and verify EchelonFX catalogs and textures (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE"
+          Harness/tools/bin/efx_catalog --root "$GITHUB_WORKSPACE" --check
+          Harness/tools/bin/efx_texresize --root "$GITHUB_WORKSPACE" --verify
+
       # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
       # pwsh shell; this action loads the Visual Studio dev environment.
       - name: Build native reshadefx (Windows)
@@ -104,6 +113,50 @@ jobs:
           }
           & "Harness/tools/bin/efx_catalog.exe" --self-test
           if ($LASTEXITCODE -ne 0) { throw "Staged efx_catalog self-test failed: $LASTEXITCODE" }
+
+      - name: Regenerate and verify EchelonFX catalogs and textures (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          $catalog = Join-Path $root "Harness/tools/bin/efx_catalog.exe"
+          $resizer = Join-Path $root "Harness/tools/bin/efx_texresize.exe"
+          & $catalog --root $root
+          if ($LASTEXITCODE -ne 0) { throw "Windows EchelonFX catalog generation failed: $LASTEXITCODE" }
+          & $catalog --root $root --check
+          if ($LASTEXITCODE -ne 0) { throw "Windows EchelonFX catalog freshness check failed: $LASTEXITCODE" }
+          & $resizer --root $root --verify
+          if ($LASTEXITCODE -ne 0) { throw "Windows LensDirt resolution verification failed: $LASTEXITCODE" }
+
+      - name: Upload regenerated EchelonFX assets and Linux tools
+        if: always() && matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v7
+        with:
+          name: echelonfx-regenerated-linux-${{ github.run_id }}
+          path: |
+            Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh
+            Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh
+            Textures/EchelonFX/LensDirt/*.png
+            Textures/EchelonFX/LUTs/*.png
+            Harness/tools/bin/efx_catalog
+            Harness/tools/bin/efx_texresize
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload regenerated EchelonFX assets and portable Windows tools
+        if: always() && matrix.os == 'windows-2025'
+        uses: actions/upload-artifact@v7
+        with:
+          name: echelonfx-regenerated-windows-${{ github.run_id }}
+          path: |
+            Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh
+            Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh
+            Textures/EchelonFX/LensDirt/*.png
+            Textures/EchelonFX/LUTs/*.png
+            Shaders/EchelonFX/Tools/efx_catalog.exe
+            Shaders/EchelonFX/Tools/efx_texresize.exe
+          if-no-files-found: error
+          retention-days: 14
       # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
       # The subsequent full Windows validation exercises its child-process
       # profiling path for real compiler invocations; restricted outer Job
