@@ -3162,9 +3162,9 @@ static int run_self_test(void)
                 file_list all_cubes;
                 memset(&all_cubes, 0, sizeof(all_cubes));
                 int cube_scan = scan_dir(lut_dir, ".cube", &all_cubes);
-                CHECK(cube_scan == 0 && all_cubes.count == cat.lut_count,
+                CHECK(cube_scan >= 0 && all_cubes.count == cat.lut_count,
                       "every synthetic CUBE source has one generated catalog texture entry");
-                if (cube_scan == 0) {
+                if (cube_scan >= 0) {
                     int cube_index;
                     for (cube_index = 0; cube_index < all_cubes.count; cube_index++) {
                         char cube_rel[512], cube_source[768], panel_path[MAX_PATH_BUF], panel_sha[65];
