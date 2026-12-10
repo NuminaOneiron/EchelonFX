@@ -600,26 +600,6 @@
     "EFX_DOF_PhysicalBokehHeader",
     "EFX_DOF_PolygonalBokehHeader",
     "EFX_DOF_Quality",
-    "EFX_DOF_SkyAerialDesaturation",
-    "EFX_DOF_SkyAerialEnd",
-    "EFX_DOF_SkyAerialHeader",
-    "EFX_DOF_SkyAerialStart",
-    "EFX_DOF_SkyAerialStrength",
-    "EFX_DOF_SkyEnable",
-    "EFX_DOF_SkyHorizonColor",
-    "EFX_DOF_SkyHorizonHeader",
-    "EFX_DOF_SkyHorizonHeight",
-    "EFX_DOF_SkyHorizonSoftness",
-    "EFX_DOF_SkyImplementation",
-    "EFX_DOF_SkyPaletteHeader",
-    "EFX_DOF_SkyStrength",
-    "EFX_DOF_SkySunAzimuth",
-    "EFX_DOF_SkySunElevation",
-    "EFX_DOF_SkySunHeader",
-    "EFX_DOF_SkySunIntensity",
-    "EFX_DOF_SkySunSize",
-    "EFX_DOF_SkyTurbidity",
-    "EFX_DOF_SkyZenithColor",
     "EFX_DOF_SphericalAberration",
     "EFX_DOF_Strength",
     "EFX_DOF_Timer",
@@ -4481,11 +4461,7 @@
         "Focus Target & Depth",
         "Banding Detection",
         "Debanding Contribution",
-        "Dithering Signal",
-        "Sky Gradient",
-        "Sky Presence",
-        "Sun Disk",
-        "Aerial Perspective"
+        "Dithering Signal"
       ]
     },
     {
@@ -4710,90 +4686,6 @@
         "Ultra",
         "Global"
       ]
-    },
-    {
-      "n": "EFX_DOF_SkyAerialDesaturation",
-      "d": "0.35"
-    },
-    {
-      "n": "EFX_DOF_SkyAerialEnd",
-      "d": "0.95"
-    },
-    {
-      "n": "EFX_DOF_SkyAerialHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_DOF_SkyAerialStart",
-      "d": "0.25"
-    },
-    {
-      "n": "EFX_DOF_SkyAerialStrength",
-      "d": "0.65"
-    },
-    {
-      "n": "EFX_DOF_SkyEnable",
-      "d": "false"
-    },
-    {
-      "n": "EFX_DOF_SkyHorizonColor",
-      "d": "float3(0.72, 0.78, 0.82)"
-    },
-    {
-      "n": "EFX_DOF_SkyHorizonHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_DOF_SkyHorizonHeight",
-      "d": "0.52"
-    },
-    {
-      "n": "EFX_DOF_SkyHorizonSoftness",
-      "d": "0.1"
-    },
-    {
-      "n": "EFX_DOF_SkyImplementation",
-      "d": "0",
-      "i": [
-        "Analytic Sky",
-        "Aerial Perspective"
-      ]
-    },
-    {
-      "n": "EFX_DOF_SkyPaletteHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_DOF_SkyStrength",
-      "d": "1"
-    },
-    {
-      "n": "EFX_DOF_SkySunAzimuth",
-      "d": "45"
-    },
-    {
-      "n": "EFX_DOF_SkySunElevation",
-      "d": "35"
-    },
-    {
-      "n": "EFX_DOF_SkySunHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_DOF_SkySunIntensity",
-      "d": "2"
-    },
-    {
-      "n": "EFX_DOF_SkySunSize",
-      "d": "0.012"
-    },
-    {
-      "n": "EFX_DOF_SkyTurbidity",
-      "d": "3"
-    },
-    {
-      "n": "EFX_DOF_SkyZenithColor",
-      "d": "float3(0.25, 0.50, 0.85)"
     },
     {
       "n": "EFX_DOF_SphericalAberration",

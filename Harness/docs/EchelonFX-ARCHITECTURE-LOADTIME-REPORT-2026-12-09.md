@@ -204,7 +204,7 @@ The source already contains reusable Framework/Core components. The optimization
 | Volumetric ray tracing | `EchelonFX_RayTracingVolumetric.fxh` | Volumetric Dust and Volumetric Fog | New focused opt-in component |
 | Highlight/specular response | `EchelonFX_HighlightCore.fxh`, `EchelonFX_BrightPass.fxh` | Adaptive Lens and Virtual Lights; Bloom bright-pass | Keep separate contracts: light-highlight response is not interchangeable with a bloom extraction pass |
 | Spatial filtering and neighborhoods | `EchelonFX_Neighborhood.fxh`, `EchelonFX_DetailAnalysis.fxh`, `EchelonFX_GatherKernels.fxh`, `EchelonFX_Upsampling.fxh` | Denoisers, local contrast/sharpening, Bloom/Diffusion/Clarity, DoF | Existing focused optional modules retained |
-| Color and atmospheric | `EchelonFX_RayTracingColor.fxh`, LUT catalog, color/atmospheric effect-local operators | Temporal ray-tracing color handling, ColorTone, and the opt-in Sky Atmosphere path integrated into DepthOfField | No forced unification of distinct tone mapping and atmospheric models |
+| Color and atmospheric | `EchelonFX_RayTracingColor.fxh`, LUT catalog, color/atmospheric effect-local operators | Temporal ray-tracing color handling and ColorTone | No forced unification of distinct tone mapping models |
 | Noise and grain | `EchelonFX_FilmGrain.fxh` plus Kernel sampling/blue-noise contracts | Shared effect grain and sampling | Existing shared module retained |
 
 Header functions are not “compiled once” across all independent `.fx` translation units. The Framework can provide reusable intermediate textures and passes at runtime, but introducing those intermediates changes render ordering, resource lifetime, synchronization, and visual behavior. No Framework intermediate was added without equivalence and GPU-runtime validation.
@@ -285,7 +285,7 @@ No motion-history, exposure-history, focus-store, ping-pong, or other persistent
 
 ### 10.3 UI completeness and quality semantics
 
-The eight previously undocumented Sky Atmosphere controls now have descriptions covering their depth, blend, grain, debanding, dithering, bit-depth, and debug behavior. A validator check now requires a tooltip for every visible control while excluding hidden runtime uniforms and intentional ui_text section headings.
+The source-contract validator requires a tooltip for every visible control while excluding hidden runtime uniforms and intentional ui_text section headings.
 
 The UI audit parses 1,494 uniform declarations: 77 source-bound/hidden declarations, 1,340 user-facing controls, and 76 intentional ui_text documentation blocks. It reports zero missing tooltips, zero missing numeric ranges, zero malformed combo declarations, and zero unused uniforms. All 22 techniques retain their labels and tooltips.
 
@@ -358,7 +358,6 @@ The following table records the latest per-effect preprocessed output, compiler 
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Adaptive Lens | 345,072 | 243,848 | 38 | 156 | 12 | 12 | 9 | 39 |
 | Depth of Field | 145,857 | 138,828 | 6 | 75 | 5 | 5 | 7 | 24 |
-| Sky Atmosphere | 20,541 | 65,690 | 1 | 44 | 0 | 0 | 4 | 13 |
 | Volumetric Dust | 131,952 | 175,230 | 1 | 132 | 1 | 1 | 9 | 29 |
 | Volumetric Fog | 111,576 | 154,406 | 1 | 90 | 0 | 0 | 9 | 27 |
 | Bloom | 78,301 | 94,941 | 7 | 47 | 4 | 4 | 6 | 17 |
@@ -509,7 +508,6 @@ The modules are a single source of truth, not a cross-effect compiled binary. Re
 |---|---:|---:|---:|---:|
 | Adaptive Lens | 242,927 | 38 | 10 | 3 |
 | Depth of Field | 137,254 | 6 | 7 | 3 |
-| Sky Atmosphere | 64,116 | 1 | 4 | 3 |
 | Volumetric Dust | 175,053 | 1 | 10 | 3 |
 | Volumetric Fog | 154,228 | 1 | 10 | 3 |
 | Bloom | 94,484 | 7 | 8 | 3 |

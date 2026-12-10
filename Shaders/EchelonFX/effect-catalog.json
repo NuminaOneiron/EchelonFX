@@ -1543,7 +1543,7 @@
         "EFX_DOF_FocusStoreTex"
       ],
       "assetTextures": [],
-      "notes": "Six depth-of-field implementations with near/far layer separation and persistent focus. The integrated Sky Atmosphere group generates an analytic sky gradient, sun disk and depth-dependent aerial haze on the source samples before the DOF gathers, so the sky and horizon receive the same focus and circle-of-confusion blur.",
+      "notes": "Six depth-of-field implementations with near/far layer separation and persistent focus. The effect provides focus control, circle-of-confusion generation, near/far field blur, edge-aware layer reconstruction and bokeh simulation.",
       "uniformPrefix": "EFX_DOF_",
       "techniqueLabel": "EchelonFX | Depth of Field",
       "chromaticAberrationCapable": true,
@@ -1556,11 +1556,7 @@
         "Focus Target & Depth",
         "Banding Detection",
         "Debanding Contribution",
-        "Dithering Signal",
-        "Sky Gradient",
-        "Sky Presence",
-        "Sun Disk",
-        "Aerial Perspective"
+        "Dithering Signal"
       ],
       "debandDitherCapable": true,
       "systemGroupOrder": "blending-filmgrain-first",

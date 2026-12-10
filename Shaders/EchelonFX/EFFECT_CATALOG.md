@@ -248,7 +248,7 @@ The consumer-side temporal refinement group (sits between the primary group and 
 
 ## EchelonFX_DepthOfField
 
-*Photographic defocus — circle-of-confusion generation, near/far field blur, bokeh simulation and focus control — with an optional integrated Sky Atmosphere stage. When enabled, the analytic sky and aerial haze are applied to source samples before the near/far gathers, so they share the same focus and blur pipeline.*
+*Photographic defocus — circle-of-confusion generation, near/far field blur, bokeh simulation, edge-aware layer reconstruction and focus control.*
 
 **Implementation selector** — `EFX_DOF_Implementation` — *Implementation*:
 0. Fast Defocus — static depth-ramp defocus without per-tap depth sampling (the least expensive mode; the default).

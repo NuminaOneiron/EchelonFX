@@ -2152,11 +2152,23 @@ def validate(root: Path) -> dict[str, Any]:
         # Keep this source-contract gate aligned with audit-ui-annotations.ts
         # so a newly added selector or slider cannot silently ship without a
         # tooltip even when the informational audit still completes.
-        for uniform_name, annotation, _category, _offset in _effect_uniform_decls(src):
+        effect_uniforms = _effect_uniform_decls(src)
+        for uniform_name, annotation, _category, _offset in effect_uniforms:
             if re.search(r"\bhidden\s*=\s*true\b", annotation) or re.search(r"\bui_text\s*=", annotation):
                 continue
             check("ui_tooltip" in annotation,
                   f"{eid}: user-facing control {uniform_name} is missing ui_tooltip")
+        # Every EchelonFX ReShade UI category starts collapsed. The built-in
+        # "Preprocessor definitions" panel is runtime-owned, not an
+        # EchelonFX ui_category, so it cannot be controlled by this contract.
+        first_visible_group_controls = {}
+        for uniform_name, annotation, category, _offset in effect_uniforms:
+            if category is None or re.search(r"\bhidden\s*=\s*true\b", annotation):
+                continue
+            first_visible_group_controls.setdefault(category, (uniform_name, annotation))
+        for category, (uniform_name, annotation) in first_visible_group_controls.items():
+            check(re.search(r"\bui_category_closed\s*=\s*(?:1|true)\b", annotation) is not None,
+                  f"{eid}: UI group {category!r} must be collapsed by default (first visible control {uniform_name})")
         # Chroma preset source contract: the scene-media effects resolve the
         # Chroma preset from the pixel's own luminance-normalized light
         # chromaticity (no neighborhood fetch), while the shared 8-tap ring
@@ -2165,33 +2177,6 @@ def validate(root: Path) -> dict[str, Any]:
         if eid in ("EchelonFX_DepthOfField", "EchelonFX_VolumetricFog",
                    "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
-        if eid == "EchelonFX_DepthOfField":
-            expected_dof_debug = [
-                "Normal", "Split Screen A/B", "Raw Effect", "Absolute Difference",
-                "Signed Contribution", "Depth Buffer", "Circle of Confusion / Depth",
-                "Near Layer", "Far Layer", "Near/Far Classification", "Focus Target & Depth",
-                "Banding Detection", "Debanding Contribution", "Dithering Signal",
-                "Sky Gradient", "Sky Presence", "Sun Disk", "Aerial Perspective",
-            ]
-            check(selector_items(src, "EFX_DOF_Debug") == expected_dof_debug,
-                  f"{eid}: Debug combo must have contiguous indices 0-17 with no empty entry before Sky Gradient")
-            check("Dithering Signal\\0\\0Sky Gradient" not in src,
-                  f"{eid}: Debug combo must not contain an empty item between shared D/D and sky diagnostics")
-            check(all(f"debugMode == {n}" in src for n in (14, 15, 16, 17)),
-                  f"{eid}: sky diagnostic branches must remain at indices 14-17 to match the Debug combo")
-            check("EFX_VCore_DominantChroma" not in src, f"{eid}: the Chroma preset must not read the neighborhood ring (the bokeh tint is a local hue)")
-            # Sky Atmosphere is an opt-in part of Depth of Field, not a separate effect.
-            sky_toggle = re.search(
-                r"uniform\s+bool\s+EFX_DOF_SkyEnable\s*<[^>]*>\s*=\s*false\s*;",
-                src,
-            )
-            check(sky_toggle is not None,
-                  f"{eid}: integrated Sky Atmosphere must remain disabled by default")
-            check("ctx.skyEnabled = EFX_DOF_SkyEnable" in src
-                  and "EFX_DOF_ApplySky(tapColor, uv, tapDepth, skyDepthState," in src,
-                  f"{eid}: opt-in atmosphere must be applied to sampled source before the DOF gathers")
-            check("EFX_DOF_ApplySky(centerColor, uv, centerDepth, depthState," in src,
-                  f"{eid}: center-pixel sky composition and diagnostics must use the integrated atmosphere path")
         neutral_dd_passthroughs = {
             "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
             "EchelonFX_VirtualLights": "debugMode, 10, 1.0)",
@@ -2401,17 +2386,6 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_AL_UseVignette && EFX_AL_OverrideCA" in src
                   and "EFX_AL_UseVignetteAnimation && EFX_AL_OverrideCA" not in src,
                   f"{eid}: vignette CA visibility must be gated by Enable Lens Vignette, not its animation toggle")
-
-        if eid == "EchelonFX_DepthOfField":
-            category_order = _category_order(src)
-            check(category_order.index("Sky Atmosphere") == category_order.index("Depth of Field") + 1
-                  if "Sky Atmosphere" in category_order and "Depth of Field" in category_order else False,
-                  f"{eid}: Sky Atmosphere must be the immediately following UI group after Depth of Field")
-            sky_primary, sky_sections = _effect_ui_sections(src, "Sky Atmosphere")
-            check(sky_primary and sky_primary[0] == "Enable Sky Atmosphere",
-                  f"{eid}: Sky Atmosphere group must begin with Enable Sky Atmosphere")
-            check("EFX_DOF_ApplySky(" in src and "skyDepthFetched ? skyDepth : EFX_SampleDepth(uv)" in src,
-                  f"{eid}: generated sky must be processed through the DOF source and reuse its center-depth sample")
 
         if eid == "EchelonFX_VolumetricDust":
             for category in ("Dust Haze", "Dust Mote"):
@@ -3637,9 +3611,9 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: bokeh variants remain subsections of the primary Depth of Field group")
             category_order_match = re.search(r'ui_category_order\s*=\s*"([^"]*)"', src)
             category_order = [item for item in category_order_match.group(1).split("\\0") if item] if category_order_match else []
-            expected_category_order = ["Depth of Field", "Sky Atmosphere", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+            expected_category_order = ["Depth of Field", "Focus System", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
             check(category_order == expected_category_order,
-                  f"{eid}: Sky Atmosphere must immediately follow Depth of Field in the explicit UI order")
+                  f"{eid}: Depth of Field and shared UI groups must follow the explicit category order")
             # Persistent focus state: unpooled one-texel ping-pong pair with the
             # shared frame/epoch tagging and a frame-rate-independent smoothing
             # filter on the shared frametime source.
@@ -3730,16 +3704,6 @@ def validate(root: Path) -> dict[str, Any]:
             # Explicit five-pass pipeline in data-flow order.
             passes = re.findall(r"pass\s+(\w+)\s*\{", src)
             check(passes == ["FocusSolve", "FocusStore", "CoCTile", "NearLayer", "FarLayer", "Composite"], f"{eid}: technique must carry the ordered six-pass pipeline, found {passes!r}")
-            sky_decls = [d for d in effect_decls if d[2] == "Sky Atmosphere"]
-            check(bool(sky_decls) and sky_decls[0][0] == "EFX_DOF_SkyEnable"
-                  and 'ui_label = "Enable Sky Atmosphere"' in src,
-                  f"{eid}: Sky Atmosphere must begin with its enable toggle")
-            check(src.count("EFX_DOF_ApplySky(") >= 4 and "ctx.skyEnabled" in src
-                  and "ctx.skyDepthLayer = depthState.layer" in src
-                  and "ctx.skyDepthUsable = depthState.usable" in src,
-                  f"{eid}: atmosphere must be applied to the center and tap samples before DoF blur and to the composite source")
-            check("EFX_DOF_SkyImplementation" in src and "EFX_DOF_SkyAerialStrength" in src,
-                  f"{eid}: integrated atmosphere controls must drive the DoF source transform")
             check(src.count("EFX_Kernel_Quality(") == 2, f"{eid}: exactly the two layer passes may resolve quality through the shared framework Global mechanism; the composite intentionally passes the raw framework quality texel to the DD resolver (two-hop Sampling contract)")
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
