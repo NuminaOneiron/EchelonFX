@@ -209,7 +209,7 @@ def _fxh_combo_items(fxh_src: str, name: str) -> list[str] | None:
     raw = _fxh_define_value(fxh_src, name)
     if raw is None:
         return None
-    items = raw.split(r"\\0")
+    items = raw.split(r"\0")
     if items and items[-1] == "":
         items.pop()
     return items
@@ -218,7 +218,7 @@ def _fxh_combo_items(fxh_src: str, name: str) -> list[str] | None:
 def _png_dimensions(path: Path) -> tuple[int, int]:
     """Read the PNG signature and IHDR dimensions without decoding pixels."""
     raw = path.read_bytes()
-    if len(raw) < 24 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or raw[12:16] != b"IHDR":
+    if len(raw) < 24 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
         raise ValueError(f"{path.name}: missing PNG signature or IHDR")
     width, height = struct.unpack_from(">II", raw, 16)
     if width == 0 or height == 0:
@@ -241,13 +241,13 @@ def _catalog_label(stem: str) -> str:
         code = ord(char)
         if char == '"':
             char = "'"
-        if char == "\\\\":
+        if char == "\\":
             char = "/"
-        if char in "\\r\\n":
+        if char in "\r\n":
             char = " "
         if code < 32 or code == 127:
             continue
-        if char in " \\t":
+        if char in " \t":
             if last_space:
                 continue
             char = " "
@@ -1183,7 +1183,6 @@ def validate(root: Path) -> dict[str, Any]:
     expected_lut_source_paths: set[str] = set()
     expected_lut_panel_paths: set[str] = set()
     expected_profile_tiers: dict[str, list[int]] = {}
-    cube_sizes: dict[str, int] = {}
     cube_names = {p.stem.casefold() for p in lut_cubes}
     standard_cube_labels = {
         filename.casefold(): label
@@ -1203,7 +1202,6 @@ def validate(root: Path) -> dict[str, Any]:
         try:
             cube = parse_cube(cube_path)
             size = int(cube["size"])
-            cube_sizes[cube_path.name] = size
             panel_path = lut_dir / f"{cube_path.stem}.png"
             panel_source = f"EchelonFX/LUTs/{panel_path.name}"
             expected_lut_panel_paths.add(panel_source)
@@ -1281,7 +1279,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(set(lut_texture_dims) == expected_lut_panel_paths,
           "LUTCatalog texture declarations must reference every generated/recognized PNG atlas exactly once")
     direct_cube_sources = set(re.findall(
-        r'texture3D\\s+EFX_Catalog_LUT\\d+D\\s*<\\s*source\\s*=\\s*"([^"]+\\.cube)"',
+        r'texture3D\s+EFX_Catalog_LUT\d+D\s*<\s*source\s*=\s*"([^"]+\.cube)"',
         lut_fxh))
     expected_direct_cube_sources = {f"EchelonFX/LUTs/{p.name}" for p in lut_cubes}
     check(direct_cube_sources == expected_direct_cube_sources,

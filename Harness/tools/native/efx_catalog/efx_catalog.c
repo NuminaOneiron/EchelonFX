@@ -3160,22 +3160,22 @@ static int run_self_test(void)
                   "direct path dispatch mirrors the atlas ladder over tex3D");
             {
                 file_list all_cubes;
+                memset(&all_cubes, 0, sizeof(all_cubes));
                 int cube_scan = scan_dir(lut_dir, ".cube", &all_cubes);
                 CHECK(cube_scan == 0 && all_cubes.count == cat.lut_count,
                       "every synthetic CUBE source has one generated catalog texture entry");
                 if (cube_scan == 0) {
                     int cube_index;
                     for (cube_index = 0; cube_index < all_cubes.count; cube_index++) {
-                        char cube_source[768], panel_path[MAX_PATH_BUF], panel_sha[65];
+                        char cube_rel[512], cube_source[768], panel_path[MAX_PATH_BUF], panel_sha[65];
                         int entry_index = -1, k, panel_cols = 0, panel_rows = 0;
                         uint32_t panel_w = 0, panel_h = 0, want_w = 0, want_h = 0;
-                        snprintf(cube_source, sizeof(cube_source), "EchelonFX/LUTs/%s", all_cubes.names[cube_index]);
-                        snprintf(cube_source, sizeof(cube_source), "source = \\"%s\\"", cube_source);
+                        snprintf(cube_rel, sizeof(cube_rel), "EchelonFX/LUTs/%s", all_cubes.names[cube_index]);
+                        snprintf(cube_source, sizeof(cube_source), "source = \\"%s\\"", cube_rel);
                         CHECK(fxh_data && strstr((const char *)fxh_data, cube_source) != NULL,
                               "direct-cube catalog declares every CUBE source, including custom families");
                         for (k = 0; k < cat.lut_count; k++)
-                            if (cat.lut[k].has_cube &&
-                                strstr(cat.lut[k].source, all_cubes.names[cube_index]) != NULL) {
+                            if (cat.lut[k].has_cube && strcmp(cat.lut[k].source, cube_rel) == 0) {
                                 entry_index = k;
                                 break;
                             }
@@ -3194,8 +3194,6 @@ static int run_self_test(void)
                         }
                     }
                     file_list_free(&all_cubes);
-                } else {
-                    memset(&all_cubes, 0, sizeof(all_cubes));
                 }
             }
             free(fxh_data);
