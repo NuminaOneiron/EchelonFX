@@ -1003,6 +1003,18 @@ def validate(root: Path) -> dict[str, Any]:
           "catalogTool.textureResizerSource must point at the companion PNG optimizer source")
     check(resizer_tool_version == 3,
           "catalogTool.textureResizerToolVersion must be 3 for metadata-preserving PNG optimization")
+
+    # The runtime catalog resolver must consume the source tool version, not
+    # the retired validatedHarnessBuilds.textureResizer version (which remains
+    # in the manifest only as historical provenance).
+    harness_commands_path = root / "Harness" / "tools" / "harness" / "src" / "commands.ts"
+    check(harness_commands_path.is_file(), "Harness commands source must exist for catalog tool version resolution")
+    harness_commands = harness_commands_path.read_text(encoding="utf-8") if harness_commands_path.is_file() else ""
+    check("textureResizerToolVersion?: number" in harness_commands and
+          "metadata.catalogTool?.textureResizerToolVersion" in harness_commands,
+          "catalog resolver must read catalogTool.textureResizerToolVersion")
+    check("metadata.catalogTool?.portableTextureResizer?.binaryToolVersion" in harness_commands,
+          "catalog resolver must support the portable resizer version as a fallback")
     portable_resizer = catalog_tool.get("portableTextureResizer")
     check(isinstance(portable_resizer, dict)
           and portable_resizer.get("path") == "Shaders/EchelonFX/Tools/efx_texresize.exe",

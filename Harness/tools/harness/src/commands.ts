@@ -292,16 +292,24 @@ function expectedEfxToolVersions(cfg: ResolvedConfig): { catalog: number; resize
     const metadata = readJson<{
       catalogTool?: {
         toolVersion?: number;
+        textureResizerToolVersion?: number;
+        portableTextureResizer?: { binaryToolVersion?: number };
         validatedHarnessBuilds?: { textureResizer?: { toolVersion?: number } };
       };
     }>(metadataPath);
     return {
-      catalog: metadata.catalogTool?.toolVersion ?? 12,
-      resizer: metadata.catalogTool?.validatedHarnessBuilds?.textureResizer?.toolVersion ?? 2,
+      catalog: metadata.catalogTool?.toolVersion ?? 16,
+      // The native source version is authoritative. The portable binary pin
+      // is the next-best source for older manifests; validated harness builds
+      // remain the final compatibility fallback for pre-v3 metadata.
+      resizer: metadata.catalogTool?.textureResizerToolVersion
+        ?? metadata.catalogTool?.portableTextureResizer?.binaryToolVersion
+        ?? metadata.catalogTool?.validatedHarnessBuilds?.textureResizer?.toolVersion
+        ?? 3,
     };
   } catch {
-    // Keep the source contract explicit when metadata is unavailable or stale.
-    return { catalog: 15, resizer: 2 };
+    // Keep the current native source contract explicit when metadata is absent.
+    return { catalog: 16, resizer: 3 };
   }
 }
 
