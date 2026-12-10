@@ -1740,12 +1740,10 @@
         "Texture",
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -1806,7 +1804,7 @@
     },
     {
       "n": "EFX_AL_AnamorphicTint",
-      "d": "float3(0.137, 0.216, 1.0)"
+      "d": "float3(0.55, 0.75, 1.0)"
     },
     {
       "n": "EFX_AL_AnamorphicTintMode",
@@ -1814,12 +1812,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -2069,12 +2065,10 @@
         "Texture",
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -2337,16 +2331,14 @@
     },
     {
       "n": "EFX_AL_SpriteTintMode",
-      "d": "2",
+      "d": "0",
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -4398,16 +4390,14 @@
     },
     {
       "n": "EFX_DOF_BokehTintMode",
-      "d": "2",
+      "d": "0",
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -5326,12 +5316,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -5487,12 +5475,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -5888,12 +5874,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -9197,12 +9181,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -9417,12 +9399,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
@@ -9637,12 +9617,10 @@
       "i": [
         "Natural",
         "Chroma",
-        "Source",
-        "Warm",
-        "Cold",
-        "Custom",
         "Chromaticity Luma",
-        "Luminance Hue"
+        "Luminance Hue",
+        "Source",
+        "Custom"
       ]
     },
     {
