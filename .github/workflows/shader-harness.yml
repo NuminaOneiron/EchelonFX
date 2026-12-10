@@ -215,48 +215,54 @@ jobs:
           )
           $paths += (Get-ChildItem "Textures/EchelonFX/LensDirt" -File -Filter "*.png" | ForEach-Object { $_.FullName })
           $paths += (Get-ChildItem "Textures/EchelonFX/LUTs" -File -Filter "*.png" | ForEach-Object { $_.FullName })
-          git add -- $paths
-          if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Generated EchelonFX assets and portable tools are already current."
-          } else {
+          # The generated-artifact commit is permitted only on the designated
+          # feature branch. Never let this workflow update main or another ref.
+          $targetBranch = "work/echelonfx"
+          if ($env:GITHUB_REF_NAME -ne $targetBranch) {
+            throw "Refusing to sync generated EchelonFX assets to unexpected branch: $env:GITHUB_REF_NAME"
+          }
+
+          # The native compiler build may leave tracked local build outputs
+          # outside this asset allowlist. Keep those working-tree changes intact;
+          # only the explicit generated EchelonFX paths below are ever staged.
+          $pushSucceeded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            # Another workflow may have advanced the branch after checkout.
+            # Fetch and fast-forward the local ref/index without changing the
+            # generated working-tree files. Rebase is deliberately avoided:
+            # Git cannot merge concurrently regenerated .exe binaries.
+            git fetch origin "$targetBranch"
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch latest branch tip for $targetBranch." }
+            git reset --mixed FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the checkout with $targetBranch while preserving generated outputs." }
+
+            git add -- $paths
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
+            git diff --cached --quiet
+            $diffExitCode = $LASTEXITCODE
+            if ($diffExitCode -eq 0) {
+              Write-Host "Generated EchelonFX assets and portable tools are already current."
+              $pushSucceeded = $true
+              break
+            }
+            if ($diffExitCode -ne 1) {
+              throw "Could not inspect staged EchelonFX generated-artifact changes (git diff exit $diffExitCode)."
+            }
+
             git commit -m "Regenerate EchelonFX catalogs and portable tools"
             if ($LASTEXITCODE -ne 0) { throw "Could not commit regenerated EchelonFX assets." }
 
-            # This matrix job may finish after another run has advanced the
-            # branch. Rebase this narrow generated-artifact commit onto the
-            # current branch tip before pushing so stale checkouts do not fail
-            # with a non-fast-forward rejection.
-            git fetch origin "$env:GITHUB_REF_NAME"
-            if ($LASTEXITCODE -ne 0) { throw "Could not fetch latest branch tip for $env:GITHUB_REF_NAME." }
-            # Native compiler builds leave tracked local build outputs outside
-            # the asset allowlist above. Autostash those outputs while rebasing
-            # the generated-artifact commit; reapply them before the CI sweep.
-            git rebase --autostash FETCH_HEAD
-            if ($LASTEXITCODE -ne 0) { throw "Could not rebase regenerated EchelonFX assets onto $env:GITHUB_REF_NAME." }
-
-            # Another workflow may push between fetch/rebase and this push.
-            # Retry after refreshing the branch rather than failing on a
-            # transient non-fast-forward race.
-            $pushSucceeded = $false
-            for ($attempt = 1; $attempt -le 3; $attempt++) {
-              git push origin "HEAD:$env:GITHUB_REF_NAME"
-              $pushExitCode = $LASTEXITCODE
-              if ($pushExitCode -eq 0) {
-                $pushSucceeded = $true
-                break
-              }
-              if ($attempt -lt 3) {
-                Write-Host "Branch advanced during push (attempt $attempt); rebasing and retrying."
-                git fetch origin "$env:GITHUB_REF_NAME"
-                if ($LASTEXITCODE -ne 0) { throw "Could not refresh branch tip for $env:GITHUB_REF_NAME." }
-                git rebase --autostash FETCH_HEAD
-                if ($LASTEXITCODE -ne 0) { throw "Could not rebase regenerated EchelonFX assets on retry." }
-              }
+            git push origin "HEAD:$targetBranch"
+            $pushExitCode = $LASTEXITCODE
+            if ($pushExitCode -eq 0) {
+              $pushSucceeded = $true
+              break
             }
-            if (-not $pushSucceeded) { throw "Could not push regenerated EchelonFX assets to $env:GITHUB_REF_NAME after retries." }
+            if ($attempt -lt 3) {
+              Write-Host "Branch advanced during push (attempt $attempt); refreshing the ref and re-staging the generated outputs."
+            }
           }
+          if (-not $pushSucceeded) { throw "Could not synchronize regenerated EchelonFX assets to $targetBranch after 3 attempts." }
 
       # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
       # The subsequent full Windows validation exercises its child-process
