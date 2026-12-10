@@ -992,9 +992,11 @@ def validate(root: Path) -> dict[str, Any]:
           "Windows catalog build must execute its self-test with the paired resizer")
     check('/MT /Fe:' in catalog_build_cmd and '/MT /Fe:' in resizer_build_cmd,
           "Windows portable tools must use the statically linked MSVC runtime")
-    check('copy /y "%OUT%" "%ROOT%Shaders\\EchelonFX\\Tools\\efx_catalog.exe"' in catalog_build_cmd
+    check('copy /y "%OUT%" "%PACK_DIR%\\efx_catalog.exe"' in catalog_build_cmd
           and 'copy /y "%OUT%" "%PACK_EXE%"' in resizer_build_cmd,
           "Windows build must stage both companion executables in Shaders/EchelonFX/Tools")
+    check('set "PACK_DIR=%ROOT%\\Shaders\\EchelonFX\\Tools"' in catalog_build_cmd,
+          "Windows catalog build must construct a separator-safe portable tools directory")
 
     resizer_tool_version = catalog_tool.get("textureResizerToolVersion")
     check(catalog_tool.get("textureResizerSource") == "Harness/tools/native/efx_texresize/efx_texresize.c",

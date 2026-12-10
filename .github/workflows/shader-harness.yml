@@ -41,7 +41,8 @@ on:
       - '.github/workflows/**'
   workflow_dispatch:
 
-# Read-only checkout; the harness writes only to the ephemeral runner.
+# The harness writes to the ephemeral runner. The Windows job can sync validated
+# generated EchelonFX assets and portable tools back to the current feature branch.
 permissions:
   contents: read
 
@@ -54,6 +55,8 @@ jobs:
     name: harness (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -194,6 +197,92 @@ jobs:
         env:
           HARNESS_PROFILE_ENTRY_POINTS: '1'
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      - name: Refresh portable EchelonFX tool provenance
+        if: success() && matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          $catalog = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_catalog.exe"
+          $resizer = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_texresize.exe"
+          if (-not (Test-Path $catalog) -or -not (Test-Path $resizer)) { throw "Portable EchelonFX tool pair is incomplete." }
+          $catalogVersionText = (& $catalog --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $catalogVersionText -notmatch 'efx_catalog\s+16
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+) { throw "Unexpected portable catalog version: $catalogVersionText" }
+          $resizerVersionText = (& $resizer --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $resizerVersionText -notmatch 'efx_texresize\s+3
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+) { throw "Unexpected portable resizer version: $resizerVersionText" }
+          $manifestPath = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json"
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $manifest.catalogTool.portableExecutable.sha256 = (Get-FileHash $catalog -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest.catalogTool.portableExecutable.binaryToolVersion = 16
+          $manifest.catalogTool.portableExecutable.rebuildRequired = $false
+          $manifest.catalogTool.portableTextureResizer.sha256 = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest.catalogTool.portableTextureResizer.binaryToolVersion = 3
+          $manifest.catalogTool.portableTextureResizer.rebuildRequired = $false
+          $json = $manifest | ConvertTo-Json -Depth 100
+          Set-Content -Path $manifestPath -Value ($json + "`n") -Encoding utf8
+
+      - name: Commit regenerated EchelonFX assets and portable tools
+        if: success() && matrix.os == 'windows-2025' && github.event_name != 'pull_request' && github.ref == 'refs/heads/work/echelonfx'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $paths = @(
+            "Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh",
+            "Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh",
+            "Shaders/EchelonFX/Tools/efx_catalog.exe",
+            "Shaders/EchelonFX/Tools/efx_texresize.exe",
+            "Shaders/EchelonFX/effect-catalog.json"
+          )
+          $paths += (Get-ChildItem "Textures/EchelonFX/LensDirt" -File -Filter "*.png" | ForEach-Object { $_.FullName })
+          $paths += (Get-ChildItem "Textures/EchelonFX/LUTs" -File -Filter "*.png" | ForEach-Object { $_.FullName })
+          git add -- $paths
+          if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Generated EchelonFX assets and portable tools are already current."
+            exit 0
+          }
+          git commit -m "Regenerate EchelonFX catalogs and portable tools [skip ci]"
+          if ($LASTEXITCODE -ne 0) { throw "Could not commit regenerated EchelonFX assets." }
+          git push origin "HEAD:$env:GITHUB_REF_NAME"
+          if ($LASTEXITCODE -ne 0) { throw "Could not push regenerated EchelonFX assets to $env:GITHUB_REF_NAME." }
+
 
       # Upload on success as well as failure: the JSON report contains the
       # per-compiler durationMs values needed for timing history.
