@@ -3158,6 +3158,46 @@ static int run_self_test(void)
             CHECK(fxh_data && strstr((const char *)fxh_data, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)") != NULL &&
                   strstr((const char *)fxh_data, "tex3D(tex, coord)") != NULL,
                   "direct path dispatch mirrors the atlas ladder over tex3D");
+            {
+                file_list all_cubes;
+                int cube_scan = scan_dir(lut_dir, ".cube", &all_cubes);
+                CHECK(cube_scan == 0 && all_cubes.count == cat.lut_count,
+                      "every synthetic CUBE source has one generated catalog texture entry");
+                if (cube_scan == 0) {
+                    int cube_index;
+                    for (cube_index = 0; cube_index < all_cubes.count; cube_index++) {
+                        char cube_source[768], panel_path[MAX_PATH_BUF], panel_sha[65];
+                        int entry_index = -1, k, panel_cols = 0, panel_rows = 0;
+                        uint32_t panel_w = 0, panel_h = 0, want_w = 0, want_h = 0;
+                        snprintf(cube_source, sizeof(cube_source), "EchelonFX/LUTs/%s", all_cubes.names[cube_index]);
+                        snprintf(cube_source, sizeof(cube_source), "source = \\"%s\\"", cube_source);
+                        CHECK(fxh_data && strstr((const char *)fxh_data, cube_source) != NULL,
+                              "direct-cube catalog declares every CUBE source, including custom families");
+                        for (k = 0; k < cat.lut_count; k++)
+                            if (cat.lut[k].has_cube &&
+                                strstr(cat.lut[k].source, all_cubes.names[cube_index]) != NULL) {
+                                entry_index = k;
+                                break;
+                            }
+                        CHECK(entry_index >= 0,
+                              "each CUBE source maps to a generated LUT catalog entry");
+                        if (entry_index >= 0) {
+                            snprintf(panel_path, sizeof(panel_path), "%s", cat.lut[entry_index].gen_path);
+                            panel_dims(cat.lut[entry_index].size, &want_w, &want_h, &panel_cols, &panel_rows);
+                            CHECK(file_exists(panel_path) == 1 &&
+                                  png_read_ihdr(panel_path, &panel_w, &panel_h) == 0 &&
+                                  panel_w == want_w && panel_h == want_h,
+                                  "every CUBE emits a correctly-sized PNG slice-grid panel");
+                            CHECK(sha256_file(panel_path, panel_sha) == 0 &&
+                                  strcmp(panel_sha, cat.lut[entry_index].gen_sha) == 0,
+                                  "every CUBE panel is losslessly optimized before catalog hashing");
+                        }
+                    }
+                    file_list_free(&all_cubes);
+                } else {
+                    memset(&all_cubes, 0, sizeof(all_cubes));
+                }
+            }
             free(fxh_data);
             {
                 uint32_t pw, ph, w = 0, h = 0;

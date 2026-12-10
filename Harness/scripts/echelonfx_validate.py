@@ -203,6 +203,59 @@ def _panel_dims(size):
         cols += 1
     rows = (size + cols - 1) // cols
     return cols, rows, size * cols, size * rows
+
+def _fxh_combo_items(fxh_src: str, name: str) -> list[str] | None:
+    """Decode one generated ReShade combo's NUL-separated ui_items macro."""
+    raw = _fxh_define_value(fxh_src, name)
+    if raw is None:
+        return None
+    items = raw.split(r"\\0")
+    if items and items[-1] == "":
+        items.pop()
+    return items
+
+
+def _png_dimensions(path: Path) -> tuple[int, int]:
+    """Read the PNG signature and IHDR dimensions without decoding pixels."""
+    raw = path.read_bytes()
+    if len(raw) < 24 or raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or raw[12:16] != b"IHDR":
+        raise ValueError(f"{path.name}: missing PNG signature or IHDR")
+    width, height = struct.unpack_from(">II", raw, 16)
+    if width == 0 or height == 0:
+        raise ValueError(f"{path.name}: PNG dimensions must be nonzero")
+    return width, height
+
+
+def _png_lut_size(path: Path) -> int | None:
+    """Infer a supported 3D-LUT size from its canonical slice-grid dimensions."""
+    width, height = _png_dimensions(path)
+    return next((size for size in range(2, 66)
+                 if _panel_dims(size)[2:] == (width, height)), None)
+
+
+def _catalog_label(stem: str) -> str:
+    """Mirror the C generator's UI-label sanitation for ordinary filenames."""
+    out: list[str] = []
+    last_space = True
+    for char in stem:
+        code = ord(char)
+        if char == '"':
+            char = "'"
+        if char == "\\\\":
+            char = "/"
+        if char in "\\r\\n":
+            char = " "
+        if code < 32 or code == 127:
+            continue
+        if char in " \\t":
+            if last_space:
+                continue
+            char = " "
+            last_space = True
+        else:
+            last_space = False
+        out.append(char)
+    return "".join(out)
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1008,6 +1061,12 @@ def validate(root: Path) -> dict[str, Any]:
           "Windows build must stage both companion executables in Shaders/EchelonFX/Tools")
     check('set "PACK_DIR=%ROOT%\\Shaders\\EchelonFX\\Tools"' in catalog_build_cmd,
           "Windows catalog build must construct a separator-safe portable tools directory")
+    check('efx_texresize.exe" "$DIR/../efx_texresize/efx_texresize.c"' in catalog_build_sh
+          and 'efx_catalog.exe" "$DIR/efx_catalog.c"' in catalog_build_sh,
+          "Linux cross-build must produce the portable Windows catalog/resizer pair from current sources")
+    check("x86_64-w64-mingw32-gcc" in catalog_build_sh
+          and "zig cc -target x86_64-windows-gnu" in catalog_build_sh,
+          "Linux cross-build must support both MinGW-w64 and Zig Windows toolchains")
 
     resizer_tool_version = catalog_tool.get("textureResizerToolVersion")
     check(catalog_tool.get("textureResizerSource") == "Harness/tools/native/efx_texresize/efx_texresize.c",
@@ -1062,6 +1121,202 @@ def validate(root: Path) -> dict[str, Any]:
           "native catalog self-test must validate PNG-only LUT tier-family grouping")
     check("PNG tier family increments profile count once, not once per quality tier" in catalog_source,
           "native catalog self-test must ensure a tier family adds exactly one selector option")
+
+    # Live asset-to-catalog integration oracle. The native self-test builds
+    # synthetic trees; this second layer re-derives the real checked-in tree
+    # and proves every supported file reaches the generated ReShade resources
+    # and combo metadata (including the opt-in direct-CUBE declarations).
+    dirt_dir = root / "Textures" / "EchelonFX" / "LensDirt"
+    lut_dir = root / "Textures" / "EchelonFX" / "LUTs"
+    dirt_fxh_path = group / "Catalogs" / "EchelonFX_DirtCatalog.fxh"
+    lut_fxh_path = group / "Catalogs" / "EchelonFX_LUTCatalog.fxh"
+    dirt_fxh = dirt_fxh_path.read_text(encoding="utf-8") if dirt_fxh_path.is_file() else ""
+    lut_fxh = lut_fxh_path.read_text(encoding="utf-8") if lut_fxh_path.is_file() else ""
+    check(dirt_dir.is_dir(), "live LensDirt asset directory must exist")
+    check(lut_dir.is_dir(), "live LUT asset directory must exist")
+
+    def direct_files(folder: Path, suffix: str) -> list[Path]:
+        if not folder.is_dir():
+            return []
+        return sorted((p for p in folder.iterdir()
+                       if p.is_file() and p.suffix.casefold() == suffix.casefold()),
+                      key=lambda p: (p.name.casefold(), p.name))
+
+    dirt_pngs = direct_files(dirt_dir, ".png")
+    dirt_sources = {f"EchelonFX/LensDirt/{p.name}" for p in dirt_pngs}
+    dirt_provenance = _fxh_provenance(dirt_fxh, "dirt")
+    dirt_texture_dims = _fxh_texture_dims(dirt_fxh, "EFX_Catalog_Dirt")
+    dirt_items = _fxh_combo_items(dirt_fxh, "EFX_CATALOG_DIRT_ITEMS")
+    check(set(dirt_provenance) == dirt_sources,
+          "DirtCatalog provenance must contain every and only direct-child LensDirt PNG")
+    check(set(dirt_texture_dims) == dirt_sources,
+          "DirtCatalog texture declarations must reference every and only LensDirt PNG")
+    check(_fxh_define_int(dirt_fxh, "EFX_CATALOG_DIRT_COUNT") == len(dirt_pngs),
+          "DirtCatalog count must equal the number of LensDirt PNG files")
+    standard_by_name = {p.name.casefold(): p for p in dirt_pngs}
+    ordered_dirt = [standard_by_name[name.casefold()] for name in DIRT_STANDARD_FILES
+                    if name.casefold() in standard_by_name]
+    ordered_dirt.extend(p for p in dirt_pngs
+                        if p.name.casefold() not in {n.casefold() for n in DIRT_STANDARD_FILES})
+    expected_dirt_items = [_catalog_label(p.stem) for p in ordered_dirt]
+    check(dirt_items == expected_dirt_items,
+          "DirtCatalog ui_items must expose every dirt filename in stable-prefix/deterministic order")
+    for path in dirt_pngs:
+        source = f"EchelonFX/LensDirt/{path.name}"
+        try:
+            width, height = _png_dimensions(path)
+            check((width, height) == (1920, 1080),
+                  f"LensDirt image must be standardized to 1920x1080: {path.name}")
+            check(dirt_texture_dims.get(source) == (1920, 1080),
+                  f"DirtCatalog declaration must carry 1920x1080 for {path.name}")
+            if source in dirt_provenance:
+                actual_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+                check(dirt_provenance[source] == actual_sha,
+                      f"DirtCatalog provenance hash must match the optimized source: {path.name}")
+        except (OSError, ValueError, struct.error) as exc:
+            check(False, f"LensDirt PNG must have a readable IHDR: {path.name}: {exc}")
+
+    lut_cubes = direct_files(lut_dir, ".cube")
+    lut_pngs = direct_files(lut_dir, ".png")
+    lut_provenance = _fxh_provenance(lut_fxh, "lut")
+    lut_texture_dims = _fxh_texture_dims(lut_fxh, "EFX_Catalog_LUT")
+    expected_lut_source_paths: set[str] = set()
+    expected_lut_panel_paths: set[str] = set()
+    expected_profile_tiers: dict[str, list[int]] = {}
+    cube_sizes: dict[str, int] = {}
+    cube_names = {p.stem.casefold() for p in lut_cubes}
+    standard_cube_labels = {
+        filename.casefold(): label
+        for label, filenames in LUT_STANDARD.items()
+        for filename in filenames
+    }
+
+    # The shipped CUBE set is mandatory, and each source must produce a
+    # correctly-sized, hashed and catalog-declared optimized PNG atlas.
+    for standard_label, standard_names in LUT_STANDARD.items():
+        for filename in standard_names:
+            check(filename.casefold() in {p.name.casefold() for p in lut_cubes},
+                  f"required built-in LUT CUBE source is missing: {filename}")
+    for cube_path in lut_cubes:
+        source_path = f"EchelonFX/LUTs/{cube_path.name}"
+        expected_lut_source_paths.add(source_path)
+        try:
+            cube = parse_cube(cube_path)
+            size = int(cube["size"])
+            cube_sizes[cube_path.name] = size
+            panel_path = lut_dir / f"{cube_path.stem}.png"
+            panel_source = f"EchelonFX/LUTs/{panel_path.name}"
+            expected_lut_panel_paths.add(panel_source)
+            check(panel_path.is_file(),
+                  f"every CUBE source must have its generated PNG atlas: {cube_path.name}")
+            if panel_path.is_file():
+                panel_dims = _png_dimensions(panel_path)
+                _cols, _rows, expected_width, expected_height = _panel_dims(size)
+                check(panel_dims == (expected_width, expected_height),
+                      f"generated CUBE atlas dimensions must match its 3D grid: {panel_path.name}")
+                check(lut_texture_dims.get(panel_source) == panel_dims,
+                      f"LUTCatalog texture dimensions must match its generated atlas: {panel_path.name}")
+                entry = lut_provenance.get(source_path)
+                check(entry is not None,
+                      f"LUTCatalog provenance must include CUBE source: {cube_path.name}")
+                if entry is not None:
+                    check(entry[0] == cube["sha256"],
+                          f"LUTCatalog source hash must match CUBE input: {cube_path.name}")
+                    check(entry[1] == panel_source,
+                          f"LUTCatalog generated path must point beside its CUBE source: {cube_path.name}")
+                    check(entry[2] == hashlib.sha256(panel_path.read_bytes()).hexdigest(),
+                          f"LUTCatalog generated hash must match optimized CUBE atlas: {panel_path.name}")
+            family, suffix_tier = lut_family_and_tier(cube_path.stem)
+            if suffix_tier is not None:
+                check(suffix_tier == size,
+                      f"CUBE filename tier suffix must match LUT_3D_SIZE: {cube_path.name}")
+            profile_label = standard_cube_labels.get(cube_path.name.casefold(), f"Custom: {family}")
+            expected_profile_tiers.setdefault(profile_label, []).append(size)
+        except (OSError, UnicodeError, ValueError, IndexError, struct.error) as exc:
+            check(False, f"LUT CUBE must parse and generate a catalog atlas: {cube_path.name}: {exc}")
+
+    # Unpaired PNGs are direct LUT sources only when their dimensions describe
+    # a supported slice-grid atlas. Other PNGs remain valid assets but must not
+    # silently become selector entries. Catalog --check separately verifies
+    # that every one of these PNGs has the optimizer's deterministic output.
+    for png_path in lut_pngs:
+        if png_path.stem.casefold() in cube_names:
+            matching_cube = next(p for p in lut_cubes if p.stem.casefold() == png_path.stem.casefold())
+            check(png_path.name == f"{matching_cube.stem}.png",
+                  f"paired LUT PNG must use the canonical CUBE panel filename: {png_path.name}")
+            continue
+        try:
+            inferred_size = _png_lut_size(png_path)
+            if inferred_size is None:
+                check(f"EchelonFX/LUTs/{png_path.name}" not in lut_provenance,
+                      f"non-atlas PNG artwork must not be exposed as a LUT profile: {png_path.name}")
+                continue
+            source_path = f"EchelonFX/LUTs/{png_path.name}"
+            expected_lut_source_paths.add(source_path)
+            expected_lut_panel_paths.add(source_path)
+            family, suffix_tier = lut_family_and_tier(png_path.stem)
+            if suffix_tier is not None:
+                check(suffix_tier == inferred_size,
+                      f"PNG LUT filename tier suffix must match inferred atlas size: {png_path.name}")
+            entry = lut_provenance.get(source_path)
+            check(entry is not None,
+                  f"LUTCatalog provenance must include recognized PNG-only LUT: {png_path.name}")
+            if entry is not None:
+                actual_sha = hashlib.sha256(png_path.read_bytes()).hexdigest()
+                check(entry[0] == actual_sha and entry[2] == actual_sha,
+                      f"PNG-only LUT provenance must match the optimized file: {png_path.name}")
+                check(entry[1] == source_path,
+                      f"PNG-only LUT generated path must remain the source path: {png_path.name}")
+            _cols, _rows, expected_width, expected_height = _panel_dims(inferred_size)
+            check(_png_dimensions(png_path) == (expected_width, expected_height),
+                  f"PNG-only LUT must match its inferred slice-grid dimensions: {png_path.name}")
+            check(lut_texture_dims.get(source_path) == (expected_width, expected_height),
+                  f"LUTCatalog declaration must match PNG-only atlas dimensions: {png_path.name}")
+            expected_profile_tiers.setdefault(f"Custom PNG: {family}", []).append(inferred_size)
+        except (OSError, ValueError, IndexError, struct.error) as exc:
+            check(False, f"LUT PNG must have a valid atlas header: {png_path.name}: {exc}")
+
+    check(set(lut_provenance) == expected_lut_source_paths,
+          "LUTCatalog provenance must include every CUBE and recognized PNG LUT source exactly once")
+    check(set(lut_texture_dims) == expected_lut_panel_paths,
+          "LUTCatalog texture declarations must reference every generated/recognized PNG atlas exactly once")
+    direct_cube_sources = set(re.findall(
+        r'texture3D\\s+EFX_Catalog_LUT\\d+D\\s*<\\s*source\\s*=\\s*"([^"]+\\.cube)"',
+        lut_fxh))
+    expected_direct_cube_sources = {f"EchelonFX/LUTs/{p.name}" for p in lut_cubes}
+    check(direct_cube_sources == expected_direct_cube_sources,
+          "LUTCatalog direct-cube block must declare every CUBE source, including custom tier files")
+
+    lut_items = _fxh_combo_items(lut_fxh, "EFX_CATALOG_LUT_ITEMS")
+    check(_fxh_define_int(lut_fxh, "EFX_CATALOG_LUT_PROFILE_COUNT") == (len(lut_items) if lut_items is not None else -1),
+          "LUTCatalog profile count must equal its ui_items option count")
+    if lut_items is None:
+        check(False, "LUTCatalog must define EFX_CATALOG_LUT_ITEMS")
+        lut_items = []
+    check(bool(lut_items) and lut_items[0] == "None",
+          "LUTCatalog must retain None at selector index zero")
+    builtin_prefix = ["None", *LUT_STANDARD.keys()]
+    check(lut_items[:len(builtin_prefix)] == builtin_prefix,
+          "LUTCatalog must preserve the shipped LUT selector prefix and indices")
+    check(len(lut_items) == len(set(lut_items)),
+          "LUTCatalog must not expose duplicate profile labels")
+    expected_profile_labels = set(expected_profile_tiers)
+    check(set(lut_items[1:]) == expected_profile_labels,
+          "LUTCatalog selector options must match every discovered CUBE/PNG LUT family")
+    tier_info = _fxh_define_value(lut_fxh, "EFX_CATALOG_LUT_TIER_INFO") or ""
+    for profile_index, label in enumerate(lut_items[1:], 1):
+        tiers = sorted(expected_profile_tiers.get(label, []))
+        check(bool(tiers),
+              f"LUTCatalog profile has no discovered source tier: {label}")
+        check(len(tiers) == len(set(tiers)),
+              f"LUTCatalog source family contains duplicate quality tiers: {label}")
+        tier_text = ",".join(str(size) for size in tiers)
+        check(_fxh_define_int(lut_fxh, f"EFX_CATALOG_LUT_PROFILE_{profile_index}_TIER_COUNT") == len(tiers),
+              f"LUTCatalog tier-count metadata must match discovered assets: {label}")
+        check(_fxh_define_value(lut_fxh, f"EFX_CATALOG_LUT_PROFILE_{profile_index}_TIERS") == tier_text,
+              f"LUTCatalog tier metadata must list detected sizes in ascending order: {label}")
+        check(f"{label}: {'/'.join(str(size) for size in tiers)}" in tier_info,
+              f"LUTCatalog tier summary must report all detected quality levels: {label}")
 
     stress_resolutions = stress_config.get("scenarios", {}).get("resolution-extremes", {}).get("values", [])
     resolution_pairs = {(item.get("width"), item.get("height")) for item in stress_resolutions if isinstance(item, dict)}
