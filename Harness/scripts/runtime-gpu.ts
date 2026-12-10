@@ -2168,11 +2168,11 @@ OpMemberName %_struct_2 4 "Steps"
   const vk = vulkanEnvFor(harnessRoot);
   const selfOk = vk.ok && runBin(vkexec, ['self-check'], vk.env, 30000).status === 0;
   if (!selfOk) {
-    // E2E checks require a runnable Vulkan execution host. The harness
-    // contract is capability-gated: report the missing host as SKIP rather
-    // than turning an otherwise healthy static/unit self-test red.
+    // E2E checks require a runnable Vulkan execution host. Keep running the
+    // pure fuzz/packing/golden assertions below and skip only GPU-dependent
+    // checks so a headless runner does not turn missing hardware into a test
+    // failure or lose coverage of the non-GPU test cases.
     console.log('SKIP e2e: lavapipe/vkexec execution host is not runnable in this environment');
-    return failed === 0 ? 0 : 1;
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rgpu-selftest-'));
   const ctx: EffectCtx = {
@@ -2186,6 +2186,7 @@ OpMemberName %_struct_2 4 "Steps"
     return runPass(ctx, mod, fx, 'fixture.fx', technique, mod.techniques.find((t) => t.name === technique)!.passes[passIdx], passIdx, group);
   };
 
+  if (selfOk) {
   const vA = runFixture(fixtureUniformFx(), 'FixtureTint', 0);
   check('e2e: uniform-driven graphics pass executes', vA.verdict === 'PASS', `${vA.verdict} ${vA.detail}`);
   check('e2e: uniform default reached the shader (mean ~ [0.5, 0.5, 0.25, 1])',
@@ -2202,6 +2203,7 @@ OpMemberName %_struct_2 4 "Steps"
 
   const vM = runFixture(fixtureMrtFx(), 'FixtureMRT', 0);
   check('e2e: MRT pass -> DECLINE with reason', vM.verdict === 'DECLINE' && /multi-RT/.test(vM.detail), `${vM.verdict} ${vM.detail}`);
+  }
 
   // ---- fuzz machinery (tier-3 item 11) ----
   const rngA = mulberry32(1234);
@@ -2283,7 +2285,7 @@ OpMemberName %_struct_2 4 "Steps"
 
   // ---- e2e fuzz: overrides reach the GPU, NaN catcher works ----
   if (!selfOk) {
-    check('e2e fuzz: execution host available', false, 'lavapipe/vkexec not runnable here');
+    console.log('SKIP e2e fuzz: Vulkan execution host unavailable; pure fuzz assertions ran.');
   } else {
     const modT = parseModule(fixtureUniformFx(), 'fixture.fx');
     const passT = modT.techniques.find((t) => t.name === 'FixtureTint')!.passes[0];
