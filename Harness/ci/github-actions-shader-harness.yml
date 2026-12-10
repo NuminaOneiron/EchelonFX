@@ -149,8 +149,6 @@ jobs:
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        env:
-          HARNESS_VULKAN_ICD: ${{ env.HARNESS_VULKAN_ICD }}
         run: bash Harness/ci/run-local.sh --skip-setup
 
       - name: Validate all shader groups vs baseline (Windows)
