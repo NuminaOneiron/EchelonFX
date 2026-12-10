@@ -2390,7 +2390,7 @@ def validate(root: Path) -> dict[str, Any]:
                 normalized_jitter_src = re.sub(r"\s+", " ", src)
                 if eid == "EchelonFX_AmbientOcclusion":
                     check(
-                        "const bool aoJitterRotates = rtState.temporalJitter && (EFX_AO_RTImplementation == 2 || EFX_AO_RTImplementation == 6)" in normalized_jitter_src
+                        "const bool aoJitterRotates = rtState.temporalJitter || EFX_AO_RTImplementation == 2 || EFX_AO_RTImplementation == 6;" in normalized_jitter_src
                         and "EFX_RT_JitterEx(pos.xy, aoJitterRotates, rtState.jitterPattern)" in normalized_jitter_src,
                         f"{eid}: stochastic temporal rotation must follow the resolved Jitter Pattern only for temporal implementations")
                 else:
