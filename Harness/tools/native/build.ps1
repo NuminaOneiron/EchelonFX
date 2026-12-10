@@ -147,8 +147,14 @@ foreach ($probe in $probes) {
     # Invoke the native executable directly. Routing through cmd.exe /c
     # double-quotes a quoted executable path and can swallow stdout for native
     # console tools on Windows, causing a healthy --self-test to look silent.
-    $probeArgs = if ($probe.args) { @($probe.args -split '\\s+') } else { @() }
-    $out = (& $exe @probeArgs 2>&1 | Out-String)
+    # Current smoke tests take either no argument or one token.
+    # Pass it directly so PowerShell does not interpret the hashtable's args
+    # field as an empty splatted array on Windows.
+    if ($probe.args) {
+        $out = (& $exe $probe.args 2>&1 | Out-String)
+    } else {
+        $out = (& $exe 2>&1 | Out-String)
+    }
     $probeExitCode = $LASTEXITCODE
     $exitMismatch = $null -ne $probe.expectedExit -and $probeExitCode -ne $probe.expectedExit
     if ($exitMismatch -or $out -notmatch [regex]::Escape($probe.marker)) {
