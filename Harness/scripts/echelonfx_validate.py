@@ -945,7 +945,7 @@ def validate(root: Path) -> dict[str, Any]:
         "static int build_lut_catalog(const char *root, catalog *cat)",
         "Optimize every unpaired PNG before testing",
         "source preflight rejects a corrupt unpaired LUT PNG before resizing dirt",
-        "unrecognized PNG is still optimized but not cataloged",
+        "unrecognized LUT PNG is still optimized but not cataloged",
         "self-test standardizes and losslessly optimizes dirt fixtures before catalog generation",
     ):
         check(required in catalog_source,
