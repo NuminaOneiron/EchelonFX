@@ -401,10 +401,10 @@ float EFX_DepthRegion(float2 uv, int mode, float customNear, float customFar, fl
 //                (Textures/EchelonFX/EFX_BlueNoise64.png, first produced for
 //                the HDR & Film Color effect's output dither and promoted to
 //                the framework-wide system), point-sampled and tiled, which
-//                gives the perturbation a true blue-noise error spectrum.
+//                is intended to produce a blue-noise-like high-pass spatial error pattern (not a spectrally certified STBP set).
 //                Both patterns are deterministic per pixel with no temporal
 //                term. A white-noise hash mode was evaluated and rejected:
-//                its spectrum is strictly worse and a temporal term would
+//                its unstructured spatial pattern was not selected and a temporal term would
 //                introduce the flicker this system must avoid; an Interleaved
 //                Gradient Noise stand-in was also evaluated and superseded by
 //                the in-project tile (no texture-free compromise is needed).

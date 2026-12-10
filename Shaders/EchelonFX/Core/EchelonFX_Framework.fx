@@ -486,7 +486,7 @@ uniform int EFX_Framework_DitherMode <
     ui_label = "Dithering System";
     ui_type = "combo";
     ui_items = "Off\0Ordered\0Blue Noise\0";
-    ui_tooltip = "Global dithering system, applied by the framework's full-screen pass after debanding. Off costs nothing. Ordered applies a deterministic 8x8 Bayer matrix (stable spatial grid, no texture fetch). Blue Noise samples a shared 64x64 blue-noise tile (point-sampled and tiled), which gives the perturbation a true blue-noise error spectrum. Both are temporally stable by design - no frame-varying term - and their amplitude is exactly bounded to half an LSB of the resolved output bit depth scaled by Dithering Strength, so dithering can never push a color beyond one quantization step.";
+    ui_tooltip = "Global dithering system, applied by the framework's full-screen pass after debanding. Off costs nothing. Ordered applies a deterministic 8x8 Bayer matrix (stable spatial grid, no texture fetch). Blue Noise samples the shared 64x64 high-pass-ranked, blue-noise-inspired tile (point-sampled and tiled; not a spectrally certified STBP set). Both are temporally stable by design - no frame-varying term - and their amplitude is exactly bounded to half an LSB of the resolved output bit depth scaled by Dithering Strength, so dithering can never push a color beyond one quantization step.";
 > = 0;
 uniform float EFX_Framework_DitherStrength <
     __UNIFORM_SLIDER_FLOAT1

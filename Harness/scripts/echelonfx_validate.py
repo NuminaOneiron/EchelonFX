@@ -950,8 +950,24 @@ def validate(root: Path) -> dict[str, Any]:
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_policy_notes = framework_policy.get("notes", "") if isinstance(framework_policy, dict) else ""
     check("shared 13x1 RGBA16F control texture" in framework_policy_notes
-          and "shared 10x1 RGBA16F control texture" not in framework_policy_notes,
-          "Framework resource-policy notes must describe the current 13x1 control texture, not the obsolete 10x1 layout")
+          and "shared 10x1 RGBA16F control texture" not in framework_policy_notes
+          and "shared 12x1 RGBA16F control texture" not in framework_policy_notes,
+          "Framework resource-policy notes must describe the current 13x1 control texture, not obsolete 10x1 or 12x1 layouts")
+    framework_effect = next((entry for entry in effects
+                             if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
+    framework_effect_notes = framework_effect.get("notes", "") if isinstance(framework_effect, dict) else ""
+    motion_group_contract = catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("motionVectorsGroup", {})
+    check("13x1 RGBA16F control texture" in framework_effect_notes
+          and "12x1 RGBA16F control texture" not in framework_effect_notes
+          and "twelve pixels" not in framework_effect_notes.lower()
+          and "13x1 control layout is unchanged" in motion_group_contract.get("controlTexel", ""),
+          "effect-catalog Framework notes and Motion Vectors group metadata must use the live 13x1 control layout")
+    dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
+    blue_noise_semantics = dither_contract.get("Blue Noise", "")
+    check("blue-noise-inspired" in blue_noise_semantics
+          and "spectrally certified" in blue_noise_semantics
+          and "true blue-noise error spectrum" not in blue_noise_semantics,
+          "Blue Noise catalog semantics must describe the project's high-pass-ranked tile without claiming an unverified certified spectrum")
     # Catalog-tool contract: the shipped portable Windows build must match the
     # pinned provenance in effect-catalog.json, and the generated catalog
     # headers' tool-version line must agree with the manifest.
