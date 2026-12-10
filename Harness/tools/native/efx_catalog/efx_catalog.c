@@ -2380,7 +2380,7 @@ static void emit_fxh_header(FILE *f, const char *title, const char *what, int sh
 
     /* Keep generated catalog headers aligned with the EchelonFX source headers. */
     fprintf(f,
-        "/*=============================================================================\n\n"
+        "/*===============================================================================\n\n"
         " _____     _          _             _______  __\n"
         "| ____|___| |__   ___| | ___  _ __ |  ___\\ \\/ /\n"
         "|  _| / __| '_ \\ / _ \\| '_ \\| |_   \\  /\n"
@@ -2416,8 +2416,8 @@ static void emit_fxh_dirt(FILE *f, const catalog *cat)
 {
     int i;
     emit_fxh_header(f, "EchelonFX_DirtCatalog.fxh",
-        "Dirt texture declarations, selector entries and sampling dispatch\n"
-        "for the Adaptive Lens effect.",
+        "Dirt texture declarations, selector entries and sampling dispatch for the\n"
+        "Adaptive Lens effect.",
         cat->dirt_count);
     fprintf(f, "#ifndef EFX_DIRT_CATALOG_FXH_INCLUDED\n");
     fprintf(f, "#define EFX_DIRT_CATALOG_FXH_INCLUDED\n\n");
@@ -2449,8 +2449,8 @@ static void emit_fxh_lut(FILE *f, const catalog *cat)
 {
     int i;
     emit_fxh_header(f, "EchelonFX_LUTCatalog.fxh",
-        "Color-grading LUT declarations, profile entries and sampling dispatch\n"
-        "for Color Tone, including the optional direct .cube sampling path.",
+        "Color-grading LUT declarations, profile entries and sampling dispatch for\n"
+        "Color Tone, including the optional direct .cube sampling path.",
         LUT_STANDARD_COUNT + 1 /* Off + the builtin families = the stable shipped prefix */);
     fprintf(f, "#ifndef EFX_LUT_CATALOG_FXH_INCLUDED\n");
     fprintf(f, "#define EFX_LUT_CATALOG_FXH_INCLUDED\n\n");
