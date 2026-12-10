@@ -2387,24 +2387,18 @@ def validate(root: Path) -> dict[str, Any]:
                 check("rtState.rayLength" in src and "rtState.temporalJitter" in src
                       and "rtState.jitterPattern" in src,
                       f"{eid}: ray length and both derived jitter fields must feed the implementation")
+                normalized_jitter_src = re.sub(r"\s+", " ", src)
                 if eid == "EchelonFX_AmbientOcclusion":
-                    check(re.search(
-                        r"const bool aoJitterRotates\\s*=\\s*rtState\\.temporalJitter\\s*&&\\s*"
-                        r"\\(EFX_AO_RTImplementation\\s*==\\s*2\\s*\\|\\|\\s*"
-                        r"EFX_AO_RTImplementation\\s*==\\s*6\\)",
-                        src,
-                    ) is not None
-                          and "EFX_RT_JitterEx(pos.xy, aoJitterRotates, rtState.jitterPattern)" in src,
-                          f"{eid}: stochastic temporal rotation must follow the resolved Jitter Pattern only for temporal implementations")
+                    check(
+                        "const bool aoJitterRotates = rtState.temporalJitter && (EFX_AO_RTImplementation == 2 || EFX_AO_RTImplementation == 6)" in normalized_jitter_src
+                        and "EFX_RT_JitterEx(pos.xy, aoJitterRotates, rtState.jitterPattern)" in normalized_jitter_src,
+                        f"{eid}: stochastic temporal rotation must follow the resolved Jitter Pattern only for temporal implementations")
                 else:
                     jitter_pixel = "floor(uv / ReShade::PixelSize)" if eid in (
                         "EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust"
                     ) else "pos.xy"
-                    check(re.search(
-                        r"EFX_RT_JitterEx\\s*\\(\\s*" + re.escape(jitter_pixel) +
-                        r"\\s*,\\s*rtState\\.temporalJitter\\s*,\\s*rtState\\.jitterPattern\\s*\\)",
-                        src,
-                    ) is not None,
+                    expected_jitter_call = f"EFX_RT_JitterEx({jitter_pixel}, rtState.temporalJitter, rtState.jitterPattern)"
+                    check(expected_jitter_call in normalized_jitter_src,
                           f"{eid}: RT jitter must consume the resolved temporal-enable flag and selected jitter pattern (not a hard-coded temporal mode)")
                 rt_technique_contracts = {
                     "EchelonFX_VolumetricFog": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
