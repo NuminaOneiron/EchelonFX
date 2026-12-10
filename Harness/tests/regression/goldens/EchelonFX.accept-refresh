@@ -1,0 +1,2 @@
+One-time, metadata-only golden refresh approval for work/echelonfx.
+The deep-validation workflow removes this marker after validating the candidate and re-running the complete EchelonFX suite.
