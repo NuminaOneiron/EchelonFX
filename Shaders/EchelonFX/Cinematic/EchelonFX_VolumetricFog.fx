@@ -47,6 +47,11 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Processing fidelity. Scattered Fog scales its spiral sample count 4/8/12/16 from Performance through Ultra (higher tiers gather more light at a proportionally higher sample cost). The Ray Tracing layer scales its ray/step budgets through the same ladder (rays 2/2/3/4, steps 3/4/6/8). Distance, Homogeneous and Depth Band Fog are analytic and loop-free: identical output and cost at every level. Global follows the shared quality level of the 'EchelonFX | Framework' effect."; > = 1;
 
 uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip = "The coordinate space the fog's noise fields (the atmospheric motion and the organic boundaries) are positioned in.\nView Space (Camera-Relative): the default. The noise keys on the scene depth, so fog at different distances carries an independent motion phase (parallax drift through the scene).\nWorld Space (Motion-Anchored): the noise phase additionally compensates the camera motion published by the motion-vector provider (scaled by the Camera Movement Response below), so the pattern stays anchored to the world while the camera pans. Without a trusted motion vector the compensation drops to zero and the view-space behavior applies.\nScreen Space (Display-Fixed): the noise keys on the display coordinates instead (no depth parallax, no camera reaction)."; > = 0;
+uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip = "Selects the camera field-of-view source. Framework inherits the shared vertical field of view while the Framework is active; Custom uses the local Camera Field of View and Field of View Axis controls. If the Framework is inactive, the local values are used as the fallback."; > = 0;
+
+uniform float EFX_Fog_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip = "Local camera field of view in degrees. Used when Camera Field of View Source is Custom, or when the Framework is inactive; otherwise the Framework vertical field of view is inherited."; > = 75.0;
+
+uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip = "Axis convention for the local Camera Field of View. Used when Camera Field of View Source is Custom, or when the Framework is inactive; the Framework field of view is always vertical."; > = 0;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Depth-shaped scattering glow: the fog's luminous in-scattering builds toward the far end of the fog span (Fog Start -> Fog End), following aerial perspective (atmosphere accumulates with distance), while the extinction body keeps its shape. 0 (the default) keeps the glow depth-uniform."; > = 0.0;
 
@@ -54,7 +59,7 @@ uniform float EFX_Fog_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_cate
 
 
 
-uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly the fog's noise fields (the atmospheric motion and the organic boundaries) follow the World Space (Motion-Anchored) positioning of the Positioning Space selector. Only active while Positioning Space is World Space (Motion-Anchored). 1.0 (the default) applies the full camera-motion compensation, so the noise stays anchored to the world as the camera pans; 0 keeps the view-space behavior (the pattern slides with the camera); intermediate values compensate at a proportionally reduced rate, so the fog lags believably between the two. The shared positioning component's far-field damping and sub-pixel ease-in apply on top. In View Space and Screen Space this control has no effect."; > = 1.0;
+uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Scales the World Space camera-motion compensation applied to the fog's noise fields. Requires Positioning Space = World Space, the Framework's Motion Vectors provider enabled and publishing valid current-frame vectors, and at least one consuming subsystem active (Enable Fog Motion with Motion Strength above 0, or Enable Organic Boundaries). 1 applies full compensation; 0 follows the uncompensated view-space field. It has no effect in View Space or Screen Space."; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip = "Section label, not a functional control. The settings below define fog density, radius, depth range, falloff, edge protection and humidity floor."; > = 0;
 uniform float EFX_Fog_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Master fog strength: the blend between the scene and the fogged result inside the raw fog layer. 0 is fully neutral: the fog computation is skipped entirely and the frame passes through untouched."; > = 1.0;
@@ -90,10 +95,10 @@ uniform bool  EFX_Fog_DepthAvailable < source = "bufready_depth"; hidden = true;
 uniform float EFX_Fog_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Atmospheric humidity: adds a baseline haze floor and softens the density curve."; > = 0.0;
 
 uniform int EFX_Fog_LightingHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Lighting"; ui_tooltip = "Section label, not a functional control. The settings below control in-scattered radiance, glow, visibility gain, scene-light response and phase asymmetry."; > = 0;
-uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The in-scattered radiance intensity: how brightly the fog glows from scattered scene light. Higher values produce brighter, more luminous fog; 0 = the fog is dark (only extinction, no glow)."; > = 0.0;
-uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene luminance threshold above which the fog becomes more visible. Scene pixels brighter than this threshold illuminate the fog. 0.65 is the balanced default."; > = 0.65;
-uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the fog responds to scene brightness. At 0 the fog is uniformly visible; at 1.0 the fog is significantly brighter near illuminated areas."; > = 1.2;
-uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the scene-driven fog illumination after the existing Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. This does not change fog density, extinction or the original scene pixels. 1.0 preserves the current lighting response."; > = 1.0;
+uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The base fog-light intensity multiplier. It shapes the scene-luminance response in every fog model and the gathered spiral radiance in Scattered Fog. It is visibly effective only while Color Scattering is above 0; the Scattered Fog gather also requires either Scattering Intensity above 0 or both Glow Gain and Visibility above 0. It does not control the independent Ray Tracing layer."; > = 0.0;
+uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The scene-luminance threshold used by the base fog-light response. Scene pixels brighter than this threshold illuminate the fog more strongly. This response is visibly used only while Color Scattering is above 0 and either Scattering Intensity is above 0, or the Scattered Fog model has both Glow Gain and Visibility above 0. 0.65 is the balanced default."; > = 0.65;
+uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "How strongly the base fog-light response varies with scene brightness. At 0 the response is uniform; at 1.0 the fog responds more strongly near illuminated regions. This control is visibly used only while Color Scattering is above 0 and either Scattering Intensity is above 0, or the Scattered Fog model has both Glow Gain and Visibility above 0."; > = 1.2;
+uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Shapes the contrast of the base scene-driven fog illumination after the Brightness Threshold gate. Below 1 flattens the response; above 1 makes bright regions contribute more strongly and dim regions less. This control is visibly used only while Color Scattering is above 0 and either Scattering Intensity is above 0, or the Scattered Fog model has both Glow Gain and Visibility above 0. It does not change fog density, extinction or the original scene pixels. 1.0 preserves the current lighting response."; > = 1.0;
 
 uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip = "The Henyey-Greenstein phase function asymmetry parameter. Positive values produce forward-scattering; negative values produce back-scattering; 0 = isotropic."; > = 0.0;
 
@@ -113,7 +118,7 @@ uniform float3 EFX_Fog_CustomColor < ui_category = "Volumetric Fog"; ui_label = 
 
 uniform float EFX_Fog_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The fog's chroma adaptation: progressively couples the resolved fog color toward the scene's dominant light-source chromaticity (the shared 8-tap luminance-weighted ring estimate), keeping the fog color's own luminance - warm scene light warms the haze, cool light cools it, neutral light leaves it untouched. Works on top of ANY Color Preset (unlike the Chroma preset, which replaces the palette outright, adaptation blends it continuously), so the fog keeps its tuned character while inheriting the environment's hue. 0 (the default) keeps the resolved color unchanged (bit-identical - the shared estimate's 8 marginal fetches never execute); 1.0 fully adopts the dominant chroma."; > = 0.0;
 
-uniform float EFX_Fog_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the scattered scene light tints the fog color."; > = 0.0;
+uniform float EFX_Fog_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Master blend for the base scene-light tint and its Brightness Threshold, Luminance Response and Lighting Contrast controls. At 0 the base light-response chain is intentionally neutral and the scattered-light gather is skipped; values above 0 expose the scene-luminance adaptation. The path-traced layer is controlled independently by Path-Traced Lighting Strength."; > = 0.0;
 
 uniform float EFX_Fog_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much the ambient scene color influences the fog color."; > = 0.0;
 
@@ -155,26 +160,27 @@ uniform float3 EFX_Fog_PulseColor < ui_category = "Volumetric Fog"; ui_label = "
 //     system group, directly below the primary "Volumetric Fog" group and
 //     directly above the Adaptive Sampling group (the file-specific ordering
 //     the harness enforces). The Override toggle is the FIRST setting and IS the enable,
-//     the Implementation dropdown follows, the shared ray parameters (Ray
-//     Length, Camera Field of View, Temporal Jitter, Jitter Pattern) sit
-//     directly under it, and the implementation-specific march tuning lives
+//     the Implementation dropdown follows, the shared ray controls (Ray Length,
+//     Temporal Jitter, Jitter Pattern) sit directly under it; camera projection
+//     is resolved separately in the Camera Projection controls above, and the
+//     implementation-specific march tuning lives
 //     in the 'Ray Tracing: Advanced' subgroup). The path-traced layer is ADDITIVE: it computes the fog's
 //     in-scattered light with screen-space path tracing (jittered rays that
 //     collect scene light and absorb it through the Beer-Lambert body) and
 //     complements the selected base density model above - it never replaces
 //     it.
 // ---------------------------------------------------------------------------
-uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip = "When enabled, this effect runs its screen-space path-traced fog layer (selected below) regardless of the global Enable Ray Tracing toggle in 'EchelonFX | Framework'. The override is the enable: there is no separate local Enable Ray Tracing toggle.\nDisabled by default: the layer runs when the framework's global Enable Ray Tracing master switch is on; with both off, the effect renders its base density model alone.\nWhile the override is off, Ray Length, Camera Field of View, Temporal Jitter and Jitter Pattern are inherited from the framework's Ray Tracing group. Preset-stored per-effect values reapply the moment this is enabled.";  ui_category_closed = 1;> = false;
-uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip = "The path-tracing technique of the fog's path-traced light layer (additive to every base density model).\nScreen-Space Path March: each jittered ray marches uniform strides toward its anchor, integrating Beer-Lambert transmittance and collecting depth-screened in-scattered scene light.\nExponential-Stride Path March: exponentially growing strides front-load the near-origin steps where most of the optical depth lives, extending the reach within the same bounded budget.\nLong-Range Scatter Rays: a 2.5x reach with a quadratic (receiver-front-loaded) stride distribution and a reduced ray count, for broad long-range light transport through the fog body.\nVolumetric Path Tracing: a bounded multiple-scattering ladder on top of the primary march (Russian-roulette scattering events driven by Scattering Albedo, each sampling a Henyey-Greenstein secondary direction and tracing a short depth-screened segment), so light bounces through the fog body instead of traveling one straight direction.\nHybrid Screen-Space + Volumetric: merges the screen-space march with the closed-form analytic single-scatter integral along the view ray (phase-shaped by Anisotropy, weighted by Hybrid Weight), so the stable analytic base fills the sparse-ray noise while the screen-space evidence keeps the depth-screened detail.\nThe shared Ray Length, Camera Field of View, Temporal Jitter and Jitter Pattern apply to every implementation; Volumetric Path Tracing consumes Scattering Albedo and Hybrid consumes Hybrid Weight (both under Advanced below)."; > = 0;
+uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip = "When enabled, this effect runs its screen-space path-traced fog layer (selected below) regardless of the global Enable Ray Tracing toggle in 'EchelonFX | Framework'. The override is the enable: there is no separate local Enable Ray Tracing toggle.\nDisabled by default: the layer runs when the framework's global Enable Ray Tracing master switch is on; with both off, the effect renders its base density model alone.\nWhile the override is off, Ray Length, Temporal Jitter and Jitter Pattern are inherited from the framework's Ray Tracing group; camera projection is resolved separately in Camera Projection. Preset-stored per-effect values reapply the moment this is enabled.";  ui_category_closed = 1;> = false;
+uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip = "The path-tracing technique of the fog's path-traced light layer (additive to every base density model).\nScreen-Space Path March: each jittered ray marches uniform strides toward its anchor, integrating Beer-Lambert transmittance and collecting depth-screened in-scattered scene light.\nExponential-Stride Path March: exponentially growing strides front-load the near-origin steps where most of the optical depth lives, extending the reach within the same bounded budget.\nLong-Range Scatter Rays: a 2.5x reach with a quadratic (receiver-front-loaded) stride distribution and a reduced ray count, for broad long-range light transport through the fog body.\nVolumetric Path Tracing: a bounded multiple-scattering ladder on top of the primary march (Russian-roulette scattering events driven by Scattering Albedo, each sampling a Henyey-Greenstein secondary direction and tracing a short depth-screened segment), so light bounces through the fog body instead of traveling one straight direction.\nHybrid Screen-Space + Volumetric: merges the screen-space march with the closed-form analytic single-scatter integral along the view ray (phase-shaped by Anisotropy, weighted by Hybrid Weight), so the stable analytic base fills the sparse-ray noise while the screen-space evidence keeps the depth-screened detail.\nThe shared Ray Length, Temporal Jitter and Jitter Pattern apply to every implementation; Camera Projection above resolves the FOV for the noise positioning and path rays; Volumetric Path Tracing consumes Scattering Albedo and Hybrid consumes Hybrid Weight (both under Advanced below)."; > = 0;
 uniform float EFX_Fog_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Shared ray march reach multiplier of the path-traced fog layer. Scales the rays' optical-depth integration reach (how much fog each ray absorbs through) and, with the Long-Range Scatter Rays implementation, the screen-space gather reach on top of the shared Fog Radius. Applies to the layer while 'Override Ray Tracing' is enabled; otherwise the framework global from 'EchelonFX | Framework' is inherited."; > = 1.0;
-uniform float EFX_Fog_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip = "Shared approximate vertical field of view of the game camera (aspect-corrected), used by the path-traced layer's view-space reconstruction. Match the game's FoV for correct perspective. Applies while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = 75.0;
 uniform bool EFX_Fog_RTTemporalJitter < ui_category = "Ray Tracing"; ui_label = "Temporal Jitter"; ui_tooltip = "Shared stochastic decorrelation toggle of the path-traced layer. Off (the default): the ray pattern is frame-stable (a fixed dither, no shimmer). On: the pattern decorrelates every frame with a golden-ratio phase so a temporal accumulator downstream averages out the noise. Recommended only with temporal accumulation active. Applies while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = false;
 uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Interleaved Gradient\0Blue Noise\0"; ui_tooltip = "Shared per-pixel phase source of the path-traced layer's ray jitter. Interleaved Gradient (the default): a procedural hash with zero texture fetches. Blue Noise: the phase comes from the shared blue-noise dither tile, concentrating the residual sampling error at high spatial frequencies, where temporal accumulation averages it out fastest. Applies while 'Override Ray Tracing' is enabled; otherwise the framework global is inherited."; > = 0;
-uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip = "Section label, not a functional control. The settings below are the advanced parameters of the path-traced fog layer: the march tuning (March Step Length, Occlusion Shell Thickness) and the implementation-specific scattering parameters (Scattering Albedo for Volumetric Path Tracing, Hybrid Weight for Hybrid Screen-Space + Volumetric). The shared ray parameters (Ray Length, Camera Field of View, Temporal Jitter, Jitter Pattern) sit directly under the Implementation selector above."; > = 0;
+uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip = "Section label, not a functional control. The settings below are the advanced parameters of the path-traced fog layer: the march tuning (March Step Length, Occlusion Shell Thickness) and the implementation-specific scattering parameters (Scattering Albedo for Volumetric Path Tracing, Hybrid Weight for Hybrid Screen-Space + Volumetric). The shared ray controls (Ray Length, Temporal Jitter, Jitter Pattern) sit directly under the Implementation selector; camera projection is resolved separately in Camera Projection."; > = 0;
 uniform float EFX_Fog_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Scales each march step's share of the ray's optical depth (the Beer-Lambert integration granularity): higher values make each step absorb more of the body (coarser, faster-converging extinction), lower values integrate finer extinction steps (a smoother density response per ray). 1.0 is neutral."; > = 1.0;
 uniform float EFX_Fog_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip = "Depth-shell thickness of the path rays' occlusion test, in normalized linearized depth: how far geometry may sit in front of the receiver before the ray's steps treat it as blocking their in-scatter collection. Thin shells keep the receiver's own coplanar surface from self-shadowing its light collection; thicker shells suppress more near-field contribution (softer, cleaner light but less local glow). 0 collapses the shell to the epsilon floor (the hardest test)."; > = 0.02;
 uniform float EFX_Fog_RTScatteringAlbedo < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Scattering Albedo"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Single-scattering albedo of the Volumetric Path Tracing implementation: the per-step probability that a ray scatters (a Henyey-Greenstein secondary direction is sampled and a short depth-screened secondary segment traced) instead of passing straight through. 0 disables the scattering ladder (the estimator collapses to the plain screen-space march). Higher values scatter more light through the fog body (softer, more ambient glow that wraps around geometry); 1.0 maximizes the multiple-scattering ladder. Applies only while the Volumetric Path Tracing implementation is selected; other implementations are unaffected."; > = 0.5;
 uniform float EFX_Fog_RTHybridWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hybrid Weight"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Merge weight of the Hybrid Screen-Space + Volumetric implementation: how much of the layer's radiance comes from the analytic volumetric term versus the screen-space march evidence. 0 keeps the pure screen-space march (identical to Screen-Space Path March at the same budget); 1.0 adds the full analytic contribution on top (the closed-form single-scatter integral along the view ray, phase-shaped by Anisotropy, evidence-dimmed by the march's own occlusion), the most stable, noise-free read at sparse ray budgets. The 0.5 default balances both terms. Applies only while the Hybrid Screen-Space + Volumetric implementation is selected; other implementations are unaffected."; > = 0.5;
+uniform float EFX_Fog_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Path-Traced Lighting Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Master gain for the additive path-traced fog-light layer. This gain only contributes while Override Ray Tracing is enabled or the Framework's global Enable Ray Tracing switch is on. 0 (the default) skips its ray march and contribution while leaving the base fog density, extinction and scattering controls unchanged; values above 0 opt into path-traced in-scattering independently of the base fog Scattering Intensity, Color Scattering, Glow Gain and Visibility controls."; > = 0.0;
 
 // 6. Adaptive Sampling group (the shared system group; governs the Scattered
 // Fog spiral budget and the Ray Tracing path-march budget - the analytic
@@ -296,6 +302,23 @@ float3 EFX_Fog_ResolveColor(float2 uv, float3 sourceColor)
 // ===========================================================================
 // Composite pixel shader
 // ===========================================================================
+// Resolve one aspect-correct camera projection for positioning and ray reconstruction.
+// The Framework publishes a vertical FOV; the local axis selector is used
+// only for Custom or when the Framework is inactive.
+void EFX_Fog_CameraTangentPair(bool frameworkActive, float frameworkFov,
+                            out float tanV, out float tanH)
+{
+    const bool inheritFrameworkFov = frameworkActive && (EFX_Fog_FOVSource == 0);
+    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_Fog_FieldOfView;
+    EFX_RT_TangentPair(cameraFov, tanV, tanH);
+    if (!inheritFrameworkFov && EFX_Fog_FieldOfViewAxis == 1)
+    {
+        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+        tanH = tan(radians(clamp(EFX_Fog_FieldOfView, 30.0, 120.0)) * 0.5);
+        tanV = tanH * rcp(aspect);
+    }
+}
+
 float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -359,7 +382,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Fog_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Fog_RTRayLength,
-                                                         EFX_Fog_RTCameraFOV, EFX_Fog_RTTemporalJitter, EFX_Fog_RTJitterPattern);
+                                                         EFX_Fog_FieldOfView, EFX_Fog_RTTemporalJitter, EFX_Fog_RTJitterPattern);
     float4 EFX_FW9AS = 0.0.xxxx;
     // The global minimum-budget floor is consumed only by Frame-Time Guard
     // and Hybrid Adaptive. Local override and fixed/depth-edge policies do
@@ -477,7 +500,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // ---------------------------------------------------------------------
     const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 2) ? EFX_Fog_PositionSpace : 0;
     float tanV, tanH;
-    EFX_RT_TangentPair(rtState.cameraFov, tanV, tanH);
+    EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     // The noise phase base: View Space (the default) anchors to the scene
     // depth through the shared EFX_VCore_DepthAnchoredPhase core (the depth *
     // 5.0 contract, bit-identical to the default behavior); Screen Space
@@ -525,6 +548,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     const bool fogScatteringActive = EFX_Fog_ColorScattering > 0.0
         && (EFX_Fog_Scattering > 0.0
             || (EFX_Fog_GlowGain > 0.0 && EFX_Fog_Visibility > 0.0));
+    const float rtLightingStrength = max(EFX_Fog_RTLightingStrength, 0.0);
     float animDebug = 0.0;
     // The Motion Field diagnostic (view 9) renders the modulation signal:
     // 0 when the atmospheric motion is off (no motion is the truthful
@@ -831,7 +855,7 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // The additive light layer is strictly opt-in. Keep the explicit
         // path-traced diagnostic available when requested, but skip all
         // ray-budget and march work in the normal zero-light configuration.
-        if (fogScatteringActive || debugMode == 13)
+        if (rtLightingStrength > 0.0 || debugMode == 13)
         {
         // Ray/step budget (the quality ladder, scaled by the resolved adaptive
         // sampling policy): rays 2/2/3/4 and steps 3/4/6/8 from Performance
@@ -964,11 +988,9 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Fog color: base color, ambient environmental coloration, scene-light
     // scattering tint, animation light.
     // -------------------------------------------------------------------------
-    // The path-traced layer's collected radiance feeds the fog
-    // light (the tint luminance): bright scene regions the rays collected
-    // illuminate the fog exactly like the Scattered model's diffused field
-    // does, before the shared response/scattering/phase shaping below.
-    fogLight += EFX_Luma(ptLight);
+    // Path-traced radiance remains an independent additive layer (matching
+    // Volumetric Dust); it is not folded into the base fog-scattering
+    // response, which would make it depend on two unrelated sets of controls.
     fogLight *= fogLightResponse;
     fogLight *= max(EFX_Fog_Scattering, 0.0);
     // Atmospheric Perspective (the Volumetric Dust principles): the fog's
@@ -1033,12 +1055,12 @@ float4 EFX_Fog_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // genuinely glow through the haze.
     if (EFX_Fog_Implementation == 3)
         fogColor = saturate(fogColor + scatteringColor * saturate(EFX_Fog_ColorScattering) * EFX_Fog_GlowGain * max(EFX_Fog_Visibility, 0.0) * fogLightResponse);
-    // The path-traced layer's collected radiance glows through the
-    // haze with the same treatment (additive to every base model, including
-    // Scattered): the rays' collected scene color, scaled by the color
-    // scattering response, the visibility and the luminance response gate.
-    if (rtState.enabled && fogScatteringActive)
-        fogColor = saturate(fogColor + ptLight * saturate(EFX_Fog_ColorScattering) * EFX_Fog_GlowGain * max(EFX_Fog_Visibility, 0.0) * fogLightResponse);
+    // The path-traced layer's collected radiance is independent of the
+    // base scene-light tint chain and adds to every density model, including
+    // Scattered. Its own strength and the resolved fog opacity are the only
+    // output gates; the shared path estimator handles depth-shell occlusion.
+    if (rtState.enabled && rtLightingStrength > 0.0)
+        fogColor = saturate(fogColor + ptLight * rtLightingStrength * saturate(fogAmount * 2.0));
 
     // Fog Saturation (the ATMOSPHERE lineage's chroma shaping): the fog
     // body desaturates toward its own luma (cinematic aerial perspective)

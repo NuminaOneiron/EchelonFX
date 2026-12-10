@@ -65,7 +65,7 @@ stride law, hit band, refinement and falloff.
 // Roughness Cone Tracing and Reflection Motion Fade.
 //
 // Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
-// Chromatic Aberration, Debanding & Dithering and Debug use the shared
+// Debanding & Dithering and Debug use the shared
 // framework contracts. Payload and history resources remain persistent when
 // their contents are reused across frames.
 // ===========================================================================
@@ -75,7 +75,6 @@ stride law, hit band, refinement and falloff.
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
-#include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 #include "../Core/EchelonFX_RayTracingAOBus.fxh"
 #include "../Core/EchelonFX_RayTracingSceneBus.fxh"
@@ -412,14 +411,6 @@ uniform float EFX_SSR_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_SSR_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Motion-distance decay of the history blend: a reprojection that moves the history fetch far across the frame (256 px or more at full gain) receives no history at all, cutting the smear trails a noisy vector leaves on fast pans. 0 keeps the fixed EMA (default). Applies to all six implementations."; > = 0.0;
 uniform float EFX_SSR_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Perceptual temporal blending: interpolates the current-frame reflection trace with the reprojected history in Oklab perceptual color space instead of linear RGB, eliminating the hue-popping artifact during temporal convergence. 0 (the default) keeps the linear blend."; > = 0.0;
 uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Sharpened history resample (Catmull-Rom, applied as a 0-extra-fetch Laplacian sharpen on the existing 4-tap bilinear resample): reduces the temporal blur cascade on high-feedback configurations. 0 (the default) keeps the bilinear resample."; > = 0.0;
-
-// Chromatic Aberration group (Override toggle first; the local fringe rides the
-// reflection regions while ON - the framework's global full-screen CA pass
-// covers the frame while OFF).
-uniform bool EFX_SSR_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, this effect applies its own chromatic aberration (the settings below) restricted to the areas or regions where the reflections are active, layered on top of the framework's global full-screen CA pass. When disabled, no local fringe is applied here and the frame inherits the framework's global Chromatic Aberration settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSR_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "LOCAL lens-fringe style, only active when Override Chromatic Aberration is enabled - the same chromatic-aberration family the framework's Chromatic Aberration Implementation routes to (RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Dispersion sweeps a 7-wavelength prism-style dispersion, Spectral Fringe sweeps an 8-tap wavelength spread along the radial direction, Lens Profile applies the physical radial model). None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. The fringe applies only where the reflections actually contribute (the composite's reflection-weight gate)."; > = 0;
-uniform float EFX_SSR_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's CA Strength - only active when Override Chromatic Aberration is enabled. Displacement magnitude of the selected chromatic-aberration style. 0 disables the fringing entirely."; > = 0.1;
-uniform float EFX_SSR_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "LOCAL override for the framework's CA Spread (the spatial spread of the chromatic-aberration fringe). 1.0 (the default) keeps each style's calibrated displacement; higher values widen the fringe area; lower values tighten it. Applies only while 'Override Chromatic Aberration' is enabled; otherwise the framework global on control texel 9 is inherited."; > = 1.0;
 
 // ===========================================================================
 // Debanding & Dithering group.
@@ -2803,18 +2794,6 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // The fetch runs only while a diagnostic view is selected (the composite
     // path pays nothing); with the framework inactive the guard is inert.
     int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;
-    // Chromatic Aberration override contract: the per-effect toggle
-    // routes to this effect's own uniforms; otherwise the framework globals
-    // published in texel 1.z/.w (mode and strength) and texel 9.x (spread)
-    // apply. When the override is OFF no local fringe is computed here - the
-    // framework's own full-screen CA pass covers the frame. When ON, the LOCAL
-    // fringe applies exactly where the reflections are active (the composite
-    // gates it by the shared composite-weight region factor).
-    const int caMode = EFX_Kernel_PickI(EFX_SSR_OverrideCA, EFX_SSR_CA, EFX_FWActive, (int)EFX_FW1.z, EFX_KERNEL_CA_MODE);
-    const float caStrength = EFX_Kernel_PickF(EFX_SSR_OverrideCA, EFX_SSR_CAStrength, EFX_FWActive, EFX_FW1.w, EFX_KERNEL_CA_STRENGTH);
-    const float4 EFX_FW9CA = (caMode > 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.0, 0.0);
-    const float caSpread = EFX_SSR_OverrideCA ? max(EFX_SSR_CASpread, 0.0) : EFX_FW9CA.x;
-
     float4 stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6) return float4(stored.rgb, 1.0);
 
@@ -2949,16 +2928,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // carries the presence exactly once.
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_SSR_OverrideGrain, grainState, pos.xy, raw.rgb,
                                                    compositeWeight > 0.0 ? 1.0 : 0.0, EFX_SSR_Timer * 0.001, debugMode);
-    // LOCAL chromatic-aberration fringe: computed only while Override
-    // Chromatic Aberration is enabled (the framework's full-screen CA pass covers
-    // the frame while OFF). The shared composite gates the fringe by the composite
-    // weight, so the LOCAL CA applies exactly where the reflections are active.
-    // Skipped for the effect-specific diagnostic 6 (its content never reaches the
-    // composite).
-    float3 caFringe = 0.0.xxx;
-    if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && debugMode != 6)
-        caFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, EFX_KERNEL_CA_LENS, caSpread, 0.0);
-    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, compositeWeight, grainDelta + caFringe);
+    float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, compositeWeight, grainDelta);
 
     if (debugMode != 6)
     {
@@ -3069,7 +3039,7 @@ technique EchelonFX_Reflections <
         "\n"
         "********************************************************\n"
         "";
-    ui_category_order = "Reflections\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Reflections\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }

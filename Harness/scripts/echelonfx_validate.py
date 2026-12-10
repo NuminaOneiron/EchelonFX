@@ -2258,6 +2258,96 @@ def validate(root: Path) -> dict[str, Any]:
                   and "camera field of view source is custom" in reflection_source
                   and "camera field of view source is enabled" not in reflection_source,
                   f"{eid}: camera FOV source must be a Framework/Custom selector with matching local-control tooltips")
+        # Shared camera-projection contract for the three spatial consumers.
+        camera_projection_contracts = {
+            "EchelonFX_VolumetricFog": ("EFX_Fog_", ["EFX_Fog_PositionSpace"]),
+            "EchelonFX_VolumetricDust": ("EFX_Dust_", ["EFX_Dust_PositionSpace"]),
+            "EchelonFX_VirtualLights": ("EFX_VL_", [
+                "EFX_VL_Light1Space", "EFX_VL_Light2Space", "EFX_VL_Light3Space"]),
+        }
+        if eid in camera_projection_contracts:
+            projection_prefix, positioning_controls = camera_projection_contracts[eid]
+            fov_source = projection_prefix + "FOVSource"
+            fov_value = projection_prefix + "FieldOfView"
+            fov_axis = projection_prefix + "FieldOfViewAxis"
+            projection_names = [fov_source, fov_value, fov_axis]
+            projection_positions = [
+                _uniform_decl_pos(src, "int" if name.endswith(("FOVSource", "FieldOfViewAxis")) else "float", name)
+                for name in projection_names
+            ]
+            positioning_positions = [_uniform_decl_pos(src, "int", name) for name in positioning_controls]
+            check(all(position >= 0 for position in projection_positions)
+                  and all(position >= 0 for position in positioning_positions)
+                  and max(positioning_positions) < projection_positions[0]
+                  and projection_positions == sorted(projection_positions),
+                  f"{eid}: shared Camera Projection controls must follow the Positioning Space controls in source order")
+            check(selector_items(src, fov_source) == ["Framework", "Custom"]
+                  and selector_items(src, fov_axis) == ["Vertical", "Horizontal"],
+                  f"{eid}: Camera Field of View Source and Field of View Axis must match the Framework/Custom and Vertical/Horizontal contracts")
+            check(all(label in src for label in (
+                'ui_label = "Camera Field of View Source"',
+                'ui_label = "Camera Field of View"',
+                'ui_label = "Field of View Axis"')),
+                  f"{eid}: all three camera-projection controls must have their published UI labels")
+            if eid in ("EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust"):
+                declaration_names = [name for name, _annotation, _category, _offset in _effect_uniform_decls(src)]
+                position_name = "EFX_Fog_PositionSpace" if eid == "EchelonFX_VolumetricFog" else "EFX_Dust_PositionSpace"
+                position_index = declaration_names.index(position_name) if position_name in declaration_names else -1
+                check(position_index >= 0
+                      and declaration_names[position_index + 1:position_index + 4] == projection_names,
+                      f"{eid}: the FOV source, value and axis controls must immediately follow Positioning Space")
+            tangent_helper = projection_prefix + "CameraTangentPair"
+            check(f"void {tangent_helper}(" in src
+                  and f"{tangent_helper}(" in src[src.find(f"void {tangent_helper}(") + 1:]
+                  and f"{projection_prefix}_FieldOfViewAxis == 1" in src
+                  and "BUFFER_WIDTH" in src and "BUFFER_HEIGHT" in src,
+                  f"{eid}: one aspect-correct tangent-pair helper must drive projection using the local FOV axis selector")
+        if eid == "EchelonFX_VolumetricFog":
+            check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
+                  and "EFX_Spatial_WorldOffset" in src
+                  and "positionSpace == 1" in src
+                  and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
+                  and "EFX_Fog_BoundaryIrregularity" in src,
+                  f"{eid}: Camera Movement Response must consume only fresh, trusted Framework motion while Positioning Space is World Space and a motion consumer is active")
+            check("EFX_Fog_RTLightingStrength" in src
+                  and 'ui_label = "Path-Traced Lighting Strength"' in src
+                  and "rtLightingStrength > 0.0 || debugMode == 13" in src
+                  and "ptLight * rtLightingStrength * saturate(fogAmount * 2.0)" in src
+                  and "EFX_RT_VolumetricPathTraceRay(" in src
+                  and "EFX_RT_HybridVolumetricRay(" in src
+                  and "EFX_RT_VolumetricMarchRay(" in src
+                  and "fogLight += EFX_Luma(ptLight)" not in src,
+                  f"{eid}: path-traced light must use its independent output gain and retain all three shared estimator families without feeding back into base fog scattering")
+        if eid == "EchelonFX_VolumetricDust":
+            check("EFX_Motion_Published(EFX_Dust_FrameCount)" in src
+                  and "EFX_Spatial_WorldOffset" in src
+                  and "positionSpace == 1" in src,
+                  f"{eid}: Camera Movement Response must consume only fresh, trusted Framework motion while Positioning Space is World Space")
+            _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
+            haze_structure = next((controls for title, controls in haze_sections
+                                    if title == "Dust Haze : Structure"), [])
+            check("Humidity" in haze_structure and "Camera Movement Response" in haze_structure
+                  and haze_structure.index("Camera Movement Response") == haze_structure.index("Humidity") + 1,
+                  f"{eid}: Dust Haze Camera Movement Response must sit immediately after Humidity in Dust Haze : Structure")
+        if eid == "EchelonFX_VirtualLights":
+            check(src.count('ui_label = "Positioning Space"') == 3
+                  and 'ui_label = "Position Space"' not in src
+                  and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
+                  and "EFX_Spatial_IntegrateAnchor" in src,
+                  f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
+            check('ui_category = "Camera Projection"' in src
+                  and 'ui_category_closed = 1;' in src[src.find("uniform int EFX_VL_FOVSource"):src.find("uniform float EFX_VL_FieldOfView")]
+                  and 'ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Camera Projection\\0Ray Tracing\\0' in src,
+                  f"{eid}: the shared Camera Projection group must be collapsed by default and follow all three per-light Positioning Space controls")
+            declaration_names = [name for name, _annotation, _category, _offset in _effect_uniform_decls(src)]
+            light3_space_index = declaration_names.index("EFX_VL_Light3Space") if "EFX_VL_Light3Space" in declaration_names else -1
+            check(light3_space_index >= 0
+                  and declaration_names[light3_space_index + 1:light3_space_index + 4] == projection_names,
+                  f"{eid}: the shared Camera Projection controls must immediately follow the final per-light Positioning Space declaration")
+        if eid == "EchelonFX_Reflections":
+            check(re.search(r"chromatic\s+aberration|EFX_CA_|EFX_SSR_(?:OverrideCA|CA(?:Strength|Spread)?)\b|caFringe|caMode|caStrength|caSpread|EFX_FW9CA|EchelonFX_ChromaticAberration", src, re.I) is None
+                  and "Chromatic Aberration" not in src,
+                  f"{eid}: chromatic-aberration code, controls, imports and UI groups are prohibited in Reflections")
         if eid == "EchelonFX_AdaptiveLens":
             check("run the efx_catalog tool" not in src
                   and "EchelonFX lens-dirt assets" in src,
@@ -3062,9 +3152,9 @@ def validate(root: Path) -> dict[str, Any]:
             # eid: RT implementation items. The new architecture: OverrideRT
             # (implicit enable - no local RTEnable) -> RTImplementation ->
             # RTAdvancedHeader (radio) -> impl-specific params. The shared
-            # Camera FOV, Ray Length, Temporal Jitter, Jitter Pattern, Ray
-            # Spread, Scatter, Dispersion are global (Framework texels 7-8),
-            # consumed via EFX_Kernel_RTState. No local duplicates.
+            # Ray Length, Temporal Jitter and Jitter Pattern are resolved
+            # through EFX_Kernel_RTState. Camera projection is a separate
+            # shared spatial contract where an effect exposes FOV source/axis controls.
             "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
             "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Temporal Contact Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Hi-Z Visibility Rays"],
         }
