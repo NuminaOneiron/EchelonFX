@@ -3737,17 +3737,17 @@ def validate(root: Path) -> dict[str, Any]:
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
             check("(EFX_DOF_BokehShape == 6) ? 8 : 6;" in src, f"{eid}: the bokeh shape vertex map must resolve Hexagon to 6 and Circle/Octagon to 8")
-             check("Fast Defocus, Foreground/Background Separated, Soft Circle of Confusion, Anamorphic Bokeh, and Physically-based Bokeh with Circle selected use 5/9/13/21 taps" in src
+            check("Fast Defocus, Foreground/Background Separated, Soft Circle of Confusion, Anamorphic Bokeh, and Physically-based Bokeh with Circle selected use 5/9/13/21 taps" in src
                    and "Polygonal Bokeh uses 1/2/3/4 aperture rings plus the center" in src
                    and "one matching edge-midpoint tap per vertex" in src
                    and "Circle uses eight perimeter taps" in src
                    and "Performance samples 5 taps" not in src,
                    f"{eid}: the Quality tooltip must distinguish smooth/anamorphic tap counts from shape-dependent polygonal aperture counts")
-             _poly_start = src.find("void EFX_DOF_PolygonLadder(")
-             _poly_open = src.find("{", _poly_start) if _poly_start >= 0 else -1
-             _poly_close = src.find("\n}", _poly_open) if _poly_open >= 0 else -1
-             _poly_body = src[_poly_open + 1:_poly_close] if _poly_close > _poly_open else ""
-             check(bool(_poly_body)
+            _poly_start = src.find("void EFX_DOF_PolygonLadder(")
+            _poly_open = src.find("{", _poly_start) if _poly_start >= 0 else -1
+            _poly_close = src.find("\n}", _poly_open) if _poly_open >= 0 else -1
+            _poly_body = src[_poly_open + 1:_poly_close] if _poly_close > _poly_open else ""
+            check(bool(_poly_body)
                    and "int ringCount = quality + 1;" in _poly_body
                    and "if (!circle)" in _poly_body
                    and "ringWeight * 0.5" in _poly_body,
