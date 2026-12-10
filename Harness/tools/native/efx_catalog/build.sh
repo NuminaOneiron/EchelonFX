@@ -34,6 +34,7 @@ ROOT="$(cd "$DIR/../../../.." && pwd)"
 if [ "$OUT" != "$ROOT/Harness/tools/bin/efx_catalog" ]; then
     mkdir -p "$ROOT/Harness/tools/bin"
     cp "$OUT" "$ROOT/Harness/tools/bin/efx_catalog"
+    chmod +x "$ROOT/Harness/tools/bin/efx_catalog"
     echo "harness binary refreshed -> $ROOT/Harness/tools/bin/efx_catalog"
 fi
 

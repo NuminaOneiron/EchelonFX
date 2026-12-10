@@ -26,6 +26,9 @@ for CC in gcc clang cc tcc; do
 done
 [ -x "$OUT" ] || { echo "no C compiler found (tried gcc, clang, cc, tcc)" >&2; exit 2; }
 
+# Run the native PNG decode/resize/optimizer regression suite on every build.
+"$OUT" --self-test
+
 [ "$1" != "" ] && exit 0   # explicit output path: build only, no side trips
 
 # Keep the harness-side copy in sync.

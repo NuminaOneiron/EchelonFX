@@ -984,6 +984,8 @@ def validate(root: Path) -> dict[str, Any]:
     check('EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize"' in catalog_build_sh
           and 'efx_catalog" --self-test' in catalog_build_sh,
           "Linux catalog build must execute its self-test with the paired resizer")
+    check('chmod +x "$ROOT/Harness/tools/bin/efx_catalog"' in catalog_build_sh,
+          "Linux catalog build must preserve the executable bit when staging over an existing binary")
     check('set "EFX_TEXRESIZE_TOOL=%DIR%..\\efx_texresize\\efx_texresize.exe"' in catalog_build_cmd
           and '"%OUT%" --self-test' in catalog_build_cmd,
           "Windows catalog build must execute its self-test with the paired resizer")

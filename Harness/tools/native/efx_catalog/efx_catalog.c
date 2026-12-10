@@ -1986,10 +1986,11 @@ static int build_lut_catalog(const char *root, catalog *cat)
         }
     }
 
-    /* PNG-only LUT atlases: catalog only files whose dimensions exactly match
-     * the generated slice-grid format. A matching .cube owns its sibling PNG
-     * and is already represented above. Other valid atlases become custom
-     * PNG profiles; no pixel conversion or rewrite is performed. */
+    /* Unpaired LUT PNGs are losslessly optimized before atlas discovery.
+     * Only files whose dimensions match the supported slice-grid format are
+     * exposed as custom PNG profiles; other valid PNGs remain ordinary assets.
+     * The IDAT compressor preserves every non-IDAT chunk and the exact inflated
+     * scanline bytes, so pixel samples and ancillary metadata do not change. */
     if (rc == 0) {
         file_list pngs;
         custom_record png_records[MAX_LUT_TEXTURES];
@@ -2618,8 +2619,8 @@ static void print_summary(const catalog *cat)
 }
 
 /* --check snapshots only the live headers it compares. All generated cube
- * panels are built under its scratch directory, so source PNGs and runtime
- * outputs are never copied into memory or rewritten during a freshness pass. */
+ * panels and optimized source-PNG expectations are written under scratch;
+ * live source PNGs and runtime outputs are read-only throughout this pass. */
 typedef struct {
     char   path[MAX_PATH_BUF];
     unsigned char *data;
