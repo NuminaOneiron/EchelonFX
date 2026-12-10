@@ -1228,7 +1228,7 @@ def validate(root: Path) -> dict[str, Any]:
             if suffix_tier is not None:
                 check(suffix_tier == size,
                       f"CUBE filename tier suffix must match LUT_3D_SIZE: {cube_path.name}")
-            profile_label = standard_cube_labels.get(cube_path.name.casefold(), f"Custom: {family}")
+            profile_label = standard_cube_labels.get(cube_path.name.casefold(), f"Custom: {_catalog_label(family)}")
             expected_profile_tiers.setdefault(profile_label, []).append(size)
         except (OSError, UnicodeError, ValueError, IndexError, struct.error) as exc:
             check(False, f"LUT CUBE must parse and generate a catalog atlas: {cube_path.name}: {exc}")
@@ -1270,7 +1270,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"PNG-only LUT must match its inferred slice-grid dimensions: {png_path.name}")
             check(lut_texture_dims.get(source_path) == (expected_width, expected_height),
                   f"LUTCatalog declaration must match PNG-only atlas dimensions: {png_path.name}")
-            expected_profile_tiers.setdefault(f"Custom PNG: {family}", []).append(inferred_size)
+            expected_profile_tiers.setdefault(f"Custom PNG: {_catalog_label(family)}", []).append(inferred_size)
         except (OSError, ValueError, IndexError, struct.error) as exc:
             check(False, f"LUT PNG must have a valid atlas header: {png_path.name}: {exc}")
 
