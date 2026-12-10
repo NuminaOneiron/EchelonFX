@@ -14,7 +14,7 @@ Implementation selectors are listed as numbered entries matching their `ui_items
 
 ## EchelonFX_Framework
 
-*Structural foundation of the EchelonFX group — hosts every shared/global system and publishes them, once per frame, into the shared 12×1 control texture.*
+*Structural foundation of the EchelonFX group — hosts every shared/global system and publishes them, once per frame, into the shared 13×1 control texture.*
 
 **Implementation selector** — `EFX_Motion_Implementation` — *Implementation*:
 0. Same-Pixel Validation — zero-search correspondence check of the same pixel against the previous frame; confidence from color agreement, modulated by local stability span. Cheapest; no search.
@@ -54,11 +54,11 @@ All four publish the identical versioned vector/confidence/validity contract; th
 - **`EFX_Motion_Implementation`** *(int/combo)* — **Implementation**: Active motion-vector estimation algorithm of the shared provider (see the implementation list above).
 - **`EFX_Motion_Quality`** *(int/combo)* — **Quality**: Estimation quality tier of the shared provider. Items: Performance / Balanced / Quality / Ultra / Global.
 - **`EFX_Motion_Enable`** *(bool)* — **Enable Motion Vectors**: Master switch of the shared provider, disabled by default; off publishes explicit invalid state (validity 0) every frame, never leaving stale vectors.
-- **`EFX_Motion_SearchRadius`** *(float/slider)* — **Motion Search Radius (Pixels)**: Max per-stage candidate offset (full-res px) for search-based impls; Same-Pixel no-op, Pyramid keeps neutral fallback. Range 1–16.
+- **`EFX_Motion_SearchRadius`** *(float/slider)* — **Motion Search Radius (Pixels)**: Max per-stage candidate offset (full-res px) for search-based impls; neutral for Same-Pixel (no search) and Coarse-to-Fine Pyramid (the 1/16 seed grid uses fixed 16-pixel texels). Range 1–16.
 - **`EFX_Motion_ConfidenceThreshold`** *(float/slider)* — **Confidence Threshold**: Min raw confidence for a vector to publish as valid; below → validity 0 (untrusted), never masquerading as valid zero. Range 0–1.
-- **`EFX_Motion_Subpixel`** *(bool)* — **Subpixel Refinement**: Lets search-based impls refine below one pixel (half-texel at Quality, quarter-texel at Ultra); neutral for Same-Pixel and Quantized Quarter-Res.
+- **`EFX_Motion_Subpixel`** *(bool)* — **Subpixel Refinement**: Lets Nine-Point Local Match refine below one pixel (half-texel at Quality, quarter-texel at Ultra); neutral for Same-Pixel (no search), Coarse-to-Fine Pyramid (tier-driven refinement), and Quantized Quarter-Res (2-pixel output lattice).
 - **`EFX_Motion_AdaptiveSearch`** *(bool)* — **Adaptive Search**: Permits search-based impls to stop early once a near-exact match is found, never exceeding the tier budget.
-- **`EFX_Motion_DepthAssist`** *(bool)* — **Depth-Assisted Validation**: Folds linearized depth into the match cost (full-res impls only) to suppress matches across depth discontinuities; degrades to color-only without usable depth.
+- **`EFX_Motion_DepthAssist`** *(bool)* — **Depth-Assisted Validation**: Adds an epoch-validated relative-depth penalty to all four estimators when Framework depth is usable. Same-Pixel and Nine-Point add it to full-resolution color costs; Pyramid and Quantized Quarter-Res add it to reduced-resolution luma costs using one center-depth comparison per candidate. Disabled or unavailable depth bypasses depth sampling.
 - **`EFX_Motion_AmbiguityReject`** *(float/slider)* — **Ambiguity Rejection**: Rejects matches whose best-vs-runner-up cost margin falls below this fraction (publishes untrusted); 0 disables. Range 0–1.
 - **`EFX_Motion_MaxDisplacement`** *(float/slider)* — **Maximum Accepted Displacement (Pixels)**: Largest current-to-previous displacement published as valid (full-res px); matches beyond are clamped out of validity. Range 1–256.
 - **`EFX_Motion_InvalidMode`** *(int/combo)* — **Invalid-Vector Handling**: What RG channels carry for an INVALID publication. Items: Erase (zero vectors) / Preserve raw estimate.

@@ -647,10 +647,11 @@
       "sharedSettingEvaluation": {
         "rejected": "Estimation resolution - evaluated and rejected: the working resolutions are fixed by the declared resource ladders (full, quarter, sixteenth); quality already scales the effective search coverage, and a resolution override would require additional static textures for marginal benefit. Stored-preset values for the never-shipped control cannot exist.",
         "neutralFallbacks": {
-          "Motion search radius": "Same-Pixel Validation (no search)",
-          "Subpixel refinement": "Same-Pixel Validation and Quantized Quarter-Res (the quantization lattice is its contract)",
+          "Motion search radius": "Same-Pixel Validation (no search) and Coarse-to-Fine Pyramid (the 1/16 seed grid uses fixed 16-pixel texels and does not consume the 1-16 pixel radius slider)",
+          "Subpixel refinement": "Same-Pixel Validation (no search), Coarse-to-Fine Pyramid (refinement is quality-tier driven), and Quantized Quarter-Res (the 2-pixel output lattice is its implementation contract)",
           "Ambiguity rejection": "Same-Pixel Validation (single hypothesis, never ambiguous)"
-        }
+        },
+        "depthAssistMapping": "All four implementations use epoch-validated relative-depth rejection when enabled and Framework depth is usable. Same-Pixel Validation and Nine-Point Local Match add the penalty to full-resolution color candidate costs. Coarse-to-Fine Pyramid and Quantized Quarter-Res add the same penalty to reduced-resolution luma candidate costs using one current-depth sample per estimation pixel and one previous-depth sample per candidate center. The reduced-resolution form is a center-depth approximation, not a full-resolution depth gather for each luma tap. Disabling the control returns before the Framework depth-presence texel read and bypasses current/previous depth sampling."
       },
       "consumerIntegration": {
         "EchelonFX_TemporalStabilization": "full migration to the shared vectors (private estimator removed)",

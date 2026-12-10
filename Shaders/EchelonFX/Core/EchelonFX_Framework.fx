@@ -253,7 +253,7 @@ uniform int EFX_Framework_JitterPattern <
     ui_category = "Ray Tracing";
     ui_label = "Jitter Pattern";
     ui_type = "combo"; ui_items = "Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip = "Shared stochastic per-pixel phase source. Interleaved Gradient (the default) is a procedural hash - zero texture fetches. Blue Noise sources the phase from the framework's shared blue-noise dither tile: the residual sampling error concentrates at high spatial frequencies, where the temporal accumulator averages it out fastest.";
+    ui_tooltip = "Shared stochastic per-pixel phase source. Interleaved Gradient (the default) is a procedural hash - zero texture fetches. Blue Noise sources per-pixel phase from the shared high-pass-ranked, blue-noise-inspired dither tile (not a spectrally certified STBP set). The Temporal Jitter toggle controls frame-to-frame decorrelation; it is most useful when temporal accumulation is active.";
 > = 0;
 
 // ---------------------------------------------------------------------------
@@ -1148,8 +1148,13 @@ float4 EFX_Framework_MotionSeedSPixel(float4 pos : SV_Position, float2 uv : TEXC
     float2 texelS = ReShade::PixelSize * 16.0;
     float currentLuma = tex2Dlod(EFX_Motion_LumaSPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     bool depthValid = EFX_Motion_DepthValid();
-    float currentDepth = depthValid ? EFX_SampleDepth(uv) : 0.0;
-    float expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    float currentDepth = 0.0;
+    float expectedEpoch = 0.0;
+    if (depthValid)
+    {
+        currentDepth = EFX_SampleDepth(uv);
+        expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    }
     float2 halfTexel = texelS * 0.5;
     float bestCost = 1000.0;
     float2 bestOffset = 0.0.xx;

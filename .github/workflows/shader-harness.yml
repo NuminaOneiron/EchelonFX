@@ -190,15 +190,33 @@ jobs:
           $resizerVersionText = (& $resizer --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $resizerVersionText -ne "efx_texresize 3") { throw "Unexpected portable resizer version: $resizerVersionText" }
           $manifestPath = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json"
-          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-          $manifest.catalogTool.portableExecutable.sha256 = (Get-FileHash $catalog -Algorithm SHA256).Hash.ToLowerInvariant()
-          $manifest.catalogTool.portableExecutable.binaryToolVersion = 16
-          $manifest.catalogTool.portableExecutable.rebuildRequired = $false
-          $manifest.catalogTool.portableTextureResizer.sha256 = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
-          $manifest.catalogTool.portableTextureResizer.binaryToolVersion = 3
-          $manifest.catalogTool.portableTextureResizer.rebuildRequired = $false
-          $json = $manifest | ConvertTo-Json -Depth 100
-          Set-Content -Path $manifestPath -Value $json -Encoding utf8
+          $manifest = Get-Content $manifestPath -Raw
+          $catalogHash = (Get-FileHash $catalog -Algorithm SHA256).Hash.ToLowerInvariant()
+          $resizerHash = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          # Update only portable-tool provenance. A full ConvertFrom-Json /
+          # ConvertTo-Json round trip rewrites the hand-maintained catalog and
+          # has previously reverted unrelated Framework and motion metadata.
+          $catalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+          $resizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+          if ($catalogHashPattern.Matches($manifest).Count -ne 1) { throw "Expected exactly one portable catalog SHA-256 field." }
+          if ($resizerHashPattern.Matches($manifest).Count -ne 1) { throw "Expected exactly one portable texture-resizer SHA-256 field." }
+          $manifest = $catalogHashPattern.Replace($manifest, ('$1' + $catalogHash + '$2'), 1)
+          $manifest = $resizerHashPattern.Replace($manifest, ('$1' + $resizerHash + '$2'), 1)
+
+          $catalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
+          $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"binaryToolVersion"\s*:\s*)\d+')
+          $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
+          $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{.*?"rebuildRequired"\s*:\s*)(?:true|false)')
+          foreach ($pattern in @($catalogVersionPattern, $resizerVersionPattern, $catalogRebuildPattern, $resizerRebuildPattern)) {
+            if ($pattern.Matches($manifest).Count -ne 1) { throw "Portable tool metadata field is missing or duplicated." }
+          }
+          $manifest = $catalogVersionPattern.Replace($manifest, ('$1' + '16'), 1)
+          $manifest = $resizerVersionPattern.Replace($manifest, ('$1' + '3'), 1)
+          $manifest = $catalogRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          $manifest = $resizerRebuildPattern.Replace($manifest, ('$1' + 'false'), 1)
+          $null = $manifest | ConvertFrom-Json
+          Set-Content -Path $manifestPath -Value $manifest -NoNewline -Encoding utf8
 
       - name: Commit regenerated EchelonFX assets and portable tools
         if: matrix.os == 'windows-2025' && steps.efx_assets.outcome == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/work/echelonfx'

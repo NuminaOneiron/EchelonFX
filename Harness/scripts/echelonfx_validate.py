@@ -968,6 +968,13 @@ def validate(root: Path) -> dict[str, Any]:
           and "spectrally certified" in blue_noise_semantics
           and "true blue-noise error spectrum" not in blue_noise_semantics,
           "Blue Noise catalog semantics must describe the project's high-pass-ranked tile without claiming an unverified certified spectrum")
+    shader_workflow_path = root / ".github" / "workflows" / "shader-harness.yml"
+    shader_workflow = shader_workflow_path.read_text(encoding="utf-8") if shader_workflow_path.is_file() else ""
+    check(shader_workflow_path.is_file()
+          and "ConvertTo-Json -Depth 100" not in shader_workflow
+          and "$catalogHashPattern" in shader_workflow
+          and "$resizerHashPattern" in shader_workflow,
+          "portable tool provenance must patch only its manifest fields; a whole-manifest JSON serialization must not rewrite hand-maintained catalog metadata")
     # Catalog-tool contract: the shipped portable Windows build must match the
     # pinned provenance in effect-catalog.json, and the generated catalog
     # headers' tool-version line must agree with the manifest.
@@ -2567,9 +2574,13 @@ def validate(root: Path) -> dict[str, Any]:
             check(bool(_match)
                   and "EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch)" in _match,
                   f"{eid}: the full-resolution estimators must consume the shared relative-depth helper")
+            _seed_depth_if = _seed.find("if (depthValid)")
+            _seed_depth_end = _seed.find("\n    }", _seed_depth_if) if _seed_depth_if >= 0 else -1
+            _seed_depth_block = _seed[_seed_depth_if:_seed_depth_end] if _seed_depth_end > _seed_depth_if else ""
             check(bool(_seed)
                   and "depthValid = EFX_Motion_DepthValid()" in _seed
-                  and "if (depthValid)" in _seed and "currentDepth = EFX_SampleDepth(uv)" in _seed
+                  and "currentDepth = EFX_SampleDepth(uv)" in _seed_depth_block
+                  and "expectedEpoch = EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in _seed_depth_block
                   and "EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch)" in _seed,
                   f"{eid}: the Coarse-to-Fine Pyramid seed must add the shared, epoch-checked depth penalty per candidate using one current-depth sample per seed pixel")
             check(bool(_fine_fetch)

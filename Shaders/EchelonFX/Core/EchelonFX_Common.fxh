@@ -672,7 +672,7 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 
     // Blue Noise is a spatially fixed, pixel-centered 64x64 tile. Keeping its
     // phase constant across frames avoids temporal noise/flicker while
-    // preserving the tile's blue-noise spatial error spectrum. Point sampling
+    // preserving the tile's high-pass-ranked spatial pattern. Point sampling
     // and the sampler's WRAP mode make every screen pixel select one stable
     // rank from the shared tile.
     float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
