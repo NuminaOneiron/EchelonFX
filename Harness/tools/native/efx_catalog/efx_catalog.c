@@ -3171,7 +3171,7 @@ static int run_self_test(void)
                         int entry_index = -1, k, panel_cols = 0, panel_rows = 0;
                         uint32_t panel_w = 0, panel_h = 0, want_w = 0, want_h = 0;
                         snprintf(cube_rel, sizeof(cube_rel), "EchelonFX/LUTs/%s", all_cubes.names[cube_index]);
-                        snprintf(cube_source, sizeof(cube_source), "source = \\"%s\\"", cube_rel);
+                        snprintf(cube_source, sizeof(cube_source), "source = \"%s\"", cube_rel);
                         CHECK(fxh_data && strstr((const char *)fxh_data, cube_source) != NULL,
                               "direct-cube catalog declares every CUBE source, including custom families");
                         for (k = 0; k < cat.lut_count; k++)
