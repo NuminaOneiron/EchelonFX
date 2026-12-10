@@ -217,8 +217,8 @@ jobs:
           if ($catalogVersionCount -gt 1) { throw "Portable catalog binaryToolVersion field is duplicated." }
           if ($resizerVersionCount -gt 1) { throw "Portable texture-resizer binaryToolVersion field is duplicated." }
 
-          $catalogObjectPattern = [regex]::new('("portableExecutable"\\s*:\\s*\\{)')
-          $resizerObjectPattern = [regex]::new('("portableTextureResizer"\\s*:\\s*\\{)')
+          $catalogObjectPattern = [regex]::new('("portableExecutable"\s*:\s*\{)')
+          $resizerObjectPattern = [regex]::new('("portableTextureResizer"\s*:\s*\{)')
           if ($catalogVersionCount -eq 0) {
             if ($catalogObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable catalog metadata object is missing or duplicated." }
             $manifest = $catalogObjectPattern.Replace($manifest, ('$1' + "`n        `"binaryToolVersion`": 16,"), 1)
