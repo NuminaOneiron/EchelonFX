@@ -272,7 +272,7 @@ DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Diff
 # category declaration order, not the EchelonFX ui_category_order annotation,
 # determines the actual UI order. Keep the annotation as a checked mirror for
 # project tooling. Framework and effect files share this canonical group tail.
-FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
+FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
 EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
 EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
 # Shared Debanding & Dithering catalogs (framework group nine).
@@ -2512,51 +2512,71 @@ def validate(root: Path) -> dict[str, Any]:
                   and "camera field of view source is custom" in reflection_source
                   and "camera field of view source is enabled" not in reflection_source,
                   f"{eid}: camera FOV source must be a Framework/Custom selector with matching local-control tooltips")
-        # Shared camera-projection contract for the three spatial consumers.
+        # Shared camera-projection radio subgroup contract. Fog and Dust
+        # include Positioning Space and their camera-motion response; Virtual
+        # Lights uses the shared FOV controls after Scene Luminance Adaptation.
         camera_projection_contracts = {
-            "EchelonFX_VolumetricFog": ("EFX_Fog_", ["EFX_Fog_PositionSpace"]),
-            "EchelonFX_VolumetricDust": ("EFX_Dust_", ["EFX_Dust_PositionSpace"]),
-            "EchelonFX_VirtualLights": ("EFX_VL_", [
-                "EFX_VL_Light1Space", "EFX_VL_Light2Space", "EFX_VL_Light3Space"]),
+            "EchelonFX_VolumetricFog": (
+                "EFX_Fog_", "EFX_Fog_SceneLuminanceAdaptation",
+                "EFX_Fog_CameraProjectionHeader",
+                ["EFX_Fog_PositionSpace", "EFX_Fog_FOVSource",
+                 "EFX_Fog_FieldOfView", "EFX_Fog_FieldOfViewAxis"]),
+            "EchelonFX_VolumetricDust": (
+                "EFX_Dust_", "EFX_Dust_SceneLuminanceAdaptation",
+                "EFX_Dust_CameraProjectionHeader",
+                ["EFX_Dust_PositionSpace", "EFX_Dust_FOVSource",
+                 "EFX_Dust_FieldOfView", "EFX_Dust_FieldOfViewAxis"]),
+            "EchelonFX_VirtualLights": (
+                "EFX_VL_", "EFX_VL_SceneLuminanceAdaptation",
+                "EFX_VL_CameraProjectionHeader",
+                ["EFX_VL_FOVSource", "EFX_VL_FieldOfView", "EFX_VL_FieldOfViewAxis"]),
         }
         if eid in camera_projection_contracts:
-            projection_prefix, positioning_controls = camera_projection_contracts[eid]
-            fov_source = projection_prefix + "FOVSource"
-            fov_value = projection_prefix + "FieldOfView"
-            fov_axis = projection_prefix + "FieldOfViewAxis"
-            projection_names = [fov_source, fov_value, fov_axis]
+            projection_prefix, scene_adaptation_name, header_name, projection_names = camera_projection_contracts[eid]
             projection_positions = [
-                _uniform_decl_pos(src, "int" if name.endswith(("FOVSource", "FieldOfViewAxis")) else "float", name)
+                _uniform_decl_pos(src, "float" if name.endswith("FieldOfView") else "int", name)
                 for name in projection_names
             ]
-            positioning_positions = [_uniform_decl_pos(src, "int", name) for name in positioning_controls]
-            check(all(position >= 0 for position in projection_positions)
-                  and all(position >= 0 for position in positioning_positions)
-                  and max(positioning_positions) < projection_positions[0]
+            scene_adaptation_pos = _uniform_decl_pos(src, "float", scene_adaptation_name)
+            header_pos = _uniform_decl_pos(src, "int", header_name)
+            header_start = src.find("uniform int " + header_name)
+            header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
+            check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos
+                  and all(position > header_pos for position in projection_positions)
                   and projection_positions == sorted(projection_positions),
-                  f"{eid}: shared Camera Projection controls must follow the Positioning Space controls in source order")
-            check(selector_items(src, fov_source) == ["Framework", "Custom"]
-                  and selector_items(src, fov_axis) == ["Vertical", "Horizontal"],
+                  f"{eid}: the Virtual Lights : Camera Projection subgroup must follow Scene Luminance Adaptation and retain its control order")
+            check('ui_type = "radio"' in header_text
+                  and 'ui_text = "\\nVirtual Lights : Camera Projection"' in header_text,
+                  f"{eid}: Camera Projection must be a radio subgroup titled Virtual Lights : Camera Projection")
+            check(selector_items(src, projection_prefix + "FOVSource") == ["Framework", "Custom"]
+                  and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"],
                   f"{eid}: Camera Field of View Source and Field of View Axis must match the Framework/Custom and Vertical/Horizontal contracts")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
                 'ui_label = "Camera Field of View"',
                 'ui_label = "Field of View Axis"')),
-                  f"{eid}: all three camera-projection controls must have their published UI labels")
-            if eid in ("EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust"):
-                declaration_names = [name for name, _annotation, _category, _offset in _effect_uniform_decls(src)]
-                position_name = "EFX_Fog_PositionSpace" if eid == "EchelonFX_VolumetricFog" else "EFX_Dust_PositionSpace"
-                position_index = declaration_names.index(position_name) if position_name in declaration_names else -1
-                check(position_index >= 0
-                      and declaration_names[position_index + 1:position_index + 4] == projection_names,
-                      f"{eid}: the FOV source, value and axis controls must immediately follow Positioning Space")
-            tangent_helper = projection_prefix + "CameraTangentPair"
-            check(f"void {tangent_helper}(" in src
-                  and f"{tangent_helper}(" in src[src.find(f"void {tangent_helper}(") + 1:]
-                  and f"{projection_prefix}FieldOfViewAxis == 1" in src
-                  and "BUFFER_WIDTH" in src and "BUFFER_HEIGHT" in src,
-                  f"{eid}: one aspect-correct tangent-pair helper must drive projection using the local FOV axis selector")
+                  f"{eid}: all camera-projection controls must retain their published UI labels")
+            decls = _effect_uniform_decls(src)
+            declaration_names = [name for name, _annotation, _category, _offset in decls]
+            declaration_categories = {name: category for name, _annotation, category, _offset in decls}
+            primary_category = {
+                "EchelonFX_VolumetricFog": "Volumetric Fog",
+                "EchelonFX_VolumetricDust": "Volumetric Dust",
+                "EchelonFX_VirtualLights": "Virtual Lights",
+            }[eid]
+            check(declaration_categories.get(header_name) == primary_category
+                  and all(declaration_categories.get(name) == primary_category for name in projection_names),
+                  f"{eid}: Camera Projection radio header and controls must remain inside the primary effect category")
+            if eid == "EchelonFX_VolumetricFog":
+                response_pos = _uniform_decl_pos(src, "float", "EFX_Fog_CameraResponse")
+                check(response_pos > max(projection_positions),
+                      f"{eid}: Camera Movement Response must remain inside the Camera Projection subgroup after Field of View Axis")
+            if eid == "EchelonFX_VirtualLights":
+                light1_pos = _uniform_decl_pos(src, "bool", "EFX_VL_Light1Enable")
+                check(max(projection_positions) < light1_pos,
+                      f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
+            check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src        if eid == "EchelonFX_VolumetricFog":
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
                   and "EFX_Spatial_WorldOffset" in src
                   and "positionSpace == 1" in src
@@ -2589,21 +2609,21 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
                   and "EFX_Spatial_IntegrateAnchor" in src,
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
-            check('ui_category = "Camera Projection"' in src
-                  and 'ui_category_closed = 1;' in src[src.find("uniform int EFX_VL_FOVSource"):src.find("uniform float EFX_VL_FieldOfView")]
-                  and 'ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Camera Projection\\0Blending\\0Film Grain\\0Depth Buffer\\0Chromatic Aberration\\0Ray Tracing\\0Adaptive Sampling\\0Debanding & Dithering\\0Debug\\0' in src,
-                  f"{eid}: the shared Camera Projection group must be collapsed by default and follow all three per-light Positioning Space controls")
-            declaration_names = [name for name, _annotation, _category, _offset in _effect_uniform_decls(src)]
-            light3_indices = [index for index, name in enumerate(declaration_names)
-                              if name.startswith("EFX_VL_Light3")]
-            projection_indices = [declaration_names.index(name) for name in projection_names
-                                  if name in declaration_names]
-            ray_tracing_index = declaration_names.index("EFX_VL_OverrideRT") if "EFX_VL_OverrideRT" in declaration_names else -1
-            check(bool(light3_indices) and len(projection_indices) == len(projection_names)
-                  and max(light3_indices) < min(projection_indices)
-                  and max(projection_indices) < ray_tracing_index,
-                  f"{eid}: Camera Projection controls must follow the complete Virtual Light 3 group and precede shared Ray Tracing")
-        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
+            check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Motion Vectors\\0Chromatic Aberration\\0Ray Tracing\\0Adaptive Sampling\\0Debanding & Dithering\\0Debug\\0' in src,
+                  f"{eid}: the Motion Vectors group must immediately precede Chromatic Aberration after the three light groups")
+            motion_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideMotion")
+            motion_confidence_pos = _uniform_decl_pos(src, "float", "EFX_VL_MotionConfidence")
+            depth_cull_pos = _uniform_decl_pos(src, "float", "EFX_VL_DepthCull")
+            ca_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideCA")
+            check(depth_cull_pos < motion_override_pos < motion_confidence_pos < ca_override_pos,
+                  f"{eid}: the Motion Vectors group must follow Depth Buffer and sit immediately before Chromatic Aberration")
+            check(re.search(r'uniform\s+bool\s+EFX_VL_OverrideMotion\s*<[^>]*ui_label = "Override Motion Vectors"[^>]*>\s*=\s*false\s*;', src, re.S) is not None,
+                  f"{eid}: Override Motion Vectors must default to off")
+            check(re.search(r'uniform\s+float\s+EFX_VL_MotionConfidence\s*<[^>]*ui_label = "Confidence Threshold"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*ui_step = 0\.05;[^>]*>\s*=\s*0\.5\s*;', src, re.S) is not None,
+                  f"{eid}: the local Motion Vectors confidence override must span 0-1 and default to 0.5")
+            check("!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence" in src,
+                  f"{eid}: the local confidence threshold must affect anchor integration only while Override Motion Vectors is enabled")
+        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
         # Index 0 is Off; either non-Off entry enables temporal decorrelation and selects
         # its respective phase source. Framework inheritance and local Override RT
         # must resolve the same enum through EFX_Kernel_RTState.
@@ -2893,7 +2913,13 @@ def validate(root: Path) -> dict[str, Any]:
         else:
             present_shared = [category for category in declared_categories
                               if category in EFFECT_SHARED_GROUP_SET]
-            expected_shared = [category for category in EFFECT_SHARED_GROUP_ORDER
+            shared_order = (
+                ["Blending", "Film Grain", "Depth Buffer", "Motion Vectors",
+                 "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling",
+                 "Debanding & Dithering"]
+                if eid == "EchelonFX_VirtualLights" else EFFECT_SHARED_GROUP_ORDER
+            )
+            expected_shared = [category for category in shared_order
                                if category in set(declared_categories)]
             check(present_shared == expected_shared,
                   f"{eid}: shared UI groups must follow the canonical order {EFFECT_SHARED_GROUP_ORDER!r}, omitting only inapplicable groups")
