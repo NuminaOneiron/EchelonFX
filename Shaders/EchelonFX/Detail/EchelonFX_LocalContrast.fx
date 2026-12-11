@@ -87,17 +87,8 @@ uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_LC_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Response shaping shared by every implementation: a direct\n"
-        "response\n"
-        "scale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5\n"
-        "reference)\n"
-        "applied on top of Strength, plus each implementation's\n"
-        "response\n"
-        "character - the Local Contrast range-gate softness, the\n"
-        "Kuwahara\n"
-        "sector decisiveness, the CLAHE S-curve amount, the\n"
-        "edge-avoiding\n"
-        "contrast exponent, and the…";
+        "Scales the response of each local-contrast method on top of\n"
+        "Strength. 0.5 is the neutral response.";
 > = 0.5;
 
 uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
@@ -119,16 +110,9 @@ uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Fine-versus-broad balance shared by every implementation:\n"
-        "for the\n"
-        "unsharp-family modes it biases the analysis weight between\n"
-        "the\n"
-        "tightest ring (fine texture) and the dilated rings (broad\n"
-        "tonal\n"
-        "structure); the clamp implementations widen their envelope\n"
-        "margin with\n"
-        "it and Noise-Aware Detail Recovery widens its noise gate;\n"
-        "Edge-Protective Kuwahara blends its…";
+        "Balances fine texture against broader tonal structure. Each\n"
+        "implementation applies the control to its own detail or\n"
+        "analysis range.";
 > = 0.5;
 
 uniform int EFX_LC_TonalEdgeHeader < ui_type = "radio"; ui_category = "Local Contrast"; ui_label = " "; ui_text = "\nLocal Contrast : Tonal Targeting & Edge Protection"; ui_tooltip =
@@ -139,17 +123,9 @@ uniform int EFX_LC_TonalEdgeHeader < ui_type = "radio"; ui_category = "Local Con
 uniform float EFX_LC_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Strength of the edge and halo gating shared by the\n"
-        "unsharp-family,\n"
-        "Kuwahara and Amplitude-Gated modes: attenuates enhancement\n"
-        "where the\n"
-        "local envelope is already wide, tightens the rational gain\n"
-        "falloff,\n"
-        "strengthens the Kuwahara halo mask and scales the\n"
-        "Amplitude-Gated\n"
-        "edge-avoiding average's luma-agreement sensitivity (identity\n"
-        "at the\n"
-        "0.5 default; higher…";
+        "Controls edge and halo suppression in implementations that\n"
+        "use edge gating. CLAHE and Exposure-Fusion use their own\n"
+        "tonal and exposure-based protection.";
 > = 0.5;
 
 uniform float EFX_LC_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
@@ -373,17 +349,9 @@ uniform int EFX_LC_Debug <
     ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Detail / Luma Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
-        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
-        "(Normal,\n"
-        "Split Screen A/B against the framework-captured pristine\n"
-        "frame, Raw\n"
-        "Effect, Absolute Difference, Signed Contribution and the\n"
-        "Depth Buffer\n"
-        "layer view), 6 shows the active implementation's diagnostic\n"
-        "mask (the\n"
-        "detail residual for Contrast-Adaptive Detail Clamp and the\n"
-        "other\n"
-        "unsharp-family…";
+        "Selects diagnostic views for the detail residual, noise\n"
+        "gate, Kuwahara mask, CLAHE gain, fusion weights, depth, and\n"
+        "debanding/dithering.";
  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------

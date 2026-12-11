@@ -136,16 +136,9 @@ uniform float EFX_Sharp_Strength < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_Sharp_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Response shaping shared by every implementation: a direct\n"
-        "response\n"
-        "scale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5\n"
-        "reference)\n"
-        "applied on top of Strength, plus each implementation's\n"
-        "response\n"
-        "character - the contrast-adaptivity amount (Edge-Adaptive\n"
-        "Amplification reaches its full adaptive envelope at 0.5;\n"
-        "above 0.5\n"
-        "only the shared response scale…";
+        "Scales the sharpening response on top of Strength. 0.5 is\n"
+        "the neutral response; higher values increase the selected\n"
+        "kernel's effect.";
 > = 0.5;
 
 uniform float EFX_Sharp_Radius < __UNIFORM_SLIDER_FLOAT1
@@ -165,17 +158,9 @@ uniform float EFX_Sharp_Radius < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Fine-versus-broad balance shared by every implementation\n"
-        "except RCAS\n"
-        "(whose clip-solved lobe supersedes both Detail and Edge\n"
-        "Protection by\n"
-        "construction): Adaptive Contrast, High-Pass Residual and\n"
-        "Multi-Scale\n"
-        "Residual bias the analysis weight between the tightest ring\n"
-        "(fine\n"
-        "texture) and the dilated rings (broader structure), and\n"
-        "Multi-Scale\n"
-        "Residual also…";
+        "Balances fine texture against broader detail structures.\n"
+        "RCAS ignores this control because its sharpening lobe is\n"
+        "solved separately.";
 > = 0.5;
 
 uniform int EFX_Sharp_TonalTargetingHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Tonal Targeting"; ui_tooltip =
@@ -218,17 +203,9 @@ uniform int EFX_Sharp_EdgeProtectionHeader < ui_type = "radio"; ui_category = "S
 uniform float EFX_Sharp_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Strength of the edge gating applied before the shared\n"
-        "limiters:\n"
-        "attenuates the residual where the axial luma contrast is\n"
-        "already\n"
-        "strong (Adaptive Contrast, and at half strength the plain\n"
-        "High-Pass\n"
-        "Residual), tightens the CAS amplification floor, sharpens\n"
-        "the\n"
-        "directional edge-map selectivity, scales the\n"
-        "artifact-suppression\n"
-        "cross of Weighted Neural-Style…";
+        "Controls edge gating before the shared limiters. Higher\n"
+        "values suppress sharpening near strong edges to reduce halos\n"
+        "and ringing.";
 > = 0.5;
 
 uniform float EFX_Sharp_AntiRinging < __UNIFORM_SLIDER_FLOAT1
@@ -273,17 +250,9 @@ uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "S
         "residual\n"
         "there."; > = 0.0;
 uniform float EFX_Sharp_DepthEdgeSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Sensitivity"; ui_min = 10.0; ui_max = 200.0; ui_step = 5.0; ui_tooltip =
-        "Sensitivity of the Depth-Edge Mask's silhouette detection:\n"
-        "the driver\n"
-        "scales with the relative depth gradient (depth edge /\n"
-        "receiver depth)\n"
-        "by this gain, so lower values demand a steeper depth step\n"
-        "before the\n"
-        "mask engages (only hard silhouettes suppressed, gentler\n"
-        "edges keep\n"
-        "their sharpening), higher values engage the mask on\n"
-        "shallower depth\n"
-        "steps (more…"; > = 50.0;
+        "Sets how strongly the depth-edge mask responds to depth\n"
+        "changes. Higher values suppress sharpening at more gradual\n"
+        "depth boundaries."; > = 50.0;
 uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Firefly Suppression"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "High axial-contrast suppression: detects neighborhoods with\n"
         "large N-S\n"
@@ -513,17 +482,8 @@ uniform int EFX_Sharp_Debug <
     ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Edge / Residual Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
-        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
-        "(Normal,\n"
-        "Split Screen A/B against the framework-captured pristine\n"
-        "frame, Raw\n"
-        "Effect, Absolute Difference, Signed Contribution and the\n"
-        "Depth Buffer\n"
-        "layer view), 6 shows the edge / residual mask (magnitude of\n"
-        "the\n"
-        "limited sharpening residual, evaluated at unit strength\n"
-        "while Strength\n"
-        "is 0 so the mask…";
+        "Selects diagnostic views for the edge and residual masks,\n"
+        "depth data, and shared debanding/dithering output.";
  ui_category_closed = 1;> = 0;
 
 // Fixed, hand-derived weight set following the neural-sharpening methodology

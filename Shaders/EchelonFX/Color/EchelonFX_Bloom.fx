@@ -131,17 +131,9 @@ uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "B
         "blur extent\n"
         "only)."; > = 1.0;
 uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Bloom Curve Spread"; ui_min = 0.15; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Width of the Gaussian weighting across the multi-scale\n"
-        "chain's three\n"
-        "scales (the crisp base half-resolution kernel, the\n"
-        "2.4x-radius wide\n"
-        "band and the sparse third band beyond it): lower values\n"
-        "concentrate\n"
-        "the mix on the wide band (a smoother, haze-like glow);\n"
-        "higher values\n"
-        "blend more of the crisp base and the sparse third scale in\n"
-        "(a broader,\n"
-        "more…"; > = 0.45;
+        "Controls how bloom is distributed across the base, wide, and\n"
+        "third blur scales. Lower values emphasize the wide haze;\n"
+        "higher values retain more structure."; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-aware tap rejection in the bloom chain: taps are\n"
         "weighted down\n"

@@ -661,17 +661,9 @@ uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "enabled."; > = 0;
 
 uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
-        "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
-        "contract\n"
-        "(Normal, Split Screen A/B against the framework-captured\n"
-        "pristine\n"
-        "frame, Raw Effect, Absolute Difference, Signed Contribution\n"
-        "and the\n"
-        "Depth Buffer layer view), 6 shows the circle of confusion\n"
-        "ramp (red),\n"
-        "the near/far classification (green) and the signed\n"
-        "out-of-focus\n"
-        "distance (blue), 7-9 show…";  ui_category_closed = 1;> = 0;
+        "Selects diagnostic views for depth, circle of confusion,\n"
+        "near and far layers, focus targeting, and shared debanding\n"
+        "and dithering data.";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared circle-of-confusion model. Every implementation resolves the ramp,

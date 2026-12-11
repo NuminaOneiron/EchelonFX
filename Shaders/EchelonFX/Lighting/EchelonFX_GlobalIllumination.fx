@@ -424,52 +424,21 @@ uniform float EFX_SSGI_RTRoughness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray 
         "visible hemisphere (approaching the diffuse cosine\n"
         "estimator)."; > = 0.5;
 uniform float EFX_SSGI_BentNormalGuidance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Recenters the diffuse hemisphere on the least-occluded\n"
-        "direction (the\n"
-        "shared Lighting-family bent-normal bus, published by the\n"
-        "Ambient\n"
-        "Occlusion effect's GTAO implementations): indirect light\n"
-        "arrives from\n"
-        "the directions that are actually open instead of the raw\n"
-        "geometric\n"
-        "hemisphere, so heavily-occluded receivers (corners, under\n"
-        "overhangs)\n"
-        "gather bounce…"; > = 0.0;
+        "Uses Ambient Occlusion's bent-normal data to steer diffuse\n"
+        "rays toward less-occluded directions. Requires Ambient\n"
+        "Occlusion to publish bent normals."; > = 0.0;
 uniform float EFX_SSGI_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Energy compensation for the Glossy VNDF Rays implementation\n"
-        "(the\n"
-        "shared SpecularOcclusion foundation, the Horvath bent-cone\n"
-        "visibility\n"
-        "model): the glossy indirect lobe is dimmed by the visibility\n"
-        "fraction\n"
-        "of its GGX cone against the shared bent-normal bus, so an\n"
-        "occluded\n"
-        "surface no longer gathers full-strength glossy bounce light\n"
-        "from\n"
-        "directions geometry…"; > = 0.0;
+        "Reduces glossy indirect light according to visibility from\n"
+        "the shared bent-normal data. Requires Ambient Occlusion to\n"
+        "publish bent normals."; > = 0.0;
 uniform bool EFX_SSGI_BNStratification < ui_category = "Ray Tracing"; ui_label = "Rank/Offset Stratification"; ui_tooltip =
-        "Stochastic sampling upgrade for the ray-traced estimators\n"
-        "(the shared\n"
-        "blue-noise rank/offset sampler): each ray's 2D sample\n"
-        "coordinate comes\n"
-        "from the blue-noise rank/offset pair over the shared 64x64\n"
-        "high-pass-ranked dither tile - the rank rotates which\n"
-        "stratum each\n"
-        "sample lands in and the offset shifts the whole sequence per\n"
-        "pixel -\n"
-        "instead of the R2…"; > = false;
+        "Uses blue-noise rank and offset samples for ray placement,\n"
+        "improving spatial distribution of low ray counts and\n"
+        "temporal convergence."; > = false;
 uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Cross-Effect Bounce"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Extends Multi-Bounce with the temporally accumulated\n"
-        "reflections at\n"
-        "each hit pixel (the shared Lighting-family\n"
-        "reflection-radiance bus,\n"
-        "published by the Reflections effect's history): the\n"
-        "multi-bounce\n"
-        "brightening considers the hit pixel's total outgoing light -\n"
-        "indirect\n"
-        "plus reflected - so a bright mirror or wet surface feeding a\n"
-        "GI ray\n"
-        "contributes its…"; > = 0.0;
+        "Includes accumulated reflection radiance at ray-hit pixels\n"
+        "when estimating indirect bounce. Requires Reflections to\n"
+        "publish its history."; > = 0.0;
 uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Strength of the depth-aware bilateral spatial filter applied\n"
         "to the\n"

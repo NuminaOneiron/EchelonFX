@@ -146,17 +146,9 @@ uniform float EFX_ColorTone_TMStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "no middle-gray key, no highlight roll-off and no highlight\n"
         "desaturation."; > = 1.0;
 uniform float EFX_ColorTone_WhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "White Point"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
-        "Input anchor of the tone-curve highlight roll-off, consumed\n"
-        "by every\n"
-        "operator: Filmic Shoulder, Parametric Filmic and Extended\n"
-        "Reinhard map\n"
-        "exactly this input to white (all three curves are normalized\n"
-        "at the\n"
-        "anchor), while the four fixed reference transforms\n"
-        "(Reinhard, ACES-Fit\n"
-        "Approximation, AgX (Base), Piecewise Filmic) take it as an\n"
-        "input-range\n"
-        "re-key…"; > = 4.0;
+        "Sets the input value mapped to white by the tone curve.\n"
+        "Higher values extend the linear range; lower values engage\n"
+        "highlight roll-off earlier."; > = 4.0;
 uniform float EFX_ColorTone_MiddleGray < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Middle Gray"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
         "Curve key: the input value anchored at mid-gray output.\n"
         "Lower values\n"

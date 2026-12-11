@@ -182,16 +182,9 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
         "camera."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The light's base position as X/Y/Z coordinates. X/Y are\n"
-        "NDC-like: in\n"
-        "View/World Space (-1 = left/bottom, +1 = right/top in the\n"
-        "aspect-corrected view frustum, converted to true view space\n"
-        "via the\n"
-        "Camera Field of View tangent pair); in Screen Space X/Y map\n"
-        "directly\n"
-        "onto the display (X spans the full width, Y spans the full\n"
-        "height TOP\n"
-        "TO BOTTOM, so +1 = the…"; > = float3(0.0, 0.0, 0.5);
+        "Sets a light's X/Y position and normalized depth. The\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
+        "offsets this base position."; > = float3(0.0, 0.0, 0.5);
 
 uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -292,17 +285,9 @@ uniform float  EFX_VL_Light1AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light1SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's surface interaction: re-weights the light's\n"
-        "emission by\n"
-        "the reflectance of the surface it lands on (the pixel's own\n"
-        "scene\n"
-        "color, normalized by its brightest channel) - a red-lit wall\n"
-        "keeps the\n"
-        "red glow and absorbs the green/blue, a white surface returns\n"
-        "the\n"
-        "emission unchanged, so the light ILLUMINATES the scene's own\n"
-        "palette\n"
-        "instead of…"; > = 0.0;
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light1Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's independent GLOW control: the energy multiplier\n"
@@ -566,17 +551,8 @@ uniform int EFX_VL_Light1AnimHeader < ui_type = "radio"; ui_category = "Virtual 
         "animation."; > = 0;
 
 uniform int    EFX_VL_Light1AnimMode    < ui_category = "Virtual Light 1"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
-        "Automated movement mode. Static = no movement; Orbit = the\n"
-        "light\n"
-        "orbits around its base position (a circular sweep of radius\n"
-        "0.25 x\n"
-        "Motion Strength in normalized screen space); Drift = the\n"
-        "light drifts\n"
-        "along a smooth sinusoidal (Lissajous) path; Pulse = the\n"
-        "light pulses\n"
-        "in intensity (no position change); the three Drift\n"
-        "combinations layer\n"
-        "the shared…"; > = 0;
+        "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
+        "or a combined Drift mode with turbulence and gusts."; > = 0;
 
 uniform float  EFX_VL_Light1AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
@@ -682,16 +658,9 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
         "camera."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The light's base position as X/Y/Z coordinates. X/Y are\n"
-        "NDC-like: in\n"
-        "View/World Space (-1 = left/bottom, +1 = right/top in the\n"
-        "aspect-corrected view frustum, converted to true view space\n"
-        "via the\n"
-        "Camera Field of View tangent pair); in Screen Space X/Y map\n"
-        "directly\n"
-        "onto the display (X spans the full width, Y spans the full\n"
-        "height TOP\n"
-        "TO BOTTOM, so +1 = the…"; > = float3(-0.4, 0.3, 0.6);
+        "Sets a light's X/Y position and normalized depth. The\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
+        "offsets this base position."; > = float3(-0.4, 0.3, 0.6);
 
 uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -792,17 +761,9 @@ uniform float  EFX_VL_Light2AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light2SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's surface interaction: re-weights the light's\n"
-        "emission by\n"
-        "the reflectance of the surface it lands on (the pixel's own\n"
-        "scene\n"
-        "color, normalized by its brightest channel) - a red-lit wall\n"
-        "keeps the\n"
-        "red glow and absorbs the green/blue, a white surface returns\n"
-        "the\n"
-        "emission unchanged, so the light ILLUMINATES the scene's own\n"
-        "palette\n"
-        "instead of…"; > = 0.0;
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light2Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's independent GLOW control: the energy multiplier\n"
@@ -1066,17 +1027,8 @@ uniform int EFX_VL_Light2AnimHeader < ui_type = "radio"; ui_category = "Virtual 
         "animation."; > = 0;
 
 uniform int    EFX_VL_Light2AnimMode    < ui_category = "Virtual Light 2"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
-        "Automated movement mode. Static = no movement; Orbit = the\n"
-        "light\n"
-        "orbits around its base position (a circular sweep of radius\n"
-        "0.25 x\n"
-        "Motion Strength in normalized screen space); Drift = the\n"
-        "light drifts\n"
-        "along a smooth sinusoidal (Lissajous) path; Pulse = the\n"
-        "light pulses\n"
-        "in intensity (no position change); the three Drift\n"
-        "combinations layer\n"
-        "the shared…"; > = 0;
+        "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
+        "or a combined Drift mode with turbulence and gusts."; > = 0;
 
 uniform float  EFX_VL_Light2AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
@@ -1216,16 +1168,9 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Camera Projection"; ui_label
 
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The light's base position as X/Y/Z coordinates. X/Y are\n"
-        "NDC-like: in\n"
-        "View/World Space (-1 = left/bottom, +1 = right/top in the\n"
-        "aspect-corrected view frustum, converted to true view space\n"
-        "via the\n"
-        "Camera Field of View tangent pair); in Screen Space X/Y map\n"
-        "directly\n"
-        "onto the display (X spans the full width, Y spans the full\n"
-        "height TOP\n"
-        "TO BOTTOM, so +1 = the…"; > = float3(0.4, -0.3, 0.4);
+        "Sets a light's X/Y position and normalized depth. The\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
+        "offsets this base position."; > = float3(0.4, -0.3, 0.4);
 
 uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
@@ -1326,17 +1271,9 @@ uniform float  EFX_VL_Light3AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "slider."; > = 0.0;
 
 uniform float  EFX_VL_Light3SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's surface interaction: re-weights the light's\n"
-        "emission by\n"
-        "the reflectance of the surface it lands on (the pixel's own\n"
-        "scene\n"
-        "color, normalized by its brightest channel) - a red-lit wall\n"
-        "keeps the\n"
-        "red glow and absorbs the green/blue, a white surface returns\n"
-        "the\n"
-        "emission unchanged, so the light ILLUMINATES the scene's own\n"
-        "palette\n"
-        "instead of…"; > = 0.0;
+        "Controls how light color interacts with the receiving\n"
+        "surface. Higher values tint the light toward the surface\n"
+        "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light3Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's independent GLOW control: the energy multiplier\n"
@@ -1600,17 +1537,8 @@ uniform int EFX_VL_Light3AnimHeader < ui_type = "radio"; ui_category = "Virtual 
         "animation."; > = 0;
 
 uniform int    EFX_VL_Light3AnimMode    < ui_category = "Virtual Light 3"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
-        "Automated movement mode. Static = no movement; Orbit = the\n"
-        "light\n"
-        "orbits around its base position (a circular sweep of radius\n"
-        "0.25 x\n"
-        "Motion Strength in normalized screen space); Drift = the\n"
-        "light drifts\n"
-        "along a smooth sinusoidal (Lissajous) path; Pulse = the\n"
-        "light pulses\n"
-        "in intensity (no position change); the three Drift\n"
-        "combinations layer\n"
-        "the shared…"; > = 0;
+        "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
+        "or a combined Drift mode with turbulence and gusts."; > = 0;
 
 uniform float  EFX_VL_Light3AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
@@ -1745,17 +1673,9 @@ uniform float EFX_VL_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray T
         "march\n"
         "taxonomy exposes."; > = 1.0;
 uniform float EFX_VL_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip =
-        "Occluder thickness of the shell-blocked implementations\n"
-        "(Standard Ray\n"
-        "Tracing and Volumetric Raymarching), in normalized view\n"
-        "depth: how far\n"
-        "in front of a probe point the shared occluder-shell test\n"
-        "still counts\n"
-        "a blocker partially, so thin occluders (fences, wires,\n"
-        "foliage) shade\n"
-        "partially and shallow grazers occlude weakly instead of\n"
-        "snapping\n"
-        "between…"; > = 0.02;
+        "Sets the depth thickness used to attenuate light behind\n"
+        "blockers. Higher values soften visibility across thin or\n"
+        "shallow occluders; 0 uses a hard test."; > = 0.02;
 uniform float EFX_VL_RTOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The Beer-Lambert optical depth of the Volumetric Raymarching\n"
         "implementation's glow absorption: the collected in-scatter\n"

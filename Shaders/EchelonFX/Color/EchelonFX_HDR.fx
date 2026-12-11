@@ -69,16 +69,10 @@ uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementa
         "scales metering and gather taps for fidelity versus GPU\n"
         "cost.";  ui_category_closed = 1;> = 0;
 uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Sampling fidelity of the quality-scalable stages: the\n"
-        "auto-exposure\n"
-        "metering grid (8/10/12/14 samples per side), the Guided\n"
-        "Range Recovery\n"
-        "ring ladder (2/3/4/5 rings, 8 taps each, radius scale\n"
-        "0.75x/1.0x/1.25x/1.5x, evaluated once per half-resolution\n"
-        "texel), the\n"
-        "Highlight Expansion local-peak protection ladder (0/4/8/12\n"
-        "taps) and\n"
-        "the Adaptive Normalization…";  ui_category_closed = 1;> = 1;
+        "Controls sampling quality for metering and reconstruction.\n"
+        "Higher tiers use more grid samples, gather taps, and\n"
+        "local-peak checks at higher GPU cost. Global follows\n"
+        "Framework Quality.";  ui_category_closed = 1;> = 1;
 uniform float EFX_HDR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the active HDR implementation's reconstructed\n"
         "result\n"
@@ -163,17 +157,8 @@ uniform float EFX_HDR_DetailPreservation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Normalization)."; > = 0.5;
 
 uniform float EFX_HDR_MidtoneCorrection < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Midtone Correction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Measured-midtone cast removal for Adaptive Normalization:\n"
-        "the scene's\n"
-        "measured midpoint (the average of the measured per-channel\n"
-        "dark and\n"
-        "light bounds) often carries a color cast; this dial scales\n"
-        "how\n"
-        "strongly that cast is subtracted from the stretched image,\n"
-        "weighted by\n"
-        "midtone-ness (full effect at mid-gray, fading to nothing at\n"
-        "the\n"
-        "highlights and…"; > = 0.0;
+        "Controls how strongly Adaptive Normalization removes the\n"
+        "measured midtone color cast while preserving luminance."; > = 0.0;
 uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Defog"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "are\n"
@@ -207,16 +192,9 @@ uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_lab
 // Normalization.
 // ---------------------------------------------------------------------------
 uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip =
-        "Master switch of the whole Exposure stage. When unchecked\n"
-        "(default),\n"
-        "ALL exposure calculations are circumvented wherever\n"
-        "technically\n"
-        "feasible: no manual stops, no auto-exposure contribution, no\n"
-        "adaptation math and the exposure-statistics prepass\n"
-        "early-outs\n"
-        "(carrying its temporal state forward, so enabling the stage\n"
-        "later\n"
-        "resumes from the last measured…";  ui_category_closed = 1;> = false;
+        "Enables the Exposure stage. When off, exposure calculations\n"
+        "are bypassed and the last adapted state is preserved for\n"
+        "re-enabling.";  ui_category_closed = 1;> = false;
 
 // control): the Adaptive Normalization history is a 1x1 texture, so every
 // reprojected UV sampled the same texel and the toggle provably could not
@@ -257,17 +235,9 @@ uniform float EFX_HDR_LowKeyBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposu
         "plain\n"
         "log-mean and pull the adapted exposure too dark."; > = 0.0;
 uniform float EFX_HDR_SplitMetering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Split Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Split metering: the metering grid integrates the shadow and\n"
-        "highlight\n"
-        "percentile bands around the 18% middle-gray anchor\n"
-        "separately - the\n"
-        "shadow band (fades in below middle gray) protects the key\n"
-        "from bright\n"
-        "outliers exactly like the Low-Key Bias above but as an\n"
-        "anchor-relative\n"
-        "band, while the highlight band (rises above middle gray)\n"
-        "keeps\n"
-        "highlight…"; > = 0.0;
+        "Blends shadow and highlight percentile measurements around\n"
+        "middle gray into the exposure key. 0 uses log-mean metering;\n"
+        "higher values give both tonal regions more influence."; > = 0.0;
 uniform float EFX_HDR_Exposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Exposure (Stops)"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Manual exposure offset in stops, added on top of the\n"
         "auto-exposure\n"
@@ -303,16 +273,9 @@ uniform bool EFX_HDR_FreezeAdaptation < ui_category = "Exposure"; ui_label = "Fr
         "unchecking\n"
         "resumes seamlessly)."; > = false;
 uniform float EFX_HDR_PupilResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Pupil Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Opt-in eye-adaptation model that replaces the symmetric\n"
-        "Adaptation\n"
-        "Speed Up/Down exponential moving average with an asymmetric\n"
-        "logarithmic pupil-response curve, modeling real human-eye\n"
-        "adaptation:\n"
-        "the pupil contracts quickly when bright light hits (fast\n"
-        "bright-side\n"
-        "adaptation, ~0.1s, contraction rate lerps from Adaptation\n"
-        "Speed Up\n"
-        "toward 10.0) and dilates…"; > = 0.0;
+        "Replaces symmetric exposure adaptation with a faster\n"
+        "response to bright scenes and a slower response to dark\n"
+        "scenes."; > = 0.0;
 uniform float EFX_HDR_MinExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Minimum Exposure"; ui_min = -4.0; ui_max = 0.0; ui_step = 0.1; ui_tooltip =
         "Lower clamp (stops) on the adapted exposure plus\n"
         "compensation;\n"

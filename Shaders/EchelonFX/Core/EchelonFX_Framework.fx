@@ -629,17 +629,9 @@ uniform int EFX_Motion_InvalidMode <
     ui_type = "combo";
     ui_items = "Erase (zero vectors)\0Preserve raw estimate\0";
     ui_tooltip =
-        "What the RG channels of an INVALID publication carry (the\n"
-        "validity\n"
-        "flag is 0 either way, and every conforming consumer must\n"
-        "gate on that\n"
-        "flag before interpreting the field): Erase zeroes the\n"
-        "displacement so\n"
-        "no downstream reader can ever observe a motion value that\n"
-        "was not\n"
-        "accepted as valid; Preserve keeps the raw best estimate and\n"
-        "its\n"
-        "confidence visible…";
+        "Chooses whether invalid motion-vector samples are cleared or\n"
+        "retain the raw estimate for diagnostics. Consumers must\n"
+        "still check the validity flag.";
 > = 0;
 
 
@@ -744,17 +736,9 @@ uniform int EFX_Framework_DebandMode <
     ui_type = "combo";
     ui_items = "Off\0Standard\0Advanced\0";
     ui_tooltip =
-        "Global debanding system, applied across the entire frame by\n"
-        "the\n"
-        "framework's own full-screen pass (after the film-grain pass,\n"
-        "before\n"
-        "every other EchelonFX effect): it reconstructs colors that\n"
-        "output\n"
-        "quantization destroyed by averaging threshold-accepted\n"
-        "back-buffer\n"
-        "neighbors along a deterministic rotated sampling pattern (no\n"
-        "temporal\n"
-        "randomness, so the…";
+        "Selects global debanding. Standard uses one neighborhood\n"
+        "pass; Advanced uses two passes with a wider second radius;\n"
+        "Off disables debanding.";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_DebandStrength <
     __UNIFORM_SLIDER_FLOAT1

@@ -57,17 +57,9 @@ uniform int EFX_Clarity_Quality < ui_category = "Clarity"; ui_label = "Quality";
         "increase sample density or filter detail where supported, at\n"
         "higher GPU cost. Global follows Framework Quality."; > = 1;
 uniform float EFX_Clarity_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Master mix of the whole effect: 0 leaves the image untouched\n"
-        "for every\n"
-        "implementation (the gathers fold out entirely and the\n"
-        "composite\n"
-        "returns the exact untouched frame in every blend mode); 1\n"
-        "applies the\n"
-        "full clarity response; above 1 is deliberate overdrive (the\n"
-        "midtone\n"
-        "key and, on Octave Punch, the halo suppression keep it\n"
-        "usable;\n"
-        "Blend-Curve Clarity…"; > = 0.5;
+        "Controls the final clarity mix. 0 bypasses the gathers; 1\n"
+        "applies the full response; values above 1 increase the\n"
+        "effect."; > = 0.5;
 uniform float EFX_Clarity_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Response shaping shared by every implementation: a direct\n"
         "response\n"
@@ -121,17 +113,9 @@ uniform float EFX_Clarity_HaloBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "C
         "neutral\n"
         "at uniform areas for every setting)."; > = 0.5;
 uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Edge-aware tap rejection in the clarity gather: taps are\n"
-        "weighted down\n"
-        "when their color differs from the center, so the wide halo\n"
-        "stops\n"
-        "bleeding across strong object edges and flat-area noise is\n"
-        "not smeared\n"
-        "into the mask; at Quality and above with a usable depth\n"
-        "buffer the\n"
-        "same control also scales the depth-similarity weighting of\n"
-        "the\n"
-        "depth-aware gather…"; > = 0.3;
+        "Reduces gather weights across strong color or depth edges to\n"
+        "limit halo bleed and preserve silhouettes. 0 disables edge\n"
+        "rejection."; > = 0.3;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->

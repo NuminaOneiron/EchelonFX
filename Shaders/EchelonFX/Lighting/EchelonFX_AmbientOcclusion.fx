@@ -204,17 +204,9 @@ uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlu
         "shared march's first-stride self-intersection guard and\n"
         "stride-consistent hit band, which take over this role."; > = 0.003;
 uniform float EFX_AO_HBAOViewBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "HBAO+ View Bias"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "The HBAO+ implementation's viewing-angle bias, subtracted\n"
-        "from each\n"
-        "slice's horizon angle before the occlusion accumulate: it\n"
-        "suppresses\n"
-        "the self-occlusion that plagues near-viewing-angle surfaces\n"
-        "(grazing\n"
-        "view rays reading their own receiver plane as an occluder),\n"
-        "which is\n"
-        "the main HBAO character knob - lower values keep more\n"
-        "near-angle\n"
-        "occlusion (darker…"; > = 0.1;
+        "Adjusts HBAO+ self-occlusion at grazing angles. Higher\n"
+        "values reduce false occlusion on shallow surfaces; other\n"
+        "implementations ignore this control."; > = 0.1;
 uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Normal Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-preserving smoothing of the reconstructed surface\n"
         "normals (a\n"
@@ -251,17 +243,9 @@ uniform float EFX_AO_GTAOThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambi
         "values converge to the classic solid-horizon GTAO coverage."; > = 0.01;
 
 uniform int EFX_AO_GTAOFarFieldMips < ui_category = "Ambient Occlusion"; ui_label = "Far-Field Mip Sampling"; ui_type = "combo"; ui_items = "Off\0Confidence-Weighted\0Unattenuated\0"; ui_tooltip =
-        "Far-sample acceleration for the GTAO horizon march\n"
-        "(prefiltered\n"
-        "mip-chain sampling): samples more than four pixels from the\n"
-        "receiver\n"
-        "fetch the shared Hi-Z min-depth pyramid at the matching\n"
-        "level instead\n"
-        "of the full-resolution depth - coarser texel reads that\n"
-        "cache better\n"
-        "and a naturally smoother far field, at the cost of the\n"
-        "conservative\n"
-        "nearest-surface…"; > = 0;
+        "Selects how distant GTAO horizon samples use the shared Hi-Z\n"
+        "depth pyramid. Mip sampling accelerates far-field reads but\n"
+        "can make the horizon more conservative."; > = 0;
 
 uniform float EFX_AO_ContactRadiusScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Contact Radius Scale"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Radius of the Multi-Layer GTAO implementation's contact\n"
@@ -407,17 +391,9 @@ uniform float EFX_AO_ShadowPenumbraSpan < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "occluders\n"
         "soften physically."; > = 0.5;
 uniform bool EFX_AO_ShadowBlueNoise < ui_category = "Shadow Casting"; ui_label = "Blue-Noise Stride Decorrelation"; ui_tooltip =
-        "Opt-in stride decorrelation for the View-Space (Shared Core)\n"
-        "shadow\n"
-        "march (the shared blue-noise rank/offset sampler): the\n"
-        "march's stride\n"
-        "sampling phase comes from the blue-noise rank/offset pair\n"
-        "over the\n"
-        "shared 64x64 high-pass-ranked dither tile instead of the\n"
-        "white-noise\n"
-        "interleaved-gradient hash - banding energy spreads as blue\n"
-        "noise\n"
-        "(invisible…"; > = false;
+        "Uses blue-noise samples to vary march strides across pixels\n"
+        "and frames, reducing visible banding. Applies only to the\n"
+        "View-Space Shared Core shadow march."; > = false;
 
 
 // Ray Tracing group (shared contract with the other Lighting effects; the
@@ -745,16 +721,9 @@ uniform int EFX_AO_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_la
 
 
 uniform int EFX_AO_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0AO / Shadow / Depth\0Indoor/Outdoor Classifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
-        "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
-        "contract\n"
-        "(Normal, Split Screen A/B against the framework-captured\n"
-        "pristine\n"
-        "frame, Raw Effect, Absolute Difference, Signed Contribution\n"
-        "and the\n"
-        "Depth Buffer layer view), 6 shows the stored occlusion (R,\n"
-        "pre-Strength (the composite applies Strength uniformly; the\n"
-        "estimate\n"
-        "stores pre-Strength for the…";  ui_category_closed = 1;> = 0;
+        "Selects diagnostic views for stored occlusion, shadow\n"
+        "contribution, depth, estimator output, and shared\n"
+        "debanding/dithering.";  ui_category_closed = 1;> = 0;
 
 // Screen-space shadows with penumbra, marched toward a screen-space light
 // direction (relative-depth weighting after the directional visibility idea). A sample that

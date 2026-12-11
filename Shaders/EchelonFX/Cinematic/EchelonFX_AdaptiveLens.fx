@@ -174,17 +174,9 @@ uniform int EFX_AL_DirtAmbientHeader < ui_type = "radio"; ui_category = "Lens Di
         "ambient dirt.";  ui_category_closed = 1;> = 0;
 
 uniform bool EFX_AL_UseAmbientDirt < ui_category = "Lens Dirt"; ui_label = "Enable Ambient Dirt"; ui_tooltip =
-        "Toggle the ambient dirt pathway: the quadratic bright-pass\n"
-        "diffused by\n"
-        "a 12-pass (H,V) 9-tap Gaussian at 1/16 resolution, the\n"
-        "clamped\n"
-        "mirrored light field, the center-weighted smart-weight gate\n"
-        "(Dirt Lens\n"
-        "Threshold / Dirt Lens Intensity, 0.85 ceiling), the\n"
-        "four-step lens\n"
-        "accumulation through this layer's dirt texture, and the\n"
-        "Light\n"
-        "Intensity screen blend…"; > = false;
+        "Enables the ambient dirt pathway, which diffuses bright\n"
+        "scene light through the selected dirt texture and lets\n"
+        "flares interact with the grime."; > = false;
 
 uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip =
         "Texture used by the ambient dirt pathway. Built-in textures\n"
@@ -304,17 +296,9 @@ uniform float3 EFX_AL_AmbientDirtTint < ui_category = "Lens Dirt"; ui_label = "D
         "adds light."; > = float3(0.82, 0.72, 0.58);
 
 uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blend of the ambient layer's selected tint into its dirt\n"
-        "color. In\n"
-        "Texture mode (the default), 0 keeps the dirt texture's own\n"
-        "color and 1\n"
-        "applies a soft 50% luminance lift (texColor * 1.5) - a\n"
-        "gentle\n"
-        "brightening that keeps the dirt's natural hue and\n"
-        "saturation; in\n"
-        "Chroma mode, blends toward the light's dominant chromaticity\n"
-        "(warm\n"
-        "sources tint the dirt…"; > = 0.5;
+        "Blends the selected tint into the dirt color. Texture\n"
+        "preserves the source texture color; other modes blend toward\n"
+        "scene or palette colors."; > = 0.5;
 
 uniform float EFX_AL_AmbientDirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The AMBIENT layer's chroma adaptation: progressively couples\n"
@@ -427,16 +411,9 @@ uniform float EFX_AL_DirtAmbient < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens D
         "dirt visible on dimmer pixels."; > = 0.35;
 
 uniform float EFX_AL_DirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "How visible the modulation layer's dirt TEXTURE is on top of\n"
-        "the\n"
-        "screen (the counterpart of the ambient pathway's Dirt\n"
-        "Texture\n"
-        "Overlay), LIGHT-DRIVEN: the overlay's strength scales with\n"
-        "the scene's\n"
-        "light presence (the same local-vs-screen-wide blend as the\n"
-        "Atmospheric\n"
-        "Response slider) so increased light levels enhance the dirt\n"
-        "visibility, while the dirt is…"; > = 0.5;
+        "Controls how strongly the dirt texture overlays the scene in\n"
+        "the modulation layer. The overlay follows scene-light\n"
+        "presence and Dirt Modulation Strength."; > = 0.5;
 
 uniform float EFX_AL_DirtShadowMode < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Sensor-Dust Shadow Mode"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Continuous sensor-dust shadow control for the MODULATION\n"
@@ -470,17 +447,9 @@ uniform float3 EFX_AL_DirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tin
         "never adds light."; > = float3(0.82, 0.72, 0.58);
 
 uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blend of the modulation layer's selected tint into its dirt\n"
-        "color. In\n"
-        "Texture mode (the default), 0 keeps the dirt texture's own\n"
-        "color and 1\n"
-        "applies a soft 50% luminance lift (texColor * 1.5) - a\n"
-        "gentle\n"
-        "brightening that keeps the dirt's natural hue and\n"
-        "saturation; in\n"
-        "Chroma mode, blends toward the light's dominant chromaticity\n"
-        "(the\n"
-        "pixel's own chroma); in…"; > = 0.5;
+        "Blends the selected tint into the modulation layer's dirt\n"
+        "color. Texture preserves the source texture color; other\n"
+        "modes blend toward scene or palette colors."; > = 0.5;
 
 uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The MODULATION layer's chroma adaptation: progressively\n"
@@ -815,17 +784,9 @@ uniform int EFX_AL_FlareGhostHeader < ui_type = "radio"; ui_category = "Lens Fla
         "ghost flares."; > = 0;
 
 uniform bool EFX_AL_UseLensFlare < ui_category = "Lens Flare"; ui_label = "Enable Ghost Flare"; ui_tooltip =
-        "Toggle the Ghost Flares category: the 19-ghost data-driven\n"
-        "layout\n"
-        "(threshold-gated displaced samples behind the power-law\n"
-        "radial spacing\n"
-        "and the gradient-disc falloff, with per-RGB chromatic\n"
-        "weights), shaped\n"
-        "by this category's own Flare Sharpness (Star Geometry and\n"
-        "Star Rays\n"
-        "are shared through the Flare Sprite subgroup), and\n"
-        "multiplied by the\n"
-        "SHARED flare…"; > = false;
+        "Enables the Ghost Flare layer. It creates threshold-gated,\n"
+        "radially spaced ghost images from displaced samples of the\n"
+        "existing frame."; > = false;
 
 uniform float EFX_AL_GhostSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "The GHOST category's own Flare Sharpness: shapes the ghost\n"
@@ -867,17 +828,8 @@ uniform int EFX_AL_FlareChapmanHeader < ui_type = "radio"; ui_category = "Lens F
         "chapman flare."; > = 0;
 
 uniform bool EFX_AL_ChapmanEnable < ui_category = "Lens Flare"; ui_label = "Enable Chapman Flare"; ui_tooltip =
-        "Toggle the Chapman Flare category: the Chapman-style\n"
-        "chromatic ghost\n"
-        "chain around bright sources (the extrapolating axial chain,\n"
-        "the halo\n"
-        "ring, the per-channel dispersion, the 1/count normalization)\n"
-        "sampling\n"
-        "the TWO-LEVEL DEFOCUSED pre-gated source field (Chapman\n"
-        "Defocus:\n"
-        "internal-reflection ghosts are defocused images of the\n"
-        "source and the\n"
-        "defocus grows…"; > = false;
+        "Enables the Chapman Flare layer. It creates a chromatic\n"
+        "ghost chain and halo from a defocused bright-source field."; > = false;
 
 uniform float EFX_AL_ChapmanSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "The CHAPMAN category's own Flare Sharpness: scales the\n"
@@ -935,17 +887,9 @@ uniform float EFX_AL_ChapmanHaloSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "(the halo geometry, zero-vector guarded)."; > = 0.45;
 
 uniform float EFX_AL_ChapmanDefocus < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Defocus"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "The defocus of the Chapman chain's source field:\n"
-        "internal-reflection\n"
-        "ghosts are DEFOCUSED images of the light source and the\n"
-        "defocus grows\n"
-        "with every successive reflection (each lands farther from\n"
-        "the sensor's\n"
-        "focal plane), so the chain samples a two-level defocused\n"
-        "pre-gated\n"
-        "source field - a two-ring disc blur at this slider's radius\n"
-        "(up to 36\n"
-        "px at…"; > = 0.5;
+        "Controls how much the Chapman ghost source is defocused.\n"
+        "Higher values soften successive ghosts and blend them toward\n"
+        "the wider blur field."; > = 0.5;
 
 uniform float3 EFX_AL_ChapmanDispersion < __UNIFORM_SLIDER_FLOAT3 ui_category = "Lens Flare"; ui_label = "Chapman Dispersion"; ui_min = -0.5; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "Per-RGB displacement of each ghost's channel assembly -\n"
@@ -1054,17 +998,9 @@ uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "distinct."; > = 0.75;
 
 uniform int EFX_AL_AnamorphicStreaks < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Streak Count"; ui_min = 1; ui_max = 16; ui_step = 1; ui_tooltip =
-        "The number of diffraction blades. 1 = a single horizontal\n"
-        "streak (the\n"
-        "classic anamorphic look); each additional blade adds a\n"
-        "distinct line\n"
-        "at an evenly-spaced angle over the half circle (2 = a cross,\n"
-        "3+ = a\n"
-        "star/cross pattern; 6 = the classic cinema 6-ray star, 8 =\n"
-        "the 8-ray\n"
-        "star, 16 = the dense 16-ray star; every blade is a full\n"
-        "bilateral\n"
-        "line, so N…"; > = 1;
+        "Sets the number of diffraction blades. Each blade adds a\n"
+        "full bilateral streak; higher counts create denser star\n"
+        "patterns."; > = 1;
 
 uniform float EFX_AL_AnamorphicRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Rotation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The spike axis angle: rotates the streak direction (Rotation\n"
@@ -1354,16 +1290,9 @@ uniform float EFX_AL_VignetteStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "L
         "allowed to darken the frame."; > = 0.5;
 
 uniform float EFX_AL_VignetteRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The vignette's reach. Oval form (Shape 0): the reach on the\n"
-        "corner-normalized radial metric (the metric equals exactly\n"
-        "1.0 at the\n"
-        "screen corners for every aspect ratio, so a circle in this\n"
-        "metric is\n"
-        "an ellipse touching all four edges) - Mechanical: the outer\n"
-        "radius\n"
-        "where the darkening completes (the ramp starts Softness\n"
-        "earlier);\n"
-        "Sensor: scales the…"; > = 0.7;
+        "Sets how far the vignette reaches. Smaller values pull the\n"
+        "darkening inward; the response depends on the selected model\n"
+        "and shape."; > = 0.7;
 
 uniform float EFX_AL_VignetteSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Width of the mechanical falloff transition as a fraction of\n"
@@ -1446,16 +1375,9 @@ uniform int EFX_AL_VignetteResponseHeader < ui_type = "radio"; ui_category = "Le
         "cross-effect & optical response."; > = 0;
 
 uniform float EFX_AL_VignetteDirtResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Dirt Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How much grime presence lifts the vignette locally (the Lens\n"
-        "Vignette's response to the Lens Dirt effects; requires a\n"
-        "dirt pathway\n"
-        "to be enabled to have any effect): dirt on the lens scatters\n"
-        "a\n"
-        "fraction of the light the barrel occludes back toward the\n"
-        "sensor, so\n"
-        "where the fetched dirt patterns are heavy the mechanical\n"
-        "darkening\n"
-        "reads shallower (the scatter…"; > = 0.5;
+        "Controls how lens dirt changes the vignette. Dirt can soften\n"
+        "mechanical darkening, while the vignette can deepen the dirt\n"
+        "near image edges."; > = 0.5;
 
 uniform float EFX_AL_VignetteFlareResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Flare Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much flare brightness lifts the vignette locally (the\n"

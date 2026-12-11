@@ -46,38 +46,17 @@ uniform int EFX_Relief_Quality < ui_category = "Relief"; ui_label = "Quality"; u
         "increase sample density or filter detail where supported, at\n"
         "higher GPU cost. Global follows Framework Quality."; > = 1;
 uniform float EFX_Relief_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Relief / emboss intensity. 0 folds the response term out\n"
-        "entirely (the\n"
-        "implementation switch, the Lambert deviation scale, the\n"
-        "emboss/pedestal response and the parallax displacement all\n"
-        "multiply\n"
-        "the evaluation strength); 1 applies the full response (for\n"
-        "the\n"
-        "color/depth gradient paths the full Lambert shading range);\n"
-        "higher\n"
-        "values push further on the…"; > = 0.35;
+        "Controls relief and emboss intensity. 0 bypasses the effect;\n"
+        "higher values increase the response, with some modes\n"
+        "reaching full strength at 1."; > = 0.35;
 uniform float EFX_Relief_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Response shaping shared by every implementation: the\n"
-        "color-field\n"
-        "gradient-to-normal gain (Depth-Gradient Relief falls back to\n"
-        "the same\n"
-        "color field when no usable depth is present; with usable\n"
-        "depth it\n"
-        "scales the reconstructed depth-normal slope exactly like a\n"
-        "height-scale, 1.0x at the 0.5 reference), the\n"
-        "directional-emboss\n"
-        "response scale (1.0x at the 0.5…"; > = 0.5;
+        "Scales the shared relief response, including gradient gain,\n"
+        "emboss weighting, and parallax height response. 0.5 is\n"
+        "neutral."; > = 0.5;
 uniform float EFX_Relief_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Contrast"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Contrast adaptivity of the relief source: scales the\n"
-        "flat-area\n"
-        "protection of the color gradient (low-contrast areas stay\n"
-        "untouched),\n"
-        "the Lambert shading range of the color/depth-gradient paths\n"
-        "(0.65..1.25 at the 0.5 default, compressed toward 0.8..1.1\n"
-        "at 0 and\n"
-        "expanded to 0.5..1.4 at 1), the emboss response compression,\n"
-        "the\n"
-        "smart-emboss weighted-tap…"; > = 0.5;
+        "Controls how relief responds to local contrast. It affects\n"
+        "flat-area protection and the response range of gradient,\n"
+        "emboss, and parallax methods."; > = 0.5;
 uniform float EFX_Relief_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Relief Scale"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.25; ui_tooltip =
         "Scales the sample spacing of the gradient/normal and emboss\n"
         "taps, on\n"
@@ -97,16 +76,9 @@ uniform float EFX_Relief_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"
         "Scale and\n"
         "Height)."; > = 1.0;
 uniform float EFX_Relief_Height < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Heightfield amplitude, shared by every implementation.\n"
-        "Color-Derived\n"
-        "and Depth-Gradient Relief scale their pseudo-normal slope\n"
-        "with it\n"
-        "through a shared exponential gain (1.0x at the 0.5 default,\n"
-        "0.25x at 0\n"
-        "to 4x at 1: 0 flattens the slope to a near-uniform Lambert\n"
-        "plate, 4x\n"
-        "pushes the shading to its saturated extreme); Smart Emboss\n"
-        "scales…"; > = 0.5;
+        "Sets the height-field amplitude used by relief methods.\n"
+        "Higher values increase apparent slope or displacement;\n"
+        "Parallax Height Relief also increases screen-space offset."; > = 0.5;
 
 uniform int EFX_Relief_SurfaceDetailHeader < ui_type = "radio"; ui_category = "Relief"; ui_label = " "; ui_text = "\nRelief : Surface Detail & Artifact Control"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
@@ -114,17 +86,9 @@ uniform int EFX_Relief_SurfaceDetailHeader < ui_type = "radio"; ui_category = "R
         "surface detail and suppress relief artifacts."; > = 0;
 
 uniform float EFX_Relief_Detail < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Fine-versus-broad balance: at Quality and above the normal\n"
-        "paths blend\n"
-        "a second gradient evaluated at twice the spacing (0.5\n"
-        "already blends\n"
-        "25% of the wide pass, 1.0 the full 50%; at 0 the wide\n"
-        "fetches fold out\n"
-        "entirely, zero extra samples), and the smart emboss blends a\n"
-        "far\n"
-        "diagonal pair the same way; the directional emboss scales\n"
-        "its centered\n"
-        "tap…"; > = 0.5;
+        "Balances fine and broad relief detail. Higher values\n"
+        "emphasize wider gradients, emboss support, and parallax\n"
+        "surface detail."; > = 0.5;
 
 uniform float EFX_Relief_HaloGuardLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Halo Guard"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The emboss halo-guard limit: the +/- envelope around the\n"
@@ -152,17 +116,9 @@ uniform float EFX_Relief_LightingAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "identical there."; > = 0.0;
 
 uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Light Elevation"; ui_min = 0.1; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "The relief light's elevation above the image plane (the z\n"
-        "component of\n"
-        "the light direction, normalized together with the Lighting\n"
-        "Angle's\n"
-        "screen-space direction): it decides how much surface slope\n"
-        "converts to\n"
-        "diffuse swing in the Lambert paths - lower elevations graze\n"
-        "the\n"
-        "surface (slope differences exaggerate into strong\n"
-        "light/shadow\n"
-        "contrast, a dramatic…"; > = 0.8;
+        "Sets the virtual light's elevation. Lower angles create\n"
+        "stronger raking-light contrast; higher angles produce more\n"
+        "even shading."; > = 0.8;
 
 // The emboss halo-guard limit is now the user-tunable Halo Guard control
 // below (default = the shipped 0.15 constant); the light direction is the
@@ -389,16 +345,9 @@ uniform int EFX_Relief_OutputBitDepth < ui_category = "Debanding & Dithering"; u
 
 // Debug group (last).
 uniform int EFX_Relief_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Gradient / Pseudo-Normal\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
-        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
-        "(Normal,\n"
-        "Split Screen A/B against the framework-captured pristine\n"
-        "frame, Raw\n"
-        "Effect, Absolute Difference, Signed Contribution and the\n"
-        "Depth Buffer\n"
-        "layer view), 6 shows the active implementation's relief\n"
-        "information:\n"
-        "the reconstructed pseudo-normal for the normal paths\n"
-        "(magenta when…";  ui_category_closed = 1;> = 0;
+        "Selects diagnostic views for reconstructed normals, emboss\n"
+        "responses, parallax height, depth, and shared\n"
+        "debanding/dithering.";  ui_category_closed = 1;> = 0;
 
 // Planar screen-space view proxy: linearized depth expands to a pseudo view
 // position with viewZ = depth * far plane and viewXY = (uv * 2 - 1) * viewZ.

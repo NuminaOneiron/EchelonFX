@@ -310,17 +310,9 @@ uniform int EFX_SSR_FieldOfViewAxis <
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip =
-        "March reach scale (0.02, the default, is each\n"
-        "implementation's\n"
-        "calibrated reach). Each implementation applies it to its own\n"
-        "reach\n"
-        "law: Stochastic a depth-scaled length, Adaptive Thickness a\n"
-        "4.0 span\n"
-        "bounded only by the screen exit, Linear Trace the\n"
-        "perspective step\n"
-        "size, Exponential and Glossy Blend the stride base, Hi-Z\n"
-        "Conservative\n"
-        "the screen-diagonal…";
+        "Scales the ray reach for each reflection implementation.\n"
+        "Higher values extend the search but may increase screen-edge\n"
+        "misses or false hits.";
 > = 0.02;
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
@@ -426,17 +418,9 @@ uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_SSR_NormalRadius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Normal Sample Radius"; ui_min = 1.0; ui_max = 4.0; ui_step = 0.25;
     ui_tooltip =
-        "Spacing, in pixels, of the depth differences the traced\n"
-        "normal is\n"
-        "reconstructed from. 1.0 reproduces the one-pixel\n"
-        "reconstruction;\n"
-        "higher values widen the baseline, which stabilises the\n"
-        "normal on\n"
-        "grazing surfaces (floors seen at a shallow angle) where a\n"
-        "one-pixel\n"
-        "difference sits on the noise floor of the depth buffer and\n"
-        "flips the\n"
-        "derived orientation frame…";
+        "Sets pixel spacing for depth-based normal reconstruction.\n"
+        "Wider spacing smooths noisy normals on grazing surfaces\n"
+        "without extra samples.";
 > = 2.0;
 
 uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
@@ -496,17 +480,9 @@ uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Energy compensation (the shared SpecularOcclusion\n"
-        "foundation, the\n"
-        "Horvath bent-cone visibility model): the traced hit radiance\n"
-        "is dimmed\n"
-        "by the visibility fraction of the reflection lobe against\n"
-        "the shared\n"
-        "bent-normal bus, so geometry the lobe cannot see (an\n"
-        "occluding wall in\n"
-        "front of the mirror direction) no longer returns\n"
-        "full-strength\n"
-        "reflections its…";
+        "Reduces reflected hit radiance where the shared bent-normal\n"
+        "data indicates occlusion. Requires Ambient Occlusion to\n"
+        "publish bent normals.";
 > = 0.0;
 
 uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Validation & Fade"; ui_tooltip =
@@ -888,17 +864,9 @@ uniform int EFX_SSR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
 uniform int EFX_SSR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Reflection / Confidence\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
-        "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
-        "contract. 6\n"
-        "shows the active trace's intermediates: red = reflection\n"
-        "luminance\n"
-        "(x4), green = hit confidence (0 on a miss, the\n"
-        "per-implementation fade\n"
-        "on a hit, the sky-fallback mask when the fallback fired),\n"
-        "blue = a\n"
-        "state code (0 = the march ran; 0.75 = outside the Depth\n"
-        "Range; 0.5 =\n"
-        "rejected by…";
+        "Selects diagnostic views for reflection luminance, hit\n"
+        "confidence, trace status, depth, and shared\n"
+        "debanding/dithering output.";
  ui_category_closed = 1;> = 0;
 
 // ===========================================================================

@@ -583,17 +583,9 @@ uniform bool EFX_Fog_OverrideAS < ui_category = "Adaptive Sampling"; ui_category
         "switch is\n"
         "off).";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
-        "Local sample-budget policy for the Scattered Fog spiral and\n"
-        "the Ray\n"
-        "Tracing path-march budgets while 'Override Adaptive\n"
-        "Sampling' is\n"
-        "enabled: Fixed Quality (the quality ladder only), Depth/Edge\n"
-        "Adaptive\n"
-        "(weights the budget by the local fog density: a denser,\n"
-        "deeper medium\n"
-        "earns more rays), Frame-Time Guard (ReShade's last-frame\n"
-        "time scales\n"
-        "the budget; not…"; > = 0;
+        "Selects how adaptive sampling allocates the Scattered Fog\n"
+        "and ray-march budgets: Fixed Quality, Depth/Edge Adaptive,\n"
+        "Frame-Time Guard, or Hybrid Adaptive."; > = 0;
 uniform float EFX_Fog_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts\n"

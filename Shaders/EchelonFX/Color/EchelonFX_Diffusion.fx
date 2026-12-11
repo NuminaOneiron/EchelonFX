@@ -124,28 +124,13 @@ uniform int EFX_Diffusion_SourceHeader < ui_type = "radio"; ui_category = "Diffu
         "source highlights and shadows that contribute to diffusion."; > = 0;
 
 uniform float EFX_Diffusion_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
-        "Post-gather luminance shaping of the wide veil. Every\n"
-        "implementation\n"
-        "consumes this dial: Pro-Mist / Soft FX and Black Pro-Mist\n"
-        "key the\n"
-        "gathered veil through a smooth window centered on this\n"
-        "threshold (the\n"
-        "highlight-keyed soft bloom); Vintage Film Halation gates the\n"
-        "spectral\n"
-        "backscatter through the same window; Optical Printing Glow\n"
-        "shapes…"; > = 0.30;
+        "Sets the luminance threshold used to shape the gathered\n"
+        "diffusion veil and, where enabled, halation and\n"
+        "optical-printing responses."; > = 0.30;
 uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Knee"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Softness of the post-gather bright-mass ramp. Consumed by\n"
-        "the halation\n"
-        "sub-stage (all implementations, when Enable Halation is on)\n"
-        "and by\n"
-        "every implementation's highlight-keyed shaping (Pro-Mist /\n"
-        "Soft FX and\n"
-        "Black Pro-Mist use it on the highlight-keyed bloom ramp;\n"
-        "Vintage Film\n"
-        "Halation uses it on the spectral backscatter ramp; Optical\n"
-        "Printing\n"
-        "Glow uses…"; > = 0.5;
+        "Controls softness of the post-gather luminance ramp. Lower\n"
+        "values create a sharper transition; higher values spread the\n"
+        "response across more tones."; > = 0.5;
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Balance between the keyed highlight bloom and the shadow\n"
         "wash of every\n"
@@ -209,17 +194,8 @@ uniform bool EFX_Diffusion_UseHalation < ui_category = "Diffusion"; ui_label = "
         "Film\n"
         "Halation implementation)."; > = false;
 uniform float EFX_Diffusion_HalationStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Halation Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Amount of the film-halation glow: a threshold-independent,\n"
-        "tinted\n"
-        "low-frequency scatter around bright areas (physically the\n"
-        "red-channel\n"
-        "scatter of film stock; the gather sources the same plain\n"
-        "scene frame\n"
-        "the wide diffusion uses - 'threshold-independent' means no\n"
-        "bright-pass\n"
-        "gates what scatters, the luminance mass shaping is the\n"
-        "Diffusion\n"
-        "Knee's…"; > = 0.0;
+        "Controls the amount of tinted, low-frequency film halation\n"
+        "around bright areas. Requires Enable Halation."; > = 0.0;
 uniform float EFX_Diffusion_HalationRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Halation Radius"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "Radius of the halation gather in multiples of the diffusion\n"
         "stage's\n"
