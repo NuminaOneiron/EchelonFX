@@ -1602,6 +1602,18 @@ def validate(root: Path) -> dict[str, Any]:
     check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
           "AO hierarchical-march pow base must remain clamped to [0,1]")
 
+    temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
+    temporal_source = temporal_path.read_text(encoding="utf-8") if temporal_path.is_file() else ""
+    check(") / max(weightSum, EFX_EPSILON);" in temporal_source,
+          "temporal history interpolation must explicitly floor its weighted-average denominator (FXC X4008 regression)")
+    rt_ao_path = group / "Core" / "EchelonFX_RayTracingAO.fxh"
+    rt_ao_source = rt_ao_path.read_text(encoding="utf-8") if rt_ao_path.is_file() else ""
+    check("float stepCount = max((float)steps, 1.0);" in rt_ao_source,
+          "screen-shadow march must use an explicitly positive sample-count denominator (FXC X4008 regression)")
+    check("if (samples <= 0)" in ao_source and "EFX_AO_ShadowDistance / sampleCount" in ao_source
+          and "EFX_AO_ShadowStrength / sampleCount" in ao_source,
+          "AO directional shadow march must reject zero samples and divide only by a positive sample count")
+
     check("[unroll] for (int sector = 0; sector < 32; ++sector)" in ao_source
           and "if (sector >= startSector && sector < endSector)" in ao_source,
           "AO bitmask wedge must use the fixed 32-sector unroll with its original active-range guard")

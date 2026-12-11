@@ -634,10 +634,15 @@ uniform int EFX_AO_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
 // dynamic loop gradient-free.
 float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 {
+    // Zero samples are a neutral, no-shadow request. This also keeps the
+    // per-sample divisions below defined for every caller configuration.
+    if (samples <= 0)
+        return 1.0;
     float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
     float dirLen = length(dirXY);
     if (dirLen < 1.0e-4) return 1.0;
-    float2 marchStep = (dirXY / dirLen) * (EFX_AO_ShadowDistance / (float)samples);
+    const float sampleCount = max((float)samples, 1.0);
+    float2 marchStep = (dirXY / dirLen) * (EFX_AO_ShadowDistance / sampleCount);
     float2 perpStep = float2(-marchStep.y, marchStep.x);
     // Deterministic interleaved-gradient hash (the shared EFX_RT_IGN source,
     // frame-stable): the penumbra dither never flickers across frames.
@@ -647,7 +652,7 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
     // values): the depth-window floor and the per-tap strength share depend
     // only on parameters, never on the induction variable.
     const float depthWindowFloor = max(centerDepth, 0.02);
-    const float strengthShare = EFX_AO_ShadowStrength / (float)samples;
+    const float strengthShare = EFX_AO_ShadowStrength / sampleCount;
     [loop] for (int i = 1; i <= samples; ++i)
     {
         float fi = (float)i;

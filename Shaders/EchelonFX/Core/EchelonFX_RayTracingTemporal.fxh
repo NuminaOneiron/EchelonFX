@@ -398,7 +398,7 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
     if (!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT))
         return result;
     float3 history = (c00.rgb * weights.x + c10.rgb * weights.y
-                    + c01.rgb * weights.z + c11.rgb * weights.w) / weightSum;
+                    + c01.rgb * weights.z + c11.rgb * weights.w) / max(weightSum, EFX_EPSILON);
     // History data-valid flooring (the stochastic lineage):
     // guard against the degenerate zero-history case (numerical error, empty
     // store) so the caller's lerp never blends toward exactly zero. The

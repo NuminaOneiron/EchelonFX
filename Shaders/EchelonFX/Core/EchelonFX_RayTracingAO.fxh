@@ -91,7 +91,7 @@ void EFX_RT_ScreenShadowMarch(float2 uv, float receiverDepth, float3 lightDirect
     float3 direction = lightDirection * rsqrt(dirLen2);
     float3 origin = EFX_RT_ViewPos(uv, receiverDepth, tanV, tanH);
     float2 px = ReShade::PixelSize;
-    float stepCount = (float)steps;
+    float stepCount = max((float)steps, 1.0);
     int blockedCount = 0;
     [loop] for (int i = 1; i <= steps; ++i)
     {
