@@ -59,8 +59,8 @@ ReShade compiles effect passes on worker threads. A log line's "in N s"
 value is the wall time for that effect's compile job, not a sequential
 contribution to the whole startup. When compile intervals overlap,
 per-effect durations must not be summed to estimate total startup time.
-High simultaneous compiler concurrency can also increase CPU and memory
-contention, making large shaders slower and increasing out-of-memory risk.
+ReShade's 64-bit runtime currently starts up to `hardware_concurrency() - 1`
+effect-load workers (see [the upstream worker setup](https://github.com/crosire/reshade/blob/main/source/runtime.cpp#L3435-L3449)). On the first supplied log, the reconstructed successful-job intervals overlap by as many as 15 effects. This concurrency can increase CPU and memory contention, stretching the wall time of large effects and raising out-of-memory risk.
 
 For detailed Windows D3D11 timing, the harness supports per-entry-point
 compiler profiles:
@@ -76,7 +76,7 @@ are restricted to EchelonFX's d3d11-sm50 target to avoid generating duplicate
 reports for unrelated effects and backend permutations. Use the per-entry-point
 timings with each effect's durationMs, peak RSS and Windows peak commit to
 distinguish one expensive entry point from many moderately expensive passes
-or memory contention.
+or memory contention. See [COMPILER-PROFILING.md](docs/COMPILER-PROFILING.md) for how ReShade's worker count affects the log durations and how to separate per-entrypoint shader cost from parallel-load contention.
 
 For shader source, prefer [loop] for variable or sampling-heavy loops whose
 body calls large texture-sampling helpers. Keep [unroll] for small ALU-only

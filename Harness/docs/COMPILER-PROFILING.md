@@ -2,6 +2,34 @@
 
 The Harness can optionally record time at the individual shader-entry-point boundary instead of reporting only one aggregate duration for an effect file.
 
+## ReShade effect-load concurrency
+
+The upstream ReShade runtime currently loads effect files in parallel. Its 64-bit path
+sets the worker count to
+`min(effect_file_count, max(hardware_concurrency, 2) - 1)`; the 32-bit path
+also applies a cap of four workers. See the upstream
+[effect-loading worker setup](https://github.com/crosire/reshade/blob/main/source/runtime.cpp#L3435-L3449).
+
+Consequently, a ReShade log's per-effect `in N s` duration is an overlapping
+wall-time measurement, not a sequential slice of startup time. On a machine
+with 16 logical processors and at least 16 effects to load, the current
+64-bit policy can run 15 effect-load jobs concurrently. This raises CPU
+contention and peak memory demand; the largest effects can become slower
+while smaller effects are compiling beside them, and several large FXC jobs
+can exhaust available commit even when each one succeeds alone.
+
+When comparing logs, reconstruct each compile interval as
+`[finish_timestamp - duration, finish_timestamp]` and inspect the peak
+overlap. Do not sum per-effect durations to estimate total startup time.
+For reproducible compiler-cost measurements, compare per-entry-point profiles
+on the same machine and with a consistent worker load. To isolate intrinsic
+shader cost, profile one expensive effect at a time; to investigate the
+out-of-memory failures, compare a full parallel load against a deliberately
+lower-concurrency ReShade runtime build. The worker policy belongs to ReShade,
+not to EchelonFX shader source, so EchelonFX cannot cap it through an .fx
+setting.
+
+
 ## Enable profiling
 
 On Windows, run the normal Harness validation command with this environment variable set:
