@@ -841,9 +841,14 @@ float Sum(float x) {
         failures.append("small ALU-only unroll was incorrectly classified as a sampling loop")
     if _function_loop_annotation_count(
         rolled_sample, "Gather", "loop",
-        r"ints+taps*=s*0s*;s*taps*<s*4s*;s*++tap"
+        r"int\s+tap\s*=\s*0\s*;\s*tap\s*<\s*4\s*;\s*\+\+tap"
     ) != 1:
         failures.append("function-local loop annotation counter did not recognize the rolled sample loop")
+    if _function_loop_annotation_count(
+        rolled_sample, "Gather", "loop",
+        r"int\s+tap\s*=\s*0\s*;\s*tap\s*<\s*3\s*;\s*\+\+tap"
+    ) != 0:
+        failures.append("function-local loop annotation counter accepted an incorrect loop bound")
     dynamic_exit = """
 [unroll]
 for (int i = 0; i < 4; ++i) {
@@ -1762,7 +1767,7 @@ def validate(root: Path) -> dict[str, Any]:
           "temporal history interpolation must explicitly floor its weighted-average denominator (FXC X4008 regression)")
     check(_function_loop_annotation_count(
         temporal_source, "EFX_RT_TemporalStoreClamp", "loop",
-        r"int\\s+clampTap\\s*=\\s*0\\s*;\\s*clampTap\\s*<\\s*9\\s*;\\s*\\+\\+clampTap"
+        r"int\s+clampTap\s*=\s*0\s*;\s*clampTap\s*<\s*9\s*;\s*\+\+clampTap"
     ) == 1,
           "shared temporal store-clamp's nine explicit-LOD taps must remain rolled to limit FXC expansion")
 
@@ -1770,7 +1775,7 @@ def validate(root: Path) -> dict[str, Any]:
     taa_source = taa_path.read_text(encoding="utf-8") if taa_path.is_file() else ""
     check(_function_loop_annotation_count(
         taa_source, "EFX_TAA_Output", "loop",
-        r"int\\s+k\\s*=\\s*1\\s*;\\s*k\\s*<=\\s*radius\\s*;\\s*\\+\\+k"
+        r"int\s+k\s*=\s*1\s*;\s*k\s*<=\s*radius\s*;\s*\+\+k"
     ) == 2,
           "both Temporal Stabilization motion-blur sampling loops must remain rolled (the filtered path reaches 32 taps; FXC X3511 regression)")
 
