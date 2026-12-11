@@ -2323,7 +2323,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Intensity / Anisotropy / Depth Perception) and its own atmospheric
     // coloring controls (Color Scattering / Ambient Color Response /
     // Saturation) - the shared environment estimate rides in once.
-        // Keep the three configured lights behind one rolled helper call site.
+    // Keep the three configured lights behind one rolled helper call site.
     // HLSL functions inline by default; the fixed draw-uniform loop prevents
     // FXC from cloning the full animation, lighting, highlight and occlusion
     // helper tree three times. Each iteration selects the original parameter
@@ -2424,8 +2424,8 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         }
     }
     // Preserve the prior reduction order: sum fields, then sum glows.
-    const float3 lightField = lightFieldAccum + lightGlowAccum;
-    const float totalPresence = saturate(totalPresenceAccum);;
+    float3 lightField = lightFieldAccum + lightGlowAccum;
+    float totalPresence = saturate(totalPresenceAccum);
 
 
     // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,

@@ -1828,7 +1828,11 @@ def validate(root: Path) -> dict[str, Any]:
     virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
     check(virtual_lights_source.count("= EFX_VL_EvaluateLight(") == 1
           and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
-          and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected")),
+          and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected"))
+          and "float3 lightField = lightFieldAccum + lightGlowAccum;" in virtual_lights_source
+          and "float totalPresence = saturate(totalPresenceAccum);" in virtual_lights_source
+          and "lightField *= sceneLumaAdapt;" in virtual_lights_source
+          and "totalPresence = saturate(totalPresence * sceneLumaAdapt);" in virtual_lights_source,
           "Virtual Lights must evaluate all three lights through one rolled helper call site and preserve per-light composite/debug state")
 
     diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
