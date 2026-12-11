@@ -271,7 +271,7 @@ DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Diff
 # ReShade creates visible setting groups while walking the effect's uniforms;
 # category declaration order, not the EchelonFX ui_category_order annotation,
 # determines the actual UI order. Keep the annotation as a checked mirror for
-# project tooling. Framework and effect files share this canonical group tail.
+# project tooling. The Framework and individual effects enforce their respective group-order contracts.
 FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
 EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
 EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
@@ -2623,7 +2623,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the local Motion Vectors confidence override must span 0-1 and default to 0.5")
             check("!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence" in src,
                   f"{eid}: the local confidence threshold must affect anchor integration only while Override Motion Vectors is enabled")
-        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
+        # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
         # Index 0 is Off; either non-Off entry enables temporal decorrelation and selects
         # its respective phase source. Framework inheritance and local Override RT
         # must resolve the same enum through EFX_Kernel_RTState.
