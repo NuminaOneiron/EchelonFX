@@ -2323,75 +2323,110 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // Intensity / Anisotropy / Depth Perception) and its own atmospheric
     // coloring controls (Color Scattering / Ambient Color Response /
     // Saturation) - the shared environment estimate rides in once.
-    const EFX_VL_LightResult l1 = EFX_VL_EvaluateLight(
-        EFX_VL_Light1Enable, EFX_VL_Light1Space, EFX_VL_Light1Position, anchor1,
-        light1Color, EFX_VL_Light1Intensity, EFX_VL_Light1Size, EFX_VL_Light1Bloom, EFX_VL_Light1Scale,
-        EFX_VL_Light1Softness, EFX_VL_Light1Luminescence, EFX_VL_Light1Attenuation,
-        EFX_VL_Light1BrightnessThreshold, EFX_VL_Light1LightingContrast, EFX_VL_Light1LuminanceResponse, EFX_VL_Light1AmbientResponse,
-        EFX_VL_Light1Scattering, EFX_VL_Light1Glow, EFX_VL_Light1Anisotropy, EFX_VL_Light1DepthPerception,
-        EFX_VL_Light1Highlights, EFX_VL_Light1HighlightThreshold, EFX_VL_Light1HighlightSpread, EFX_VL_Light1HighlightScattering,
-        EFX_VL_Light1HighlightThickness, EFX_VL_Light1HighlightOcclusion, EFX_VL_Light1HighlightGloss,
-        EFX_VL_Light1HighlightBloom, EFX_VL_Light1HighlightBlur,
-        EFX_VL_Light1HighlightDepthBias, EFX_VL_Light1HighlightFalloff,
-        EFX_VL_Light1AnimMode, EFX_VL_Light1AnimSpeed, EFX_VL_Light1AnimStrength,
-        uv, viewPos, depth, tanV, tanH,
-        rtState.enabled ? EFX_VL_RTImplementation : 0, marchSteps, rtState.rayLength,
-        EFX_VL_RTStepLength, jitterPhase, EFX_VL_RTOcclusionBias,
-        EFX_VL_RTOcclusionDensity, EFX_VL_AtmosphericPerspective,
-        sceneLuma, timeSeconds, EFX_VL_Light1Turbulence, EFX_VL_Light1Gusts, 1.0,
-        EFX_VL_Light1ColorAdaptation, EFX_VL_Light1ColorScattering,
-        EFX_VL_Light1AmbientColorResponse, EFX_VL_Light1AtmosphericTint,
-        EFX_VL_Light1Saturation, EFX_VL_Light1SurfaceResponse,
-        src.rgb, lightEnvChroma,
-        envChroma, envLuma, anyAmbientColor,
-        debugMode == 9);
-    const EFX_VL_LightResult l2 = EFX_VL_EvaluateLight(
-        EFX_VL_Light2Enable, EFX_VL_Light2Space, EFX_VL_Light2Position, anchor2,
-        light2Color, EFX_VL_Light2Intensity, EFX_VL_Light2Size, EFX_VL_Light2Bloom, EFX_VL_Light2Scale,
-        EFX_VL_Light2Softness, EFX_VL_Light2Luminescence, EFX_VL_Light2Attenuation,
-        EFX_VL_Light2BrightnessThreshold, EFX_VL_Light2LightingContrast, EFX_VL_Light2LuminanceResponse, EFX_VL_Light2AmbientResponse,
-        EFX_VL_Light2Scattering, EFX_VL_Light2Glow, EFX_VL_Light2Anisotropy, EFX_VL_Light2DepthPerception,
-        EFX_VL_Light2Highlights, EFX_VL_Light2HighlightThreshold, EFX_VL_Light2HighlightSpread, EFX_VL_Light2HighlightScattering,
-        EFX_VL_Light2HighlightThickness, EFX_VL_Light2HighlightOcclusion, EFX_VL_Light2HighlightGloss,
-        EFX_VL_Light2HighlightBloom, EFX_VL_Light2HighlightBlur,
-        EFX_VL_Light2HighlightDepthBias, EFX_VL_Light2HighlightFalloff,
-        EFX_VL_Light2AnimMode, EFX_VL_Light2AnimSpeed, EFX_VL_Light2AnimStrength,
-        uv, viewPos, depth, tanV, tanH,
-        rtState.enabled ? EFX_VL_RTImplementation : 0, marchSteps, rtState.rayLength,
-        EFX_VL_RTStepLength, jitterPhase, EFX_VL_RTOcclusionBias,
-        EFX_VL_RTOcclusionDensity, EFX_VL_AtmosphericPerspective,
-        sceneLuma, timeSeconds, EFX_VL_Light2Turbulence, EFX_VL_Light2Gusts, 2.0,
-        EFX_VL_Light2ColorAdaptation, EFX_VL_Light2ColorScattering,
-        EFX_VL_Light2AmbientColorResponse, EFX_VL_Light2AtmosphericTint,
-        EFX_VL_Light2Saturation, EFX_VL_Light2SurfaceResponse,
-        src.rgb, lightEnvChroma,
-        envChroma, envLuma, anyAmbientColor,
-        debugMode == 9);
-    const EFX_VL_LightResult l3 = EFX_VL_EvaluateLight(
-        EFX_VL_Light3Enable, EFX_VL_Light3Space, EFX_VL_Light3Position, anchor3,
-        light3Color, EFX_VL_Light3Intensity, EFX_VL_Light3Size, EFX_VL_Light3Bloom, EFX_VL_Light3Scale,
-        EFX_VL_Light3Softness, EFX_VL_Light3Luminescence, EFX_VL_Light3Attenuation,
-        EFX_VL_Light3BrightnessThreshold, EFX_VL_Light3LightingContrast, EFX_VL_Light3LuminanceResponse, EFX_VL_Light3AmbientResponse,
-        EFX_VL_Light3Scattering, EFX_VL_Light3Glow, EFX_VL_Light3Anisotropy, EFX_VL_Light3DepthPerception,
-        EFX_VL_Light3Highlights, EFX_VL_Light3HighlightThreshold, EFX_VL_Light3HighlightSpread, EFX_VL_Light3HighlightScattering,
-        EFX_VL_Light3HighlightThickness, EFX_VL_Light3HighlightOcclusion, EFX_VL_Light3HighlightGloss,
-        EFX_VL_Light3HighlightBloom, EFX_VL_Light3HighlightBlur,
-        EFX_VL_Light3HighlightDepthBias, EFX_VL_Light3HighlightFalloff,
-        EFX_VL_Light3AnimMode, EFX_VL_Light3AnimSpeed, EFX_VL_Light3AnimStrength,
-        uv, viewPos, depth, tanV, tanH,
-        rtState.enabled ? EFX_VL_RTImplementation : 0, marchSteps, rtState.rayLength,
-        EFX_VL_RTStepLength, jitterPhase, EFX_VL_RTOcclusionBias,
-        EFX_VL_RTOcclusionDensity, EFX_VL_AtmosphericPerspective,
-        sceneLuma, timeSeconds, EFX_VL_Light3Turbulence, EFX_VL_Light3Gusts, 3.0,
-        EFX_VL_Light3ColorAdaptation, EFX_VL_Light3ColorScattering,
-        EFX_VL_Light3AmbientColorResponse, EFX_VL_Light3AtmosphericTint,
-        EFX_VL_Light3Saturation, EFX_VL_Light3SurfaceResponse,
-        src.rgb, lightEnvChroma,
-        envChroma, envLuma, anyAmbientColor,
-        debugMode == 9);
+        // Keep the three configured lights behind one rolled helper call site.
+    // HLSL functions inline by default; the fixed draw-uniform loop prevents
+    // FXC from cloning the full animation, lighting, highlight and occlusion
+    // helper tree three times. Each iteration selects the original parameter
+    // set in Light 1 -> Light 3 order.
+    float3 lightFieldAccum = 0.0.xxx;
+    float3 lightGlowAccum = 0.0.xxx;
+    float totalPresenceAccum = 0.0;
+    float light1Presence = 0.0;
+    float light2Presence = 0.0;
+    float light3Presence = 0.0;
+    float debugOcclusion = 1.0;
+    bool debugOcclusionSelected = false;
+    [loop]
+    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)
+    {
+        const bool selectedEnable = (lightIndex == 0) ? EFX_VL_Light1Enable
+                                  : (lightIndex == 1) ? EFX_VL_Light2Enable
+                                                      : EFX_VL_Light3Enable;
+        const float selectedIntensity = (lightIndex == 0) ? EFX_VL_Light1Intensity
+                                       : (lightIndex == 1) ? EFX_VL_Light2Intensity
+                                                           : EFX_VL_Light3Intensity;
+        const EFX_VL_LightResult light = EFX_VL_EvaluateLight(
+            selectedEnable,
+            (lightIndex == 0 ? EFX_VL_Light1Space : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)),
+            (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
+            (lightIndex == 0 ? anchor1 : (lightIndex == 1 ? anchor2 : anchor3)),
+            (lightIndex == 0 ? light1Color : (lightIndex == 1 ? light2Color : light3Color)),
+            selectedIntensity,
+            (lightIndex == 0 ? EFX_VL_Light1Size : (lightIndex == 1 ? EFX_VL_Light2Size : EFX_VL_Light3Size)),
+            (lightIndex == 0 ? EFX_VL_Light1Bloom : (lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom)),
+            (lightIndex == 0 ? EFX_VL_Light1Scale : (lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale)),
+            (lightIndex == 0 ? EFX_VL_Light1Softness : (lightIndex == 1 ? EFX_VL_Light2Softness : EFX_VL_Light3Softness)),
+            (lightIndex == 0 ? EFX_VL_Light1Luminescence : (lightIndex == 1 ? EFX_VL_Light2Luminescence : EFX_VL_Light3Luminescence)),
+            (lightIndex == 0 ? EFX_VL_Light1Attenuation : (lightIndex == 1 ? EFX_VL_Light2Attenuation : EFX_VL_Light3Attenuation)),
+            (lightIndex == 0 ? EFX_VL_Light1BrightnessThreshold : (lightIndex == 1 ? EFX_VL_Light2BrightnessThreshold : EFX_VL_Light3BrightnessThreshold)),
+            (lightIndex == 0 ? EFX_VL_Light1LightingContrast : (lightIndex == 1 ? EFX_VL_Light2LightingContrast : EFX_VL_Light3LightingContrast)),
+            (lightIndex == 0 ? EFX_VL_Light1LuminanceResponse : (lightIndex == 1 ? EFX_VL_Light2LuminanceResponse : EFX_VL_Light3LuminanceResponse)),
+            (lightIndex == 0 ? EFX_VL_Light1AmbientResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientResponse : EFX_VL_Light3AmbientResponse)),
+            (lightIndex == 0 ? EFX_VL_Light1Scattering : (lightIndex == 1 ? EFX_VL_Light2Scattering : EFX_VL_Light3Scattering)),
+            (lightIndex == 0 ? EFX_VL_Light1Glow : (lightIndex == 1 ? EFX_VL_Light2Glow : EFX_VL_Light3Glow)),
+            (lightIndex == 0 ? EFX_VL_Light1Anisotropy : (lightIndex == 1 ? EFX_VL_Light2Anisotropy : EFX_VL_Light3Anisotropy)),
+            (lightIndex == 0 ? EFX_VL_Light1DepthPerception : (lightIndex == 1 ? EFX_VL_Light2DepthPerception : EFX_VL_Light3DepthPerception)),
+            (lightIndex == 0 ? EFX_VL_Light1Highlights : (lightIndex == 1 ? EFX_VL_Light2Highlights : EFX_VL_Light3Highlights)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightThreshold : (lightIndex == 1 ? EFX_VL_Light2HighlightThreshold : EFX_VL_Light3HighlightThreshold)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightSpread : (lightIndex == 1 ? EFX_VL_Light2HighlightSpread : EFX_VL_Light3HighlightSpread)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightScattering : (lightIndex == 1 ? EFX_VL_Light2HighlightScattering : EFX_VL_Light3HighlightScattering)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightThickness : (lightIndex == 1 ? EFX_VL_Light2HighlightThickness : EFX_VL_Light3HighlightThickness)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightOcclusion : (lightIndex == 1 ? EFX_VL_Light2HighlightOcclusion : EFX_VL_Light3HighlightOcclusion)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightGloss : (lightIndex == 1 ? EFX_VL_Light2HighlightGloss : EFX_VL_Light3HighlightGloss)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightBloom : (lightIndex == 1 ? EFX_VL_Light2HighlightBloom : EFX_VL_Light3HighlightBloom)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightBlur : (lightIndex == 1 ? EFX_VL_Light2HighlightBlur : EFX_VL_Light3HighlightBlur)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightDepthBias : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthBias : EFX_VL_Light3HighlightDepthBias)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightFalloff : (lightIndex == 1 ? EFX_VL_Light2HighlightFalloff : EFX_VL_Light3HighlightFalloff)),
+            (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
+            (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
+            (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
+            uv,
+            viewPos,
+            depth,
+            tanV,
+            tanH,
+            rtState.enabled ? EFX_VL_RTImplementation : 0,
+            marchSteps,
+            rtState.rayLength,
+            EFX_VL_RTStepLength,
+            jitterPhase,
+            EFX_VL_RTOcclusionBias,
+            EFX_VL_RTOcclusionDensity,
+            EFX_VL_AtmosphericPerspective,
+            sceneLuma,
+            timeSeconds,
+            (lightIndex == 0 ? EFX_VL_Light1Turbulence : (lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence)),
+            (lightIndex == 0 ? EFX_VL_Light1Gusts : (lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts)),
+            (float)(lightIndex + 1),
+            (lightIndex == 0 ? EFX_VL_Light1ColorAdaptation : (lightIndex == 1 ? EFX_VL_Light2ColorAdaptation : EFX_VL_Light3ColorAdaptation)),
+            (lightIndex == 0 ? EFX_VL_Light1ColorScattering : (lightIndex == 1 ? EFX_VL_Light2ColorScattering : EFX_VL_Light3ColorScattering)),
+            (lightIndex == 0 ? EFX_VL_Light1AmbientColorResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientColorResponse : EFX_VL_Light3AmbientColorResponse)),
+            (lightIndex == 0 ? EFX_VL_Light1AtmosphericTint : (lightIndex == 1 ? EFX_VL_Light2AtmosphericTint : EFX_VL_Light3AtmosphericTint)),
+            (lightIndex == 0 ? EFX_VL_Light1Saturation : (lightIndex == 1 ? EFX_VL_Light2Saturation : EFX_VL_Light3Saturation)),
+            (lightIndex == 0 ? EFX_VL_Light1SurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2SurfaceResponse : EFX_VL_Light3SurfaceResponse)),
+            src.rgb,
+            lightEnvChroma,
+            envChroma,
+            envLuma,
+            anyAmbientColor,
+            debugMode == 9
+        );
+        lightFieldAccum += light.field;
+        lightGlowAccum += light.glow;
+        totalPresenceAccum += light.presence;
+        if (lightIndex == 0) light1Presence = light.presence;
+        else if (lightIndex == 1) light2Presence = light.presence;
+        else light3Presence = light.presence;
+        if (!debugOcclusionSelected && selectedEnable && selectedIntensity > 0.0)
+        {
+            debugOcclusion = light.visibility;
+            debugOcclusionSelected = true;
+        }
+    }
+    // Preserve the prior reduction order: sum fields, then sum glows.
+    const float3 lightField = lightFieldAccum + lightGlowAccum;
+    const float totalPresence = saturate(totalPresenceAccum);;
 
-    float3 lightField = l1.field + l2.field + l3.field + l1.glow + l2.glow + l3.glow;
-    float totalPresence = saturate(l1.presence + l2.presence + l3.presence);
 
     // Scene luminance adaptation (the shared EFX_VCore_SceneLumaAdapt core,
     // the same contract both Volumetric Fog and Dust elements consume): dark
@@ -2443,9 +2478,9 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
         fringeDelta = baseFringe * (totalPresence
-            + saturate(l1.presence) * saturate(EFX_VL_Light1CAVisibility)
-            + saturate(l2.presence) * saturate(EFX_VL_Light2CAVisibility)
-            + saturate(l3.presence) * saturate(EFX_VL_Light3CAVisibility));
+            + saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
+            + saturate(light2Presence) * saturate(EFX_VL_Light2CAVisibility)
+            + saturate(light3Presence) * saturate(EFX_VL_Light3CAVisibility));
     }
 
     // Lights illuminate independently of the CA gates - the fringe tiers above
@@ -2476,9 +2511,6 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // tooltip. A light with Intensity 0 is bypassed before its march (its
         // visibility stays the neutral 1.0), so the pick skips unlit lights
         // instead of showing their constant non-marched value.
-        float debugOcclusion = (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0) ? l1.visibility
-                             : ((EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0) ? l2.visibility
-                             : ((EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0) ? l3.visibility : 1.0));
         diagnostic = debugOcclusion.xxx;
     }
     if (debugMode >= 6 && debugMode <= 9)

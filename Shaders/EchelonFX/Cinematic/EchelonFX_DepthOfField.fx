@@ -1041,76 +1041,37 @@ float EFX_DOF_PolygonExpected(int quality)
 // weights mirror EFX_DOF_Ladder exactly so the coverage normalizer
 // (EFX_DOF_LadderExpected) stays in sync and brightness is unchanged.
 void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
-                              EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
+                               EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
     const float TWO_PI = 6.2831853;
-    // Radial-alignment rotation (Cinematic Radial's "bend around the
-    // center"): rot = (cos(angle), sin(angle)) with angle the radial angle
-    // scaled by the Anamorphic Alignment control. Each tap's offset is the
-    // per-axis scale (px) applied to the ring direction and THEN rotated, so
-
-    // form rotated the scale vector itself and let the ladder apply it
-    // per-axis: offset = (R*s) * dir (a componentwise product) is an
-    // axis-aligned ellipse whose semi-axes mix with the angle - at a 45-
-    // degree radial angle the two semi-axes equalize and the "rotated"
-    // ellipse collapses to a circle while its gather area grows ~40%. At
-    // Alignment 0 (the default) rot is the identity and every ring below is
-    // bit-identical to the default sweep. rot is uniform-coherent across
-    // the whole sweep (per-pixel, not per-tap), so the per-tap cost is two
-    // multiply-adds on already-computed directions.
-    // Performance ring: 4 taps at radius 1.0, evenly spaced 90 degrees apart.
+    // Encode all quality rings as parameters in one rolled loop. FXC sees one
+    // EFX_DOF_Accumulate call site instead of five inlined sampling trees.
+    // Ring/tap order, coordinates, and weights remain unchanged.
+    const int ringCount = (quality >= 3) ? 5 : max(quality + 1, 1);
     [loop]
-    for (int i = 0; i < 4; ++i)
+    for (int ring = 0; ring < 5; ++ring)
     {
-        float theta = TWO_PI * (float)i / 4.0;
-        float2 dir = float2(cos(theta), sin(theta));
-        dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
-        EFX_DOF_Accumulate(uv + px * dir, 1.0, ctx, accum, weightSum);
-    }
-    if (quality >= 1)
-    {
-        // Balanced ring: 4 more taps at radius 1.0, offset 45 degrees from
-        // the Performance ring (combined: 8 taps on the unit ellipse).
-        [loop]
-        for (int i = 0; i < 4; ++i)
+        if (ring < ringCount)
         {
-            float theta = TWO_PI * ((float)i + 0.5) / 4.0;
-            float2 dir = float2(cos(theta), sin(theta));
-            dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
-            EFX_DOF_Accumulate(uv + px * dir, 0.85, ctx, accum, weightSum);
-        }
-    }
-    if (quality >= 2)
-    {
-        // Quality ring: 4 taps at radius 1.8, evenly spaced.
-        [loop]
-        for (int i = 0; i < 4; ++i)
-        {
-            float theta = TWO_PI * (float)i / 4.0;
-            float2 dir = float2(cos(theta), sin(theta)) * 1.8;
-            dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
-            EFX_DOF_Accumulate(uv + px * dir, 0.45, ctx, accum, weightSum);
-        }
-    }
-    if (quality >= 3)
-    {
-        // Ultra rings: 4 taps at radius 2.6 (offset 45 degrees) + 4 taps at
-        // radius 3.4, evenly spaced.
-        [loop]
-        for (int i = 0; i < 4; ++i)
-        {
-            float theta = TWO_PI * ((float)i + 0.5) / 4.0;
-            float2 dir = float2(cos(theta), sin(theta)) * 2.6;
-            dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
-            EFX_DOF_Accumulate(uv + px * dir, 0.28, ctx, accum, weightSum);
-        }
-        [loop]
-        for (int i = 0; i < 4; ++i)
-        {
-            float theta = TWO_PI * (float)i / 4.0;
-            float2 dir = float2(cos(theta), sin(theta)) * 3.4;
-            dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
-            EFX_DOF_Accumulate(uv + px * dir, 0.22, ctx, accum, weightSum);
+            const float radius = (ring <= 1) ? 1.0
+                               : (ring == 2) ? 1.8
+                               : (ring == 3) ? 2.6
+                                             : 3.4;
+            const float phase = (ring == 1 || ring == 3) ? 0.5 : 0.0;
+            const float ringWeight = (ring == 0) ? 1.0
+                                   : (ring == 1) ? 0.85
+                                   : (ring == 2) ? 0.45
+                                   : (ring == 3) ? 0.28
+                                                 : 0.22;
+            [loop]
+            for (int i = 0; i < 4; ++i)
+            {
+                const float theta = TWO_PI * ((float)i + phase) / 4.0;
+                float2 dir = float2(cos(theta), sin(theta)) * radius;
+                dir = float2(dir.x * rot.x - dir.y * rot.y,
+                             dir.x * rot.y + dir.y * rot.x);
+                EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
+            }
         }
     }
 }

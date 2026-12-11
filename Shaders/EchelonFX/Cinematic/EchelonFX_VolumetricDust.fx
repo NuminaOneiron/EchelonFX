@@ -1505,6 +1505,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         // Uniform-coherent guard: the element strength/density pair is
         // resolved from per-draw uniforms, so a disabled haze element skips
         // its density-field evaluation instead of predicating it.
+        [branch]
         if (hazeStrength > 0.0 && hazeDensity > 0.0)
         {
             hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
@@ -1516,6 +1517,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
         // Uniform-coherent guard (the haze form above): a disabled mote
         // element skips its density-field evaluation entirely.
+        [branch]
         if (moteStrength > 0.0 && moteDensity > 0.0)
         {
             // Mote size scales with depth — larger near, smaller far

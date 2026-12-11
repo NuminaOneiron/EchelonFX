@@ -1823,6 +1823,38 @@ def validate(root: Path) -> dict[str, Any]:
               "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll")
         check("#if __RENDERER__ == 0x9000\n        [unroll]\n#else\n        [loop]\n#endif\n        for (int i = 0; i < 19; i++)" in adaptive_lens_source,
               "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling")
+    # Compile-time call-site contracts for four measured slow effects.
+    virtual_lights_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
+    virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
+    check(virtual_lights_source.count("= EFX_VL_EvaluateLight(") == 1
+          and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
+          and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected")),
+          "Virtual Lights must evaluate all three lights through one rolled helper call site and preserve per-light composite/debug state")
+
+    diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
+    diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
+    diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1]
+    check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 4
+          and "const float gatherFalloff" in diffusion_composite
+          and "float3 coreGlow = wide;" in diffusion_composite
+          and "[loop]\n            for (int channel = 0; channel < 3; ++channel)" in diffusion_composite,
+          "Diffusion must share the full-radius gather and roll spectral RGB gathers through one RingGather call site")
+
+    dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
+    dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
+    check("[branch]\n        if (hazeStrength > 0.0 && hazeDensity > 0.0)" in dust_source
+          and "[branch]\n        if (moteStrength > 0.0 && moteDensity > 0.0)" in dust_source,
+          "Volumetric Dust's independent haze/mote procedural kernels must retain draw-uniform branch hints")
+
+    dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
+    dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
+    dof_anamorphic = dof_source.split("void EFX_DOF_AnamorphicLadder", 1)[-1].split("// Layer passes.", 1)[0]
+    check("[loop]\n    for (int ring = 0; ring < 5; ++ring)" in dof_anamorphic
+          and "[loop]\n            for (int i = 0; i < 4; ++i)" in dof_anamorphic
+          and dof_anamorphic.count("EFX_DOF_Accumulate(") == 1
+          and "ring == 1 || ring == 3" in dof_anamorphic,
+          "Depth of Field's five-ring anamorphic ladder must share one rolled accumulator call site and preserve ring parameters")
+
     # Optional algorithm headers keep subset-specific bodies out of the
     # always-imported Common -> Kernel path. Each header is guarded, and only
     # headers with Common-helper dependencies import Common themselves.

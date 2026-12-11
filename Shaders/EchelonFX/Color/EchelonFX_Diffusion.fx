@@ -556,6 +556,18 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     {
         float2 spacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_Scale * EFX_Diffusion_Radius;
         float3 gathered = 0.0.xxx;
+        float3 wide = 0.0.xxx;
+        // The full-radius gather is shared by implementations 0-2; implementation
+        // 1 changes only its falloff. Implementation 3 reuses the same result
+        // for its core stop. This leaves one inline RingGather call site.
+        if (EFX_Diffusion_Implementation >= 0 && EFX_Diffusion_Implementation <= 3)
+        {
+            const float gatherFalloff = (EFX_Diffusion_Implementation == 1)
+                ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
+                : EFX_Diffusion_Falloff;
+            wide = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, spacing, quality,
+                                             gatherFalloff, false, 0.0, diffuseCenter);
+        }
         if (EFX_Diffusion_Implementation == 0)
         {
             // Pro-Mist / Soft FX (0): a bidirectional gather with a highlight-
@@ -570,7 +582,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // toward monochrome (the classic Soft-FX look). The falloff dial
             // reshapes the ring weights (< 1 fattens the long optical scatter
             // tails, > 1 tightens the core).
-            float3 wide = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, spacing, quality, EFX_Diffusion_Falloff, false, 0.0, diffuseCenter);
             float wideLuma = EFX_Luma(wide);
             float key = EFX_Diffusion_HighlightKey(wideLuma);
             // The bidirectional blend: the keyed bloom lifts the highlights,
@@ -602,9 +613,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             //   - uses a tighter falloff bias (> 1 tightens the core - the
             //     controlled flare is more concentrated than the Pro-Mist's
             //     long scatter; the falloff dial is biased by 1.2x).
-            float2 bpmSpacing = spacing;
-            float bpmFalloff = max(EFX_Diffusion_Falloff * 1.2, 0.25);
-            float3 wide = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, bpmSpacing, quality, bpmFalloff, false, 0.0, diffuseCenter);
             float wideLuma = EFX_Luma(wide);
             float key = EFX_Diffusion_HighlightKey(wideLuma);
             // The Black Pro-Mist contract: the bloom lifts the highlights,
@@ -647,7 +655,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // vintage character always dominates while brighter user tint
             // components still pass through; the decoupled halation
             // sub-stage honors the dial without the floor.
-            float3 wide = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, spacing, quality, EFX_Diffusion_Falloff, false, 0.0, diffuseCenter);
             float wideLuma = EFX_Luma(wide);
             float key = EFX_Diffusion_HighlightKey(wideLuma);
             // The warm red-orange tint: the silver-halide spectral response.
@@ -682,9 +689,8 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // falloff dial reshapes both ring weights; values < 1 fatten the
             // long optical scatter tails for the creamy optical-printer look.
             float2 softSpacing = spacing * 0.5;
-            float2 coreSpacing = spacing;
             float3 softWash = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, softSpacing, quality, EFX_Diffusion_Falloff, false, 0.0, diffuseCenter);
-            float3 coreGlow = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, coreSpacing, quality, EFX_Diffusion_Falloff, false, 0.0, diffuseCenter);
+            float3 coreGlow = wide;
             float softLuma = EFX_Luma(softWash);
             float coreLuma = EFX_Luma(coreGlow);
             // Each optical pass is keyed through the highlight window: the
@@ -729,10 +735,22 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         {
             // Channel-separated wavelength scaling: red 1.0x (the dial's
             // own radius), green/blue tighter by the interpolated factors.
-            float3 hal3;
-            hal3.r = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, halSpacing, quality, 1.0, false, 0.0, diffuseCenter).r;
-            hal3.g = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, halSpacing * lerp(1.0, 0.78, spectral), quality, 1.0, false, 0.0, diffuseCenter).g;
-            hal3.b = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, halSpacing * lerp(1.0, 0.6, spectral), quality, 1.0, false, 0.0, diffuseCenter).b;
+            float3 hal3 = 0.0.xxx;
+            // Preserve wavelength order and radii behind one rolled inline
+            // RingGather call site instead of cloning the sample tree three times.
+            [loop]
+            for (int channel = 0; channel < 3; ++channel)
+            {
+                const float radiusScale = (channel == 0) ? 1.0
+                    : (channel == 1) ? lerp(1.0, 0.78, spectral)
+                                     : lerp(1.0, 0.6, spectral);
+                const float3 channelGather = EFX_Diffusion_RingGather(
+                    EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
+                    quality, 1.0, false, 0.0, diffuseCenter);
+                if (channel == 0) hal3.r = channelGather.r;
+                else if (channel == 1) hal3.g = channelGather.g;
+                else hal3.b = channelGather.b;
+            }
             // Post-gather bright-mass ramp (the Diffusion Knee window):
             // the halation is a highlight backscatter phenomenon, so the
             // veil ramps in with the gathered luminance mass - shaped
