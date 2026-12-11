@@ -1155,6 +1155,8 @@
     "EFX_SSGI_FieldOfViewAxis",
     "EFX_SSGI_FOVSource",
     "EFX_SSGI_FrameCount",
+    "EFX_SSGI_GatherResponseSpeed",
+    "EFX_SSGI_GatherTransitionSmoothness",
     "EFX_SSGI_FrameTimeMs",
     "EFX_SSGI_Grain",
     "EFX_SSGI_GrainAmount",
@@ -7886,6 +7888,14 @@
     {
       "n": "EFX_SSGI_FrameCount",
       "d": null
+    },
+    {
+      "n": "EFX_SSGI_GatherResponseSpeed",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_SSGI_GatherTransitionSmoothness",
+      "d": "0.35"
     },
     {
       "n": "EFX_SSGI_FrameTimeMs",

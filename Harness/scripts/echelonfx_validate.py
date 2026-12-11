@@ -4373,10 +4373,13 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: deterministic and ray-traced GI must share the Camera Projection FOV resolver; the obsolete RT-only FOV must be absent")
             check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
                   and "EFX_RT_TemporalHistory(" in src
-                  and "EFX_SSGI_HistoryWeight * saturate(EFX_SSGI_CameraResponse)" in src
-                  and "const bool worldGatherHistory = !rtEnableResolved" in src
-                  and "positionSpace == 1 && EFX_SSGI_CameraResponse > 0.0" in src,
-                  f"{eid}: deterministic World Space must reproject validated history through fresh motion vectors, scale feedback by Camera Movement Response, and store/clamp that history")
+                  and "positionSpace != 2" in src
+                  and "EFX_SSGI_GatherResponseSpeed" in src
+                  and "gatherFrameScale = clamp(gatherFrameTimeMs / 16.6667, 0.25, 4.0)" in src
+                  and "pow(saturate(EFX_SSGI_HistoryWeight), gatherResponseExponent)" in src
+                  and "smoothstep(" in src
+                  and "const bool deterministicGatherHistory = !rtEnableResolved" in src,
+                  f"{eid}: deterministic View/World gather must use frame-normalized response speed, eased transition smoothing, fresh motion vectors, and the shared validated temporal store")
             # Settings-group contract (Task 39): 'Implementation' first,
             # 'Quality' second, the seven gather controls directly after (the
             # shared-settings contract: commons follow the selectors), then the
@@ -4390,6 +4393,8 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_Strength"),
                 ("float", "EFX_SSGI_Intensity"), ("float", "EFX_SSGI_Radius"),
                 ("float", "EFX_SSGI_ColorBleed"),
+                ("float", "EFX_SSGI_GatherResponseSpeed"),
+                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
                 ("int", "EFX_SSGI_PositioningSpace"),
                 ("int", "EFX_SSGI_FOVSource"),
@@ -4403,8 +4408,8 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must be one contiguous block (selectors first, the eight gather controls after) that precedes the shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 25,
-                  f"{eid}: the Global Illumination parent category must contain its 25 current declarations, including Camera Projection")
+            check(src.count('ui_category = "Global Illumination"') == 27,
+                  f"{eid}: the Global Illumination parent category must contain its 27 current declarations, including Gather & Response and Camera Projection controls")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
