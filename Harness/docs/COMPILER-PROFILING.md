@@ -10,6 +10,21 @@ sets the worker count to
 also applies a cap of four workers. See the upstream
 [effect-loading worker setup](https://github.com/crosire/reshade/blob/main/source/runtime.cpp#L3435-L3449).
 
+The pinned ReShade FX-to-HLSL emitter also matters: a source `[loop]` annotation
+is emitted as `[fastopt]` for shader model 4.0 and newer, and as `[loop]` for
+older shader models. The emitter is in
+`Harness/tools/native/reshade-fxc/vendor/source/effect_codegen_hlsl.cpp`.
+Microsoft documents that `[fastopt]` prevents unrolling and reduces compile
+time at the cost of less aggressive optimization; it is therefore the intended
+SM4+ compile-time guard for EchelonFX's sampling-heavy loops. See the
+[HLSL loop-attribute reference](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-for).
+
+Avoid using D3DCompile's `/Od` / `D3DCOMPILE_SKIP_OPTIMIZATION` as a production
+compile-time workaround. Microsoft documents it as a debugging option; it
+skips optimization rather than reducing only pathological loop expansion.
+Keep optimization enabled and control expansion at the loop source. See
+[ D3DCOMPILE constants ](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants).
+
 Consequently, a ReShade log's per-effect `in N s` duration is an overlapping
 wall-time measurement, not a sequential slice of startup time. On a machine
 with 16 logical processors and at least 16 effects to load, the current

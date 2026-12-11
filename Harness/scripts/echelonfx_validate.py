@@ -1793,6 +1793,14 @@ def validate(root: Path) -> dict[str, Any]:
           and "if (sector >= startSector && sector < endSector)" in ao_source,
           "AO bitmask wedge must retain the fixed 32-sector unroll and active-range guard (FXC X3557 regression)")
 
+    # Pin the ReShade FX compiler's source-attribute mapping: on SM4+ a
+    # source [loop] becomes HLSL [fastopt], the attribute that prevents FXC
+    # auto-unrolling and reduces compile time for sampling-heavy loops.
+    hlsl_codegen_path = root / "Harness" / "tools" / "native" / "reshade-fxc" / "vendor" / "source" / "effect_codegen_hlsl.cpp"
+    hlsl_codegen_source = hlsl_codegen_path.read_text(encoding="utf-8") if hlsl_codegen_path.is_file() else ""
+    check('attributes += _shader_model >= 40 ? "[fastopt] " : "[loop] ";' in hlsl_codegen_source,
+          "ReShade FX [loop] must map to [fastopt] on SM4+ so rolled sampling loops cannot expand back into FXC unroll cascades")
+
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
