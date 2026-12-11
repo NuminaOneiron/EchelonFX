@@ -149,7 +149,10 @@ uniform bool EFX_Framework_GrainEnable <
     ui_category = "Film Grain";
     ui_label = "Enable Film Grain";
     ui_tooltip =
-        "Enables the shared full-screen film-grain pass. Grain is applied after motion estimation, keeping the estimator and its history grain-free while downstream effects receive the grain-processed frame.";
+        "Enables the shared full-screen film-grain pass. Grain is\n"
+        "applied after motion estimation, keeping the estimator and\n"
+        "its history grain-free while downstream effects receive\n"
+        "the grain-processed frame.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Framework_GrainImplementation <
     ui_category = "Film Grain";
@@ -243,7 +246,10 @@ uniform bool EFX_Framework_DepthDetection <
     ui_category = "Depth Buffer";
     ui_label = "Depth Buffer Presence Detection";
     ui_tooltip =
-        "Detects whether a usable game depth buffer is available. Menus and pre-rendered scenes may not provide depth, so depth-dependent effects can avoid using invalid depth data.";
+        "Detects whether a usable game depth buffer is available.\n"
+        "Menus and pre-rendered scenes may not provide depth, so\n"
+        "depth-dependent effects can avoid using invalid depth\n"
+        "data.";
  ui_category_closed = 1;> = true;
 uniform float EFX_Framework_DepthBaseline <
     __UNIFORM_SLIDER_FLOAT1
