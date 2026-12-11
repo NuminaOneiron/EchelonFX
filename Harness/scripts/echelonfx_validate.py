@@ -640,7 +640,7 @@ def _unroll_break_in(src: str) -> list[tuple[int, str]]:
         i = k + 1
     return findings
 
-def unroll_break_findings() -> list[str]:
+def unroll_break_findings(group_dir: Path = GROUP) -> list[str]:
     """Flag [unroll] loops containing break/continue across every EchelonFX
     source file. The X3511 unroll-failure class: the D3D runtime compiler
     cannot determine the loop's exact trip count when a break depends on a
@@ -648,12 +648,86 @@ def unroll_break_findings() -> list[str]:
     vendored fxc compiles successfully. The documented-safe form is a
     positive tail-guard (if (i <= count) { ... }) with no break/continue."""
     findings: list[str] = []
-    for path in sorted(GROUP.rglob("EchelonFX_*.fx")) + sorted(GROUP.rglob("EchelonFX_*.fxh")):
-        rel = path.relative_to(GROUP.parent)
+    for path in sorted(group_dir.rglob("EchelonFX_*.fx")) + sorted(group_dir.rglob("EchelonFX_*.fxh")):
+        rel = path.relative_to(group_dir.parent)
         src = path.read_text(encoding="utf-8")
         for line, header in _unroll_break_in(src):
             findings.append(f"{rel}:{line}: [unroll] loop contains break/continue (X3511 runtime risk; use a positive tail-guard if (i <= count) {{ ... }} instead)")
     return findings
+
+
+def _nested_unroll_sampling_loops(source: str) -> list[int]:
+    """Return line numbers of [unroll] loops that nest another [unroll] around
+    texture sampling. The runtime D3D11 compiler can reject these expansions
+    with X3511 even when every loop has a constant bound and no break/continue.
+    The vendored ReShade FX compiler does not reproduce all driver limits.
+    """
+    # Blank comments but preserve newlines, so documentation examples cannot
+    # masquerade as executable loop annotations.
+    code = re.sub(r"/\*.*?\*/|//[^\n]*",
+                  lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+                  source, flags=re.S)
+    sampling = re.compile(
+        r"\b(?:tex2D\w*|EFX_SampleColor|EFX_SampleDepth|EFX_KernelTap|EFX_ATR_AccumTap)\s*\("
+    )
+    findings: list[int] = []
+    for attr in re.finditer(r"\[\s*unroll\s*\]", code):
+        loop = re.search(r"\bfor\s*\([^)]*\)\s*\{", code[attr.end():], re.S)
+        if loop is None:
+            continue
+        brace = attr.end() + loop.end() - 1
+        depth = 0
+        end = brace
+        while end < len(code):
+            if code[end] == "{":
+                depth += 1
+            elif code[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            end += 1
+        if depth != 0:
+            continue
+        body = code[brace + 1:end]
+        if re.search(r"\[\s*unroll\s*\]", body) and sampling.search(body):
+            findings.append(code.count("\n", 0, attr.start()) + 1)
+    return findings
+
+
+def _loop_policy_self_test() -> list[str]:
+    """Exercise both the nested-unroll and break/continue regression detectors."""
+    failures: list[str] = []
+    nested = """
+[unroll]
+for (int y = 0; y < 3; ++y) {
+    [unroll]
+    for (int x = 0; x < 3; ++x) {
+        float4 sampleColor = tex2Dlod(Source, float4(uv, 0.0, 0.0));
+    }
+}
+"""
+    safe = """
+[loop]
+for (int y = 0; y < 3; ++y) {
+    [loop]
+    for (int x = 0; x < 3; ++x) {
+        float4 sampleColor = tex2Dlod(Source, float4(uv, 0.0, 0.0));
+    }
+}
+"""
+    if not _nested_unroll_sampling_loops(nested):
+        failures.append("nested forced-unroll sampling regression was not detected")
+    if _nested_unroll_sampling_loops(safe):
+        failures.append("runtime sampling loops were incorrectly classified as forced-unroll")
+    dynamic_exit = """
+[unroll]
+for (int i = 0; i < 4; ++i) {
+    if (i > 1) continue;
+}
+"""
+    if not _unroll_break_in(dynamic_exit):
+        failures.append("break/continue inside a forced-unroll loop was not detected")
+    return failures
 
 class ValidationError(ValueError):
     pass
@@ -1398,6 +1472,34 @@ def validate(root: Path) -> dict[str, Any]:
     core_path = group / "Core" / "EchelonFX_Common.fxh"
     core_source = core_path.read_text(encoding="utf-8") if core_path.is_file() else ""
     check(core_path.is_file(), "shared EchelonFX core helper file must exist")
+
+    # The runtime D3D11 compiler has stricter limits than the vendored
+    # ReShade FX parser used by the compile matrix. Keep known high-fanout
+    # shader paths under the nested-unroll sampling policy so X3511 cannot
+    # regress silently after the static compiler accepts the source.
+    loop_policy_files = (
+        "Core/EchelonFX_Common.fxh",
+        "Core/EchelonFX_Neighborhood.fxh",
+        "Core/EchelonFX_Motion.fxh",
+        "Core/EchelonFX_GatherKernels.fxh",
+        "Reconstruction/EchelonFX_AtrousDenoiser.fx",
+        "Color/EchelonFX_HDR.fx",
+    )
+    for relative in loop_policy_files:
+        source_path = group / relative
+        if not source_path.is_file():
+            check(False, f"runtime loop-policy source is missing: {relative}")
+            continue
+        source = source_path.read_text(encoding="utf-8")
+        for line in _nested_unroll_sampling_loops(source):
+            check(False, f"{relative}:{line}: nested [unroll] sampling loops risk D3D11 FXC X3511; use [loop] for the sampling loops")
+    for finding in unroll_break_findings(group):
+        check(False, f"runtime loop-policy violation: {finding}")
+    adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
+    if adaptive_lens_source_path.is_file():
+        adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
+        check("[loop]\n    for (int i = 1; i < 21; ++i)" in adaptive_lens_source,
+              "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll")
     # Optional algorithm headers keep subset-specific bodies out of the
     # always-imported Common -> Kernel path. Each header is guarded, and only
     # headers with Common-helper dependencies import Common themselves.
@@ -4204,6 +4306,12 @@ def _main():
               f"(no Shaders/EchelonFX beneath it); pass the root holding "
               f"Shaders/ and Textures/ explicitly", file=sys.stderr)
         sys.exit(2)
+    if args.self_test:
+        failures = _loop_policy_self_test()
+        for failure in failures:
+            print(f"FAIL: {failure}")
+        print(f"== loop-policy self-test: {'passed' if not failures else 'failed'} ({len(failures)} failures) ==")
+        sys.exit(1 if failures else 0)
     result = validate(root)
     if result is None:
         print("validator returned no result (internal error)", file=sys.stderr)

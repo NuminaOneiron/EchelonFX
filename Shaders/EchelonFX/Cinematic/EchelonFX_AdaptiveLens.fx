@@ -1727,7 +1727,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     // verbatim 13-tap form (bit-identical).
     float3 accum = EFX_SampleColor(uv).rgb;
     float2 sampleUV = uv;
-    [unroll]
+    [loop]
     for (int i = 1; i < 21; ++i)
     {
         if (i < shaftTaps)
@@ -3213,6 +3213,11 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
         // identical lfcoord and the identical gated gray - one fetch feeds
         // both accumulations, and only the per-entry multipliers differ.
         float3 ghostDupSample = 0;
+#if __RENDERER__ == 0x9000
+        [unroll]
+#else
+        [loop]
+#endif
         for (int i = 0; i < 19; i++)
         {
             lfcoord.xy = lfoffset[i].x * distfact;

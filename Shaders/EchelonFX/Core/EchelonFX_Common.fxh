@@ -533,13 +533,13 @@ void EFX_Deband_NeighborhoodWeights(float3 center, float2 uv, float2 pixelPos, i
     float angle = EFX_Deband_Hash12(pixelPos + 17.17) * 6.2831853;
     acceptedSum = 0.0.xxx;
     acceptedWeight = 0.0;
-    [unroll]
+    [loop]
     for (int it = 0; it < 2; ++it)
     {
         if (it < iterations)
         {
             float radius = radiusPx * radiusScale * (1.0 + (float)it);
-            [unroll]
+            [loop]
             for (int q = 0; q < 4; ++q)
             {
                 float jitter = 0.55 + 0.45 * EFX_Deband_Hash12(pixelPos + float2((float)(it * 4 + q) + 1.0, (float)(it * 4 + q) + 7.0));

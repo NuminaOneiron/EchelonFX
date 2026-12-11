@@ -427,10 +427,10 @@ float4 EFX_Motion_DilateNearest(float2 uv, float receiverDepth)
     float2 px = ReShade::PixelSize;
     float bestDepth = receiverDepth;
     float4 best = center;
-    [unroll]
+    [loop]
     for (int y = -1; y <= 1; ++y)
     {
-        [unroll]
+        [loop]
         for (int x = -1; x <= 1; ++x)
         {
             // Skip the center tap via a positive if-guard (not continue):

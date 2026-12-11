@@ -53,11 +53,11 @@ void EFX_NeighborhoodMoments(sampler2D source, float2 uv,
     float3 m2 = 0.0.xxx;
     lo = 1.0e9.xxx;
     hi = -1.0e9.xxx;
-    [unroll]
+    [loop]
     for (int y = -1; y <= 1; ++y)
     {
-        [unroll]
-        for (int x = -1; x <= 1; ++x)
+        [loop]
+        for (int x = -1; x <= 1; ++x
         {
             float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
             float3 s = tex2Dlod(source, float4(sampleUV, 0.0, 0.0)).rgb;

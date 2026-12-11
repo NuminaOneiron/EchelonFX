@@ -376,8 +376,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     if (tapsNeeded)
     {
         // Base kernel: the order-2 binomial (B-spline) 3x3, 8 neighbor taps.
-        [unroll] for (int y = -1; y <= 1; ++y) {
-            [unroll] for (int x = -1; x <= 1; ++x) {
+        [loop] for (int y = -1; y <= 1; ++y) {
+            [loop] for (int x = -1; x <= 1; ++x) {
                 if (x != 0 || y != 0) {
                     // The inner 3x3 carries the tier's own binomial row (order-2 / 4 / 6):
                     // one exact separable B-spline per tier, so the added outer
@@ -397,8 +397,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
         // reach, so the tier buys real fidelity, not just a stronger blend.
         if (quality >= 2)
         {
-            [unroll] for (int y = -2; y <= 2; ++y) {
-                [unroll] for (int x = -2; x <= 2; ++x) {
+            [loop] for (int y = -2; y <= 2; ++y) {
+                [loop] for (int x = -2; x <= 2; ++x) {
                     if (max(abs(x), abs(y)) == 2) {
                         float kernel = EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0;
                         EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
@@ -413,8 +413,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
         // per-iteration support the effect offers.
         if (quality >= 3)
         {
-            [unroll] for (int y = -3; y <= 3; ++y) {
-                [unroll] for (int x = -3; x <= 3; ++x) {
+            [loop] for (int y = -3; y <= 3; ++y) {
+                [loop] for (int x = -3; x <= 3; ++x) {
                     if (max(abs(x), abs(y)) == 3) {
                         float kernel = EFX_ATR_Binomial6(abs(x)) * EFX_ATR_Binomial6(abs(y)) / 4096.0;
                         EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,

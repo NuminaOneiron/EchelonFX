@@ -834,12 +834,12 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     float highlightWeightSum = 0.0;
     float logSum = 0.0;
     float weightSum = 0.0;
-    [unroll]
+    [loop]
     for (int y = 0; y < 16; ++y)
     {
         if (y < grid)
         {
-            [unroll]
+            [loop]
             for (int x = 0; x < 16; ++x)
             {
                 if (x < grid)
@@ -992,12 +992,12 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const int taps = 1 + max(quality, 0);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(1000.0, 1000.0, 1000.0);
-    [unroll]
+    [loop]
     for (int ty = 0; ty < 4; ++ty)
     {
         if (ty < taps)
         {
-            [unroll]
+            [loop]
             for (int tx = 0; tx < 4; ++tx)
             {
                 if (tx < taps)
@@ -1036,12 +1036,12 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const int taps = 1 + max(quality, 0);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(0.0, 0.0, 0.0);
-    [unroll]
+    [loop]
     for (int ty = 0; ty < 4; ++ty)
     {
         if (ty < taps)
         {
-            [unroll]
+            [loop]
             for (int tx = 0; tx < 4; ++tx)
             {
                 if (tx < taps)
