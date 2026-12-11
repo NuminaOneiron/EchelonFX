@@ -700,7 +700,7 @@ def _function_body_text(source: str, function_name: str) -> str | None:
                   lambda match: re.sub(r"[^\n]", " ", match.group(0)),
                   source, flags=re.S)
     signature = re.search(
-        r"\b[A-Za-z_]\w*\s+" + re.escape(function_name) + r"\s*\([^;]*\)\s*\{",
+        r"\b[A-Za-z_]\w*\s+" + re.escape(function_name) + r"\s*\([^;]*\)\s*(?::\s*[A-Za-z_]\w*)?\s*\{",
         code, re.S)
     if signature is None:
         return None
@@ -849,6 +849,21 @@ float Sum(float x) {
         r"int\s+tap\s*=\s*0\s*;\s*tap\s*<\s*3\s*;\s*\+\+tap"
     ) != 0:
         failures.append("function-local loop annotation counter accepted an incorrect loop bound")
+
+    pixel_entrypoint = """
+float4 Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target {
+    [loop]
+    for (int sample = 0; sample < 2; ++sample) {
+        float3 color = EFX_SampleColor(uv).rgb;
+    }
+    return float4(uv, 0.0, 1.0);
+}
+"""
+    if _function_loop_annotation_count(
+        pixel_entrypoint, "Pixel", "loop",
+        r"int\s+sample\s*=\s*0\s*;\s*sample\s*<\s*2\s*;\s*\+\+sample"
+    ) != 1:
+        failures.append("function body parser did not recognize a semantic Pixel Shader entrypoint")
     dynamic_exit = """
 [unroll]
 for (int i = 0; i < 4; ++i) {
