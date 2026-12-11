@@ -161,6 +161,31 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
 
 // ===========================================================================
 
+// Shared camera projection for all three virtual-light anchors and ray marches.
+uniform int EFX_VL_CameraProjectionHeader < ui_type = "radio"; ui_category = "Virtual Lights"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below resolve the camera projection shared by all three\n"
+        "virtual-light anchors and their visibility ray marches."; > = 0;
+uniform int EFX_VL_FOVSource < ui_category = "Virtual Lights"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view while the\n"
+        "Framework is active; Custom uses the local Camera Field of\n"
+        "View and Field of View Axis controls. If the Framework is\n"
+        "inactive, the local values are used as the fallback."; > = 0;
+
+uniform float EFX_VL_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Lights"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
+        "Local camera field of view in degrees. Used when Camera\n"
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
+
+uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
+        "Axis convention for the local Camera Field of View. Used\n"
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
+
+
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"
         "the light's positioning, animation, illumination and\n"
@@ -1258,28 +1283,6 @@ uniform float EFX_VL_Light3Gusts <
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
 
-// Shared camera projection for all three virtual-light anchors and ray marches.
-// Declared after the complete Virtual Light 3 settings block so its UI
-// category appears once, after all light-specific controls.
-uniform int EFX_VL_FOVSource < ui_category = "Camera Projection"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework\n"
-        "inherits the shared vertical field of view while the\n"
-        "Framework is active; Custom uses the local Camera Field of\n"
-        "View and Field of View Axis controls. If the Framework is\n"
-        "inactive, the local values are used as the fallback."; ui_category_closed = 1; > = 0;
-
-uniform float EFX_VL_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Camera Projection"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
-        "inactive; otherwise the Framework vertical field of view\n"
-        "is inherited."; > = 75.0;
-
-uniform int EFX_VL_FieldOfViewAxis < ui_category = "Camera Projection"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
-        "Axis convention for the local Camera Field of View. Used\n"
-        "when Camera Field of View Source is Custom, or when the\n"
-        "Framework is inactive; the Framework field of view is\n"
-        "always vertical."; > = 0;
-
 // ===========================================================================
 // 6. Blending (centralized EchelonFX blending + standardized local override)
 // ===========================================================================
@@ -1370,6 +1373,22 @@ uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ===========================================================================
+ // 9. Motion Vectors (consumer-side acceptance for world-space anchor motion)
+ // ===========================================================================
+ uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+        "When enabled, this effect applies its local confidence\n"
+        "threshold to the published motion vectors used by World\n"
+        "Space light anchors. Otherwise, anchors inherit the\n"
+        "Framework provider's valid/current-frame publication gate."; ui_category_closed = 1;> = false;
+ uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Consumer-side acceptance threshold on the published\n"
+        "vectors' confidence, applied while 'Override Motion\n"
+        "Vectors' is enabled. Higher values reject uncertain\n"
+        "world-anchor updates more strongly, reducing accumulated\n"
+        "drift at the cost of fewer motion-assisted updates."; > = 0.5;
+
+// ===========================================================================
+// 10. Chromatic Aberration (the CA framework integration)// ===========================================================================
 // 9. Chromatic Aberration (the CA framework integration)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
@@ -1394,7 +1413,7 @@ uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chr
         "is inherited."; > = 1.0;
 
 // ===========================================================================
-// 10. Ray Tracing (local override group: the occlusion implementations and
+// 11. Ray Tracing (local override group: the occlusion implementations and
 //    the shared ray/step contract)
 // ===========================================================================
 uniform bool EFX_VL_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
@@ -1448,7 +1467,7 @@ uniform float EFX_VL_RTOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "travel farther)."; > = 1.0;
 
 // ===========================================================================
-// 11. Adaptive Sampling (local override group: the shared budget policy)
+// 12. Adaptive Sampling (local override group: the shared budget policy)
 // ===========================================================================
 uniform bool EFX_VL_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -1479,7 +1498,7 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "this slider is inert."; > = 0.5;
 
 // ===========================================================================
-// 12. Debanding & Dithering (centralized EchelonFX DD + local override)
+// 13. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
@@ -1524,7 +1543,7 @@ uniform int   EFX_VL_OutputBitDepth   < ui_category = "Debanding & Dithering"; u
         "Dithering' is enabled."; > = 0;
 
 // ===========================================================================
-// 13. Debug (centralized EchelonFX debug routing)
+// 14. Debug (centralized EchelonFX debug routing)
 // ===========================================================================
 uniform int EFX_VL_Debug <
     ui_category = "Debug";
@@ -2036,7 +2055,9 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // motion texture after the provider stops publishing - the anchor then
     // kept counter-shifting by the same stale vector every frame until it
     // pinned at the clamp. The publication freshness check rejects that.
-    const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount) && EFX_Motion_IsValid(motion);
+    const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
+        && EFX_Motion_IsValid(motion)
+        && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
     const float2 acc = EFX_Spatial_IntegrateAnchor(old.xy, motion.rg,
                                                    motionTrusted,
                                                    response);
@@ -2546,7 +2567,7 @@ technique EchelonFX_VirtualLights <
         "* Volumetric visibility uses more samples.             *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Camera Projection\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Chromatic Aberration\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }

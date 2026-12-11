@@ -73,6 +73,26 @@ uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Qualit
         "budgets through the same ladder (rays 2/2/3/4, steps\n"
         "3/4/6/8)."; > = 1;
 
+uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Depth-shaped scattering glow: the fog's luminous\n"
+        "in-scattering builds toward the far end of the fog span\n"
+        "(Fog Start -> Fog End), following aerial perspective\n"
+        "(atmosphere accumulates with distance), while the\n"
+        "extinction body keeps its shape. 0 (the default) keeps the\n"
+        "glow depth-uniform."; > = 0.0;
+
+uniform float EFX_Fog_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How strongly the fog adapts to the scene's tone-mapped\n"
+        "brightness: dark scenes show less fog, bright scenes more\n"
+        "(the fog quiets in the dark instead of glowing\n"
+        "artificially). 0 (the default) disables the adaptation."; > = 0.0;
+
+// Camera projection and motion response for the fog volume.
+uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "define the fog volume's positioning space, camera projection\n"
+        "and response to trusted camera motion."; > = 0;
+
 uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "The coordinate space the fog's noise fields (the\n"
         "atmospheric motion and the organic boundaries) are\n"
@@ -98,20 +118,6 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         "when Camera Field of View Source is Custom, or when the\n"
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
-
-uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Depth-shaped scattering glow: the fog's luminous\n"
-        "in-scattering builds toward the far end of the fog span\n"
-        "(Fog Start -> Fog End), following aerial perspective\n"
-        "(atmosphere accumulates with distance), while the\n"
-        "extinction body keeps its shape. 0 (the default) keeps the\n"
-        "glow depth-uniform."; > = 0.0;
-
-uniform float EFX_Fog_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly the fog adapts to the scene's tone-mapped\n"
-        "brightness: dark scenes show less fog, bright scenes more\n"
-        "(the fog quiets in the dark instead of glowing\n"
-        "artificially). 0 (the default) disables the adaptation."; > = 0.0;
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the World Space camera-motion compensation applied\n"

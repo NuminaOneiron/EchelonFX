@@ -74,6 +74,25 @@ uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Qual
         "Global follows the shared quality level of the 'EchelonFX\n"
         "| Framework' effect."; > = 1;
 
+uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Per-step depth fade: near dust is denser, far dust is\n"
+        "sparser (normalized against each element's march distance;\n"
+        "motes also shrink with depth). 0 keeps the volume uniform\n"
+        "with depth."; > = 0.0;
+
+uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How strongly both elements adapt to the scene's\n"
+        "tone-mapped brightness: dark scenes have less visible\n"
+        "dust, bright scenes more (the dust quiets in the dark\n"
+        "instead of glowing artificially). 0 disables the\n"
+        "adaptation."; > = 0.0;
+
+// Shared camera projection for the haze and mote elements.
+uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Dust"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "define the shared positioning space and camera projection\n"
+        "used by both volumetric dust elements."; > = 0;
+
 uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "The coordinate space the dust's noise fields are\n"
         "positioned in. Both elements follow this selection; each\n"
@@ -98,19 +117,6 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
         "when Camera Field of View Source is Custom, or when the\n"
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
-
-uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Per-step depth fade: near dust is denser, far dust is\n"
-        "sparser (normalized against each element's march distance;\n"
-        "motes also shrink with depth). 0 keeps the volume uniform\n"
-        "with depth."; > = 0.0;
-
-uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly both elements adapt to the scene's\n"
-        "tone-mapped brightness: dark scenes have less visible\n"
-        "dust, bright scenes more (the dust quiets in the dark\n"
-        "instead of glowing artificially). 0 disables the\n"
-        "adaptation."; > = 0.0;
 
 // ===========================================================================
 // 2. Dust Haze (the haze element's own group: every section a radio header
