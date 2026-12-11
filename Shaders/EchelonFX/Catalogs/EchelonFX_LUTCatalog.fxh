@@ -99,8 +99,8 @@ sampler2D EFX_Catalog_LUT8L { Texture = EFX_Catalog_LUT8; MinFilter = Linear; Ma
 // resolves against the tiers the tool detected for EACH profile - the
 // best available cube is chosen at every tier and missing sizes clamp to
 // the nearest available one, so single-size custom LUTs render at every
-// quality while the built-ins (always 17/33/65) keep their historical
-// 17-point / 17-linear / 33 / 65 mapping. Per-profile tier metadata is
+// quality while the built-in profiles use the 17-point / 17-linear / 33 /
+// 65 sampling ladder. Per-profile tier metadata is
 // emitted as EFX_CATALOG_LUT_PROFILE_<n>_TIERS / _TIER_COUNT defines and
 // the EFX_CATALOG_LUT_TIER_INFO summary.
 float2 EFX_Catalog_LUTUV(float2 rg, float sliceIndex, float lutSize, float sliceColumns, float2 dims)

@@ -2163,9 +2163,9 @@ static void fx_items_string(char *out, size_t cap, const char **labels, int coun
 static void emit_dirt_dispatch(FILE *f, const catalog *cat)
 {
     int i;
-    fprintf(f, "// Screen-mapped dirt fetch: reproduces the former generated-atlas geometry\n");
-    fprintf(f, "// (centered square screen mapping + per-file center-crop cover window) over\n");
-    fprintf(f, "// per-file native textures. The half-texel inset keeps linear filtering from\n");
+    fprintf(f, "// Screen-mapped dirt fetch uses a centered square mapping and a per-texture\n");
+    fprintf(f, "// center-crop cover window over each native texture asset. The half-texel\n");
+    fprintf(f, "// inset keeps linear filtering from\n");
     fprintf(f, "// bleeding across the crop boundary; an out-of-range combo index clamps to\n");
     fprintf(f, "// the last texture (presets from larger installs degrade gracefully).\n");
     fprintf(f, "float3 EFX_Catalog_DirtSample(float2 uv, uint variant)\n");
@@ -2199,8 +2199,8 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
     fprintf(f, "// resolves against the tiers the tool detected for EACH profile - the\n");
     fprintf(f, "// best available cube is chosen at every tier and missing sizes clamp to\n");
     fprintf(f, "// the nearest available one, so single-size custom LUTs render at every\n");
-    fprintf(f, "// quality while the built-ins (always 17/33/65) keep their historical\n");
-    fprintf(f, "// 17-point / 17-linear / 33 / 65 mapping. Per-profile tier metadata is\n");
+    fprintf(f, "// quality while the built-in profiles use the 17-point / 17-linear / 33 /\n");
+    fprintf(f, "// 65 sampling ladder. Per-profile tier metadata is\n");
     fprintf(f, "// emitted as EFX_CATALOG_LUT_PROFILE_<n>_TIERS / _TIER_COUNT defines and\n");
     fprintf(f, "// the EFX_CATALOG_LUT_TIER_INFO summary.\n");
     fprintf(f, "float2 EFX_Catalog_LUTUV(float2 rg, float sliceIndex, float lutSize, float sliceColumns, float2 dims)\n");

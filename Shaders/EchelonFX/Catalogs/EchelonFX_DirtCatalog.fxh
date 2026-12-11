@@ -74,9 +74,9 @@ sampler2D EFX_Catalog_Dirt7S { Texture = EFX_Catalog_Dirt7; MinFilter = Linear; 
 texture2D EFX_Catalog_Dirt8 < source = "EchelonFX/LensDirt/Scratched Lens Prism in the Dark.png"; > { Width = 1920; Height = 1080; Format = RGBA8; };
 sampler2D EFX_Catalog_Dirt8S { Texture = EFX_Catalog_Dirt8; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 
-// Screen-mapped dirt fetch: reproduces the former generated-atlas geometry
-// (centered square screen mapping + per-file center-crop cover window) over
-// per-file native textures. The half-texel inset keeps linear filtering from
+// Screen-mapped dirt fetch uses a centered square mapping and a per-texture
+// center-crop cover window over each native texture asset. The half-texel
+// inset keeps linear filtering from
 // bleeding across the crop boundary; an out-of-range combo index clamps to
 // the last texture (presets from larger installs degrade gracefully).
 float3 EFX_Catalog_DirtSample(float2 uv, uint variant)
