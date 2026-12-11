@@ -1367,7 +1367,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // geometric normal instead of normalizing a zero vector.
     float bentLen = length(bentAccum);
     if (bentLen > 1.0e-4)
-        bentNormal = bentAccum / bentLen;
+        bentNormal = bentAccum / max(bentLen, 1.0e-4);
     // The estimator yields VISIBILITY (1 = unoccluded); the effect
     // contract carries occlusion, so the mapping inverts it.
     return saturate(1.0 - visibilityG);

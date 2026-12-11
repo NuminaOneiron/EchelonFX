@@ -513,10 +513,9 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     [loop]
     for (int r = 0; r < ringCount; ++r)
     {
-
-            float ring = (float)r + 1.0;
-            float w = 1.0 / (1.0 + ring);
-            float2 st = baseStep * ring;
+        float ring = (float)r + 1.0;
+        float w = 1.0 / (1.0 + ring);
+        float2 st = baseStep * ring;
             // 8 taps per active ring: 4 axial + 4 diagonal. The dynamic
             // quality-derived bound executes only selected rings without
             // expanding their texture-sampling bodies into repeated code.
@@ -524,19 +523,18 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             // stored mean joins the composite's linear recombination, so the
             // ring gather must measure the same domain the composite feeds
 
-            float3 t0 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
-            float3 t1 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
-            float3 t2 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
-            float3 t3 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0, -st.y)).rgb - defogSub), 0.0);
-            float3 t4 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  st.y)).rgb - defogSub), 0.0);
-            float3 t5 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  st.y)).rgb - defogSub), 0.0);
-            float3 t6 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x, -st.y)).rgb - defogSub), 0.0);
-            float3 t7 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x, -st.y)).rgb - defogSub), 0.0);
-            sum += (t0 + t1 + t2 + t3 + t4 + t5 + t6 + t7) * w;
-            weightSum += 8.0 * w;
-            ringMin = min(ringMin, min(min(t0, t1), min(min(t2, t3), min(min(t4, t5), min(t6, t7)))));
-            ringMax = max(ringMax, max(max(t0, t1), max(max(t2, t3), max(max(t4, t5), max(t6, t7)))));
-        
+        float3 t0 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
+        float3 t1 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
+        float3 t2 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
+        float3 t3 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0, -st.y)).rgb - defogSub), 0.0);
+        float3 t4 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  st.y)).rgb - defogSub), 0.0);
+        float3 t5 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  st.y)).rgb - defogSub), 0.0);
+        float3 t6 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x, -st.y)).rgb - defogSub), 0.0);
+        float3 t7 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x, -st.y)).rgb - defogSub), 0.0);
+        sum += (t0 + t1 + t2 + t3 + t4 + t5 + t6 + t7) * w;
+        weightSum += 8.0 * w;
+        ringMin = min(ringMin, min(min(t0, t1), min(min(t2, t3), min(min(t4, t5), min(t6, t7)))));
+        ringMax = max(ringMax, max(max(t0, t1), max(max(t2, t3), max(max(t4, t5), max(t6, t7)))));
     }
     // LocalAdaptation 0 collapses every ring onto the pixel itself: the mean
     // degenerates to the unexposed center and the spread to exactly 0, so the

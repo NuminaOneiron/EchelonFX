@@ -1740,6 +1740,8 @@ def validate(root: Path) -> dict[str, Any]:
           "AO bitmask sector reciprocal must retain an explicit positive denominator")
     check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
           "AO hierarchical-march pow base must remain clamped to [0,1]")
+    check("bentNormal = bentAccum / max(bentLen, 1.0e-4);" in ao_source,
+          "AO bent-normal normalization must explicitly guard its divisor (FXC X4008 regression)")
     check("const float gtaoSliceCount = max((float)gtaoSlices, 1.0);" in ao_source
           and "const float gtaoStepCount = max((float)gtaoSteps, 1.0);" in ao_source
           and "/ gtaoSliceCount" in ao_source
