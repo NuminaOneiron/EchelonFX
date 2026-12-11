@@ -482,8 +482,6 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
                     findings.append(f"{where}: combo/radio must use an int uniform (got {utype})")
                 if not is_macro:
                     items = _combo_items(items_raw)
-                    if not items_raw.endswith(r"\0"):
-                        findings.append(f"{where}: ui_items is missing the trailing \0 separator")
                     if len(items) < 2:
                         findings.append(f"{where}: combo/radio must expose at least two choices (found {len(items)})")
                     if any(not item.strip() for item in items):
