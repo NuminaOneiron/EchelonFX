@@ -422,125 +422,142 @@ def _combo_items(raw: str) -> list[str]:
         items.pop()
     return items
 
-def annotation_findings() -> list[str]:
-    """Mechanical annotation-contract sweep over every EchelonFX source file.
+def annotation_findings(group_root: Path | None = None) -> list[str]:
+    """Audit every visible EchelonFX control and its cross-effect contract.
 
-    A. combos: items present, >= 2, non-empty, unique, trailing \\0, default
-       index in range, int-typed, tooltip present.
-    B. sliders: ui_min < ui_max, default inside bounds, numeric step, tooltip.
-    C. every visible uniform carries a non-empty ui_label.
-    D. bools must not carry slider bounds; combos must not carry slider bounds.
-    F. shared-contract label families stay identical (combos prefix-compatible,
-       sliders bounds-identical) across every file hosting them.
+    This gate validates non-empty labels/tooltips, combo item definitions and
+    defaults, numeric ranges/steps, and the consistency of shared controls.
+    Section-heading uniforms (ui_text), hidden runtime state and source-bound
+    values are intentionally excluded from ordinary widget requirements.
     """
+    group_dir = group_root or GROUP
     findings: list[str] = []
-    combo_contracts: dict[tuple[str, str], tuple[tuple[str, ...], float | None, Path]] = {}
-    slider_contracts: dict[tuple[str, str], tuple[float, float, float | None, float | None, Path]] = {}
-    for path in sorted(GROUP.rglob("EchelonFX_*.fx")) + sorted(GROUP.rglob("EchelonFX_*.fxh")):
-        rel = path.relative_to(GROUP.parent)
+    combo_contracts: dict[tuple[str, str], tuple[tuple[str, ...], float | None, str, Path]] = {}
+    slider_contracts: dict[tuple[str, str], tuple[float, float, float, float | None, str, Path]] = {}
+
+    for path in sorted(group_dir.rglob("EchelonFX_*.fx")) + sorted(group_dir.rglob("EchelonFX_*.fxh")):
+        rel = path.relative_to(group_dir.parent)
         src = path.read_text(encoding="utf-8")
         for utype, uname, attr_block, udefault in _scan_uniforms(src):
             attrs = _annotation_attrs(attr_block)
-            if 'hidden = true' in attr_block or 'source = "' in attr_block:
+            if attrs.get("hidden", "").lower() == "true" or "source" in attrs:
                 continue
+
+            ui_type = attrs.get("ui_type", "").strip().lower()
+            is_doc_block = "ui_text" in attrs
             label = attrs.get("ui_label", "")
             items_raw = attrs.get("ui_items")
             ui_min = _annotation_default(attrs.get("ui_min"))
             ui_max = _annotation_default(attrs.get("ui_max"))
-            ui_type = attrs.get("ui_type", "")
             default = _annotation_default(udefault)
             where = f"{rel}:{uname}"
-            if not label:
-                findings.append(f"{where}: visible uniform lacks ui_label")
-            if ui_type == "combo":
-                if items_raw is None:
-                    findings.append(f"{where}: combo without ui_items")
+
+            if not is_doc_block and not label.strip():
+                findings.append(f"{where}: visible uniform lacks a non-empty ui_label")
+            tooltip = attrs.get("ui_tooltip", "")
+            if not is_doc_block and not tooltip.strip():
+                findings.append(f"{where}: visible uniform lacks a non-empty ui_tooltip")
+
+            is_combo = ui_type in ("combo", "radio")
+            if items_raw is not None and not is_combo:
+                findings.append(f"{where}: ui_items is present on non-combo/non-radio control ({ui_type or 'default widget'})")
+
+            if is_combo and not is_doc_block:
+                if items_raw is None or not items_raw.strip():
+                    findings.append(f"{where}: combo/radio without ui_items")
                     continue
-                if re.fullmatch(r"EFX_CATALOG_[A-Z_]+", items_raw or ""):
-                    # Generated catalog combos carry their items through a
-                    # #define from the generated catalog headers; resolve it
-                    # so the contract checks the REAL items.
-                    resolved = (_fxh_define_value(_catalog_fxh_cached("dirt"), items_raw)
-                                if items_raw == "EFX_CATALOG_DIRT_ITEMS"
-                                else _fxh_define_value(_catalog_fxh_cached("lut"), items_raw))
+
+                is_macro = re.fullmatch(r"[A-Za-z_]\w*", items_raw.strip()) is not None
+                if is_macro and items_raw.strip().startswith("EFX_CATALOG_"):
+                    macro_name = items_raw.strip()
+                    catalog_kind = "dirt" if macro_name == "EFX_CATALOG_DIRT_ITEMS" else "lut"
+                    resolved = _fxh_define_value(_catalog_fxh_cached(catalog_kind, group_dir), macro_name)
                     if resolved is None:
-                        findings.append(f"{where}: ui_items macro {items_raw} not found in the generated catalog headers")
+                        findings.append(f"{where}: ui_items macro {macro_name} is missing from its generated catalog header")
                         continue
                     items_raw = resolved
-                items = _combo_items(items_raw)
-                if not items_raw.endswith("\\0"):
-                    findings.append(f"{where}: ui_items missing trailing \\0")
-                if len(items) < 1:
-                    findings.append(f"{where}: combo offers {len(items)} item(s)")
-                if any(not it.strip() for it in items):
-                    findings.append(f"{where}: empty combo item")
-                if len(set(items)) != len(items):
-                    findings.append(f"{where}: duplicate combo items")
+                    is_macro = False
+
                 if utype != "int":
-                    findings.append(f"{where}: combo on non-int type {utype}")
-                if default is None or not (0 <= default <= len(items) - 1):
-                    findings.append(f"{where}: default {udefault!r} outside [0,{len(items)-1}]")
-                if not attrs.get("ui_tooltip"):
-                    findings.append(f"{where}: combo lacks ui_tooltip")
-                key = (attrs.get("ui_category", "?"), label)
-                if label in _SHARED_COMBO_CONTRACTS:
-                    norm = tuple(items)
-                    if key in combo_contracts:
-                        prev_items, prev_default, prev_path = combo_contracts[key]
-                        shorter, longer = sorted((prev_items, norm), key=len)
-                        if longer[: len(shorter)] != shorter:
-                            findings.append(
-                                f"{where}: shared combo contract ({label}) not prefix-compatible with {prev_path.name}")
-                        if prev_default != default:
-                            findings.append(
-                                f"{where}: shared combo contract ({label}) has a different default index from {prev_path.name}")
-                    else:
-                        combo_contracts[key] = (norm, default, path)
-            if (ui_min is not None or ui_max is not None) and ui_type != "combo":
-                if utype == "bool":
-                    findings.append(f"{where}: bool carries slider annotations")
-                    continue
+                    findings.append(f"{where}: combo/radio must use an int uniform (got {utype})")
+                if not is_macro:
+                    items = _combo_items(items_raw)
+                    if not items_raw.endswith(r"\0"):
+                        findings.append(f"{where}: ui_items is missing the trailing \0 separator")
+                    if len(items) < 2:
+                        findings.append(f"{where}: combo/radio must expose at least two choices (found {len(items)})")
+                    if any(not item.strip() for item in items):
+                        findings.append(f"{where}: combo/radio contains an empty item")
+                    if len(set(items)) != len(items):
+                        findings.append(f"{where}: combo/radio contains duplicate items")
+                    if default is None or not default.is_integer() or not (0 <= default < len(items)):
+                        findings.append(f"{where}: default {udefault!r} is not a valid integer item index in [0,{len(items)-1}]")
+
+                    key = (attrs.get("ui_category", "?"), label.strip())
+                    if label.strip() in _SHARED_COMBO_CONTRACTS and len(items) >= 2:
+                        norm = tuple(items)
+                        if key in combo_contracts:
+                            prev_items, prev_default, prev_type, prev_path = combo_contracts[key]
+                            shorter, longer = sorted((prev_items, norm), key=len)
+                            if longer[:len(shorter)] != shorter:
+                                findings.append(f"{where}: shared combo contract ({label.strip()}) is not prefix-compatible with {prev_path.name}")
+                            if prev_default != default or prev_type != utype:
+                                findings.append(f"{where}: shared combo contract ({label.strip()}) has a different default or uniform type from {prev_path.name}")
+                        else:
+                            combo_contracts[key] = (norm, default, utype, path)
+                if utype != "int":
+                    findings.append(f"{where}: combo/radio must use an int uniform (got {utype})")
+                if not is_macro:
+
+            # Every bounded numeric widget must declare a safe, explicit step.
+            # Macro widget declarations are detected even before ReShade expands
+            # __UNIFORM_SLIDER_* / __UNIFORM_DRAG_* into ui_type annotations.
+            numeric_type = utype in ("int", "float", "int2", "int3", "int4", "float2", "float3", "float4")
+            is_slider_widget = (
+                ui_type in ("slider", "drag", "drag2")
+                or re.search(r"\b__UNIFORM_(?:SLIDER|DRAG)_", attr_block) is not None
+            )
+            has_range = "ui_min" in attrs or "ui_max" in attrs
+            if numeric_type and not is_combo and ui_type != "color" and (has_range or is_slider_widget):
                 if ui_min is None or ui_max is None:
-                    findings.append(f"{where}: slider missing ui_min/ui_max")
-                elif not (ui_min < ui_max):
-                    findings.append(f"{where}: ui_min >= ui_max ({ui_min}, {ui_max})")
+                    findings.append(f"{where}: numeric slider/drag requires finite ui_min and ui_max")
+                elif not ui_min < ui_max:
+                    findings.append(f"{where}: ui_min must be less than ui_max ({ui_min}, {ui_max})")
                 else:
-                    _comps = _annotation_default_components(udefault)
-                    if _comps is not None:
-                        if any(not (ui_min <= c <= ui_max) for c in _comps):
-                            findings.append(f"{where}: default {udefault!r} outside [{ui_min},{ui_max}] (componentwise)")
+                    components = _annotation_default_components(udefault)
+                    if components is not None:
+                        if any(not (ui_min <= component <= ui_max) for component in components):
+                            findings.append(f"{where}: default {udefault!r} is outside [{ui_min},{ui_max}] componentwise")
                     elif default is None or not (ui_min <= default <= ui_max):
-                        findings.append(f"{where}: default {udefault!r} outside [{ui_min},{ui_max}]")
-                    step = attrs.get("ui_step")
-                    if step is not None:
-                        try:
-                            sv = float(step)
-                            if (ui_max - ui_min) / sv > 10000:
-                                findings.append(f"{where}: ui_step {sv} over-samples the span")
-                        except ValueError:
-                            findings.append(f"{where}: ui_step not numeric: {step!r}")
-                if not attrs.get("ui_tooltip"):
-                    findings.append(f"{where}: slider lacks ui_tooltip")
-                if label in _SHARED_SLIDER_CONTRACTS and ui_min is not None and ui_max is not None:
-                    key = (attrs.get("ui_category", "?"), label)
-                    # ui_step joins the contract: identical labels must also
-                    # quantize identically (a preset value copied between
-                    # effects must round-trip to the same slider position).
-                    # Compared only when both sides declare a step.
-                    _ustep_attr = attrs.get("ui_step")
+                        findings.append(f"{where}: default {udefault!r} is outside [{ui_min},{ui_max}]")
+
+                step_text = attrs.get("ui_step")
+                step_value: float | None = None
+                if step_text is None or not step_text.strip():
+                    findings.append(f"{where}: numeric slider/drag is missing ui_step")
+                else:
                     try:
-                        ustep = float(_ustep_attr) if _ustep_attr is not None else None
-                    except (TypeError, ValueError):
-                        ustep = None
-                    if key in slider_contracts:
-                        pmin, pmax, pstep, pdefault, ppath = slider_contracts[key]
-                        if ((pmin, pmax) != (ui_min, ui_max)
-                                or (pstep is not None and ustep is not None and pstep != ustep)
-                                or pdefault != default):
-                            findings.append(
-                                f"{where}: shared slider contract ({label}) bounds, step or default differs from {ppath.name}")
+                        parsed_step = float(step_text)
+                    except ValueError:
+                        parsed_step = math.nan
+                    if not math.isfinite(parsed_step) or parsed_step <= 0.0:
+                        findings.append(f"{where}: ui_step must be a finite positive number (got {step_text!r})")
                     else:
-                        slider_contracts[key] = (ui_min, ui_max, ustep, default, path)
+                        step_value = parsed_step
+                        if ui_min is not None and ui_max is not None and ui_min < ui_max:
+                            if (ui_max - ui_min) / parsed_step > 10000:
+                                findings.append(f"{where}: ui_step {parsed_step} over-samples the span")
+
+                if label.strip() in _SHARED_SLIDER_CONTRACTS and ui_min is not None and ui_max is not None:
+                    key = (attrs.get("ui_category", "?"), label.strip())
+                    if step_value is not None:
+                        if key in slider_contracts:
+                            pmin, pmax, pstep, pdefault, ptype, ppath = slider_contracts[key]
+                            if (pmin, pmax, pstep, pdefault, ptype) != (ui_min, ui_max, step_value, default, utype):
+                                findings.append(f"{where}: shared slider contract ({label.strip()}) bounds, step, default or type differs from {ppath.name}")
+                        else:
+                            slider_contracts[key] = (ui_min, ui_max, step_value, default, utype, path)
+
     return findings
 
 def _degenerate_smoothstep_in(src: str) -> list[tuple[int, str]]:
@@ -716,15 +733,18 @@ def _png_dimensions(path):
     return struct.unpack(">II", data[16:24])
 
 
-_CATALOG_FXH_CACHE: dict[str, str] = {}
+_CATALOG_FXH_CACHE: dict[tuple[str, str], str] = {}
 
 
-def _catalog_fxh_cached(which: str = "dirt") -> str:
-    """Load (and cache) a generated catalog .fxh source for the scanner."""
-    if which not in _CATALOG_FXH_CACHE:
-        fxh_path = GROUP.parent.parent / (FXH_DIRT_REL if which == "dirt" else FXH_LUT_REL)
-        _CATALOG_FXH_CACHE[which] = fxh_path.read_text(encoding="utf-8") if fxh_path.is_file() else ""
-    return _CATALOG_FXH_CACHE[which]
+def _catalog_fxh_cached(which: str = "dirt", group_root: Path | None = None) -> str:
+    """Load and cache a generated catalog header for the requested shader root."""
+    group_dir = group_root or GROUP
+    key = (str(group_dir.resolve()), which)
+    if key not in _CATALOG_FXH_CACHE:
+        filename = "EchelonFX_DirtCatalog.fxh" if which == "dirt" else "EchelonFX_LUTCatalog.fxh"
+        fxh_path = group_dir / "Catalogs" / filename
+        _CATALOG_FXH_CACHE[key] = fxh_path.read_text(encoding="utf-8") if fxh_path.is_file() else ""
+    return _CATALOG_FXH_CACHE[key]
 
 
 _RAYTRACING_FXH_CACHE: dict[str, str] = {}
@@ -1365,6 +1385,11 @@ def validate(root: Path) -> dict[str, Any]:
     for required_resolution in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):
         check(required_resolution in resolution_pairs, f"stress matrix missing output resolution {required_resolution[0]}x{required_resolution[1]}")
     fx_files = sorted(group.rglob("*.fx"))
+    # Enforce the full UI contract in the production validator, not only in
+    # the informational audit script. This catches regressions in labels,
+    # tooltips, combo defaults, slider steps and shared-setting semantics.
+    for annotation_finding in annotation_findings(group):
+        check(False, f"UI annotation contract: {annotation_finding}")
     declared_files = {e.get("file") for e in effects if isinstance(e, dict)}
     check({p.relative_to(group).as_posix() for p in fx_files} == declared_files, "all and only catalogued .fx files must exist under Shaders/EchelonFX")
     policy_by_id = {e.get("id"): e for e in resources if isinstance(e, dict)}
