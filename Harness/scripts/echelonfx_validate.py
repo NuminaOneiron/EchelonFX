@@ -1829,7 +1829,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(virtual_lights_source.count("= EFX_VL_EvaluateLight(") == 1
           and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
           and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected"))
-          and "float3 lightField = lightFieldAccum + lightGlowAccum;" in virtual_lights_source
+          and "float3 lightField = lightFieldAccum + light1Glow + light2Glow + light3Glow;" in virtual_lights_source
           and "float totalPresence = saturate(totalPresenceAccum);" in virtual_lights_source
           and "lightField *= sceneLumaAdapt;" in virtual_lights_source
           and "totalPresence = saturate(totalPresence * sceneLumaAdapt);" in virtual_lights_source,

@@ -2329,7 +2329,9 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // helper tree three times. Each iteration selects the original parameter
     // set in Light 1 -> Light 3 order.
     float3 lightFieldAccum = 0.0.xxx;
-    float3 lightGlowAccum = 0.0.xxx;
+    float3 light1Glow = 0.0.xxx;
+    float3 light2Glow = 0.0.xxx;
+    float3 light3Glow = 0.0.xxx;
     float totalPresenceAccum = 0.0;
     float light1Presence = 0.0;
     float light2Presence = 0.0;
@@ -2412,19 +2414,32 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             debugMode == 9
         );
         lightFieldAccum += light.field;
-        lightGlowAccum += light.glow;
         totalPresenceAccum += light.presence;
-        if (lightIndex == 0) light1Presence = light.presence;
-        else if (lightIndex == 1) light2Presence = light.presence;
-        else light3Presence = light.presence;
+        if (lightIndex == 0)
+        {
+            light1Presence = light.presence;
+            light1Glow = light.glow;
+        }
+        else if (lightIndex == 1)
+        {
+            light2Presence = light.presence;
+            light2Glow = light.glow;
+        }
+        else
+        {
+            light3Presence = light.presence;
+            light3Glow = light.glow;
+        }
         if (!debugOcclusionSelected && selectedEnable && selectedIntensity > 0.0)
         {
             debugOcclusion = light.visibility;
             debugOcclusionSelected = true;
         }
     }
-    // Preserve the prior reduction order: sum fields, then sum glows.
-    float3 lightField = lightFieldAccum + lightGlowAccum;
+    // Rebuild the original left-to-right expression: all three fields first,
+    // followed by Light 1, Light 2 and Light 3 glow. This retains its floating-
+    // point addition grouping while the helper itself remains a single call site.
+    float3 lightField = lightFieldAccum + light1Glow + light2Glow + light3Glow;
     float totalPresence = saturate(totalPresenceAccum);
 
 
