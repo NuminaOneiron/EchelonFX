@@ -617,7 +617,7 @@ uniform int EFX_Fog_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "& Dithering' is enabled."; > = 0;
 
 // ---------------------------------------------------------------------------
-// 10. Debug (centralized EchelonFX debug routing)
+// 11. Debug (centralized EchelonFX debug routing)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Fog Amount\0Fog Color\0Animation Signal\0Motion Field\0Banding Detection\0Debanding Contribution\0Dithering Signal\0Path-Traced Light\0"; ui_tooltip =
         "Diagnostic views. 0-5 are the shared debug views (Normal,\n"

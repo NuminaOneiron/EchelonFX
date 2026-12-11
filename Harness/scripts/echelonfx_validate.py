@@ -3743,7 +3743,7 @@ def validate(root: Path) -> dict[str, Any]:
             ao_order = ["Ambient Occlusion", "Shadow Casting", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
             ao_order_positions = [src.find('ui_category = "%s"' % n) for n in ao_order]
             check(all(p >= 0 for p in ao_order_positions) and ao_order_positions == sorted(ao_order_positions),
-                  f"{eid}: settings groups must appear in the order Ambient Occlusion -> Shadow Casting -> Ray Tracing -> Adaptive Sampling -> Blending -> Film Grain -> Depth Buffer -> Motion Vectors -> Debanding & Dithering -> Debug (the Shadow Casting group sits directly below the primary Ambient Occlusion group per the spec-required file-specific ordering; Ray Tracing and Adaptive Sampling follow; Film Grain sits in the canonical shared position between Blending and Depth Buffer)")
+                  f"{eid}: settings groups must appear in the order Ambient Occlusion -> Shadow Casting -> Blending -> Film Grain -> Depth Buffer -> Ray Tracing -> Adaptive Sampling -> Motion Vectors -> Debanding & Dithering -> Debug (Shadow Casting remains directly below the primary Ambient Occlusion group; Film Grain remains between Blending and Depth Buffer)")
             # §15.1 non-RT shadow path pin: the screen-space shadow march must
             # NOT be gated on the resolved ray-tracing enable - the directional
             # visibility march applies in both the ray-traced and the
@@ -3899,7 +3899,7 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_order = ["Global Illumination", "Indirect Lighting", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
             ssgi_order_positions = [src.find('ui_category = "%s"' % n) for n in ssgi_order]
             check(all(p >= 0 for p in ssgi_order_positions) and ssgi_order_positions == sorted(ssgi_order_positions),
-                  f"{eid}: settings groups must appear in the order Global Illumination -> Indirect Lighting -> Ray Tracing -> Adaptive Sampling -> Blending -> Film Grain -> Depth Buffer -> Motion Vectors -> Debanding & Dithering -> Debug (the Indirect Lighting group sits directly below the primary Global Illumination group per the spec-required file-specific ordering - the SSIL sub-stage is part of the same indirect pipeline; Ray Tracing and Adaptive Sampling follow; Film Grain sits in the canonical shared position between Blending and Depth Buffer)")
+                  f"{eid}: settings groups must appear in the order Global Illumination -> Indirect Lighting -> Blending -> Film Grain -> Depth Buffer -> Ray Tracing -> Adaptive Sampling -> Motion Vectors -> Debanding & Dithering -> Debug (Indirect Lighting remains directly below the primary Global Illumination group; Film Grain remains between Blending and Depth Buffer)")
         if eid == "EchelonFX_DepthOfField":
             # Subgroup order follows visual progression: lens geometry, general bokeh response,
             # aperture shape refinements, anamorphic refinements, then layer reconstruction.
@@ -4061,10 +4061,9 @@ def validate(root: Path) -> dict[str, Any]:
             # positive tail-guard - no unbounded dynamic loop), the neutral
             # bypass predicate, the unusable-depth fallback, the height-fog
             # occlusion test, the frame-time guard mapping, and the group
-            # order (the Ray Tracing and Adaptive Sampling groups sit
-            # directly below the Animation group - the file-specific
-            # ordering the spec requires for this file - with Adaptive
-            # Sampling directly after Ray Tracing).
+            # order (Blending, Film Grain and Depth Buffer precede Ray
+            # Tracing and Adaptive Sampling; Adaptive Sampling remains
+            # immediately after Ray Tracing).
             check('ui_items = "Distance Fog\\0Homogeneous Fog\\0Depth Band Fog\\0Scattered Fog\\0"' in src,
                   f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
             # Round 30 documentation-regression pins: the header + tooltips must

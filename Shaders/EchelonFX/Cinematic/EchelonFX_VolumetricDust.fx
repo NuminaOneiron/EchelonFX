@@ -831,7 +831,7 @@ uniform int   EFX_Dust_OutputBitDepth    < ui_category = "Debanding & Dithering"
         "& Dithering' is enabled."; > = 0;
 
 // ===========================================================================
-// 9. Debug (centralized EchelonFX debug routing)
+// 10. Debug (centralized EchelonFX debug routing)
 //    0-5 shared contract: Normal, Split Screen A/B, Raw Effect, Absolute
 //    Difference, Signed Contribution, Depth Buffer.
 //    6-8 effect-specific: Dust Opacity (the combined dust amount mask from
