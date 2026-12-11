@@ -31,6 +31,8 @@ Promotion is deliberately conservative: **any gate with status `fail` blocks pro
 
 **Fails when:** any unallowlisted warning was emitted by any compile run.
 
+For EchelonFX, the source validator also pins warning-prone shader contracts: catalog sampling helpers use initialized single-return results (FXC X4000), AO's variable sample-count divisions use positive denominators (FXC X4008), and the bitmask GTAO wedge keeps its fixed 32-sector unroll and active-range guard (FXC X3557). These source checks complement the compile gate; they do not replace a real FXC/ReShade compile.
+
 ### `permutation.selectors` (required)
 
 **Checks:** every `uniform int ..._Quality` and `..._Implementation` combo item compiles when used as the selector default. For EchelonFX, the gate also compiles every effect at `EFX_KERNEL_QUALITY=0` (Performance), `1` (Balanced), `2` (Quality) and `3` (Ultra), crossed independently with every `_Implementation` and `_RTImplementation` selector value (other Implementation selectors retain their shipped defaults); the local `_Quality` selector is set to `Global` when that item exists so the compile-time fallback is exercised. The cases run on the first required target using temporary same-directory source copies, which are deleted after each compile. The lane is compile-only and does not claim GPU execution or visual correctness.

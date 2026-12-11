@@ -1005,8 +1005,13 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // extra control-texel fetches per invocation - twice that under the
     // Multi-Layer dispatch, which runs this core twice. The frame-time guard
     // budgets ride the same contract (resolved once in the estimate pass).
-    gtaoSteps = EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy,
-        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio);
+    gtaoSteps = max(EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy,
+        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
+    // The quality ladder and adaptive resolver request at least one sample;
+    // retain an explicit floor at every arithmetic denominator as well so
+    // FXC can prove the division is defined after inlining this helper.
+    const float gtaoSliceCount = max((float)gtaoSlices, 1.0);
+    const float gtaoStepCount = max((float)gtaoSteps, 1.0);
     // View size of one screen pixel at the receiver depth (the
     // reference's NDCToViewMul_x_PixelSize * viewspaceZ).
     float2 pixelViewSize = float2(2.0 * tanHG, 2.0 * tanVG) * pxG * max(centerDepth, 1.0e-3);
@@ -1055,7 +1060,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     float3 bentAccum = 0.0.xxx;
     [loop] for (int slice = 0; slice < gtaoSlices; ++slice)
     {
-        float sliceK = ((float)slice + noise2G.x) / (float)gtaoSlices;
+        float sliceK = ((float)slice + noise2G.x) / gtaoSliceCount;
         float phi = sliceK * 3.14159265359;
         float sinPhi = sin(phi);
         float cosPhi = cos(phi);
@@ -1084,7 +1089,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
             {
                 float stepBaseNoise = (float)(slice + stepG * gtaoSteps) * 0.6180339887;
                 float stepNoise = frac(noise2G.y + stepBaseNoise);
-                float sG = ((float)stepG + stepNoise) / (float)gtaoSteps;
+                float sG = ((float)stepG + stepNoise) / gtaoStepCount;
                 sG = sG * sG; // SampleDistributionPower 2.0 (exact square form)
                 sG += minS;
                 float2 sampleOffset = round(sG * omega) * pxG;
@@ -1226,7 +1231,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
             {
                 float stepBaseNoise = (float)(slice + stepG * gtaoSteps) * 0.6180339887;
                 float stepNoise = frac(noise2G.y + stepBaseNoise);
-                float sG = ((float)stepG + stepNoise) / (float)gtaoSteps;
+                float sG = ((float)stepG + stepNoise) / gtaoStepCount;
                 sG = sG * sG; // the shared front-loaded distribution
                 sG += minS;
                 float2 sampleOffset = round(sG * omega) * pxG;
@@ -1345,7 +1350,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // less through its denominator too, not just its numerator).
     visibilityG *= (EFX_AO_Implementation == 7)
         ? rcp(max(slicesumW, 1.0e-6))
-        : rcp((float)gtaoSlices);
+        : rcp(gtaoSliceCount);
     if (EFX_AO_Implementation == 5)
     {
         // The GTAO response shaping (FinalValuePower 0.8 and
@@ -1680,6 +1685,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 if (EFX_AO_RTImplementation != 4 && EFX_AO_RTImplementation != 6)
                     rtSteps = EFX_AdaptiveSampleCount(rtSteps, min(4, rtSteps), samplingPolicyResolved,
                         edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio);
+                rtSteps = max(rtSteps, 1);
                 // Hit-band floor: the same soft depth window the deterministic
                 // estimator uses, so the march never rejects a hit the window
                 // would have admitted; the stride-consistent widening keeps
@@ -1724,8 +1730,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     // unchanged): the Hi-Z ladder routes through the same
                     // resolver as the t-march estimators, so the opt-in
                     // policies modulate the leap budget too.
-                    hzSteps = EFX_AdaptiveSampleCount(hzSteps, min(4, hzSteps), samplingPolicyResolved,
-                        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio);
+                    hzSteps = max(EFX_AdaptiveSampleCount(hzSteps, min(4, hzSteps), samplingPolicyResolved,
+                        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
+                    const float hzStepCount = max((float)hzSteps, 1.0);
                     float hzOcclusion = 0.0;
                     bool hzHit = false;
                     float hzT = 0.0;
@@ -1842,7 +1849,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         if (leapZ > 0.0)
                             hzT += leapZ / max(abs(dzPerT), EFX_EPSILON);
                         else
-                            hzT += 1.0 / (float)hzSteps;
+                            hzT += 1.0 / hzStepCount;
                         hzPrevUV = hzUV;
                     }
                     ao = hzOcclusion;
@@ -1854,7 +1861,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 {
                     float2 xi = EFX_RT_SampleXi(jitter, ray);
                     float3 rayDir = EFX_RT_CosineDirection(xi, normalApprox, tangent, bitangent);
-                    float strideZ = abs(rayDir.z) * rayLen / (float)rtSteps;
+                    float strideZ = abs(rayDir.z) * rayLen / max((float)rtSteps, 1.0);
                     float thicknessZ = max(strideZ * 1.25, falloffWindow);
                     // Contact-ray origin bias (the stochastic AO lineage): the
                     // ray starts lifted off the receiver along its own normal,
@@ -2191,9 +2198,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                            max(abs(axisDepths.z - centerDepth), abs(axisDepths.w - centerDepth)));
                     edgeComplexity = saturate(depthRange * 32.0);
                 }
-                int sampleCount = EFX_AdaptiveSampleCount(requestedSamples, min(4, requestedSamples),
+                int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples, min(4, requestedSamples),
                     samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
-                    asTargetMs, asMinRatio);
+                    asTargetMs, asMinRatio), 1);
                 float occlusionSum = 0.0;
                 float weightSum = 0.0;
                 float horizonAccum = 0.0;

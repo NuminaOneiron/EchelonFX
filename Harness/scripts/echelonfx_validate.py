@@ -1552,7 +1552,7 @@ def validate(root: Path) -> dict[str, Any]:
         ),
         "Lighting/EchelonFX_Reflections.fx": ("EFX_SSR_FetchHitColor",),
         "Catalogs/EchelonFX_DirtCatalog.fxh": ("EFX_Catalog_DirtSample",),
-        "Catalogs/EchelonFX_LUTCatalog.fxh": ("EFX_Catalog_LUTSample", "EFX_Catalog_LUTSampleDirect"),
+        "Catalogs/EchelonFX_LUTCatalog.fxh": ("EFX_Catalog_LUTFetch", "EFX_Catalog_LUTSample", "EFX_Catalog_LUTSampleDirect"),
     }
     for relative, function_names in single_return_contracts.items():
         source_path = group / relative
@@ -1585,6 +1585,11 @@ def validate(root: Path) -> dict[str, Any]:
               and "if (variant == %du) result = tex2Dlod(" in catalog_generator,
               "Dirt catalog generator must emit an initialized single-return sampler")
         check("float3 result = inputColor;" in catalog_generator
+              and "result = tex2D(tex, EFX_Catalog_LUTUV(nearest.xy" in catalog_generator
+              and "result = lerp(c0, c1, p.z - z0);" in catalog_generator
+              and "return result;" in catalog_generator
+              and "return tex2D(tex, EFX_Catalog_LUTUV(nearest.xy" not in catalog_generator
+              and "return lerp(c0, c1, p.z - z0);" not in catalog_generator
               and "if (quality == %d) result = EFX_Catalog_LUTFetch(" in catalog_generator
               and "if (quality == %d) result = EFX_Catalog_LUTDirectFetch(" in catalog_generator
               and "if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(" in catalog_generator
@@ -1601,6 +1606,18 @@ def validate(root: Path) -> dict[str, Any]:
           "AO bitmask sector reciprocal must retain an explicit positive denominator")
     check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
           "AO hierarchical-march pow base must remain clamped to [0,1]")
+    check("const float gtaoSliceCount = max((float)gtaoSlices, 1.0);" in ao_source
+          and "const float gtaoStepCount = max((float)gtaoSteps, 1.0);" in ao_source
+          and "/ gtaoSliceCount" in ao_source
+          and "/ gtaoStepCount" in ao_source
+          and "rcp(gtaoSliceCount)" in ao_source,
+          "GTAO slice and adaptive step arithmetic must use positive denominators (FXC X4008 regression)")
+    check("const float hzStepCount = max((float)hzSteps, 1.0);" in ao_source
+          and "hzT += 1.0 / hzStepCount;" in ao_source
+          and "max((float)rtSteps, 1.0)" in ao_source,
+          "AO Hi-Z and ray-march step arithmetic must use positive denominators (FXC X4008 regression)")
+    check("int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples" in ao_source,
+          "AO deterministic gather must keep an adaptive sample count of at least one")
 
     temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
     temporal_source = temporal_path.read_text(encoding="utf-8") if temporal_path.is_file() else ""
@@ -1615,8 +1632,9 @@ def validate(root: Path) -> dict[str, Any]:
           "AO directional shadow march must reject zero samples and divide only by a positive sample count")
 
     check("[unroll] for (int sector = 0; sector < 32; ++sector)" in ao_source
+          and "[loop] for (int sector = startSector;" not in ao_source
           and "if (sector >= startSector && sector < endSector)" in ao_source,
-          "AO bitmask wedge must use the fixed 32-sector unroll with its original active-range guard")
+          "AO bitmask wedge must retain the fixed 32-sector unroll and active-range guard (FXC X3557 regression)")
 
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
@@ -2609,14 +2627,17 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
                   and "EFX_Spatial_IntegrateAnchor" in src,
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
-            check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Motion Vectors\\0Chromatic Aberration\\0Ray Tracing\\0Adaptive Sampling\\0Debanding & Dithering\\0Debug\\0' in src,
-                  f"{eid}: the Motion Vectors group must immediately precede Chromatic Aberration after the three light groups")
+            check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
+                  f"{eid}: Motion Vectors and Chromatic Aberration must follow Adaptive Sampling in that order")
             motion_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideMotion")
             motion_confidence_pos = _uniform_decl_pos(src, "float", "EFX_VL_MotionConfidence")
             depth_cull_pos = _uniform_decl_pos(src, "float", "EFX_VL_DepthCull")
+            adaptive_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideAS")
+            adaptive_floor_pos = _uniform_decl_pos(src, "float", "EFX_VL_MinimumBudgetRatio")
             ca_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideCA")
-            check(depth_cull_pos < motion_override_pos < motion_confidence_pos < ca_override_pos,
-                  f"{eid}: the Motion Vectors group must follow Depth Buffer and sit immediately before Chromatic Aberration")
+            check(depth_cull_pos < adaptive_override_pos < adaptive_floor_pos
+                  < motion_override_pos < motion_confidence_pos < ca_override_pos,
+                  f"{eid}: Motion Vectors must sit directly after Adaptive Sampling and Chromatic Aberration directly after Motion Vectors")
             check(re.search(r'uniform\s+bool\s+EFX_VL_OverrideMotion\s*<[^>]*ui_label = "Override Motion Vectors"[^>]*>\s*=\s*false\s*;', src, re.S) is not None,
                   f"{eid}: Override Motion Vectors must default to off")
             check(re.search(r'uniform\s+float\s+EFX_VL_MotionConfidence\s*<[^>]*ui_label = "Confidence Threshold"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*ui_step = 0\.05;[^>]*>\s*=\s*0\.5\s*;', src, re.S) is not None,
@@ -2914,8 +2935,8 @@ def validate(root: Path) -> dict[str, Any]:
             present_shared = [category for category in declared_categories
                               if category in EFFECT_SHARED_GROUP_SET]
             shared_order = (
-                ["Blending", "Film Grain", "Depth Buffer", "Motion Vectors",
-                 "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling",
+                ["Blending", "Film Grain", "Depth Buffer", "Ray Tracing",
+                 "Adaptive Sampling", "Motion Vectors", "Chromatic Aberration",
                  "Debanding & Dithering"]
                 if eid == "EchelonFX_VirtualLights" else EFFECT_SHARED_GROUP_ORDER
             )

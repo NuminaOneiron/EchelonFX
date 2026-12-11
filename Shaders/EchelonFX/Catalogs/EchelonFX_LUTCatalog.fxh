@@ -112,18 +112,23 @@ float2 EFX_Catalog_LUTUV(float2 rg, float sliceIndex, float lutSize, float slice
 float3 EFX_Catalog_LUTFetch(sampler2D tex, float2 dims, float lutSize, float sliceColumns,
                             float3 domainMin, float3 domainMax, float3 inputColor, bool nearestSample)
 {
+    float3 result = inputColor;
     float3 domainRange = max(domainMax - domainMin, EFX_EPSILON.xxx);
     float3 p = saturate((inputColor - domainMin) / domainRange) * (lutSize - 1.0);
     if (nearestSample)
     {
         float3 nearest = floor(p + 0.5);
-        return tex2D(tex, EFX_Catalog_LUTUV(nearest.xy, nearest.z, lutSize, sliceColumns, dims)).rgb;
+        result = tex2D(tex, EFX_Catalog_LUTUV(nearest.xy, nearest.z, lutSize, sliceColumns, dims)).rgb;
     }
-    float z0 = floor(p.z);
-    float z1 = min(z0 + 1.0, lutSize - 1.0);
-    float3 c0 = tex2D(tex, EFX_Catalog_LUTUV(p.xy, z0, lutSize, sliceColumns, dims)).rgb;
-    float3 c1 = tex2D(tex, EFX_Catalog_LUTUV(p.xy, z1, lutSize, sliceColumns, dims)).rgb;
-    return lerp(c0, c1, p.z - z0);
+    else
+    {
+        float z0 = floor(p.z);
+        float z1 = min(z0 + 1.0, lutSize - 1.0);
+        float3 c0 = tex2D(tex, EFX_Catalog_LUTUV(p.xy, z0, lutSize, sliceColumns, dims)).rgb;
+        float3 c1 = tex2D(tex, EFX_Catalog_LUTUV(p.xy, z1, lutSize, sliceColumns, dims)).rgb;
+        result = lerp(c0, c1, p.z - z0);
+    }
+    return result;
 }
 float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)
 {

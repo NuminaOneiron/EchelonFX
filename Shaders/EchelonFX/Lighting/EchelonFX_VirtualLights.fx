@@ -1373,45 +1373,6 @@ uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ===========================================================================
-// 9. Motion Vectors (consumer-side acceptance for world-space anchor motion)
-// ===========================================================================
-uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
-        "When enabled, this effect applies its local confidence\n"
-        "threshold to the published motion vectors used by World\n"
-        "Space light anchors. Otherwise, anchors inherit the\n"
-        "Framework provider's valid/current-frame publication gate."; ui_category_closed = 1;> = false;
-uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Consumer-side acceptance threshold on the published\n"
-        "vectors' confidence, applied while 'Override Motion\n"
-        "Vectors' is enabled. Higher values reject uncertain\n"
-        "world-anchor updates more strongly, reducing accumulated\n"
-        "drift at the cost of fewer motion-assisted updates."; > = 0.5;
-
-// ===========================================================================
-// 10. Chromatic Aberration (the CA framework integration)
-// ===========================================================================
-uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
-        "When enabled, this effect uses its local\n"
-        "chromatic-aberration settings within its active region.\n"
-        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
-        "Selects the chromatic-aberration style used in this\n"
-        "effect's active region. None disables the fringe; the\n"
-        "other options change how the color channels are displaced."; > = 0;
-uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Displacement magnitude of the selected\n"
-        "chromatic-aberration style. 0 disables the fringing\n"
-        "entirely."; > = 0.1;
-uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Local override for the framework's CA Spread (the spatial\n"
-        "spread of the chromatic-aberration fringe). 1.0 (the\n"
-        "default) keeps each style's calibrated displacement;\n"
-        "higher values widen the fringe area; lower values tighten\n"
-        "it. Applies only while 'Override Chromatic Aberration' is\n"
-        "enabled; otherwise the framework global on control texel 9\n"
-        "is inherited."; > = 1.0;
-
-// ===========================================================================
 // 11. Ray Tracing (local override group: the occlusion implementations and
 //    the shared ray/step contract)
 // ===========================================================================
@@ -1497,7 +1458,46 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "this slider is inert."; > = 0.5;
 
 // ===========================================================================
-// 13. Debanding & Dithering (centralized EchelonFX DD + local override)
+// 13. Motion Vectors (consumer-side acceptance for world-space anchor motion)
+// ===========================================================================
+uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+        "When enabled, this effect applies its local confidence\n"
+        "threshold to the published motion vectors used by World\n"
+        "Space light anchors. Otherwise, anchors inherit the\n"
+        "Framework provider's valid/current-frame publication gate."; ui_category_closed = 1;> = false;
+uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Consumer-side acceptance threshold on the published\n"
+        "vectors' confidence, applied while 'Override Motion\n"
+        "Vectors' is enabled. Higher values reject uncertain\n"
+        "world-anchor updates more strongly, reducing accumulated\n"
+        "drift at the cost of fewer motion-assisted updates."; > = 0.5;
+
+// ===========================================================================
+// 14. Chromatic Aberration (the CA framework integration)
+// ===========================================================================
+uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
+        "When enabled, this effect uses its local\n"
+        "chromatic-aberration settings within its active region.\n"
+        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
+        "Selects the chromatic-aberration style used in this\n"
+        "effect's active region. None disables the fringe; the\n"
+        "other options change how the color channels are displaced."; > = 0;
+uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Displacement magnitude of the selected\n"
+        "chromatic-aberration style. 0 disables the fringing\n"
+        "entirely."; > = 0.1;
+uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Local override for the framework's CA Spread (the spatial\n"
+        "spread of the chromatic-aberration fringe). 1.0 (the\n"
+        "default) keeps each style's calibrated displacement;\n"
+        "higher values widen the fringe area; lower values tighten\n"
+        "it. Applies only while 'Override Chromatic Aberration' is\n"
+        "enabled; otherwise the framework global on control texel 9\n"
+        "is inherited."; > = 1.0;
+
+// ===========================================================================
+// 15. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
@@ -1542,7 +1542,7 @@ uniform int   EFX_VL_OutputBitDepth   < ui_category = "Debanding & Dithering"; u
         "Dithering' is enabled."; > = 0;
 
 // ===========================================================================
-// 14. Debug (centralized EchelonFX debug routing)
+// 16. Debug (centralized EchelonFX debug routing)
 // ===========================================================================
 uniform int EFX_VL_Debug <
     ui_category = "Debug";
@@ -2566,7 +2566,7 @@ technique EchelonFX_VirtualLights <
         "* Volumetric visibility uses more samples.             *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Chromatic Aberration\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }

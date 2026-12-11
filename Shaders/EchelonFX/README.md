@@ -29,7 +29,7 @@ Temporal Stabilization depends on usable motion data and should be evaluated aft
 
 ## Shared settings
 
-**Visible group order:** ReShade forms UI categories from uniform declaration order, so each category remains in one contiguous source block. The Framework's global systems follow this order (after Quality): Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Chromatic Aberration, and Debanding & Dithering; Debug remains last. Per-effect shared override groups retain their established effect order unless an effect-specific contract requires a different adjacency. Virtual Lights places its Motion Vectors group immediately before Chromatic Aberration. The `ui_category_order` annotation mirrors each file's source order for EchelonFX tooling; it is not a runtime reordering mechanism.
+**Visible group order:** ReShade forms UI categories from uniform declaration order, so each category remains in one contiguous source block. The Framework's global systems follow this order (after Quality): Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Chromatic Aberration, and Debanding & Dithering; Debug remains last. Per-effect shared override groups retain their established effect order unless an effect-specific contract requires a different adjacency. Virtual Lights places its Motion Vectors group immediately after Adaptive Sampling, with Chromatic Aberration directly after Motion Vectors. The `ui_category_order` annotation mirrors each file's source order for EchelonFX tooling; it is not a runtime reordering mechanism.
 
 Effect-specific groups appear first. Shared groups follow only when applicable. The shared groups have different execution roles:
 
