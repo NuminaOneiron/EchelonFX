@@ -732,6 +732,56 @@ def _function_result_initialized(source: str, function_name: str) -> bool:
     return body is not None and re.search(r"\bfloat[34]\s+result\s*=", body) is not None
 
 
+def _forced_unroll_sampling_loops(source: str) -> list[int]:
+    """Find [unroll] loops that sample textures or call sampling helpers.
+
+    Small ALU-only unrolls remain allowed. Sampling loops stay rolled in
+    high-fanout paths because each unrolled iteration duplicates texture and
+    helper code into consuming entry points, increasing FXC compile time and
+    X3511 / compiler-memory risk.
+    """
+    code = re.sub(r"/\*.*?\*/|//[^\n]*",
+                  lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+                  source, flags=re.S)
+    sampling = re.compile(
+        r"\b(?:tex2D\w*|EFX_SampleColor|EFX_SampleDepth|EFX_KernelTap|"
+        r"EFX_ATR_AccumTap|EFX_DOF_Accumulate)\s*\("
+    )
+    findings: list[int] = []
+    for attr in re.finditer(r"\[\s*unroll\s*\]", code):
+        loop = re.search(r"\bfor\s*\([^)]*\)\s*\{", code[attr.end():], re.S)
+        if loop is None:
+            continue
+        brace = attr.end() + loop.end() - 1
+        depth = 0
+        end = brace
+        while end < len(code):
+            if code[end] == "{":
+                depth += 1
+            elif code[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            end += 1
+        if depth != 0:
+            continue
+        if sampling.search(code[brace + 1:end]):
+            findings.append(code.count("\n", 0, attr.start()) + 1)
+    return findings
+
+
+def _function_loop_annotation_count(
+    source: str, function_name: str, annotation: str, loop_header_pattern: str
+) -> int:
+    """Count an annotated loop shape inside a single shader function."""
+    body = _function_body_text(source, function_name)
+    if body is None:
+        return 0
+    pattern = (r"\[\s*" + re.escape(annotation) + r"\s*\]\s*for\s*\(\s*"
+               + loop_header_pattern + r"\s*\)")
+    return len(re.findall(pattern, body, re.S))
+
+
 def _loop_policy_self_test() -> list[str]:
     """Exercise both the nested-unroll and break/continue regression detectors."""
     failures: list[str] = []
@@ -757,6 +807,43 @@ for (int y = 0; y < 3; ++y) {
         failures.append("nested forced-unroll sampling regression was not detected")
     if _nested_unroll_sampling_loops(safe):
         failures.append("runtime sampling loops were incorrectly classified as forced-unroll")
+    forced_sample = """
+float3 Gather(float2 uv) {
+    [unroll]
+    for (int tap = 0; tap < 4; ++tap) {
+        float3 c = EFX_KernelTap(uv);
+    }
+    return 0.0.xxx;
+}
+"""
+    rolled_sample = """
+float3 Gather(float2 uv) {
+    [loop]
+    for (int tap = 0; tap < 4; ++tap) {
+        float3 c = EFX_KernelTap(uv);
+    }
+    return 0.0.xxx;
+}
+"""
+    unrolled_alu = """
+float Sum(float x) {
+    float result = 0.0;
+    [unroll]
+    for (int tap = 0; tap < 4; ++tap) result += x;
+    return result;
+}
+"""
+    if not _forced_unroll_sampling_loops(forced_sample):
+        failures.append("forced-unroll sampling loop regression was not detected")
+    if _forced_unroll_sampling_loops(rolled_sample):
+        failures.append("rolled sampling loop was incorrectly classified as forced-unroll")
+    if _forced_unroll_sampling_loops(unrolled_alu):
+        failures.append("small ALU-only unroll was incorrectly classified as a sampling loop")
+    if _function_loop_annotation_count(
+        rolled_sample, "Gather", "loop",
+        r"ints+taps*=s*0s*;s*taps*<s*4s*;s*++tap"
+    ) != 1:
+        failures.append("function-local loop annotation counter did not recognize the rolled sample loop")
     dynamic_exit = """
 [unroll]
 for (int i = 0; i < 4; ++i) {
@@ -1529,6 +1616,7 @@ def validate(root: Path) -> dict[str, Any]:
         "Core/EchelonFX_Motion.fxh",
         "Core/EchelonFX_GatherKernels.fxh",
         "Reconstruction/EchelonFX_AtrousDenoiser.fx",
+        "Cinematic/EchelonFX_DepthOfField.fx",
         "Color/EchelonFX_HDR.fx",
     )
     for relative in loop_policy_files:
@@ -1541,6 +1629,52 @@ def validate(root: Path) -> dict[str, Any]:
             check(False, f"{relative}:{line}: nested [unroll] sampling loops risk D3D11 FXC X3511; use [loop] for the sampling loops")
         for line, header in _unroll_break_in(source):
             check(False, f"{relative}:{line}: [unroll] loop contains break/continue (X3511 runtime risk); use [loop] or a positive tail-guard")
+    high_fanout_sampling_files = (
+        "Core/EchelonFX_GatherKernels.fxh",
+        "Cinematic/EchelonFX_DepthOfField.fx",
+        "Color/EchelonFX_HDR.fx",
+    )
+    for relative in high_fanout_sampling_files:
+        source_path = group / relative
+        if not source_path.is_file():
+            check(False, f"high-fanout sampling source is missing: {relative}")
+            continue
+        source = source_path.read_text(encoding="utf-8")
+        for line in _forced_unroll_sampling_loops(source):
+            check(False, f"{relative}:{line}: forced [unroll] loop contains texture sampling or a sampling helper; use [loop] to limit FXC expansion")
+
+    dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
+    dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
+    check(_function_loop_annotation_count(
+        dof_source, "EFX_DOF_PolygonLadder", "loop",
+        r"int\s+v\s*=\s*0\s*;\s*v\s*<\s*8\s*;\s*\+\+v"
+    ) == 1, "Depth of Field polygon vertex accumulation must remain a rolled sampling loop")
+    check(_function_loop_annotation_count(
+        dof_source, "EFX_DOF_AnamorphicLadder", "loop",
+        r"int\s+i\s*=\s*0\s*;\s*i\s*<\s*4\s*;\s*\+\+i"
+    ) == 5, "Depth of Field's five anamorphic 4-tap sampling loops must remain rolled")
+
+    hdr_path = group / "Color" / "EchelonFX_HDR.fx"
+    hdr_source = hdr_path.read_text(encoding="utf-8") if hdr_path.is_file() else ""
+    check("const int ringCount = clamp(2 + quality, 2, 5);" in hdr_source
+          and _function_loop_annotation_count(
+              hdr_source, "EFX_HDR_GuidedBasePixel", "loop",
+              r"int\s+r\s*=\s*0\s*;\s*r\s*<\s*ringCount\s*;\s*\+\+r"
+          ) == 1,
+          "HDR Guided Base must use a dynamic 2-5 ring bound instead of unrolling up to 40 texture samples")
+
+    gather_path = group / "Core" / "EchelonFX_GatherKernels.fxh"
+    gather_source = gather_path.read_text(encoding="utf-8") if gather_path.is_file() else ""
+    check(_function_loop_annotation_count(
+        gather_source, "EFX_RingGather", "loop",
+        r"int\s+tap\s*=\s*0\s*;\s*tap\s*<\s*4\s*;\s*\+\+tap"
+    ) == 1, "Shared Bloom/Diffusion/Clarity ring taps must remain in one rolled sampling body")
+
+    grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
+    grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
+    check("pow(max(1.0 - a, 0.0), 2.0)" in grain_source,
+          "Film Grain Halide quantization pow base must remain explicitly non-negative (FXC X3571 regression)")
+
     # These inlined helpers emitted X4000 "potentially uninitialized" return
     # temporaries in the ReShade/D3D11 log. Keep them initialized and single-return.
     single_return_contracts = {

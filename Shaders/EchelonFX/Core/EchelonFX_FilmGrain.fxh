@@ -366,7 +366,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         //    injected immediately before the level floor, so the grain lives
         //    in the quantization error itself (organic sensor-cluster
         //    character; Amount drives the level count).
-        float levels = 1.0 + 0.5 * (1.0 + pow(1.0 - a, 2.0) * 255.0);
+        float levels = 1.0 + 0.5 * (1.0 + pow(max(1.0 - a, 0.0), 2.0) * 255.0);
         float2 cell = floor(pixelPos / max(size, 1.0));
         float nMono = EFX_Deband_Hash12(cell);
         float3 noise = float3(lerp(nMono, EFX_Deband_Hash12(cell + float2(13.0, 71.0)), decorr),

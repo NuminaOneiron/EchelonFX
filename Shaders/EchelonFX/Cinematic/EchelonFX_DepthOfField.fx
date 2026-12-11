@@ -939,12 +939,12 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     // count - hoisted out of the ring x vertex double loop (bit-identical
     // value; the sibling normalizer already documents this hoist discipline).
     const float apothemCos = cos(PI / (float)vertexCount);
-    // Keep the outer ring traversal dynamic. Each ring contains an eight-vertex
-    // unrolled sweep, and each vertex can inline the depth-aware accumulator.
-    // Unrolling this four-iteration loop duplicates that full helper tree and
-    // can exceed FXC's instruction/unroll budget (X3511). The gather's reachable
-    // texture reads use explicit LOD, so [loop] does not introduce implicit-
-    // derivative sampling; active ring order and tap coordinates are unchanged.
+    // Keep both ring and vertex traversal dynamic. Every vertex executes one
+    // or two depth-aware EFX_DOF_Accumulate calls, each of which samples color
+    // and may sample depth. Unrolling the vertex loop duplicates that helper
+    // tree inside every ring and layer entry point. The reachable texture reads
+    // use explicit LOD, so [loop] does not introduce implicit-derivative
+    // sampling; active tap order and coordinates are unchanged.
     [loop]
     for (int ring = 0; ring < 4; ++ring)
     {
@@ -970,7 +970,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
             // per-ring copy below carries it (ctx is a by-value struct).
             EFX_DOF_LayerCtx ringCtx = ctx;
             ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
-            [unroll]
+            [loop]
             for (int v = 0; v < 8; ++v)
             {
                 if (v < vertexCount)
@@ -1059,7 +1059,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     // the whole sweep (per-pixel, not per-tap), so the per-tap cost is two
     // multiply-adds on already-computed directions.
     // Performance ring: 4 taps at radius 1.0, evenly spaced 90 degrees apart.
-    [unroll]
+    [loop]
     for (int i = 0; i < 4; ++i)
     {
         float theta = TWO_PI * (float)i / 4.0;
@@ -1071,7 +1071,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     {
         // Balanced ring: 4 more taps at radius 1.0, offset 45 degrees from
         // the Performance ring (combined: 8 taps on the unit ellipse).
-        [unroll]
+        [loop]
         for (int i = 0; i < 4; ++i)
         {
             float theta = TWO_PI * ((float)i + 0.5) / 4.0;
@@ -1083,7 +1083,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     if (quality >= 2)
     {
         // Quality ring: 4 taps at radius 1.8, evenly spaced.
-        [unroll]
+        [loop]
         for (int i = 0; i < 4; ++i)
         {
             float theta = TWO_PI * (float)i / 4.0;
@@ -1096,7 +1096,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     {
         // Ultra rings: 4 taps at radius 2.6 (offset 45 degrees) + 4 taps at
         // radius 3.4, evenly spaced.
-        [unroll]
+        [loop]
         for (int i = 0; i < 4; ++i)
         {
             float theta = TWO_PI * ((float)i + 0.5) / 4.0;
@@ -1104,7 +1104,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
             dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);
             EFX_DOF_Accumulate(uv + px * dir, 0.28, ctx, accum, weightSum);
         }
-        [unroll]
+        [loop]
         for (int i = 0; i < 4; ++i)
         {
             float theta = TWO_PI * (float)i / 4.0;

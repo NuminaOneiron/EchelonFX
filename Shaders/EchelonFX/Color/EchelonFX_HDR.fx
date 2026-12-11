@@ -502,7 +502,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         return float4(c, 0.0);
     }
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
-    float rings = 2.0 + (float)quality; // 2/3/4/5 rings, 8 taps each
+    const int ringCount = clamp(2 + quality, 2, 5); // 2/3/4/5 active rings, 8 taps each
     // Half-resolution texels span 2x2 source pixels; the halved multiplier
     // keeps every ring at the exact physical extent the composite gather used.
     float2 baseStep = ReShade::PixelSize * (2.0 * max(EFX_HDR_LocalAdaptation, 0.0) * EFX_QualityScale(quality));
@@ -510,16 +510,16 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     float weightSum = 0.0;
     float3 ringMin = float3(3.4e38, 3.4e38, 3.4e38);
     float3 ringMax = float3(-3.4e38, -3.4e38, -3.4e38);
-    [unroll]
-    for (int r = 0; r < 5; ++r)
+    [loop]
+    for (int r = 0; r < ringCount; ++r)
     {
-        if ((float)r < rings)
-        {
+
             float ring = (float)r + 1.0;
             float w = 1.0 / (1.0 + ring);
             float2 st = baseStep * ring;
-            // 8 taps per ring: 4 axial + 4 diagonal. The guarded unroll keeps
-            // every skipped tier provably terminating (fxc X3511 rule).
+            // 8 taps per active ring: 4 axial + 4 diagonal. The dynamic
+            // quality-derived bound executes only selected rings without
+            // expanding their texture-sampling bodies into repeated code.
             // Linear-light taps (see the LocalAdaptation-0 note above): the
             // stored mean joins the composite's linear recombination, so the
             // ring gather must measure the same domain the composite feeds
@@ -536,7 +536,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             weightSum += 8.0 * w;
             ringMin = min(ringMin, min(min(t0, t1), min(min(t2, t3), min(min(t4, t5), min(t6, t7)))));
             ringMax = max(ringMax, max(max(t0, t1), max(max(t2, t3), max(max(t4, t5), max(t6, t7)))));
-        }
+        
     }
     // LocalAdaptation 0 collapses every ring onto the pixel itself: the mean
     // degenerates to the unexposed center and the spread to exactly 0, so the

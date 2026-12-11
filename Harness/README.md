@@ -53,6 +53,41 @@ EchelonFX validation checks source/UI contracts, catalog freshness and declared 
 
 `harness backup` creates a compact versioned ZIP. The default retains production shaders/textures, Harness source/config/docs/fixtures/tests/native rebuild sources, active goldens and performance baselines. It excludes sandbox runs, generated artifacts/reports, scratch files, build intermediates and optional GPU runtime binaries. Use `harness backup --with-gpu` to include lavapipe, vkexec, glslang and SPIR-V tools for offline execution/cross-validation. `promote --apply` creates a full backup with the compact default profile. External captures under `sandbox/input/` and `artifacts/captures/` are not included; retain them separately. See [VERSIONING-AND-BACKUPS.md](docs/VERSIONING-AND-BACKUPS.md).
 
+## Compile-time profiling and ReShade logs
+
+ReShade compiles effect passes on worker threads. A log line's "in N s"
+value is the wall time for that effect's compile job, not a sequential
+contribution to the whole startup. When compile intervals overlap,
+per-effect durations must not be summed to estimate total startup time.
+High simultaneous compiler concurrency can also increase CPU and memory
+contention, making large shaders slower and increasing out-of-memory risk.
+
+For detailed Windows D3D11 timing, the harness supports per-entry-point
+compiler profiles:
+
+~~~powershell
+$env:HARNESS_PROFILE_ENTRY_POINTS = "1"
+pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+~~~
+
+The Windows CI validation already enables this flag and uploads
+Harness/artifacts/compiler-output/**/entry-point-profiles/*.json. Profiles
+are restricted to EchelonFX's d3d11-sm50 target to avoid generating duplicate
+reports for unrelated effects and backend permutations. Use the per-entry-point
+timings with each effect's durationMs, peak RSS and Windows peak commit to
+distinguish one expensive entry point from many moderately expensive passes
+or memory contention.
+
+For shader source, prefer [loop] for variable or sampling-heavy loops whose
+body calls large texture-sampling helpers. Keep [unroll] for small ALU-only
+loops where fixed expansion is useful and safe. FXC may also attempt to
+unroll loops that have no explicit attribute; Microsoft's HLSL documentation
+describes [loop] as generating runtime flow control and [fastopt] as a
+compile-time-saving alternative with less aggressive optimization. EchelonFX
+uses explicit [loop] on high-fanout sampling paths so this decision is
+deterministic. See Microsoft's HLSL loop attributes:
+https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-for
+
 ## Validation boundaries
 
 Compile/static gates do not render. Visual regression requires externally captured base/candidate images; GPU execution is a separate CPU-lavapipe check, not a physical-GPU test. On non-Windows builds, DXBC/DXIL are HLSL-codegen shims, not D3D bytecode. Performance and resource values are estimates unless separately measured. See [LIMITATIONS.md](docs/LIMITATIONS.md) for the current limitations index and complete chronological log.
