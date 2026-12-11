@@ -493,7 +493,15 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
                     if default is None or not default.is_integer() or not (0 <= default < len(items)):
                         findings.append(f"{where}: default {udefault!r} is not a valid integer item index in [0,{len(items)-1}]")
 
-                    key = (attrs.get("ui_category", "?"), label.strip())
+                    # Local Quality selectors are shared semantically across
+                    # effects even though each belongs to its own UI category.
+                    # The Framework's master Quality selector (four choices,
+                    # no Global entry) is intentionally a separate contract.
+                    category = attrs.get("ui_category", "?")
+                    if label.strip() == "Quality":
+                        key = ("framework-master" if category == "Quality" else "per-effect", label.strip())
+                    else:
+                        key = ("shared", label.strip())
                     if label.strip() in _SHARED_COMBO_CONTRACTS and len(items) >= 2:
                         norm = tuple(items)
                         if key in combo_contracts:
@@ -516,7 +524,8 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
             )
             has_range = "ui_min" in attrs or "ui_max" in attrs
             if numeric_type and not is_combo and ui_type != "color" and (has_range or is_slider_widget):
-                if ui_min is None or ui_max is None:
+                if (ui_min is None or ui_max is None
+                        or not math.isfinite(ui_min) or not math.isfinite(ui_max)):
                     findings.append(f"{where}: numeric slider/drag requires finite ui_min and ui_max")
                 elif not ui_min < ui_max:
                     findings.append(f"{where}: ui_min must be less than ui_max ({ui_min}, {ui_max})")
