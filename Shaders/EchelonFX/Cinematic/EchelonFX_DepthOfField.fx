@@ -805,40 +805,51 @@ float EFX_DOF_LadderExpected(int quality)
 // field radius and any anamorphic stretch.
 void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
-    // Tier-invariant reach: every tier's OUTERMOST ring lands at exactly px
-    // (the field radius), so the tiers densify the core of the same disc and
-
-    // 3.68x (Ultra) the radius, so "largest blur radius in pixels" held only
-    // at Performance/Balanced and Ultra's disc was 3.7x Performance's.
+    // The quality ladder is five four-tap rings. Encode the original pattern
+    // as ring data so FXC sees one EFX_DOF_Accumulate call site rather than
+    // twenty copies of its inlined color/depth sampling and weighting path.
+    // Traversal order remains axial, diagonal, dilated axial, wide diagonal,
+    // then outer axial.
     px *= (quality >= 3) ? (1.0 / 3.677) : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
-    EFX_DOF_Accumulate(uv + px * float2( 1.0, 0.0), 1.0, ctx, accum, weightSum);
-    EFX_DOF_Accumulate(uv + px * float2(-1.0, 0.0), 1.0, ctx, accum, weightSum);
-    EFX_DOF_Accumulate(uv + px * float2(0.0,  1.0), 1.0, ctx, accum, weightSum);
-    EFX_DOF_Accumulate(uv + px * float2(0.0, -1.0), 1.0, ctx, accum, weightSum);
-    if (quality >= 1)
+    const int ringCount = (quality >= 3) ? 5
+                        : (quality >= 2) ? 3
+                        : (quality >= 1) ? 2 : 1;
+    [loop]
+    for (int ring = 0; ring < 5; ++ring)
     {
-        EFX_DOF_Accumulate(uv + px * float2( 0.70710678,  0.70710678), 0.85, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-0.70710678,  0.70710678), 0.85, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2( 0.70710678, -0.70710678), 0.85, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-0.70710678, -0.70710678), 0.85, ctx, accum, weightSum);
-    }
-    if (quality >= 2)
-    {
-        EFX_DOF_Accumulate(uv + px * float2( 1.8, 0.0), 0.45, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-1.8, 0.0), 0.45, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(0.0,  1.8), 0.45, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(0.0, -1.8), 0.45, ctx, accum, weightSum);
-    }
-    if (quality >= 3)
-    {
-        EFX_DOF_Accumulate(uv + px * float2( 2.6,  2.6), 0.28, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-2.6,  2.6), 0.28, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2( 2.6, -2.6), 0.28, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-2.6, -2.6), 0.28, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2( 3.4, 0.0), 0.22, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(-3.4, 0.0), 0.22, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(0.0,  3.4), 0.22, ctx, accum, weightSum);
-        EFX_DOF_Accumulate(uv + px * float2(0.0, -3.4), 0.22, ctx, accum, weightSum);
+        if (ring < ringCount)
+        {
+            const bool diagonal = (ring == 1 || ring == 3);
+            const float diagonalScale = (ring == 1) ? 0.70710678 : 2.6;
+            const float axialScale = (ring == 0) ? 1.0
+                                   : (ring == 2) ? 1.8
+                                                 : 3.4;
+            const float spatial = (ring == 0) ? 1.0
+                                : (ring == 1) ? 0.85
+                                : (ring == 2) ? 0.45
+                                : (ring == 3) ? 0.28
+                                              : 0.22;
+            [loop]
+            for (int tap = 0; tap < 4; ++tap)
+            {
+                float2 direction;
+                if (diagonal)
+                {
+                    const float signX = (tap == 1 || tap == 3) ? -1.0 : 1.0;
+                    const float signY = (tap >= 2) ? -1.0 : 1.0;
+                    direction = float2(signX, signY) * diagonalScale;
+                }
+                else if (tap == 0)
+                    direction = float2(1.0, 0.0) * axialScale;
+                else if (tap == 1)
+                    direction = float2(-1.0, 0.0) * axialScale;
+                else if (tap == 2)
+                    direction = float2(0.0, 1.0) * axialScale;
+                else
+                    direction = float2(0.0, -1.0) * axialScale;
+                EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
+            }
+        }
     }
 }
 
@@ -929,68 +940,48 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     float fieldR2 = 0.0, fieldCos4 = 1.0;
     if (EFX_DOF_OpticalVignette > 0.0)
         EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);
-    int vertexCount = EFX_DOF_PolygonVertexCount();
-    bool circle = (EFX_DOF_BokehShape == 6);
-    int ringCount = quality + 1;
-    float rotation = radians(EFX_DOF_BokehRotation);
-    const float PI = 3.14159265;
+    const int vertexCount = EFX_DOF_PolygonVertexCount();
+    const bool circle = (EFX_DOF_BokehShape == 6);
+    const int ringCount = quality + 1;
+    const float rotation = radians(EFX_DOF_BokehRotation);
     const float TWO_PI = 6.2831853;
-    // Loop-invariant: the polygon apothem cosine depends only on the vertex
-    // count - hoisted out of the ring x vertex double loop (bit-identical
-    // value; the sibling normalizer already documents this hoist discipline).
-    const float apothemCos = cos(PI / (float)vertexCount);
-    // Keep both ring and vertex traversal dynamic. Every vertex executes one
-    // or two depth-aware EFX_DOF_Accumulate calls, each of which samples color
-    // and may sample depth. Unrolling the vertex loop duplicates that helper
-    // tree inside every ring and layer entry point. The reachable texture reads
-    // use explicit LOD, so [loop] does not introduce implicit-derivative
-    // sampling; active tap order and coordinates are unchanged.
+    const float apothemCos = cos(3.14159265 / (float)vertexCount);
+    // Interleave each polygon vertex with its following edge midpoint. Circle
+    // uses only vertex taps. This preserves the historical tap order while
+    // sharing one accumulator call site for polygon and circle shapes.
     [loop]
     for (int ring = 0; ring < 4; ++ring)
     {
         if (ring < ringCount)
         {
-            float ringFraction = (float)(ring + 1) / (float)ringCount;
-            float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
-            // reference field-edge cat's-eye the cosine-fourth-law
-            // vignette at the pixel's screen position, scaled by the ring's
-            // fraction (the cat's-eye narrows the outer rings more than the
-            // inner). Bit-identical at OpticalVignette 0 (the field-vignette
-
-            // as redundant with this FieldVignette helper - the two applied
-            // the same effect twice (the inline scale-independent form and
-            // the screen-position-aware cosine-fourth form).
-            // The vignette rides the ctx color scale, NOT the tap weight:
-            // scaling the weight shrank weightSum at the screen edges, so the
-            // coverage normalizer read a partial gather and the composite
-            // blended the sharp source back in - the blur collapsed toward
-            // the frame edges instead of only dimming the bokeh rim (the
-            // physically modeled effect). Color-only scaling darkens the rim
-            // while coverage stays a faithful gather-survival signal. The
-            // per-ring copy below carries it (ctx is a by-value struct).
+            const float ringFraction = (float)(ring + 1) / (float)ringCount;
+            const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
             EFX_DOF_LayerCtx ringCtx = ctx;
             ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
+            const int tapCount = circle ? vertexCount : (vertexCount * 2);
             [loop]
-            for (int v = 0; v < 8; ++v)
+            for (int tap = 0; tap < 16; ++tap)
             {
-                if (v < vertexCount)
+                if (tap < tapCount)
                 {
-                    float angle = rotation + TWO_PI * ((float)v + (circle ? 0.5 : 0.0)) / (float)vertexCount;
-                    EFX_DOF_Accumulate(uv + px * (float2(cos(angle), sin(angle)) * ringFraction), ringWeight, ringCtx, accum, weightSum);
-                    // Edge midpoint tap between this vertex and
-                    // the next, sample at the polygon edge's midpoint (apothem
-                    // radius = ringFraction * cos(pi/N)) to resolve the
-                    // polygon outline, not just star taps at vertices. The
-                    // midpoint carries half the vertex weight (it samples the
-                    // edge between two vertex taps). Circle is exempt (its
-                    // ring of 8 taps already forms a smooth perimeter).
-                    if (!circle)
+                    const int vertex = circle ? tap : (tap / 2);
+                    const bool edgeMidpoint = !circle && ((tap & 1) != 0);
+                    const float angle = rotation + TWO_PI * ((float)vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
+                    float2 sampleUV;
+                    float sampleWeight = ringWeight;
+                    if (edgeMidpoint)
                     {
-                        float nextAngle = rotation + TWO_PI * ((float)(v + 1)) / (float)vertexCount;
-                        float midAngle = (angle + nextAngle) * 0.5;
-                        float apothem = ringFraction * apothemCos;
-                        EFX_DOF_Accumulate(uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem), ringWeight * 0.5, ringCtx, accum, weightSum);
+                        const float nextAngle = rotation + TWO_PI * (float)(vertex + 1) / (float)vertexCount;
+                        const float midAngle = (angle + nextAngle) * 0.5;
+                        const float apothem = ringFraction * apothemCos;
+                        sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
+                        sampleWeight *= 0.5;
                     }
+                    else
+                    {
+                        sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+                    }
+                    EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
                 }
             }
         }

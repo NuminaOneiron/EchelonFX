@@ -1719,7 +1719,7 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             // three estimator structs carry the same
             // light/transmittance/occlusion contract, so the downstream
             // plumbing is shared across every implementation.
-            if (EFX_Dust_RTImplementation == 3)
+            [branch] if (EFX_Dust_RTImplementation == 3)
             {
                 const EFX_RT_VolumetricPT marchPT = EFX_RT_VolumetricPathTraceRay(uv, dustDepth, anchorUV,
                                                                                   stepBudget, strideMode,

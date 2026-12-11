@@ -1867,6 +1867,43 @@ def validate(root: Path) -> dict[str, Any]:
           and "ring == 1 || ring == 3" in dof_anamorphic,
           "Depth of Field's five-ring anamorphic ladder must share one rolled accumulator call site and preserve ring parameters")
 
+    # Further call-site reduction contracts for four measured slow effects.
+    diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
+    diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
+    diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1].split("technique EchelonFX_Diffusion", 1)[0]
+    check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 2
+          and "[loop]\n        for (int gatherIndex = 0; gatherIndex < 2; ++gatherIndex)" in diffusion_composite
+          and "[loop]\n        for (int channel = 0; channel < 3; ++channel)" in diffusion_composite
+          and "float3 softWash = 0.0.xxx;" in diffusion_composite,
+          "Diffusion must share full/half-radius implementation gathers and flat/spectral halation through two rolled RingGather call sites")
+
+    dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
+    dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
+    dof_ladder = dof_source.split("void EFX_DOF_Ladder", 1)[-1].split("// Polygon-ring aperture ladder", 1)[0]
+    dof_polygon = dof_source.split("void EFX_DOF_PolygonLadder", 1)[-1].split("// Polygon coverage normalizer", 1)[0]
+    check("[loop]\n    for (int ring = 0; ring < 5; ++ring)" in dof_ladder
+          and "[loop]\n            for (int tap = 0; tap < 4; ++tap)" in dof_ladder
+          and dof_ladder.count("EFX_DOF_Accumulate(") == 1,
+          "Depth of Field regular ladder must retain all 20 taps through one rolled accumulator call site")
+    check("[loop]\n            for (int tap = 0; tap < 16; ++tap)" in dof_polygon
+          and "const int tapCount = circle ? vertexCount : (vertexCount * 2);" in dof_polygon
+          and dof_polygon.count("EFX_DOF_Accumulate(") == 1,
+          "Depth of Field polygon/circle ladder must interleave original vertex and edge taps through one accumulator call site")
+
+    vl_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
+    vl_source = vl_path.read_text(encoding="utf-8") if vl_path.is_file() else ""
+    check(all(marker in vl_source for marker in (
+              "[branch] if (attenuation > 0.0)", "[branch] if (depthPerception > 0.0)",
+              "[branch] if (atmosphericPerspective > 0.0)", "[branch] if (impl == 2)",
+              "[branch] if (colorAdaptation > 0.0)", "[branch] if (atmosphericTint > 0.0)",
+              "[branch] if (colorScattering > 0.0)", "[branch] if (saturation != 1.0)",
+              "[branch] if (surfaceResponse > 0.0)")),
+          "Virtual Lights optional uniform-controlled responses must keep explicit branch hints")
+    dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
+    dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
+    check("[branch] if (EFX_Dust_RTImplementation == 3)" in dust_source,
+          "Volumetric Dust's mutually exclusive path-tracing estimator selector must keep an explicit branch hint")
+
     # Optional algorithm headers keep subset-specific bodies out of the
     # always-imported Common -> Kernel path. Each header is guarded, and only
     # headers with Common-helper dependencies import Common themselves.

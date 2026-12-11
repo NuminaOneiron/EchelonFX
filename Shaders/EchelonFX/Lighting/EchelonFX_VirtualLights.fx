@@ -1579,12 +1579,12 @@ void EFX_VL_AnimateLight(
 {
     outPosition = basePosition;
     outIntensity = baseIntensity;
-    if (animMode == 0 || animSpeed <= 0.0)
+    [branch] if (animMode == 0 || animSpeed <= 0.0)
         return;
     const float amp = saturate(animStrength);
     const float t = timeSeconds * animSpeed;
     bool driftMode = (animMode == 2 || animMode == 4 || animMode == 5 || animMode == 6);
-    if (animMode == 1) // Orbit
+    [branch] if (animMode == 1) // Orbit
     {
         // Orbit the light around its OWN base position (the documented
         // behavior): a circular sweep of radius 0.25 x Motion Strength in
@@ -1594,12 +1594,12 @@ void EFX_VL_AnimateLight(
         outPosition.x = basePosition.x + cos(angle) * orbitRadius;
         outPosition.y = basePosition.y + sin(angle) * orbitRadius;
     }
-    if (driftMode) // Drift (also the base of the combination modes)
+    [branch] if (driftMode) // Drift (also the base of the combination modes)
     {
         const float2 drift = float2(sin(t * 0.7) * 0.3, cos(t * 0.5) * 0.3) * amp;
         outPosition.xy += drift;
     }
-    if (animMode == 4 || animMode == 6) // Turbulence layer
+    [branch] if (animMode == 4 || animMode == 6) // Turbulence layer
     {
         // The shared value-noise flow displacement (the Volumetric Dust
         // turbulence taxonomy): two octaves of the suite's value-noise core
@@ -1610,7 +1610,7 @@ void EFX_VL_AnimateLight(
         const float2 turb = (float2(n1, n2) - 0.5) * 0.25 * saturate(turbulence) * amp;
         outPosition.xy += turb;
     }
-    if (animMode == 5 || animMode == 6) // Gust layer
+    [branch] if (animMode == 5 || animMode == 6) // Gust layer
     {
         // The shared gust envelope (the Volumetric Dust gust taxonomy): a
         // periodic surge lifts the intensity and pushes the drift direction.
@@ -1619,7 +1619,7 @@ void EFX_VL_AnimateLight(
         outIntensity = baseIntensity * (1.0 + surge * 0.6);
         outPosition.xy += float2(sin(t * 0.7), cos(t * 0.5)) * surge * 0.15;
     }
-    if (animMode == 3) // Pulse (intensity only, no position change)
+    [branch] if (animMode == 3) // Pulse (intensity only, no position change)
     {
         const float pulse = 0.5 + 0.5 * sin(t * 3.14159 * 0.8);
         outIntensity = baseIntensity * lerp(1.0, lerp(0.4, 1.3, pulse), amp);
@@ -1768,14 +1768,14 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     r.presence = 0.0;
     r.visibility = 1.0;
     r.glow = 0.0.xxx;
-    if (!enable || intensity <= 0.0)
+    [branch] if (!enable || intensity <= 0.0)
         return r;
 
     // Animation (orbit / drift / pulse / turbulence / gusts).
     float3 animPos; float animInt;
     EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePos, intensity,
                         timeSeconds, turbulence, gusts, seed, animPos, animInt);
-    if (animInt <= 0.0)
+    [branch] if (animInt <= 0.0)
         return r;
 
     // The screen anchor (the world-anchor offset only shifts the anchor while
@@ -1813,7 +1813,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
 
     // Distance attenuation (the inverse falloff over view-space distance).
     float falloff = 1.0;
-    if (attenuation > 0.0)
+    [branch] if (attenuation > 0.0)
     {
         const float viewDist = length(lightPos - pixelPos);
         falloff = 1.0 / (1.0 + viewDist * max(attenuation, 0.0));
@@ -1822,7 +1822,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // Depth perception: the shared depth-band attenuation around the light's
     // own depth plane (0 keeps the default depth-uniform glow).
     float depthBand = 1.0;
-    if (depthPerception > 0.0)
+    [branch] if (depthPerception > 0.0)
     {
         const float bandSpan = 0.25;
         depthBand = 1.0 - smoothstep(0.0, bandSpan, abs(pixelDepth - lz));
@@ -1837,7 +1837,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // atmospheric glow while a deep light carries the full response. 0 (the
     // default) resolves the neutral 1.0 factor, bit-identical.
     float atmosFade = 1.0;
-    if (atmosphericPerspective > 0.0)
+    [branch] if (atmosphericPerspective > 0.0)
         atmosFade = lerp(1.0, saturate(lz), saturate(atmosphericPerspective));
 
     // Occlusion: the unified march toward the light anchor. The march folds
@@ -1893,7 +1893,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // The volumetric implementation's collected scene light (the in-scatter
     // along the receiver-to-light path), scaled by the light's own presence
     // and its own scattering intensity.
-    if (impl == 2)
+    [branch] if (impl == 2)
         r.glow = marchGlow * weight * max(scattering, 0.0) * 0.5;
 
     // --- Per-light Shaft Highlights (the consolidated shared core; refined
@@ -1952,7 +1952,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // Saturation 1.0, Surface Response 0) only the tint stage applies, as
     // the shared chain does at its defaults (bit-identical).
     float3 emission = r.field + r.glow;
-    if (colorAdaptation > 0.0)
+    [branch] if (colorAdaptation > 0.0)
     {
         // The chroma adaptation (the shared EFX_VCore_ColorAdaptation law:
         // the emission couples toward the scene's dominant light
@@ -1967,17 +1967,17 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
         const float3 ambientField = saturate(emission * envChroma * saturate(0.5 + envLuma));
         emission = lerp(emission, ambientField, saturate(ambientColorResponse));
     }
-    if (atmosphericTint > 0.0)
+    [branch] if (atmosphericTint > 0.0)
         emission = EFX_VCore_AtmosphericTint(emission, pixelDepth, atmosphericTint);
-    if (colorScattering > 0.0)
+    [branch] if (colorScattering > 0.0)
         emission = EFX_VCore_ScatteringTint(emission, sceneLuma, colorScattering);
-    if (saturation != 1.0)
+    [branch] if (saturation != 1.0)
     {
         // The chroma shaping (max instead of saturate: the slider spans
         // [0, 2] and values above 1 exaggerate the resolved chroma).
         emission = lerp(dot(emission, 0.333.xxx).xxx, emission, max(saturation, 0.0));
     }
-    if (surfaceResponse > 0.0)
+    [branch] if (surfaceResponse > 0.0)
     {
         // The surface interaction (the shared EFX_VCore_SurfaceTint law):
         // the emission re-weighted by the surface's own reflectance, so the

@@ -557,16 +557,31 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
         float2 spacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_Scale * EFX_Diffusion_Radius;
         float3 gathered = 0.0.xxx;
         float3 wide = 0.0.xxx;
-        // The full-radius gather is shared by implementations 0-2; implementation
-        // 1 changes only its falloff. Implementation 3 reuses the same result
-        // for its core stop. This leaves one inline RingGather call site.
-        if (EFX_Diffusion_Implementation >= 0 && EFX_Diffusion_Implementation <= 3)
+        float3 softWash = 0.0.xxx;
+        // A shared full-radius gather feeds implementations 0-3. Optical
+        // Printing additionally needs a half-radius wash. The rolled loop
+        // keeps both radii behind one inline RingGather call site.
+        const bool gatherImplementation = EFX_Diffusion_Implementation >= 0
+                                       && EFX_Diffusion_Implementation <= 3;
+        const int gatherCount = !gatherImplementation ? 0
+                              : (EFX_Diffusion_Implementation == 3 ? 2 : 1);
+        const float gatherFalloff = (EFX_Diffusion_Implementation == 1)
+            ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
+            : EFX_Diffusion_Falloff;
+        [loop]
+        for (int gatherIndex = 0; gatherIndex < 2; ++gatherIndex)
         {
-            const float gatherFalloff = (EFX_Diffusion_Implementation == 1)
-                ? max(EFX_Diffusion_Falloff * 1.2, 0.25)
-                : EFX_Diffusion_Falloff;
-            wide = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, spacing, quality,
-                                             gatherFalloff, false, 0.0, diffuseCenter);
+            if (gatherIndex < gatherCount)
+            {
+                const float gatherScale = (gatherIndex == 1) ? 0.5 : 1.0;
+                const float3 gatherSample = EFX_Diffusion_RingGather(
+                    EFX_Diffusion_SourceSampler, uv, spacing * gatherScale, quality,
+                    gatherFalloff, false, 0.0, diffuseCenter);
+                if (gatherIndex == 0)
+                    wide = gatherSample;
+                else
+                    softWash = gatherSample;
+            }
         }
         if (EFX_Diffusion_Implementation == 0)
         {
@@ -688,8 +703,6 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
             // implementation blends them through the highlight key. The
             // falloff dial reshapes both ring weights; values < 1 fatten the
             // long optical scatter tails for the creamy optical-printer look.
-            float2 softSpacing = spacing * 0.5;
-            float3 softWash = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, softSpacing, quality, EFX_Diffusion_Falloff, false, 0.0, diffuseCenter);
             float3 coreGlow = wide;
             float softLuma = EFX_Luma(softWash);
             float coreLuma = EFX_Luma(coreGlow);
@@ -731,15 +744,14 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     {
         float2 halSpacing = EFX_Diffusion_Spacing(1.0, quality) * EFX_Diffusion_HalationRadius;
         float spectral = saturate(EFX_Diffusion_HalationSpectral);
-        if (spectral > 0.0)
+        // Spectral mode keeps three channel-separated radii. Flat mode
+        // executes the same gather call site once and retains its full RGB.
+        float3 hal3 = 0.0.xxx;
+        const int halationGatherCount = (spectral > 0.0) ? 3 : 1;
+        [loop]
+        for (int channel = 0; channel < 3; ++channel)
         {
-            // Channel-separated wavelength scaling: red 1.0x (the dial's
-            // own radius), green/blue tighter by the interpolated factors.
-            float3 hal3 = 0.0.xxx;
-            // Preserve wavelength order and radii behind one rolled inline
-            // RingGather call site instead of cloning the sample tree three times.
-            [loop]
-            for (int channel = 0; channel < 3; ++channel)
+            if (channel < halationGatherCount)
             {
                 const float radiusScale = (channel == 0) ? 1.0
                     : (channel == 1) ? lerp(1.0, 0.78, spectral)
@@ -747,27 +759,19 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                 const float3 channelGather = EFX_Diffusion_RingGather(
                     EFX_Diffusion_SourceSampler, uv, halSpacing * radiusScale,
                     quality, 1.0, false, 0.0, diffuseCenter);
-                if (channel == 0) hal3.r = channelGather.r;
-                else if (channel == 1) hal3.g = channelGather.g;
-                else hal3.b = channelGather.b;
+                if (spectral > 0.0)
+                {
+                    if (channel == 0) hal3.r = channelGather.r;
+                    else if (channel == 1) hal3.g = channelGather.g;
+                    else hal3.b = channelGather.b;
+                }
+                else
+                    hal3 = channelGather;
             }
-            // Post-gather bright-mass ramp (the Diffusion Knee window):
-            // the halation is a highlight backscatter phenomenon, so the
-            // veil ramps in with the gathered luminance mass - shaped
-            // AFTER the blur (the diffusion reference pattern), never by a pre-blur
-            // bright-pass.
-            hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
-            halation = hal3 * EFX_Diffusion_HalationTint;
         }
-        else
-        {
-            // Flat single-radius halation gather through the plain ring
-            // gather (the Edge Protection bilateral rejection in the shared
-            // helper keeps the warm backscatter from bleeding across
-            // bright/dark edges).
-            float3 halRaw = EFX_Diffusion_RingGather(EFX_Diffusion_SourceSampler, uv, halSpacing, quality, 1.0, false, 0.0, diffuseCenter);
-            halation = halRaw * smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(halRaw)) * EFX_Diffusion_HalationTint;
-        }
+        // Flat and spectral paths share the same post-gather bright-mass ramp.
+        hal3 *= smoothstep(0.0, max(EFX_Diffusion_Knee, 0.05), EFX_Luma(hal3));
+        halation = hal3 * EFX_Diffusion_HalationTint;
     }
     float3 diffuseLayer = diffusion * EFX_Diffusion_Amount + halation * EFX_Diffusion_HalationStrength;
     float3 contribution = diffuseLayer * EFX_Diffusion_Intensity * EFX_Diffusion_Strength;
