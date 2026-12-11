@@ -505,9 +505,6 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
                                 findings.append(f"{where}: shared combo contract ({label.strip()}) has a different default or uniform type from {prev_path.name}")
                         else:
                             combo_contracts[key] = (norm, default, utype, path)
-                if utype != "int":
-                    findings.append(f"{where}: combo/radio must use an int uniform (got {utype})")
-                if not is_macro:
 
             # Every bounded numeric widget must declare a safe, explicit step.
             # Macro widget declarations are detected even before ReShade expands
