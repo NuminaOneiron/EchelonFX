@@ -152,8 +152,7 @@ float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)
         if (quality == 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
         result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    result = inputColor; // Off or unknown profile
-
+    // Off or unknown profiles retain the initialized input color.
     return result;
 }
 
@@ -239,8 +238,7 @@ float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)
         if (quality == 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
         result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    result = inputColor; // Off or unknown profile
-
+    // Off or unknown profiles retain the initialized input color.
     return result;
 }
 

@@ -1551,6 +1551,13 @@ def validate(root: Path) -> dict[str, Any]:
             check(count == 1,
                   f"{relative}:{function_name} must initialize its result and have one final return (FXC X4000 regression)")
 
+    dirt_catalog_source = (group / "Catalogs" / "EchelonFX_DirtCatalog.fxh").read_text(encoding="utf-8")
+    lut_catalog_source = (group / "Catalogs" / "EchelonFX_LUTCatalog.fxh").read_text(encoding="utf-8")
+    check("    result = 0.0.xxx;\\n\\n    return result;" not in dirt_catalog_source,
+          "Dirt catalog fallback must not overwrite a selected texture sample")
+    check("    result = inputColor; // Off or unknown profile" not in lut_catalog_source,
+          "LUT catalog fallback must not overwrite a selected profile/tier result")
+
     catalog_generator_path = root / "Harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
     if catalog_generator_path.is_file():
         catalog_generator = catalog_generator_path.read_text(encoding="utf-8")

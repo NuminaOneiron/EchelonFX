@@ -94,8 +94,7 @@ float3 EFX_Catalog_DirtSample(float2 uv, uint variant)
     if (variant == 6u) result = tex2Dlod(EFX_Catalog_Dirt6S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
     if (variant == 7u) result = tex2Dlod(EFX_Catalog_Dirt7S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
     if (variant == 8u) result = tex2Dlod(EFX_Catalog_Dirt8S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    result = 0.0.xxx;
-
+    // Unknown variants retain the initialized neutral result.
     return result;
 }
 
