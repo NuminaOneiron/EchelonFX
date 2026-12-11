@@ -1849,6 +1849,14 @@ def validate(root: Path) -> dict[str, Any]:
     check("[branch]\n        if (hazeStrength > 0.0 && hazeDensity > 0.0)" in dust_source
           and "[branch]\n        if (moteStrength > 0.0 && moteDensity > 0.0)" in dust_source,
           "Volumetric Dust's independent haze/mote procedural kernels must retain draw-uniform branch hints")
+    check(dust_source.count("EFX_VCore_ApplyColorPostProcess(") == 1
+          and "[loop]\n    for (int element = 0; element < 2; ++element)" in dust_source
+          and all(name in dust_source for name in ("EFX_Dust_Haze_Saturation", "EFX_Dust_Mote_Saturation",
+                                                   "EFX_Dust_Haze_ColorScattering", "EFX_Dust_Mote_ColorScattering",
+                                                   "EFX_Dust_Haze_AmbientColorResponse", "EFX_Dust_Mote_AmbientColorResponse",
+                                                   "EFX_Dust_Haze_ColorAdaptation", "EFX_Dust_Mote_ColorAdaptation",
+                                                   "hazeColor = elementColor", "moteColor = elementColor")),
+          "Volumetric Dust must process haze and mote colors through one rolled call site, preserving each element's controls and output")
 
     dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""

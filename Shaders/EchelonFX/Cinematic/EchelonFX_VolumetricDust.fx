@@ -1346,20 +1346,32 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
     float3 hazeColor = EFX_ResolveColorPreset(EFX_Dust_Haze_ColorPreset, float3(0.78, 0.72, 0.60),
                                               EFX_Dust_Haze_CustomColor, src.rgb, dustPresetChroma);
-    EFX_VCore_ApplyColorPostProcess(hazeColor, uv, src.rgb, lumaC.xxx,
-                                    EFX_Dust_Haze_Saturation,
-                                    EFX_Dust_Haze_ColorScattering,
-                                    EFX_Dust_Haze_AmbientColorResponse,
-                                    EFX_Dust_Haze_ColorAdaptation, dustEnvChroma,
-                                    EFX_Dust_Haze_AtmosphericTint, dustDepth);
     float3 moteColor = EFX_ResolveColorPreset(EFX_Dust_Mote_ColorPreset, float3(0.78, 0.72, 0.60),
                                               EFX_Dust_Mote_CustomColor, src.rgb, dustPresetChroma);
-    EFX_VCore_ApplyColorPostProcess(moteColor, uv, src.rgb, lumaC.xxx,
-                                    EFX_Dust_Mote_Saturation,
-                                    EFX_Dust_Mote_ColorScattering,
-                                    EFX_Dust_Mote_AmbientColorResponse,
-                                    EFX_Dust_Mote_ColorAdaptation, dustEnvChroma,
-                                    EFX_Dust_Mote_AtmosphericTint, dustDepth);
+    // Apply the same post-process helper through one rolled call site. Its
+    // body contains the ambient-color, atmospheric, scattering and saturation
+    // branches; using one call site avoids duplicating that inline helper tree
+    // for haze and motes. The loop order deliberately preserves haze -> mote.
+    float3 elementColor = hazeColor;
+    [loop]
+    for (int element = 0; element < 2; ++element)
+    {
+        const bool isHaze = (element == 0);
+        elementColor = isHaze ? hazeColor : moteColor;
+        EFX_VCore_ApplyColorPostProcess(
+            elementColor, uv, src.rgb, lumaC.xxx,
+            isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
+            isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
+            isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
+            isHaze ? EFX_Dust_Haze_ColorAdaptation : EFX_Dust_Mote_ColorAdaptation,
+            dustEnvChroma,
+            isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
+            dustDepth);
+        if (isHaze)
+            hazeColor = elementColor;
+        else
+            moteColor = elementColor;
+    }
 
     // Per-element scattering/extinction coefficients and visibility
     // multipliers.
