@@ -1493,13 +1493,15 @@ def validate(root: Path) -> dict[str, Any]:
         source = source_path.read_text(encoding="utf-8")
         for line in _nested_unroll_sampling_loops(source):
             check(False, f"{relative}:{line}: nested [unroll] sampling loops risk D3D11 FXC X3511; use [loop] for the sampling loops")
-    for finding in unroll_break_findings(group):
-        check(False, f"runtime loop-policy violation: {finding}")
+        for line, header in _unroll_break_in(source):
+            check(False, f"{relative}:{line}: [unroll] loop contains break/continue (X3511 runtime risk); use [loop] or a positive tail-guard")
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
         check("[loop]\n    for (int i = 1; i < 21; ++i)" in adaptive_lens_source,
               "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll")
+        check("#if __RENDERER__ == 0x9000\n        [unroll]\n#else\n        [loop]\n#endif\n        for (int i = 0; i < 19; i++)" in adaptive_lens_source,
+              "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling")
     # Optional algorithm headers keep subset-specific bodies out of the
     # always-imported Common -> Kernel path. Each header is guarded, and only
     # headers with Common-helper dependencies import Common themselves.

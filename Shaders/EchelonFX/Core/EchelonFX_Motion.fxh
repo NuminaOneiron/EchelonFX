@@ -415,7 +415,7 @@ bool EFX_Motion_ReprojectionInFrame(float2 uv, float4 motion, out float2 previou
 // and the caller's rejection chain decides. Nine vector fetches and up to
 // eight depth fetches on the invalid-center path only (the depth fetch sits
 // behind the neighbor's validity test - the center is invalid by definition
-// and each invalid neighbor's depth read is skipped), [unroll] fixed
+// and each invalid neighbor's depth read is skipped), [loop] fixed
 // iteration with positive if-guards (the documented loop-shape contract).
 // contract-required: Tier 1 pinned Core API - the Tier 2 temporal effects
 // consume this; removal would silently break the planned opt-in wiring.
@@ -434,7 +434,7 @@ float4 EFX_Motion_DilateNearest(float2 uv, float receiverDepth)
         for (int x = -1; x <= 1; ++x)
         {
             // Skip the center tap via a positive if-guard (not continue):
-            // the documented fxc X3511-safe form for [unroll] loops.
+            // keeps the fixed-bound search valid for the runtime [loop].
             if (!(x == 0 && y == 0))
             {
                 float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
