@@ -642,7 +642,7 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
     float dirLen = length(dirXY);
     if (dirLen < 1.0e-4) return 1.0;
     const float sampleCount = max((float)samples, 1.0);
-    float2 marchStep = (dirXY / dirLen) * (EFX_AO_ShadowDistance / sampleCount);
+    float2 marchStep = (dirXY / max(dirLen, 1.0e-4)) * (EFX_AO_ShadowDistance / sampleCount);
     float2 perpStep = float2(-marchStep.y, marchStep.x);
     // Deterministic interleaved-gradient hash (the shared EFX_RT_IGN source,
     // frame-stable): the penumbra dither never flickers across frames.

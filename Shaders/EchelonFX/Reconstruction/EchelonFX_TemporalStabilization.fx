@@ -741,6 +741,10 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         float blurWeight = 1.0;
         float centerDepth = EFX_TAA_UseDepth ? EFX_SampleDepth(uv) : 0.0;
         float framePhase = frac(float(EFX_TAA_FrameCount) * 0.754877666 + pos.x * 0.569840291 + pos.y * 0.754877666);
+        // The resolved radius reaches 32 and each iteration samples scene
+        // color (and optional depth); keep it rolled to prevent FXC from
+        // expanding the full motion-blur sampling body into this entry point.
+        [loop]
         for (int k = 1; k <= radius; ++k)
         {
             float normalized = (float(k) / float(radius + 1)) * 2.0 - 1.0;

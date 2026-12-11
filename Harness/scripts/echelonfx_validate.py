@@ -1631,6 +1631,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(False, f"{relative}:{line}: [unroll] loop contains break/continue (X3511 runtime risk); use [loop] or a positive tail-guard")
     high_fanout_sampling_files = (
         "Core/EchelonFX_GatherKernels.fxh",
+        "Core/EchelonFX_RayTracingTemporal.fxh",
         "Cinematic/EchelonFX_DepthOfField.fx",
         "Color/EchelonFX_HDR.fx",
     )
@@ -1759,13 +1760,28 @@ def validate(root: Path) -> dict[str, Any]:
     temporal_source = temporal_path.read_text(encoding="utf-8") if temporal_path.is_file() else ""
     check(") / max(weightSum, EFX_EPSILON);" in temporal_source,
           "temporal history interpolation must explicitly floor its weighted-average denominator (FXC X4008 regression)")
+    check(_function_loop_annotation_count(
+        temporal_source, "EFX_RT_TemporalStoreClamp", "loop",
+        r"int\\s+clampTap\\s*=\\s*0\\s*;\\s*clampTap\\s*<\\s*9\\s*;\\s*\\+\\+clampTap"
+    ) == 1,
+          "shared temporal store-clamp's nine explicit-LOD taps must remain rolled to limit FXC expansion")
+
+    taa_path = group / "Reconstruction" / "EchelonFX_TemporalStabilization.fx"
+    taa_source = taa_path.read_text(encoding="utf-8") if taa_path.is_file() else ""
+    check(_function_loop_annotation_count(
+        taa_source, "EFX_TAA_Output", "loop",
+        r"int\\s+k\\s*=\\s*1\\s*;\\s*k\\s*<=\\s*radius\\s*;\\s*\\+\\+k"
+    ) == 2,
+          "both Temporal Stabilization motion-blur sampling loops must remain rolled (the filtered path reaches 32 taps; FXC X3511 regression)")
+
     rt_ao_path = group / "Core" / "EchelonFX_RayTracingAO.fxh"
     rt_ao_source = rt_ao_path.read_text(encoding="utf-8") if rt_ao_path.is_file() else ""
     check("float stepCount = max((float)steps, 1.0);" in rt_ao_source,
           "screen-shadow march must use an explicitly positive sample-count denominator (FXC X4008 regression)")
     check("if (samples <= 0)" in ao_source and "EFX_AO_ShadowDistance / sampleCount" in ao_source
-          and "EFX_AO_ShadowStrength / sampleCount" in ao_source,
-          "AO directional shadow march must reject zero samples and divide only by a positive sample count")
+          and "EFX_AO_ShadowStrength / sampleCount" in ao_source
+          and "dirXY / max(dirLen, 1.0e-4)" in ao_source,
+          "AO directional shadow march must reject zero samples and explicitly floor both direction-length and sample-count denominators (FXC X4008 regression)")
 
     check("[unroll] for (int sector = 0; sector < 32; ++sector)" in ao_source
           and "[loop] for (int sector = startSector;" not in ao_source

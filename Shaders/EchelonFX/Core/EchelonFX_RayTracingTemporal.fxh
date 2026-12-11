@@ -149,13 +149,16 @@ float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoi
     float3 nmax = float3(-1.0e9, -1.0e9, -1.0e9);
     float3 moment1 = 0.0.xxx;
     float3 moment2 = 0.0.xxx;
+    // Keep the shared nine-fetch sampling body rolled: this helper is used
+    // by several temporal effects, and unrolling duplicates its tap math in
+    // every consuming entry point. Explicit LOD keeps the loop derivative-free.
     // The YCoCg moments ride the same nine fetches behind the uniform
     // clampMode branch: at the default modes the conversions never execute
     // (bit-identical to the default loop), and in mode 2 they add two
     // fused multiply-adds per tap - no extra samples.
     float3 yccMoment1 = 0.0.xxx;
     float3 yccMoment2 = 0.0.xxx;
-    [unroll] for (int clampTap = 0; clampTap < 9; ++clampTap)
+    [loop] for (int clampTap = 0; clampTap < 9; ++clampTap)
     {
         float3 payloadTap = tex2Dlod(payloadPoint, float4(EFX_ClampUV(uv + EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap] * ReShade::PixelSize), 0.0, 0.0)).rgb;
         // Mode-gated accumulation: every mode consumes only its own
