@@ -1584,6 +1584,10 @@ def validate(root: Path) -> dict[str, Any]:
     check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
           "AO hierarchical-march pow base must remain clamped to [0,1]")
 
+    check("[unroll] for (int sector = 0; sector < 32; ++sector)" in ao_source
+          and "if (sector >= startSector && sector < endSector)" in ao_source,
+          "AO bitmask wedge must use the fixed 32-sector unroll with its original active-range guard")
+
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
