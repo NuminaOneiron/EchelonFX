@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Depth of Field
 
-Simulates lens defocus with six selectable blur and bokeh methods, a shared
-focus system, and separate near and far layers.
+Simulates lens defocus from scene depth, with separate foreground and
+background behavior.
 
 ===============================================================================*/
 
@@ -78,63 +78,260 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // Quality second (with the trailing Global entry resolving through the shared
 // framework quality level), then the unified depth-of-field control contract.
 // ---------------------------------------------------------------------------
-uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip = "Selects the defocus algorithm. Fast Defocus is the lowest-cost depth-ramp blur; separated-layer and soft-CoC modes add reconstruction work; polygonal, anamorphic, and physically based bokeh add aperture-shaped gathers for richer highlights. Quality controls kernel taps, trading GPU cost for smoother blur and more precise bokeh.";  ui_category_closed = 1;> = 0;
+uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip =
+        "Selects the defocus algorithm. Fast Defocus is the\n"
+        "lowest-cost depth-ramp blur; separated-layer and soft-CoC\n"
+        "modes add reconstruction work; polygonal, anamorphic, and\n"
+        "physically based bokeh add aperture-shaped gathers for\n"
+        "richer highlights. Quality controls kernel taps, trading GPU\n"
+        "cost for smoother blur and more precise bokeh.";  ui_category_closed = 1;> = 0;
 
-uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the defocus kernels. Fast Defocus,\nForeground/Background Separated, Soft Circle of Confusion, Anamorphic\nBokeh, and Physically-based Bokeh with Circle selected use 5/9/13/21\ntaps (center plus 4/8/12/20 ring taps) at\nPerformance/Balanced/Quality/Ultra. Polygonal Bokeh uses 1/2/3/4\naperture rings plus the center; each ring samples the selected shape's\n3-8 vertices and, for non-Circle shapes, one matching edge-midpoint\ntap per vertex (Circle uses eight perimeter taps). Physically-based\nBokeh uses that shaped-aperture path when a non-Circle shape is\nselected, so its tap count also depends on Bokeh Shape. All tiers keep\nthe same outer blur-disc extent; higher tiers add ring density and\naperture precision rather than increasing Maximum Blur Radius. Global\nfollows the shared quality level of the 'EchelonFX | Framework'\neffect."; > = 1;
+uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
 
-uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Master mix between the game image and the defocused result. 0 bypasses\nthe whole effect: no layer sampling, no focus fetch, no fringe, and\nthe frame is returned untouched in every blend mode. 1 applies the\nfull circle-of-confusion contribution. Scales the finished defocus\nlayer before blending and chromatic aberration, so it never alters the\nfocus or kernel mathematics."; > = 1.0;
+uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Master mix between the game image and the defocused result.\n"
+        "0 bypasses\n"
+        "the whole effect: no layer sampling, no focus fetch, no\n"
+        "fringe, and\n"
+        "the frame is returned untouched in every blend mode. 1\n"
+        "applies the\n"
+        "full circle-of-confusion contribution."; > = 1.0;
 
-uniform float EFX_DOF_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Slope of the circle-of-confusion ramp: how quickly blur grows as depth\nleaves the focal range. Values above 1 reach the maximum radius before\nthe full focal range is exhausted; values below 1 stretch the ramp.\nDiffers from Focal Range (the ramp width) and Aperture (the radius\nscale)."; > = 1.0;
+uniform float EFX_DOF_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Slope of the circle-of-confusion ramp: how quickly blur\n"
+        "grows as depth\n"
+        "leaves the focal range. Values above 1 reach the maximum\n"
+        "radius before\n"
+        "the full focal range is exhausted; values below 1 stretch\n"
+        "the ramp.\n"
+        "Differs from Focal Range (the ramp width) and Aperture (the\n"
+        "radius\n"
+        "scale)."; > = 1.0;
 
-uniform float EFX_DOF_Aperture < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Aperture"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Lens-aperture-style scale on the circle of confusion. 1.0 is neutral,\n0 closes the aperture entirely (no defocus anywhere; both layer\ngathers skip their work), higher values simulate wider apertures with\nlarger blur discs at the same focal range. Scales the blur radius, not\nthe focal range."; > = 1.0;
+uniform float EFX_DOF_Aperture < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Aperture"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Lens-aperture-style scale on the circle of confusion. 1.0 is\n"
+        "neutral,\n"
+        "0 closes the aperture entirely (no defocus anywhere; both\n"
+        "layer\n"
+        "gathers skip their work), higher values simulate wider\n"
+        "apertures with\n"
+        "larger blur discs at the same focal range. Scales the blur\n"
+        "radius, not\n"
+        "the focal range."; > = 1.0;
 
-uniform float EFX_DOF_MaxRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Maximum Blur Radius (Pixels)"; ui_min = 0.0; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "Largest blur radius in pixels, reached at full circle of confusion.\nWith the Polygonal Bokeh aperture kernel the radius is identical at\nevery quality tier (the tiers change the gather tap density inside\nthis disc). Large radii expose the screen-space nature of the gather\n(halos at high-contrast silhouettes); reduce Aperture if they appear."; > = 5.0;
+uniform float EFX_DOF_MaxRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Maximum Blur Radius (Pixels)"; ui_min = 0.0; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
+        "Largest blur radius in pixels, reached at full circle of\n"
+        "confusion.\n"
+        "With the Polygonal Bokeh aperture kernel the radius is\n"
+        "identical at\n"
+        "every quality tier (the tiers change the gather tap density\n"
+        "inside\n"
+        "this disc). Large radii expose the screen-space nature of\n"
+        "the gather\n"
+        "(halos at high-contrast silhouettes); reduce Aperture if\n"
+        "they appear."; > = 5.0;
 
-uniform float EFX_DOF_NearBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Near-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Multiplier on the blur radius inside the near field (closer than the\nfocus plane). 0 keeps the foreground sharp and blurs only the\nbackground (the default); 1 applies the full radius."; > = 0.0;
+uniform float EFX_DOF_NearBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Near-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Multiplier on the blur radius inside the near field (closer\n"
+        "than the\n"
+        "focus plane). 0 keeps the foreground sharp and blurs only\n"
+        "the\n"
+        "background (the default); 1 applies the full radius."; > = 0.0;
 
-uniform float EFX_DOF_FarBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Far-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Multiplier on the blur radius inside the far field (beyond the focus\nplane). 0 keeps the background sharp and blurs only the foreground; 1\napplies the full radius (the default)."; > = 1.0;
+uniform float EFX_DOF_FarBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Far-Field Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Multiplier on the blur radius inside the far field (beyond\n"
+        "the focus\n"
+        "plane). 0 keeps the background sharp and blurs only the\n"
+        "foreground; 1\n"
+        "applies the full radius (the default)."; > = 1.0;
 
-uniform int EFX_DOF_PhysicalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Lens Geometry"; ui_tooltip = "Section label, not a functional control. The settings below configure\nlens geometry."; > = 0;
+uniform int EFX_DOF_PhysicalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Lens Geometry"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "lens geometry."; > = 0;
 
-uniform float EFX_DOF_FocalLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Focal Length (100mm units)"; ui_min = 0.1; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Physically-based Bokeh only: lens focal length in hundreds of\nmillimeters (1.0 = 100mm, the default; 0.5 = 50mm, a wider lens with a\nsmaller circle of confusion; 2.0 = 200mm, a telephoto with a larger\none). Focal Length squared divided by F Number scales the lens-derived\nblur. Neutral for the other implementations."; > = 1.0;
+uniform float EFX_DOF_FocalLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Focal Length (100mm units)"; ui_min = 0.1; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
+        "Physically-based Bokeh only: lens focal length in hundreds\n"
+        "of\n"
+        "millimeters (1.0 = 100mm, the default; 0.5 = 50mm, a wider\n"
+        "lens with a\n"
+        "smaller circle of confusion; 2.0 = 200mm, a telephoto with a\n"
+        "larger\n"
+        "one). Focal Length squared divided by F Number scales the\n"
+        "lens-derived\n"
+        "blur. Neutral for the other implementations."; > = 1.0;
 
-uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "F Number (f-stops)"; ui_min = 1.0; ui_max = 22.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only: lens f-number (aperture ratio). Lower\nvalues (wider aperture, e.g. 1.4) give a larger circle of confusion\n(more blur); higher values (stopped down, e.g. 8.0) a smaller one.\nFocal Length squared divided by F Number scales the lens-derived blur.\nNeutral for the other implementations."; > = 2.8;
+uniform float EFX_DOF_FNumber < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "F Number (f-stops)"; ui_min = 1.0; ui_max = 22.0; ui_step = 0.1; ui_tooltip =
+        "Physically-based Bokeh only: lens f-number (aperture ratio).\n"
+        "Lower\n"
+        "values (wider aperture, e.g. 1.4) give a larger circle of\n"
+        "confusion\n"
+        "(more blur); higher values (stopped down, e.g. 8.0) a\n"
+        "smaller one.\n"
+        "Focal Length squared divided by F Number scales the\n"
+        "lens-derived blur.\n"
+        "Neutral for the other implementations."; > = 2.8;
 
-uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Bokeh Response"; ui_tooltip = "Section label, not a functional control. The settings below configure\nbokeh response."; > = 0;
+uniform int EFX_DOF_BokehHighlightsHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Bokeh Response"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "bokeh response."; > = 0;
 
-uniform float EFX_DOF_BokehThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Luminance above which highlight-aware bokeh weighting begins, in\nscene-referred units (every tap at or above 1.0 counts as a full\nhighlight, so HDR highlights saturate the gate): taps brighter than\nthis contribute proportionally more energy, the classic photographic\nbokeh behavior. Used by Polygonal, Anamorphic and Physically-based\nBokeh; the smooth kernels stay luminance-neutral."; > = 0.7;
+uniform float EFX_DOF_BokehThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Luminance above which highlight-aware bokeh weighting\n"
+        "begins, in\n"
+        "scene-referred units (every tap at or above 1.0 counts as a\n"
+        "full\n"
+        "highlight, so HDR highlights saturate the gate): taps\n"
+        "brighter than\n"
+        "this contribute proportionally more energy, the classic\n"
+        "photographic\n"
+        "bokeh behavior."; > = 0.7;
 
-uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Gain of the highlight-aware bokeh weighting above the Bokeh Threshold.\n0 gives every tap equal weight (no bokeh pop); higher values make\nbright lights dominate inside the blur discs (up to 4.0). The gather\nstays energy-normalized through the weight sum, so a disc never\nexceeds its brightest tap. Used by Polygonal, Anamorphic and\nPhysically-based Bokeh."; > = 0.4;
+uniform float EFX_DOF_BokehIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Gain of the highlight-aware bokeh weighting above the Bokeh\n"
+        "Threshold.\n"
+        "0 gives every tap equal weight (no bokeh pop); higher values\n"
+        "make\n"
+        "bright lights dominate inside the blur discs (up to 4.0).\n"
+        "The gather\n"
+        "stays energy-normalized through the weight sum, so a disc\n"
+        "never\n"
+        "exceeds its brightest tap. Used by Polygonal, Anamorphic and\n"
+        "Physically-based Bokeh."; > = 0.4;
 
-uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Uniform scale on the gather radius of the shaped-aperture bokeh\nimplementations: multiplies the circle-of-confusion radius so every\nbokeh shape grows (or shrinks below 1.0) in both axes without changing\nthe focus solve or the field classification. 1.0 = the neutral radius.\nApplies to Polygonal, Anamorphic and Physically-based Bokeh only; no\neffect on Fast Defocus, FG/BG Separated or Soft Circle of Confusion."; > = 1.0;
+uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Scale"; ui_min = 0.5; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
+        "Uniform scale on the gather radius of the shaped-aperture\n"
+        "bokeh\n"
+        "implementations: multiplies the circle-of-confusion radius\n"
+        "so every\n"
+        "bokeh shape grows (or shrinks below 1.0) in both axes\n"
+        "without changing\n"
+        "the focus solve or the field classification."; > = 1.0;
 
-uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom.\nNatural is the default. The hybrid modes use Bokeh Tint as the palette\nanchor and affect only shaped highlight discs."; > = 0;
+uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+        "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
+        "Custom.\n"
+        "Natural is the default. The hybrid modes use Bokeh Tint as\n"
+        "the palette\n"
+        "anchor and affect only shaped highlight discs."; > = 0;
 
-uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "Bokeh Tint"; ui_type = "color"; ui_tooltip = "Tint applied to the shaped highlight bokeh discs while Bokeh Tint Mode\nis Custom; the general defocus blur keeps the source color. The\ndefault matches the Natural preset's warm-neutral cast, so Custom\nstarts exactly where Natural is."; > = float3(1.0, 0.96, 0.90);
+uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "Bokeh Tint"; ui_type = "color"; ui_tooltip =
+        "Tint applied to the shaped highlight bokeh discs while Bokeh\n"
+        "Tint Mode\n"
+        "is Custom; the general defocus blur keeps the source color.\n"
+        "The\n"
+        "default matches the Natural preset's warm-neutral cast, so\n"
+        "Custom\n"
+        "starts exactly where Natural is."; > = float3(1.0, 0.96, 0.90);
 
-uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Polygonal Bokeh"; ui_tooltip = "Section label, not a functional control. The settings below configure\npolygonal bokeh."; > = 0;
+uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Polygonal Bokeh"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "polygonal bokeh."; > = 0;
 
-uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bokeh Shape"; ui_type = "combo"; ui_items = "Hexagon\0Triangle\0Square\0Pentagon\0Heptagon\0Octagon\0Circle\0"; ui_tooltip = "Aperture polygon of the Polygonal Bokeh implementation, and of\nPhysically-based Bokeh whenever a non-Circle shape is selected: each\ngather ring visits the chosen polygon's vertices at the ring's radius\nfraction, so the highlight bokeh takes the aperture's N-fold geometry.\nHexagon (6 vertices, the default), Triangle (3), Square (4), Pentagon\n(5), Heptagon (7), Octagon (8); Circle places 8 taps at the\nhalf-sector offsets (a round ring) and routes Physically-based Bokeh\nthrough the circular kernel. Ignored by the other implementations."; > = 0;
+uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bokeh Shape"; ui_type = "combo"; ui_items = "Hexagon\0Triangle\0Square\0Pentagon\0Heptagon\0Octagon\0Circle\0"; ui_tooltip =
+        "Aperture polygon of the Polygonal Bokeh implementation, and\n"
+        "of\n"
+        "Physically-based Bokeh whenever a non-Circle shape is\n"
+        "selected: each\n"
+        "gather ring visits the chosen polygon's vertices at the\n"
+        "ring's radius\n"
+        "fraction, so the highlight bokeh takes the aperture's N-fold\n"
+        "geometry."; > = 0;
 
-uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Rotation (Degrees)"; ui_min = -180.0; ui_max = 180.0; ui_step = 1.0; ui_tooltip = "Rotation of the aperture polygon in degrees for Polygonal Bokeh (and\nPhysically-based Bokeh with a non-Circle shape): rotates the bokeh\nshape and its highlight clusters. The gather cost is unchanged.\nIgnored by the other implementations."; > = 0.0;
+uniform float EFX_DOF_BokehRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Bokeh Rotation (Degrees)"; ui_min = -180.0; ui_max = 180.0; ui_step = 1.0; ui_tooltip =
+        "Rotation of the aperture polygon in degrees for Polygonal\n"
+        "Bokeh (and\n"
+        "Physically-based Bokeh with a non-Circle shape): rotates the\n"
+        "bokeh\n"
+        "shape and its highlight clusters. The gather cost is\n"
+        "unchanged.\n"
+        "Ignored by the other implementations."; > = 0.0;
 
-uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh (and Physically-based Bokeh with a non-Circle shape):\nedge darkening of the bokeh, the cat's-eye effect of a real lens whose\nbarrel partially occludes the aperture off-axis. 0 = no darkening (the\ndefault). Values blend continuously from the undarkened ring toward\nthe full cat's-eye model at 2.0: the cosine-fourth darkening scaled by\nthe pixel's field angle and the ring radius (the screen corners darken\nmost, floored at 25% brightness of the rim) plus the outer rings'\nocclusion-driven core shrink. No effect on the other implementations."; > = 0.0;
+uniform float EFX_DOF_OpticalVignette < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Optical Vignette"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Polygonal Bokeh (and Physically-based Bokeh with a\n"
+        "non-Circle shape):\n"
+        "edge darkening of the bokeh, the cat's-eye effect of a real\n"
+        "lens whose\n"
+        "barrel partially occludes the aperture off-axis. 0 = no\n"
+        "darkening (the\n"
+        "default)."; > = 0.0;
 
-uniform float EFX_DOF_SphericalAberration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Spherical Aberration"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh and Physically-based Bokeh (polygon shapes): spherical\naberration of the aperture. Positive values (undercorrected) brighten\nthe aperture rim, giving the soft glowing bokeh of an undercorrected\nlens; negative values (overcorrected) brighten the core for the\nharsher look of an overcorrected lens. 0 = none (the default). Neutral\nfor the other implementations."; > = 0.0;
+uniform float EFX_DOF_SphericalAberration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Spherical Aberration"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Polygonal Bokeh and Physically-based Bokeh (polygon shapes):\n"
+        "spherical\n"
+        "aberration of the aperture. Positive values (undercorrected)\n"
+        "brighten\n"
+        "the aperture rim, giving the soft glowing bokeh of an\n"
+        "undercorrected\n"
+        "lens; negative values (overcorrected) brighten the core for\n"
+        "the\n"
+        "harsher look of an overcorrected lens."; > = 0.0;
 
-uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Anamorphic Bokeh"; ui_tooltip = "Section label, not a functional control. The settings below configure\nanamorphic bokeh."; > = 0;
+uniform int EFX_DOF_AnamorphicBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Anamorphic Bokeh"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "anamorphic bokeh."; > = 0;
 
-uniform float EFX_DOF_Anamorphic < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Stretch"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.1; ui_tooltip = "Horizontal elongation of the Anamorphic Bokeh aperture ellipse (1.0 =\nround). The vertical reach shrinks to 1/sqrt of the stretch, so the\neffective squeeze ratio is stretch^1.5 (about 2.4:1 at the default\n1.8, 8:1 at 4.0, 22.6:1 at 8.0); for a 2x cinema squeeze set about\n1.6. Bright highlights smear horizontally. Ignored by the other\nimplementations."; > = 1.8;
+uniform float EFX_DOF_Anamorphic < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Stretch"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.1; ui_tooltip =
+        "Horizontal elongation of the Anamorphic Bokeh aperture\n"
+        "ellipse (1.0 =\n"
+        "round). The vertical reach shrinks to 1/sqrt of the stretch,\n"
+        "so the\n"
+        "effective squeeze ratio is stretch^1.5 (about 2.4:1 at the\n"
+        "default\n"
+        "1.8, 8:1 at 4.0, 22.6:1 at 8.0); for a 2x cinema squeeze set\n"
+        "about\n"
+        "1.6. Bright highlights smear horizontally. Ignored by the\n"
+        "other\n"
+        "implementations."; > = 1.8;
 
-uniform float EFX_DOF_AnamorphicSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the stretch grows with distance from\nthe screen center. 0 (the default) = uniform stretch everywhere;\nhigher values make the bokeh rounder at the screen center and more\nelongated toward the edges, like a real anamorphic lens. Values above\n1.0 push the radial blend toward the fully stretched edge profile\nsooner (clamped to the Stretch value). Neutral for the other\nimplementations."; > = 0.0;
+uniform float EFX_DOF_AnamorphicSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Anamorphic Bokeh only: how much the stretch grows with\n"
+        "distance from\n"
+        "the screen center. 0 (the default) = uniform stretch\n"
+        "everywhere;\n"
+        "higher values make the bokeh rounder at the screen center\n"
+        "and more\n"
+        "elongated toward the edges, like a real anamorphic lens."; > = 0.0;
 
-uniform float EFX_DOF_AnamorphicAlignment < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Alignment"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Anamorphic Bokeh only: how much the ellipse axis rotates toward the\nscreen-center radial direction. 0 (the default) = horizontal stretch;\nhigher values make the ellipse follow the radial direction so off-axis\nhighlights bend around the screen center, like a real anamorphic lens.\nNeutral for the other implementations."; > = 0.0;
+uniform float EFX_DOF_AnamorphicAlignment < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Anamorphic Alignment"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Anamorphic Bokeh only: how much the ellipse axis rotates\n"
+        "toward the\n"
+        "screen-center radial direction. 0 (the default) = horizontal\n"
+        "stretch;\n"
+        "higher values make the ellipse follow the radial direction\n"
+        "so off-axis\n"
+        "highlights bend around the screen center, like a real\n"
+        "anamorphic lens.\n"
+        "Neutral for the other implementations."; > = 0.0;
 
-uniform int EFX_DOF_LayerReconstructionHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Layer Reconstruction"; ui_tooltip = "Section label, not a functional control. The settings below configure\nlayer reconstruction."; > = 0;
+uniform int EFX_DOF_LayerReconstructionHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Layer Reconstruction"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "layer reconstruction."; > = 0;
 
-uniform bool EFX_DOF_EdgeAwareLift < ui_category = "Depth of Field"; ui_label = "Edge-Aware Layer Lift"; ui_tooltip = "Opt-in composite lift: the half-resolution near/far layers are\nupsampled with a depth-agreement-weighted joint-bilateral filter\ninstead of plain bilinear. The four surrounding layer texels are\nweighted by their depth agreement with the pixel's full-resolution\ndepth, so a silhouette edge inherits the defocus of the correct side\ninstead of a blurred average (cleaner edges around in-focus subjects;\na resolution-level disocclusion falls back to the strongest texel).\nOnly the layer color lifts edge-aware; coverage stays bilinear. Off\n(the default) = bilinear lift. Costs 16 extra texture fetches per\ndefocused pixel."; > = false;
+uniform bool EFX_DOF_EdgeAwareLift < ui_category = "Depth of Field"; ui_label = "Edge-Aware Layer Lift"; ui_tooltip =
+        "Opt-in composite lift: the half-resolution near/far layers\n"
+        "are\n"
+        "upsampled with a depth-agreement-weighted joint-bilateral\n"
+        "filter\n"
+        "instead of plain bilinear."; > = false;
 
-uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Lift Depth Threshold"; ui_min = 0.005; ui_max = 0.1; ui_step = 0.005; ui_tooltip = "Depth-agreement threshold of the Edge-Aware Layer Lift as a fraction\nof the pixel's depth: a layer texel's weight falls to half when its\ndepth differs from the pixel's by this fraction. Smaller values track\nsilhouettes harder (sharper edges, more disocclusion fallbacks);\nlarger values tolerate depth variation (softer edges). Active only\nwhile Edge-Aware Layer Lift is enabled."; > = 0.02;
+uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Lift Depth Threshold"; ui_min = 0.005; ui_max = 0.1; ui_step = 0.005; ui_tooltip =
+        "Depth-agreement threshold of the Edge-Aware Layer Lift as a\n"
+        "fraction\n"
+        "of the pixel's depth: a layer texel's weight falls to half\n"
+        "when its\n"
+        "depth differs from the pixel's by this fraction. Smaller\n"
+        "values track\n"
+        "silhouettes harder (sharper edges, more disocclusion\n"
+        "fallbacks);\n"
+        "larger values tolerate depth variation (softer edges)."; > = 0.02;
 
 
 
@@ -146,15 +343,76 @@ uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category =
 
 // ---------------------------------------------------------------------------
 // Focus System: autofocus, target selection, temporal smoothing and manual focus distance.
-uniform bool EFX_DOF_Autofocus < ui_category = "Focus System"; ui_label = "Enable Autofocus"; ui_tooltip = "Resolve the focus plane from the scene depth each frame instead of the\nFocus Distance slider: a 9-point ring around the Autofocus Target (or\nthe mouse position while Mouse-Driven Focus is on) is averaged with\nnearer samples weighted more, so the focus locks onto the closest\nsubject under the target like a viewfinder. While no usable depth\nexists the previous focus is held (no snap in menus or cinematics).\nOff: Focus Distance rules directly.";  ui_category_closed = 1;> = false;
-uniform float2 EFX_DOF_AutofocusTarget < __UNIFORM_SLIDER_FLOAT2 ui_category = "Focus System"; ui_label = "Autofocus Target"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Screen point (normalized coordinates) the autofocus ring samples\naround. Place it over the subject that should stay in focus. Used only\nwhile Autofocus is enabled and Mouse-Driven Focus is off."; > = float2(0.5, 0.5);
-uniform float EFX_DOF_AutofocusSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Autofocus Spread"; ui_min = 0.0; ui_max = 0.2; ui_step = 0.005; ui_tooltip = "Radius of the autofocus depth ring in normalized screen units. Larger\nspreads average a wider scene area (more stable, less precise); 0\nsamples exactly the target point."; > = 0.05;
-uniform bool EFX_DOF_MouseFocus < ui_category = "Focus System"; ui_label = "Enable Mouse-Driven Focus"; ui_tooltip = "Moves the autofocus target to the current mouse position each frame\n(requires Autofocus). The Focus Target & Depth debug view marks the\nactive target."; > = false;
-uniform float EFX_DOF_FocusSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focus Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Temporal glide of the focus plane, frame-rate independent. 0 snaps to\nthe new focus instantly; higher values glide proportionally slower,\nlike a rack focus. The glide runs in reciprocal-depth (diopter) space,\nthe response of a real focus ring. Applies to autofocus changes and\nFocus Distance changes alike."; > = 0.5;
-uniform float EFX_DOF_FocusDepth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focus Distance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Manual focus plane in normalized linearized depth (0 = near plane, 1 =\nfar plane). Used directly while Autofocus is off, and as the fallback\nwhile no usable depth and no focus history exist (with history the\nprevious focus is held instead). Check the Depth Buffer debug view\nbefore tuning."; > = 0.35;
-uniform float EFX_DOF_FocusRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focal Range"; ui_min = 0.005; ui_max = 0.5; ui_step = 0.005; ui_tooltip = "Depth span around the focus plane that stays sharp; beyond it the\ncircle of confusion ramps toward the maximum radius. Halving the value\ndoubles the defocus slope. Near Focal Range and Far Focal Range below\noverride each side when they are above 0."; > = 0.12;
-uniform float EFX_DOF_NearRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Near Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip = "Depth span on the camera side of the focus plane that stays sharp\n(real lenses defocus asymmetrically: the near field usually falls off\nfaster than the far field). 0 (the default) follows the shared Focal\nRange; a positive value overrides the near side only."; > = 0.0;
-uniform float EFX_DOF_FarRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Far Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip = "Depth span on the far side of the focus plane that stays sharp. 0 (the\ndefault) follows the shared Focal Range; a positive value overrides\nthe far side only."; > = 0.0;
+uniform bool EFX_DOF_Autofocus < ui_category = "Focus System"; ui_label = "Enable Autofocus"; ui_tooltip =
+        "Resolve the focus plane from the scene depth each frame\n"
+        "instead of the\n"
+        "Focus Distance slider: a 9-point ring around the Autofocus\n"
+        "Target (or\n"
+        "the mouse position while Mouse-Driven Focus is on) is\n"
+        "averaged with\n"
+        "nearer samples weighted more, so the focus locks onto the\n"
+        "closest\n"
+        "subject under the target like a viewfinder.";  ui_category_closed = 1;> = false;
+uniform float2 EFX_DOF_AutofocusTarget < __UNIFORM_SLIDER_FLOAT2 ui_category = "Focus System"; ui_label = "Autofocus Target"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Screen point (normalized coordinates) the autofocus ring\n"
+        "samples\n"
+        "around. Place it over the subject that should stay in focus.\n"
+        "Used only\n"
+        "while Autofocus is enabled and Mouse-Driven Focus is off."; > = float2(0.5, 0.5);
+uniform float EFX_DOF_AutofocusSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Autofocus Spread"; ui_min = 0.0; ui_max = 0.2; ui_step = 0.005; ui_tooltip =
+        "Radius of the autofocus depth ring in normalized screen\n"
+        "units. Larger\n"
+        "spreads average a wider scene area (more stable, less\n"
+        "precise); 0\n"
+        "samples exactly the target point."; > = 0.05;
+uniform bool EFX_DOF_MouseFocus < ui_category = "Focus System"; ui_label = "Enable Mouse-Driven Focus"; ui_tooltip =
+        "Moves the autofocus target to the current mouse position\n"
+        "each frame\n"
+        "(requires Autofocus). The Focus Target & Depth debug view\n"
+        "marks the\n"
+        "active target."; > = false;
+uniform float EFX_DOF_FocusSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focus Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Temporal glide of the focus plane, frame-rate independent. 0\n"
+        "snaps to\n"
+        "the new focus instantly; higher values glide proportionally\n"
+        "slower,\n"
+        "like a rack focus. The glide runs in reciprocal-depth\n"
+        "(diopter) space,\n"
+        "the response of a real focus ring. Applies to autofocus\n"
+        "changes and\n"
+        "Focus Distance changes alike."; > = 0.5;
+uniform float EFX_DOF_FocusDepth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focus Distance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Manual focus plane in normalized linearized depth (0 = near\n"
+        "plane, 1 =\n"
+        "far plane). Used directly while Autofocus is off, and as the\n"
+        "fallback\n"
+        "while no usable depth and no focus history exist (with\n"
+        "history the\n"
+        "previous focus is held instead). Check the Depth Buffer\n"
+        "debug view\n"
+        "before tuning."; > = 0.35;
+uniform float EFX_DOF_FocusRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Focal Range"; ui_min = 0.005; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
+        "Depth span around the focus plane that stays sharp; beyond\n"
+        "it the\n"
+        "circle of confusion ramps toward the maximum radius. Halving\n"
+        "the value\n"
+        "doubles the defocus slope. Near Focal Range and Far Focal\n"
+        "Range below\n"
+        "override each side when they are above 0."; > = 0.12;
+uniform float EFX_DOF_NearRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Near Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
+        "Depth span on the camera side of the focus plane that stays\n"
+        "sharp\n"
+        "(real lenses defocus asymmetrically: the near field usually\n"
+        "falls off\n"
+        "faster than the far field). 0 (the default) follows the\n"
+        "shared Focal\n"
+        "Range; a positive value overrides the near side only."; > = 0.0;
+uniform float EFX_DOF_FarRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus System"; ui_label = "Far Focal Range"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.005; ui_tooltip =
+        "Depth span on the far side of the focus plane that stays\n"
+        "sharp. 0 (the\n"
+        "default) follows the shared Focal Range; a positive value\n"
+        "overrides\n"
+        "the far side only."; > = 0.0;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -164,44 +422,164 @@ uniform float EFX_DOF_FarRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Focus Sy
 // enabling it uses the local values (stored local values are never destroyed
 // by switching).
 // ---------------------------------------------------------------------------
-uniform bool EFX_DOF_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where the depth of field is active (the defocus\npresence gates the blend exactly like the effect itself). When\ndisabled, the framework's global full-screen Blending settings apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_DOF_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the depth-of-field layer. Normal composites the\nlayer through the effect's own regional composition (the\ncircle-of-confusion gate times the layer coverage, applied once); Add\nthrough Darken are the classic per-channel blends; Color Dodge through\nHard Mix extend the set with the Photoshop-style separable equations\nand the W3C non-separable Hue/Saturation/Color/Luminosity modes. The\nartistic modes activate only where the circle of confusion actually\nblurs the image."; > = 0;
-uniform float EFX_DOF_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Final mix between the game image and the composited depth of field.\nWhile Override Blending Mode is on it is scaled by the defocus\npresence, so it never leaks into sharp pixels."; > = 1.0;
+uniform bool EFX_DOF_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_DOF_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation."; > = 0;
+uniform float EFX_DOF_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the composited depth of\n"
+        "field.\n"
+        "While Override Blending Mode is on it is scaled by the\n"
+        "defocus\n"
+        "presence, so it never leaks into sharp pixels."; > = 1.0;
 
 
 // Film Grain group (Override toggle first; the local grain rides this effect's
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
-uniform bool EFX_DOF_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where the depth of field is\nactive, layered on top of the framework's global full-screen grain\npass. When disabled, no local grain is applied here and the frame\ninherits the framework's global Film Grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_DOF_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip = "LOCAL grain synthesis method, active only when Override Film Grain is\nenabled: Emulsion (value-noise cells), Digital Sensor (gaussians),\nEnergy Conservative (white noise), Rotated Perlin fields, Gaussian\nMultiplicative gain, Density Perlin, Quantized Halide, Simplex\nGradient. The same generators the framework's Film Grain\nImplementation routes to."; > = 0;
-uniform float EFX_DOF_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation)."; > = 0.0;
-uniform float EFX_DOF_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
-uniform float EFX_DOF_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on."; > = 0.18;
-uniform float EFX_DOF_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out."; > = 0.18;
-uniform float EFX_DOF_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out."; > = 0.5;
-uniform float EFX_DOF_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain."; > = 0.0;
-uniform bool EFX_DOF_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, with the depth-gated\nregion scoped to the areas or regions where the depth of field is\nactive (the gate output is multiplied by the defocus presence). Depth\nis implicitly active for this effect regardless of the framework's\nDepth Detection toggle. When disabled, the framework's global\nfull-screen Depth Buffer settings apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_DOF_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized\ndepth. Full Screen lets the circle of confusion drive the region at\nzero extra cost - the defocus kernels still consume depth everywhere,\nbecause focus, circle of confusion and near/far separation\nfundamentally require it. Foreground, Midground and Background gate\nthe final contribution to one depth third of the scene; Custom Range\nuses the two sliders below. The near and far layers are the culling\npoints; Culling softness widens them into a smooth transition."; > = 0;
-uniform float EFX_DOF_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset, in normalized\nlinearized depth (0 = near plane). Ignored by the other presets."; > = 0.0;
-uniform float EFX_DOF_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset, in normalized\nlinearized depth (1 = far plane / sky). Ignored by the other presets."; > = 1.0;
-uniform float EFX_DOF_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a\nhard step; larger values feather the near/far boundaries so the gate\nnever shows as a visible edge."; > = 0.02;
+uniform bool EFX_DOF_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_DOF_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system."; > = 0;
+uniform float EFX_DOF_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation)."; > = 0.0;
+uniform float EFX_DOF_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+uniform float EFX_DOF_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on."; > = 0.18;
+uniform float EFX_DOF_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.18;
+uniform float EFX_DOF_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.5;
+uniform float EFX_DOF_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain."; > = 0.0;
+uniform bool EFX_DOF_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_DOF_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade normalized\n"
+        "linearized\n"
+        "depth. Full Screen lets the circle of confusion drive the\n"
+        "region at\n"
+        "zero extra cost - the defocus kernels still consume depth\n"
+        "everywhere,\n"
+        "because focus, circle of confusion and near/far separation\n"
+        "fundamentally require it."; > = 0;
+uniform float EFX_DOF_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset, in\n"
+        "normalized\n"
+        "linearized depth (0 = near plane). Ignored by the other\n"
+        "presets."; > = 0.0;
+uniform float EFX_DOF_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset, in normalized\n"
+        "linearized depth (1 = far plane / sky). Ignored by the other\n"
+        "presets."; > = 1.0;
+uniform float EFX_DOF_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points. 0\n"
+        "produces a\n"
+        "hard step; larger values feather the near/far boundaries so\n"
+        "the gate\n"
+        "never shows as a visible edge."; > = 0.02;
 
 
-uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted\nto the areas or regions where the depth of field is active (the fringe\nis scoped by the defocus presence and is exclusive to far-field\nobjects). CA is implicitly active for this effect (the local CA mode\napplies even if the framework's CA is None). When disabled, no local\nfringe applies here and the framework's global full-screen Chromatic\nAberration settings apply.";  ui_category_closed = 1;> = false;
+uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
+        "When enabled, this effect uses its local\n"
+        "chromatic-aberration settings within its active region.\n"
+        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
 
-uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Lens-fringe style applied to the composited result, active only inside\nthe blurred region of the depth of field. None costs nothing: the\nfringe signal short-circuits to exactly zero before any\nchromatic-aberration sampling happens. RGB Shift translates the\nred/blue channels radially, Radial Zoom scales them about the screen\ncenter, Spectral Fringe sweeps an 8-tap energy-normalized wavelength\nspread along the radial direction, Lens Profile applies the physical\nradial model (aspect-corrected, radius^power falloff, red/blue\namplitudes 1.0), and Spectral Dispersion sweeps a 7-wavelength\nprism-style dispersion (Cauchy-equation wavelength-dependent offset,\nshorter wavelengths bend more; CIE-palette RGB weighting,\nDC-normalized so flat fields reproduce exactly). The fringe is a\ncompositing-stage signal and never touches the circle-of-confusion\ngeneration, the focus system or the near/far classification."; > = 0;
+uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
+        "Selects the chromatic-aberration style used in this effect's\n"
+        "active region. None disables the fringe; the other options\n"
+        "change how the color channels are displaced."; > = 0;
 
-uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Displacement magnitude of the selected chromatic-aberration style,\nadditionally scaled by the circle of confusion (zero in focus, full\nstrength at half the maximum CoC). 0 disables the fringing entirely."; > = 0.1;
+uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Displacement magnitude of the selected chromatic-aberration\n"
+        "style,\n"
+        "additionally scaled by the circle of confusion (zero in\n"
+        "focus, full\n"
+        "strength at half the maximum CoC). 0 disables the fringing\n"
+        "entirely."; > = 0.1;
 
-uniform float EFX_DOF_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Scales the spatial spread of the chromatic-aberration fringe: 1.0 (the\ndefault) keeps each style's calibrated displacement, higher values\nwiden the fringe, lower values tighten it (0 collapses the channels\ninto one achromatic sample). Applies only while 'Override Chromatic\nAberration' is enabled; otherwise the framework's global spread is\ninherited."; > = 1.0;
+uniform float EFX_DOF_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Scales the spatial spread of the chromatic-aberration\n"
+        "fringe: 1.0 (the\n"
+        "default) keeps each style's calibrated displacement, higher\n"
+        "values\n"
+        "widen the fringe, lower values tighten it (0 collapses the\n"
+        "channels\n"
+        "into one achromatic sample). Applies only while 'Override\n"
+        "Chromatic\n"
+        "Aberration' is enabled; otherwise the framework's global\n"
+        "spread is\n"
+        "inherited."; > = 1.0;
 
-uniform float EFX_DOF_CAFarFieldCutoff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Far-Field Cutoff"; ui_min = 1.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip = "How far beyond the focus plane the local chromatic aberration reaches\nfull strength: the fringe is deliberately exclusive to distant\n(far-field) objects - zero at and in front of the focus plane (where\nthe subject sits in third-person view), ramping up with the signed\ncircle of confusion. The default 8 reaches full strength at 1/8\n(0.125) of the maximum circle-of-confusion range beyond the focus\ndepth; higher values confine the fringe to deeper background (a\ntighter, more distant-only halo); lower values bring it closer to the\nfocus plane. Only active while Override Chromatic Aberration is\nenabled with a CA Strength above 0."; > = 8.0;
+uniform float EFX_DOF_CAFarFieldCutoff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Far-Field Cutoff"; ui_min = 1.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip =
+        "How far beyond the focus plane the local chromatic\n"
+        "aberration reaches\n"
+        "full strength: the fringe is deliberately exclusive to\n"
+        "distant\n"
+        "(far-field) objects - zero at and in front of the focus\n"
+        "plane (where\n"
+        "the subject sits in third-person view), ramping up with the\n"
+        "signed\n"
+        "circle of confusion."; > = 8.0;
 
-uniform float EFX_DOF_CARadialPower < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Radial Power"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Physically-based Bokeh only, while Override Chromatic Aberration is\nenabled: additive CA boost concentrated at the circle-of-confusion\nedge, where chromatic separation is most visible. 1.0 (the default) =\nno change; higher values raise the fringe smoothly from the CoC center\nup to (value x CA) at full defocus. No effect on the other\nimplementations."; > = 1.0;
+uniform float EFX_DOF_CARadialPower < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Radial Power"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Physically-based Bokeh only, while Override Chromatic\n"
+        "Aberration is\n"
+        "enabled: additive CA boost concentrated at the\n"
+        "circle-of-confusion\n"
+        "edge, where chromatic separation is most visible. 1.0 (the\n"
+        "default) =\n"
+        "no change; higher values raise the fringe smoothly from the\n"
+        "CoC center\n"
+        "up to (value x CA) at full defocus. No effect on the other\n"
+        "implementations."; > = 1.0;
 
-uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Streak Axis"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Anamorphic Bokeh only, while Override Chromatic Aberration is enabled\nand the CA Implementation is not None: adds a horizontal streak\ncomponent on top of the selected CA fringe, along the anamorphic\nsqueeze axis. The component scales the RGB Shift per-axis displacement\n(strength x 0.05 x spread) by this value: 2.0 (the default) is the\nstandard squeeze strength, 0.5 halves it, 4.0 doubles it. It shares\nthe CA Strength / CA Spread and the far-field gate of the base fringe."; > = 2.0;
+uniform float EFX_DOF_CAStreakAxis < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Streak Axis"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Anamorphic Bokeh only, while Override Chromatic Aberration\n"
+        "is enabled\n"
+        "and the CA Implementation is not None: adds a horizontal\n"
+        "streak\n"
+        "component on top of the selected CA fringe, along the\n"
+        "anamorphic\n"
+        "squeeze axis."; > = 2.0;
 
-uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip = "Polygonal Bokeh only, while Override Chromatic Aberration is enabled:\nscales the local CA gain with the circle of confusion. 0 gives the\nuniform 1.2x fringe at every defocus; higher values raise the gain\nlinearly with the CoC toward 1.2 x (1 + value) at full defocus (the\n1.0 default = 2.4x, 3.0 = 4.8x), concentrating the fringe where the\npolygon vertices form. No effect on the other implementations."; > = 1.0;
+uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Blade Edge Gain"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
+        "Polygonal Bokeh only, while Override Chromatic Aberration is\n"
+        "enabled:\n"
+        "scales the local CA gain with the circle of confusion."; > = 1.0;
 
 // ---------------------------------------------------------------------------
 // Debanding & Dithering group - the per-effect counterpart of the
@@ -209,16 +587,91 @@ uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "C
 // shared kernel stage (Override toggle first; inherits the framework globals
 // while OFF; stored values survive switching in either direction).
 // ---------------------------------------------------------------------------
-uniform bool EFX_DOF_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where the depth of field is active (outside\nthe visible defocus region the stage passes the composite through\nuntouched). DD is implicitly active for this effect (the local modes\napply even if the framework's modes are Off). When disabled, the\nframework's global full-screen settings apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_DOF_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps.\nThe acceptance threshold is bit-depth aware, edges and detail above\nthe threshold are preserved, and the stage is skipped entirely while\nboth systems are Off."; > = 0;
-uniform float EFX_DOF_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_DOF_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_DOF_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_DOF_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_DOF_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto resolves through ReShade's documented runtime macros (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_DOF_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_DOF_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_DOF_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_DOF_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_DOF_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_DOF_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_DOF_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto resolves through ReShade's documented runtime macros\n"
+        "(reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
-uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip = "Diagnostic views; 0-5 follow the shared EchelonFX debug contract\n(Normal, Split Screen A/B against the framework-captured pristine\nframe, Raw Effect, Absolute Difference, Signed Contribution and the\nDepth Buffer layer view), 6 shows the circle of confusion ramp (red),\nthe near/far classification (green) and the signed out-of-focus\ndistance (blue), 7-9 show the near layer, the far layer and the\nnear/far classification field (magenta means no usable depth), and 10\ndims the linearized depth, tints the resolved focal band green and\nmarks the active focus target with a magenta crosshair (autofocus\ntarget, or the mouse position while Mouse-driven focus is enabled).\nViews 11-13 show the shared Debanding & Dithering diagnostics: 11\nBanding Detection (green acceptance evidence of the debanding\nneighborhood over a dimmed image), 12 Debanding Contribution (signed\nprocessed-minus-composite x4) and 13 Dithering Signal (the bounded\ndither offset x8 at the resolved bit depth and strength). Debug views\nnever modify settings or the non-debug rendering path.";  ui_category_closed = 1;> = 0;
+uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
+        "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
+        "contract\n"
+        "(Normal, Split Screen A/B against the framework-captured\n"
+        "pristine\n"
+        "frame, Raw Effect, Absolute Difference, Signed Contribution\n"
+        "and the\n"
+        "Depth Buffer layer view), 6 shows the circle of confusion\n"
+        "ramp (red),\n"
+        "the near/far classification (green) and the signed\n"
+        "out-of-focus\n"
+        "distance (blue), 7-9 show…";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared circle-of-confusion model. Every implementation resolves the ramp,
@@ -1828,26 +2281,33 @@ technique EchelonFX_DepthOfField <
         "*              EchelonFX | Depth of Field              *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Opt-in depth of field with six distinct implementations\n"
-        "behind one unified settings contract. A persistent\n"
-        "autofocus and half-resolution near/far layer separation\n"
-        "complete the stage.\n"
-        "\n"
-        "Fast Defocus: static depth-ramp defocus disc (default)\n"
-        "Foreground/Background Separated: near/far layer split\n"
-        "Soft Circle of Confusion: smooth general-purpose defocus\n"
-        "Polygonal Bokeh: aperture-shape gather with highlights\n"
-        "Anamorphic Bokeh: horizontally stretched aperture\n"
-        "Physically-based Bokeh: thin-lens circle of confusion\n"
-        "  with near-heavy/far-light asymmetry\n"
-        "\n"
-        "Requires working game depth.\n"
-        "Not a full physical lens renderer.\n"
-        "Ships disabled by default.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Simulates lens defocus from scene depth, with        *\n"
+        "* separate foreground and background behavior.         *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Fast Defocus: Applies a low-cost depth-ramp blur. *\n"
+        "*                                                      *\n"
+        "* 2. Foreground/Background Separated: Processes near   *\n"
+        "*    and far blur layers separately.                   *\n"
+        "*                                                      *\n"
+        "* 3. Soft Circle of Confusion: Uses a softened         *\n"
+        "*    circle-of-confusion blur.                         *\n"
+        "*                                                      *\n"
+        "* 4. Polygonal Bokeh: Shapes highlights with a         *\n"
+        "*    polygonal aperture.                               *\n"
+        "*                                                      *\n"
+        "* 5. Anamorphic Bokeh: Stretches highlights into       *\n"
+        "*    anamorphic shapes.                                *\n"
+        "*                                                      *\n"
+        "* 6. Physically-based Bokeh: Uses aperture-shaped blur *\n"
+        "*    sampling.                                         *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Requires usable game depth. Configure focus and      *\n"
+        "* near/far ranges.                                     *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Depth of Field\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

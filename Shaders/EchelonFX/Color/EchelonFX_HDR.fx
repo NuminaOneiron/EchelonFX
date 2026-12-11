@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | HDR
 
-Adapts scene exposure and reconstructs highlight and shadow range with three
-HDR processing methods.
+Adapts exposure and reconstructs highlight and shadow detail across scene
+luminance.
 
 ===============================================================================*/
 
@@ -61,25 +61,139 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // radio section header). The radio headers are inert labels - they have
 // no effect on the image and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
-uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Guided Range Recovery\0Highlight Expansion\0Adaptive Normalization\0"; ui_tooltip = "Selects Guided Range Recovery, Highlight Expansion, or Adaptive Normalization. These reconstruct local range, recover highlight peaks, or adapt measured channel range; analysis stages may use extra passes and textures. Quality scales metering and gather taps for fidelity versus GPU cost.";  ui_category_closed = 1;> = 0;
-uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the quality-scalable stages: the auto-exposure\nmetering grid (8/10/12/14 samples per side), the Guided Range Recovery\nring ladder (2/3/4/5 rings, 8 taps each, radius scale\n0.75x/1.0x/1.25x/1.5x, evaluated once per half-resolution texel), the\nHighlight Expansion local-peak protection ladder (0/4/8/12 taps) and\nthe Adaptive Normalization cell taps (1/4/9/16). Global follows the\nshared quality level of the 'EchelonFX | Framework' effect. Artistic\nsettings are never modified.";  ui_category_closed = 1;> = 1;
-uniform float EFX_HDR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Master mix of the active HDR implementation's reconstructed result\nagainst the exposure-expanded input. 0 keeps the implementation stage\nneutral (the composite passes the exposure-expanded input through\nuntouched); 1 applies the full reconstruction."; > = 0.75;
-uniform float EFX_HDR_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Drive of the reconstruction itself: the guided log-detail gain (Guided\nRange Recovery), the expansion push above the neighborhood headroom\n(Highlight Expansion) and the measured-stretch correction mix\n(Adaptive Normalization)."; > = 1.0;
-uniform float EFX_HDR_DynamicRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Dynamic Range"; ui_min = 1.0; ui_max = 64.0; ui_step = 0.5; ui_tooltip = "Headroom multiplier of the reconstruction (a linear ratio: 8 = 8x\nluminance, about 3 stops of range): the ceiling of the guided ratio\nclamp and the highlight-expansion white, and the shadow-lift span of\nthe guided exposure fusion. A downstream tone operator (the Color Tone\neffect) maps the headroom back to the display range. Neutral for\nAdaptive Normalization's rendering (it measures its own scene bounds);\nit still scales the view-8 diagnostic normalization for every\nimplementation."; > = 8.0;
-uniform float EFX_HDR_LocalAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Local Adaptation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Spatial scale of the local analysis: the guided base gather radius\n(Guided Range Recovery - the ring ladder runs at half resolution with\nthe exact physical extent, and the composite reconstructs the analysis\nbilinearly). 0 collapses the analysis onto the pixel itself (pure\nper-pixel processing). Neutral for Highlight Expansion and Adaptive\nNormalization (neither runs a spatial analysis)."; > = 1.0;
-uniform int EFX_HDR_HighlightShadowHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Highlight & Shadow Recovery"; ui_tooltip = "Section label, not a functional control. The settings below recover\nhighlight and shadow detail and set the shadow recovery ceiling."; > = 0;
+uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Guided Range Recovery\0Highlight Expansion\0Adaptive Normalization\0"; ui_tooltip =
+        "Selects Guided Range Recovery, Highlight Expansion, or\n"
+        "Adaptive Normalization. These reconstruct local range,\n"
+        "recover highlight peaks, or adapt measured channel range;\n"
+        "analysis stages may use extra passes and textures. Quality\n"
+        "scales metering and gather taps for fidelity versus GPU\n"
+        "cost.";  ui_category_closed = 1;> = 0;
+uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Sampling fidelity of the quality-scalable stages: the\n"
+        "auto-exposure\n"
+        "metering grid (8/10/12/14 samples per side), the Guided\n"
+        "Range Recovery\n"
+        "ring ladder (2/3/4/5 rings, 8 taps each, radius scale\n"
+        "0.75x/1.0x/1.25x/1.5x, evaluated once per half-resolution\n"
+        "texel), the\n"
+        "Highlight Expansion local-peak protection ladder (0/4/8/12\n"
+        "taps) and\n"
+        "the Adaptive Normalization…";  ui_category_closed = 1;> = 1;
+uniform float EFX_HDR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Master mix of the active HDR implementation's reconstructed\n"
+        "result\n"
+        "against the exposure-expanded input. 0 keeps the\n"
+        "implementation stage\n"
+        "neutral (the composite passes the exposure-expanded input\n"
+        "through\n"
+        "untouched); 1 applies the full reconstruction."; > = 0.75;
+uniform float EFX_HDR_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Drive of the reconstruction itself: the guided log-detail\n"
+        "gain (Guided\n"
+        "Range Recovery), the expansion push above the neighborhood\n"
+        "headroom\n"
+        "(Highlight Expansion) and the measured-stretch correction\n"
+        "mix\n"
+        "(Adaptive Normalization)."; > = 1.0;
+uniform float EFX_HDR_DynamicRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Dynamic Range"; ui_min = 1.0; ui_max = 64.0; ui_step = 0.5; ui_tooltip =
+        "Headroom multiplier of the reconstruction (a linear ratio: 8\n"
+        "= 8x\n"
+        "luminance, about 3 stops of range): the ceiling of the\n"
+        "guided ratio\n"
+        "clamp and the highlight-expansion white, and the shadow-lift\n"
+        "span of\n"
+        "the guided exposure fusion. A downstream tone operator (the\n"
+        "Color Tone\n"
+        "effect) maps the headroom back to the display range."; > = 8.0;
+uniform float EFX_HDR_LocalAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Local Adaptation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Spatial scale of the local analysis: the guided base gather\n"
+        "radius\n"
+        "(Guided Range Recovery - the ring ladder runs at half\n"
+        "resolution with\n"
+        "the exact physical extent, and the composite reconstructs\n"
+        "the analysis\n"
+        "bilinearly). 0 collapses the analysis onto the pixel itself\n"
+        "(pure\n"
+        "per-pixel processing)."; > = 1.0;
+uniform int EFX_HDR_HighlightShadowHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Highlight & Shadow Recovery"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "recover\n"
+        "highlight and shadow detail and set the shadow recovery\n"
+        "ceiling."; > = 0;
 
-uniform float EFX_HDR_HighlightRecovery < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Highlight Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How strongly near-white content is reconstructed: the SRS-style\nreflectance gain around the scene mean (Guided Range Recovery), how\nmuch of the expansion concentrates above the midtones (Highlight\nExpansion) and the white-respect mix (Adaptive Normalization)."; > = 0.75;
-uniform float EFX_HDR_ShadowRecovery < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Shadow Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How strongly deep shadows are reconstructed: the shadow-weighted\nvirtual-exposure lift (Guided Range Recovery), the pre-expansion\nshadow lift (Highlight Expansion) and the black-point respect mix\n(Adaptive Normalization)."; > = 0.5;
-uniform float EFX_HDR_ShadowCeiling < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Shadow Recovery Ceiling"; ui_min = 0.10; ui_max = 0.60; ui_step = 0.01; ui_tooltip = "The luminance ceiling where Shadow Recovery stops lifting: every\nshadow-weighted mask (Guided Range Recovery's virtual-exposure lift,\nHighlight Expansion's pre-expansion lift and the implementation\ndiagnostic's low band) fades out above this luma. Lower values confine\nthe recovery to the deepest shadows (tighter, more photographic);\nhigher values extend it into the midtones (a flatter, milkier lift).\nThe default 0.30 lifts only the bottom 30 percent of the range.\nNeutral for Adaptive Normalization's black-point respect mix, which\nkeys on the measured black point instead."; > = 0.30;
-uniform int EFX_HDR_DetailMidtoneHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Detail & Midtone Refinement"; ui_tooltip = "Section label, not a functional control. The settings below preserve\nlocal detail and refine the midtone response."; > = 0;
+uniform float EFX_HDR_HighlightRecovery < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Highlight Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How strongly near-white content is reconstructed: the\n"
+        "SRS-style\n"
+        "reflectance gain around the scene mean (Guided Range\n"
+        "Recovery), how\n"
+        "much of the expansion concentrates above the midtones\n"
+        "(Highlight\n"
+        "Expansion) and the white-respect mix (Adaptive\n"
+        "Normalization)."; > = 0.75;
+uniform float EFX_HDR_ShadowRecovery < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Shadow Recovery"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How strongly deep shadows are reconstructed: the\n"
+        "shadow-weighted\n"
+        "virtual-exposure lift (Guided Range Recovery), the\n"
+        "pre-expansion\n"
+        "shadow lift (Highlight Expansion) and the black-point\n"
+        "respect mix\n"
+        "(Adaptive Normalization)."; > = 0.5;
+uniform float EFX_HDR_ShadowCeiling < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Shadow Recovery Ceiling"; ui_min = 0.10; ui_max = 0.60; ui_step = 0.01; ui_tooltip =
+        "The luminance ceiling where Shadow Recovery stops lifting:\n"
+        "every\n"
+        "shadow-weighted mask (Guided Range Recovery's\n"
+        "virtual-exposure lift,\n"
+        "Highlight Expansion's pre-expansion lift and the\n"
+        "implementation\n"
+        "diagnostic's low band) fades out above this luma."; > = 0.30;
+uniform int EFX_HDR_DetailMidtoneHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Detail & Midtone Refinement"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "preserve\n"
+        "local detail and refine the midtone response."; > = 0;
 
-uniform float EFX_HDR_DetailPreservation < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Detail Preservation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Protection of existing detail against the reconstruction: the guided\nedge-awareness epsilon (Guided Range Recovery - higher values make the\nbase follow detail more and push it less), the local-peak cap\n(Highlight Expansion) and the measured-bounds softening (Adaptive\nNormalization)."; > = 0.5;
+uniform float EFX_HDR_DetailPreservation < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Detail Preservation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Protection of existing detail against the reconstruction:\n"
+        "the guided\n"
+        "edge-awareness epsilon (Guided Range Recovery - higher\n"
+        "values make the\n"
+        "base follow detail more and push it less), the local-peak\n"
+        "cap\n"
+        "(Highlight Expansion) and the measured-bounds softening\n"
+        "(Adaptive\n"
+        "Normalization)."; > = 0.5;
 
-uniform float EFX_HDR_MidtoneCorrection < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Midtone Correction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Measured-midtone cast removal for Adaptive Normalization: the scene's\nmeasured midpoint (the average of the measured per-channel dark and\nlight bounds) often carries a color cast; this dial scales how\nstrongly that cast is subtracted from the stretched image, weighted by\nmidtone-ness (full effect at mid-gray, fading to nothing at the\nhighlights and shadows) with the removed bias's luma re-added so the\ncorrection de-tints without dimming. Measures the raw pre-exposure\nscene bounds, so it is independent of Detail Preservation and scales\nwith the exposure like every measured bound. 0 (the default) keeps the\nmeasured stretch untouched. Neutral for every other implementation."; > = 0.0;
-uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Defog"; ui_tooltip = "Section label, not a functional control: the settings below are\npre-conditioning controls applied before the HDR reconstruction. This\nheader is inert and has no effect on the image."; > = 0;
-uniform float EFX_HDR_Defog < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Defog"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Fog/haze cast removal: subtracts the Fog Color below from the source\nbefore HDR processing, removing the color cast that foggy or hazy\nscenes impose on the whole frame. 0 (the default) keeps the source\nuntouched; 1 applies the full cast removal. Applies as a\npre-conditioning stage, so it only reaches the output while the\nexposure stage is enabled or Strength is above 0. The local\nneighborhood analyses (Guided Range Recovery's ring and Highlight\nExpansion's peak taps) measure the defogged domain to stay consistent\nwith the center; the exposure metering and the Adaptive Normalization\nbounds deliberately measure the raw scene (the photographic\nconvention: you expose for the scene, then condition it)."; > = 0.0;
-uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_label = "Fog Color"; ui_tooltip = "The fog/haze cast color to subtract (used by the Defog slider above).\nMatch this to the scene's dominant fog tint (commonly a warm gray for\natmospheric haze, or a cool blue for distance fog)."; > = float3(0.5, 0.5, 0.5);
+uniform float EFX_HDR_MidtoneCorrection < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Midtone Correction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Measured-midtone cast removal for Adaptive Normalization:\n"
+        "the scene's\n"
+        "measured midpoint (the average of the measured per-channel\n"
+        "dark and\n"
+        "light bounds) often carries a color cast; this dial scales\n"
+        "how\n"
+        "strongly that cast is subtracted from the stretched image,\n"
+        "weighted by\n"
+        "midtone-ness (full effect at mid-gray, fading to nothing at\n"
+        "the\n"
+        "highlights and…"; > = 0.0;
+uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_label = " "; ui_text = "\nHDR : Defog"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "are\n"
+        "pre-conditioning controls applied before the HDR\n"
+        "reconstruction. This\n"
+        "header is inert and has no effect on the image."; > = 0;
+uniform float EFX_HDR_Defog < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Defog"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Fog/haze cast removal: subtracts the Fog Color below from\n"
+        "the source\n"
+        "before HDR processing, removing the color cast that foggy or\n"
+        "hazy\n"
+        "scenes impose on the whole frame. 0 (the default) keeps the\n"
+        "source\n"
+        "untouched; 1 applies the full cast removal."; > = 0.0;
+uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_label = "Fog Color"; ui_tooltip =
+        "The fog/haze cast color to subtract (used by the Defog\n"
+        "slider above).\n"
+        "Match this to the scene's dominant fog tint (commonly a warm\n"
+        "gray for\n"
+        "atmospheric haze, or a cool blue for distance fog)."; > = float3(0.5, 0.5, 0.5);
 
 // ---------------------------------------------------------------------------
 // "Exposure" group - the shared exposure stage. Runs first in the processing
@@ -92,26 +206,125 @@ uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_lab
 // temporal-adaptation control shared by auto exposure and Adaptive
 // Normalization.
 // ---------------------------------------------------------------------------
-uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip = "Master switch of the whole Exposure stage. When unchecked (default),\nALL exposure calculations are circumvented wherever technically\nfeasible: no manual stops, no auto-exposure contribution, no\nadaptation math and the exposure-statistics prepass early-outs\n(carrying its temporal state forward, so enabling the stage later\nresumes from the last measured exposure instead of re-adapting from\nscratch).";  ui_category_closed = 1;> = false;
+uniform bool EFX_HDR_UseExposure < ui_category = "Exposure"; ui_label = "Enable Exposure"; ui_tooltip =
+        "Master switch of the whole Exposure stage. When unchecked\n"
+        "(default),\n"
+        "ALL exposure calculations are circumvented wherever\n"
+        "technically\n"
+        "feasible: no manual stops, no auto-exposure contribution, no\n"
+        "adaptation math and the exposure-statistics prepass\n"
+        "early-outs\n"
+        "(carrying its temporal state forward, so enabling the stage\n"
+        "later\n"
+        "resumes from the last measured…";  ui_category_closed = 1;> = false;
 
 // control): the Adaptive Normalization history is a 1x1 texture, so every
 // reprojected UV sampled the same texel and the toggle provably could not
 // change the output - its own tooltip disclosed this. It also paid a motion
 // fetch plus a re-sample per statistics pass while enabled. The histories
 
-uniform bool EFX_HDR_UseAutoExposure < ui_category = "Exposure"; ui_label = "Enable Auto Exposure"; ui_tooltip = "Single control point for auto exposure (requires 'Enable Exposure'):\nwhen checked, the exposure-statistics/adaptation prepasses keep a\npersistent 1x1 history and the image uses the adapted scene exposure\non top of the manual Exposure (stops) offset. When unchecked the\nprepass state is simply carried forward."; > = false;
-uniform float EFX_HDR_MeteringWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Center-Weighted Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blends the regular full-frame metering grid toward a center-weighted\nphotographic meter: each grid tap is weighted by a radial falloff\nabout the Metering Center below (aspect-corrected, so the footprint\nstays circular on screen). 0 (the default) is the plain full-frame\nmean; 1 is the full center bias. Shapes every consumer of the metering\ngrid - the adapted exposure and the Guided Range Recovery scene mean -\nwith no extra pass."; > = 0.0;
-uniform float2 EFX_HDR_MeteringCenter < __UNIFORM_SLIDER_FLOAT2 ui_category = "Exposure"; ui_label = "Metering Center"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Focal point of the center-weighted metering falloff, in screen UV\n(0.5/0.5 = screen center). Only shapes the metering while\n'Center-Weighted Metering' is above 0."; > = float2(0.5, 0.5);
-uniform float EFX_HDR_LowKeyBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Low-Key Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Robust-statistics metering: downweights bright taps in the metering\ngrid so the auto-exposure adaptation is not fooled by bright outliers\n(sky, sun, headlights, bright lamp posts) that dominate the plain\nlog-mean and pull the adapted exposure too dark. Each tap is\nmultiplied by a Gaussian on its luminance (dark taps near luma 0 get\nfull weight, bright taps near luma 1 get a Gaussian-decayed weight);\nthe resulting 'low-key' mean approximates the scene's lower-percentile\nkey, the usual auto-exposure target for HDR scenes with bright skies.\n0 (the default) keeps the plain log-mean; 1 is the full low-key bias\n(bright outliers almost excluded). Shapes every consumer of the\nmetering grid - the adapted exposure and the Guided Range Recovery\nscene mean - with no extra pass."; > = 0.0;
-uniform float EFX_HDR_SplitMetering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Split Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Split metering: the metering grid integrates the shadow and highlight\npercentile bands around the 18% middle-gray anchor separately - the\nshadow band (fades in below middle gray) protects the key from bright\noutliers exactly like the Low-Key Bias above but as an anchor-relative\nband, while the highlight band (rises above middle gray) keeps\nhighlight information in the key - and blends the scene key between\nthe plain log-mean and the two band keys. 0 (the default) keeps the\nplain log-mean; higher values blend the adapted exposure toward the\nbalanced split key. Shapes every consumer of the metering grid, like\nthe metering controls above, with no extra pass."; > = 0.0;
-uniform float EFX_HDR_Exposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Exposure (Stops)"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Manual exposure offset in stops, added on top of the auto-exposure\nresult when Enable Auto Exposure is checked and its state is fresh."; > = 0.0;
-uniform float EFX_HDR_ExposureCompensation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Exposure Compensation"; ui_min = -2.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Offset added to the adapted auto-exposure result before the\nMinimum/Maximum clamps (camera-style exposure compensation): the\nadaptation itself converges to the same aim regardless, and the offset\nshifts the applied result."; > = 0.0;
-uniform float EFX_HDR_ExposureSpeedUp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Adaptation Speed Up"; ui_min = 0.1; ui_max = 12.0; ui_step = 0.1; ui_tooltip = "Temporal adaptation rate when the measured scene grows brighter;\nshared by auto exposure and the Adaptive Normalization bounds. The\ndown speed below controls darkening separately. Acts as the\ncontraction-rate baseline for the Pupil-Response slider below (at\nPupil-Response > 0, the contraction rate lerps from this value toward\n10.0, the ~0.1s fast-bright pupil contraction); at Pupil-Response 0\nthis slider alone drives the bright-side rate."; > = 3.0;
-uniform float EFX_HDR_ExposureSpeedDown < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Adaptation Speed Down"; ui_min = 0.1; ui_max = 12.0; ui_step = 0.1; ui_tooltip = "Temporal adaptation rate when the measured scene grows darker; usually\nset lower than the up speed to avoid pumping. Shared by auto exposure\nand Adaptive Normalization. Acts as the dilation-rate baseline for the\nPupil-Response slider below (at Pupil-Response > 0, the dilation rate\nlerps from this value toward 0.4, the ~2.5s slow-dark pupil dilation);\nat Pupil-Response 0 this slider alone drives the dark-side rate."; > = 1.5;
-uniform bool EFX_HDR_FreezeAdaptation < ui_category = "Exposure"; ui_label = "Freeze Adaptation"; ui_tooltip = "Freezes the temporal adaptation of BOTH auto exposure and Adaptive\nNormalization at their current state while checked: the statistics\nkeep measuring, but the stored history holds its last adapted value\n(re-tagged, so the keep-alive state machine stays alive and unchecking\nresumes seamlessly). The F10 reset key still reseeds. Invaluable for\ntuning the clamps against a locked exposure and for repeatable\nscreenshots."; > = false;
-uniform float EFX_HDR_PupilResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Pupil Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Opt-in eye-adaptation model that replaces the symmetric Adaptation\nSpeed Up/Down exponential moving average with an asymmetric\nlogarithmic pupil-response curve, modeling real human-eye adaptation:\nthe pupil contracts quickly when bright light hits (fast bright-side\nadaptation, ~0.1s, contraction rate lerps from Adaptation Speed Up\ntoward 10.0) and dilates slowly when light decreases (slow dark-side\nadaptation, ~2.5s, dilation rate lerps from Adaptation Speed Down\ntoward 0.4). The auto-exposure adaptation pass picks the contraction\nrate when the measured scene grows brighter and the dilation rate when\nit grows darker, so the pupil-response curve preserves the\nfast-on-brighten / slow-on-darken asymmetry. 0 (the default) keeps the\nsymmetric exponential moving average driven directly by the two speed\nsliders; 1 is the full pupil-response curve. Only affects the\nauto-exposure adaptation; the Adaptive Normalization bounds and every\nother consumer of the speed pair keep using the slider values\ndirectly."; > = 0.0;
-uniform float EFX_HDR_MinExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Minimum Exposure"; ui_min = -4.0; ui_max = 0.0; ui_step = 0.1; ui_tooltip = "Lower clamp (stops) on the adapted exposure plus compensation;\nprotects against night scenes driving the image to black. Only active\nwith auto exposure."; > = -4.0;
-uniform float EFX_HDR_MaxExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Maximum Exposure"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "Upper clamp (stops) on the adapted exposure plus compensation;\nprotects against dark scenes blowing the image out. Only active with\nauto exposure."; > = 4.0;
+uniform bool EFX_HDR_UseAutoExposure < ui_category = "Exposure"; ui_label = "Enable Auto Exposure"; ui_tooltip =
+        "Single control point for auto exposure (requires 'Enable\n"
+        "Exposure'):\n"
+        "when checked, the exposure-statistics/adaptation prepasses\n"
+        "keep a\n"
+        "persistent 1x1 history and the image uses the adapted scene\n"
+        "exposure\n"
+        "on top of the manual Exposure (stops) offset. When unchecked\n"
+        "the\n"
+        "prepass state is simply carried forward."; > = false;
+uniform float EFX_HDR_MeteringWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Center-Weighted Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blends the regular full-frame metering grid toward a\n"
+        "center-weighted\n"
+        "photographic meter: each grid tap is weighted by a radial\n"
+        "falloff\n"
+        "about the Metering Center below (aspect-corrected, so the\n"
+        "footprint\n"
+        "stays circular on screen). 0 (the default) is the plain\n"
+        "full-frame\n"
+        "mean; 1 is the full center bias."; > = 0.0;
+uniform float2 EFX_HDR_MeteringCenter < __UNIFORM_SLIDER_FLOAT2 ui_category = "Exposure"; ui_label = "Metering Center"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Focal point of the center-weighted metering falloff, in\n"
+        "screen UV\n"
+        "(0.5/0.5 = screen center). Only shapes the metering while\n"
+        "'Center-Weighted Metering' is above 0."; > = float2(0.5, 0.5);
+uniform float EFX_HDR_LowKeyBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Low-Key Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Robust-statistics metering: downweights bright taps in the\n"
+        "metering\n"
+        "grid so the auto-exposure adaptation is not fooled by bright\n"
+        "outliers\n"
+        "(sky, sun, headlights, bright lamp posts) that dominate the\n"
+        "plain\n"
+        "log-mean and pull the adapted exposure too dark."; > = 0.0;
+uniform float EFX_HDR_SplitMetering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Split Metering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Split metering: the metering grid integrates the shadow and\n"
+        "highlight\n"
+        "percentile bands around the 18% middle-gray anchor\n"
+        "separately - the\n"
+        "shadow band (fades in below middle gray) protects the key\n"
+        "from bright\n"
+        "outliers exactly like the Low-Key Bias above but as an\n"
+        "anchor-relative\n"
+        "band, while the highlight band (rises above middle gray)\n"
+        "keeps\n"
+        "highlight…"; > = 0.0;
+uniform float EFX_HDR_Exposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Exposure (Stops)"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Manual exposure offset in stops, added on top of the\n"
+        "auto-exposure\n"
+        "result when Enable Auto Exposure is checked and its state is\n"
+        "fresh."; > = 0.0;
+uniform float EFX_HDR_ExposureCompensation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Exposure Compensation"; ui_min = -2.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Offset added to the adapted auto-exposure result before the\n"
+        "Minimum/Maximum clamps (camera-style exposure compensation):\n"
+        "the\n"
+        "adaptation itself converges to the same aim regardless, and\n"
+        "the offset\n"
+        "shifts the applied result."; > = 0.0;
+uniform float EFX_HDR_ExposureSpeedUp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Adaptation Speed Up"; ui_min = 0.1; ui_max = 12.0; ui_step = 0.1; ui_tooltip =
+        "Temporal adaptation rate when the measured scene grows\n"
+        "brighter;\n"
+        "shared by auto exposure and the Adaptive Normalization\n"
+        "bounds. The\n"
+        "down speed below controls darkening separately."; > = 3.0;
+uniform float EFX_HDR_ExposureSpeedDown < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Adaptation Speed Down"; ui_min = 0.1; ui_max = 12.0; ui_step = 0.1; ui_tooltip =
+        "Temporal adaptation rate when the measured scene grows\n"
+        "darker; usually\n"
+        "set lower than the up speed to avoid pumping. Shared by auto\n"
+        "exposure\n"
+        "and Adaptive Normalization."; > = 1.5;
+uniform bool EFX_HDR_FreezeAdaptation < ui_category = "Exposure"; ui_label = "Freeze Adaptation"; ui_tooltip =
+        "Freezes the temporal adaptation of BOTH auto exposure and\n"
+        "Adaptive\n"
+        "Normalization at their current state while checked: the\n"
+        "statistics\n"
+        "keep measuring, but the stored history holds its last\n"
+        "adapted value\n"
+        "(re-tagged, so the keep-alive state machine stays alive and\n"
+        "unchecking\n"
+        "resumes seamlessly)."; > = false;
+uniform float EFX_HDR_PupilResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Pupil Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Opt-in eye-adaptation model that replaces the symmetric\n"
+        "Adaptation\n"
+        "Speed Up/Down exponential moving average with an asymmetric\n"
+        "logarithmic pupil-response curve, modeling real human-eye\n"
+        "adaptation:\n"
+        "the pupil contracts quickly when bright light hits (fast\n"
+        "bright-side\n"
+        "adaptation, ~0.1s, contraction rate lerps from Adaptation\n"
+        "Speed Up\n"
+        "toward 10.0) and dilates…"; > = 0.0;
+uniform float EFX_HDR_MinExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Minimum Exposure"; ui_min = -4.0; ui_max = 0.0; ui_step = 0.1; ui_tooltip =
+        "Lower clamp (stops) on the adapted exposure plus\n"
+        "compensation;\n"
+        "protects against night scenes driving the image to black.\n"
+        "Only active\n"
+        "with auto exposure."; > = -4.0;
+uniform float EFX_HDR_MaxExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Exposure"; ui_label = "Maximum Exposure"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Upper clamp (stops) on the adapted exposure plus\n"
+        "compensation;\n"
+        "protects against dark scenes blowing the image out. Only\n"
+        "active with\n"
+        "auto exposure."; > = 4.0;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -122,38 +335,169 @@ uniform float EFX_HDR_MaxExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Expos
 // NO Chromatic Aberration group: it is not a chromatic-aberration-capable
 // effect.
 // ---------------------------------------------------------------------------
-uniform bool EFX_HDR_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity. Blending is\nimplicitly active for this effect regardless of the framework's\nBlending settings. The blend region is scoped to the HDR presence\nunder the artistic blend modes (the suite-wide composite rule), so the\nlocal blend only re-touches the parts of the frame where the\nreconstruction is actually contributing.";  ui_category_closed = 1;> = false;
-uniform int EFX_HDR_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the HDR-reconstructed result: Normal composites\nthe result through the effect's own regional composition; Add through\nDarken are the classic per-channel blends; Color Dodge through Hard\nMix extend the set with the Photoshop-style separable equations and\nthe W3C non-separable Hue/Saturation/Color/Luminosity modes."; > = 0;
-uniform float EFX_HDR_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Final mix between the game image and the processed result."; > = 1.0;
+uniform bool EFX_HDR_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_HDR_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation."; > = 0;
+uniform float EFX_HDR_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the processed result."; > = 1.0;
 // Film Grain group (Override toggle first; the local grain rides this effect's
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
-uniform bool EFX_HDR_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where this effect is active,\nlayered on top of the framework's global full-screen grain pass. When\ndisabled, no local grain is applied here and the frame inherits the\nframework's global Film Grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_HDR_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is\nenabled - the same shared EFX_Grain_Apply family the framework's Film\nGrain Implementation routes to (Emulsion value-noise cells, Digital\nSensor gaussians, Energy Conservative white noise, Rotated Perlin\nfields, Gaussian Multiplicative gain, Density Perlin, Quantized\nHalide, Simplex Gradient)."; > = 0;
-uniform float EFX_HDR_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation)."; > = 0.0;
-uniform float EFX_HDR_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
-uniform float EFX_HDR_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on."; > = 0.18;
-uniform float EFX_HDR_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out."; > = 0.18;
-uniform float EFX_HDR_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out."; > = 0.5;
-uniform float EFX_HDR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain."; > = 0.0;
+uniform bool EFX_HDR_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_HDR_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system."; > = 0;
+uniform float EFX_HDR_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation)."; > = 0.0;
+uniform float EFX_HDR_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+uniform float EFX_HDR_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on."; > = 0.18;
+uniform float EFX_HDR_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.18;
+uniform float EFX_HDR_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.5;
+uniform float EFX_HDR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain."; > = 0.0;
 
-uniform bool EFX_HDR_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings. Depth is implicitly\nactive for this effect regardless of the framework's Depth Detection\ntoggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_HDR_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the processed result contributes, in ReShade normalized\nlinearized depth. Because every stage here is a global color\ntransform, the mask controls only the final contribution. Full Screen\npreserves full-frame behavior at zero extra cost; Foreground,\nMidground and Background gate the effect to one depth third of the\nscene; Custom Range uses the two sliders below. The near and far\nlayers are the culling points; Culling softness widens them into a\nsmooth transition."; > = 0;
-uniform float EFX_HDR_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset, in normalized\nlinearized depth (0 = near plane). Ignored by the other presets."; > = 0.0;
-uniform float EFX_HDR_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset, in normalized\nlinearized depth (1 = far plane / sky). Ignored by the other presets."; > = 1.0;
-uniform float EFX_HDR_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a\nhard step; larger values feather the near/far boundaries so the gate\nnever shows as a visible edge."; > = 0.02;
+uniform bool EFX_HDR_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_HDR_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the processed result contributes, in ReShade\n"
+        "normalized\n"
+        "linearized depth. Because every stage here is a global color\n"
+        "transform, the mask controls only the final contribution."; > = 0;
+uniform float EFX_HDR_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset, in\n"
+        "normalized\n"
+        "linearized depth (0 = near plane). Ignored by the other\n"
+        "presets."; > = 0.0;
+uniform float EFX_HDR_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset, in normalized\n"
+        "linearized depth (1 = far plane / sky). Ignored by the other\n"
+        "presets."; > = 1.0;
+uniform float EFX_HDR_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points. 0\n"
+        "produces a\n"
+        "hard step; larger values feather the near/far boundaries so\n"
+        "the gate\n"
+        "never shows as a visible edge."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_HDR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where the effect is active (the processed\noutput is masked to the HDR contribution region, resolved from the\nreconstruction's difference from the source). DD is implicitly active\nfor this effect (the local modes apply even if the framework's modes\nare Off). When disabled, the global full-screen settings from\nEchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_HDR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps.\nThe acceptance threshold is bit-depth aware, edges and detail above\nthe threshold are preserved, and the stage is skipped entirely while\nboth systems are Off."; > = 0;
-uniform float EFX_HDR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_HDR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_HDR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_HDR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_HDR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_HDR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto resolves through ReShade's runtime color-space macros (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_HDR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_HDR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_HDR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_HDR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_HDR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_HDR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_HDR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_HDR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto resolves through ReShade's runtime color-space macros\n"
+        "(reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
-uniform int EFX_HDR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Implementation Identifier\0Auto-Exposure State\0Exposure & HDR Reconstruction\0HDR Recovery & Push\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal,\nSplit Screen A/B against the framework-captured pristine frame, Raw\nEffect, Absolute Difference, Signed Contribution and the Depth Buffer\nlayer view). 6 identifies the active implementation by a color bar at\nthe bottom of the screen (amber = Guided Range Recovery, green =\nHighlight Expansion, rose = Adaptive Normalization). 7 shows the\nauto-exposure adaptation state, 8 the exposure-expanded input against\nthe normalized reconstruction, 9 the recovery/push/shadow\nclassification of the reconstruction. The tone-mapping, color-grading,\ngamut, LUT and film-look diagnostics live in the dedicated 'EchelonFX\n| Color Tone' effect. Views 10-12 show the shared Debanding &\nDithering diagnostics: 10 Banding Detection, 11 Debanding Contribution\nand 12 Dithering Signal. Debug views never modify settings or the\nnon-debug rendering path.";  ui_category_closed = 1;> = 0;
+uniform int EFX_HDR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Implementation Identifier\0Auto-Exposure State\0Exposure & HDR Reconstruction\0HDR Recovery & Push\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
+        "(Normal,\n"
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw\n"
+        "Effect, Absolute Difference, Signed Contribution and the\n"
+        "Depth Buffer\n"
+        "layer view).";  ui_category_closed = 1;> = 0;
 
 // One-pixel exposure statistics/adaptation state. All three textures remain
 // unpooled per the resource policy (ExposureStatsTex is per-frame scratch
@@ -1246,26 +1590,25 @@ technique EchelonFX_HDR <
         "*                   EchelonFX | HDR                    *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "HDR display adaptation with three implementations\n"
-        "behind one unified control contract.\n"
-        "\n"
-        "Guided Range Recovery: edge-aware base/detail split\n"
-        "  with SRS highlight recovery and shadow lift\n"
-        "Highlight Expansion: inverse-tonemap into headroom\n"
-        "  for a downstream tone operator\n"
-        "Adaptive Normalization: measured per-channel scene\n"
-        "  bounds stretched to the full display range\n"
-        "\n"
-        "A shared Exposure stage provides manual stops\n"
-        "and optional auto-exposure.\n"
-        "The display transform lives in\n"
-        "'EchelonFX | Color Tone'; order it after this effect.\n"
-        "Switching implementations preserves every setting\n"
-        "and all temporal state.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Adapts exposure and reconstructs highlight and       *\n"
+        "* shadow detail across scene luminance.                *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Guided Range Recovery: Rebuilds local contrast    *\n"
+        "*    around the measured scene range.                  *\n"
+        "*                                                      *\n"
+        "* 2. Highlight Expansion: Recovers and expands bright  *\n"
+        "*    highlight detail.                                 *\n"
+        "*                                                      *\n"
+        "* 3. Adaptive Normalization: Adjusts channel range     *\n"
+        "*    from measured scene values.                       *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Configure exposure separately from reconstruction    *\n"
+        "* Strength and Intensity.                              *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

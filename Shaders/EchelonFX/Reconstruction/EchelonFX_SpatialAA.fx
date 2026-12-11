@@ -22,20 +22,65 @@ SOFTWARE.
 
 EchelonFX | Spatial Anti-Aliasing
 
-Reduces spatial aliasing with edge detection and neighborhood resolves in a
-single pass.
+Reduces spatial aliasing with single-pass edge detection and neighborhood
+resolves.
 
 ===============================================================================*/
 
 
 #include "../Core/EchelonFX_Kernel.fxh"
-uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Luma Edge AA\0Color Edge AA\0Soft Spatial AA\0Directional 8-Tap Resolve\0SMAA-Style Edge Detect\0"; ui_tooltip = "Selects the single-pass spatial anti-aliasing method: luma/color edge detection, soft neighborhood averaging, directional 8-tap resolve, or SMAA-style pattern detection. Directional and pattern-based modes perform more neighborhood tests and blending work for better edge coverage. This effect uses no temporal history or motion vectors.";  ui_category_closed = 1;> = 0;
-uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Resolve support per tier. Luma/Color/Soft: 4-neighborhood at\nPerformance and Balanced, full 8-neighborhood at Quality, plus a\n2-pixel axial ring at Ultra. Directional 8-Tap: the 4 axial taps at\nPerformance, plus 4 diagonal taps at Balanced/Quality/Ultra with a\nstronger corner mix per tier (0.35/0.40/0.45). SMAA-Style: 1st-order\ncross at Performance, adds 2nd-order taps on the perpendicular axis at\nBalanced (U patterns), the counter-axis pair at Quality (L/Z patterns)\nand a 4-tap corner gather at Ultra. Performance also damps the edge\nmix to 65 percent. Global follows the shared quality level of\n'EchelonFX | Framework'. Every tier-conditional fetch folds out at\nStrength 0."; > = 1;
-uniform float EFX_AA_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Threshold"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Neighborhood luma (or per-channel) range above which pixels count as\nedges; lower values smooth more pixels, higher values limit the effect\nto strong edges."; > = 0.06;
-uniform float EFX_AA_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Maximum blend toward the neighborhood average on detected edges,\nbefore the edge gate and quality damping. 0 bypasses the effect with\nno neighbor sampling."; > = 0.6;
-uniform float EFX_AA_EdgeResponseFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Response Floor"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip = "The normalized edge-response dead zone: detected edges whose\nnormalized response falls at or below this floor receive no\nanti-aliasing regardless of Strength, and the response ramps to full\nstrength at edge 1.0. It is the second, normalized knee on top of the\nThreshold (which decides which luma ranges count as an edge at all).\nLower values respond to fainter edges (more smoothing of subtle\ngradients); higher values demand a stronger edge before any smoothing\nengages (keeps gentle detail crisp, concentrates the effect on hard\naliases). 0.35 (the default) is the tuned operating point; 0 responds\nto every detected edge. The depth-aware edge suppression's fetch gate\nkeys on the same floor."; > = 0.35;
-uniform float EFX_AA_SubpixelMix < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Subpixel Accuracy"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "SMAA-Style Edge Detect only: strength of the subpixel edge response.\nScales the subpixel offset blend, the 2nd-order pattern weights and\nthe Ultra corner gather alike, so 0 is exactly neutral at every tier\nand 1 is the full response at maximum Strength. 0.5 is the default\noperating point. Other implementations ignore this control."; > = 0.5;
-uniform bool EFX_AA_DepthAware < ui_category = "Spatial Anti-Aliasing"; ui_label = "Depth-Aware Edge Gating"; ui_tooltip = "When valid depth is available, suppresses edge detection across depth\ndiscontinuities so foreground silhouettes do not smear into the\nbackground (5 depth fetches per edge-candidate pixel). Disable for UI\nor overlay-only frames where depth is unavailable or unrepresentative."; > = true;
+uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Luma Edge AA\0Color Edge AA\0Soft Spatial AA\0Directional 8-Tap Resolve\0SMAA-Style Edge Detect\0"; ui_tooltip =
+        "Selects the single-pass spatial anti-aliasing method:\n"
+        "luma/color edge detection, soft neighborhood averaging,\n"
+        "directional 8-tap resolve, or SMAA-style pattern detection.\n"
+        "Directional and pattern-based modes perform more\n"
+        "neighborhood tests and blending work for better edge\n"
+        "coverage. This effect uses no temporal history or motion\n"
+        "vectors.";  ui_category_closed = 1;> = 0;
+uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform float EFX_AA_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Threshold"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Neighborhood luma (or per-channel) range above which pixels\n"
+        "count as\n"
+        "edges; lower values smooth more pixels, higher values limit\n"
+        "the effect\n"
+        "to strong edges."; > = 0.06;
+uniform float EFX_AA_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Maximum blend toward the neighborhood average on detected\n"
+        "edges,\n"
+        "before the edge gate and quality damping. 0 bypasses the\n"
+        "effect with\n"
+        "no neighbor sampling."; > = 0.6;
+uniform float EFX_AA_EdgeResponseFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Edge Response Floor"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "The normalized edge-response dead zone: detected edges whose\n"
+        "normalized response falls at or below this floor receive no\n"
+        "anti-aliasing regardless of Strength, and the response ramps\n"
+        "to full\n"
+        "strength at edge 1.0. It is the second, normalized knee on\n"
+        "top of the\n"
+        "Threshold (which decides which luma ranges count as an edge\n"
+        "at all)."; > = 0.35;
+uniform float EFX_AA_SubpixelMix < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Anti-Aliasing"; ui_label = "Subpixel Accuracy"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "SMAA-Style Edge Detect only: strength of the subpixel edge\n"
+        "response.\n"
+        "Scales the subpixel offset blend, the 2nd-order pattern\n"
+        "weights and\n"
+        "the Ultra corner gather alike, so 0 is exactly neutral at\n"
+        "every tier\n"
+        "and 1 is the full response at maximum Strength. 0.5 is the\n"
+        "default\n"
+        "operating point. Other implementations ignore this control."; > = 0.5;
+uniform bool EFX_AA_DepthAware < ui_category = "Spatial Anti-Aliasing"; ui_label = "Depth-Aware Edge Gating"; ui_tooltip =
+        "When valid depth is available, suppresses edge detection\n"
+        "across depth\n"
+        "discontinuities so foreground silhouettes do not smear into\n"
+        "the\n"
+        "background (5 depth fetches per edge-candidate pixel).\n"
+        "Disable for UI\n"
+        "or overlay-only frames where depth is unavailable or\n"
+        "unrepresentative."; > = true;
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
 // bufready_depth is silently dropped on ReShade 5.0+, so EFX_AA_DepthAvailable is
@@ -44,16 +89,77 @@ uniform bool EFX_AA_DepthAware < ui_category = "Spatial Anti-Aliasing"; ui_label
 uniform int   EFX_AA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_AA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_AA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, this effect applies its own Debanding & Dithering\nsettings below to its output, even when the framework's systems are\nOff. When disabled, the framework's full-screen Debanding & Dithering\npass has already been applied to the whole frame, so nothing is\nre-applied here.";  ui_category_closed = 1;> = false;
-uniform int EFX_AA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Debanding applied to this effect's output: Off costs nothing; Standard\nruns one neighborhood pass at the resolved sampling quality; Advanced\nadds a second pass at doubled radius for wider banding steps. Applies\nonly while 'Override Debanding & Dithering' is enabled."; > = 0;
-uniform float EFX_AA_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How far neighborhood samples within the detection threshold pull this\neffect's output toward the local average (0 = no change, 1 = full\npull). Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_AA_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Maximum distance, in LSB units of the output bit depth, for a\nneighborhood sample to count as banding evidence; larger differences\nare preserved as detail. Applies only while 'Override Debanding &\nDithering' is enabled."; > = 1.0;
-uniform int EFX_AA_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Tap count of the debanding neighborhood: Performance and Balanced\nsample 4 taps in one iteration, Quality and Ultra run two iterations\n(8 taps) with Ultra fading acceptance smoothly. Global follows the\nshared quality level of 'EchelonFX | Framework'. Applies only while\n'Override Debanding & Dithering' is enabled."; > = 4;
-uniform int EFX_AA_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Dither added to this effect's output after debanding: Off, Ordered\n(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked blue-noise\ntile). Both are temporally stable and bounded to half an LSB of the\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_AA_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output bit depth.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
-uniform int EFX_AA_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Bit depth the debanding threshold and dither amplitude refer to: Auto\nuses the back-buffer depth (10 bits on HDR10 encodings, FP16 precision\non scRGB); the manual entries override the detection. Applies only\nwhile 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_AA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Debanding applied to this effect's output: Off costs\n"
+        "nothing; Standard\n"
+        "runs one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced\n"
+        "adds a second pass at doubled radius for wider banding\n"
+        "steps. Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform float EFX_AA_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How far neighborhood samples within the detection threshold\n"
+        "pull this\n"
+        "effect's output toward the local average (0 = no change, 1 =\n"
+        "full\n"
+        "pull). Applies only while 'Override Debanding & Dithering'\n"
+        "is enabled."; > = 0.75;
+uniform float EFX_AA_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Maximum distance, in LSB units of the output bit depth, for\n"
+        "a\n"
+        "neighborhood sample to count as banding evidence; larger\n"
+        "differences\n"
+        "are preserved as detail. Applies only while 'Override\n"
+        "Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
+uniform int EFX_AA_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Tap count of the debanding neighborhood: Performance and\n"
+        "Balanced\n"
+        "sample 4 taps in one iteration, Quality and Ultra run two\n"
+        "iterations\n"
+        "(8 taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the\n"
+        "shared quality level of 'EchelonFX | Framework'. Applies\n"
+        "only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 4;
+uniform int EFX_AA_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Dither added to this effect's output after debanding: Off,\n"
+        "Ordered\n"
+        "(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked\n"
+        "blue-noise\n"
+        "tile). Both are temporally stable and bounded to half an LSB\n"
+        "of the\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 0;
+uniform float EFX_AA_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output\n"
+        "bit depth.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
+uniform int EFX_AA_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Bit depth the debanding threshold and dither amplitude refer\n"
+        "to: Auto\n"
+        "uses the back-buffer depth (10 bits on HDR10 encodings, FP16\n"
+        "precision\n"
+        "on scRGB); the manual entries override the detection.\n"
+        "Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_AA_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Edge Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views. 0-5 shared: Normal, Split Screen A/B against the\npristine frame, Raw Effect, Absolute Difference, Signed Contribution,\nDepth Buffer. 6 Edge Mask (detected edge strength). 7-9 Debanding &\nDithering: Banding Detection (green acceptance evidence over a dimmed\nimage), Debanding Contribution (x4), Dithering Signal (x8).";  ui_category_closed = 1;> = 0;
+uniform int EFX_AA_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Edge Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
+        "against the\n"
+        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution,\n"
+        "Depth Buffer. 6 Edge Mask (detected edge strength). 7-9\n"
+        "Debanding &\n"
+        "Dithering: Banding Detection (green acceptance evidence over\n"
+        "a dimmed\n"
+        "image), Debanding Contribution (x4), Dithering Signal (x8).";  ui_category_closed = 1;> = 0;
 
 // SMAA-Style Edge Detect helpers (single-pass SMAA 1x lineage).
 // The cross-blend weights pattern needs only the existing 1st-order cross
@@ -509,24 +615,30 @@ technique EchelonFX_SpatialAA <
         "*          EchelonFX | Spatial Anti-Aliasing           *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Single-pass spatial edge anti-aliasing. Detects\n"
-        "edges from luma or per-channel color range and\n"
-        "resolves them with weighted spatial averaging or a\n"
-        "directional 8-neighbor resolve.\n"
-        "\n"
-        "Luma Edge AA: luma-range edges, 4-neighbor mean\n"
-        "Color Edge AA: color-range edges, 4-neighbor mean\n"
-        "Soft Spatial AA: center-weighted neighborhood mean\n"
-        "Directional 8-Tap Resolve: averages across the\n"
-        "  dominant gradient (perpendicular to the edge)\n"
-        "SMAA-Style Edge Detect: SMAA 1x cross-blend,\n"
-        "  U/L/Z patterns and a subpixel offset blend\n"
-        "\n"
-        "Not temporal AA - no motion vectors or history buffers.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Reduces spatial aliasing by detecting edges and      *\n"
+        "* blending neighboring pixels in one pass.             *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Luma Edge AA: Detects edges from luminance        *\n"
+        "*    differences.                                      *\n"
+        "*                                                      *\n"
+        "* 2. Color Edge AA: Detects edges from per-channel     *\n"
+        "*    color differences.                                *\n"
+        "*                                                      *\n"
+        "* 3. Soft Spatial AA: Applies a softened neighborhood  *\n"
+        "*    average.                                          *\n"
+        "*                                                      *\n"
+        "* 4. Directional 8-Tap Resolve: Uses directional       *\n"
+        "*    samples for edge-aware blending.                  *\n"
+        "*                                                      *\n"
+        "* 5. SMAA-Style Edge Detect: Detects common edge       *\n"
+        "*    patterns before neighborhood blending.            *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Uses no temporal history or motion vectors.          *\n"
+        "*                                                      *\n"
+        "********************************************************";
     // Enforce the category display order so the primary group leads, the
     // Debanding & Dithering group sits before Debug, and the spatial-only
     // effect carries no Motion Vectors group (ReShade sorts categories

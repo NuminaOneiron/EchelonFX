@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Adaptive Lens
 
-Combines lens dirt, flare, anamorphic streaks and vignette using existing
-scene light; each optical module can be configured independently.
+Adds lens dirt, optical flares, anamorphic streaks, and vignette using
+existing scene light.
 
 ===============================================================================*/
 
@@ -117,15 +117,44 @@ sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   Addre
 // ---------------------------------------------------------------------------
 // 1. Adaptive Lens (master enablement, quality)
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip = "Master switch for Adaptive Lens. Off bypasses the dirt, flare, and vignette modules and their optical work; on activates only the modules enabled below. Module-specific settings remain unchanged.";  ui_category_closed = 1;> = false;
+uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip =
+        "Master switch for Adaptive Lens. Off bypasses the dirt,\n"
+        "flare, and vignette modules and their optical work; on\n"
+        "activates only the modules enabled below. Module-specific\n"
+        "settings remain unchanged.";  ui_category_closed = 1;> = false;
 
-uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Computational fidelity of the optical sampling. The source-mask\nneighborhood average uses 1 tap at Performance, 5 at Balanced, 9 at\nQuality and 13 at Ultra. The light-tracking shaft's zoom-blur uses 9 /\n13 / 17 / 21 taps (Performance / Balanced / Quality / Ultra) for a\nsmoother ray composite. The ambient dirt diffusion chain, the\nanamorphic streak chain, the flare chain and the Chapman replica loop\nare not quality-scaled - their cost is fixed by their own structure.\nQuality scales cost and fidelity, never light intensity. Global\nfollows the shared quality level of the 'EchelonFX | Framework'\neffect."; > = 1;
+uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
 
-uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip = "Sensitivity of the lens presence mask to the dirt layers: the mask\ndecides where the local Override systems (Chromatic Aberration fringe,\nfilm grain, Debanding & Dithering, the blend region) land around the\nlens dirt and how quickly they reach full strength at the grime's\nluminance. Higher values engage the local systems on fainter dirt\n(grain and fringe creep onto thin grime); lower values demand bright,\ndense dirt before anything engages. 27 (the default) is the tuned\noperating point. Neutral while every lens feature is off (the mask is\nzero regardless) and while all Override toggles are off (the\nframework's full-screen systems apply)."; > = 27.0;
+uniform float EFX_AL_DirtPresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Dirt Presence Gain"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
+        "Sensitivity of the lens presence mask to the dirt layers:\n"
+        "the mask\n"
+        "decides where the local Override systems (Chromatic\n"
+        "Aberration fringe,\n"
+        "film grain, Debanding & Dithering, the blend region) land\n"
+        "around the\n"
+        "lens dirt and how quickly they reach full strength at the\n"
+        "grime's\n"
+        "luminance."; > = 27.0;
 
-uniform float EFX_AL_FlarePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Flare Presence Gain"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "Sensitivity of the lens presence mask to the flare sprite: the\nsprite's diffused luminance, amplified by this gain, decides where the\nlocal Override systems (Chromatic Aberration fringe, film grain,\nDebanding & Dithering, the blend region) land around the flare and how\nquickly they reach full strength. Higher values engage the local\nsystems on dimmer sprites; lower values demand a bright core first. 4\n(the default) is the tuned operating point. Neutral while every lens\nfeature is off (the mask is zero regardless) and while all Override\ntoggles are off (the framework's full-screen systems apply)."; > = 4.0;
+uniform float EFX_AL_FlarePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Flare Presence Gain"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
+        "Sensitivity of the lens presence mask to the flare sprite:\n"
+        "the\n"
+        "sprite's diffused luminance, amplified by this gain, decides\n"
+        "where the\n"
+        "local Override systems (Chromatic Aberration fringe, film\n"
+        "grain,\n"
+        "Debanding & Dithering, the blend region) land around the\n"
+        "flare and how\n"
+        "quickly they reach full strength."; > = 4.0;
 
-uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Vignette Presence Gain"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Scales vignette contribution to the lens-presence mask used by local\noverrides. 0 excludes it; 1 preserves full vignette presence."; > = 1.0;
+uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Lens"; ui_label = "Vignette Presence Gain"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales vignette contribution to the lens-presence mask used\n"
+        "by local\n"
+        "overrides. 0 excludes it; 1 preserves full vignette\n"
+        "presence."; > = 1.0;
 
 
 // ---------------------------------------------------------------------------
@@ -139,73 +168,329 @@ uniform float EFX_AL_VignettePresenceGain < __UNIFORM_SLIDER_FLOAT1 ui_category 
 //    Scatter controls were removed — minimal visual contribution)
 // ---------------------------------------------------------------------------
 // --- Framework: the ambient dirt pathway (Layer A) ---
-uniform int EFX_AL_DirtAmbientHeader < ui_type = "radio"; ui_category = "Lens Dirt"; ui_label = " "; ui_text = "\nLens Dirt : Ambient Dirt"; ui_tooltip = "Section label, not a functional control. The settings below configure\nambient dirt.";  ui_category_closed = 1;> = 0;
+uniform int EFX_AL_DirtAmbientHeader < ui_type = "radio"; ui_category = "Lens Dirt"; ui_label = " "; ui_text = "\nLens Dirt : Ambient Dirt"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "ambient dirt.";  ui_category_closed = 1;> = 0;
 
-uniform bool EFX_AL_UseAmbientDirt < ui_category = "Lens Dirt"; ui_label = "Enable Ambient Dirt"; ui_tooltip = "Toggle the ambient dirt pathway: the quadratic bright-pass diffused by\na 12-pass (H,V) 9-tap Gaussian at 1/16 resolution, the clamped\nmirrored light field, the center-weighted smart-weight gate (Dirt Lens\nThreshold / Dirt Lens Intensity, 0.85 ceiling), the four-step lens\naccumulation through this layer's dirt texture, and the Light\nIntensity screen blend with the low-luminance fallback. When on, the\nflares also interact with this layer's dirt texture (the grime absorbs\nflare light). When off, the whole chain, including its passes, writes\nzero. Works on existing scene light only."; > = false;
+uniform bool EFX_AL_UseAmbientDirt < ui_category = "Lens Dirt"; ui_label = "Enable Ambient Dirt"; ui_tooltip =
+        "Toggle the ambient dirt pathway: the quadratic bright-pass\n"
+        "diffused by\n"
+        "a 12-pass (H,V) 9-tap Gaussian at 1/16 resolution, the\n"
+        "clamped\n"
+        "mirrored light field, the center-weighted smart-weight gate\n"
+        "(Dirt Lens\n"
+        "Threshold / Dirt Lens Intensity, 0.85 ceiling), the\n"
+        "four-step lens\n"
+        "accumulation through this layer's dirt texture, and the\n"
+        "Light\n"
+        "Intensity screen blend…"; > = false;
 
-uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "Texture used by the ambient dirt pathway. Built-in textures appear\nfirst, followed by available EchelonFX lens-dirt assets."; > = 0;
+uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip =
+        "Texture used by the ambient dirt pathway. Built-in textures\n"
+        "appear\n"
+        "first, followed by available EchelonFX lens-dirt assets."; > = 0;
 
-uniform float EFX_AL_AmbientDirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The ambient layer's dirt coverage multiplier: scales the dirt\ntexture's effective opacity before the pathway uses the pattern, and\nscales the flare interaction's grime occlusion. 0 = no coverage (the\npattern vanishes); 1 = full coverage. A pure attenuation multiplier -\nnever adds light."; > = 1.0;
+uniform float EFX_AL_AmbientDirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The ambient layer's dirt coverage multiplier: scales the\n"
+        "dirt\n"
+        "texture's effective opacity before the pathway uses the\n"
+        "pattern, and\n"
+        "scales the flare interaction's grime occlusion. 0 = no\n"
+        "coverage (the\n"
+        "pattern vanishes); 1 = full coverage. A pure attenuation\n"
+        "multiplier -\n"
+        "never adds light."; > = 1.0;
 
-uniform int EFX_AL_AmbientDirtInvertH < ui_category = "Lens Dirt"; ui_label = "Horizontal Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip = "Choose the horizontal orientation of the dirt texture. Normal\npreserves source orientation; Mirrored flips the pattern along this\naxis."; > = 0;
+uniform int EFX_AL_AmbientDirtInvertH < ui_category = "Lens Dirt"; ui_label = "Horizontal Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip =
+        "Choose the horizontal orientation of the dirt texture.\n"
+        "Normal\n"
+        "preserves source orientation; Mirrored flips the pattern\n"
+        "along this\n"
+        "axis."; > = 0;
 
-uniform int EFX_AL_AmbientDirtInvertV < ui_category = "Lens Dirt"; ui_label = "Vertical Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip = "Choose the vertical orientation of the dirt texture. Normal preserves\nsource orientation; Mirrored flips the pattern along this axis."; > = 0;
+uniform int EFX_AL_AmbientDirtInvertV < ui_category = "Lens Dirt"; ui_label = "Vertical Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip =
+        "Choose the vertical orientation of the dirt texture. Normal\n"
+        "preserves\n"
+        "source orientation; Mirrored flips the pattern along this\n"
+        "axis."; > = 0;
 
-uniform float EFX_AL_AmbientDirtSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The ambient layer's dirt texture sharpness. Positive values sharpen\n(an unsharp-mask residual against a 4-tap neighborhood - crisper grime\nedges); negative values soften (a blend toward the blurred\nneighborhood - hazier, gentler grime); 0 = the native texture. A\nbounded reweighting of the texture's own pattern - never adds light."; > = 0.0;
+uniform float EFX_AL_AmbientDirtSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The ambient layer's dirt texture sharpness. Positive values\n"
+        "sharpen\n"
+        "(an unsharp-mask residual against a 4-tap neighborhood -\n"
+        "crisper grime\n"
+        "edges); negative values soften (a blend toward the blurred\n"
+        "neighborhood - hazier, gentler grime); 0 = the native\n"
+        "texture. A\n"
+        "bounded reweighting of the texture's own pattern - never\n"
+        "adds light."; > = 0.0;
 
-uniform float EFX_AL_AmbientDirtGate < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Bright-Pass Gate"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Brightness threshold subtracted from the quadratic-saturation\nbright-pass inside the diffusion passes. Higher values suppress more\nof the diffused field (only the brightest sources pass); lower values\nlet mid-tone scene light contribute. 0 = the whole frame is eligible;\nthe diffusion still emphasizes bright sources through the quadratic\nsaturation. A bounded read of existing scene luminance - it does not\nbrighten anything."; > = 0.05;
+uniform float EFX_AL_AmbientDirtGate < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Bright-Pass Gate"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Brightness threshold subtracted from the\n"
+        "quadratic-saturation\n"
+        "bright-pass inside the diffusion passes. Higher values\n"
+        "suppress more\n"
+        "of the diffused field (only the brightest sources pass);\n"
+        "lower values\n"
+        "let mid-tone scene light contribute."; > = 0.05;
 
-uniform float EFX_AL_AmbientDirtLensThresh < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Lens Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip = "The Dirt Lens Threshold: the smart-weight gate ceiling max(1.8 * this\n- (brightField * centerProximity)^4, 0). Governs WHERE the lens light\nfield stays visible; pair with Dirt Lens Intensity for magnitude."; > = 0.5;
+uniform float EFX_AL_AmbientDirtLensThresh < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Lens Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
+        "The Dirt Lens Threshold: the smart-weight gate ceiling\n"
+        "max(1.8 * this\n"
+        "- (brightField * centerProximity)^4, 0). Governs WHERE the\n"
+        "lens light\n"
+        "field stays visible; pair with Dirt Lens Intensity for\n"
+        "magnitude."; > = 0.5;
 
-uniform float EFX_AL_AmbientDirtLensInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Lens Intensity"; ui_min = 0.0; ui_max = 10.0; ui_step = 0.1; ui_tooltip = "The Dirt Lens Intensity: the linear gain of the smart weight (default\n2.0). The weight saturates at the 0.85 ceiling - beyond it, higher\nvalues change nothing."; > = 2.0;
+uniform float EFX_AL_AmbientDirtLensInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Lens Intensity"; ui_min = 0.0; ui_max = 10.0; ui_step = 0.1; ui_tooltip =
+        "The Dirt Lens Intensity: the linear gain of the smart weight\n"
+        "(default\n"
+        "2.0). The weight saturates at the 0.85 ceiling - beyond it,\n"
+        "higher\n"
+        "values change nothing."; > = 2.0;
 
-uniform float EFX_AL_AmbientDirtLightInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Light Intensity"; ui_min = 0.0; ui_max = 20.0; ui_step = 0.05; ui_tooltip = "The Light Intensity (default 10.15): screen-blend factor between the\nframe and the dirt/bright-field composite. Values above 1 extrapolate\npast the screen blend - this is the magnitude chain (the clamped 0.037\ncarrier times this factor is what makes the artifacts visible), not a\nbrightness slider. 0 = the pathway is bypassed."; > = 10.15;
+uniform float EFX_AL_AmbientDirtLightInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Light Intensity"; ui_min = 0.0; ui_max = 20.0; ui_step = 0.05; ui_tooltip =
+        "The Light Intensity (default 10.15): screen-blend factor\n"
+        "between the\n"
+        "frame and the dirt/bright-field composite. Values above 1\n"
+        "extrapolate\n"
+        "past the screen blend - this is the magnitude chain (the\n"
+        "clamped 0.037\n"
+        "carrier times this factor is what makes the artifacts\n"
+        "visible), not a\n"
+        "brightness slider. 0 = the pathway is bypassed."; > = 10.15;
 
-uniform float EFX_AL_AmbientDirtInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Intensity of the dirt-driven light field: the gain on the bright-field\nterms the pathway adds (the dirt-overlay blend and the light the dirt\ntexture intercepts). 0 disables those accumulation terms (the pathway\nthen runs the clamped bright field with the smart-weight lens\naccumulation only)."; > = 2.0;
+uniform float EFX_AL_AmbientDirtInt < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Intensity of the dirt-driven light field: the gain on the\n"
+        "bright-field\n"
+        "terms the pathway adds (the dirt-overlay blend and the light\n"
+        "the dirt\n"
+        "texture intercepts). 0 disables those accumulation terms\n"
+        "(the pathway\n"
+        "then runs the clamped bright field with the smart-weight\n"
+        "lens\n"
+        "accumulation only)."; > = 2.0;
 
-uniform float EFX_AL_AmbientDirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend strength of the dirt texture overlay against the\nbright-field-modulated path. 0 = the dirt pattern modulates the bright\nfield itself (the texture shapes where the light catches grime); 1 =\nthe raw texture multiplies the bright field (a visible texture overlay\ndriven by the light). Intermediate values blend the two paths."; > = 0.5;
+uniform float EFX_AL_AmbientDirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blend strength of the dirt texture overlay against the\n"
+        "bright-field-modulated path. 0 = the dirt pattern modulates\n"
+        "the bright\n"
+        "field itself (the texture shapes where the light catches\n"
+        "grime); 1 =\n"
+        "the raw texture multiplies the bright field (a visible\n"
+        "texture overlay\n"
+        "driven by the light). Intermediate values blend the two\n"
+        "paths."; > = 0.5;
 
-uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\nCustom. Texture is the default. Chromaticity Luma uses source\nchromaticity at the Dirt Tint luma; Luminance Hue uses Dirt Tint\nhue/chroma at the source luma."; > = 0;
+uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+        "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue,\n"
+        "Source,\n"
+        "Custom. Texture is the default. Chromaticity Luma uses\n"
+        "source\n"
+        "chromaticity at the Dirt Tint luma; Luminance Hue uses Dirt\n"
+        "Tint\n"
+        "hue/chroma at the source luma."; > = 0;
 
-uniform float3 EFX_AL_AmbientDirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip = "The AMBIENT layer's custom dirt tint used when its Color Tint Mode is\nCustom (a warm lens-grime hue by default - the same value the layer's\nNatural preset carries, so Custom starts exactly where Natural is).\nOnly reweights the existing light's per-channel intensity - it never\nadds light."; > = float3(0.82, 0.72, 0.58);
+uniform float3 EFX_AL_AmbientDirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip =
+        "The AMBIENT layer's custom dirt tint used when its Color\n"
+        "Tint Mode is\n"
+        "Custom (a warm lens-grime hue by default - the same value\n"
+        "the layer's\n"
+        "Natural preset carries, so Custom starts exactly where\n"
+        "Natural is).\n"
+        "Only reweights the existing light's per-channel intensity -\n"
+        "it never\n"
+        "adds light."; > = float3(0.82, 0.72, 0.58);
 
-uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the ambient layer's selected tint into its dirt color. In\nTexture mode (the default), 0 keeps the dirt texture's own color and 1\napplies a soft 50% luminance lift (texColor * 1.5) - a gentle\nbrightening that keeps the dirt's natural hue and saturation; in\nChroma mode, blends toward the light's dominant chromaticity (warm\nsources tint the dirt warm); in Source mode, blends toward the pixel's\nraw source color; in Natural / Chromaticity Luma / Luminance Hue /\nCustom mode, blends toward the selected palette color. The single\nblend control for every tint mode."; > = 0.5;
+uniform float EFX_AL_AmbientDirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blend of the ambient layer's selected tint into its dirt\n"
+        "color. In\n"
+        "Texture mode (the default), 0 keeps the dirt texture's own\n"
+        "color and 1\n"
+        "applies a soft 50% luminance lift (texColor * 1.5) - a\n"
+        "gentle\n"
+        "brightening that keeps the dirt's natural hue and\n"
+        "saturation; in\n"
+        "Chroma mode, blends toward the light's dominant chromaticity\n"
+        "(warm\n"
+        "sources tint the dirt…"; > = 0.5;
 
-uniform float EFX_AL_AmbientDirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The AMBIENT layer's chroma adaptation: progressively couples the\nresolved dirt tint toward the scene's dominant light-source\nchromaticity (a shared 8-tap luminance-weighted ring estimate),\nkeeping the tint's own luminance - warm scene light warms the grime,\ncool light cools it, neutral light leaves it untouched. Works on top\nof ANY Color Tint Mode (unlike the Chroma mode, which replaces the\ntint outright, adaptation blends it continuously), so the layer keeps\nits tuned character while inheriting the environment's hue. 0 (the\ndefault) keeps the resolved tint unchanged; 1.0 fully adopts the\ndominant chroma. The estimate is fetched once per pixel and shared\nwith the modulation layer's own Color Adaptation (both defaulting to\n0, the ring's 8 marginal fetches never execute)."; > = 0.0;
+uniform float EFX_AL_AmbientDirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The AMBIENT layer's chroma adaptation: progressively couples\n"
+        "the\n"
+        "resolved dirt tint toward the scene's dominant light-source\n"
+        "chromaticity (a shared 8-tap luminance-weighted ring\n"
+        "estimate),\n"
+        "keeping the tint's own luminance - warm scene light warms\n"
+        "the grime,\n"
+        "cool light cools it, neutral light leaves it untouched."; > = 0.0;
 
-uniform int EFX_AL_DirtModulationHeader < ui_type = "radio"; ui_category = "Lens Dirt"; ui_label = " "; ui_text = "\nLens Dirt : Dirt Modulation"; ui_tooltip = "Section label, not a functional control. The settings below configure\ndirt modulation."; > = 0;
+uniform int EFX_AL_DirtModulationHeader < ui_type = "radio"; ui_category = "Lens Dirt"; ui_label = " "; ui_text = "\nLens Dirt : Dirt Modulation"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "dirt modulation."; > = 0;
 
-uniform bool EFX_AL_UseLensDirt < ui_category = "Lens Dirt"; ui_label = "Enable Dirt Modulation"; ui_tooltip = "Toggle the dirt modulation pathway: this layer's dirt texture coverage\n(its own texture, sharpness, inversion, color mode and coverage\nsettings below) attenuates the frame where the source mask makes it\nvisible, with the light-driven Dirt Texture Overlay painted back on\ntop and tinted through this layer's own color settings. Lens dirt\nblocks existing light - it never generates new light or bloom. Layers\nwith the ambient dirt pathway above for multi-layered dirt\ncomposition."; > = false;
+uniform bool EFX_AL_UseLensDirt < ui_category = "Lens Dirt"; ui_label = "Enable Dirt Modulation"; ui_tooltip =
+        "Toggle the dirt modulation pathway: this layer's dirt\n"
+        "texture coverage\n"
+        "(its own texture, sharpness, inversion, color mode and\n"
+        "coverage\n"
+        "settings below) attenuates the frame where the source mask\n"
+        "makes it\n"
+        "visible, with the light-driven Dirt Texture Overlay painted\n"
+        "back on\n"
+        "top and tinted through this layer's own color settings."; > = false;
 
-uniform int EFX_AL_DirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip = "Texture used by the dirt-modulation pathway. Built-in textures appear\nfirst, followed by available EchelonFX lens-dirt assets."; > = 0;
+uniform int EFX_AL_DirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip =
+        "Texture used by the dirt-modulation pathway. Built-in\n"
+        "textures appear\n"
+        "first, followed by available EchelonFX lens-dirt assets."; > = 0;
 
-uniform float EFX_AL_DirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The modulation layer's dirt coverage multiplier: scales the dirt\ntexture's effective opacity before the pathway uses the pattern. 0 =\nno coverage (the modulation pathway attenuates nothing); 1 = full\ncoverage. A pure attenuation multiplier - never adds light."; > = 1.0;
+uniform float EFX_AL_DirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The modulation layer's dirt coverage multiplier: scales the\n"
+        "dirt\n"
+        "texture's effective opacity before the pathway uses the\n"
+        "pattern. 0 =\n"
+        "no coverage (the modulation pathway attenuates nothing); 1 =\n"
+        "full\n"
+        "coverage. A pure attenuation multiplier - never adds light."; > = 1.0;
 
-uniform int EFX_AL_DirtInvertH < ui_category = "Lens Dirt"; ui_label = "Horizontal Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip = "Choose the horizontal orientation of the dirt texture. Normal\npreserves source orientation; Mirrored flips the pattern along this\naxis."; > = 0;
+uniform int EFX_AL_DirtInvertH < ui_category = "Lens Dirt"; ui_label = "Horizontal Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip =
+        "Choose the horizontal orientation of the dirt texture.\n"
+        "Normal\n"
+        "preserves source orientation; Mirrored flips the pattern\n"
+        "along this\n"
+        "axis."; > = 0;
 
-uniform int EFX_AL_DirtInvertV < ui_category = "Lens Dirt"; ui_label = "Vertical Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip = "Choose the vertical orientation of the dirt texture. Normal preserves\nsource orientation; Mirrored flips the pattern along this axis."; > = 0;
+uniform int EFX_AL_DirtInvertV < ui_category = "Lens Dirt"; ui_label = "Vertical Texture Orientation"; ui_type = "combo"; ui_items = "Normal\0Mirrored\0"; ui_tooltip =
+        "Choose the vertical orientation of the dirt texture. Normal\n"
+        "preserves\n"
+        "source orientation; Mirrored flips the pattern along this\n"
+        "axis."; > = 0;
 
-uniform float EFX_AL_DirtSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The modulation layer's dirt texture sharpness. Positive values sharpen\n(an unsharp-mask residual against a 4-tap neighborhood - crisper grime\nedges); negative values soften (a blend toward the blurred\nneighborhood - hazier, gentler grime); 0 = the native texture. A\nbounded reweighting of the texture's own pattern - never adds light."; > = 0.0;
+uniform float EFX_AL_DirtSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The modulation layer's dirt texture sharpness. Positive\n"
+        "values sharpen\n"
+        "(an unsharp-mask residual against a 4-tap neighborhood -\n"
+        "crisper grime\n"
+        "edges); negative values soften (a blend toward the blurred\n"
+        "neighborhood - hazier, gentler grime); 0 = the native\n"
+        "texture. A\n"
+        "bounded reweighting of the texture's own pattern - never\n"
+        "adds light."; > = 0.0;
 
-uniform float EFX_AL_DirtThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Source Sensitivity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip = "Luminance threshold for the source mask that drives dirt visibility.\nBrighter scene regions make the dirt attenuation more visible; dark\nregions leave the frame untouched. 0 = the whole frame is eligible;\nhigher = only bright regions show the dirt. A bounded read of existing\nscene luminance - it does not brighten anything."; > = 0.6;
+uniform float EFX_AL_DirtThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Source Sensitivity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
+        "Luminance threshold for the source mask that drives dirt\n"
+        "visibility.\n"
+        "Brighter scene regions make the dirt attenuation more\n"
+        "visible; dark\n"
+        "regions leave the frame untouched. 0 = the whole frame is\n"
+        "eligible;\n"
+        "higher = only bright regions show the dirt. A bounded read\n"
+        "of existing\n"
+        "scene luminance - it does not brighten anything."; > = 0.6;
 
-uniform float EFX_AL_LightLocalThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Light Local Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dirt Modulation only: the brightness threshold below which the\nlight-driven Dirt Texture Overlay contributes nothing (only scene\nregions brighter than this get the dirt overlay). 0.3 (the default) is\nthe balanced setting; lower values admit dimmer scene regions (more\ndirt overlay in low light); higher values tighten the overlay to the\nbrightest regions only. Neutral for the ambient dirt pathway and every\nother effect."; > = 0.3;
+uniform float EFX_AL_LightLocalThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Light Local Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Dirt Modulation only: the brightness threshold below which\n"
+        "the\n"
+        "light-driven Dirt Texture Overlay contributes nothing (only\n"
+        "scene\n"
+        "regions brighter than this get the dirt overlay). 0.3 (the\n"
+        "default) is\n"
+        "the balanced setting; lower values admit dimmer scene\n"
+        "regions (more\n"
+        "dirt overlay in low light); higher values tighten the\n"
+        "overlay to the\n"
+        "brightest regions only."; > = 0.3;
 
-uniform float EFX_AL_DirtStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Modulation Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How strongly the dirt coverage attenuates the frame where the source\nmask makes it visible. 0 = no attenuation and no dirt-texture overlay\n(the coverage path is bypassed entirely, and because the overlay's\nmagnitude follows this strength too, the overlay is silent as well); 1\n= full coverage attenuation. The only light-adding term is the Dirt\nTexture Overlay above (it paints the dirt pattern back on top, scaled\nby this strength and the scene's light presence); the attenuation\nitself never adds light."; > = 0.8;
+uniform float EFX_AL_DirtStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Modulation Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How strongly the dirt coverage attenuates the frame where\n"
+        "the source\n"
+        "mask makes it visible. 0 = no attenuation and no\n"
+        "dirt-texture overlay\n"
+        "(the coverage path is bypassed entirely, and because the\n"
+        "overlay's\n"
+        "magnitude follows this strength too, the overlay is silent\n"
+        "as well); 1\n"
+        "= full coverage attenuation."; > = 0.8;
 
-uniform float EFX_AL_DirtAmbient < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Atmospheric Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How much the dirt responds to the WIDER light field (heavy\natmosphere/fog) vs the per-pixel local light. The wide field is a\nbounded neighborhood average of the source mask (the 1/5/9/13-tap\nquality-scaled neighborhood described under Quality - not a\nfull-screen average): higher values let bright surroundings make the\ndirt visible on dimmer pixels. At the Performance quality level the\nneighborhood average degrades to the per-pixel mask, for the\nattenuation drive and the dirt-texture overlay's light response alike.\n0 = pure local response (clear air); 1 = the full neighborhood\nresponse (heavy atmosphere)."; > = 0.35;
+uniform float EFX_AL_DirtAmbient < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Atmospheric Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How much the dirt responds to the WIDER light field (heavy\n"
+        "atmosphere/fog) vs the per-pixel local light. The wide field\n"
+        "is a\n"
+        "bounded neighborhood average of the source mask (the\n"
+        "1/5/9/13-tap\n"
+        "quality-scaled neighborhood described under Quality - not a\n"
+        "full-screen average): higher values let bright surroundings\n"
+        "make the\n"
+        "dirt visible on dimmer pixels."; > = 0.35;
 
-uniform float EFX_AL_DirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How visible the modulation layer's dirt TEXTURE is on top of the\nscreen (the counterpart of the ambient pathway's Dirt Texture\nOverlay), LIGHT-DRIVEN: the overlay's strength scales with the scene's\nlight presence (the same local-vs-screen-wide blend as the Atmospheric\nResponse slider) so increased light levels enhance the dirt\nvisibility, while the dirt is invisible in darkness (zero floor). 0 =\nthe pure attenuation modulation; 1 = the full light-driven dirt\noverlay on top of the screen and on top of the ambient dirt layer. The\noverlay's magnitude follows Dirt Modulation Strength too (the two\nsliders multiply), so at 0 strength the overlay is silent. With\nSensor-Dust Shadow Mode enabled, this slider instead blends toward the\nmultiplicative shadow form (the dirt texture's luminance darkens the\nframe as an absorptive shadow rather than brightening it as an\nadditive overlay)."; > = 0.5;
+uniform float EFX_AL_DirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Dirt Texture Overlay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How visible the modulation layer's dirt TEXTURE is on top of\n"
+        "the\n"
+        "screen (the counterpart of the ambient pathway's Dirt\n"
+        "Texture\n"
+        "Overlay), LIGHT-DRIVEN: the overlay's strength scales with\n"
+        "the scene's\n"
+        "light presence (the same local-vs-screen-wide blend as the\n"
+        "Atmospheric\n"
+        "Response slider) so increased light levels enhance the dirt\n"
+        "visibility, while the dirt is…"; > = 0.5;
 
-uniform float EFX_AL_DirtShadowMode < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Sensor-Dust Shadow Mode"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Continuous sensor-dust shadow control for the MODULATION layer's dirt\npathway, from 0.0 (off - the default additive lens-dirt overlay) to\n1.0 (on - the full absorptive sensor-dust shadow). Intermediate values\n(e.g. 0.5) mix both composite directions for a partial shadow\nresponse. At any value the Dirt Texture Overlay slider still gates the\nblend weight (0 = no effect, 1 = full density), Dirt Modulation\nStrength still scales the magnitude, and the light-driven Dirt Visible\nresponse still applies. The additive direction brightens the frame\nwhere the dirt is visible (lens grime that catches and re-emits\nlight); the shadow direction instead darkens the frame\nmultiplicatively - real sensor dust absorbs light and casts a shadow\nonto the sensor cover glass, with the dirt texture's luminance (its\nalpha-density proxy) driving the shadow density. The pathway's\npre-existing attenuation term is unchanged, so partial values add a\nproportional multiplicative darkening on top of the additive overlay."; > = 0.0;
+uniform float EFX_AL_DirtShadowMode < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Sensor-Dust Shadow Mode"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Continuous sensor-dust shadow control for the MODULATION\n"
+        "layer's dirt\n"
+        "pathway, from 0.0 (off - the default additive lens-dirt\n"
+        "overlay) to\n"
+        "1.0 (on - the full absorptive sensor-dust shadow).\n"
+        "Intermediate values\n"
+        "(e.g. 0.5) mix both composite directions for a partial\n"
+        "shadow\n"
+        "response."; > = 0.0;
 
-uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\nCustom. Texture is the default. Chromaticity Luma uses source\nchromaticity at the Dirt Tint luma; Luminance Hue uses Dirt Tint\nhue/chroma at the source luma."; > = 0;
+uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+        "Texture, Natural, Chroma, Chromaticity Luma, Luminance Hue,\n"
+        "Source,\n"
+        "Custom. Texture is the default. Chromaticity Luma uses\n"
+        "source\n"
+        "chromaticity at the Dirt Tint luma; Luminance Hue uses Dirt\n"
+        "Tint\n"
+        "hue/chroma at the source luma."; > = 0;
 
-uniform float3 EFX_AL_DirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip = "The MODULATION layer's custom dirt tint used when its Color Tint Mode\nis Custom (a warm lens-grime hue by default - the same value the\nlayer's Natural preset carries, so Custom starts exactly where Natural\nis). Only reweights the existing light's per-channel intensity - it\nnever adds light."; > = float3(0.82, 0.72, 0.58);
+uniform float3 EFX_AL_DirtTint < ui_category = "Lens Dirt"; ui_label = "Dirt Tint"; ui_type = "color"; ui_tooltip =
+        "The MODULATION layer's custom dirt tint used when its Color\n"
+        "Tint Mode\n"
+        "is Custom (a warm lens-grime hue by default - the same value\n"
+        "the\n"
+        "layer's Natural preset carries, so Custom starts exactly\n"
+        "where Natural\n"
+        "is). Only reweights the existing light's per-channel\n"
+        "intensity - it\n"
+        "never adds light."; > = float3(0.82, 0.72, 0.58);
 
-uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend of the modulation layer's selected tint into its dirt color. In\nTexture mode (the default), 0 keeps the dirt texture's own color and 1\napplies a soft 50% luminance lift (texColor * 1.5) - a gentle\nbrightening that keeps the dirt's natural hue and saturation; in\nChroma mode, blends toward the light's dominant chromaticity (the\npixel's own chroma); in Source mode, blends toward the pixel's raw\nsource color; in Natural / Chromaticity Luma / Luminance Hue / Custom\nmode, blends toward the selected palette color. The single blend\ncontrol for every tint mode."; > = 0.5;
+uniform float EFX_AL_DirtColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blend of the modulation layer's selected tint into its dirt\n"
+        "color. In\n"
+        "Texture mode (the default), 0 keeps the dirt texture's own\n"
+        "color and 1\n"
+        "applies a soft 50% luminance lift (texColor * 1.5) - a\n"
+        "gentle\n"
+        "brightening that keeps the dirt's natural hue and\n"
+        "saturation; in\n"
+        "Chroma mode, blends toward the light's dominant chromaticity\n"
+        "(the\n"
+        "pixel's own chroma); in…"; > = 0.5;
 
-uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The MODULATION layer's chroma adaptation: progressively couples the\nresolved dirt tint toward the scene's dominant light-source\nchromaticity (a shared 8-tap luminance-weighted ring estimate),\nkeeping the tint's own luminance - warm scene light warms the grime,\ncool light cools it, neutral light leaves it untouched. Works on top\nof ANY Color Tint Mode (unlike the Chroma mode, which replaces the\ntint outright, adaptation blends it continuously), so the layer keeps\nits tuned character while inheriting the environment's hue. 0 (the\ndefault) keeps the resolved tint unchanged; 1.0 fully adopts the\ndominant chroma. The estimate is fetched once per pixel and shared\nwith the ambient layer's own Color Adaptation (both defaulting to 0,\nthe ring's 8 marginal fetches never execute)."; > = 0.0;
+uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The MODULATION layer's chroma adaptation: progressively\n"
+        "couples the\n"
+        "resolved dirt tint toward the scene's dominant light-source\n"
+        "chromaticity (a shared 8-tap luminance-weighted ring\n"
+        "estimate),\n"
+        "keeping the tint's own luminance - warm scene light warms\n"
+        "the grime,\n"
+        "cool light cools it, neutral light leaves it untouched."; > = 0.0;
 
 
 // --- Framework: the dirt modulation pathway (Layer B) ---
@@ -226,141 +511,627 @@ uniform float EFX_AL_DirtColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // lensPresenceMask scoping for the Override pathways.
 
 // --- The shared flare sprite (Ghost Flares + Chapman Flare) ---
-uniform int EFX_AL_FlareSpriteHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Flare Sprite"; ui_tooltip = "Section label, not a functional control. The settings below configure\nflare sprite.";  ui_category_closed = 1;> = 0;
-
-uniform bool EFX_AL_UseFlareSprite < ui_category = "Lens Flare"; ui_label = "Enable Flare Sprite"; ui_tooltip = "Toggle the shared flare sprite system for the Ghost Flares and Chapman\nFlare categories: on (the default) the combined Ghost + Chapman field\nis multiplied by one shared adaptive sprite; off the flare fields pass\nunmasked. The Anamorphic Flares category keeps its own sprite\ncollection independently of this toggle."; > = true;
-
-uniform int EFX_AL_FlareGeometry < ui_category = "Lens Flare"; ui_label = "Star Geometry"; ui_type = "combo"; ui_items = "Circular\0Hexagonal\0Pentagonal\0Octagonal\0Rectangular\0Cross +\0Cross x\0Star (Half)\0Star (Full)\0"; ui_tooltip = "The shared aperture geometry of the flare sprite: an aperture-shape\npattern that modulates the combined Ghost + Chapman flare field by the\naperture angle seen from each pixel. One shared pattern renders for\nwhichever categories are active (never two different sprites at once).\nCircular (the default) is the uniform 1.0 factor (no shape change);\nHexagonal casts a 6-ray pattern, Pentagonal a 5-ray, Octagonal an\n8-ray, Rectangular a 4-ray axis-aligned pattern, and the Star (Half) /\nStar (Full) entries honor the Star Rays slider below. Gated by Enable\nFlare Sprite (off = no geometry applied). Shapes the redistribution\npattern only - never adds light."; > = 0;
-
-uniform int EFX_AL_FlareRays < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Star Rays"; ui_min = 4; ui_max = 12; ui_step = 2; ui_tooltip = "The shared ray count (4-12 in steps of 2) for the Star (Half) and Star\n(Full) geometries of the Star Geometry selector above (ignored by the\nfixed-ray geometries - Circular, Hexagonal, Pentagonal, Octagonal,\nRectangular, Cross +, Cross x). Shapes the redistribution pattern only\n- never adds light."; > = 6;
-
-uniform float EFX_AL_SpriteBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite Brightness"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Brightness multiplier of the shared flare sprite: scales how much of\nthe masked flare field passes through the sprite pattern. 1.0 = the\nneutral selection; 0 = the sprite suppresses the flare field entirely;\n2 = double brightness."; > = 1.0;
-
-uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom.\nNatural is the default. The hybrid modes use Sprite Tint as the\npalette anchor."; > = 0;
-
-uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprite Tint"; ui_type = "color"; ui_tooltip = "The custom tint applied to the shared flare sprite while Sprite Tint\nMode is Custom. Reweights the sprite mask per-channel intensity; never\nadds light on its own. The default matches the sprite's Natural preset\n(a warm flare orange), so Custom starts exactly where Natural is."; > = float3(1.0, 0.85, 0.6);
-
-uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-feature chromatic-aberration visibility for the FLARE SPRITE ONLY\n(NOT the light shafts - decoupled from the shaft composite). When 0\n(the default) no displaced-source CA fetch runs for the flare sprite.\nWhen > 0, applies the Chromatic Aberration group settings\n(Implementation / CA Strength / CA Spread / lens shape - the local\nOverride Chromatic Aberration values or the framework-resolved ones)\nto the flare sprite as an ADDITIVE CA delta, scaled by this visibility\nand the local sprite presence (the sprite's luminance). The fringe\nlands only where the flare sprite actually contributes. The displaced\nsamples come from the FLARE BUFFER (the sprite field), not the back\nbuffer - the chromatic separation is baked into the sprite itself, so\nsubtitle/UI text never carries the sprite pattern and receives no CA\nfringe from this pathway. Only active while Override Chromatic\nAberration is enabled."; > = 0.0;
-
-uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Amplitude of the starburst brightness pulsation: the slow breathing\nswell that modulates the sprite's overall intensity over time. 0 (the\ndefault) = no pulsation (the brightness is steady); 1.0 = the full\n+/-50%% swell. Increase for stronger breathing."; > = 0.0;
-
-uniform float EFX_AL_StarburstFlickering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Flickering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Amplitude of the starburst micro-flicker: the faster\natmospheric-turbulence intensity wobble overlaid on the pulsation. 0\n(the default) = no flickering; 1.0 = the full +/-10%% micro-flicker.\nIncrease for stronger scintillation."; > = 0.0;
-
-uniform float EFX_AL_StarburstRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Range"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Amplitude of the starburst spatial motion: the radial position drift\n(hand-held camera shake), the zoom pulsation (the diffraction spikes\nbreathe in length) and the ray-pattern contrast pulsation (the spikes\nscintillate in brightness as they breathe). 0 (the default) = no\nspatial motion; 1.0 = the full drift, zoom and contrast pulsation.\nIncrease for stronger drift and breathing."; > = 0.0;
-
-uniform float EFX_AL_StarburstRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Rotation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Amplitude of the starburst rotation: a slow continuous rotation of the\nflare sprite's star pattern around the flare center (the diffraction\nasterism spins like a slowly rotating lens diaphragm). The Star\nGeometry ray pattern and the sprite texture cells rotate in lockstep -\nboth consume the same animated angle - so the ray contrast pattern and\nthe sprite's spikes never diverge. 0 (the default) disables the\nrotation; 1.0 = the full spin rate. Follows the same direct drive as\nthe other starburst animations (Pulsation, Flickering, Range)."; > = 0.0;
-
-uniform int EFX_AL_FlareShaftsHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Flare Shafts"; ui_tooltip = "Section label, not a functional control. The settings below configure\nflare shafts."; > = 0;
-
-uniform bool EFX_AL_UseFlareShafts < ui_category = "Lens Flare"; ui_label = "Enable Flare Shafts"; ui_tooltip = "Master switch for shafts and shaft highlights. Off skips their\nsampling and compositing; the other flare types remain independent."; > = true;
-
-uniform float EFX_AL_LightShaftIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "The shaft screen-blend strength between the scene image and the\nzoom-blur ray composite. 0 (the default) disables the shafts entirely\n(no shaft computation); 1.0 = the standard screen-blend strength; 2 =\ndouble strength. The blend runs in an HDR-safe headroom form: the rays\nadd light bounded by each pixel's remaining brightness headroom, so\nthe blinding flare core keeps its punch and can never fold into a dark\nspot. The rays are zoom-blurred copies of the SCENE pulled toward the\ntracked brightest source, so the shafts ADD light along the radial\nstreak paths - they land ON THE SCENE OBJECTS in front of the light\nsource, not on the flare field. The shafts are always gated by the\nflare sprite's visibility regardless of this setting: they appear only\nwhere the sprite is bright and vanish when it is invisible."; > = 0.0;
-
-uniform float EFX_AL_LightShaftScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Scale"; ui_min = 1.0; ui_max = 10.0; ui_step = 0.1; ui_tooltip = "The zoom-blur ray emphasis (the tracking Scale parameter): controls\nhow far each ray tap reaches toward the TRACKED brightest source (the\ntracked pivot found by the 16x16 coarse reduction and the 1x1\ndelay-smoothed pivot tracker - not the screen center). 1 = minimal\nreach (short, subtle rays); 10 = maximum reach (long, prominent\nvolumetric shafts). Higher values create more visible shafts by\nsampling further along the radial direction toward the light source."; > = 2.0;
-
-uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip = "The power curve applied to the ray brightness, in exponential (stop)\nform: the effective pow exponent is exp2(Curve), so 0 is the linear\nray field, higher values darken the rays and increase contrast\n(sharper, more defined shafts) and negative values lift and soften\nthem (brighter, more diffuse rays toward the tracked source). 1.0 (the\ndefault) = the balanced 2x-contrast setting; -4 = the softest extreme\n(1/16 exponent), +4 = the densest extreme (16 exponent)."; > = 1.0;
-
-uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How strongly the OBJECT-BLOCKING light tracking rays (the\naround-occluder ghosting streaks) react to movement and to the flare's\nstarburst animations. 0 (the default) = fully static ghosting rays:\nthe entire modulation block is skipped (uniform-coherent early-out),\nno reaction to camera movement, light movement or the starburst\nanimations. Higher values add a believable reactive response: the\nstreaks breathe in contrast and reach with the starburst envelope,\ngain a bounded edge-boost swing, and a small per-pixel phase offset\nkeeps neighboring streaks slightly out of phase (organic rather than\nuniformly synchronized)."; > = 0.0;
-
-uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "The depth cutoff for the GHOSTING TRACKING RAYS ONLY (the\naround-occluder edge streaks generated by objects blocking the flare -\nNOT the shaft highlights, the diffuse rays or the flare sprite):\npixels shallower than this normalized linearized depth contribute no\nghosting, so subtitles, game UI elements and near-plane overlays stop\ntracking the flare. A fixed 0.02 softness feathers the boundary. 0.0\n(the default) disables the gate."; > = 0.0;
-
-uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip = "Occluder thickness of the Shaft Depth Occlusion gather, in normalized\nview depth (the same unit the GTAO Occluder Thickness control uses):\nhow far in front of a blocker's visible depth the shared depth-shell\ncontract still counts it. Thin occluders (fences, wires) need a\nthickness to shadow the shafts at all. The gather auto-activates\nwhenever this thickness is greater than 0 (there is no separate toggle\n- 0 disables the gather entirely)."; > = 0.02;
-
-uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Distance falloff of the Shaft Depth Occlusion gather (exponential\nunits): 0 weights every march step uniformly; larger values front-load\nthe accumulation toward the receiver, where the screen-space radial\napproximation is least wrong (parallax grows toward the source).\nActive whenever Shaft Occlusion Thickness is greater than 0."; > = 0.5;
-
-uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Creates HIGHLIGHTS on objects blocking the flare shafts (the streaks\nthat wrap around an occluder's silhouette). The flare sprite sits at\nthe lens plane; scene objects occlude it and the radial shaft passes\nAROUND the occluder's silhouette as a halo. Shaft Highlights boosts\nthe resolved shaft intensity at depth-discontinuity edges (occluder\nboundaries) so these around-the-object streaks create visible\nhighlights on the occluding objects. INDEPENDENT of Shaft Intensity\n(Intensity controls how much shaft light reaches the screen;\nHighlights controls where, around occluders, that light concentrates).\n0 (the default) = no edge boost (the shaft is the diffuse zoom-blur\nray composite); 1.0 = the maximum edge boost (the around-object\nstreaks dominate). Only impacts the shafts - the flare sprite and\nother categories are unaffected. Same pipeline as the per-light\nHighlights controls of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Minimum brightness of the resolved shaft field required for its\naround-occluder highlight boost. This qualification is independent of\nShaft Highlights (the boost intensity) and Shaft Intensity (the base\nshaft visibility). 0 disables threshold qualification and preserves\nthe existing result; higher values restrict the edge enhancement to\nbrighter shaft contributions."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The depth where the shaft-highlight suppression begins (normalized\nlinearized depth): highlights ride at full strength up to this depth\nand fade beyond it. 0.0 (the default) starts the fade from the camera\nplane; higher values extend the full-strength highlight band deeper\ninto the scene before the fade begins. Same control as the per-light\nHighlight Depth Bias of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightDepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "The span of the shaft-highlight fade, measured from the Depth Bias:\nthe suppression is a smoothstep from (bias) to (bias + falloff), so\nthe highlights fade to zero over exactly this depth span. 1.0 (the\ndefault) completes the fade across the full remaining depth range;\nsmaller values concentrate the fade into a tight band right after the\nbias; larger values stretch the fade so highlights survive deeper.\nSame control as the per-light Highlight Depth Falloff of Virtual\nLights."; > = 1.0;
-
-uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Extends the highlight radius around occluder boundaries (simulating\nsub-surface scattering: the light bleeds outward from the sharp\noccluder edge into a wider halo). At 0 (the default) the highlight is\ntight (a 1-pixel cross-Sobel edge); higher values widen the depth-edge\ndetection kernel so the highlight extends farther around the\noccluder's silhouette. Only active when Shaft Highlights > 0.\nIndependent of the highlight's magnitude (Shaft Highlights) and\nsoftness (Shaft Highlight Scattering). Same kernel law as the\nper-light Highlight Spread of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Dilates the shaft-highlight band outward from the occluder's\nsilhouette (the sub-surface-scatter band width): a second, wider\ndepth-edge cross is max'd into the detection, so the full-strength\nhighlight extends up to 3x farther around the occluder while the base\ncross keeps the crisp detection. Independent of Shaft Highlight Spread\n(the detection reach) and Shaft Highlight Scattering (the ramp\nfeather). 0 (the default) keeps the exact default band (bit-identical\n- the dilation fetches never execute); 1.0 is the widest band. Only\nactive when Shaft Highlights > 0. Same kernel law as the per-light\nHighlight Thickness of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Scattering"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Softens the highlight edges (SSS-like diffusion) by widening the\nedge-detection transition. At 0 (the default) the highlight has a hard\nstep; higher values apply a smoothstep with a wider transition so the\nhighlight feathers smoothly into the surrounding shaft. Only active\nwhen Shaft Highlights > 0. Same control as the per-light Highlight\nScattering of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Selects which side of the occluder's silhouette the shaft highlights\nland on (how the highlight interacts with the object's edge and the\nsurrounding environment). 0.5 (the default) keeps the default\nboth-sides band (bit-identical). 1.0 concentrates the highlight on the\noccluder's own rim - the sub-surface-scatter / rim-light read, the\nlight wrapping onto the object itself. 0.0 moves it to the background\nside of the silhouette - the bounced-light / light-wrap read, the\nlight collecting on the environment behind the occluder. Intermediate\nvalues blend continuously between the two models. Only active when\nShaft Highlights > 0. Same control as the per-light Highlight\nOcclusion of Virtual Lights."; > = 0.5;
-
-uniform float EFX_AL_ShaftHighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The energy concentration of the shaft highlights: 0.5 (the default) is\nthe neutral linear concentration (bit-identical); 1.0 tightens the\nconcentration into tight, glossy specular beads at the strongest depth\nedges (a bounded exponent of 4); 0.0 broadens it into a wide, diffuse\nbounce wash (an exponent of 0.25). Combine with Shaft Highlight\nOcclusion 1.0 for the glossy specular rim read, or Occlusion 0.0 with\nGloss 0 for the broad bounced-light wash. Only active when Shaft\nHighlights > 0. Same control as the per-light Highlight Gloss of\nVirtual Lights."; > = 0.5;
-
-uniform float EFX_AL_ShaftHighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The highlight's independent BLOOM lobe: a wide, soft secondary glow\nAROUND the main highlight band, simulating the highlight's light\nbouncing off the surface and illuminating its surroundings (bounced\nsurface lighting / light wrap). A far-ring depth probe (up to 5x the\ndetection radius) is shaped into a heavily feathered band at HALF the\nmain band's energy ceiling, landing on the same silhouette side as the\nOcclusion selection and fading with the same Depth Bias / Depth\nFalloff suppression - so the glow surrounds the highlight without ever\noutshining it. 0 (the default) keeps no bloom lobe (bit-identical -\nthe far-ring fetches never execute); 1.0 is the widest, brightest\nglow. Independent of Shaft Highlight Gloss (the main band's energy\nconcentration) and Shaft Highlight Blur (the main band's spatial\ndiffusion). Only active when Shaft Highlights > 0 - costs 4 extra\ndepth fetches per pixel while engaged. Same kernel law as the\nper-light Highlight Bloom of Virtual Lights."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The highlight band's independent spatial BLUR: a diagonal ring (up to\n3x the detection radius) is averaged with the axial edge response (the\n8-neighbor isotropic mean), so the band diffuses like light scattered\nthrough a frosted medium - the peak softens and the extent widens (the\nsub-surface diffusion read). Different from Shaft Highlight Scattering\n(the intensity-domain ramp feather) and Shaft Highlight Thickness (the\nfull-strength band dilation): Blur softens the band's spatial PROFILE,\nScattering softens its intensity transition, Thickness extends it at\nfull strength. 0 (the default) keeps the crisp axial detection\n(bit-identical - the diagonal fetches never execute); 1.0 is the\nfullest diffusion. Only active when Shaft Highlights > 0 - costs 4\nextra depth fetches per pixel while engaged. Same kernel law as the\nper-light Highlight Blur of Virtual Lights."; > = 0.0;
-
-uniform int EFX_AL_FlareGhostHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Ghost Flares"; ui_tooltip = "Section label, not a functional control. The settings below configure\nghost flares."; > = 0;
-
-uniform bool EFX_AL_UseLensFlare < ui_category = "Lens Flare"; ui_label = "Enable Ghost Flare"; ui_tooltip = "Toggle the Ghost Flares category: the 19-ghost data-driven layout\n(threshold-gated displaced samples behind the power-law radial spacing\nand the gradient-disc falloff, with per-RGB chromatic weights), shaped\nby this category's own Flare Sharpness (Star Geometry and Star Rays\nare shared through the Flare Sprite subgroup), and multiplied by the\nSHARED flare sprite resolved from the combined Ghost + Chapman field.\nFully independent of the Chapman Flare and Anamorphic Flares\ncategories - enable any combination. Every ghost is a displaced sample\nof EXISTING frame content gated by the category's threshold."; > = false;
-
-uniform float EFX_AL_GhostSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The GHOST category's own Flare Sharpness: shapes the ghost layout's\ngradient-disc edge (positive = a tighter, crisper disc edge; negative\n= a more diffuse falloff; 0 = the linear falloff). A bounded\nredistribution of the flare field - never adds light."; > = 0.0;
-
-uniform float EFX_AL_GhostIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.5; ui_tooltip = "Power of the ghost layout: the chain's final visibility gain, fully\ndecoupled from the Ghost Flare Threshold (the threshold only qualifies\nwhich light sources cast ghosts through the normalized qualification\nramp; this slider alone scales the ghosts' brightness, the same\ndecoupling the Chapman Intensity and Streak Intensity use). The 0-500\nrange matches the Chapman and Streak intensity controls so all three\nflare categories can be boosted independently. 0 suppresses the whole\ncategory (the chain's fetches are skipped)."; > = 1.0;
-
-uniform float EFX_AL_GhostThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Threshold"; ui_min = 0.6; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Minimum brightness an object must have to cast a ghost (the\nsubtractive gate max(0, luminance - threshold) applied to every ghost\nsample). Higher = only the brightest highlights generate ghosts."; > = 0.8;
-
-uniform float EFX_AL_GhostColorBoost < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Color Boost"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Chroma lift for the ghost field: intensifies the ghosts' color\nseparation without raising their overall brightness (the field's\nluminance is preserved; only the chroma spread around it grows). 0\nkeeps the ghost field untouched; higher values make the per-channel\nghost palette progressively more prominent - useful when the sprite\nbrightness sits low but the ghosts' color identity should still read\nclearly."; > = 0.0;
-
-uniform int EFX_AL_FlareChapmanHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Chapman Flare"; ui_tooltip = "Section label, not a functional control. The settings below configure\nchapman flare."; > = 0;
-
-uniform bool EFX_AL_ChapmanEnable < ui_category = "Lens Flare"; ui_label = "Enable Chapman Flare"; ui_tooltip = "Toggle the Chapman Flare category: the Chapman-style chromatic ghost\nchain around bright sources (the extrapolating axial chain, the halo\nring, the per-channel dispersion, the 1/count normalization) sampling\nthe TWO-LEVEL DEFOCUSED pre-gated source field (Chapman Defocus:\ninternal-reflection ghosts are defocused images of the source and the\ndefocus grows with every successive reflection, so each ghost blends\nfrom the light field to the 3x-radius heavy field by its chain\nposition - structured sources melt progressively into the soft\nchromatic blobs real lens ghost chains are made of), shaped by this\ncategory's own Flare Sharpness (Star Geometry and Star Rays are shared\nthrough the Flare Sprite subgroup), and multiplied by the SHARED flare\nsprite resolved from the combined Ghost + Chapman field. Fully\nindependent of the Ghost Flares and Anamorphic Flares categories - its\ntoggle gates the chain alone, so the categories can be layered in any\ncombination."; > = false;
-
-uniform float EFX_AL_ChapmanSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The CHAPMAN category's own Flare Sharpness: scales the per-channel\nspectral spread of the whole chain (the ghost chain and the halo ring\ndisplace each channel by the Chapman Dispersion scaled by exp2 of the\nnegated value). Positive = the channels converge (a tighter, crisper\nflare); negative = the channels disperse farther (a softer, more\nspectral flare); 0 = the nominal dispersion. A bounded redistribution\n- never adds light."; > = 0.0;
-
-uniform float EFX_AL_ChapmanThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Threshold"; ui_min = 0.7; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The Chapman Threshold: the brightness QUALIFICATION for Chapman ghost\ngeneration - which light sources, based on brightness, may cast\nChapman lenses. The gate is a normalized ramp (a pure-white source\npasses fully at every threshold position), so the threshold never dims\nthe lenses themselves: their visibility is governed by the Chapman\nIntensity alone. 1.0 admits only pure-white sources."; > = 0.9;
-
-uniform float EFX_AL_ChapmanIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.5; ui_tooltip = "The chain's final visibility gain, fully decoupled from the Chapman\nThreshold (the threshold qualifies which light sources may cast\nChapman ghosts; this slider alone scales how visible the Chapman\nlenses are). 0 suppresses the category entirely (its passes skip their\nwork). Higher values give a more prominent, luminous Chapman flare."; > = 10.0;
-
-uniform int EFX_AL_ChapmanCount < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Chapman Count"; ui_min = 1; ui_max = 20; ui_step = 1; ui_tooltip = "Number of ghost replicas in the chain (1-20). The chain (halo\nincluded) is normalized by 1/count, so every ghost contributes an\nequal share."; > = 15;
-
-uniform float EFX_AL_ChapmanDispersal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Dispersal"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Distance between successive ghosts: each replica sits Dispersal * j of\nthe way from the pixel toward the screen center, extrapolating past it\nfor j * Dispersal > 1 (the mirrored-ghost chain)."; > = 0.25;
-
-uniform float EFX_AL_ChapmanHaloSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Halo Size"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.05; ui_tooltip = "The Chapman Halo Size: displacement of the curved halo sample toward\nthe screen center, chromatically weighted at 2.5x the ghost dispersion\n(the halo geometry, zero-vector guarded)."; > = 0.45;
-
-uniform float EFX_AL_ChapmanDefocus < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Defocus"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "The defocus of the Chapman chain's source field: internal-reflection\nghosts are DEFOCUSED images of the light source and the defocus grows\nwith every successive reflection (each lands farther from the sensor's\nfocal plane), so the chain samples a two-level defocused pre-gated\nsource field - a two-ring disc blur at this slider's radius (up to 36\npx at 1080p) forms the light field and a 3x-radius heavy field\nfinishes the melt; each ghost blends light to heavy by its chain\nposition while the halo ring reads the heavy field alone. Standard\npoint sources bead normally, while extended structure (a neon sign's\nletters) may show through the first ghost or two and then melts\nprogressively into the soft chromatic blobs real lens ghost chains are\nmade of. 0 = the sharp (no defocus) source; 1 = the strongest defocus."; > = 0.5;
-
-uniform float3 EFX_AL_ChapmanDispersion < __UNIFORM_SLIDER_FLOAT3 ui_category = "Lens Flare"; ui_label = "Chapman Dispersion"; ui_min = -0.5; ui_max = 0.5; ui_step = 0.01; ui_tooltip = "Per-RGB displacement of each ghost's channel assembly - spectral\nfringing like real uncorrected lens elements. The halo ring uses the\nsame values at 2.5x; both scale with the category's Flare Sharpness.\nSame three values = achromatic ghosts."; > = float3(0.0, 0.01, 0.02);
-
-uniform int EFX_AL_FlareAnamorphicHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Anamorphic Flare"; ui_tooltip = "Section label, not a functional control. The settings below configure\nanamorphic flare."; > = 0;
-
-uniform bool EFX_AL_UseAnamorphic < ui_category = "Lens Flare"; ui_label = "Enable Anamorphic Flare"; ui_tooltip = "Toggle the Anamorphic Flares category: the authentic anamorphic lens\nflare - the characteristic horizontal luminous streak that emerges\nwhen intense light interacts with the cylindrical optical elements and\ncoatings of an anamorphic lens. Rebuilt on the Diffraction Spike\nfoundation: the Sobol-jitter-averaged sinc diffraction kernel, squared\nand per-channel DC-normalized over a twenty-pair bilateral tap grid\n(the kernel weights sum to the fixed internal-reflection gain; the\ndoubled grid halves every tap gap so the streak reads as one\ncontinuous line), shaped by the soft-knee width, the soft-bounded sinc\nenvelope, the chromatic ringing with per-channel spectral phase, the\nanamorphic axis stretch, the spike rotation and the blade count. No\nStar Geometry, no Star Rays - the streak cross-section is consolidated\ninto Streak Sharpness. Fully independent of the Ghost Flare and\nChapman Flares categories."; > = false;
-
-uniform float EFX_AL_AnamorphicSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip = "The bright-source gate: a hue-preserving per-channel excess gate\n(smoothstepped) so only bright light sources feed the streak and the\nstreak color keeps the source's own hue. The gate carries a 0.85\neffective floor with an adaptive ramp: at ANY slider position, scene\ncontent at or below 0.85 can never spawn streaks; the ramp width\nadapts to the remaining headroom so a pure-white source always\nsaturates the gate exactly, and the slider's live range scales the\ncutoff from the 0.85 floor (permissive) up to only the purest white\nsources."; > = 0.6;
-
-uniform float EFX_AL_AnamorphicSourceSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Size"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "Dimensions of the light sources that cast the streaks: a bounded\n8-direction disc dilation of the threshold-gated source field,\nisotropic in pixels (0 = the pixel itself is the source; 1 = a ~20 px\nsource across at 1080p; 2 = a ~40 px source for large, prominent light\nsources). Bigger sources produce a thicker, brighter streak core."; > = 0.3;
-
-uniform float EFX_AL_AnamorphicIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.05; ui_tooltip = "The streak's visibility gain, fully decoupled from the Streak\nThreshold (the threshold qualifies which light sources may cast\nstreaks; this slider alone scales how visible the streaks are - the\nsame separation the Chapman Intensity has from the Chapman Threshold).\n0 suppresses the category entirely (the streak field stays alive for\nthe diagnostic views). The 0-500 range matches the Ghost Flare\nIntensity and Chapman Intensity controls so all three flare categories\ncan be boosted independently."; > = 1.0;
-
-uniform float EFX_AL_AnamorphicRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Ratio"; ui_min = -12.0; ui_max = 12.0; ui_step = 0.02; ui_tooltip = "The streak compaction and stretch: positive stretches the streak along\nits axis (a longer, more elongated streak); negative COMPACTS the tap\ndeposits along the streak so the individual flare shapes merge into\none continuous line instead of a series of dashes. At 0 the shapes sit\nclose with a slight gap; negative values bring them closer for\ncontinuity. Increasing the Streak Length (which spreads the tap\ndeposits apart) can be compensated by lowering this value below -2 to\nkeep the flare shapes closely grouped. 0 = the natural spacing (the\ndefault). Positive values up to 12 extend the stretch further for very\nelongated streaks."; > = 0.0;
-
-uniform float EFX_AL_AnamorphicLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Length"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The streak length (the soft-bounded sinc radial envelope scale, on an\nexp2 law exp2(10 - 10*Length)). 0 = the narrowest resolvable streak; 1\n= the full 1/r falloff that extends the streak across the screen.\nValues beyond 1.0 extend the tap span's cap proportionally for a\nlonger visible streak (up to a ~3900 px reach at 1080p at the 4.0\nmaximum) while the envelope flattens toward its widest falloff."; > = 1.0;
-
-uniform float EFX_AL_AnamorphicWidth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Width"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The streak width / soft-knee: a soft-knee on the sinc argument\neffective radius. 0 = the natural asymptotic radius (sharp,\nwell-formed streak); higher values produce a blurrier, wider streak.\nThe cross-section pass bridges consecutive tap deposits along the\nstreak with a span-matched horizontal Gaussian so the flare shapes\ncompact into one continuous streak. Values above 1.0 extend the tap\nspan's cap for a longer, wider reach."; > = 0.0;
-
-uniform float EFX_AL_AnamorphicHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Height"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip = "The vertical thickness of the anamorphic streak. 0 = the thinnest\nresolvable streak (a razor-thin line); higher values thicken the\nstreak vertically, producing a broader, more visible bar. Scales the\ncross-section pass's vertical Gaussian radius directly. At the default\n0 the streak is at its thinnest (the cross-section radius comes from\nStreak Stretch alone)."; > = 0.0;
-
-uniform float EFX_AL_StreakNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "The ANAMORPHIC-ONLY near-depth floor: the normalized linearized depth\n(0 = near plane, 1 = far plane / sky) below which light sources are\nsuppressed from casting anamorphic streaks. Independent of the\neffect-wide Depth Layer system and Override Depth Buffer - this gate\nsamples depth directly, so the culling works whether or not Override\nDepth Buffer is enabled. Near lights and subtitle text (near-depth UI)\nnever spawn streaks while the Ghost and Chapman flares are unaffected.\n0 (the default) disables the gate entirely (no depth fetch); raise it\nto cull near sources (e.g. 0.3 suppresses everything in the nearest\nthird of depth). A fixed 0.02 softness feathers the boundary so the\ngate never shows as a visible edge."; > = 0.0;
-
-uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Stretch"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Controls the horizontal stretching of individual bokeh shapes along\nthe streak axis. Higher values stretch each bokeh deposit further\nhorizontally until they blend together into a seamless, continuous\nstreak; lower values keep the bokeh shapes more compact and distinct.\nAlso governs the sinc-argument frequency (exp2(3.5 + 2*Stretch),\n~11..45), matched to the forward pass's sampling grid (the forward\npass samples the analytic kernel at twenty tap pairs with a\n3-sub-sample Sobol jitter average, so the frequency maps to the grid).\nHigher = a tighter, harder streak core; lower = a softer, broader\nstreak. Also governs the streak cross-section thickness on BOTH axes:\nthe cross-section pass's vertical Gaussian and the wider horizontal\ncontinuity bridge both scale inversely with Stretch, so a sharp kernel\nyields a razor-thin core and a soft kernel a thicker, softer bar."; > = 0.75;
-
-uniform int EFX_AL_AnamorphicStreaks < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Streak Count"; ui_min = 1; ui_max = 16; ui_step = 1; ui_tooltip = "The number of diffraction blades. 1 = a single horizontal streak (the\nclassic anamorphic look); each additional blade adds a distinct line\nat an evenly-spaced angle over the half circle (2 = a cross, 3+ = a\nstar/cross pattern; 6 = the classic cinema 6-ray star, 8 = the 8-ray\nstar, 16 = the dense 16-ray star; every blade is a full bilateral\nline, so N blades produce N distinct lines rather than N/2). The blade\namplitudes are DC-normalized over the active set."; > = 1;
-
-uniform float EFX_AL_AnamorphicRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Rotation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The spike axis angle: rotates the streak direction (Rotation * TAU). 0\n= horizontal (the classic anamorphic look); 0.25 = vertical; 0.5 =\nhorizontal (opposite); 0.75 = vertical (opposite). The rotation spins\nthe whole pattern, with the blade lines at even PI / blades steps over\nthe half circle (every blade is a full bilateral line, so the\nhalf-circle spacing makes each count a distinct line set)."; > = 0.0;
-
-uniform float EFX_AL_AnamorphicBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blends the anamorphic streak's shapes together WITHOUT altering their\npositions: the tap deposits stay exactly where the forward diffraction\nconvolution placed them; the cross-section pass's along-axis bridge\nwidens with this slider so the space between the deposits fills\nsmoothly and the individual shapes merge into one seamless, continuous\nstreak. 0 (the default) keeps the standard bridging; 1.0 maximizes the\nblend for the classic unbroken anamorphic bar. The streak's vertical\ncross-section (its thickness) is untouched - the blend only fills\nalong the streak's length - and the fixed kernel normalization keeps\nthe streak's brightness constant while the shapes merge."; > = 0.0;
-
-uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip = "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source, Custom.\nNatural is the default. The hybrid modes use Streak Tint as the\npalette anchor."; > = 0;
-
-uniform float3 EFX_AL_AnamorphicTint < ui_category = "Lens Flare"; ui_label = "Streak Tint"; ui_type = "color"; ui_tooltip = "The custom streak tint used when Streak Tint Mode is Custom (a\nsaturated anamorphic blue by default). Reweights the streak\nper-channel intensity; never adds light on its own."; > = float3(0.55, 0.75, 1.0);
-
-uniform float EFX_AL_AnamorphicCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Anamorphic CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-feature chromatic-aberration visibility for the anamorphic streak.\nWhen 0 (the default) no streak-axis CA runs for the streak. When > 0,\napplies the Chromatic Aberration group settings (Implementation / CA\nStrength / CA Spread / lens shape - the local Override Chromatic\nAberration values or the framework-resolved ones) to the anamorphic\nstreak as an ADDITIVE CA enhancement baked into the streak deposits\n(per-channel axis-direction phase offset along the streak axis),\nscaled by this visibility and the streak's local presence (the streak\nmagnitude channel published in the flare buffer's alpha). It also\ndrives the streak's chromatic ringing frequency and per-channel\nspectral phase offset as the chromatic ringing component of the\nstreak's CA. The fringe lands only where the streak actually\ncontributes. Only active while Override Chromatic Aberration is\nenabled."; > = 0.0;
-
-uniform bool EFX_AL_AnamorphicDaytimeBypass < ui_category = "Lens Flare"; ui_label = "Daytime Bypass"; ui_tooltip = "When enabled, anamorphic flares are efficiently bypassed during bright\ndaytime scenes. The system monitors overall screen brightness via a\n5-point cross sampler and automatically disables flares when the scene\nis bright enough that they would be invisible. When the scene darkens\n(nighttime or dark interiors), flares resume rendering. A smooth\ntransition band between the Daytime and Nighttime thresholds (a static\nbrightness ramp, not a stateful hysteresis) keeps the switch free of\npopping at the transition."; > = false;
-
-uniform float EFX_AL_AnamorphicDaytimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Daytime Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The average scene brightness above which anamorphic flares are\nbypassed (daytime detection). Scenes brighter than this threshold will\nnot render anamorphic streaks. The band between this and the Nighttime\nThreshold is a static ramp (equal or inverted values are clamped into\na finite, monotone ramp)."; > = 0.6;
-
-uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Nighttime Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The average scene brightness below which anamorphic flares resume\n(nighttime detection). Forms a smooth transition band with the Daytime\nThreshold. Must be lower than the Daytime Threshold (equal or inverted\nvalues are clamped into a finite, monotone ramp)."; > = 0.4;
+uniform int EFX_AL_FlareSpriteHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Flare Sprite"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "flare sprite.";  ui_category_closed = 1;> = 0;
+
+uniform bool EFX_AL_UseFlareSprite < ui_category = "Lens Flare"; ui_label = "Enable Flare Sprite"; ui_tooltip =
+        "Toggle the shared flare sprite system for the Ghost Flares\n"
+        "and Chapman\n"
+        "Flare categories: on (the default) the combined Ghost +\n"
+        "Chapman field\n"
+        "is multiplied by one shared adaptive sprite; off the flare\n"
+        "fields pass\n"
+        "unmasked. The Anamorphic Flares category keeps its own\n"
+        "sprite\n"
+        "collection independently of this toggle."; > = true;
+
+uniform int EFX_AL_FlareGeometry < ui_category = "Lens Flare"; ui_label = "Star Geometry"; ui_type = "combo"; ui_items = "Circular\0Hexagonal\0Pentagonal\0Octagonal\0Rectangular\0Cross +\0Cross x\0Star (Half)\0Star (Full)\0"; ui_tooltip =
+        "The shared aperture geometry of the flare sprite: an\n"
+        "aperture-shape\n"
+        "pattern that modulates the combined Ghost + Chapman flare\n"
+        "field by the\n"
+        "aperture angle seen from each pixel. One shared pattern\n"
+        "renders for\n"
+        "whichever categories are active (never two different sprites\n"
+        "at once)."; > = 0;
+
+uniform int EFX_AL_FlareRays < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Star Rays"; ui_min = 4; ui_max = 12; ui_step = 2; ui_tooltip =
+        "The shared ray count (4-12 in steps of 2) for the Star\n"
+        "(Half) and Star\n"
+        "(Full) geometries of the Star Geometry selector above\n"
+        "(ignored by the\n"
+        "fixed-ray geometries - Circular, Hexagonal, Pentagonal,\n"
+        "Octagonal,\n"
+        "Rectangular, Cross +, Cross x). Shapes the redistribution\n"
+        "pattern only\n"
+        "- never adds light."; > = 6;
+
+uniform float EFX_AL_SpriteBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite Brightness"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Brightness multiplier of the shared flare sprite: scales how\n"
+        "much of\n"
+        "the masked flare field passes through the sprite pattern.\n"
+        "1.0 = the\n"
+        "neutral selection; 0 = the sprite suppresses the flare field\n"
+        "entirely;\n"
+        "2 = double brightness."; > = 1.0;
+
+uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+        "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
+        "Custom.\n"
+        "Natural is the default. The hybrid modes use Sprite Tint as\n"
+        "the\n"
+        "palette anchor."; > = 0;
+
+uniform float3 EFX_AL_SpriteTint < ui_category = "Lens Flare"; ui_label = "Sprite Tint"; ui_type = "color"; ui_tooltip =
+        "The custom tint applied to the shared flare sprite while\n"
+        "Sprite Tint\n"
+        "Mode is Custom. Reweights the sprite mask per-channel\n"
+        "intensity; never\n"
+        "adds light on its own. The default matches the sprite's\n"
+        "Natural preset\n"
+        "(a warm flare orange), so Custom starts exactly where\n"
+        "Natural is."; > = float3(1.0, 0.85, 0.6);
+
+uniform float EFX_AL_SpriteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Sprite CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-feature chromatic-aberration visibility for the FLARE\n"
+        "SPRITE ONLY\n"
+        "(NOT the light shafts - decoupled from the shaft composite).\n"
+        "When 0\n"
+        "(the default) no displaced-source CA fetch runs for the\n"
+        "flare sprite."; > = 0.0;
+
+uniform float EFX_AL_StarburstPulsation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Pulsation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Amplitude of the starburst brightness pulsation: the slow\n"
+        "breathing\n"
+        "swell that modulates the sprite's overall intensity over\n"
+        "time. 0 (the\n"
+        "default) = no pulsation (the brightness is steady); 1.0 =\n"
+        "the full\n"
+        "+/-50%% swell. Increase for stronger breathing."; > = 0.0;
+
+uniform float EFX_AL_StarburstFlickering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Flickering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Amplitude of the starburst micro-flicker: the faster\n"
+        "atmospheric-turbulence intensity wobble overlaid on the\n"
+        "pulsation. 0\n"
+        "(the default) = no flickering; 1.0 = the full +/-10%%\n"
+        "micro-flicker.\n"
+        "Increase for stronger scintillation."; > = 0.0;
+
+uniform float EFX_AL_StarburstRange < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Range"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Amplitude of the starburst spatial motion: the radial\n"
+        "position drift\n"
+        "(hand-held camera shake), the zoom pulsation (the\n"
+        "diffraction spikes\n"
+        "breathe in length) and the ray-pattern contrast pulsation\n"
+        "(the spikes\n"
+        "scintillate in brightness as they breathe)."; > = 0.0;
+
+uniform float EFX_AL_StarburstRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Starburst Rotation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Amplitude of the starburst rotation: a slow continuous\n"
+        "rotation of the\n"
+        "flare sprite's star pattern around the flare center (the\n"
+        "diffraction\n"
+        "asterism spins like a slowly rotating lens diaphragm)."; > = 0.0;
+
+uniform int EFX_AL_FlareShaftsHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Flare Shafts"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "flare shafts."; > = 0;
+
+uniform bool EFX_AL_UseFlareShafts < ui_category = "Lens Flare"; ui_label = "Enable Flare Shafts"; ui_tooltip =
+        "Master switch for shafts and shaft highlights. Off skips\n"
+        "their\n"
+        "sampling and compositing; the other flare types remain\n"
+        "independent."; > = true;
+
+uniform float EFX_AL_LightShaftIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "The shaft screen-blend strength between the scene image and\n"
+        "the\n"
+        "zoom-blur ray composite. 0 (the default) disables the shafts\n"
+        "entirely\n"
+        "(no shaft computation); 1.0 = the standard screen-blend\n"
+        "strength; 2 =\n"
+        "double strength."; > = 0.0;
+
+uniform float EFX_AL_LightShaftScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Scale"; ui_min = 1.0; ui_max = 10.0; ui_step = 0.1; ui_tooltip =
+        "The zoom-blur ray emphasis (the tracking Scale parameter):\n"
+        "controls\n"
+        "how far each ray tap reaches toward the TRACKED brightest\n"
+        "source (the\n"
+        "tracked pivot found by the 16x16 coarse reduction and the\n"
+        "1x1\n"
+        "delay-smoothed pivot tracker - not the screen center)."; > = 2.0;
+
+uniform float EFX_AL_LightShaftCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "The power curve applied to the ray brightness, in\n"
+        "exponential (stop)\n"
+        "form: the effective pow exponent is exp2(Curve), so 0 is the\n"
+        "linear\n"
+        "ray field, higher values darken the rays and increase\n"
+        "contrast\n"
+        "(sharper, more defined shafts) and negative values lift and\n"
+        "soften\n"
+        "them (brighter, more diffuse rays toward the tracked\n"
+        "source)."; > = 1.0;
+
+uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How strongly the OBJECT-BLOCKING light tracking rays (the\n"
+        "around-occluder ghosting streaks) react to movement and to\n"
+        "the flare's\n"
+        "starburst animations. 0 (the default) = fully static\n"
+        "ghosting rays:\n"
+        "the entire modulation block is skipped (uniform-coherent\n"
+        "early-out),\n"
+        "no reaction to camera movement, light movement or the\n"
+        "starburst\n"
+        "animations."; > = 0.0;
+
+uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "The depth cutoff for the GHOSTING TRACKING RAYS ONLY (the\n"
+        "around-occluder edge streaks generated by objects blocking\n"
+        "the flare -\n"
+        "NOT the shaft highlights, the diffuse rays or the flare\n"
+        "sprite):\n"
+        "pixels shallower than this normalized linearized depth\n"
+        "contribute no\n"
+        "ghosting, so subtitles, game UI elements and near-plane\n"
+        "overlays stop\n"
+        "tracking the flare."; > = 0.0;
+
+uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
+        "Occluder thickness of the Shaft Depth Occlusion gather, in\n"
+        "normalized\n"
+        "view depth (the same unit the GTAO Occluder Thickness\n"
+        "control uses):\n"
+        "how far in front of a blocker's visible depth the shared\n"
+        "depth-shell\n"
+        "contract still counts it. Thin occluders (fences, wires)\n"
+        "need a\n"
+        "thickness to shadow the shafts at all."; > = 0.02;
+
+uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Distance falloff of the Shaft Depth Occlusion gather\n"
+        "(exponential\n"
+        "units): 0 weights every march step uniformly; larger values\n"
+        "front-load\n"
+        "the accumulation toward the receiver, where the screen-space\n"
+        "radial\n"
+        "approximation is least wrong (parallax grows toward the\n"
+        "source).\n"
+        "Active whenever Shaft Occlusion Thickness is greater than 0."; > = 0.5;
+
+uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Creates HIGHLIGHTS on objects blocking the flare shafts (the\n"
+        "streaks\n"
+        "that wrap around an occluder's silhouette). The flare sprite\n"
+        "sits at\n"
+        "the lens plane; scene objects occlude it and the radial\n"
+        "shaft passes\n"
+        "AROUND the occluder's silhouette as a halo."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
+        "Minimum brightness of the resolved shaft field required for\n"
+        "its\n"
+        "around-occluder highlight boost. This qualification is\n"
+        "independent of\n"
+        "Shaft Highlights (the boost intensity) and Shaft Intensity\n"
+        "(the base\n"
+        "shaft visibility)."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The depth where the shaft-highlight suppression begins\n"
+        "(normalized\n"
+        "linearized depth): highlights ride at full strength up to\n"
+        "this depth\n"
+        "and fade beyond it. 0.0 (the default) starts the fade from\n"
+        "the camera\n"
+        "plane; higher values extend the full-strength highlight band\n"
+        "deeper\n"
+        "into the scene before the fade begins."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightDepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "The span of the shaft-highlight fade, measured from the\n"
+        "Depth Bias:\n"
+        "the suppression is a smoothstep from (bias) to (bias +\n"
+        "falloff), so\n"
+        "the highlights fade to zero over exactly this depth span."; > = 1.0;
+
+uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Extends the highlight radius around occluder boundaries\n"
+        "(simulating\n"
+        "sub-surface scattering: the light bleeds outward from the\n"
+        "sharp\n"
+        "occluder edge into a wider halo). At 0 (the default) the\n"
+        "highlight is\n"
+        "tight (a 1-pixel cross-Sobel edge); higher values widen the\n"
+        "depth-edge\n"
+        "detection kernel so the highlight extends farther around the\n"
+        "occluder's silhouette."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Dilates the shaft-highlight band outward from the occluder's\n"
+        "silhouette (the sub-surface-scatter band width): a second,\n"
+        "wider\n"
+        "depth-edge cross is max'd into the detection, so the\n"
+        "full-strength\n"
+        "highlight extends up to 3x farther around the occluder while\n"
+        "the base\n"
+        "cross keeps the crisp detection."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Scattering"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Softens the highlight edges (SSS-like diffusion) by widening\n"
+        "the\n"
+        "edge-detection transition. At 0 (the default) the highlight\n"
+        "has a hard\n"
+        "step; higher values apply a smoothstep with a wider\n"
+        "transition so the\n"
+        "highlight feathers smoothly into the surrounding shaft."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Selects which side of the occluder's silhouette the shaft\n"
+        "highlights\n"
+        "land on (how the highlight interacts with the object's edge\n"
+        "and the\n"
+        "surrounding environment). 0.5 (the default) keeps the\n"
+        "default\n"
+        "both-sides band (bit-identical)."; > = 0.5;
+
+uniform float EFX_AL_ShaftHighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The energy concentration of the shaft highlights: 0.5 (the\n"
+        "default) is\n"
+        "the neutral linear concentration (bit-identical); 1.0\n"
+        "tightens the\n"
+        "concentration into tight, glossy specular beads at the\n"
+        "strongest depth\n"
+        "edges (a bounded exponent of 4); 0.0 broadens it into a\n"
+        "wide, diffuse\n"
+        "bounce wash (an exponent of 0.25)."; > = 0.5;
+
+uniform float EFX_AL_ShaftHighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The highlight's independent BLOOM lobe: a wide, soft\n"
+        "secondary glow\n"
+        "AROUND the main highlight band, simulating the highlight's\n"
+        "light\n"
+        "bouncing off the surface and illuminating its surroundings\n"
+        "(bounced\n"
+        "surface lighting / light wrap)."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The highlight band's independent spatial BLUR: a diagonal\n"
+        "ring (up to\n"
+        "3x the detection radius) is averaged with the axial edge\n"
+        "response (the\n"
+        "8-neighbor isotropic mean), so the band diffuses like light\n"
+        "scattered\n"
+        "through a frosted medium - the peak softens and the extent\n"
+        "widens (the\n"
+        "sub-surface diffusion read)."; > = 0.0;
+
+uniform int EFX_AL_FlareGhostHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Ghost Flares"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "ghost flares."; > = 0;
+
+uniform bool EFX_AL_UseLensFlare < ui_category = "Lens Flare"; ui_label = "Enable Ghost Flare"; ui_tooltip =
+        "Toggle the Ghost Flares category: the 19-ghost data-driven\n"
+        "layout\n"
+        "(threshold-gated displaced samples behind the power-law\n"
+        "radial spacing\n"
+        "and the gradient-disc falloff, with per-RGB chromatic\n"
+        "weights), shaped\n"
+        "by this category's own Flare Sharpness (Star Geometry and\n"
+        "Star Rays\n"
+        "are shared through the Flare Sprite subgroup), and\n"
+        "multiplied by the\n"
+        "SHARED flare…"; > = false;
+
+uniform float EFX_AL_GhostSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The GHOST category's own Flare Sharpness: shapes the ghost\n"
+        "layout's\n"
+        "gradient-disc edge (positive = a tighter, crisper disc edge;\n"
+        "negative\n"
+        "= a more diffuse falloff; 0 = the linear falloff). A bounded\n"
+        "redistribution of the flare field - never adds light."; > = 0.0;
+
+uniform float EFX_AL_GhostIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.5; ui_tooltip =
+        "Power of the ghost layout: the chain's final visibility\n"
+        "gain, fully\n"
+        "decoupled from the Ghost Flare Threshold (the threshold only\n"
+        "qualifies\n"
+        "which light sources cast ghosts through the normalized\n"
+        "qualification\n"
+        "ramp; this slider alone scales the ghosts' brightness, the\n"
+        "same\n"
+        "decoupling the Chapman Intensity and Streak Intensity use)."; > = 1.0;
+
+uniform float EFX_AL_GhostThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Threshold"; ui_min = 0.6; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Minimum brightness an object must have to cast a ghost (the\n"
+        "subtractive gate max(0, luminance - threshold) applied to\n"
+        "every ghost\n"
+        "sample). Higher = only the brightest highlights generate\n"
+        "ghosts."; > = 0.8;
+
+uniform float EFX_AL_GhostColorBoost < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Ghost Flare Color Boost"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Chroma lift for the ghost field: intensifies the ghosts'\n"
+        "color\n"
+        "separation without raising their overall brightness (the\n"
+        "field's\n"
+        "luminance is preserved; only the chroma spread around it\n"
+        "grows)."; > = 0.0;
+
+uniform int EFX_AL_FlareChapmanHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Chapman Flare"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "chapman flare."; > = 0;
+
+uniform bool EFX_AL_ChapmanEnable < ui_category = "Lens Flare"; ui_label = "Enable Chapman Flare"; ui_tooltip =
+        "Toggle the Chapman Flare category: the Chapman-style\n"
+        "chromatic ghost\n"
+        "chain around bright sources (the extrapolating axial chain,\n"
+        "the halo\n"
+        "ring, the per-channel dispersion, the 1/count normalization)\n"
+        "sampling\n"
+        "the TWO-LEVEL DEFOCUSED pre-gated source field (Chapman\n"
+        "Defocus:\n"
+        "internal-reflection ghosts are defocused images of the\n"
+        "source and the\n"
+        "defocus grows…"; > = false;
+
+uniform float EFX_AL_ChapmanSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Flare Sharpness"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The CHAPMAN category's own Flare Sharpness: scales the\n"
+        "per-channel\n"
+        "spectral spread of the whole chain (the ghost chain and the\n"
+        "halo ring\n"
+        "displace each channel by the Chapman Dispersion scaled by\n"
+        "exp2 of the\n"
+        "negated value)."; > = 0.0;
+
+uniform float EFX_AL_ChapmanThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Threshold"; ui_min = 0.7; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The Chapman Threshold: the brightness QUALIFICATION for\n"
+        "Chapman ghost\n"
+        "generation - which light sources, based on brightness, may\n"
+        "cast\n"
+        "Chapman lenses. The gate is a normalized ramp (a pure-white\n"
+        "source\n"
+        "passes fully at every threshold position), so the threshold\n"
+        "never dims\n"
+        "the lenses themselves: their visibility is governed by the\n"
+        "Chapman\n"
+        "Intensity alone."; > = 0.9;
+
+uniform float EFX_AL_ChapmanIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.5; ui_tooltip =
+        "The chain's final visibility gain, fully decoupled from the\n"
+        "Chapman\n"
+        "Threshold (the threshold qualifies which light sources may\n"
+        "cast\n"
+        "Chapman ghosts; this slider alone scales how visible the\n"
+        "Chapman\n"
+        "lenses are). 0 suppresses the category entirely (its passes\n"
+        "skip their\n"
+        "work). Higher values give a more prominent, luminous Chapman\n"
+        "flare."; > = 10.0;
+
+uniform int EFX_AL_ChapmanCount < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Chapman Count"; ui_min = 1; ui_max = 20; ui_step = 1; ui_tooltip =
+        "Number of ghost replicas in the chain (1-20). The chain\n"
+        "(halo\n"
+        "included) is normalized by 1/count, so every ghost\n"
+        "contributes an\n"
+        "equal share."; > = 15;
+
+uniform float EFX_AL_ChapmanDispersal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Dispersal"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Distance between successive ghosts: each replica sits\n"
+        "Dispersal * j of\n"
+        "the way from the pixel toward the screen center,\n"
+        "extrapolating past it\n"
+        "for j * Dispersal > 1 (the mirrored-ghost chain)."; > = 0.25;
+
+uniform float EFX_AL_ChapmanHaloSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Halo Size"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.05; ui_tooltip =
+        "The Chapman Halo Size: displacement of the curved halo\n"
+        "sample toward\n"
+        "the screen center, chromatically weighted at 2.5x the ghost\n"
+        "dispersion\n"
+        "(the halo geometry, zero-vector guarded)."; > = 0.45;
+
+uniform float EFX_AL_ChapmanDefocus < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Chapman Defocus"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "The defocus of the Chapman chain's source field:\n"
+        "internal-reflection\n"
+        "ghosts are DEFOCUSED images of the light source and the\n"
+        "defocus grows\n"
+        "with every successive reflection (each lands farther from\n"
+        "the sensor's\n"
+        "focal plane), so the chain samples a two-level defocused\n"
+        "pre-gated\n"
+        "source field - a two-ring disc blur at this slider's radius\n"
+        "(up to 36\n"
+        "px at…"; > = 0.5;
+
+uniform float3 EFX_AL_ChapmanDispersion < __UNIFORM_SLIDER_FLOAT3 ui_category = "Lens Flare"; ui_label = "Chapman Dispersion"; ui_min = -0.5; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "Per-RGB displacement of each ghost's channel assembly -\n"
+        "spectral\n"
+        "fringing like real uncorrected lens elements. The halo ring\n"
+        "uses the\n"
+        "same values at 2.5x; both scale with the category's Flare\n"
+        "Sharpness.\n"
+        "Same three values = achromatic ghosts."; > = float3(0.0, 0.01, 0.02);
+
+uniform int EFX_AL_FlareAnamorphicHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Anamorphic Flare"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "anamorphic flare."; > = 0;
+
+uniform bool EFX_AL_UseAnamorphic < ui_category = "Lens Flare"; ui_label = "Enable Anamorphic Flare"; ui_tooltip =
+        "Toggle the Anamorphic Flares category: the authentic\n"
+        "anamorphic lens\n"
+        "flare - the characteristic horizontal luminous streak that\n"
+        "emerges\n"
+        "when intense light interacts with the cylindrical optical\n"
+        "elements and\n"
+        "coatings of an anamorphic lens."; > = false;
+
+uniform float EFX_AL_AnamorphicSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
+        "The bright-source gate: a hue-preserving per-channel excess\n"
+        "gate\n"
+        "(smoothstepped) so only bright light sources feed the streak\n"
+        "and the\n"
+        "streak color keeps the source's own hue."; > = 0.6;
+
+uniform float EFX_AL_AnamorphicSourceSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Size"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Dimensions of the light sources that cast the streaks: a\n"
+        "bounded\n"
+        "8-direction disc dilation of the threshold-gated source\n"
+        "field,\n"
+        "isotropic in pixels (0 = the pixel itself is the source; 1 =\n"
+        "a ~20 px\n"
+        "source across at 1080p; 2 = a ~40 px source for large,\n"
+        "prominent light\n"
+        "sources). Bigger sources produce a thicker, brighter streak\n"
+        "core."; > = 0.3;
+
+uniform float EFX_AL_AnamorphicIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.05; ui_tooltip =
+        "The streak's visibility gain, fully decoupled from the\n"
+        "Streak\n"
+        "Threshold (the threshold qualifies which light sources may\n"
+        "cast\n"
+        "streaks; this slider alone scales how visible the streaks\n"
+        "are - the\n"
+        "same separation the Chapman Intensity has from the Chapman\n"
+        "Threshold)."; > = 1.0;
+
+uniform float EFX_AL_AnamorphicRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Ratio"; ui_min = -12.0; ui_max = 12.0; ui_step = 0.02; ui_tooltip =
+        "The streak compaction and stretch: positive stretches the\n"
+        "streak along\n"
+        "its axis (a longer, more elongated streak); negative\n"
+        "COMPACTS the tap\n"
+        "deposits along the streak so the individual flare shapes\n"
+        "merge into\n"
+        "one continuous line instead of a series of dashes."; > = 0.0;
+
+uniform float EFX_AL_AnamorphicLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Length"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "The streak length (the soft-bounded sinc radial envelope\n"
+        "scale, on an\n"
+        "exp2 law exp2(10 - 10*Length)). 0 = the narrowest resolvable\n"
+        "streak; 1\n"
+        "= the full 1/r falloff that extends the streak across the\n"
+        "screen."; > = 1.0;
+
+uniform float EFX_AL_AnamorphicWidth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Width"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "The streak width / soft-knee: a soft-knee on the sinc\n"
+        "argument\n"
+        "effective radius. 0 = the natural asymptotic radius (sharp,\n"
+        "well-formed streak); higher values produce a blurrier, wider\n"
+        "streak. The cross-section pass bridges consecutive tap\n"
+        "deposits along the\n"
+        "streak with a span-matched horizontal Gaussian so the flare\n"
+        "shapes\n"
+        "compact into one continuous streak."; > = 0.0;
+
+uniform float EFX_AL_AnamorphicHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Height"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "The vertical thickness of the anamorphic streak. 0 = the\n"
+        "thinnest\n"
+        "resolvable streak (a razor-thin line); higher values thicken\n"
+        "the\n"
+        "streak vertically, producing a broader, more visible bar.\n"
+        "Scales the\n"
+        "cross-section pass's vertical Gaussian radius directly."; > = 0.0;
+
+uniform float EFX_AL_StreakNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "The ANAMORPHIC-ONLY near-depth floor: the normalized\n"
+        "linearized depth\n"
+        "(0 = near plane, 1 = far plane / sky) below which light\n"
+        "sources are\n"
+        "suppressed from casting anamorphic streaks."; > = 0.0;
+
+uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Stretch"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls the horizontal stretching of individual bokeh\n"
+        "shapes along\n"
+        "the streak axis. Higher values stretch each bokeh deposit\n"
+        "further\n"
+        "horizontally until they blend together into a seamless,\n"
+        "continuous\n"
+        "streak; lower values keep the bokeh shapes more compact and\n"
+        "distinct."; > = 0.75;
+
+uniform int EFX_AL_AnamorphicStreaks < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Streak Count"; ui_min = 1; ui_max = 16; ui_step = 1; ui_tooltip =
+        "The number of diffraction blades. 1 = a single horizontal\n"
+        "streak (the\n"
+        "classic anamorphic look); each additional blade adds a\n"
+        "distinct line\n"
+        "at an evenly-spaced angle over the half circle (2 = a cross,\n"
+        "3+ = a\n"
+        "star/cross pattern; 6 = the classic cinema 6-ray star, 8 =\n"
+        "the 8-ray\n"
+        "star, 16 = the dense 16-ray star; every blade is a full\n"
+        "bilateral\n"
+        "line, so N…"; > = 1;
+
+uniform float EFX_AL_AnamorphicRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Rotation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The spike axis angle: rotates the streak direction (Rotation\n"
+        "* TAU). 0\n"
+        "= horizontal (the classic anamorphic look); 0.25 = vertical;\n"
+        "0.5 =\n"
+        "horizontal (opposite); 0.75 = vertical (opposite)."; > = 0.0;
+
+uniform float EFX_AL_AnamorphicBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blends the anamorphic streak's shapes together WITHOUT\n"
+        "altering their\n"
+        "positions: the tap deposits stay exactly where the forward\n"
+        "diffraction\n"
+        "convolution placed them; the cross-section pass's along-axis\n"
+        "bridge\n"
+        "widens with this slider so the space between the deposits\n"
+        "fills\n"
+        "smoothly and the individual shapes merge into one seamless,\n"
+        "continuous\n"
+        "streak."; > = 0.0;
+
+uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+        "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
+        "Custom.\n"
+        "Natural is the default. The hybrid modes use Streak Tint as\n"
+        "the\n"
+        "palette anchor."; > = 0;
+
+uniform float3 EFX_AL_AnamorphicTint < ui_category = "Lens Flare"; ui_label = "Streak Tint"; ui_type = "color"; ui_tooltip =
+        "The custom streak tint used when Streak Tint Mode is Custom\n"
+        "(a\n"
+        "saturated anamorphic blue by default). Reweights the streak\n"
+        "per-channel intensity; never adds light on its own."; > = float3(0.55, 0.75, 1.0);
+
+uniform float EFX_AL_AnamorphicCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Anamorphic CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-feature chromatic-aberration visibility for the\n"
+        "anamorphic streak. When 0 (the default) no streak-axis CA\n"
+        "runs for the streak."; > = 0.0;
+
+uniform bool EFX_AL_AnamorphicDaytimeBypass < ui_category = "Lens Flare"; ui_label = "Daytime Bypass"; ui_tooltip =
+        "When enabled, anamorphic flares are efficiently bypassed\n"
+        "during bright\n"
+        "daytime scenes. The system monitors overall screen\n"
+        "brightness via a\n"
+        "5-point cross sampler and automatically disables flares when\n"
+        "the scene\n"
+        "is bright enough that they would be invisible."; > = false;
+
+uniform float EFX_AL_AnamorphicDaytimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Daytime Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The average scene brightness above which anamorphic flares\n"
+        "are\n"
+        "bypassed (daytime detection). Scenes brighter than this\n"
+        "threshold will\n"
+        "not render anamorphic streaks. The band between this and the\n"
+        "Nighttime\n"
+        "Threshold is a static ramp (equal or inverted values are\n"
+        "clamped into\n"
+        "a finite, monotone ramp)."; > = 0.6;
+
+uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Nighttime Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The average scene brightness below which anamorphic flares\n"
+        "resume\n"
+        "(nighttime detection). Forms a smooth transition band with\n"
+        "the Daytime\n"
+        "Threshold. Must be lower than the Daytime Threshold (equal\n"
+        "or inverted\n"
+        "values are clamped into a finite, monotone ramp)."; > = 0.4;
 
 
 // Shaft Highlights (the uniform name EFX_AL_ShaftClarity is kept for preset
@@ -562,45 +1333,186 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 //    Flare effects; the ReGrade mechanical/cosine-fourth model lineage;
 
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_UseVignette < ui_category = "Lens Vignette"; ui_label = "Enable Lens Vignette"; ui_tooltip = "Toggle the Lens Vignette: the optical edge falloff of a real camera\nlens, layered between the dirt pathways and the flare composite. Two\nphysically distinct components (the Vignette Model selector): the\nMECHANICAL vignette (the lens barrel occludes off-axis scene light at\nwide angles - a linear transmission ramp that reaches full darkening\nat the Radius) and the SENSOR vignette (the cosine-fourth law:\nillumination on the sensor plane falls with the fourth power of the\ncosine of the incident angle - a smooth never-zero falloff). Combined\nmultiplies both. The falloff is adaptive: it responds to the Lens Dirt\nand Lens Flare effects (the Adaptive Response sliders below), the\nflare composite lands ON TOP of the vignetted image (internal\nreflections are not subject to the scene-side mechanical occlusion, so\nstreaks and ghosts punch through the darkened corners), and the four\nper-side sliders (a 0-based reach: 0 = no darkening from that edge,\n1.0 = the neutral shared falloff, above 1.0 = the darkening extends\nfurther inward) shape each edge independently for asymmetric falloff,\nwhile the Shape slider transitions the vignette between the oval and a\nrounded-rectangle form whose corner curvature follows the Radius. When\noff, or the master Enable is off, or Strength is 0, the whole\ncomputation is bypassed (the vignette factor short-circuits to exactly\n1 and nothing is fetched). Pure multiplicative attenuation of existing\nlight - it never adds light.";  ui_category_closed = 1;> = false;
+uniform bool EFX_AL_UseVignette < ui_category = "Lens Vignette"; ui_label = "Enable Lens Vignette"; ui_tooltip =
+        "Toggle the Lens Vignette: the optical edge falloff of a real\n"
+        "camera\n"
+        "lens, layered between the dirt pathways and the flare\n"
+        "composite.";  ui_category_closed = 1;> = false;
 
-uniform int EFX_AL_VignetteModel < ui_category = "Lens Vignette"; ui_label = "Vignette Model"; ui_type = "combo"; ui_items = "Mechanical (Lens Barrel)\0Sensor (Cosine-Fourth)\0Combined\0"; ui_tooltip = "The optical model behind the falloff. Mechanical (Lens Barrel): the\nbarrel's physical occlusion of off-axis rays - a linear transmission\nramp, 1 inside the inner radius, reaching its floor at the Radius,\ntransition width set by Softness. Sensor (Cosine-Fourth): the\nsensor-plane irradiance law - brightness falls as cos^4 of the\nincident angle, implemented as the smooth (1 + r^2)^-2 falloff that\nnever reaches zero. Combined multiplies both (the physically complete\nlens). All three consume the same Radius/Softness/Shape controls and\nthe same Strength master."; > = 2;
+uniform int EFX_AL_VignetteModel < ui_category = "Lens Vignette"; ui_label = "Vignette Model"; ui_type = "combo"; ui_items = "Mechanical (Lens Barrel)\0Sensor (Cosine-Fourth)\0Combined\0"; ui_tooltip =
+        "The optical model behind the falloff. Mechanical (Lens\n"
+        "Barrel): the\n"
+        "barrel's physical occlusion of off-axis rays - a linear\n"
+        "transmission\n"
+        "ramp, 1 inside the inner radius, reaching its floor at the\n"
+        "Radius,\n"
+        "transition width set by Softness."; > = 2;
 
-uniform float EFX_AL_VignetteStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Master vignette strength: how far the model's corner falloff is\nallowed to darken the frame. 0 disables the vignette entirely (the\ncomputation is bypassed); 1 applies the selected model's full falloff\nat the corners (at the default Radius the Combined model's raw corner\nvalue reaches full darkening - the mechanical term closes completely\nand the sensor term alone would read near 0.11 - a heavy cinematic\nvignette); intermediate values lerp the transmission. The Adaptive\nResponse sliders below modulate the darkening further (dirt scatter\nand flare glare lift the falloff locally); they act on the darkening\nthis slider permits."; > = 0.5;
+uniform float EFX_AL_VignetteStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Master vignette strength: how far the model's corner falloff\n"
+        "is\n"
+        "allowed to darken the frame."; > = 0.5;
 
-uniform float EFX_AL_VignetteRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The vignette's reach. Oval form (Shape 0): the reach on the\ncorner-normalized radial metric (the metric equals exactly 1.0 at the\nscreen corners for every aspect ratio, so a circle in this metric is\nan ellipse touching all four edges) - Mechanical: the outer radius\nwhere the darkening completes (the ramp starts Softness earlier);\nSensor: scales the cosine-fourth falloff (smaller radius = the falloff\nstarts nearer the center); lower values pull the vignette inward from\nthe corners. Rounded-rectangle form (Shape above 0): the clear\nrectangle's size AND its corner curvature - a smaller Radius is a\nsmaller clear rectangle with sharper corners; toward 1.0 the clear\narea grows and the corners round progressively toward the oval\nappearance."; > = 0.7;
+uniform float EFX_AL_VignetteRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The vignette's reach. Oval form (Shape 0): the reach on the\n"
+        "corner-normalized radial metric (the metric equals exactly\n"
+        "1.0 at the\n"
+        "screen corners for every aspect ratio, so a circle in this\n"
+        "metric is\n"
+        "an ellipse touching all four edges) - Mechanical: the outer\n"
+        "radius\n"
+        "where the darkening completes (the ramp starts Softness\n"
+        "earlier);\n"
+        "Sensor: scales the…"; > = 0.7;
 
-uniform float EFX_AL_VignetteSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Width of the mechanical falloff transition as a fraction of the\nRadius: 0 is a hard edge exactly at the Radius (the transition width\nfloor guards the division), 1 spreads the ramp across the whole reach\nfrom the screen center. The sensor (cosine-fourth) component is smooth\nby construction and reads this control only through the Combined\nmodel's mechanical term."; > = 0.6;
+uniform float EFX_AL_VignetteSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Width of the mechanical falloff transition as a fraction of\n"
+        "the\n"
+        "Radius: 0 is a hard edge exactly at the Radius (the\n"
+        "transition width\n"
+        "floor guards the division), 1 spreads the ramp across the\n"
+        "whole reach\n"
+        "from the screen center."; > = 0.6;
 
-uniform float EFX_AL_VignetteShape < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Shape"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The vignette's boundary form: transitions the falloff metric between\nthe OVAL (0, the default - the aspect-corrected ellipse that touches\nall four edges evenly) and the ROUNDED RECTANGLE (1 - the clear area\ntakes a rectangular form whose corner curvature is governed by the\nRadius and Corner Radius sliders). Intermediate values blend the two\nboundary forms. Asymmetric shaping is handled by the four per-side\nsliders below."; > = 0.0;
+uniform float EFX_AL_VignetteShape < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Shape"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The vignette's boundary form: transitions the falloff metric\n"
+        "between\n"
+        "the OVAL (0, the default - the aspect-corrected ellipse that\n"
+        "touches\n"
+        "all four edges evenly) and the ROUNDED RECTANGLE (1 - the\n"
+        "clear area\n"
+        "takes a rectangular form whose corner curvature is governed\n"
+        "by the\n"
+        "Radius and Corner Radius sliders)."; > = 0.0;
 
-uniform float EFX_AL_VignetteCornerRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Corner Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "The corner curvature of the rounded-rectangle form (active when Shape\nis above 0): 0 = sharp box corners (a hard rectangular clear area with\nno rounding); 1 = fully rounded corners (the default, matching the\nRadius-driven curvature - the rectangle transitions toward the oval\nappearance). Intermediate values blend between the sharp box and the\nfully rounded rectangle, giving independent control over the corner\ntightness separate from the clear-area size. Ignored by the oval form\n(Shape 0)."; > = 1.0;
+uniform float EFX_AL_VignetteCornerRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Corner Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The corner curvature of the rounded-rectangle form (active\n"
+        "when Shape\n"
+        "is above 0): 0 = sharp box corners (a hard rectangular clear\n"
+        "area with\n"
+        "no rounding); 1 = fully rounded corners (the default,\n"
+        "matching the\n"
+        "Radius-driven curvature - the rectangle transitions toward\n"
+        "the oval\n"
+        "appearance)."; > = 1.0;
 
-uniform float EFX_AL_VignetteSideLeft < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Left Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "The LEFT edge's own vignette reach on the shared 0-based scale: 0 = no\ndarkening from the left edge at all (the vignette is invisible there);\n1.0 = the neutral shared falloff (the default); values above 1.0\nextend the darkening further inward from the left edge (a more visible\nvignette on that side). Composes with the other three sides into one\ncontinuous falloff - set all four to the same value for a synchronized\nreach on every side."; > = 1.0;
+uniform float EFX_AL_VignetteSideLeft < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Left Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
+        "The LEFT edge's own vignette reach on the shared 0-based\n"
+        "scale: 0 = no\n"
+        "darkening from the left edge at all (the vignette is\n"
+        "invisible there);\n"
+        "1.0 = the neutral shared falloff (the default); values above\n"
+        "1.0\n"
+        "extend the darkening further inward from the left edge (a\n"
+        "more visible\n"
+        "vignette on that side)."; > = 1.0;
 
-uniform float EFX_AL_VignetteSideRight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Right Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "The RIGHT edge's own vignette reach on the shared 0-based scale: 0 =\nno darkening from the right edge at all (the vignette is invisible\nthere); 1.0 = the neutral shared falloff (the default); values above\n1.0 extend the darkening further inward from the right edge (a more\nvisible vignette on that side). Composes with the other three sides\ninto one continuous falloff - set all four to the same value for a\nsynchronized reach on every side."; > = 1.0;
+uniform float EFX_AL_VignetteSideRight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Right Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
+        "The RIGHT edge's own vignette reach on the shared 0-based\n"
+        "scale: 0 =\n"
+        "no darkening from the right edge at all (the vignette is\n"
+        "invisible\n"
+        "there); 1.0 = the neutral shared falloff (the default);\n"
+        "values above\n"
+        "1.0 extend the darkening further inward from the right edge\n"
+        "(a more\n"
+        "visible vignette on that side)."; > = 1.0;
 
-uniform float EFX_AL_VignetteSideTop < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Top Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "The TOP edge's own vignette reach on the shared 0-based scale: 0 = no\ndarkening from the top edge at all (the vignette is invisible there);\n1.0 = the neutral shared falloff (the default); values above 1.0 move\nthe vignette further DOWNWARD from the top edge (a more visible\nvignette on that side). Composes with the other three sides into one\ncontinuous falloff - set all four to the same value for a synchronized\nreach on every side."; > = 1.0;
+uniform float EFX_AL_VignetteSideTop < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Top Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
+        "The TOP edge's own vignette reach on the shared 0-based\n"
+        "scale: 0 = no\n"
+        "darkening from the top edge at all (the vignette is\n"
+        "invisible there);\n"
+        "1.0 = the neutral shared falloff (the default); values above\n"
+        "1.0 move\n"
+        "the vignette further DOWNWARD from the top edge (a more\n"
+        "visible\n"
+        "vignette on that side)."; > = 1.0;
 
-uniform float EFX_AL_VignetteSideBottom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Bottom Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip = "The BOTTOM edge's own vignette reach on the shared 0-based scale: 0 =\nno darkening from the bottom edge at all (the vignette is invisible\nthere); 1.0 = the neutral shared falloff (the default); values above\n1.0 shift the vignette further UPWARD from the bottom edge (a more\nvisible vignette on that side). Composes with the other three sides\ninto one continuous falloff - set all four to the same value for a\nsynchronized reach on every side."; > = 1.0;
+uniform float EFX_AL_VignetteSideBottom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Bottom Side"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
+        "The BOTTOM edge's own vignette reach on the shared 0-based\n"
+        "scale: 0 =\n"
+        "no darkening from the bottom edge at all (the vignette is\n"
+        "invisible\n"
+        "there); 1.0 = the neutral shared falloff (the default);\n"
+        "values above\n"
+        "1.0 shift the vignette further UPWARD from the bottom edge\n"
+        "(a more\n"
+        "visible vignette on that side)."; > = 1.0;
 
-uniform int EFX_AL_VignetteResponseHeader < ui_type = "radio"; ui_category = "Lens Vignette"; ui_label = " "; ui_text = "\nLens Vignette : Cross-Effect & Optical Response"; ui_tooltip = "Section label, not a functional control. The settings below configure\ncross-effect & optical response."; > = 0;
+uniform int EFX_AL_VignetteResponseHeader < ui_type = "radio"; ui_category = "Lens Vignette"; ui_label = " "; ui_text = "\nLens Vignette : Cross-Effect & Optical Response"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "cross-effect & optical response."; > = 0;
 
-uniform float EFX_AL_VignetteDirtResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Dirt Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much grime presence lifts the vignette locally (the Lens\nVignette's response to the Lens Dirt effects; requires a dirt pathway\nto be enabled to have any effect): dirt on the lens scatters a\nfraction of the light the barrel occludes back toward the sensor, so\nwhere the fetched dirt patterns are heavy the mechanical darkening\nreads shallower (the scatter fills the shadow). At the same time the\nvignette multiplies the dirt-carrying image BEFORE the flare\ncomposite, so grime in the corners reads heavier inside the darkened\nrim - the interaction is bidirectional. 0 = the vignette ignores the\ndirt entirely."; > = 0.5;
+uniform float EFX_AL_VignetteDirtResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Dirt Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much grime presence lifts the vignette locally (the Lens\n"
+        "Vignette's response to the Lens Dirt effects; requires a\n"
+        "dirt pathway\n"
+        "to be enabled to have any effect): dirt on the lens scatters\n"
+        "a\n"
+        "fraction of the light the barrel occludes back toward the\n"
+        "sensor, so\n"
+        "where the fetched dirt patterns are heavy the mechanical\n"
+        "darkening\n"
+        "reads shallower (the scatter…"; > = 0.5;
 
-uniform float EFX_AL_VignetteFlareResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Flare Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How much flare brightness lifts the vignette locally (the Lens\nVignette's response to the Lens Flare effects; requires a flare\ncategory to be enabled to have any effect): intense\ninternal-reflection glare raises the whole exposure of the corner it\nfloods, so the model's falloff reads shallower where the diffused\nflare field is bright. At the same time the flare composite lands ON\nTOP of the vignetted image (internal reflections are generated inside\nthe barrel, past the mechanical occlusion of scene light), so streaks\nand ghosts punch through the darkened corners at full strength - the\ninteraction is bidirectional. 0 = the vignette ignores the flare\nentirely."; > = 0.5;
+uniform float EFX_AL_VignetteFlareResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Lens Flare Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How much flare brightness lifts the vignette locally (the\n"
+        "Lens\n"
+        "Vignette's response to the Lens Flare effects; requires a\n"
+        "flare\n"
+        "category to be enabled to have any effect): intense\n"
+        "internal-reflection glare raises the whole exposure of the\n"
+        "corner it\n"
+        "floods, so the model's falloff reads shallower where the\n"
+        "diffused\n"
+        "flare field is bright."; > = 0.5;
 
-uniform float EFX_AL_VignetteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Vignette CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-feature chromatic-aberration visibility for the lens vignette.\nWhen 0 (the default) no vignette CA runs. When > 0, applies the\nChromatic Aberration group settings (Implementation / CA Strength / CA\nSpread / lens shape - the local Override Chromatic Aberration values\nor the framework-resolved ones) to the vignette-darkened region as an\nADDITIVE CA enhancement baked into the vignette transmission factor\nitself (per-channel radial metrics, not a displaced-source back-buffer\nfetch, so subtitle/UI text never receives a vignette CA fringe),\nscaled by this visibility and the local vignette darkening (the (1 -\ntransmission) signal the vignette produces). The fringe lands only\nwhere the vignette actually darkens the image. Only active when Enable\nLens Vignette is on and Override Chromatic Aberration is enabled - the\ntoggle gate suppresses the CA for a disabled vignette."; > = 0.0;
+uniform float EFX_AL_VignetteCAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Vignette CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-feature chromatic-aberration visibility for the lens\n"
+        "vignette. When 0 (the default) no vignette CA runs."; > = 0.0;
 
-uniform int EFX_AL_VignetteAnimHeader < ui_type = "radio"; ui_category = "Lens Vignette"; ui_label = " "; ui_text = "\nLens Vignette : Animation"; ui_tooltip = "Section label, not a functional control. The settings below configure\nanimation."; > = 0;
+uniform int EFX_AL_VignetteAnimHeader < ui_type = "radio"; ui_category = "Lens Vignette"; ui_label = " "; ui_text = "\nLens Vignette : Animation"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "configure\n"
+        "animation."; > = 0;
 
-uniform bool EFX_AL_UseVignetteAnimation < ui_category = "Lens Vignette"; ui_label = "Enable Lens Vignette Animation"; ui_tooltip = "When enabled, a temporal low-resolution scene-motion detector adapts\nthe vignette to movement. Stationary scenes retain the selected Radius\nand Softness; faster motion contracts the vignette radius and makes\nits falloff more defined. Disabled by default: the vignette is a pure\nfunction of the sliders and the adaptive Dirt/Flare response."; > = false;
+uniform bool EFX_AL_UseVignetteAnimation < ui_category = "Lens Vignette"; ui_label = "Enable Lens Vignette Animation"; ui_tooltip =
+        "When enabled, a temporal low-resolution scene-motion\n"
+        "detector adapts\n"
+        "the vignette to movement. Stationary scenes retain the\n"
+        "selected Radius\n"
+        "and Softness; faster motion contracts the vignette radius\n"
+        "and makes\n"
+        "its falloff more defined. Disabled by default: the vignette\n"
+        "is a pure\n"
+        "function of the sliders and the adaptive Dirt/Flare\n"
+        "response."; > = false;
 
-uniform float EFX_AL_VignetteAnimSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Motion Adaptation Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "The temporal adaptation rate of the motion detector. Higher values\nreact faster to scene motion; lower values produce a smoother, more\ndelayed response. 0.5 is the balanced default."; > = 0.5;
+uniform float EFX_AL_VignetteAnimSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Motion Adaptation Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "The temporal adaptation rate of the motion detector. Higher\n"
+        "values\n"
+        "react faster to scene motion; lower values produce a\n"
+        "smoother, more\n"
+        "delayed response. 0.5 is the balanced default."; > = 0.5;
 
-uniform float EFX_AL_VignetteAnimShape < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly scene motion contracts the vignette radius. 0 = no radius\nchange (the radius stays at the slider value regardless of motion);\n1.0 = maximum contraction (up to 30%% radius reduction at full\nmotion)."; > = 0.5;
+uniform float EFX_AL_VignetteAnimShape < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Radius Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How strongly scene motion contracts the vignette radius. 0 =\n"
+        "no radius\n"
+        "change (the radius stays at the slider value regardless of\n"
+        "motion);\n"
+        "1.0 = maximum contraction (up to 30%% radius reduction at\n"
+        "full\n"
+        "motion)."; > = 0.5;
 
-uniform float EFX_AL_VignetteAnimSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "How strongly scene motion tightens the vignette falloff. 0 = no\nsoftness change; 1.0 = maximum tightening (up to 75%% softness\nreduction at full motion, producing a harder edge during fast motion)."; > = 0.5;
+uniform float EFX_AL_VignetteAnimSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Vignette"; ui_label = "Softness Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "How strongly scene motion tightens the vignette falloff. 0 =\n"
+        "no\n"
+        "softness change; 1.0 = maximum tightening (up to 75%%\n"
+        "softness\n"
+        "reduction at full motion, producing a harder edge during\n"
+        "fast motion)."; > = 0.5;
 
 
 // Vignette CA Visibility (a STANDALONE setting in the
@@ -622,37 +1534,108 @@ uniform float EFX_AL_VignetteAnimSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category 
 // ---------------------------------------------------------------------------
 // 5. Blending (centralized EchelonFX blending + standardized local override)
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where the lens effects are active (the lens presence\ngates the blend exactly like the effect itself). Blending is\nimplicitly active for this effect regardless of the framework's\nBlending settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_AL_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the optical layer (the combined dirt, flare and\nstreak contributions). Normal composites the layer through the\neffect's own regional composition; Add through Darken are the classic\nper-channel blends; Color Dodge through Hard Mix extend the set with\nthe Photoshop-style separable equations and the W3C non-separable\nHue/Saturation/Color/Luminosity modes. No blend mode generates\nadditional luminous energy - the optical layer is a\nmodulation/redistribution of existing signal."; > = 0;
-uniform float EFX_AL_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Final mix between the game image and the composited optical result."; > = 1.0;
+uniform bool EFX_AL_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AL_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation."; > = 0;
+uniform float EFX_AL_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the composited optical\n"
+        "result."; > = 1.0;
 
 // Film Grain group (Override toggle first; the local grain rides this effect's
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
-uniform bool EFX_AL_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where the lens effects are\nactive, layered on top of the framework's global full-screen grain\npass. When disabled, no local grain is applied here and the frame\ninherits the framework's global Film Grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_AL_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip = "LOCAL grain synthesis method, active only when Override Film Grain is\nenabled: Emulsion (value-noise cells), Digital Sensor (gaussians),\nEnergy Conservative (white noise), Rotated Perlin fields, Gaussian\nMultiplicative gain, Density Perlin, Quantized Halide, Simplex\nGradient. The same generators the framework's Film Grain\nImplementation routes to."; > = 0;
-uniform float EFX_AL_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation)."; > = 0.0;
-uniform float EFX_AL_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
-uniform float EFX_AL_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on."; > = 0.18;
-uniform float EFX_AL_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out."; > = 0.18;
-uniform float EFX_AL_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out."; > = 0.5;
-uniform float EFX_AL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain."; > = 0.0;
+uniform bool EFX_AL_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AL_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system."; > = 0;
+uniform float EFX_AL_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation)."; > = 0.0;
+uniform float EFX_AL_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+uniform float EFX_AL_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on."; > = 0.18;
+uniform float EFX_AL_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.18;
+uniform float EFX_AL_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.5;
+uniform float EFX_AL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain."; > = 0.0;
 
 // ---------------------------------------------------------------------------
 // 6. Depth Buffer (centralized; the optical features are depth-independent by default)
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the lens\npresence factor. Depth is implicitly active for this effect regardless\nof the framework's Depth Detection toggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_AL_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade-normalized linearized\ndepth. Full Screen (default) preserves full-frame behavior at zero\nextra cost (no depth fetch); the effect is depth-independent by\ndefault (every optical feature works without depth)."; > = 0;
-uniform float EFX_AL_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset, in normalized\nlinearized depth (0 = near plane). Ignored by the other presets."; > = 0.0;
-uniform float EFX_AL_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset, in normalized\nlinearized depth (1 = far plane / sky). Ignored by the other presets."; > = 1.0;
-uniform float EFX_AL_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points. 0 produces a\nhard step; larger values feather the near/far boundaries so the gate\nnever shows as a visible edge."; > = 0.02;
+uniform bool EFX_AL_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AL_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade-normalized\n"
+        "linearized\n"
+        "depth. Full Screen (default) preserves full-frame behavior\n"
+        "at zero\n"
+        "extra cost (no depth fetch); the effect is depth-independent\n"
+        "by\n"
+        "default (every optical feature works without depth)."; > = 0;
+uniform float EFX_AL_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset, in\n"
+        "normalized\n"
+        "linearized depth (0 = near plane). Ignored by the other\n"
+        "presets."; > = 0.0;
+uniform float EFX_AL_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset, in normalized\n"
+        "linearized depth (1 = far plane / sky). Ignored by the other\n"
+        "presets."; > = 1.0;
+uniform float EFX_AL_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points. 0\n"
+        "produces a\n"
+        "hard step; larger values feather the near/far boundaries so\n"
+        "the gate\n"
+        "never shows as a visible edge."; > = 0.02;
 
 // ---------------------------------------------------------------------------
 // 7. Chromatic Aberration (centralized EchelonFX CA + standardized local override)
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip = "When enabled, uses its own Chromatic Aberration settings, restricted\nto the areas or regions where the lens effects are active (the local\nfringe is gated by the lens presence; the framework's global\nfull-screen CA pass covers the frame while OFF). CA is implicitly\nactive for this effect (the local CA mode applies even if the\nframework's CA is None).";  ui_category_closed = 1;> = false;
-uniform int EFX_AL_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip = "Centralized EchelonFX chromatic-aberration implementation style. None\n(default) bypasses all CA work (no displaced-source fetch); RGB Shift,\nRadial Zoom, Spectral Fringe and Lens Profile cover the standard\nfringe family, and Spectral Dispersion adds the per-wavelength prism\nmodel. Spectral Dispersion sweeps a 7-wavelength prism-style\ndispersion (Cauchy-equation wavelength-dependent offset, shorter\nwavelengths bend more; CIE-palette RGB weighting, DC-normalized so\nflat fields reproduce exactly). The fringe applies only where the lens\neffects actually contribute (the optical layer's presence gate in the\ncomposite)."; > = 0;
-uniform float EFX_AL_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Centralized EchelonFX chromatic-aberration strength."; > = 0.1;
+uniform bool EFX_AL_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
+        "When enabled, this effect uses its local\n"
+        "chromatic-aberration settings within its active region.\n"
+        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AL_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
+        "Selects the chromatic-aberration style used in this effect's\n"
+        "active region. None disables the fringe; the other options\n"
+        "change how the color channels are displaced."; > = 0;
+uniform float EFX_AL_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Centralized EchelonFX chromatic-aberration strength."; > = 0.1;
 
 // Local CA Spread override. When Override Chromatic Aberration
 // is enabled, this overrides the framework global on control texel 9 (the
@@ -664,24 +1647,106 @@ uniform float EFX_AL_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromat
 // spread. The centralized caSpread drives every CA contribution (the
 // per-feature additive enhancements and the linear-HDR composite-tail
 // fringe).
-uniform float EFX_AL_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's CA Spread - only active when\nOverride Chromatic Aberration is enabled. The spread scales the radial\ndisplacement of EVERY chromatic-aberration mode (RGB Shift, Radial\nZoom, Spectral Dispersion, Spectral Fringe and Lens Profile), not just\nthe spectral pair. 1.0 = the neutral spread (the default); 0 collapses\nthe channels into a single achromatic sample; 2 doubles the spread for\na stronger prism effect. When Override CA is off, the\nframework-resolved spread applies unchanged."; > = 1.0;
+uniform float EFX_AL_CASpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's CA Spread - only active\n"
+        "when\n"
+        "Override Chromatic Aberration is enabled. The spread scales\n"
+        "the radial\n"
+        "displacement of EVERY chromatic-aberration mode (RGB Shift,\n"
+        "Radial\n"
+        "Zoom, Spectral Dispersion, Spectral Fringe and Lens\n"
+        "Profile), not just\n"
+        "the spectral pair."; > = 1.0;
 
 // ---------------------------------------------------------------------------
 // 8. Debanding & Dithering (centralized EchelonFX implementation + override)
 // ---------------------------------------------------------------------------
-uniform bool EFX_AL_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where the lens effects are active (outside the\nlens presence the stage passes through untouched). DD is implicitly\nactive for this effect (the local modes apply even if the framework's\nmodes are Off).";  ui_category_closed = 1;> = false;
-uniform int EFX_AL_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps."; > = 0;
-uniform float EFX_AL_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_AL_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_AL_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_AL_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_AL_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_AL_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto resolves through ReShade's documented runtime macros (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_AL_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_AL_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_AL_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_AL_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_AL_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_AL_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_AL_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_AL_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto resolves through ReShade's documented runtime macros\n"
+        "(reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
 // ---------------------------------------------------------------------------
 // 9. Debug (centralized EchelonFX debug routing)
 // ---------------------------------------------------------------------------
-uniform int EFX_AL_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Source Mask\0Ambient Dirt Field\0Lens Flare\0Anamorphic Streak\0Lens Vignette\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 follow the shared EchelonFX debug contract\n(Normal, Split Screen A/B against the framework-captured pristine\nframe, Raw Effect, Absolute Difference, Signed Contribution, Depth\nBuffer). View 6 shows the source mask (the modulation pathway's\nvisibility driver). View 7 shows the ambient dirt diffusion field\n(brightness-normalized for display). View 8 shows the raw flare buffer\n(the sprite-masked ghost, Chapman and anamorphic contributions\ncombined, amplified for visibility). View 9 shows the anamorphic\nstreak field's magnitude channel (amplified for visibility). View 10\nshows the vignette transmission factor (1 = fully clear, 0 = the\nmodel's full corner darkening, including the per-side shaping and the\nadaptive dirt/flare response; constant 1 while the vignette is\ninactive). Views 11-13 show the shared Debanding & Dithering\ndiagnostics.";  ui_category_closed = 1;> = 0;
+uniform int EFX_AL_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Source Mask\0Ambient Dirt Field\0Lens Flare\0Anamorphic Streak\0Lens Vignette\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
+        "contract\n"
+        "(Normal, Split Screen A/B against the framework-captured\n"
+        "pristine\n"
+        "frame, Raw Effect, Absolute Difference, Signed Contribution,\n"
+        "Depth\n"
+        "Buffer). View 6 shows the source mask (the modulation\n"
+        "pathway's\n"
+        "visibility driver).";  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
 // Shared helpers (the framework's functional architecture: ONE fetch and
@@ -4229,23 +5294,30 @@ technique EchelonFX_AdaptiveLens <
         "*              EchelonFX | Adaptive Lens               *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Scene-adaptive lens simulation built from\n"
-        "the light already present in the frame.\n"
-        "\n"
-        "Ambient Dirt: diffused bright-pass grime accumulation\n"
-        "Dirt Modulation: dirt coverage + light-driven overlay\n"
-        "Flare Sprite: shared sprite mask, starburst, shafts\n"
-        "Ghost Flare: 19-ghost chromatic reflection chain\n"
-        "Chapman Flare: defocused chromatic ghost chain\n"
-        "Anamorphic Flare: horizontal blue diffraction streak\n"
-        "Lens Vignette: mechanical/sensor falloff, per-side shape\n"
-        "\n"
-        "Each category is gated by its own Enable toggle;\n"
-        "the master Enable toggle gates the whole effect.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Adds lens dirt, optical flares, anamorphic streaks,  *\n"
+        "* and vignette using existing scene light.             *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Dirt layers: Ambient Dirt diffuses bright light   *\n"
+        "*    through a dirt texture; Dirt Modulation shapes    *\n"
+        "*    the image with texture-based attenuation.         *\n"
+        "*                                                      *\n"
+        "* 2. Flare modules: Sprite Flares, Shafts, Ghost       *\n"
+        "*    Flare, and Chapman Flare add different optical    *\n"
+        "*    highlight patterns.                               *\n"
+        "*                                                      *\n"
+        "* 3. Anamorphic streaks: Adds elongated, directionally *\n"
+        "*    shaped highlights.                                *\n"
+        "*                                                      *\n"
+        "* 4. Vignette models: Mechanical, Sensor, or Combined  *\n"
+        "*    controls lens-edge falloff.                       *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Enable only the modules you need. The effect         *\n"
+        "* modulates existing scene light.                      *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

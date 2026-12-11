@@ -22,8 +22,7 @@ SOFTWARE.
 
 EchelonFX | Relief
 
-Adds screen-space relief shading from color or depth, with controllable
-direction, scale and height response.
+Adds screen-space relief shading from color or depth gradients.
 
 ===============================================================================*/
 
@@ -35,26 +34,135 @@ direction, scale and height response.
 /*
  * Relief group — Implementation first, Quality second.
  */
-uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Color-Derived Relief\0Depth-Gradient Relief\0Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Parallax Height Relief\0"; ui_tooltip = "Selects Color-Derived, Depth-Gradient, Directional Emboss, Smart Emboss, or Parallax Height Relief. Depth-Gradient requires valid game depth; Parallax uses additional height-field samples for stronger apparent depth and is a screen-space approximation, not geometry displacement. More sampling improves relief detail at higher GPU cost.";  ui_category_closed = 1;> = 0;
-uniform int EFX_Relief_Quality < ui_category = "Relief"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Scales the gradient sample spacing through the shared quality scale\n(0.75x/1.0x/1.25x/1.5x), supersamples the directional emboss profile\n(2/4/6/8 tap pairs), widens the smart-emboss support (the far diagonal\npair at Quality and above) and refines the parallax stepping\n(4/8/12/16 steps; the POM-style binary-search intersection refinement\nruns at every tier on top of the tier's step base, so Ultra's denser\n16-step base yields the finer sub-step accuracy). The depth-normal\nreconstruction uses soft cross-bilateral depth weighting at every\nquality (both sides of each axis contribute, weighted by their depth\ncontinuity, so smooth or noisy depth averages instead of snapping).\nGlobal follows the shared quality level of the 'EchelonFX | Framework'\neffect."; > = 1;
-uniform float EFX_Relief_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Relief / emboss intensity. 0 folds the response term out entirely (the\nimplementation switch, the Lambert deviation scale, the\nemboss/pedestal response and the parallax displacement all multiply\nthe evaluation strength); 1 applies the full response (for the\ncolor/depth gradient paths the full Lambert shading range); higher\nvalues push further on the color-derived, depth-gradient and\ndirectional-emboss paths, while Smart Emboss and Parallax Height\nRelief reach their maximum response at 1. 0 is exactly neutral in\nevery blend mode: the composite returns the untouched source before\nany implementation sampling, hoisted depth fetch or composite work\nruns; the own diagnostic view keeps its strength-independent readouts."; > = 0.35;
-uniform float EFX_Relief_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Response shaping shared by every implementation: the color-field\ngradient-to-normal gain (Depth-Gradient Relief falls back to the same\ncolor field when no usable depth is present; with usable depth it\nscales the reconstructed depth-normal slope exactly like a\nheight-scale, 1.0x at the 0.5 reference), the directional-emboss\nresponse scale (1.0x at the 0.5 reference, 0.25x-1.75x across the\nslider) and its bright-flank guard floor, the smart-emboss weighting\nfloor and the parallax height response curve. 0.5 is the neutral\nreference response."; > = 0.5;
-uniform float EFX_Relief_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Contrast"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Contrast adaptivity of the relief source: scales the flat-area\nprotection of the color gradient (low-contrast areas stay untouched),\nthe Lambert shading range of the color/depth-gradient paths\n(0.65..1.25 at the 0.5 default, compressed toward 0.8..1.1 at 0 and\nexpanded to 0.5..1.4 at 1), the emboss response compression, the\nsmart-emboss weighted-tap engagement and the parallax heightfield\nconditioning; the flat-area protection term applies to the color-field\npath only (with usable depth, Depth-Gradient Relief's normal derives\nfrom real scene geometry and the Contrast response hands over to the\nshading-range mapping). 0.5 is the neutral reference response."; > = 0.5;
-uniform float EFX_Relief_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Relief Scale"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.25; ui_tooltip = "Scales the sample spacing of the gradient/normal and emboss taps, on\ntop of the quality scale. Higher values read broader surface forms;\nlower values read finer surface texture. Parallax Height Relief\ndisplaces instead of re-sampling: its displacement reach is governed\nby Relief Scale together with Radius and Height."; > = 1.0;
-uniform float EFX_Relief_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5; ui_tooltip = "Scales the tap offsets of the emboss and smart-emboss paths, the\ndepth-gradient normal's neighbor spacing (together with Relief Scale)\nand the parallax displacement distance (together with Relief Scale and\nHeight)."; > = 1.0;
-uniform float EFX_Relief_Height < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Heightfield amplitude, shared by every implementation. Color-Derived\nand Depth-Gradient Relief scale their pseudo-normal slope with it\nthrough a shared exponential gain (1.0x at the 0.5 default, 0.25x at 0\nto 4x at 1: 0 flattens the slope to a near-uniform Lambert plate, 4x\npushes the shading to its saturated extreme); Smart Emboss scales its\nweighted-response amplitude through it; Parallax Height Relief maps it\nto the maximum displacement linearly (0 to 24 pixels at Relief Scale\nand Radius 1 and full Strength, capped at 32 px); Directional Emboss\ndrives its luma pedestal with it directly - the pedestal amplitude\nscales through max(0, 3 x Height - 1), so the pedestal is zero below\nHeight = 1/3 and Height 0 removes it."; > = 0.5;
+uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Color-Derived Relief\0Depth-Gradient Relief\0Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Parallax Height Relief\0"; ui_tooltip =
+        "Selects Color-Derived, Depth-Gradient, Directional Emboss,\n"
+        "Smart Emboss, or Parallax Height Relief. Depth-Gradient\n"
+        "requires valid game depth; Parallax uses additional\n"
+        "height-field samples for stronger apparent depth and is a\n"
+        "screen-space approximation, not geometry displacement. More\n"
+        "sampling improves relief detail at higher GPU cost.";  ui_category_closed = 1;> = 0;
+uniform int EFX_Relief_Quality < ui_category = "Relief"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform float EFX_Relief_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Relief / emboss intensity. 0 folds the response term out\n"
+        "entirely (the\n"
+        "implementation switch, the Lambert deviation scale, the\n"
+        "emboss/pedestal response and the parallax displacement all\n"
+        "multiply\n"
+        "the evaluation strength); 1 applies the full response (for\n"
+        "the\n"
+        "color/depth gradient paths the full Lambert shading range);\n"
+        "higher\n"
+        "values push further on the…"; > = 0.35;
+uniform float EFX_Relief_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Response shaping shared by every implementation: the\n"
+        "color-field\n"
+        "gradient-to-normal gain (Depth-Gradient Relief falls back to\n"
+        "the same\n"
+        "color field when no usable depth is present; with usable\n"
+        "depth it\n"
+        "scales the reconstructed depth-normal slope exactly like a\n"
+        "height-scale, 1.0x at the 0.5 reference), the\n"
+        "directional-emboss\n"
+        "response scale (1.0x at the 0.5…"; > = 0.5;
+uniform float EFX_Relief_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Contrast"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Contrast adaptivity of the relief source: scales the\n"
+        "flat-area\n"
+        "protection of the color gradient (low-contrast areas stay\n"
+        "untouched),\n"
+        "the Lambert shading range of the color/depth-gradient paths\n"
+        "(0.65..1.25 at the 0.5 default, compressed toward 0.8..1.1\n"
+        "at 0 and\n"
+        "expanded to 0.5..1.4 at 1), the emboss response compression,\n"
+        "the\n"
+        "smart-emboss weighted-tap…"; > = 0.5;
+uniform float EFX_Relief_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Relief Scale"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.25; ui_tooltip =
+        "Scales the sample spacing of the gradient/normal and emboss\n"
+        "taps, on\n"
+        "top of the quality scale. Higher values read broader surface\n"
+        "forms;\n"
+        "lower values read finer surface texture. Parallax Height\n"
+        "Relief\n"
+        "displaces instead of re-sampling: its displacement reach is\n"
+        "governed\n"
+        "by Relief Scale together with Radius and Height."; > = 1.0;
+uniform float EFX_Relief_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5; ui_tooltip =
+        "Scales the tap offsets of the emboss and smart-emboss paths,\n"
+        "the\n"
+        "depth-gradient normal's neighbor spacing (together with\n"
+        "Relief Scale)\n"
+        "and the parallax displacement distance (together with Relief\n"
+        "Scale and\n"
+        "Height)."; > = 1.0;
+uniform float EFX_Relief_Height < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Heightfield amplitude, shared by every implementation.\n"
+        "Color-Derived\n"
+        "and Depth-Gradient Relief scale their pseudo-normal slope\n"
+        "with it\n"
+        "through a shared exponential gain (1.0x at the 0.5 default,\n"
+        "0.25x at 0\n"
+        "to 4x at 1: 0 flattens the slope to a near-uniform Lambert\n"
+        "plate, 4x\n"
+        "pushes the shading to its saturated extreme); Smart Emboss\n"
+        "scales…"; > = 0.5;
 
-uniform int EFX_Relief_SurfaceDetailHeader < ui_type = "radio"; ui_category = "Relief"; ui_label = " "; ui_text = "\nRelief : Surface Detail & Artifact Control"; ui_tooltip = "Section label, not a functional control. The settings below shape\nsurface detail and suppress relief artifacts."; > = 0;
+uniform int EFX_Relief_SurfaceDetailHeader < ui_type = "radio"; ui_category = "Relief"; ui_label = " "; ui_text = "\nRelief : Surface Detail & Artifact Control"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "shape\n"
+        "surface detail and suppress relief artifacts."; > = 0;
 
-uniform float EFX_Relief_Detail < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Fine-versus-broad balance: at Quality and above the normal paths blend\na second gradient evaluated at twice the spacing (0.5 already blends\n25% of the wide pass, 1.0 the full 50%; at 0 the wide fetches fold out\nentirely, zero extra samples), and the smart emboss blends a far\ndiagonal pair the same way; the directional emboss scales its centered\ntap profile's reach with it (0.5x at 0 for fine ridges, 1.5x at 1 for\nbroad relief forms, 1.0x at the 0.5 reference), and the parallax path\nscales its light-facing slope micro-shading gain with it (finer\nmicro-shading at 0, stronger at 1). Below Quality the wide-pass blends\nare inert."; > = 0.5;
+uniform float EFX_Relief_Detail < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Fine-versus-broad balance: at Quality and above the normal\n"
+        "paths blend\n"
+        "a second gradient evaluated at twice the spacing (0.5\n"
+        "already blends\n"
+        "25% of the wide pass, 1.0 the full 50%; at 0 the wide\n"
+        "fetches fold out\n"
+        "entirely, zero extra samples), and the smart emboss blends a\n"
+        "far\n"
+        "diagonal pair the same way; the directional emboss scales\n"
+        "its centered\n"
+        "tap…"; > = 0.5;
 
-uniform float EFX_Relief_HaloGuardLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Halo Guard"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip = "The emboss halo-guard limit: the +/- envelope around the source that\nDirectional Emboss and Smart Emboss outputs are clamped to - the\nentire output envelope of the two emboss implementations. Lower values\nkeep the emboss tighter to the source (cleaner plates, weaker relief\ncontrast); higher values allow stronger emboss deviation (deeper\ngrooves, but rising halo risk around strong edges). 0.15 (the default)\nis the calibrated fixed constant; 0 collapses the emboss to the\nsource. Inert for the Lambert and parallax paths (their responses are\nalready bounded by their own strength contracts)."; > = 0.15;
+uniform float EFX_Relief_HaloGuardLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Halo Guard"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "The emboss halo-guard limit: the +/- envelope around the\n"
+        "source that\n"
+        "Directional Emboss and Smart Emboss outputs are clamped to -\n"
+        "the\n"
+        "entire output envelope of the two emboss implementations."; > = 0.15;
 
-uniform int EFX_Relief_LightingDirectionHeader < ui_type = "radio"; ui_category = "Relief"; ui_label = " "; ui_text = "\nRelief : Lighting Direction"; ui_tooltip = "Section label, not a functional control. The settings below define\nvirtual illumination direction."; > = 0;
+uniform int EFX_Relief_LightingDirectionHeader < ui_type = "radio"; ui_category = "Relief"; ui_label = " "; ui_text = "\nRelief : Lighting Direction"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "define\n"
+        "virtual illumination direction."; > = 0;
 
-uniform float EFX_Relief_LightingAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Lighting Angle"; ui_min = -180.0; ui_max = 180.0; ui_step = 5.0; ui_tooltip = "Rotates the relief light direction from the default direction (0\ndegrees). Positive rotates clockwise as seen on screen; negative\ncounter-clockwise. 0 reproduces the default fixed-direction behavior\nexactly for the Lambert paths; the emboss and parallax consumers keep\na sub-degree direction bias for visual continuity, so 0 is visually\nidentical there. Rotating a non-zero light vector cannot produce a\nzero vector, so no angle can produce an undefined direction. Applies\nto Color-Derived Relief, Depth-Gradient Relief (Lambert shading),\nDirectional Emboss and Parallax Height Relief (both its displacement\ndirection and its slope micro-shading); Smart Emboss does not use a\nlight direction (it is per-channel local-contrast-weighted)."; > = 0.0;
+uniform float EFX_Relief_LightingAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Lighting Angle"; ui_min = -180.0; ui_max = 180.0; ui_step = 5.0; ui_tooltip =
+        "Rotates the relief light direction from the default\n"
+        "direction (0\n"
+        "degrees). Positive rotates clockwise as seen on screen;\n"
+        "negative\n"
+        "counter-clockwise. 0 reproduces the default fixed-direction\n"
+        "behavior\n"
+        "exactly for the Lambert paths; the emboss and parallax\n"
+        "consumers keep\n"
+        "a sub-degree direction bias for visual continuity, so 0 is\n"
+        "visually\n"
+        "identical there."; > = 0.0;
 
-uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Light Elevation"; ui_min = 0.1; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "The relief light's elevation above the image plane (the z component of\nthe light direction, normalized together with the Lighting Angle's\nscreen-space direction): it decides how much surface slope converts to\ndiffuse swing in the Lambert paths - lower elevations graze the\nsurface (slope differences exaggerate into strong light/shadow\ncontrast, a dramatic raking-light read), higher elevations press the\nlight overhead (softer, more even shading that lifts texture detail\nwithout deep shading). 0.8 (the default) is the calibrated fixed\nelevation. Applies to Color-Derived Relief and Depth-Gradient Relief;\nthe emboss paths key on the Lighting Angle's screen-space direction\nalone, and Parallax Height Relief displaces geometrically (no light\nvector)."; > = 0.8;
+uniform float EFX_Relief_LightElevation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Relief"; ui_label = "Light Elevation"; ui_min = 0.1; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
+        "The relief light's elevation above the image plane (the z\n"
+        "component of\n"
+        "the light direction, normalized together with the Lighting\n"
+        "Angle's\n"
+        "screen-space direction): it decides how much surface slope\n"
+        "converts to\n"
+        "diffuse swing in the Lambert paths - lower elevations graze\n"
+        "the\n"
+        "surface (slope differences exaggerate into strong\n"
+        "light/shadow\n"
+        "contrast, a dramatic…"; > = 0.8;
 
 // The emboss halo-guard limit is now the user-tunable Halo Guard control
 // below (default = the shipped 0.15 constant); the light direction is the
@@ -116,29 +224,71 @@ float3 EFX_Relief_HaloGuard(float3 embossed, float3 srcRGB)
 }
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_Relief_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where this effect is active (the effect's own\nregional composition gates the blend exactly like the effect itself).\nBlending is implicitly active for this effect regardless of the\nframework's Blending settings. When disabled, the global full-screen\nBlending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_Relief_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the relief layer: Normal composites the layer\nthrough the effect's own regional composition; Add through Darken are\nthe classic per-channel blends; Color Dodge through Hard Mix extend\nthe set with the Photoshop-style separable equations and the W3C\nnon-separable Hue/Saturation/Color/Luminosity modes."; > = 0;
-uniform float EFX_Relief_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Final mix between the game image and the relief-shaded result."; > = 1.0;
+uniform bool EFX_Relief_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_Relief_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation."; > = 0;
+uniform float EFX_Relief_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the relief-shaded\n"
+        "result."; > = 1.0;
 
 uniform bool EFX_Relief_OverrideGrain <
     ui_category = "Film Grain";
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
-    ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where this effect is active,\nlayered on top of the framework's global full-screen grain pass. When\ndisabled, no local grain is applied here and the frame inherits the\nframework's global Film Grain settings.";
+    ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Relief_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is\nenabled - the same synthesis methods the framework's Film Grain\nImplementation selector offers (Emulsion value-noise cells, Digital\nSensor gaussians, Energy Conservative white noise, Rotated Perlin\nfields, Gaussian Multiplicative gain, Density Perlin, Quantized\nHalide, Simplex Gradient).";
+    ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system.";
 > = 0;
-uniform float EFX_Relief_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation)."; > = 0.0;
-uniform float EFX_Relief_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
-uniform float EFX_Relief_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on."; > = 0.18;
-uniform float EFX_Relief_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out."; > = 0.18;
-uniform float EFX_Relief_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out."; > = 0.5;
-uniform float EFX_Relief_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain."; > = 0.0;
+uniform float EFX_Relief_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation)."; > = 0.0;
+uniform float EFX_Relief_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+uniform float EFX_Relief_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on."; > = 0.18;
+uniform float EFX_Relief_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.18;
+uniform float EFX_Relief_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.5;
+uniform float EFX_Relief_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain."; > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
@@ -149,24 +299,106 @@ uniform float EFX_Relief_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_categor
 uniform float EFX_Relief_Timer < source = "timer"; hidden = true; >;
 uniform int   EFX_Relief_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_Relief_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-uniform bool  EFX_Relief_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the effect\npresence factor. Depth is implicitly active for this effect. When\ndisabled, the global full-screen settings from EchelonFX_Framework.fx\napply.";  ui_category_closed = 1;> = false;
-uniform int   EFX_Relief_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized\ndepth."; > = 0;
-uniform float EFX_Relief_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset."; > = 0.0;
-uniform float EFX_Relief_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset."; > = 1.0;
-uniform float EFX_Relief_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points."; > = 0.02;
+uniform bool  EFX_Relief_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_Relief_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade normalized\n"
+        "linearized\n"
+        "depth."; > = 0;
+uniform float EFX_Relief_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset."; > = 0.0;
+uniform float EFX_Relief_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset."; > = 1.0;
+uniform float EFX_Relief_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_Relief_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where this effect is active (outside the\nregion the stage passes the composite through untouched). DD is\nimplicitly active for this effect (the local modes apply even if the\nframework's modes are Off). When disabled, the global full-screen\nsettings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_Relief_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps."; > = 0;
-uniform float EFX_Relief_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_Relief_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_Relief_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_Relief_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_Relief_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_Relief_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto follows ReShade's runtime back-buffer format (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_Relief_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_Relief_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_Relief_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_Relief_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_Relief_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_Relief_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_Relief_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_Relief_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto follows ReShade's runtime back-buffer format (reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
 // Debug group (last).
-uniform int EFX_Relief_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Gradient / Pseudo-Normal\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal,\nSplit Screen A/B against the framework-captured pristine frame, Raw\nEffect, Absolute Difference, Signed Contribution and the Depth Buffer\nlayer view), 6 shows the active implementation's relief information:\nthe reconstructed pseudo-normal for the normal paths (magenta when the\ndepth-gradient path is selected but depth is unavailable), the\ndirectional emboss response, the contrast-weighted emboss response or\nthe parallax heightfield. Views 7-9 show the shared Debanding &\nDithering diagnostics: 7 Banding Detection (green acceptance evidence\nof the debanding neighborhood over a dimmed image), 8 Debanding\nContribution (signed processed-minus-composite x4) and 9 Dithering\nSignal (the bounded dither offset x8 at the resolved bit depth and\nstrength).";  ui_category_closed = 1;> = 0;
+uniform int EFX_Relief_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Gradient / Pseudo-Normal\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
+        "(Normal,\n"
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw\n"
+        "Effect, Absolute Difference, Signed Contribution and the\n"
+        "Depth Buffer\n"
+        "layer view), 6 shows the active implementation's relief\n"
+        "information:\n"
+        "the reconstructed pseudo-normal for the normal paths\n"
+        "(magenta when…";  ui_category_closed = 1;> = 0;
 
 // Planar screen-space view proxy: linearized depth expands to a pseudo view
 // position with viewZ = depth * far plane and viewXY = (uv * 2 - 1) * viewZ.
@@ -867,28 +1099,32 @@ technique EchelonFX_Relief <
         "*                  EchelonFX | Relief                  *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Screen-space relief shading that reconstructs surface\n"
-        "micro-relief from color or the depth buffer.\n"
-        "\n"
-        "Color-Derived Relief: edge-aware\n"
-        "  color-heightfield relief\n"
-        "Depth-Gradient Relief: relief through a planar\n"
-        "  view proxy; needs valid game depth\n"
-        "Directional Emboss: light-direction-steered\n"
-        "  second-difference emboss, optional pedestal\n"
-        "Smart Emboss (Contrast-Weighted): per-channel\n"
-        "  local-contrast-weighted emboss\n"
-        "Parallax Height Relief: luma-heightfield\n"
-        "  displacement, occlusion-weighted stepping\n"
-        "\n"
-        "Depth paths use a planar screen-space proxy.\n"
-        "Without a usable depth buffer the depth-gradient\n"
-        "path falls back to the color field. Not geometry\n"
-        "or material bump mapping.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Adds screen-space relief shading from color or depth *\n"
+        "* gradients.                                           *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Color-Derived Relief: Uses color gradients to     *\n"
+        "*    estimate surface orientation.                     *\n"
+        "*                                                      *\n"
+        "* 2. Depth-Gradient Relief: Uses reconstructed depth   *\n"
+        "*    gradients when usable depth is available.         *\n"
+        "*                                                      *\n"
+        "* 3. Directional Emboss: Shades directional image      *\n"
+        "*    gradients.                                        *\n"
+        "*                                                      *\n"
+        "* 4. Smart Emboss: Weights embossing by local          *\n"
+        "*    contrast.                                         *\n"
+        "*                                                      *\n"
+        "* 5. Parallax Height Relief: Uses additional           *\n"
+        "*    height-field samples for apparent depth.          *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Depth-Gradient requires usable depth. Parallax is a  *\n"
+        "* screen-space approximation, not geometry             *\n"
+        "* displacement.                                        *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Relief\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

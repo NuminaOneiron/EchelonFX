@@ -22,8 +22,7 @@ SOFTWARE.
 
 EchelonFX | Sharpening
 
-Enhances local detail with nine spatial sharpening methods, shared edge
-protection and optional depth-based targeting.
+Enhances local detail with spatial sharpening and shared edge protection.
 
 ===============================================================================*/
 
@@ -102,66 +101,197 @@ protection and optional depth-based targeting.
 uniform int EFX_Sharp_Implementation <
     ui_category = "Sharpening"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Adaptive Contrast\0High-Pass Residual\0Edge-Adaptive Amplification\0Weighted Neural-Style Residual\0Directional Edge Sharpening\0Multi-Scale Residual\0Robust Contrast Adaptive (RCAS)\0Variable-Sigma (NVGFE)\0Local-Laplacian Sharpen\0";
-    ui_tooltip = "Selects one of nine spatial sharpening kernels, from a basic adaptive unsharp mask to RCAS, directional, multi-scale, variable-sigma, and local-Laplacian methods. The methods differ in edge/flat-region protection and neighborhood math; more elaborate kernels can cost more texture/arithmetic work while controlling halos and noise. Sharpening enhances existing detail rather than reconstructing missing detail.";
+    ui_tooltip =
+        "Selects one of nine spatial sharpening kernels, from a basic\n"
+        "adaptive unsharp mask to RCAS, directional, multi-scale,\n"
+        "variable-sigma, and local-Laplacian methods. The methods\n"
+        "differ in edge/flat-region protection and neighborhood math;\n"
+        "more elaborate kernels can cost more texture/arithmetic work\n"
+        "while controlling halos and noise.";
  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Sharp_Quality <
     ui_category = "Sharpening"; ui_label = "Quality"; ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
-    ui_tooltip = "Analysis quality for every implementation: the analysis neighborhood\nadds dilation rings (Performance 1 axial ring, Balanced adds the\ndiagonal ring, Quality a second dilated ring, Ultra a third), and each\nimplementation stages on top of it - Edge-Adaptive Amplification\nrefines its CAS neighborhood to the full 8-tap form and promotes its\nenvelope to the per-channel CAS soft min/max form at Quality;\nDirectional Edge Sharpening evaluates all four orientations at\nBalanced and refines its edge gate at Quality; Weighted Neural-Style\nResidual restores the true diagonal corners and adds its\nartifact-suppression cross at Balanced; Multi-Scale Residual enables\nthe coarse band at Balanced (widening the fine band to ring 1 and\nmoving the coarse band to the dilated rings at Quality), the\nedge-response mask at Quality and shadow recovery at Ultra;\nVariable-Sigma (NVGFE) widens its neighborhood mean from the axial\n4-tap form to the full 8-tap form at Quality (its variable sigma\nscales with the local luma envelope at every quality); Robust Contrast\nAdaptive clamps its fetch to the ring-1 neighborhood at every tier and\nkeeps its tier distinction through the sample spacing only;\nLocal-Laplacian Sharpen keeps its 4-tap axial base at every tier and\nchanges only its sample spacing. The shared quality scale tightens the\nanalysis sample spacing at Performance (0.75x) and widens it at\nQuality/Ultra (1.25x/1.5x). Higher levels cost more samples and ALU.\nGlobal follows the shared quality level of the 'EchelonFX | Framework'\neffect.";
+    ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality.";
 > = 1;
 
 uniform float EFX_Sharp_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
-    ui_tooltip = "Detail amplification applied to the sharpening residual; each\nimplementation shapes the gain differently. 0 is exactly neutral for\nevery implementation in every blend mode: the composite returns the\nuntouched source before any analysis fetch, response math, limiter\nchain or composite work runs. Values above 1 are deliberate overdrive;\nthe shared anti-ringing and anti-haloing limiters keep the residual\nbounded (RCAS saturates its solved lobe instead of pushing past its\nclip-safe ceiling).";
+    ui_tooltip =
+        "Detail amplification applied to the sharpening residual;\n"
+        "each\n"
+        "implementation shapes the gain differently. 0 is exactly\n"
+        "neutral for\n"
+        "every implementation in every blend mode: the composite\n"
+        "returns the\n"
+        "untouched source before any analysis fetch, response math,\n"
+        "limiter\n"
+        "chain or composite work runs.";
 > = 0.6;
 
 uniform float EFX_Sharp_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Response shaping shared by every implementation: a direct response\nscale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5 reference)\napplied on top of Strength, plus each implementation's response\ncharacter - the contrast-adaptivity amount (Edge-Adaptive\nAmplification reaches its full adaptive envelope at 0.5; above 0.5\nonly the shared response scale keeps rising there), the asymmetric\nrectifier balance of the neural-style mode, the directional ring clamp\nand local-contrast-increase gate floor, and the shadow-recovery amount\nand edge-response shape of Multi-Scale Residual. 0.5 is the default\nreference response.";
+    ui_tooltip =
+        "Response shaping shared by every implementation: a direct\n"
+        "response\n"
+        "scale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5\n"
+        "reference)\n"
+        "applied on top of Strength, plus each implementation's\n"
+        "response\n"
+        "character - the contrast-adaptivity amount (Edge-Adaptive\n"
+        "Amplification reaches its full adaptive envelope at 0.5;\n"
+        "above 0.5\n"
+        "only the shared response scale…";
 > = 0.5;
 
 uniform float EFX_Sharp_Radius < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.5;
-    ui_tooltip = "Scales the pixel offsets of the analysis neighborhood for every\nimplementation (including the Local-Laplacian base taps, jointly with\nthe shared quality scale). 1.0 is the classic per-texel sharpening\nfootprint; larger values widen the frequency band the sharpening\nreacts to.";
+    ui_tooltip =
+        "Scales the pixel offsets of the analysis neighborhood for\n"
+        "every\n"
+        "implementation (including the Local-Laplacian base taps,\n"
+        "jointly with\n"
+        "the shared quality scale). 1.0 is the classic per-texel\n"
+        "sharpening\n"
+        "footprint; larger values widen the frequency band the\n"
+        "sharpening\n"
+        "reacts to.";
 > = 1.0;
 
 uniform float EFX_Sharp_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Detail"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Fine-versus-broad balance shared by every implementation except RCAS\n(whose clip-solved lobe supersedes both Detail and Edge Protection by\nconstruction): Adaptive Contrast, High-Pass Residual and Multi-Scale\nResidual bias the analysis weight between the tightest ring (fine\ntexture) and the dilated rings (broader structure), and Multi-Scale\nResidual also blends its fine and coarse band gains; Edge-Adaptive\nAmplification broadens its CAS neighborhood mean toward the dilated\nband below the neutral point and tightens it to the axial mean above;\nWeighted Neural-Style Residual and Directional Edge Sharpening blend\ntheir residual toward a broad ring-mean high-pass below the neutral\npoint (their fixed kernels stay the fine reference at 0.5 and above);\nVariable-Sigma (NVGFE) biases its neighborhood mean between the tight\naxial 4-tap and the full 8-tap form exactly like Edge-Adaptive\nAmplification; Local-Laplacian Sharpen widens its Gaussian base toward\nthe shared dilated band below the neutral point (its dedicated Remap\nStrength slider remains the response character). At the Performance\nquality tier the neighborhood is a single axial ring, so the\nring-weight bias (Adaptive Contrast, High-Pass Residual), the CAS and\nNVGFE neighborhood-mean bias and the Multi-Scale coarse band are inert\nthere; the broad high-pass blends below 0.5 and the Multi-Scale fine\ngain still apply. Neutral at 0.5.";
+    ui_tooltip =
+        "Fine-versus-broad balance shared by every implementation\n"
+        "except RCAS\n"
+        "(whose clip-solved lobe supersedes both Detail and Edge\n"
+        "Protection by\n"
+        "construction): Adaptive Contrast, High-Pass Residual and\n"
+        "Multi-Scale\n"
+        "Residual bias the analysis weight between the tightest ring\n"
+        "(fine\n"
+        "texture) and the dilated rings (broader structure), and\n"
+        "Multi-Scale\n"
+        "Residual also…";
 > = 0.5;
 
-uniform int EFX_Sharp_TonalTargetingHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Tonal Targeting"; ui_tooltip = "Section label, not a functional control. The settings below restrict\nsharpening by highlight and shadow luminance."; > = 0;
+uniform int EFX_Sharp_TonalTargetingHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Tonal Targeting"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "restrict\n"
+        "sharpening by highlight and shadow luminance."; > = 0;
 
 uniform float EFX_Sharp_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma above which the sharpening residual fades out over a soft knee\n(up to 0.2 wide, clamped to the remaining bright range), protecting\nblown highlights from amplified ringing - the same BlendIf-style\ndark/light keying the Local Contrast effect's threshold pair uses. 1.0\n(the default) disables highlight protection entirely; lower values\nrestrict the sharpening away from the bright range.";
+    ui_tooltip =
+        "Luma above which the sharpening residual fades out over a\n"
+        "soft knee\n"
+        "(up to 0.2 wide, clamped to the remaining bright range),\n"
+        "protecting\n"
+        "blown highlights from amplified ringing - the same\n"
+        "BlendIf-style\n"
+        "dark/light keying the Local Contrast effect's threshold pair\n"
+        "uses.";
 > = 1.0;
 
 uniform float EFX_Sharp_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Shadow Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.02;
-    ui_tooltip = "Luma below which the sharpening residual fades in over a soft knee (up\nto 0.2 wide, clamped to the remaining dark range), protecting crushed\nshadows from noise amplification. 0.0 (the default) disables shadow\nprotection entirely; higher values restrict the sharpening away from\nthe dark range.";
+    ui_tooltip =
+        "Luma below which the sharpening residual fades in over a\n"
+        "soft knee (up\n"
+        "to 0.2 wide, clamped to the remaining dark range),\n"
+        "protecting crushed\n"
+        "shadows from noise amplification. 0.0 (the default) disables\n"
+        "shadow\n"
+        "protection entirely; higher values restrict the sharpening\n"
+        "away from\n"
+        "the dark range.";
 > = 0.0;
 
-uniform int EFX_Sharp_EdgeProtectionHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Edge & Artifact Protection"; ui_tooltip = "Section label, not a functional control. The settings below protect\nedges and suppress ringing, halos and unstable detail."; > = 0;
+uniform int EFX_Sharp_EdgeProtectionHeader < ui_type = "radio"; ui_category = "Sharpening"; ui_label = " "; ui_text = "\nSharpening : Edge & Artifact Protection"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "protect\n"
+        "edges and suppress ringing, halos and unstable detail."; > = 0;
 
 uniform float EFX_Sharp_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Strength of the edge gating applied before the shared limiters:\nattenuates the residual where the axial luma contrast is already\nstrong (Adaptive Contrast, and at half strength the plain High-Pass\nResidual), tightens the CAS amplification floor, sharpens the\ndirectional edge-map selectivity, scales the artifact-suppression\ncross of Weighted Neural-Style Residual (0.5 is its default\ncoefficient; the cross itself joins at Balanced), drives the\nedge-response mask of Multi-Scale Residual, tightens the\nvariable-sigma ceiling of Variable-Sigma (NVGFE) so protected settings\ncut the denoise response in low-range regions harder, and gates the\nLocal-Laplacian residual through the same axial-contrast factor as\nAdaptive Contrast. 0 disables edge gating; 0.5 is the default\nreference response. RCAS consumes neither this control nor Detail -\nits clip-solved lobe supersedes both by construction.";
+    ui_tooltip =
+        "Strength of the edge gating applied before the shared\n"
+        "limiters:\n"
+        "attenuates the residual where the axial luma contrast is\n"
+        "already\n"
+        "strong (Adaptive Contrast, and at half strength the plain\n"
+        "High-Pass\n"
+        "Residual), tightens the CAS amplification floor, sharpens\n"
+        "the\n"
+        "directional edge-map selectivity, scales the\n"
+        "artifact-suppression\n"
+        "cross of Weighted Neural-Style…";
 > = 0.5;
 
 uniform float EFX_Sharp_AntiRinging < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Anti-Ringing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Clamps the sharpening residual to the fetched neighborhood luma\nenvelope (center + axial taps at Performance, where the diagonal ring\nis skipped; the diagonal taps join the envelope at Balanced and above\n- the dilated rings never enter it): the residual is limited to a\nmultiple of the local luma range, from 2x at 0 (loose) down to 0.5x at\n1 (tight). Higher values suppress overshoot/undershoot fringes beside\nsharpened edges. Does not apply to the Robust Contrast Adaptive (RCAS)\nimplementation - its clip-solved lobe already bounds the response by\nconstruction, and re-limiting an already-solved response would only\nmute it.";
+    ui_tooltip =
+        "Clamps the sharpening residual to the fetched neighborhood\n"
+        "luma\n"
+        "envelope (center + axial taps at Performance, where the\n"
+        "diagonal ring\n"
+        "is skipped; the diagonal taps join the envelope at Balanced\n"
+        "and above\n"
+        "- the dilated rings never enter it): the residual is limited\n"
+        "to a\n"
+        "multiple of the local luma range, from 2x at 0 (loose) down\n"
+        "to 0.5x at\n"
+        "1 (tight).";
 > = 0.5;
 
 uniform float EFX_Sharp_AntiHaloing < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Sharpening"; ui_label = "Anti-Haloing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Soft-knee halo suppression: bounds the residual magnitude against\nlocal contrast (limit = lerp(0.25, 0.02, value) x (0.25 + local\ncontrast)) and scales the residual smoothly toward that limit instead\nof hard-clipping, so sharpened edges never push bright/dark halo bands\nfar beyond their surroundings. Higher values allow less residual in\nlow-contrast areas. Does not apply to the Robust Contrast Adaptive\n(RCAS) implementation - its clip-solved lobe already bounds the\nresponse by construction, and its built-in noise gate covers the halo\naxis natively.";
+    ui_tooltip =
+        "Soft-knee halo suppression: bounds the residual magnitude\n"
+        "against\n"
+        "local contrast (limit = lerp(0.25, 0.02, value) x (0.25 +\n"
+        "local\n"
+        "contrast)) and scales the residual smoothly toward that\n"
+        "limit instead\n"
+        "of hard-clipping, so sharpened edges never push bright/dark\n"
+        "halo bands\n"
+        "far beyond their surroundings.";
 > = 0.5;
-uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Mask"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Depth-gradient silhouette mask: suppresses sharpening at depth\ndiscontinuities (object silhouette edges) to prevent halos across\nobject boundaries. Unlike the Depth Buffer range gate (which culls by\ndepth VALUE), this mask culls by depth GRADIENT: it detects silhouette\nedges where the depth changes sharply and attenuates the residual\nthere. Uses the hardware ddx/ddy of the receiver depth (no extra fetch\nwhen the range gate already samples depth, otherwise one depth fetch\nper pixel). 0 (the default) applies no mask; 1 applies the full\nsilhouette-edge suppression."; > = 0.0;
-uniform float EFX_Sharp_DepthEdgeSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Sensitivity"; ui_min = 10.0; ui_max = 200.0; ui_step = 5.0; ui_tooltip = "Sensitivity of the Depth-Edge Mask's silhouette detection: the driver\nscales with the relative depth gradient (depth edge / receiver depth)\nby this gain, so lower values demand a steeper depth step before the\nmask engages (only hard silhouettes suppressed, gentler edges keep\ntheir sharpening), higher values engage the mask on shallower depth\nsteps (more edges suppressed, softer overall sharpening at\nboundaries). 50 (the default) is the tuned operating point. Only\nactive while Depth-Edge Mask is above 0; the near-field absolute cap\nthe min() folds in stays fixed."; > = 50.0;
-uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Firefly Suppression"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "High axial-contrast suppression: detects neighborhoods with large N-S\nand E-W luma spans (the already-computed local contrast metric) and\nsuppresses the sharpening residual there, because sharpening across a\nstrong axial edge amplifies haloing. No extra fetches. 0 (the default)\napplies no suppression; 1 applies the full high-contrast suppression.\nDoes not apply to the Robust Contrast Adaptive (RCAS) implementation\n(its built-in noise gate covers this axis)."; > = 0.0;
+uniform float EFX_Sharp_DepthEdgeMask < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Mask"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-gradient silhouette mask: suppresses sharpening at\n"
+        "depth\n"
+        "discontinuities (object silhouette edges) to prevent halos\n"
+        "across\n"
+        "object boundaries. Unlike the Depth Buffer range gate (which\n"
+        "culls by\n"
+        "depth VALUE), this mask culls by depth GRADIENT: it detects\n"
+        "silhouette\n"
+        "edges where the depth changes sharply and attenuates the\n"
+        "residual\n"
+        "there."; > = 0.0;
+uniform float EFX_Sharp_DepthEdgeSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Depth-Edge Sensitivity"; ui_min = 10.0; ui_max = 200.0; ui_step = 5.0; ui_tooltip =
+        "Sensitivity of the Depth-Edge Mask's silhouette detection:\n"
+        "the driver\n"
+        "scales with the relative depth gradient (depth edge /\n"
+        "receiver depth)\n"
+        "by this gain, so lower values demand a steeper depth step\n"
+        "before the\n"
+        "mask engages (only hard silhouettes suppressed, gentler\n"
+        "edges keep\n"
+        "their sharpening), higher values engage the mask on\n"
+        "shallower depth\n"
+        "steps (more…"; > = 50.0;
+uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Firefly Suppression"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "High axial-contrast suppression: detects neighborhoods with\n"
+        "large N-S\n"
+        "and E-W luma spans (the already-computed local contrast\n"
+        "metric) and\n"
+        "suppresses the sharpening residual there, because sharpening\n"
+        "across a\n"
+        "strong axial edge amplifies haloing."; > = 0.0;
 
 // misleading control): its pipeline converted the source to linear, added the
 // residual "in linear space" as the exact endpoint delta
@@ -176,59 +306,109 @@ uniform float EFX_Sharp_FireflySuppression < __UNIFORM_SLIDER_FLOAT1 ui_category
 // ever documented.) The depth-edge mask still multiplies the residual before
 // the composite exactly as before; the residual diagnostic keeps its plain
 // display-referred read.
-uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Local-Laplacian Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-tap remap strength for Local-Laplacian Sharpen: controls the\nsin+tanh bump function applied to the center pixel against its 4-tap\nGaussian base (the remapped center minus the base forms the residual).\nHigher = more aggressive detail reshaping. Only consumed by the\nLocal-Laplacian Sharpen implementation."; > = 0.5;
+uniform float EFX_Sharp_LaplacianRemapStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Sharpening"; ui_label = "Local-Laplacian Remap Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-tap remap strength for Local-Laplacian Sharpen: controls\n"
+        "the\n"
+        "sin+tanh bump function applied to the center pixel against\n"
+        "its 4-tap\n"
+        "Gaussian base (the remapped center minus the base forms the\n"
+        "residual).\n"
+        "Higher = more aggressive detail reshaping. Only consumed by\n"
+        "the\n"
+        "Local-Laplacian Sharpen implementation."; > = 0.5;
 
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_Sharp_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where this effect is active (the effect's own\nregional composition gates the blend exactly like the effect itself).\nBlending is implicitly active for this effect regardless of the\nframework's Blending settings. When disabled, the global full-screen\nBlending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
+uniform bool EFX_Sharp_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_Sharp_Blend <
     ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo";
     ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0";
-    ui_tooltip = "Composite method for the sharpened layer: Normal composites the layer\nthrough the effect's own regional composition; Add through Darken are\nthe classic per-channel blends; Color Dodge through Hard Mix extend\nthe set with the Photoshop-style separable equations and the W3C\nnon-separable Hue/Saturation/Color/Luminosity modes.";
+    ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation.";
 > = 0;
 
 uniform float EFX_Sharp_Opacity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Final mix between the game image and the sharpened result.";
+    ui_tooltip =
+        "Final mix between the game image and the sharpened result.";
 > = 1.0;
 
 uniform bool EFX_Sharp_OverrideGrain <
     ui_category = "Film Grain";
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
-    ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where this effect is active,\nlayered on top of the framework's global full-screen grain pass. When\ndisabled, no local grain is applied here and the frame inherits the\nframework's global Film Grain settings.";
+    ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Sharp_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is\nenabled - the same synthesis methods the framework's Film Grain\nImplementation selector offers (Emulsion value-noise cells, Digital\nSensor gaussians, Energy Conservative white noise, Rotated Perlin\nfields, Gaussian Multiplicative gain, Density Perlin, Quantized\nHalide, Simplex Gradient).";
+    ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system.";
 > = 0;
 uniform float EFX_Sharp_GrainAmount < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation).";
+    ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation).";
 > = 0.0;
 uniform float EFX_Sharp_GrainSize < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels.";
+    ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels.";
 > = 1.0;
 uniform float EFX_Sharp_GrainAnchor < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on.";
+    ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on.";
 > = 0.18;
 uniform float EFX_Sharp_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out.";
+    ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out.";
 > = 0.18;
 uniform float EFX_Sharp_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out.";
+    ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out.";
 > = 0.5;
 uniform float EFX_Sharp_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain.";
+    ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain.";
 > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
@@ -240,27 +420,110 @@ uniform float EFX_Sharp_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
 uniform float EFX_Sharp_Timer < source = "timer"; hidden = true; >;
 uniform int   EFX_Sharp_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_Sharp_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-uniform bool  EFX_Sharp_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the effect\npresence factor. Depth is implicitly active for this effect. When\ndisabled, the global full-screen settings from EchelonFX_Framework.fx\napply.";  ui_category_closed = 1;> = false;
-uniform int   EFX_Sharp_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized\ndepth."; > = 0;
-uniform float EFX_Sharp_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset."; > = 0.0;
-uniform float EFX_Sharp_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset."; > = 1.0;
-uniform float EFX_Sharp_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points."; > = 0.02;
+uniform bool  EFX_Sharp_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_Sharp_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade normalized\n"
+        "linearized\n"
+        "depth."; > = 0;
+uniform float EFX_Sharp_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset."; > = 0.0;
+uniform float EFX_Sharp_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset."; > = 1.0;
+uniform float EFX_Sharp_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_Sharp_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where this effect is active (outside the\nregion the stage passes the composite through untouched). DD is\nimplicitly active for this effect (the local modes apply even if the\nframework's modes are Off). When disabled, the global full-screen\nsettings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_Sharp_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps."; > = 0;
-uniform float EFX_Sharp_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_Sharp_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_Sharp_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_Sharp_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_Sharp_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_Sharp_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto follows ReShade's runtime back-buffer format (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_Sharp_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_Sharp_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_Sharp_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_Sharp_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_Sharp_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_Sharp_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_Sharp_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_Sharp_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto follows ReShade's runtime back-buffer format (reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
 // Debug group (last).
 uniform int EFX_Sharp_Debug <
     ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Edge / Residual Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
-    ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal,\nSplit Screen A/B against the framework-captured pristine frame, Raw\nEffect, Absolute Difference, Signed Contribution and the Depth Buffer\nlayer view), 6 shows the edge / residual mask (magnitude of the\nlimited sharpening residual, evaluated at unit strength while Strength\nis 0 so the mask stays tunable before enabling; the composite is\ndiscarded in this view). Views 7-9 show the shared Debanding &\nDithering diagnostics: 7 Banding Detection (green acceptance evidence\nof the debanding neighborhood over a dimmed image), 8 Debanding\nContribution (signed processed-minus-composite x4) and 9 Dithering\nSignal (the bounded dither offset x8 at the resolved bit depth and\nstrength).";
+    ui_tooltip =
+        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
+        "(Normal,\n"
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw\n"
+        "Effect, Absolute Difference, Signed Contribution and the\n"
+        "Depth Buffer\n"
+        "layer view), 6 shows the edge / residual mask (magnitude of\n"
+        "the\n"
+        "limited sharpening residual, evaluated at unit strength\n"
+        "while Strength\n"
+        "is 0 so the mask…";
  ui_category_closed = 1;> = 0;
 
 // Fixed, hand-derived weight set following the neural-sharpening methodology
@@ -1057,30 +1320,43 @@ technique EchelonFX_Sharpening <
         "*                EchelonFX | Sharpening                *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Pure single-pass sharpening with nine implementations\n"
-        "behind one shared set of controls.\n"
-        "\n"
-        "Adaptive Contrast: gated unsharp mask\n"
-        "High-Pass Residual: plain unsharp amplification\n"
-        "Edge-Adaptive Amplification: contrast-adaptive filter\n"
-        "Weighted Neural-Style Residual: fixed 3x3 weight set\n"
-        "Directional Edge Sharpening: orientation-selective\n"
-        "  5-tap unsharp with luma-scaled strength\n"
-        "Multi-Scale Residual: fine + coarse Gaussian bands\n"
-        "Robust Contrast Adaptive (RCAS): clip-solved negative\n"
-        "  lobe with a noise gate; cannot ring by construction\n"
-        "Variable-Sigma (NVGFE): variable-sigma 3x3 convolution\n"
-        "  with a denoise gate and range falloff\n"
-        "Local-Laplacian Sharpen: bounded sin+tanh remap of the\n"
-        "  detail band against its Gaussian base\n"
-        "\n"
-        "Local and general contrast live in\n"
-        "'EchelonFX | Local Contrast'.\n"
-        "Does not reconstruct detail absent from the source.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Enhances local detail with spatial sharpening and    *\n"
+        "* shared edge protection.                              *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Adaptive Contrast: Sharpens a local contrast      *\n"
+        "*    residual.                                         *\n"
+        "*                                                      *\n"
+        "* 2. High-Pass Residual: Adds a high-pass detail       *\n"
+        "*    signal.                                           *\n"
+        "*                                                      *\n"
+        "* 3. Edge-Adaptive Amplification: Adapts sharpening to *\n"
+        "*    local edge structure.                             *\n"
+        "*                                                      *\n"
+        "* 4. Weighted Neural-Style Residual: Uses a weighted,  *\n"
+        "*    asymmetric detail response.                       *\n"
+        "*                                                      *\n"
+        "* 5. Directional Edge Sharpening: Sharpens along       *\n"
+        "*    detected edge directions.                         *\n"
+        "*                                                      *\n"
+        "* 6. Multi-Scale Residual: Combines fine and coarse    *\n"
+        "*    detail bands.                                     *\n"
+        "*                                                      *\n"
+        "* 7. Robust Contrast Adaptive (RCAS): Uses a           *\n"
+        "*    contrast-adaptive sharpening kernel.              *\n"
+        "*                                                      *\n"
+        "* 8. Variable-Sigma (NVGFE): Adjusts sharpening across *\n"
+        "*    a variable Gaussian support.                      *\n"
+        "*                                                      *\n"
+        "* 9. Local-Laplacian Sharpen: Uses a local Laplacian   *\n"
+        "*    detail response.                                  *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Sharpening enhances existing detail; it does not     *\n"
+        "* reconstruct missing image information.               *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Sharpening\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

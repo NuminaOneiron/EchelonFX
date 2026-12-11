@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Temporal Stabilization
 
-Stabilizes image detail by reprojecting frame history, with optional
-motion-blur output modes using the shared motion field.
+Stabilizes image detail with frame-history reprojection or motion-blur
+output.
 
 ===============================================================================*/
 
@@ -76,22 +76,123 @@ sampler2D EFX_TAA_ResolvedSampler
 uniform int   EFX_TAA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_TAA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform bool EFX_TAA_ResetHistory < source = "key"; keycode = 0x78; mode = "press"; hidden = true; >; // F9, one-frame history reset
-uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip = "Selects Temporal Stabilization, Motion Blur (Estimated Flow), or Filtered Motion Blur. Temporal Stabilization reprojects and blends frame history; blur modes gather along the published motion field, with Filtered Motion Blur adding shutter, velocity, depth, jitter, and asymmetric weighting. Motion-blur modes require the framework motion-vector provider enabled and ordered before this effect; longer blur spans increase sample work.";  ui_category_closed = 1;> = 0;
-uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "History-validation neighborhood of the resolve per tier: Performance 5\ntaps (axial cross), Balanced 9 (adds the diagonals), Quality 13 (adds\nthe 2-pixel axial ring), Ultra 17 (adds the 2-pixel diagonal ring).\nWider neighborhoods accept history in more motion contexts (less\nshimmer, fewer false rejections) at a proportional sample cost.\nEstimated-flow Motion Blur uses 2/3/4/6 taps per side. Filtered Motion\nBlur uses 8/16/24/32 jittered samples. Depth rejection runs at every\ntier. Global follows the shared quality level of 'EchelonFX |\nFramework'. Motion estimation quality itself is set in the framework's\nMotion Vectors group and is independent of this control."; > = 1;
-uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Motion Blur Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Smear length of the Motion Blur output modes as a fraction of the\npublished motion vector (1.0 places the farthest tap at the full\nprevious position); higher values trail further, 0 disables the blur.\nIgnored in stabilization mode."; > = 0.75;
-uniform float EFX_TAA_FilteredShutterAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Shutter Angle"; ui_min = 0.0; ui_max = 360.0; ui_step = 1.0; ui_tooltip = "Camera shutter angle used only by Filtered Motion Blur. The exposure\ninterval scales the motion displacement as angle/360 at the measured\nframe rate; 180 degrees is a half-frame shutter and 360 degrees\nexposes through the full frame interval."; > = 180.0;
-uniform float EFX_TAA_FilteredShutterAsymmetry < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Shutter Opening Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Asymmetry of Filtered Motion Blur sample weighting. 0 weights the\nshutter-open side, 0.5 is symmetric, and 1 weights the shutter-close\nside. It never changes the center sample."; > = 0.5;
-uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Sample Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Randomizes sample placement for Filtered Motion Blur while keeping a\nbounded motion streak. 0 gives evenly spaced samples; 1 uses the\nstrongest low-discrepancy offset."; > = 0.5;
-uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Limits the filtered blur vector toward its valid three-by-three\nmotion-vector neighborhood. 0 keeps the published vector; 1 applies\nthe strongest component-wise clip to reject incoherent background\nvectors across edges."; > = 0.75;
-uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization: History Stabilization"; ui_tooltip = "Section label, not a functional control. The settings below tune the\nTemporal Stabilization mode's history validation and are ignored by\nthe Motion Blur mode."; > = 0;
-uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label = "Enable Depth Rejection"; ui_tooltip = "Rejects history across depth discontinuities using the game depth\nbuffer (relative depth change between the current pixel and its\nreprojected history), which reduces ghosting on moving silhouettes.\nCosts one depth fetch per pixel and the stored depth history. Disable\nwhen depth is unavailable or unrepresentative (UI or overlay frames)."; > = true;
-uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip = "Maximum fraction of the output taken from the reprojected history\n(default 0.82). Higher values smooth more temporal noise and aliasing\nbut lengthen trails; motion confidence and color/depth agreement scale\nthe actual weight per pixel. 0 removes the history blend only when\nTemporal Shimmer Reduction is also 0 (shimmer reduction can still add\nup to 0.12 history in calm regions)."; > = 0.82;
-uniform float EFX_TAA_ColorReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Color Change Rejection"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "How strongly a color difference between the current pixel and its\nclamped history reduces history reuse. Higher values reject more (less\nghosting, more noise and shimmer)."; > = 5.0;
-uniform float EFX_TAA_ShimmerReduction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Temporal Shimmer Reduction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "In calm neighborhoods (small local color range) lifts the history\nweight toward History Contribution plus 0.12 to calm subpixel shimmer.\n0 disables it. High values soften fine detail; requires valid\npublished motion vectors and confidence."; > = 0.25;
-uniform int EFX_TAA_HistoryWeighting < ui_category = "Temporal Stabilization"; ui_label = "History Weighting"; ui_type = "combo"; ui_items = "Uniform\0Inverse-Luminance\0"; ui_tooltip = "Uniform keeps the fixed history weight. Inverse-Luminance scales the\nfinal history weight by 1/(1+luma), so bright stale history cannot\nkeep a bright trail alive while dark regions keep full stabilization.\nNo extra texture fetches either way."; > = 0;
-uniform float EFX_TAA_DepthReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Depth Change Rejection"; ui_min = 0.0; ui_max = 16.0; ui_step = 0.5; ui_tooltip = "How strongly a relative depth change between the current pixel and its\nreprojected history reduces history reuse. Requires valid depth and\nEnable Depth Rejection. Higher values reject more."; > = 5.0;
-uniform float EFX_TAA_VarianceClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Variance Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Resolve-time variance clamp: tightens the history clamp box to the 3x3\nneighborhood's mean -/+ (gamma*sigma + 0.15*|mean|) per channel, so a\nsingle bright tap cannot widen the box and legitimize a ghost. The\ndial scales gamma as 1 + value. 0 disables it and keeps the plain\nneighborhood box. Adds 9 neighborhood fetches when active."; > = 0.0;
-uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Clamp Padding"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.005; ui_tooltip = "Resolve-time padding of the history clamp box: the 3x3 neighborhood\nmin/max box widens by this amount per side before the history is\nclamped into it - the core ghost-versus-shimmer tradeoff of the\nresolve. 0 trusts the neighborhood box exactly (the fastest history\nrejection, but a noisy box can shimmer); wider values admit more\nhistory through partial-coverage frames (a calmer image at the cost of\nslower ghost rejection). 0.02 (the default) is the tuned operating\npoint. Distinct from the store-time History Clamp mode's own\n25-percent-of-range pad (that one shapes what enters the history; this\none shapes what the resolve accepts from it)."; > = 0.02;
+uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip =
+        "Selects Temporal Stabilization, Motion Blur (Estimated\n"
+        "Flow), or Filtered Motion Blur. Temporal Stabilization\n"
+        "reprojects and blends frame history; blur modes gather along\n"
+        "the published motion field, with Filtered Motion Blur adding\n"
+        "shutter, velocity, depth, jitter, and asymmetric weighting.";  ui_category_closed = 1;> = 0;
+uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Motion Blur Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Smear length of the Motion Blur output modes as a fraction\n"
+        "of the\n"
+        "published motion vector (1.0 places the farthest tap at the\n"
+        "full\n"
+        "previous position); higher values trail further, 0 disables\n"
+        "the blur.\n"
+        "Ignored in stabilization mode."; > = 0.75;
+uniform float EFX_TAA_FilteredShutterAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Shutter Angle"; ui_min = 0.0; ui_max = 360.0; ui_step = 1.0; ui_tooltip =
+        "Camera shutter angle used only by Filtered Motion Blur. The\n"
+        "exposure\n"
+        "interval scales the motion displacement as angle/360 at the\n"
+        "measured\n"
+        "frame rate; 180 degrees is a half-frame shutter and 360\n"
+        "degrees\n"
+        "exposes through the full frame interval."; > = 180.0;
+uniform float EFX_TAA_FilteredShutterAsymmetry < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Shutter Opening Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Asymmetry of Filtered Motion Blur sample weighting. 0\n"
+        "weights the\n"
+        "shutter-open side, 0.5 is symmetric, and 1 weights the\n"
+        "shutter-close\n"
+        "side. It never changes the center sample."; > = 0.5;
+uniform float EFX_TAA_FilteredJitter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Filtered Sample Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Randomizes sample placement for Filtered Motion Blur while\n"
+        "keeping a\n"
+        "bounded motion streak. 0 gives evenly spaced samples; 1 uses\n"
+        "the\n"
+        "strongest low-discrepancy offset."; > = 0.5;
+uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Velocity Clip"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Limits the filtered blur vector toward its valid\n"
+        "three-by-three\n"
+        "motion-vector neighborhood. 0 keeps the published vector; 1\n"
+        "applies\n"
+        "the strongest component-wise clip to reject incoherent\n"
+        "background\n"
+        "vectors across edges."; > = 0.75;
+uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization: History Stabilization"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "tune the\n"
+        "Temporal Stabilization mode's history validation and are\n"
+        "ignored by\n"
+        "the Motion Blur mode."; > = 0;
+uniform bool EFX_TAA_UseDepth < ui_category = "Temporal Stabilization"; ui_label = "Enable Depth Rejection"; ui_tooltip =
+        "Rejects history across depth discontinuities using the game\n"
+        "depth\n"
+        "buffer (relative depth change between the current pixel and\n"
+        "its\n"
+        "reprojected history), which reduces ghosting on moving\n"
+        "silhouettes.\n"
+        "Costs one depth fetch per pixel and the stored depth\n"
+        "history. Disable\n"
+        "when depth is unavailable or unrepresentative (UI or overlay\n"
+        "frames)."; > = true;
+uniform float EFX_TAA_HistoryBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Contribution"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
+        "Maximum fraction of the output taken from the reprojected\n"
+        "history\n"
+        "(default 0.82). Higher values smooth more temporal noise and\n"
+        "aliasing\n"
+        "but lengthen trails; motion confidence and color/depth\n"
+        "agreement scale\n"
+        "the actual weight per pixel."; > = 0.82;
+uniform float EFX_TAA_ColorReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Color Change Rejection"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
+        "How strongly a color difference between the current pixel\n"
+        "and its\n"
+        "clamped history reduces history reuse. Higher values reject\n"
+        "more (less\n"
+        "ghosting, more noise and shimmer)."; > = 5.0;
+uniform float EFX_TAA_ShimmerReduction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Temporal Shimmer Reduction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "In calm neighborhoods (small local color range) lifts the\n"
+        "history\n"
+        "weight toward History Contribution plus 0.12 to calm\n"
+        "subpixel shimmer.\n"
+        "0 disables it. High values soften fine detail; requires\n"
+        "valid\n"
+        "published motion vectors and confidence."; > = 0.25;
+uniform int EFX_TAA_HistoryWeighting < ui_category = "Temporal Stabilization"; ui_label = "History Weighting"; ui_type = "combo"; ui_items = "Uniform\0Inverse-Luminance\0"; ui_tooltip =
+        "Uniform keeps the fixed history weight. Inverse-Luminance\n"
+        "scales the\n"
+        "final history weight by 1/(1+luma), so bright stale history\n"
+        "cannot\n"
+        "keep a bright trail alive while dark regions keep full\n"
+        "stabilization.\n"
+        "No extra texture fetches either way."; > = 0;
+uniform float EFX_TAA_DepthReject < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Depth Change Rejection"; ui_min = 0.0; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
+        "How strongly a relative depth change between the current\n"
+        "pixel and its\n"
+        "reprojected history reduces history reuse. Requires valid\n"
+        "depth and\n"
+        "Enable Depth Rejection. Higher values reject more."; > = 5.0;
+uniform float EFX_TAA_VarianceClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Variance Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Resolve-time variance clamp: tightens the history clamp box\n"
+        "to the 3x3\n"
+        "neighborhood's mean -/+ (gamma*sigma + 0.15*|mean|) per\n"
+        "channel, so a\n"
+        "single bright tap cannot widen the box and legitimize a\n"
+        "ghost. The\n"
+        "dial scales gamma as 1 + value. 0 disables it and keeps the\n"
+        "plain\n"
+        "neighborhood box. Adds 9 neighborhood fetches when active."; > = 0.0;
+uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "History Clamp Padding"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.005; ui_tooltip =
+        "Resolve-time padding of the history clamp box: the 3x3\n"
+        "neighborhood\n"
+        "min/max box widens by this amount per side before the\n"
+        "history is\n"
+        "clamped into it - the core ghost-versus-shimmer tradeoff of\n"
+        "the\n"
+        "resolve."; > = 0.02;
 // Motion Vectors group (consumer-side temporal refinement controls). The
 // group inherits the framework's published validity and publish-side
 // confidence gate by default; the Override Motion Vectors toggle routes the
@@ -99,25 +200,142 @@ uniform float EFX_TAA_ClampPadding < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temp
 // Catmull-Rom History, Adaptive Feedback and History Clamp are opt-in
 // temporal refinements. Their disabled defaults preserve the base resolve;
 // enabled controls refine filtering without adding resolve/store passes.
-uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip = "When enabled, this effect applies its own Confidence Threshold to the\npublished motion vectors instead of relying on the provider's\npublish-side acceptance gate. Disabled: the effect inherits the\nprovider's gate so the whole EchelonFX suite stays tuned from the\nframework's Motion Vectors group. The other controls in this group are\nindependent opt-ins and work regardless of this toggle.";  ui_category_closed = 1;> = false;
-uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Rejects published motion vectors whose confidence is below this value;\nthe pixel then outputs the current frame unchanged for that frame. 0\naccepts every published vector, 1 requires near-exact matches. Active\nonly while Override Motion Vectors is enabled."; > = 0.5;
-uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Contrast restore on the reprojected history: a Catmull-Rom-style\nLaplacian sharpen of the bilinear history fetch that uses the 4\nsurrounding history texels and counteracts the blur that accumulates\nat high history weights. 0 disables it; nonzero values add 4 history\nfetches and may also sharpen history noise."; > = 0.0;
-uniform float EFX_TAA_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Drops the history weight toward 70 percent of its value in\nhigh-variance neighborhoods (luma variance of the 5-tap cross already\nsampled for the clamp), so changing scenes re-converge faster while\nflat regions keep full stabilization. 0 disables it. No extra texture\nfetches."; > = 0.0;
-uniform int EFX_TAA_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip = "Neighborhood clamp applied when the resolved color is written into the\nhistory (the standard TAA ghosting guard, 9 fetches). Padded Range\nclamps to the [min, max] box widened by 25 percent of the range per\nside; Variance Moments clamps to mean -/+ (1.25*sigma + 0.15*|mean|),\nwhich a single outlier tap barely moves; YCoCg Variance computes that\nbox in YCoCg so chroma clamps tightly while luma keeps its range\n(colored trails suppress harder). Active only in stabilization mode."; > = 0;
-uniform bool EFX_TAA_AlignedClamp < ui_category = "Motion Vectors"; ui_label = "Motion-Aligned Clamp Box"; ui_tooltip = "Samples the resolve-time clamp neighborhood around the reprojected\nhistory position instead of the current pixel, so a moving surface's\nclamp box tracks its own history and ghost trails on subpixel and\nmoderate motion shrink. On moving edges the box can read slightly\nsofter because the neighborhood spans the motion path. Same 5-17\nfetches as the normal box, relocated. Disabled keeps the current-pixel\nbox."; > = false;
-uniform float EFX_TAA_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Reduces the history weight in proportion to the apparent motion speed\n(pixels per frame; 256 pixels per frame removes the history entirely),\nso fast pans do not smear into trails while slow motion keeps the full\nhistory weight. 0 disables it."; > = 0.0;
-uniform bool EFX_TAA_DisocclusionRescue < ui_category = "Motion Vectors"; ui_label = "Disocclusion Rescue"; ui_tooltip = "Pixels with an invalid published vector (typically just revealed as an\noccluder moves away) borrow the valid vector of the nearest-depth\nneighbor in their 3x3 neighborhood, so disocclusion edges keep their\nhistory instead of dropping to the current frame for a frame. Valid\ncenters cost nothing; invalid centers cost 9 vector and up to 8 depth\nfetches while depth is usable (each neighbor's depth read sits behind\nits validity test - the center is invalid by definition and an invalid\nneighbor's depth read is skipped)."; > = false;
+uniform bool EFX_TAA_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+        "When enabled, this effect applies its own Confidence\n"
+        "Threshold to the\n"
+        "published motion vectors instead of relying on the\n"
+        "provider's\n"
+        "publish-side acceptance gate. Disabled: the effect inherits\n"
+        "the\n"
+        "provider's gate so the whole EchelonFX suite stays tuned\n"
+        "from the\n"
+        "framework's Motion Vectors group.";  ui_category_closed = 1;> = false;
+uniform float EFX_TAA_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Rejects published motion vectors whose confidence is below\n"
+        "this value;\n"
+        "the pixel then outputs the current frame unchanged for that\n"
+        "frame. 0\n"
+        "accepts every published vector, 1 requires near-exact\n"
+        "matches. Active\n"
+        "only while Override Motion Vectors is enabled."; > = 0.5;
+uniform float EFX_TAA_CatmullStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Contrast restore on the reprojected history: a\n"
+        "Catmull-Rom-style\n"
+        "Laplacian sharpen of the bilinear history fetch that uses\n"
+        "the 4\n"
+        "surrounding history texels and counteracts the blur that\n"
+        "accumulates\n"
+        "at high history weights. 0 disables it; nonzero values add 4\n"
+        "history\n"
+        "fetches and may also sharpen history noise."; > = 0.0;
+uniform float EFX_TAA_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Drops the history weight toward 70 percent of its value in\n"
+        "high-variance neighborhoods (luma variance of the 5-tap\n"
+        "cross already\n"
+        "sampled for the clamp), so changing scenes re-converge\n"
+        "faster while\n"
+        "flat regions keep full stabilization. 0 disables it. No\n"
+        "extra texture\n"
+        "fetches."; > = 0.0;
+uniform int EFX_TAA_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
+        "Neighborhood clamp applied when the resolved color is\n"
+        "written into the\n"
+        "history (the standard TAA ghosting guard, 9 fetches)."; > = 0;
+uniform bool EFX_TAA_AlignedClamp < ui_category = "Motion Vectors"; ui_label = "Motion-Aligned Clamp Box"; ui_tooltip =
+        "Samples the resolve-time clamp neighborhood around the\n"
+        "reprojected\n"
+        "history position instead of the current pixel, so a moving\n"
+        "surface's\n"
+        "clamp box tracks its own history and ghost trails on\n"
+        "subpixel and\n"
+        "moderate motion shrink. On moving edges the box can read\n"
+        "slightly\n"
+        "softer because the neighborhood spans the motion path."; > = false;
+uniform float EFX_TAA_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Reduces the history weight in proportion to the apparent\n"
+        "motion speed\n"
+        "(pixels per frame; 256 pixels per frame removes the history\n"
+        "entirely),\n"
+        "so fast pans do not smear into trails while slow motion\n"
+        "keeps the full\n"
+        "history weight. 0 disables it."; > = 0.0;
+uniform bool EFX_TAA_DisocclusionRescue < ui_category = "Motion Vectors"; ui_label = "Disocclusion Rescue"; ui_tooltip =
+        "Pixels with an invalid published vector (typically just\n"
+        "revealed as an\n"
+        "occluder moves away) borrow the valid vector of the\n"
+        "nearest-depth\n"
+        "neighbor in their 3x3 neighborhood, so disocclusion edges\n"
+        "keep their\n"
+        "history instead of dropping to the current frame for a\n"
+        "frame."; > = false;
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_TAA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, this effect applies its own Debanding & Dithering\nsettings below to its output, even when the framework's systems are\nOff. When disabled, the framework's full-screen Debanding & Dithering\npass has already been applied to the whole frame, so nothing is\nre-applied here.";  ui_category_closed = 1;> = false;
-uniform int EFX_TAA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Debanding applied to this effect's output: Off costs nothing; Standard\nruns one neighborhood pass at the resolved sampling quality; Advanced\nadds a second pass at doubled radius for wider banding steps. Applies\nonly while 'Override Debanding & Dithering' is enabled."; > = 0;
-uniform float EFX_TAA_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How far neighborhood samples within the detection threshold pull this\neffect's output toward the local average (0 = no change, 1 = full\npull). Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_TAA_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Maximum distance, in LSB units of the output bit depth, for a\nneighborhood sample to count as banding evidence; larger differences\nare preserved as detail. Applies only while 'Override Debanding &\nDithering' is enabled."; > = 1.0;
-uniform int EFX_TAA_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Tap count of the debanding neighborhood: Performance and Balanced\nsample 4 taps in one iteration, Quality and Ultra run two iterations\n(8 taps) with Ultra fading acceptance smoothly. Global follows the\nshared quality level of 'EchelonFX | Framework'. Applies only while\n'Override Debanding & Dithering' is enabled."; > = 4;
-uniform int EFX_TAA_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Dither added to this effect's output after debanding: Off, Ordered\n(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked blue-noise\ntile). Both are temporally stable and bounded to half an LSB of the\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_TAA_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output bit depth.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
-uniform int EFX_TAA_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Bit depth the debanding threshold and dither amplitude refer to: Auto\nuses the back-buffer depth (10 bits on HDR10 encodings, FP16 precision\non scRGB); the manual entries override the detection. Applies only\nwhile 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_TAA_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_TAA_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Debanding applied to this effect's output: Off costs\n"
+        "nothing; Standard\n"
+        "runs one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced\n"
+        "adds a second pass at doubled radius for wider banding\n"
+        "steps. Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform float EFX_TAA_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How far neighborhood samples within the detection threshold\n"
+        "pull this\n"
+        "effect's output toward the local average (0 = no change, 1 =\n"
+        "full\n"
+        "pull). Applies only while 'Override Debanding & Dithering'\n"
+        "is enabled."; > = 0.75;
+uniform float EFX_TAA_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Maximum distance, in LSB units of the output bit depth, for\n"
+        "a\n"
+        "neighborhood sample to count as banding evidence; larger\n"
+        "differences\n"
+        "are preserved as detail. Applies only while 'Override\n"
+        "Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
+uniform int EFX_TAA_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Tap count of the debanding neighborhood: Performance and\n"
+        "Balanced\n"
+        "sample 4 taps in one iteration, Quality and Ultra run two\n"
+        "iterations\n"
+        "(8 taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the\n"
+        "shared quality level of 'EchelonFX | Framework'. Applies\n"
+        "only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 4;
+uniform int EFX_TAA_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Dither added to this effect's output after debanding: Off,\n"
+        "Ordered\n"
+        "(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked\n"
+        "blue-noise\n"
+        "tile). Both are temporally stable and bounded to half an LSB\n"
+        "of the\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 0;
+uniform float EFX_TAA_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output\n"
+        "bit depth.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
+uniform int EFX_TAA_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Bit depth the debanding threshold and dither amplitude refer\n"
+        "to: Auto\n"
+        "uses the back-buffer depth (10 bits on HDR10 encodings, FP16\n"
+        "precision\n"
+        "on scRGB); the manual entries override the detection.\n"
+        "Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_TAA_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Published Motion Vectors\0Motion Confidence\0Motion Validity / Publication\0Reprojected History\0History Contribution\0History Rejection Reasons\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views. 0-5 shared: Normal, Split Screen A/B against the\npristine frame, Raw Effect, Absolute Difference, Signed Contribution,\nDepth Buffer. 6-8 inspect the shared motion provider: 6 Published\nMotion Vectors (direction around neutral at a 16-pixel reference,\nconfidence in blue), 7 Motion Confidence, 8 Motion Validity /\nPublication (green usable, magenta not published or untrusted). 9-11\ntemporal: 9 Reprojected History (dimmed when unavailable or unseeded),\n10 History Contribution (final history weight), 11 History Rejection\nReasons (green accepted, magenta no publication, red invalid vector,\npink below the confidence threshold, blue off-screen reprojection,\nwhite stale or unseeded history - press F9 to reseed, orange rejected\nby color/depth agreement, gray bypassed or first frame). 12-14\nDebanding & Dithering: Banding Detection, Debanding Contribution (x4),\nDithering Signal (x8).";  ui_category_closed = 1;> = 0;
+uniform int EFX_TAA_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Published Motion Vectors\0Motion Confidence\0Motion Validity / Publication\0Reprojected History\0History Contribution\0History Rejection Reasons\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
+        "against the\n"
+        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution,\n"
+        "Depth Buffer.";  ui_category_closed = 1;> = 0;
 
 // Frame/epoch tagging math is shared with the HDR effect through
 // EchelonFX_Common.fxh (EFX_FrameTag / EFX_FrameEpoch); these wrappers keep the
@@ -731,24 +949,27 @@ technique EchelonFX_TemporalStabilization <
         "*          EchelonFX | Temporal Stabilization          *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Opt-in temporal denoising and stabilization driven\n"
-        "by the shared motion-vector provider of\n"
-        "'EchelonFX | Framework'.\n"
-        "\n"
-        "Temporal Stabilization: history-validated resolve\n"
-        "Motion Blur (Estimated Flow): flow-based blur output\n"
-        "\n"
-        "Enable Motion Vectors in 'EchelonFX | Framework' and\n"
-        "keep the framework ordered first. Press F9 to reseed\n"
-        "history after enabling or on scene cuts. Three\n"
-        "full-resolution history allocations make this a\n"
-        "memory-heavy optional effect. The estimated flow is\n"
-        "the provider's reprojection field,\n"
-        "not engine-provided motion.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Uses frame-history reprojection for temporal         *\n"
+        "* stabilization or the shared motion field for motion  *\n"
+        "* blur.                                                *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Temporal Stabilization: Reprojects and blends     *\n"
+        "*    validated frame history.                          *\n"
+        "*                                                      *\n"
+        "* 2. Motion Blur (Estimated Flow): Blurs along the     *\n"
+        "*    estimated motion field.                           *\n"
+        "*                                                      *\n"
+        "* 3. Filtered Motion Blur: Adds shutter, depth,        *\n"
+        "*    jitter, and asymmetric sample weighting.          *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Motion-blur modes require the Framework              *\n"
+        "* motion-vector provider enabled and ordered before    *\n"
+        "* this effect.                                         *\n"
+        "*                                                      *\n"
+        "********************************************************";
     // Enforce the category display order so the primary group leads, the
     // consumer-side Motion Vectors group sits between the primary group and
     // the Debanding & Dithering group, and Debug stays last (ReShade sorts

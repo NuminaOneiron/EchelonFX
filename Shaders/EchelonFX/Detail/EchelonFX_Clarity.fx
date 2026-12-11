@@ -22,8 +22,7 @@ SOFTWARE.
 
 EchelonFX | Clarity
 
-Enhances local midtone contrast with wide-radius luminance analysis, halo
-control and edge protection.
+Enhances local midtone contrast with wide-radius analysis and halo control.
 
 ===============================================================================*/
 
@@ -46,17 +45,93 @@ uniform bool  EFX_Clarity_DepthAvailable < source = "bufready_depth"; hidden = t
 // second (with the trailing Global entry resolving through the shared
 // framework quality level), then the unified clarity control contract.
 // ---------------------------------------------------------------------------
-uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Midtone-Keyed Gather\0Octave Punch\0Blend-Curve Clarity\0"; ui_tooltip = "Selects Midtone-Keyed Gather, Octave Punch, or Blend-Curve Clarity. Octave Punch uses two rings and roughly doubles gather work; Quality increases taps, and Quality/Ultra can add depth-aware weighting when Edge Protection is positive. Higher tiers improve halo smoothness and edge isolation at higher GPU cost.";  ui_category_closed = 1;> = 0;
-uniform int EFX_Clarity_Quality < ui_category = "Clarity"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Sampling fidelity of the clarity gather: the ring taps (4/8/12/16)\ngrow with each tier and the gather spacing scales\n0.75x/1.0x/1.25x/1.5x with the same tiers (the shared radius scale).\nOctave Punch runs two rings, so its tap count doubles at every tier.\nQuality and Ultra additionally engage the cross-bilateral depth-aware\ngather (one depth fetch per ring tap): ring taps are weighted by depth\nsimilarity to the center texel so the wide halo stops bleeding across\nobject silhouettes (Performance and Balanced keep the raw color-only\ngather, the cheaper path); the depth-aware gather additionally\nrequires a positive Edge Protection to run. Global follows the shared\nquality level of the 'EchelonFX | Framework' effect. Artistic settings\nare never modified."; > = 1;
-uniform float EFX_Clarity_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip = "Master mix of the whole effect: 0 leaves the image untouched for every\nimplementation (the gathers fold out entirely and the composite\nreturns the exact untouched frame in every blend mode); 1 applies the\nfull clarity response; above 1 is deliberate overdrive (the midtone\nkey and, on Octave Punch, the halo suppression keep it usable;\nBlend-Curve Clarity continues its bounded soft-light deviation with\nthe same raw scaling the additive modes apply to their deviations)."; > = 0.5;
-uniform float EFX_Clarity_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Response shaping shared by every implementation: a direct response\nscale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5 reference)\napplied on top of Strength, so the deviation each implementation\nresolves can be pushed or dampened without touching the gather or the\nHalo Balance curve. 0.5 is the default reference response."; > = 0.5;
-uniform float EFX_Clarity_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 8.0; ui_step = 0.25; ui_tooltip = "Halo width in multiples of the base gather spacing - the clarity-scale\ncontrol. Higher values read broader, softer punch; lower values\ntighten toward local-contrast territory (keep detail-scale radii in\nthe dedicated 'EchelonFX | Local Contrast' effect). Octave Punch's\ncoarse ring sits at 4x this spacing."; > = 3.0;
-uniform int EFX_Clarity_TonalHaloHeader < ui_type = "radio"; ui_category = "Clarity"; ui_label = " "; ui_text = "\nClarity : Tonal & Halo Shaping"; ui_tooltip = "Section label, not a functional control. The settings below target\ntonal range and control halo and edge response."; > = 0;
+uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Midtone-Keyed Gather\0Octave Punch\0Blend-Curve Clarity\0"; ui_tooltip =
+        "Selects Midtone-Keyed Gather, Octave Punch, or Blend-Curve\n"
+        "Clarity. Octave Punch uses two rings and roughly doubles\n"
+        "gather work; Quality increases taps, and Quality/Ultra can\n"
+        "add depth-aware weighting when Edge Protection is positive.\n"
+        "Higher tiers improve halo smoothness and edge isolation at\n"
+        "higher GPU cost.";  ui_category_closed = 1;> = 0;
+uniform int EFX_Clarity_Quality < ui_category = "Clarity"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform float EFX_Clarity_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Master mix of the whole effect: 0 leaves the image untouched\n"
+        "for every\n"
+        "implementation (the gathers fold out entirely and the\n"
+        "composite\n"
+        "returns the exact untouched frame in every blend mode); 1\n"
+        "applies the\n"
+        "full clarity response; above 1 is deliberate overdrive (the\n"
+        "midtone\n"
+        "key and, on Octave Punch, the halo suppression keep it\n"
+        "usable;\n"
+        "Blend-Curve Clarity…"; > = 0.5;
+uniform float EFX_Clarity_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Response shaping shared by every implementation: a direct\n"
+        "response\n"
+        "scale (0.25x at 0 to 1.75x at 1, exactly neutral at the 0.5\n"
+        "reference)\n"
+        "applied on top of Strength, so the deviation each\n"
+        "implementation\n"
+        "resolves can be pushed or dampened without touching the\n"
+        "gather or the\n"
+        "Halo Balance curve. 0.5 is the default reference response."; > = 0.5;
+uniform float EFX_Clarity_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Radius (Pixels)"; ui_min = 0.5; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
+        "Halo width in multiples of the base gather spacing - the\n"
+        "clarity-scale\n"
+        "control. Higher values read broader, softer punch; lower\n"
+        "values\n"
+        "tighten toward local-contrast territory (keep detail-scale\n"
+        "radii in\n"
+        "the dedicated 'EchelonFX | Local Contrast' effect). Octave\n"
+        "Punch's\n"
+        "coarse ring sits at 4x this spacing."; > = 3.0;
+uniform int EFX_Clarity_TonalHaloHeader < ui_type = "radio"; ui_category = "Clarity"; ui_label = " "; ui_text = "\nClarity : Tonal & Halo Shaping"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "target\n"
+        "tonal range and control halo and edge response."; > = 0;
 
-uniform float EFX_Clarity_MidtoneLow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range Low"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "Low bound of the midtone key window, in luma: pixels below fade out of\nthe effect over a feather whose width is 20% of the bound (the bound\nitself is the half-opacity point, the photo-editor BlendIf\nconvention). 0 disables the low exclusion entirely."; > = 0.2;
-uniform float EFX_Clarity_MidtoneHigh < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range High"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "High bound of the midtone key window, in luma: pixels above fade out\nover the same 20%-of-bound feather, so highlights and sky keep their\npunch untouched. 1 disables the high exclusion entirely. A window\ncollapsed to a single point (Low = High) yields a small bounded bump -\nnever a NaN."; > = 0.8;
-uniform float EFX_Clarity_HaloBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Halo Balance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Skews the shaped response between the darkening and brightening halo\nsides through the quintic response curve: 0 keys the curve fully to\nthe darkening side, 1 to the brightening side, 0.5 applies it\nsymmetrically (the shipped character; the mask stays exactly neutral\nat uniform areas for every setting). Neutral for the raw gather width\n- use Radius for that. Every implementation consumes the curve:\nMidtone-Keyed Gather and Blend-Curve Clarity through the single-ring\nshaped mask, and Octave Punch through the same shaped mask evaluated\non its octave-mixed band (its band-discrepancy suppression keys on the\nraw band delta and stacks on top of the curve)."; > = 0.5;
-uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Edge-aware tap rejection in the clarity gather: taps are weighted down\nwhen their color differs from the center, so the wide halo stops\nbleeding across strong object edges and flat-area noise is not smeared\ninto the mask; at Quality and above with a usable depth buffer the\nsame control also scales the depth-similarity weighting of the\ndepth-aware gather (see Quality). 0 keeps the gather raw (and disables\nthe depth-aware gather)."; > = 0.3;
+uniform float EFX_Clarity_MidtoneLow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range Low"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Low bound of the midtone key window, in luma: pixels below\n"
+        "fade out of\n"
+        "the effect over a feather whose width is 20% of the bound\n"
+        "(the bound\n"
+        "itself is the half-opacity point, the photo-editor BlendIf\n"
+        "convention). 0 disables the low exclusion entirely."; > = 0.2;
+uniform float EFX_Clarity_MidtoneHigh < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Midtone Range High"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "High bound of the midtone key window, in luma: pixels above\n"
+        "fade out\n"
+        "over the same 20%-of-bound feather, so highlights and sky\n"
+        "keep their\n"
+        "punch untouched. 1 disables the high exclusion entirely. A\n"
+        "window\n"
+        "collapsed to a single point (Low = High) yields a small\n"
+        "bounded bump -\n"
+        "never a NaN."; > = 0.8;
+uniform float EFX_Clarity_HaloBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Halo Balance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Skews the shaped response between the darkening and\n"
+        "brightening halo\n"
+        "sides through the quintic response curve: 0 keys the curve\n"
+        "fully to\n"
+        "the darkening side, 1 to the brightening side, 0.5 applies\n"
+        "it\n"
+        "symmetrically (the shipped character; the mask stays exactly\n"
+        "neutral\n"
+        "at uniform areas for every setting)."; > = 0.5;
+uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Clarity"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Edge-aware tap rejection in the clarity gather: taps are\n"
+        "weighted down\n"
+        "when their color differs from the center, so the wide halo\n"
+        "stops\n"
+        "bleeding across strong object edges and flat-area noise is\n"
+        "not smeared\n"
+        "into the mask; at Quality and above with a usable depth\n"
+        "buffer the\n"
+        "same control also scales the depth-similarity weighting of\n"
+        "the\n"
+        "depth-aware gather…"; > = 0.3;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -69,35 +144,86 @@ uniform float EFX_Clarity_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // recombination would fringe the halos themselves, a lens-stage concern
 // owned by the optics-capable effects).
 // ---------------------------------------------------------------------------
-uniform bool EFX_Clarity_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip = "When enabled, uses its own Blend Mode and Opacity, restricted to the\nareas or regions where this effect is active (the effect's own\nregional composition gates the blend exactly like the effect itself).\nBlending is implicitly active for this effect regardless of the\nframework's Blending settings. When disabled, the global full-screen\nBlending settings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_Clarity_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip = "Composite method for the clarity result: Normal composites the result\nthrough the effect's own regional composition; Add through Darken are\nthe classic per-channel blends; Color Dodge through Hard Mix extend\nthe set with the Photoshop-style separable equations and the W3C\nnon-separable Hue/Saturation/Color/Luminosity modes."; > = 0;
-uniform float EFX_Clarity_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Final mix between the game image and the composited clarity result."; > = 1.0;
+uniform bool EFX_Clarity_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_Clarity_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation."; > = 0;
+uniform float EFX_Clarity_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the composited clarity\n"
+        "result."; > = 1.0;
 
 uniform bool EFX_Clarity_OverrideGrain <
     ui_category = "Film Grain";
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
-    ui_tooltip = "When enabled, this effect applies its own film grain (the settings\nbelow) restricted to the areas or regions where this effect is active,\nlayered on top of the framework's global full-screen grain pass. When\ndisabled, no local grain is applied here and the frame inherits the\nframework's global Film Grain settings.";
+    ui_tooltip =
+        "When enabled, this effect uses its local Film Grain settings\n"
+        "within its active region. Otherwise, it follows the\n"
+        "Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Clarity_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip = "LOCAL grain synthesis method, only active when Override Film Grain is\nenabled - the same synthesis methods the framework's Film Grain\nImplementation selector offers (Emulsion value-noise cells, Digital\nSensor gaussians, Energy Conservative white noise, Rotated Perlin\nfields, Gaussian Multiplicative gain, Density Perlin, Quantized\nHalide, Simplex Gradient).";
+    ui_tooltip =
+        "Selects the grain pattern used by this effect when Override\n"
+        "Film Grain is enabled. The available patterns match the\n"
+        "Framework grain system.";
 > = 0;
-uniform float EFX_Clarity_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Film Grain Amount - only active when\nOverride Film Grain is enabled. Strength of the grain (0 bypasses\nbefore any noise evaluation)."; > = 0.0;
-uniform float EFX_Clarity_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Film Grain Size - only active when\nOverride Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
-uniform float EFX_Clarity_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Anchor - only active when\nOverride Film Grain is enabled. The luminance the grain response is\ncentered on."; > = 0.18;
-uniform float EFX_Clarity_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Shadow Reach - only active\nwhen Override Film Grain is enabled. How far below the anchor the\ngrain response fades out."; > = 0.18;
-uniform float EFX_Clarity_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip = "LOCAL override of the framework's Grain Highlight Reach - only active\nwhen Override Film Grain is enabled. How far above the anchor the\ngrain response fades out."; > = 0.5;
-uniform float EFX_Clarity_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "LOCAL override of the framework's Grain Color Decorrelation - only\nactive when Override Film Grain is enabled. Mix between monochrome\ngrain and independent per-channel dye-layer grain."; > = 0.0;
+uniform float EFX_Clarity_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Strength of the grain (0\n"
+        "bypasses\n"
+        "before any noise evaluation)."; > = 0.0;
+uniform float EFX_Clarity_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when\n"
+        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+uniform float EFX_Clarity_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only active\n"
+        "when\n"
+        "Override Film Grain is enabled. The luminance the grain\n"
+        "response is\n"
+        "centered on."; > = 0.18;
+uniform float EFX_Clarity_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach - only\n"
+        "active\n"
+        "when Override Film Grain is enabled. How far below the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.18;
+uniform float EFX_Clarity_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active\n"
+        "when Override Film Grain is enabled. How far above the\n"
+        "anchor the\n"
+        "grain response fades out."; > = 0.5;
+uniform float EFX_Clarity_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color Decorrelation\n"
+        "- only\n"
+        "active when Override Film Grain is enabled. Mix between\n"
+        "monochrome\n"
+        "grain and independent per-channel dye-layer grain."; > = 0.0;
 
-uniform bool  EFX_Clarity_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip = "When enabled, uses its own Depth Buffer settings, scoped by the effect\npresence factor. Depth is implicitly active for this effect. When\ndisabled, the global full-screen settings from EchelonFX_Framework.fx\napply.";  ui_category_closed = 1;> = false;
-uniform int   EFX_Clarity_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip = "Limits where the effect renders, in ReShade normalized linearized\ndepth."; > = 0;
-uniform float EFX_Clarity_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Near culling point for the Custom Range preset."; > = 0.0;
-uniform float EFX_Clarity_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip = "Far culling point for the Custom Range preset."; > = 1.0;
-uniform float EFX_Clarity_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip = "Width of the smooth transition at both culling points."; > = 0.02;
+uniform bool  EFX_Clarity_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_Clarity_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade normalized\n"
+        "linearized\n"
+        "depth."; > = 0;
+uniform float EFX_Clarity_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset."; > = 0.0;
+uniform float EFX_Clarity_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset."; > = 1.0;
+uniform float EFX_Clarity_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points."; > = 0.02;
 
 // ---------------------------------------------------------------------------
 // Debanding & Dithering group - the per-effect counterpart of the
@@ -105,16 +231,88 @@ uniform float EFX_Clarity_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
 // shared kernel stage (Override toggle first; inherits the framework globals
 // while OFF; stored values survive switching in either direction).
 // ---------------------------------------------------------------------------
-uniform bool EFX_Clarity_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted\nto the areas or regions where this effect is active (outside the\nregion the stage passes the composite through untouched). DD is\nimplicitly active for this effect (the local modes apply even if the\nframework's modes are Off). When disabled, the global full-screen\nsettings from EchelonFX_Framework.fx apply.";  ui_category_closed = 1;> = false;
-uniform int EFX_Clarity_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector,\napplied to this effect's composite output only while 'Override\nDebanding & Dithering' is enabled. Off costs nothing; Standard runs\none neighborhood pass at the resolved sampling quality; Advanced runs\ntwo passes, the second at a doubled radius, for wider banding steps.\nThe acceptance threshold is bit-depth aware, edges and detail above\nthe threshold are preserved, and the stage is skipped entirely while\nboth systems are Off."; > = 0;
-uniform float EFX_Clarity_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider:\nhow far threshold-accepted neighborhood evidence may pull this\neffect's output toward the local average. Applies only while 'Override\nDebanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_Clarity_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection\nthreshold' slider, in LSB units of the resolved output bit depth:\nsamples within this distance count as banding evidence, anything\nbeyond is preserved as detail. Applies only while 'Override Debanding\n& Dithering' is enabled."; > = 1.0;
-uniform int EFX_Clarity_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Sampling quality' selector:\nPerformance and Balanced sample 4 taps in one iteration, Quality and\nUltra run two iterations (8 taps) with Ultra fading acceptance\nsmoothly. Global follows the shared quality level of the 'EchelonFX |\nFramework' effect. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 4;
-uniform int EFX_Clarity_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering system' selector,\napplied to this effect's composite output after debanding: Off,\nOrdered (deterministic 8x8 Bayer) or Blue Noise (the framework-shared\noriginal high-pass-ranked dither tile, point-sampled and tiled). Both\nare temporally stable and bounded to half an LSB of the resolved\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_Clarity_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Dithering strength' slider:\n1.0 is the classic full-scale dither (+/- 0.5 LSB of the resolved\noutput bit depth). Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 1.0;
-uniform int EFX_Clarity_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Output bit depth' selector:\nAuto follows ReShade's runtime back-buffer format (reported\nback-buffer depth, 10 bits on the HDR10 encodings, half an FP16\nmantissa step on scRGB); the manual entries override the detection.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_Clarity_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_Clarity_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding system'\n"
+        "selector,\n"
+        "applied to this effect's composite output only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled. Off costs nothing;\n"
+        "Standard runs\n"
+        "one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced runs\n"
+        "two passes, the second at a doubled radius, for wider\n"
+        "banding steps."; > = 0;
+uniform float EFX_Clarity_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "strength' slider:\n"
+        "how far threshold-accepted neighborhood evidence may pull\n"
+        "this\n"
+        "effect's output toward the local average. Applies only while\n"
+        "'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0.75;
+uniform float EFX_Clarity_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Banding detection\n"
+        "threshold' slider, in LSB units of the resolved output bit\n"
+        "depth:\n"
+        "samples within this distance count as banding evidence,\n"
+        "anything\n"
+        "beyond is preserved as detail. Applies only while 'Override\n"
+        "Debanding\n"
+        "& Dithering' is enabled."; > = 1.0;
+uniform int EFX_Clarity_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Sampling quality'\n"
+        "selector:\n"
+        "Performance and Balanced sample 4 taps in one iteration,\n"
+        "Quality and\n"
+        "Ultra run two iterations (8 taps) with Ultra fading\n"
+        "acceptance\n"
+        "smoothly. Global follows the shared quality level of the\n"
+        "'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 4;
+uniform int EFX_Clarity_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering system'\n"
+        "selector,\n"
+        "applied to this effect's composite output after debanding:\n"
+        "Off,\n"
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
+        "framework-shared\n"
+        "original high-pass-ranked dither tile, point-sampled and\n"
+        "tiled)."; > = 0;
+uniform float EFX_Clarity_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "strength' slider:\n"
+        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
+        "resolved\n"
+        "output bit depth). Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 1.0;
+uniform int EFX_Clarity_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Per-effect counterpart of the framework's 'Output bit depth'\n"
+        "selector:\n"
+        "Auto follows ReShade's runtime back-buffer format (reported\n"
+        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
+        "FP16\n"
+        "mantissa step on scRGB); the manual entries override the\n"
+        "detection.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 
-uniform int EFX_Clarity_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Clarity Mask\0Luma Base\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views; 0-5 are the shared EchelonFX debug views (Normal,\nSplit Screen A/B against the framework-captured pristine frame, Raw\nEffect, Absolute Difference, Signed Contribution and the Depth Buffer\nlayer view - views 3 and 4 fold in the blending and depth-range\ncontributions). 6 shows the midtone-keyed clarity mask (the shaped\nresponse before Strength; Octave Punch shows the same shaped mask over\nits octave-mixed band), 7 the wide luma base the gather produced\n(Octave Punch shows the octave-mixed band), so the stage stays tunable\nat any dial setting; both stay live while Strength is 0. 8 identifies\nthe active implementation by a color bar at the bottom of the screen\n(gray = bypassed at Strength 0, white = Midtone-Keyed Gather, cyan =\nOctave Punch, amber = Blend-Curve Clarity). Views 9-11 show the shared\nDebanding & Dithering diagnostics: 9 Banding Detection, 10 Debanding\nContribution and 11 Dithering Signal. Debug views never modify\nsettings or the non-debug rendering path.";  ui_category_closed = 1;> = 0;
+uniform int EFX_Clarity_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Clarity Mask\0Luma Base\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
+        "(Normal,\n"
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw\n"
+        "Effect, Absolute Difference, Signed Contribution and the\n"
+        "Depth Buffer\n"
+        "layer view - views 3 and 4 fold in the blending and\n"
+        "depth-range\n"
+        "contributions).";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared helpers (file-local implementation support; the wide gather itself
@@ -541,25 +739,25 @@ technique EchelonFX_Clarity <
         "*                 EchelonFX | Clarity                  *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Midtone-keyed wide-radius luminance clarity:\n"
-        "the photo-editor Clarity slider as an effect.\n"
-        "\n"
-        "Midtone-Keyed Gather: the classic clarity -\n"
-        "  additive deviation from the wide luma average\n"
-        "Octave Punch: two rings two octaves apart, mixed\n"
-        "  with radius weights; guided-filter halo suppression\n"
-        "Blend-Curve Clarity: soft-light equation on luma,\n"
-        "  nonlinear; holds contrast at the extremes\n"
-        "\n"
-        "Luma-only math with the original chroma restored,\n"
-        "so colors never shift.\n"
-        "Strength 0 leaves the image untouched.\n"
-        "Siblings: 'EchelonFX | Sharpening' and\n"
-        "'EchelonFX | Local Contrast'.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Enhances local midtone contrast with wide-radius     *\n"
+        "* analysis and halo control.                           *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Midtone-Keyed Gather: Applies a local contrast    *\n"
+        "*    response weighted toward midtones.                *\n"
+        "*                                                      *\n"
+        "* 2. Octave Punch: Uses two gather scales for a        *\n"
+        "*    stronger, multi-scale response.                   *\n"
+        "*                                                      *\n"
+        "* 3. Blend-Curve Clarity: Shapes local contrast with a *\n"
+        "*    blend-curve response.                             *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Use Edge Protection to limit contrast changes across *\n"
+        "* depth boundaries.                                    *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Clarity\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {

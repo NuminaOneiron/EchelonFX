@@ -22,8 +22,7 @@ SOFTWARE.
 
 EchelonFX | Framework
 
-Publishes shared rendering controls and per-frame state for quality, depth,
-motion, blending, film grain, chromatic aberration and diagnostics.
+Provides shared controls and per-frame data used by EchelonFX effects.
 
 ===============================================================================*/
 
@@ -72,7 +71,14 @@ uniform int EFX_Framework_Quality <
     ui_label = "Quality";
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0";
-    ui_tooltip = "Global quality tier used by effects whose local Quality selector is set to Global. Performance uses the smallest supported sample budgets; Balanced and Quality progressively increase fidelity; Ultra uses the largest supported budgets for smoother gathers at higher GPU cost. Artistic strengths are unchanged. Adaptive Sampling policy is configured separately.";
+    ui_tooltip =
+        "Global quality tier used by effects whose local Quality\n"
+        "selector is set to Global. Performance uses the smallest\n"
+        "supported sample budgets; Balanced and Quality progressively\n"
+        "increase fidelity; Ultra uses the largest supported budgets\n"
+        "for smoother gathers at higher GPU cost. Artistic strengths\n"
+        "are unchanged. Adaptive Sampling policy is configured\n"
+        "separately.";
  ui_category_closed = 1;> = 1;
 
 
@@ -87,14 +93,20 @@ uniform int EFX_Framework_Blend <
     ui_label = "Blend Mode";
     ui_type = "combo";
     ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0";
-    ui_tooltip = "Global composite method applied by every EchelonFX effect that has not\nenabled its own 'Override Blending Mode'. Normal keeps each effect's\nown regional composition; Add through Darken are the classic\nper-channel blends; Color Dodge through Hard Mix extend the set with\nthe Photoshop-style separable equations and the W3C non-separable\nHue/Saturation/Color/Luminosity modes; every non-Normal mode activates\nonly inside each effect's affected region. Exemption: the structural\nreconstruction effects (Spatial Anti-Aliasing, Temporal Stabilization,\nSpatial Denoiser, Atrous Denoiser) always composite in Normal mode -\nartistic blend modes on a restorative layer would amplify the source\ninstead of mixing an effect layer (Add on an anti-aliased image\ndoubles it, Multiply squares it). Per-effect overrides live in each\neffect's own Blending group.";
+    ui_tooltip =
+        "Selects how this effect is composited with the source image.\n"
+        "Normal uses the standard effect composite; other modes apply\n"
+        "the selected blend operation.";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_Opacity <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Blending";
     ui_label = "Opacity";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Global final mix between the game image and each effect's result (0 =\neffect invisible, 1 = full effect). Applies to every effect that has\nnot enabled 'Override Blending Mode', with the same exemption as the\nBlend Mode above: the structural reconstruction effects (Spatial\nAnti-Aliasing, Temporal Stabilization, Spatial Denoiser, Atrous\nDenoiser) always composite at full opacity (a partial-strength\nrestoration layer would leave the artifact it removes half-active).";
+    ui_tooltip =
+        "Global final mix between the game image and each effect's\n"
+        "result (0 =\n"
+        "effect invisible, 1 = full effect).";
 > = 1.0;
 
 // ---------------------------------------------------------------------------
@@ -113,56 +125,115 @@ uniform float EFX_Framework_Opacity <
 uniform bool EFX_Framework_GrainEnable <
     ui_category = "Film Grain";
     ui_label = "Enable Film Grain";
-    ui_tooltip = "Master switch of the shared film-grain system. When enabled, the\nselected grain implementation is synthesized and applied globally\nacross the entire screen by the framework's own full-screen grain pass\n- ordered after the motion estimator, so the estimator and its frame\nhistory stay grain-free while every downstream effect consumes the\ngrainy frame. The synthesis is bypassed at zero cost when the\nImplementation is None or the Film Grain Amount is 0. When disabled,\nno global grain is applied and only effects with their own 'Override\nFilm Grain' toggle enabled contribute grain inside their affected\nregions. Per-effect overrides live in each effect's own Film Grain\ngroup.";
+    ui_tooltip =
+        "Master switch of the shared film-grain system. When enabled,\n"
+        "the\n"
+        "selected grain implementation is synthesized and applied\n"
+        "globally\n"
+        "across the entire screen by the framework's own full-screen\n"
+        "grain pass\n"
+        "- ordered after the motion estimator, so the estimator and\n"
+        "its frame\n"
+        "history stay grain-free while every downstream effect\n"
+        "consumes the\n"
+        "grainy frame.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Framework_GrainImplementation <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip = "Grain synthesis method of the shared film-grain system. Every\nimplementation consumes the same six shared controls below (Amount,\nSize, Anchor, Shadow Reach, Highlight Reach, Color Decorrelation), so\nthe emulsion response window and the grain-size lattice are universal.\nEmulsion: a temporally stable bilinear value-noise cell field. Digital\nSensor: Box-Muller gaussian sensor noise added inside a quasi-HDR\nround trip, monochrome or per-channel dye layers by Color\nDecorrelation. Energy Conservative: gamma-shaped white noise\nre-centered to zero mean so bright and dark excursions balance after\nthe display transform. Rotated Perlin: three independently rotated 3D\nPerlin fields with a slow continuous drift as the temporal signature.\nGaussian Multiplicative: a Box-Muller gaussian gain around 1.0 - the\ngrain modulates the local exposure instead of adding light. Density\nPerlin: z-layered smooth Perlin with density shaping and the highlight\nnegative-noise trick. Quantized Halide: stochastic quantization grain\n(uniform noise injected right before the level floor). Simplex\nGradient: gradient-noise grain through the per-channel anti-clip\nguard, vanishing at pure black and pure white.";
+    ui_tooltip =
+        "Grain synthesis method of the shared film-grain system.\n"
+        "Every\n"
+        "implementation consumes the same six shared controls below\n"
+        "(Amount,\n"
+        "Size, Anchor, Shadow Reach, Highlight Reach, Color\n"
+        "Decorrelation), so\n"
+        "the emulsion response window and the grain-size lattice are\n"
+        "universal.";
 > = 0;
 uniform float EFX_Framework_GrainAmount <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Film Grain Amount";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "Strength of the synthesized film grain, normalized across all\nimplementations (0 bypasses before any noise evaluation at zero cost).\nThe same slider drives every implementation: perturbation magnitude\nfor the additive lineages, gain deviation for the multiplicative\nlineage, quantization coarseness for the Quantized Halide lineage, and\ndensity for the sparser shaping of the Perlin lineages.";
+    ui_tooltip =
+        "Strength of the synthesized film grain, normalized across\n"
+        "all\n"
+        "implementations (0 bypasses before any noise evaluation at\n"
+        "zero cost).";
 > = 0.0;
 uniform float EFX_Framework_GrainSize <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Film Grain Size";
     ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "Grain cell size in pixels: small values give fine-grained emulsions,\nlarge values the coarse grain of high-ISO film stocks. The lattice is\nbilinearly smoothed where the lineage samples cells, so large sizes\nstay smooth-edged (no cell blocks).";
+    ui_tooltip =
+        "Grain cell size in pixels: small values give fine-grained\n"
+        "emulsions,\n"
+        "large values the coarse grain of high-ISO film stocks. The\n"
+        "lattice is\n"
+        "bilinearly smoothed where the lineage samples cells, so\n"
+        "large sizes\n"
+        "stay smooth-edged (no cell blocks).";
 > = 1.0;
 uniform float EFX_Framework_GrainAnchor <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Grain Anchor";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "The luminance the grain response is centered on (grain strongest here,\nthe film's exposure middle-gray anchor). The response fades into the\nclear negative's deep shadows (Grain Shadow Reach below) and the\ndye-density-compressed highlights (Grain Highlight Reach below).\nShared by every implementation.";
+    ui_tooltip =
+        "The luminance the grain response is centered on (grain\n"
+        "strongest here,\n"
+        "the film's exposure middle-gray anchor). The response fades\n"
+        "into the\n"
+        "clear negative's deep shadows (Grain Shadow Reach below) and\n"
+        "the\n"
+        "dye-density-compressed highlights (Grain Highlight Reach\n"
+        "below).\n"
+        "Shared by every implementation.";
 > = 0.18;
 uniform float EFX_Framework_GrainShadowReach <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Grain Shadow Reach";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "How far below the anchor the grain response fades out (the clear\nnegative's shadow floor): 0 keeps full grain to pure black, larger\nvalues quiet the deep shadows like a real emulsion. Shared by every\nimplementation.";
+    ui_tooltip =
+        "How far below the anchor the grain response fades out (the\n"
+        "clear\n"
+        "negative's shadow floor): 0 keeps full grain to pure black,\n"
+        "larger\n"
+        "values quiet the deep shadows like a real emulsion. Shared\n"
+        "by every\n"
+        "implementation.";
 > = 0.18;
 uniform float EFX_Framework_GrainHighlightReach <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Grain Highlight Reach";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "How far above the anchor the grain response fades out (the\ndye-density-compressed highlight floor): 0 keeps full grain through\npure white, larger values quiet the highlights like a real emulsion.\nShared by every implementation.";
+    ui_tooltip =
+        "How far above the anchor the grain response fades out (the\n"
+        "dye-density-compressed highlight floor): 0 keeps full grain\n"
+        "through\n"
+        "pure white, larger values quiet the highlights like a real\n"
+        "emulsion.\n"
+        "Shared by every implementation.";
 > = 0.5;
 uniform float EFX_Framework_GrainDecorrelation <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain";
     ui_label = "Grain Color Decorrelation";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Mix between fully-correlated monochrome grain (classic silver-halide\nblack-and-white structure) and independent per-channel dye-layer grain\n(color film structure). 0 = monochrome; 1 = fully decorrelated color\ngrain. Shared by every implementation.";
+    ui_tooltip =
+        "Mix between fully-correlated monochrome grain (classic\n"
+        "silver-halide\n"
+        "black-and-white structure) and independent per-channel\n"
+        "dye-layer grain\n"
+        "(color film structure). 0 = monochrome; 1 = fully\n"
+        "decorrelated color\n"
+        "grain. Shared by every implementation.";
 > = 0.0;
 
 // ---------------------------------------------------------------------------
@@ -173,42 +244,77 @@ uniform float EFX_Framework_GrainDecorrelation <
 uniform bool EFX_Framework_DepthDetection <
     ui_category = "Depth Buffer";
     ui_label = "Depth Buffer Presence Detection";
-    ui_tooltip = "Automatically identifies whether a usable depth buffer is present.\nGame menus and pre-rendered cinematics frequently stop producing\ndepth, which otherwise makes depth-dependent effects render corrupted\nor distorted output. While this toggle is enabled and no usable depth\nis detected, effects that require depth (Depth of Field, Ambient\nOcclusion, Global Illumination and the like) deactivate instantly and\nreactivate automatically the moment depth returns, while effects that\nuse depth only as a region gate fall back to full-screen coverage.\nDetection is a degenerate-content scan: a cleared, dummy or constant\ndepth plane counts as unavailable. The toggle also gates 'Depth Buffer\nBaseline' below: while detection is disabled, the baseline is\npublished as 0 (standard whole-depth behavior) so depth-buffer effects\napply across the entire frame.";
+    ui_tooltip =
+        "Automatically identifies whether a usable depth buffer is\n"
+        "present. Game menus and pre-rendered cinematics frequently\n"
+        "stop producing\n"
+        "depth, which otherwise makes depth-dependent effects render\n"
+        "corrupted\n"
+        "or distorted output.";
  ui_category_closed = 1;> = true;
 uniform float EFX_Framework_DepthBaseline <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Depth Buffer";
     ui_label = "Depth Buffer Baseline";
     ui_min = 0.0; ui_max = 100.0; ui_step = 1.0;
-    ui_tooltip = "Establishes a global floor on the near boundary of every depth range\nacross all effects, so effects utilizing the depth buffer do not apply\nto game UI elements. 0 (the default) keeps the standard behavior where\nevery depth range covers exactly the span its preset names. Raise it\nto exclude near-screen UI elements: at 80 (a typical threshold past\nwhich most game UI ends) the Full Screen range becomes [0.80, 1]\ninstead of [0, 1] and the Custom Range Near commences at 0.80 rather\nthan 0, so depth-buffer effects start applying only past the UI\nthreshold. The slider is in whole-number percent (0-100). Gated by\n'Depth Buffer Presence Detection' above: while detection is disabled\nthe published baseline is 0, so the standard whole-depth behavior\napplies regardless of the slider value. Applies to every effect:\n'Override Depth Buffer' reroutes the range, near, far and culling only\n- the baseline always stays this global value.";
+    ui_tooltip =
+        "Establishes a global floor on the near boundary of every\n"
+        "depth range\n"
+        "across all effects, so effects utilizing the depth buffer do\n"
+        "not apply\n"
+        "to game UI elements. 0 (the default) keeps the standard\n"
+        "behavior where\n"
+        "every depth range covers exactly the span its preset names.";
 > = 0.0;
 uniform int EFX_Framework_DepthLayer <
     ui_category = "Depth Buffer";
     ui_label = "Depth Range";
     ui_type = "combo";
     ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0";
-    ui_tooltip = "Global depth range applied by every EchelonFX effect that has not\nenabled its own 'Override Depth Buffer'. Full Screen preserves\nfull-frame behavior at zero extra cost; Foreground, Midground and\nBackground gate each effect to one depth third of the scene; Midground\n+ Background gates to the back two-thirds (everything except the\nforeground); Custom Range uses the two sliders below. The near and far\nlayers are the culling points; Culling softness widens them into a\nsmooth transition. Per-effect overrides live in each effect's own\nDepth Buffer group. The depth-buffer baseline above floors the near\nboundary of every preset (a baseline of 0.80 makes Foreground\ndegenerate, Background [0.80, 1] and Custom Range near max(customNear,\n0.80)).";
+    ui_tooltip =
+        "Global depth range applied by every EchelonFX effect that\n"
+        "has not\n"
+        "enabled its own 'Override Depth Buffer'.";
 > = 0;
 uniform float EFX_Framework_DepthNear <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Depth Buffer";
     ui_label = "Near Depth Layer";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
-    ui_tooltip = "Global near culling point for the Custom Range preset, in normalized\nlinearized depth (0 = near plane). Ignored by the other presets.\nApplies to every effect that has not enabled 'Override Depth Buffer'.";
+    ui_tooltip =
+        "Global near culling point for the Custom Range preset, in\n"
+        "normalized\n"
+        "linearized depth (0 = near plane). Ignored by the other\n"
+        "presets.\n"
+        "Applies to every effect that has not enabled 'Override Depth\n"
+        "Buffer'.";
 > = 0.0;
 uniform float EFX_Framework_DepthFar <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Depth Buffer";
     ui_label = "Far Depth Layer";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
-    ui_tooltip = "Global far culling point for the Custom Range preset, in normalized\nlinearized depth (1 = far plane / sky). Ignored by the other presets.\nApplies to every effect that has not enabled 'Override Depth Buffer'.";
+    ui_tooltip =
+        "Global far culling point for the Custom Range preset, in\n"
+        "normalized\n"
+        "linearized depth (1 = far plane / sky). Ignored by the other\n"
+        "presets.\n"
+        "Applies to every effect that has not enabled 'Override Depth\n"
+        "Buffer'.";
 > = 1.0;
 uniform float EFX_Framework_DepthCull <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Depth Buffer";
     ui_label = "Culling Softness";
     ui_min = 0.0; ui_max = 0.25; ui_step = 0.005;
-    ui_tooltip = "Global width of the smooth transition at both culling points. 0\nproduces a hard step; larger values feather the near/far boundaries so\nthe gate never shows as a visible edge. Applies to every effect that\nhas not enabled 'Override Depth Buffer'.";
+    ui_tooltip =
+        "Global width of the smooth transition at both culling\n"
+        "points. 0\n"
+        "produces a hard step; larger values feather the near/far\n"
+        "boundaries so\n"
+        "the gate never shows as a visible edge. Applies to every\n"
+        "effect that\n"
+        "has not enabled 'Override Depth Buffer'.";
 > = 0.02;
 
 
@@ -228,28 +334,59 @@ uniform float EFX_Framework_DepthCull <
 uniform bool EFX_Framework_RayTracingEnable <
     ui_category = "Ray Tracing";
     ui_label = "Enable Ray Tracing";
-    ui_tooltip = "Global master switch for every ray-tracing and ray-marching estimator\n(Global Illumination, Ambient Occlusion, Volumetric Fog and Volumetric\nDust - the four effects with local Ray Tracing groups and ray-traced\nimplementations; Reflections always ray-marches and is configured by\nits own settings). When off, every effect that has not enabled\n'Override Ray Tracing' uses its deterministic (non-stochastic)\nestimator - the stable low-noise default. When on, each effect runs\nits own ray-traced implementation as configured in its local Ray\nTracing group. Ray tracing costs more than the deterministic\nestimators and leaves single-frame stochastic noise that the temporal\nimplementations resolve over frames through the shared motion-vector\nprovider (enable Motion Vectors too for the temporal ray-traced\nimplementations).";
+    ui_tooltip =
+        "Global master switch for every ray-tracing and ray-marching\n"
+        "estimator\n"
+        "(Global Illumination, Ambient Occlusion, Volumetric Fog and\n"
+        "Volumetric\n"
+        "Dust - the four effects with local Ray Tracing groups and\n"
+        "ray-traced\n"
+        "implementations; Reflections always ray-marches and is\n"
+        "configured by\n"
+        "its own settings).";
  ui_category_closed = 1;> = false;
 
 uniform float EFX_Framework_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Ray Tracing";
     ui_label = "Ray Length";
     ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "Shared reach multiplier for every ray-tracing and ray-marching\nimplementation. Scales the march length as a multiple of the effect's\nown radius/footprint converted to view units at the receiver depth.\n1.0 (the default) keeps each implementation's calibrated reach; higher\nvalues trace farther (more global transport, more noise on a fixed\nbudget); lower values trace shorter (tighter, more local, less noise).";
+    ui_tooltip =
+        "Shared reach multiplier for every ray-tracing and\n"
+        "ray-marching\n"
+        "implementation. Scales the march length as a multiple of the\n"
+        "effect's\n"
+        "own radius/footprint converted to view units at the receiver\n"
+        "depth.";
 > = 1.0;
 
 uniform float EFX_Framework_CameraFOV < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Ray Tracing";
     ui_label = "Camera Field of View";
     ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip = "Shared approximate vertical field of view of the game camera\n(aspect-corrected), used by every ray-tracing/ray-marching\nimplementation to reconstruct view-space positions, surface normals\nand ray lobes. Match the game's FoV for correct perspective; the\ndeterministic (non-ray-traced) estimators also consume it where they\nreconstruct view space.";
+    ui_tooltip =
+        "Shared approximate vertical field of view of the game camera\n"
+        "(aspect-corrected), used by every ray-tracing/ray-marching\n"
+        "implementation to reconstruct view-space positions, surface\n"
+        "normals\n"
+        "and ray lobes. Match the game's FoV for correct perspective;\n"
+        "the\n"
+        "deterministic (non-ray-traced) estimators also consume it\n"
+        "where they\n"
+        "reconstruct view space.";
 > = 75.0;
 
 uniform int EFX_Framework_JitterPattern <
     ui_category = "Ray Tracing";
     ui_label = "Jitter Pattern";
     ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip = "Off (the default) disables temporal decorrelation and keeps the phase\nframe-stable, matching the fixed-phase (no frame-to-frame rotation)\nbehavior of Off. Interleaved Gradient uses the procedural IGN phase\nand enables frame-to-frame golden-ratio decorrelation. Blue Noise uses\nthe shared blue-noise phase and enables the same decorrelation. Either\nnon-Off selection enables Jitter; temporal accumulation is recommended\nto resolve the resulting per-frame noise.";
+    ui_tooltip =
+        "Off (the default) disables temporal decorrelation and keeps\n"
+        "the phase\n"
+        "frame-stable, matching the fixed-phase (no frame-to-frame\n"
+        "rotation)\n"
+        "behavior of Off. Interleaved Gradient uses the procedural\n"
+        "IGN phase\n"
+        "and enables frame-to-frame golden-ratio decorrelation.";
 > = 0;
 
 // ---------------------------------------------------------------------------
@@ -264,13 +401,53 @@ uniform int EFX_Framework_JitterPattern <
 uniform bool EFX_Framework_AdaptiveSamplingEnable <
     ui_category = "Adaptive Sampling";
     ui_label = "Enable Adaptive Sampling";
-    ui_tooltip = "Global master switch for the adaptive sampling policies in every\nconsumer effect (Global Illumination, Ambient Occlusion, Reflections,\nVolumetric Dust and Volumetric Fog). When off, every effect that has\nnot enabled 'Override Adaptive Sampling' resolves its sampling policy\nto Fixed Quality - only the quality ladder scales the sample budgets.\nWhen on, each effect uses its own Sampling Policy selection\n(Depth/Edge Adaptive weights the budget by local depth/edge\ncomplexity, Frame-Time Guard scales the budget by the measured frame\ntime against the target, Hybrid Adaptive combines both).";
+    ui_tooltip =
+        "Global master switch for the adaptive sampling policies in\n"
+        "every\n"
+        "consumer effect (Global Illumination, Ambient Occlusion,\n"
+        "Reflections,\n"
+        "Volumetric Dust and Volumetric Fog). When off, every effect\n"
+        "that has\n"
+        "not enabled 'Override Adaptive Sampling' resolves its\n"
+        "sampling policy\n"
+        "to Fixed Quality - only the quality ladder scales the sample\n"
+        "budgets.";
  ui_category_closed = 1;> = false;
 
-uniform int EFX_Framework_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip = "Global default sampling policy for the adaptive sampling consumers,\napplied while 'Enable Adaptive Sampling' is on and the effect's own\nOverride Adaptive Sampling is off. Fixed Quality keeps the requested\nbudget; Depth/Edge Adaptive weights it by local depth/edge complexity;\nFrame-Time Guard scales it by the measured frame time against the\ntarget; Hybrid Adaptive combines both."; > = 0;
-uniform float EFX_Framework_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip = "Global default frame-time target for the Frame-Time Guard and Hybrid\nAdaptive policies, in milliseconds (16.7 ms = 60 FPS): the sample\nbudget starts shrinking at 90% of this budget and reaches full\nreduction at 135%. Inherited by every consumer whose Override Adaptive\nSampling is off."; > = 16.7;
-uniform float EFX_Framework_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Global default lower bound on the sample budget under frame-time\npressure: the budget is never scaled below this fraction of the\nrequested samples. Inherited by every consumer whose Override Adaptive\nSampling is off."; > = 0.5;
-uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Skip Low Depth-Weight Color"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.01; ui_tooltip = "Global default threshold for skipping color taps when the depth\nbilateral weight is negligible. 0 disables the early rejection.\nApplied full-screen by every effect that reads the setting and has not\nenabled its own 'Override Adaptive Sampling' (Global Illumination's\nSkip Low Depth-Weight Color Taps)."; > = 0.02;
+uniform int EFX_Framework_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
+        "Global default sampling policy for the adaptive sampling\n"
+        "consumers,\n"
+        "applied while 'Enable Adaptive Sampling' is on and the\n"
+        "effect's own\n"
+        "Override Adaptive Sampling is off."; > = 0;
+uniform float EFX_Framework_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
+        "Global default frame-time target for the Frame-Time Guard\n"
+        "and Hybrid\n"
+        "Adaptive policies, in milliseconds (16.7 ms = 60 FPS): the\n"
+        "sample\n"
+        "budget starts shrinking at 90% of this budget and reaches\n"
+        "full\n"
+        "reduction at 135%. Inherited by every consumer whose\n"
+        "Override Adaptive\n"
+        "Sampling is off."; > = 16.7;
+uniform float EFX_Framework_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Global default lower bound on the sample budget under\n"
+        "frame-time\n"
+        "pressure: the budget is never scaled below this fraction of\n"
+        "the\n"
+        "requested samples. Inherited by every consumer whose\n"
+        "Override Adaptive\n"
+        "Sampling is off."; > = 0.5;
+uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Skip Low Depth-Weight Color"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Global default threshold for skipping color taps when the\n"
+        "depth\n"
+        "bilateral weight is negligible. 0 disables the early\n"
+        "rejection.\n"
+        "Applied full-screen by every effect that reads the setting\n"
+        "and has not\n"
+        "enabled its own 'Override Adaptive Sampling' (Global\n"
+        "Illumination's\n"
+        "Skip Low Depth-Weight Color Taps)."; > = 0.02;
 
 
 // ---------------------------------------------------------------------------
@@ -313,71 +490,156 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
 uniform bool EFX_Motion_Enable <
     ui_category = "Motion Vectors";
     ui_label = "Enable Motion Vectors";
-    ui_tooltip = "Master switch of the shared motion-vector provider, disabled by\ndefault. While disabled, the provider publishes the explicit invalid\nstate (validity flag 0) every frame - stale vectors are never left\navailable - and only the publication passes and the per-frame history\ncopies continue so re-enabling converges immediately. Temporal\nStabilization and the other temporal consumers read the published\nfield; disabling the provider makes them fall back to their\ncurrent-frame behavior, and disabling Temporal Stabilization (or\nsetting its strength to zero) never disables this provider. Effects\nwith Override Motion Vectors enabled still consume the published field\nwhen available.";
+    ui_tooltip =
+        "Master switch of the shared motion-vector provider, disabled\n"
+        "by\n"
+        "default. While disabled, the provider publishes the explicit\n"
+        "invalid\n"
+        "state (validity flag 0) every frame - stale vectors are\n"
+        "never left\n"
+        "available - and only the publication passes and the\n"
+        "per-frame history\n"
+        "copies continue so re-enabling converges immediately.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Motion_Implementation <
     ui_category = "Motion Vectors";
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "Same-Pixel Validation\0Nine-Point Local Match\0Coarse-to-Fine Pyramid\0Quantized Quarter-Res\0";
-    ui_tooltip = "Active motion-vector estimation algorithm of the shared provider.\nSame-Pixel Validation checks the same pixel's correspondence against\nthe previous frame (cheapest, zero search). Nine-Point Local Match\nruns bounded small-window block matching (center, 4 axial and 4\ndiagonal candidates) with optional subpixel refinement. Coarse-to-Fine\nPyramid searches a 1/16 seed grid and refines at 1/4 resolution for\nlarge displacements at bounded cost. Quantized Quarter-Res estimates\nat 1/4 resolution and snaps the flow to a 2-pixel lattice: the\ndeliberate low-cost, stepped-precision point of the family. All\nimplementations publish the identical versioned\nvector/confidence/validity contract and differ only in estimation\nquality and cost. Switching implementations preserves every shared\nsetting; the published field is rebuilt from scratch each frame, so no\nstale vectors survive the transition.";
+    ui_tooltip =
+        "Active motion-vector estimation algorithm of the shared\n"
+        "provider. Same-Pixel Validation checks the same pixel's\n"
+        "correspondence against\n"
+        "the previous frame (cheapest, zero search). Nine-Point Local\n"
+        "Match\n"
+        "runs bounded small-window block matching (center, 4 axial\n"
+        "and 4\n"
+        "diagonal candidates) with optional subpixel refinement.";
 > = 1;
 uniform int EFX_Motion_Quality <
     ui_category = "Motion Vectors";
     ui_label = "Quality";
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
-    ui_tooltip = "Estimation quality of the shared motion-vector provider: Performance\nruns the lowest-cost configuration of the selected implementation\n(reduced candidate budgets, no refinement); Balanced is the practical\naccuracy/cost compromise; Quality widens the search coverage and adds\nsubpixel refinement; Ultra maximizes the worthwhile fidelity (widest\ncandidate budget and refinement ladder) within the bounded budget.\nGlobal follows the Quality level of this framework effect, exactly\nlike every other EchelonFX Global entry. Every implementation\ninterprets the same tier semantics. Quality never changes the\npublished contract (units, channels, confidence semantics).";
+    ui_tooltip =
+        "Controls sampling quality for this effect. Higher tiers\n"
+        "increase sample density or filter detail where supported, at\n"
+        "higher GPU cost. Global follows Framework Quality.";
 > = 1;
 uniform float EFX_Motion_SearchRadius <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Motion Vectors";
     ui_label = "Motion Search Radius (Pixels)";
     ui_min = 1.0; ui_max = 16.0; ui_step = 1.0;
-    ui_tooltip = "Maximum per-stage candidate offset of the search-based\nimplementations, in full-resolution pixels. Nine-Point Local Match\nplaces its axial and diagonal candidates exactly this many pixels from\nthe center; Quantized Quarter-Res maps it onto its 1/4 grid (rounded\nradius / 4, tier-capped - at the default radius the cap already binds\nat Balanced and every higher tier, so the upper tiers only add reach\nonce this slider is raised). Neutral for Same-Pixel Validation (no\nsearch) and for Coarse-to-Fine Pyramid: the pyramid's reach follows\nits own quality-tier ladder on the 1/16 seed grid (16-pixel texels,\nbeyond this slider's 1-16 pixel domain). The published field is\nbounded by Maximum Accepted Displacement regardless.";
+    ui_tooltip =
+        "Maximum per-stage candidate offset of the search-based\n"
+        "implementations, in full-resolution pixels.";
 > = 6.0;
 uniform float EFX_Motion_ConfidenceThreshold <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Motion Vectors";
     ui_label = "Confidence Threshold";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Minimum raw estimation confidence for a vector to be published as\nvalid. Matches below the threshold publish with the validity flag 0\n(untrusted) instead of pretending to be accurate zero motion -\nambiguous or failed matches can never masquerade as valid zero\nvectors. 0 disables the publish-side rejection. With 'Preserve raw\nestimate' the raw confidence in the published B channel stays separate\nfrom this acceptance threshold, so consumers can apply their own\nstricter policies; with 'Erase' the B channel is zeroed along with the\nmotion vector.";
+    ui_tooltip =
+        "Minimum raw estimation confidence for a vector to be\n"
+        "published as\n"
+        "valid. Matches below the threshold publish with the validity\n"
+        "flag 0\n"
+        "(untrusted) instead of pretending to be accurate zero motion\n"
+        "-\n"
+        "ambiguous or failed matches can never masquerade as valid\n"
+        "zero\n"
+        "vectors.";
 > = 0.25;
 uniform bool EFX_Motion_Subpixel <
     ui_category = "Motion Vectors";
     ui_label = "Subpixel Refinement";
-    ui_tooltip = "Allows Nine-Point Local Match to refine the winning candidate below\none pixel (half-texel cardinal steps at Quality, an additional\nquarter-texel iteration at Ultra, bounded by the quality ladder). With\nthe toggle off, Nine-Point Local Match's Quality and Ultra tiers\nresolve the same 9-candidate integer search as Balanced. Neutral for\nSame-Pixel Validation (no search), for Coarse-to-Fine Pyramid (its\nrefinement stages are tier-driven) and for Quantized Quarter-Res (its\nflow snaps to the 2-pixel lattice by design) - the setting keeps its\nstored value for the other implementations.";
+    ui_tooltip =
+        "Allows Nine-Point Local Match to refine the winning\n"
+        "candidate below\n"
+        "one pixel (half-texel cardinal steps at Quality, an\n"
+        "additional\n"
+        "quarter-texel iteration at Ultra, bounded by the quality\n"
+        "ladder). With\n"
+        "the toggle off, Nine-Point Local Match's Quality and Ultra\n"
+        "tiers\n"
+        "resolve the same 9-candidate integer search as Balanced.";
 > = true;
 uniform bool EFX_Motion_AdaptiveSearch <
     ui_category = "Motion Vectors";
     ui_label = "Adaptive Search";
-    ui_tooltip = "Permits the search-based implementations to stop early once a\nnear-exact match is found (a match cost at or below the shared\nnear-exact bound, an absolute color-delta constant), skipping the\nremaining candidate stages of the selected quality tier. All three\nsearch-based implementations honor it - Nine-Point Local Match between\nits candidate rings, Coarse-to-Fine Pyramid after the seed match and\nQuantized Quarter-Res after the zero-offset match - and it never\nexceeds the tier budget: it only avoids work inside it. Same-Pixel\nValidation has no search to shorten.";
+    ui_tooltip =
+        "Permits the search-based implementations to stop early once\n"
+        "a\n"
+        "near-exact match is found (a match cost at or below the\n"
+        "shared\n"
+        "near-exact bound, an absolute color-delta constant),\n"
+        "skipping the\n"
+        "remaining candidate stages of the selected quality tier.";
 > = true;
 uniform bool EFX_Motion_DepthAssist <
     ui_category = "Motion Vectors";
     ui_label = "Depth-Assisted Validation";
-    ui_tooltip = "Adds the same epoch-validated relative-depth penalty to candidate\nmatching in all four implementations, suppressing matches across depth\ndiscontinuities. Same-Pixel and Nine-Point evaluate it at full\nresolution; Coarse-to-Fine and Quantized Quarter-Res combine their\nluma costs with one center-depth comparison per candidate at the\nactive estimation scale. This center-depth approximation preserves\nshared depth-discontinuity rejection without a full-resolution depth\ngather. Depth is sampled only when this toggle is enabled and the\nFramework reports usable depth; otherwise matching remains\ncolor/luma-only.";
+    ui_tooltip =
+        "Adds the same epoch-validated relative-depth penalty to\n"
+        "candidate\n"
+        "matching in all four implementations, suppressing matches\n"
+        "across depth\n"
+        "discontinuities. Same-Pixel and Nine-Point evaluate it at\n"
+        "full\n"
+        "resolution; Coarse-to-Fine and Quantized Quarter-Res combine\n"
+        "their\n"
+        "luma costs with one center-depth comparison per candidate at\n"
+        "the\n"
+        "active estimation scale.";
 > = true;
 uniform float EFX_Motion_AmbiguityReject <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Motion Vectors";
     ui_label = "Ambiguity Rejection";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Rejects matches whose best candidate does not clearly win: when the\nnormalized margin between the best and the runner-up cost falls below\nthis fraction, the match is treated as ambiguous and publishes as\nuntrusted (validity 0) instead of guessing. 0 disables the rejection.\nSame-Pixel Validation has a single hypothesis and is never ambiguous;\nNine-Point Local Match and Quantized Quarter-Res track their candidate\nmargins directly; Coarse-to-Fine Pyramid evaluates the margin at its\n1/4 refinement level.";
+    ui_tooltip =
+        "Rejects matches whose best candidate does not clearly win:\n"
+        "when the\n"
+        "normalized margin between the best and the runner-up cost\n"
+        "falls below\n"
+        "this fraction, the match is treated as ambiguous and\n"
+        "publishes as\n"
+        "untrusted (validity 0) instead of guessing.";
 > = 0.0;
 uniform float EFX_Motion_MaxDisplacement <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Motion Vectors";
     ui_label = "Maximum Accepted Displacement (Pixels)";
     ui_min = 1.0; ui_max = 256.0; ui_step = 1.0;
-    ui_tooltip = "Largest current-to-previous displacement the provider publishes as\nvalid, in full-resolution pixels. Matches beyond this bound are\npublished as invalid at the publish boundary regardless of the\nimplementation that produced them (the coarse pyramid levels reach\nfarthest and rely on this bound most). 96 pixels covers every\nrealistic post-processing reprojection while keeping edge stretching\nbounded.";
+    ui_tooltip =
+        "Largest current-to-previous displacement the provider\n"
+        "publishes as\n"
+        "valid, in full-resolution pixels. Matches beyond this bound\n"
+        "are\n"
+        "published as invalid at the publish boundary regardless of\n"
+        "the\n"
+        "implementation that produced them (the coarse pyramid levels\n"
+        "reach\n"
+        "farthest and rely on this bound most).";
 > = 96.0;
 uniform int EFX_Motion_InvalidMode <
     ui_category = "Motion Vectors";
     ui_label = "Invalid-Vector Handling";
     ui_type = "combo";
     ui_items = "Erase (zero vectors)\0Preserve raw estimate\0";
-    ui_tooltip = "What the RG channels of an INVALID publication carry (the validity\nflag is 0 either way, and every conforming consumer must gate on that\nflag before interpreting the field): Erase zeroes the displacement so\nno downstream reader can ever observe a motion value that was not\naccepted as valid; Preserve keeps the raw best estimate and its\nconfidence visible for diagnostics. The default is the conservative\nErase.";
+    ui_tooltip =
+        "What the RG channels of an INVALID publication carry (the\n"
+        "validity\n"
+        "flag is 0 either way, and every conforming consumer must\n"
+        "gate on that\n"
+        "flag before interpreting the field): Erase zeroes the\n"
+        "displacement so\n"
+        "no downstream reader can ever observe a motion value that\n"
+        "was not\n"
+        "accepted as valid; Preserve keeps the raw best estimate and\n"
+        "its\n"
+        "confidence visible…";
 > = 0;
 
 
@@ -414,21 +676,48 @@ uniform int EFX_Framework_CA <
     ui_label = "Implementation";
     ui_type = "combo";
     ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0";
-    ui_tooltip = "Global lens-fringe style, applied across the entire frame by the\nframework's own full-screen chromatic-aberration pass. An effect's\n'Override Chromatic Aberration' toggle layers that effect's local\nstyle inside its active region on top of the global pass and reroutes\nonly the style and strength (the spread always stays the global\nvalue). None costs nothing. RGB Shift translates the red/blue channels\nradially; Radial Zoom scales them about the screen center; Spectral\nDispersion sweeps a 7-wavelength prism-style dispersion\n(Cauchy-equation wavelength-dependent offset, shorter wavelengths bend\nmore; CIE-palette RGB weighting, DC-normalized so flat fields\nreproduce exactly); Spectral Fringe sweeps an 8-tap energy-normalized\nwavelength spread along the radial direction; Lens Profile applies the\nphysical radial model: an aspect-corrected displacement (circular on\nany display shape) that grows as radius^power with the red/blue\namplitudes fixed at 1.0. Per-effect overrides live in each effect's\nown Chromatic Aberration group.";
+    ui_tooltip =
+        "Global lens-fringe style, applied across the entire frame by\n"
+        "the\n"
+        "framework's own full-screen chromatic-aberration pass. An\n"
+        "effect's\n"
+        "'Override Chromatic Aberration' toggle layers that effect's\n"
+        "local\n"
+        "style inside its active region on top of the global pass and\n"
+        "reroutes\n"
+        "only the style and strength (the spread always stays the\n"
+        "global\n"
+        "value).";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_CAStrength <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Chromatic Aberration";
     ui_label = "CA Strength";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip = "Global displacement magnitude of the chromatic-aberration style,\napplied across the entire frame by the framework's full-screen pass. 0\ndisables the fringing entirely (the pass is bypassed at zero cost).\nEffects with 'Override Chromatic Aberration' enabled use their own\nstrength inside their region instead.";
+    ui_tooltip =
+        "Global displacement magnitude of the chromatic-aberration\n"
+        "style,\n"
+        "applied across the entire frame by the framework's\n"
+        "full-screen pass. 0\n"
+        "disables the fringing entirely (the pass is bypassed at zero\n"
+        "cost).\n"
+        "Effects with 'Override Chromatic Aberration' enabled use\n"
+        "their own\n"
+        "strength inside their region instead.";
 > = 0.1;
 uniform float EFX_Framework_CASpread <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Chromatic Aberration";
     ui_label = "CA Spread";
     ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
-    ui_tooltip = "Global spatial spread of the chromatic-aberration fringe. 1.0 (the\ndefault) keeps each style's calibrated displacement; higher values\nwiden the fringe area; lower values tighten it (0 collapses the\ndisplaced taps onto the center pixel). Applies to every CA mode (RGB\nShift, Radial Zoom, Spectral Dispersion, Spectral Fringe, Lens\nProfile) and always stays this global value - per-effect overrides\nreroute only the style and strength.";
+    ui_tooltip =
+        "Global spatial spread of the chromatic-aberration fringe.\n"
+        "1.0 (the\n"
+        "default) keeps each style's calibrated displacement; higher\n"
+        "values\n"
+        "widen the fringe area; lower values tighten it (0 collapses\n"
+        "the\n"
+        "displaced taps onto the center pixel).";
 > = 1.0;
 
 
@@ -454,49 +743,117 @@ uniform int EFX_Framework_DebandMode <
     ui_label = "Debanding System";
     ui_type = "combo";
     ui_items = "Off\0Standard\0Advanced\0";
-    ui_tooltip = "Global debanding system, applied across the entire frame by the\nframework's own full-screen pass (after the film-grain pass, before\nevery other EchelonFX effect): it reconstructs colors that output\nquantization destroyed by averaging threshold-accepted back-buffer\nneighbors along a deterministic rotated sampling pattern (no temporal\nrandomness, so the image stays stable frame to frame). Off costs\nnothing. Standard runs one neighborhood pass at the resolved sampling\nquality; Advanced runs two passes, the second at a doubled radius, for\nwider banding steps. Detection, strength and sampling follow the\ncontrols below; the acceptance threshold is bit-depth aware (one unit\nequals one LSB of the resolved output bit depth), so the same slider\nstays correct at 8, 10 or 16 bits. Edges, texture and effect\ncontributions above the threshold are preserved, not blurred. Effects\nwith 'Override Debanding & Dithering' enabled apply their own\nconfiguration inside their region instead of inheriting this one.";
+    ui_tooltip =
+        "Global debanding system, applied across the entire frame by\n"
+        "the\n"
+        "framework's own full-screen pass (after the film-grain pass,\n"
+        "before\n"
+        "every other EchelonFX effect): it reconstructs colors that\n"
+        "output\n"
+        "quantization destroyed by averaging threshold-accepted\n"
+        "back-buffer\n"
+        "neighbors along a deterministic rotated sampling pattern (no\n"
+        "temporal\n"
+        "randomness, so the…";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_DebandStrength <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Debanding & Dithering";
     ui_label = "Debanding Strength";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Global intensity of the debanding reconstruction: how far accepted\nneighborhood evidence may pull a pixel toward the local average. 0\nleaves the image untouched; 1 applies the full weighted average of\naccepted samples. Acceptance is threshold-gated, so raising the\nstrength never blurs edges or fine detail that exceeds the Banding\ndetection threshold.";
+    ui_tooltip =
+        "Global intensity of the debanding reconstruction: how far\n"
+        "accepted\n"
+        "neighborhood evidence may pull a pixel toward the local\n"
+        "average. 0\n"
+        "leaves the image untouched; 1 applies the full weighted\n"
+        "average of\n"
+        "accepted samples. Acceptance is threshold-gated, so raising\n"
+        "the\n"
+        "strength never blurs edges or fine detail that exceeds the\n"
+        "Banding\n"
+        "detection threshold.";
 > = 0.75;
 uniform float EFX_Framework_DebandThreshold <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Debanding & Dithering";
     ui_label = "Banding Detection Threshold";
     ui_min = 0.0; ui_max = 4.0; ui_step = 0.05;
-    ui_tooltip = "Global sensitivity of the banding detector, in LSB units of the\nresolved output bit depth (1.0 = one least-significant-bit step at\n8/10/16 bits, resolved from Output bit depth below). Neighborhood\nsamples within this distance of the pixel count as banding evidence\nand are averaged; anything beyond is preserved as detail. Lower values\nreact only to exact quantization steps; higher values also smooth\nsmall-scale gradients at the cost of some micro-detail.";
+    ui_tooltip =
+        "Global sensitivity of the banding detector, in LSB units of\n"
+        "the\n"
+        "resolved output bit depth (1.0 = one least-significant-bit\n"
+        "step at\n"
+        "8/10/16 bits, resolved from Output bit depth below).\n"
+        "Neighborhood\n"
+        "samples within this distance of the pixel count as banding\n"
+        "evidence\n"
+        "and are averaged; anything beyond is preserved as detail.";
 > = 1.0;
 uniform int EFX_Framework_DebandSampling <
     ui_category = "Debanding & Dithering";
     ui_label = "Sampling Quality";
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
-    ui_tooltip = "Global debanding neighborhood: Performance samples 4 taps at up to 4\npx radius in one iteration; Balanced widens to 8 px; Quality adds a\nsecond iteration (8 taps, reach up to 12 px); Ultra extends the reach\nto 20 px and fades sample acceptance smoothly instead of dropping it\n(8 taps). Every level changes both the sampling footprint and the\nfiltering behavior. Global follows the shared quality level of the\n'EchelonFX | Framework' effect, so the debanding neighborhood tracks\nthe same quality system as every other EchelonFX feature.";
+    ui_tooltip =
+        "Global debanding neighborhood: Performance samples 4 taps at\n"
+        "up to 4\n"
+        "px radius in one iteration; Balanced widens to 8 px; Quality\n"
+        "adds a\n"
+        "second iteration (8 taps, reach up to 12 px); Ultra extends\n"
+        "the reach\n"
+        "to 20 px and fades sample acceptance smoothly instead of\n"
+        "dropping it\n"
+        "(8 taps).";
 > = 4;
 uniform int EFX_Framework_DitherMode <
     ui_category = "Debanding & Dithering";
     ui_label = "Dithering System";
     ui_type = "combo";
     ui_items = "Off\0Ordered\0Blue Noise\0";
-    ui_tooltip = "Global dithering system, applied by the framework's full-screen pass\nafter debanding. Off costs nothing. Ordered applies a deterministic\n8x8 Bayer matrix (stable spatial grid, no texture fetch). Blue Noise\nsamples the shared 64x64 high-pass-ranked, blue-noise-inspired tile\n(point-sampled and tiled; not a spectrally certified STBP set). Both\nare temporally stable by design - no frame-varying term - and their\namplitude is exactly bounded to half an LSB of the resolved output bit\ndepth scaled by Dithering Strength, so dithering can never push a\ncolor beyond one quantization step.";
+    ui_tooltip =
+        "Global dithering system, applied by the framework's\n"
+        "full-screen pass\n"
+        "after debanding. Off costs nothing. Ordered applies a\n"
+        "deterministic\n"
+        "8x8 Bayer matrix (stable spatial grid, no texture fetch).\n"
+        "Blue Noise\n"
+        "samples the shared 64x64 high-pass-ranked,\n"
+        "blue-noise-inspired tile\n"
+        "(point-sampled and tiled; not a spectrally certified STBP\n"
+        "set).";
 > = 0;
 uniform float EFX_Framework_DitherStrength <
     __UNIFORM_SLIDER_FLOAT1
     ui_category = "Debanding & Dithering";
     ui_label = "Dithering Strength";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip = "Global amplitude of the dithering signal. 1.0 is the classic\nfull-scale dither (+/- 0.5 LSB of the resolved output bit depth);\nlower values scale the perturbation down proportionally. 0 disables\nthe perturbation entirely. Applied in the output color domain after\ndebanding.";
+    ui_tooltip =
+        "Global amplitude of the dithering signal. 1.0 is the classic\n"
+        "full-scale dither (+/- 0.5 LSB of the resolved output bit\n"
+        "depth);\n"
+        "lower values scale the perturbation down proportionally. 0\n"
+        "disables\n"
+        "the perturbation entirely. Applied in the output color\n"
+        "domain after\n"
+        "debanding.";
 > = 1.0;
 uniform int EFX_Framework_OutputBitDepth <
     ui_category = "Debanding & Dithering";
     ui_label = "Output Bit Depth";
     ui_type = "combo";
     ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0";
-    ui_tooltip = "Output precision the dithering amplitude and the debanding threshold\nare computed against. Auto follows the back buffer: the reported bit\ndepth on standard SDR back buffers, 10 bits on the HDR10 (PQ/HLG)\nencodings and an FP16 mantissa step on scRGB, so dithering and banding\ndetection stay correctly scaled when the display chain changes. The\nmanual entries override the detection where it is unavailable or known\nto be wrong (for example a 10-bit display chain that reports 8).";
+    ui_tooltip =
+        "Output precision the dithering amplitude and the debanding\n"
+        "threshold\n"
+        "are computed against. Auto follows the back buffer: the\n"
+        "reported bit\n"
+        "depth on standard SDR back buffers, 10 bits on the HDR10\n"
+        "(PQ/HLG)\n"
+        "encodings and an FP16 mantissa step on scRGB, so dithering\n"
+        "and banding\n"
+        "detection stay correctly scaled when the display chain\n"
+        "changes.";
 > = 0;
 
 
@@ -513,14 +870,26 @@ uniform int EFX_Framework_DebugSplit <
     ui_label = "Split Screen Side";
     ui_type = "combo";
     ui_items = "Right\0Left\0";
-    ui_tooltip = "Which half of the shared Split Screen A/B diagnostic shows the\nprocessed output. Right (default): the pristine pre-effect frame\ncaptured by this framework on the left half and the processed frame on\nthe right half. Left swaps the halves: the processed frame on the left\nand the pristine frame on the right. Applies to every effect's Split\nScreen A/B view - both the global Debug view below and each effect's\nown Debug group entry - and is chain-safe under both layouts.\nFramework-only setting with no per-effect counterpart.";
+    ui_tooltip =
+        "Which half of the shared Split Screen A/B diagnostic shows\n"
+        "the\n"
+        "processed output. Right (default): the pristine pre-effect\n"
+        "frame\n"
+        "captured by this framework on the left half and the\n"
+        "processed frame on\n"
+        "the right half. Left swaps the halves: the processed frame\n"
+        "on the left\n"
+        "and the pristine frame on the right.";
  ui_category_closed = 1;> = 0;
 uniform int EFX_Framework_Debug <
     ui_category = "Debug";
     ui_label = "Debug View";
     ui_type = "combo";
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0";
-    ui_tooltip = "Global diagnostic view applied to every EchelonFX effect. Normal hands\ncontrol back to each effect's own Debug group. Split Screen A/B is\nchain-safe and shows the pristine pre-effect frame captured by this\nframework on one half and the fully processed frame on the other half;\nthe 'Split screen side' selector above decides which half shows which\n(Right default: pristine left, processed right). Raw Effect, Absolute\nDifference and Signed Contribution inspect each effect's layer (for a\nsingle-effect inspection, set the Debug view inside that effect's own\nDebug group). Depth Buffer renders the linearized depth buffer with\nthe background, foreground and midground bands color-coded, highlights\nthe resolved depth range (Full Screen shows all three bands, Custom\nRange highlights its near/far span) and flags an unusable depth buffer\nin magenta. The effect-specific diagnostic views are only available\nfrom each effect's own Debug group.";
+    ui_tooltip =
+        "Global diagnostic view applied to every EchelonFX effect.\n"
+        "Normal hands\n"
+        "control back to each effect's own Debug group.";
 > = 0;
 
 // Sparse 24-point 6x4 grid over the depth buffer. An absent, dummy or freshly
@@ -1469,40 +1838,28 @@ technique EchelonFX_Framework <
         "*                EchelonFX | Framework                 *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "The structural foundation of the EchelonFX group.\n"
-        "Hosts the shared globals every effect inherits through\n"
-        "its own per-system Override toggles.\n"
-        "\n"
-        "Quality: the group-wide quality level\n"
-        "Blending: the shared blend mode\n"
-        "Film Grain: global film-grain synthesis\n"
-        "Depth Buffer: shared depth range and baseline\n"
-        "Ray Tracing: shared ray-tracing controls\n"
-        "Adaptive Sampling: global sample-budget policies\n"
-        "Motion Vectors: the motion-vector provider\n"
-        "  Same-Pixel Validation: zero-search same-pixel check\n"
-        "  Nine-Point Local Match: small-window block matching\n"
-        "  Coarse-to-Fine Pyramid: 1/16 seed, 1/4 refine\n"
-        "  Quantized Quarter-Res: 1/4-res, 2px lattice\n"
-        "Chromatic Aberration: shared CA style\n"
-        "Debanding & Dithering: global deband and dither stage\n"
-        "Debug: Split Screen A/B and diagnostic views\n"
-        "\n"
-        "Keep this technique enabled and ordered first -\n"
-        "above every other EchelonFX effect.\n"
-        "(Enable it once in the preset after installing or\n"
-        "updating: ReShade stores the enabled state per preset,\n"
-        "and the technique deliberately carries no 'enabled'\n"
-        "annotation - an 'enabled = true' annotation makes\n"
-        "ReShade force-enable the technique on every preset\n"
-        "load, which would make it impossible to turn off.)\n"
-        "Publishes the control texture, the pristine-frame\n"
-        "capture, the motion field and the enabled global\n"
-        "passes each frame.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Provides shared controls and per-frame data used by  *\n"
+        "* EchelonFX effects.                                   *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Quality: Sets the shared sample tier for effects  *\n"
+        "*    whose local Quality control is set to Global.     *\n"
+        "*                                                      *\n"
+        "* 2. Motion Vectors: Offers Same-Pixel Validation,     *\n"
+        "*    Nine-Point Local Match, Coarse-to-Fine Pyramid,   *\n"
+        "*    and Quantized Quarter-Res estimation.             *\n"
+        "*                                                      *\n"
+        "* 3. Shared Processing: Supplies depth, blending, film *\n"
+        "*    grain, chromatic aberration, debanding,           *\n"
+        "*    dithering, and diagnostics.                       *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Enable the motion-vector provider before effects     *\n"
+        "* that consume motion data. Effect-level overrides     *\n"
+        "* take precedence when enabled.                        *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -22,8 +22,7 @@ SOFTWARE.
 
 EchelonFX | Multi-Pass Atrous Denoiser
 
-Reduces post-process noise with three edge-aware a-trous filtering passes at
-configurable dilation scales.
+Reduces image noise with three edge-aware a-trous filtering passes.
 
 ===============================================================================*/
 
@@ -37,16 +36,90 @@ texture2D EFX_ATR_Step2Tex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; 
 sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
-uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Standard 1/2/4\0Conservative 0.75/1.5/3\0Wide 2/4/8\0"; ui_tooltip = "Selects the dilation spacing for the fixed three-pass a-trous filter. Standard balances reach and detail; Conservative uses smaller steps to retain fine structure; Wide reaches larger noise patches but can soften more detail. The pass count stays at three, so this changes sample locations and filtering footprint rather than adding passes.";  ui_category_closed = 1;> = 0;
-uniform int EFX_ATR_Quality < ui_category = "Multi-Pass Atrous"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Per-pass kernel and blend scale: Performance and Balanced use the 3x3\nB-spline kernel (8 taps) at a 0.75/0.85 blend, Quality the 5x5\nbinomial kernel (24 taps) at 0.92, Ultra the 7x7 binomial kernel (48\ntaps) at 1.0. Wider kernels suppress lower-frequency noise per\niteration at a proportionally higher per-pass cost. The dilation\nschedule comes from Implementation. Global follows the shared quality\nlevel of 'EchelonFX | Framework'."; > = 1;
-uniform bool EFX_ATR_UseDepth < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Depth-Aware Weighting"; ui_tooltip = "When valid depth is available, reject neighbors across depth\ndiscontinuities through the plain depth-difference stop (one depth\nfetch per tap plus the center). Independent of Normal-Aware Weighting\nbelow, which keys on depth availability alone."; > = true;
-uniform float EFX_ATR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Blend toward the filtered result: applied in each half-resolution\niteration and once more when the final result is composited over the\nsource. The Quality tier scales the per-pass blend (0.75 at\nPerformance to 1.0 at Ultra). 0 bypasses the filter with no neighbor\nsampling."; > = 0.65;
-uniform float EFX_ATR_ColorSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Color Edge Protection"; ui_min = 1.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip = "Higher values reject color-dissimilar neighbors more strongly (50\npercent weight at a luma difference of 1/value)."; > = 24.0;
-uniform float EFX_ATR_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Depth Edge Protection"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip = "Higher values reject depth-dissimilar neighbors more strongly (50\npercent weight at a RELATIVE depth difference of 1/value - |dz|/z\nagainst the pixel's own depth, the family convention; the adjacent\nNormal Edge Protection is the one that works in absolute normalized\nunits). Requires Enable Depth Edge Protection."; > = 52.0;
-uniform bool EFX_ATR_NormalAware < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Normal-Aware Weighting"; ui_tooltip = "When usable depth is available, estimates surface tilt from the depth\ngradient and rejects neighbors that do not lie on that plane. Improves\nsloped-edge and silhouette preservation. Costs four additional\ngradient depth fetches per pass, plus per-tap depth fetches when the\nbasic depth stop is off; independent of Enable Depth-Aware Weighting."; > = false;
-uniform float EFX_ATR_NormalSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Normal Edge Protection"; ui_min = 0.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip = "Higher values reject neighbors that deviate more from the center's\nplane (50 percent weight at a deviation of 1/value in normalized\ndepth). Active only while Enable Normal-Aware Weighting is on."; > = 8.0;
-uniform bool EFX_ATR_VarianceGuided < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Variance-Guided Filtering"; ui_tooltip = "Modulates the per-pass blend by the local luma variance of the kernel\ntaps: low-variance regions get up to 15 percent stronger smoothing,\nhigh-variance regions up to 30 percent weaker to preserve detail. No\nextra texture fetches."; > = false;
-uniform float EFX_ATR_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Moment Output Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Anti-overshoot guard: clamps the final filtered result into the source\npixel's own 3x3 neighborhood [min, max] box, widened by 25 percent of\nthe range per unit, so a wide-dilation iteration cannot ring past the\nsignal its neighborhood carries. 0 disables it; active values add 9\nfetches. Skipped at Strength 0."; > = 0.0;
+uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Standard 1/2/4\0Conservative 0.75/1.5/3\0Wide 2/4/8\0"; ui_tooltip =
+        "Selects the dilation spacing for the fixed three-pass\n"
+        "a-trous filter. Standard balances reach and detail;\n"
+        "Conservative uses smaller steps to retain fine structure;\n"
+        "Wide reaches larger noise patches but can soften more\n"
+        "detail. The pass count stays at three, so this changes\n"
+        "sample locations and filtering footprint rather than adding\n"
+        "passes.";  ui_category_closed = 1;> = 0;
+uniform int EFX_ATR_Quality < ui_category = "Multi-Pass Atrous"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Per-pass kernel and blend scale: Performance and Balanced\n"
+        "use the 3x3\n"
+        "B-spline kernel (8 taps) at a 0.75/0.85 blend, Quality the\n"
+        "5x5\n"
+        "binomial kernel (24 taps) at 0.92, Ultra the 7x7 binomial\n"
+        "kernel (48\n"
+        "taps) at 1.0. Wider kernels suppress lower-frequency noise\n"
+        "per\n"
+        "iteration at a proportionally higher per-pass cost."; > = 1;
+uniform bool EFX_ATR_UseDepth < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Depth-Aware Weighting"; ui_tooltip =
+        "When valid depth is available, reject neighbors across depth\n"
+        "discontinuities through the plain depth-difference stop (one\n"
+        "depth\n"
+        "fetch per tap plus the center). Independent of Normal-Aware\n"
+        "Weighting\n"
+        "below, which keys on depth availability alone."; > = true;
+uniform float EFX_ATR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Blend toward the filtered result: applied in each\n"
+        "half-resolution\n"
+        "iteration and once more when the final result is composited\n"
+        "over the\n"
+        "source. The Quality tier scales the per-pass blend (0.75 at\n"
+        "Performance to 1.0 at Ultra). 0 bypasses the filter with no\n"
+        "neighbor\n"
+        "sampling."; > = 0.65;
+uniform float EFX_ATR_ColorSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Color Edge Protection"; ui_min = 1.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
+        "Higher values reject color-dissimilar neighbors more\n"
+        "strongly (50\n"
+        "percent weight at a luma difference of 1/value)."; > = 24.0;
+uniform float EFX_ATR_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Depth Edge Protection"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
+        "Higher values reject depth-dissimilar neighbors more\n"
+        "strongly (50\n"
+        "percent weight at a RELATIVE depth difference of 1/value -\n"
+        "|dz|/z\n"
+        "against the pixel's own depth, the family convention; the\n"
+        "adjacent\n"
+        "Normal Edge Protection is the one that works in absolute\n"
+        "normalized\n"
+        "units). Requires Enable Depth Edge Protection."; > = 52.0;
+uniform bool EFX_ATR_NormalAware < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Normal-Aware Weighting"; ui_tooltip =
+        "When usable depth is available, estimates surface tilt from\n"
+        "the depth\n"
+        "gradient and rejects neighbors that do not lie on that\n"
+        "plane. Improves\n"
+        "sloped-edge and silhouette preservation. Costs four\n"
+        "additional\n"
+        "gradient depth fetches per pass, plus per-tap depth fetches\n"
+        "when the\n"
+        "basic depth stop is off; independent of Enable Depth-Aware\n"
+        "Weighting."; > = false;
+uniform float EFX_ATR_NormalSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Normal Edge Protection"; ui_min = 0.0; ui_max = 32.0; ui_step = 0.5; ui_tooltip =
+        "Higher values reject neighbors that deviate more from the\n"
+        "center's\n"
+        "plane (50 percent weight at a deviation of 1/value in\n"
+        "normalized\n"
+        "depth). Active only while Enable Normal-Aware Weighting is\n"
+        "on."; > = 8.0;
+uniform bool EFX_ATR_VarianceGuided < ui_category = "Multi-Pass Atrous"; ui_label = "Enable Variance-Guided Filtering"; ui_tooltip =
+        "Modulates the per-pass blend by the local luma variance of\n"
+        "the kernel\n"
+        "taps: low-variance regions get up to 15 percent stronger\n"
+        "smoothing,\n"
+        "high-variance regions up to 30 percent weaker to preserve\n"
+        "detail. No\n"
+        "extra texture fetches."; > = false;
+uniform float EFX_ATR_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi-Pass Atrous"; ui_label = "Moment Output Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Anti-overshoot guard: clamps the final filtered result into\n"
+        "the source\n"
+        "pixel's own 3x3 neighborhood [min, max] box, widened by 25\n"
+        "percent of\n"
+        "the range per unit, so a wide-dilation iteration cannot ring\n"
+        "past the\n"
+        "signal its neighborhood carries. 0 disables it; active\n"
+        "values add 9\n"
+        "fetches. Skipped at Strength 0."; > = 0.0;
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
 // bufready_depth is silently dropped on ReShade 5.0+, so EFX_ATR_DepthAvailable is
@@ -55,16 +128,76 @@ uniform float EFX_ATR_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Multi
 uniform int   EFX_ATR_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_ATR_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_ATR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, this effect applies its own Debanding & Dithering\nsettings below to its output, even when the framework's systems are\nOff. When disabled, the framework's full-screen Debanding & Dithering\npass has already been applied to the whole frame, so nothing is\nre-applied here.";  ui_category_closed = 1;> = false;
-uniform int EFX_ATR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Debanding applied to this effect's output: Off costs nothing; Standard\nruns one neighborhood pass at the resolved sampling quality; Advanced\nadds a second pass at doubled radius for wider banding steps. Applies\nonly while 'Override Debanding & Dithering' is enabled."; > = 0;
-uniform float EFX_ATR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "How far neighborhood samples within the detection threshold pull this\neffect's output toward the local average (0 = no change, 1 = full\npull). Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
-uniform float EFX_ATR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Maximum distance, in LSB units of the output bit depth, for a\nneighborhood sample to count as banding evidence; larger differences\nare preserved as detail. Applies only while 'Override Debanding &\nDithering' is enabled."; > = 1.0;
-uniform int EFX_ATR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip = "Tap count of the debanding neighborhood: Performance and Balanced\nsample 4 taps in one iteration, Quality and Ultra run two iterations\n(8 taps) with Ultra fading acceptance smoothly. Global follows the\nshared quality level of 'EchelonFX | Framework'. Applies only while\n'Override Debanding & Dithering' is enabled."; > = 4;
-uniform int EFX_ATR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip = "Dither added to this effect's output after debanding: Off, Ordered\n(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked blue-noise\ntile). Both are temporally stable and bounded to half an LSB of the\noutput bit depth. Applies only while 'Override Debanding & Dithering'\nis enabled."; > = 0;
-uniform float EFX_ATR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output bit depth.\nApplies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
-uniform int EFX_ATR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip = "Bit depth the debanding threshold and dither amplitude refer to: Auto\nuses the back-buffer depth (10 bits on HDR10 encodings, FP16 precision\non scRGB); the manual entries override the detection. Applies only\nwhile 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform bool EFX_ATR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
+        "When enabled, this effect uses its local debanding and\n"
+        "dithering settings within its active region. Otherwise, it\n"
+        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_ATR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
+        "Debanding applied to this effect's output: Off costs\n"
+        "nothing; Standard\n"
+        "runs one neighborhood pass at the resolved sampling quality;\n"
+        "Advanced\n"
+        "adds a second pass at doubled radius for wider banding\n"
+        "steps. Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+uniform float EFX_ATR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "How far neighborhood samples within the detection threshold\n"
+        "pull this\n"
+        "effect's output toward the local average (0 = no change, 1 =\n"
+        "full\n"
+        "pull). Applies only while 'Override Debanding & Dithering'\n"
+        "is enabled."; > = 0.75;
+uniform float EFX_ATR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Maximum distance, in LSB units of the output bit depth, for\n"
+        "a\n"
+        "neighborhood sample to count as banding evidence; larger\n"
+        "differences\n"
+        "are preserved as detail. Applies only while 'Override\n"
+        "Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
+uniform int EFX_ATR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
+        "Tap count of the debanding neighborhood: Performance and\n"
+        "Balanced\n"
+        "sample 4 taps in one iteration, Quality and Ultra run two\n"
+        "iterations\n"
+        "(8 taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the\n"
+        "shared quality level of 'EchelonFX | Framework'. Applies\n"
+        "only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 4;
+uniform int EFX_ATR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
+        "Dither added to this effect's output after debanding: Off,\n"
+        "Ordered\n"
+        "(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked\n"
+        "blue-noise\n"
+        "tile). Both are temporally stable and bounded to half an LSB\n"
+        "of the\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering'\n"
+        "is enabled."; > = 0;
+uniform float EFX_ATR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output\n"
+        "bit depth.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
+uniform int EFX_ATR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
+        "Bit depth the debanding threshold and dither amplitude refer\n"
+        "to: Auto\n"
+        "uses the back-buffer depth (10 bits on HDR10 encodings, FP16\n"
+        "precision\n"
+        "on scRGB); the manual entries override the detection.\n"
+        "Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 0;
 
-uniform int EFX_ATR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Final Weight / Edge Response\0Step 1\0Step 2\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip = "Diagnostic views. 0-5 shared: Normal, Split Screen A/B against the\npristine frame, Raw Effect, Absolute Difference, Signed Contribution,\nDepth Buffer. 6 Final Weight / Edge Response (1 minus 8x the largest\ntap luma difference). 7 Step 1 buffer, 8 Step 2 buffer\n(half-resolution). 9-11 Debanding & Dithering: Banding Detection\n(green acceptance evidence over a dimmed image), Debanding\nContribution (x4), Dithering Signal (x8).";  ui_category_closed = 1;> = 0;
+uniform int EFX_ATR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Final Weight / Edge Response\0Step 1\0Step 2\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
+        "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
+        "against the\n"
+        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution,\n"
+        "Depth Buffer. 6 Final Weight / Edge Response (1 minus 8x the\n"
+        "largest\n"
+        "tap luma difference). 7 Step 1 buffer, 8 Step 2 buffer\n"
+        "(half-resolution).";  ui_category_closed = 1;> = 0;
 
 float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, float neighborDepth, float kernelWeight, bool depthValid)
 {
@@ -481,24 +614,25 @@ technique EchelonFX_AtrousDenoiser <
         "*        EchelonFX | Multi-Pass Atrous Denoiser        *\n"
         "*                                                      *\n"
         "********************************************************\n"
-        "\n"
-        "Multi-pass edge-aware denoiser: three a-trous iterations\n"
-        "at dilation 1, 2 and 4 filter post-process noise using\n"
-        "depth and color sigmas. The Quality tier widens the\n"
-        "per-pass kernel from 3x3 to 5x5 and 7x7 binomial support.\n"
-        "\n"
-        "Standard 1/2/4: default dilation schedule\n"
-        "Conservative 0.75/1.5/3: gentler dilation schedule\n"
-        "Wide 2/4/8: wider dilation schedule\n"
-        "\n"
-        "For a lightweight single-pass version see the\n"
-        "'Atrous-Inspired 9-Tap' implementation in 'EchelonFX |\n"
-        "Spatial Denoiser'. Higher memory and pass cost than the\n"
-        "single-pass denoiser. Do not stack with 'EchelonFX |\n"
-        "Spatial Denoiser' unless intentional.\n"
-        "\n"
-        "********************************************************\n"
-        "";
+        "* Description:                                         *\n"
+        "* Reduces image noise with a fixed three-pass,         *\n"
+        "* edge-aware a-trous filter.                           *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Standard 1/2/4: Balances filtering reach and      *\n"
+        "*    detail retention.                                 *\n"
+        "*                                                      *\n"
+        "* 2. Conservative 0.75/1.5/3: Uses smaller dilation    *\n"
+        "*    steps to retain fine detail.                      *\n"
+        "*                                                      *\n"
+        "* 3. Wide 2/4/8: Covers larger noise patterns but may  *\n"
+        "*    soften more detail.                               *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Depth-aware and normal-aware weighting can protect   *\n"
+        "* edges when usable data is available.                 *\n"
+        "*                                                      *\n"
+        "********************************************************";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that
