@@ -1557,6 +1557,10 @@ def validate(root: Path) -> dict[str, Any]:
           "Dirt catalog fallback must not overwrite a selected texture sample")
     check("    result = inputColor; // Off or unknown profile" not in lut_catalog_source,
           "LUT catalog fallback must not overwrite a selected profile/tier result")
+    check(lut_catalog_source.count("if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(") == 3,
+          "LUT atlas fallback assignments must run only for out-of-range quality selectors")
+    check(lut_catalog_source.count("if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(") == 3,
+          "Direct-cube LUT fallback assignments must run only for out-of-range quality selectors")
 
     catalog_generator_path = root / "Harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
     if catalog_generator_path.is_file():

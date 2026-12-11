@@ -2262,7 +2262,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
                         j - 1, e->pw, e->ph, e->size, e->cols, dmn, dmx);
             }
         }
@@ -2360,7 +2360,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
                         j - 1, e->size, dmn, dmx);
             }
         }
