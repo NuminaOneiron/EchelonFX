@@ -1300,17 +1300,24 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
 
                     int startSector = (int)min(floor(wedge.x * 32.0), 31.0);
                     int endSector = (int)min(startSector + ceil((wedge.y - wedge.x) * 32.0), 32.0);
-                    [loop] for (int sector = startSector; sector < endSector; ++sector)
+                    // The D3D11 compiler emits X3557 and forces this local
+                    // accumulator loop to unroll. A fixed 32-sector bound makes
+                    // that behavior explicit; the wedge guard preserves the
+                    // original active [startSector, endSector) range and order.
+                    [unroll] for (int sector = 0; sector < 32; ++sector)
                     {
-                        float hi = step(15.5, (float)sector);
-                        float sectorBit = exp2((float)sector - hi * 16.0);
-                        float mask = (hi < 0.5) ? maskLo : maskHi;
-                        float q = floor(mask * rcp(max(sectorBit, EFX_EPSILON)));
-                        float bit = q - 2.0 * floor(q * 0.5);
-                        covered += 1.0 - bit;
-                        float newMask = mask + sectorBit * (1.0 - bit);
-                        maskLo = (hi < 0.5) ? newMask : maskLo;
-                        maskHi = (hi < 0.5) ? maskHi : newMask;
+                        if (sector >= startSector && sector < endSector)
+                        {
+                            float hi = step(15.5, (float)sector);
+                            float sectorBit = exp2((float)sector - hi * 16.0);
+                            float mask = (hi < 0.5) ? maskLo : maskHi;
+                            float q = floor(mask * rcp(max(sectorBit, EFX_EPSILON)));
+                            float bit = q - 2.0 * floor(q * 0.5);
+                            covered += 1.0 - bit;
+                            float newMask = mask + sectorBit * (1.0 - bit);
+                            maskLo = (hi < 0.5) ? newMask : maskLo;
+                            maskHi = (hi < 0.5) ? maskHi : newMask;
+                        }
                     }
                 }
             }
