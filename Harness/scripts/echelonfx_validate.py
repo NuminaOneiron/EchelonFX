@@ -694,6 +694,32 @@ def _nested_unroll_sampling_loops(source: str) -> list[int]:
     return findings
 
 
+def _function_return_count(source: str, function_name: str) -> int | None:
+    """Count source-level returns in one shader function after stripping comments."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*",
+                  lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+                  source, flags=re.S)
+    signature = re.search(
+        r"\b[A-Za-z_]\w*\s+" + re.escape(function_name) + r"\s*\([^;]*\)\s*\{",
+        code, re.S)
+    if signature is None:
+        return None
+    brace = signature.end() - 1
+    depth = 0
+    end = brace
+    while end < len(code):
+        if code[end] == "{":
+            depth += 1
+        elif code[end] == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        end += 1
+    if depth != 0:
+        return None
+    return len(re.findall(r"\breturn\b", code[brace + 1:end]))
+
+
 def _loop_policy_self_test() -> list[str]:
     """Exercise both the nested-unroll and break/continue regression detectors."""
     failures: list[str] = []
@@ -727,6 +753,12 @@ for (int i = 0; i < 4; ++i) {
 """
     if not _unroll_break_in(dynamic_exit):
         failures.append("break/continue inside a forced-unroll loop was not detected")
+    single_return = "float3 Sample(float x) { float3 result = x.xxx; return result; }"
+    early_return = "float3 Sample(float x) { if (x > 0.0) return x.xxx; return 0.0.xxx; }"
+    if _function_return_count(single_return, "Sample") != 1:
+        failures.append("single-return shader helper was not recognized")
+    if _function_return_count(early_return, "Sample") != 2:
+        failures.append("multi-return shader helper regression was not detected")
     return failures
 
 class ValidationError(ValueError):
@@ -1495,6 +1527,52 @@ def validate(root: Path) -> dict[str, Any]:
             check(False, f"{relative}:{line}: nested [unroll] sampling loops risk D3D11 FXC X3511; use [loop] for the sampling loops")
         for line, header in _unroll_break_in(source):
             check(False, f"{relative}:{line}: [unroll] loop contains break/continue (X3511 runtime risk); use [loop] or a positive tail-guard")
+    # These inlined helpers emitted X4000 "potentially uninitialized" return
+    # temporaries in the ReShade/D3D11 log. Keep them initialized and single-return.
+    single_return_contracts = {
+        "Core/EchelonFX_Kernel.fxh": (
+            "EFX_DebugOutput",
+            "EFX_Kernel_DebandDitherDebug",
+            "EFX_Kernel_DebandDither",
+            "EFX_Kernel_DebandDitherScoped",
+        ),
+        "Lighting/EchelonFX_Reflections.fx": ("EFX_SSR_FetchHitColor",),
+        "Catalogs/EchelonFX_DirtCatalog.fxh": ("EFX_Catalog_DirtSample",),
+        "Catalogs/EchelonFX_LUTCatalog.fxh": ("EFX_Catalog_LUTSample", "EFX_Catalog_LUTSampleDirect"),
+    }
+    for relative, function_names in single_return_contracts.items():
+        source_path = group / relative
+        if not source_path.is_file():
+            check(False, f"single-return compiler-warning source is missing: {relative}")
+            continue
+        source = source_path.read_text(encoding="utf-8")
+        for function_name in function_names:
+            count = _function_return_count(source, function_name)
+            check(count == 1,
+                  f"{relative}:{function_name} must initialize its result and have one final return (FXC X4000 regression)")
+
+    catalog_generator_path = root / "Harness" / "tools" / "native" / "efx_catalog" / "efx_catalog.c"
+    if catalog_generator_path.is_file():
+        catalog_generator = catalog_generator_path.read_text(encoding="utf-8")
+        check("float3 result = 0.0.xxx;" in catalog_generator
+              and "if (variant == %du) result = tex2Dlod(" in catalog_generator,
+              "Dirt catalog generator must emit an initialized single-return sampler")
+        check("float3 result = inputColor;" in catalog_generator
+              and "if (quality == %d) result = EFX_Catalog_LUTFetch(" in catalog_generator
+              and "if (quality == %d) result = EFX_Catalog_LUTDirectFetch(" in catalog_generator,
+              "LUT catalog generator must emit initialized single-return atlas and direct samplers")
+
+    grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
+    grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
+    check("pow(max(noise, 0.0), 2.2)" in grain_source,
+          "energy-conservative Film Grain must explicitly clamp its pow base to the non-negative hash-noise domain")
+    ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
+    ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
+    check("rcp(max(sectorBit, EFX_EPSILON))" in ao_source,
+          "AO bitmask sector reciprocal must retain an explicit positive denominator")
+    check("pow(saturate(1.0 - hzT), 1.2)" in ao_source,
+          "AO hierarchical-march pow base must remain clamped to [0,1]")
+
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")

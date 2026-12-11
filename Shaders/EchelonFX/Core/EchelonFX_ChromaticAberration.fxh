@@ -117,7 +117,7 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         // radius^4 (aggressive corner concentration). The 1.0 floor keeps
         // pow(rN, power) well-defined at the screen center (rN = 0).
         float power = 1.0 + s * 3.0;
-        float mag = corner * 0.04 * s * pow(rN, power) * sp;
+        float mag = corner * 0.04 * s * pow(max(rN, 0.0), power) * sp;
         float2 d = dir * mag / toPixels; // back to UV space
         float3 c;
         c.r = tex2Dlod(sourceTex, float4(EFX_ClampUV(uv + d * 1.0), 0.0, 0.0))[0];

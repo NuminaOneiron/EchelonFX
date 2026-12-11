@@ -775,10 +775,10 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             vNW += ring1Span * ring1Span * 0.25;
         }
         float sectorExp = lerp(2.0, 6.0, EFX_LC_Intensity) + ((quality >= 3) ? 2.0 : 0.0);
-        float wNE = rcp(1.0 + pow(vNE, sectorExp));
-        float wSE = rcp(1.0 + pow(vSE, sectorExp));
-        float wSW = rcp(1.0 + pow(vSW, sectorExp));
-        float wNW = rcp(1.0 + pow(vNW, sectorExp));
+        float wNE = rcp(1.0 + pow(max(vNE, 0.0), sectorExp));
+        float wSE = rcp(1.0 + pow(max(vSE, 0.0), sectorExp));
+        float wSW = rcp(1.0 + pow(max(vSW, 0.0), sectorExp));
+        float wNW = rcp(1.0 + pow(max(vNW, 0.0), sectorExp));
         float wSum = wNE + wSE + wSW + wNW;
         float3 kuwahara = (qNE * wNE + qSE * wSE + qSW * wSW + qNW * wNW) / max(wSum, EFX_EPSILON);
         // Detail-driven detail-source band blend: below the neutral point the

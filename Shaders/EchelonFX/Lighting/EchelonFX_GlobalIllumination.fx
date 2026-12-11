@@ -1094,7 +1094,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // upper range it reads at most one coefficient unit
                         // (3% of the maximum) above the old curve, converging
                         // exactly at the maximum.
-                        float oklCoeff = 1.0 + 29.0 * pow(EFX_SSGI_OklabDistance, 8.0);
+                        float oklCoeff = 1.0 + 29.0 * pow(max(EFX_SSGI_OklabDistance, 0.0), 8.0);
                         float3 okl = EFX_RT_RGBtoOKL(hitColor);
                         okl.x /= max(1.0, oklCoeff * march.t + 1.0 - march.t);
                         radiance = EFX_RT_OKLtoRGB(okl);

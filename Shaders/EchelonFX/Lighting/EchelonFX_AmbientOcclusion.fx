@@ -1305,7 +1305,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                         float hi = step(15.5, (float)sector);
                         float sectorBit = exp2((float)sector - hi * 16.0);
                         float mask = (hi < 0.5) ? maskLo : maskHi;
-                        float q = floor(mask * rcp(sectorBit));
+                        float q = floor(mask * rcp(max(sectorBit, EFX_EPSILON)));
                         float bit = q - 2.0 * floor(q * 0.5);
                         covered += 1.0 - bit;
                         float newMask = mask + sectorBit * (1.0 - bit);
@@ -1790,7 +1790,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                             if (hzDepthDiff > 0.0 && hzDepthDiff < hzMaxThickness)
                             {
                                 float hzW = (1.0 - hzDepthDiff / hzMaxThickness);
-                                hzW = hzW * hzW * pow(1.0 - hzT, 1.2) * 1.4;
+                                hzW = hzW * hzW * pow(saturate(1.0 - hzT), 1.2) * 1.4;
                                 hzOcclusion = saturate(hzOcclusion + hzW);
                                 hzHit = true;
                                 break;

@@ -905,7 +905,7 @@ void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
     float2 d = uv - 0.5;
     r2 = dot(d, d) * 4.0;  // 0 at center, 1 at edge midpoints, 2 at corner
     float cosTheta = rsqrt(1.0 + r2);  // cos(atan(r)) = 1/sqrt(1+r^2)
-    cos4 = pow(cosTheta, 4.0);
+    cos4 = pow(max(cosTheta, 0.0), 4.0);
 }
 
 float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)

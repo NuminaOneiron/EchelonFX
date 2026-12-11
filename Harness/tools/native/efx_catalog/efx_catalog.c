@@ -2173,6 +2173,7 @@ static void emit_dirt_dispatch(FILE *f, const catalog *cat)
     fprintf(f, "    float aspect = float(BUFFER_WIDTH) / float(BUFFER_HEIGHT);\n");
     fprintf(f, "    float2 f = 0.5 + (uv - 0.5) * float2(min(aspect, 1.0), min(1.0 / aspect, 1.0));\n");
     fprintf(f, "    if (variant >= (uint)EFX_CATALOG_DIRT_COUNT) variant = (uint)EFX_CATALOG_DIRT_COUNT - 1;\n");
+    fprintf(f, "    float3 result = 0.0.xxx;\n");
     for (i = 0; i < cat->dirt_count; i++) {
         const dirt_entry *e = &cat->dirt[i];
         double w = e->w, h = e->h;
@@ -2181,10 +2182,10 @@ static void emit_dirt_dispatch(FILE *f, const catalog *cat)
         double sx = (w > h) ? h / w : 1.0;
         double sy = (h > w) ? w / h : 1.0;
         double ix = 0.5 / (w * sx), iy = 0.5 / (h * sy);
-        fprintf(f, "    if (variant == %du) return tex2Dlod(EFX_Catalog_Dirt%dS, float4(clamp(float2(%.6f, %.6f) + f * float2(%.6f, %.6f), float2(%.6f, %.6f), float2(%.6f, %.6f)), 0.0, 0.0)).rgb;\n",
+        fprintf(f, "    if (variant == %du) result = tex2Dlod(EFX_Catalog_Dirt%dS, float4(clamp(float2(%.6f, %.6f) + f * float2(%.6f, %.6f), float2(%.6f, %.6f), float2(%.6f, %.6f)), 0.0, 0.0)).rgb;\n",
                 i, i, x0, y0, sx, sy, x0 + ix, y0 + iy, x0 + sx - ix, y0 + sy - iy);
     }
-    fprintf(f, "    return 0.0.xxx;\n");
+    fprintf(f, "    return result;\n");
     fprintf(f, "}\n\n");
 }
 
@@ -2227,6 +2228,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
     fprintf(f, "}\n");
     fprintf(f, "float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)\n");
     fprintf(f, "{\n");
+    fprintf(f, "    float3 result = inputColor;\n");
     while (i < cat->lut_count) {
         /* one profile = one contiguous label group, tiers ascending by size */
         int j = i;
@@ -2249,7 +2251,7 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        if (quality == %d) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT%d%s, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
+                fprintf(f, "        if (quality == %d) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%d%s, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
                         t, ti, pointLookup ? "P" : "L", e->pw, e->ph, e->size, e->cols, dmn, dmx,
                         pointLookup ? "true" : "false");
             }
@@ -2260,14 +2262,14 @@ static void emit_lut_dispatch(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        return EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT%dL, float2(%u.0, %u.0), %d.0, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
                         j - 1, e->pw, e->ph, e->size, e->cols, dmn, dmx);
             }
         }
         fprintf(f, "    }\n");
         i = j;
     }
-    fprintf(f, "    return inputColor; // Off or unknown profile\n");
+    fprintf(f, "    return result; // Off or unknown profile\n");
     fprintf(f, "}\n\n");
 }
 
@@ -2317,6 +2319,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
     fprintf(f, "}\n");
     fprintf(f, "float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)\n");
     fprintf(f, "{\n");
+    fprintf(f, "    float3 result = inputColor;\n");
     i = 0;
     pi = 0;
     while (i < cat->lut_count) {
@@ -2329,7 +2332,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
         fprintf(f, "    if (profile == %du) // %s\n", pi, cat->lut[i].label);
         fprintf(f, "    {\n");
         if (!direct_ok) {
-            fprintf(f, "        return EFX_Catalog_LUTSample(inputColor, profile, quality); // PNG-only atlas\n");
+            fprintf(f, "        result = EFX_Catalog_LUTSample(inputColor, profile, quality); // PNG-only atlas\n");
         } else {
         {
             /* quality 0-3 -> tier offsets {0,0,1,2} clamped to the detected
@@ -2346,7 +2349,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        if (quality == %d) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dD%s, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
+                fprintf(f, "        if (quality == %d) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dD%s, %d.0, float3(%s), float3(%s), inputColor, %s);\n",
                         t, ti, pointLookup ? "P" : "L", e->size, dmn, dmx,
                         pointLookup ? "true" : "false");
             }
@@ -2357,7 +2360,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
                          e->domain_min[0], e->domain_min[1], e->domain_min[2]);
                 snprintf(dmx, sizeof(dmx), e->builtin ? "%.1f, %.1f, %.1f" : "%.17g, %.17g, %.17g",
                          e->domain_max[0], e->domain_max[1], e->domain_max[2]);
-                fprintf(f, "        return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
+                fprintf(f, "        result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT%dDL, %d.0, float3(%s), float3(%s), inputColor, quality == 0);\n",
                         j - 1, e->size, dmn, dmx);
             }
         }
@@ -2365,7 +2368,7 @@ static void emit_lut_direct_block(FILE *f, const catalog *cat)
         fprintf(f, "    }\n");
         i = j;
     }
-    fprintf(f, "    return inputColor; // Off or unknown profile\n");
+    fprintf(f, "    return result; // Off or unknown profile\n");
     fprintf(f, "}\n\n");
     fprintf(f, "#else\n");
     fprintf(f, "#define EFX_CATALOG_LUT_DIRECT_AVAILABLE 0\n");

@@ -299,7 +299,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         // Zero mean: E[u^2.2] over u ~ U[0,1] is 1/3.2, so the re-centering
         // constant is 1/3.2 (the former 0.5 injected a -0.1875 DC darkening
         // scaled by amount and response).
-        return (pow(noise, 2.2) - (1.0 / 3.2)) * (a * response);
+        return (pow(max(noise, 0.0), 2.2) - (1.0 / 3.2)) * (a * response);
     }
 
     if (implementation == 4)

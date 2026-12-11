@@ -448,7 +448,7 @@ float4 EFX_Relief_NeighborDepths(float2 uv, float2 px)
 float EFX_Relief_ParallaxHeightFromLuma(float luma, float contrastGain, float heightGamma)
 {
     float h = saturate((luma - 0.5) * contrastGain + 0.5);
-    return pow(h, heightGamma);
+    return pow(max(h, 0.0), heightGamma);
 }
 
 float EFX_Relief_ParallaxHeight(float2 uv, float contrastGain, float heightGamma)

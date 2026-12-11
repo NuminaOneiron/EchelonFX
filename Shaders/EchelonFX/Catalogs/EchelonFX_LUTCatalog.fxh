@@ -127,31 +127,34 @@ float3 EFX_Catalog_LUTFetch(sampler2D tex, float2 dims, float lutSize, float sli
 }
 float3 EFX_Catalog_LUTSample(float3 inputColor, uint profile, int quality)
 {
+    float3 result = inputColor;
     if (profile == 1u) // Warm Film-Inspired
     {
-        if (quality == 0) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT0P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT0L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT1L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT2L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTFetch(EFX_Catalog_LUT2L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT0P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT0L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT1L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT2L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT2L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
     if (profile == 2u) // Cool Cinema
     {
-        if (quality == 0) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT3P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT3L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT4L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT5L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTFetch(EFX_Catalog_LUT5L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT3P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT3L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT4L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT5L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT5L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
     if (profile == 3u) // Soft Neutral
     {
-        if (quality == 0) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT6P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT6L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT7L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT6P, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT6L, float2(85.0, 68.0), 17.0, 5.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT7L, float2(198.0, 198.0), 33.0, 6.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTFetch(EFX_Catalog_LUT8L, float2(585.0, 520.0), 65.0, 9.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    return inputColor; // Off or unknown profile
+    result = inputColor; // Off or unknown profile
+
+    return result;
 }
 
 // ---- opt-in direct .cube sampling path ------------------------------------
@@ -211,31 +214,34 @@ float3 EFX_Catalog_LUTDirectFetch(sampler3D tex, float lutSize, float3 domainMin
 }
 float3 EFX_Catalog_LUTSampleDirect(float3 inputColor, uint profile, int quality)
 {
+    float3 result = inputColor;
     if (profile == 1u) // Warm Film-Inspired
     {
-        if (quality == 0) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT0DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT0DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT1DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT2DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT2DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT0DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT0DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT1DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT2DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT2DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
     if (profile == 2u) // Cool Cinema
     {
-        if (quality == 0) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT3DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT3DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT4DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT5DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT5DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT3DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT3DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT4DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT5DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT5DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
     if (profile == 3u) // Soft Neutral
     {
-        if (quality == 0) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT6DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
-        if (quality == 1) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT6DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 2) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT7DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        if (quality == 3) return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
-        return EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
+        if (quality == 0) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT6DP, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, true);
+        if (quality == 1) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT6DL, 17.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 2) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT7DL, 33.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        if (quality == 3) result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, false);
+        result = EFX_Catalog_LUTDirectFetch(EFX_Catalog_LUT8DL, 65.0, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), inputColor, quality == 0);
     }
-    return inputColor; // Off or unknown profile
+    result = inputColor; // Off or unknown profile
+
+    return result;
 }
 
 #else

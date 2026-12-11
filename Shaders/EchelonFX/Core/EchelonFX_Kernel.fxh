@@ -639,61 +639,34 @@ float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, i
                        float2 uv, bool frameworkActive,
                        int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable)
 {
-    // Screenshot guard: while ReShade captures a screenshot, the framework
-    // publishes 1.0 into control texel 9.w (EFX_Framework_ScreenshotActive)
-    // and every diagnostic view (2 and above: Raw Effect, Absolute
-    // Difference, Signed Contribution, Depth Buffer, effect-specific)
-    // collapses to the processed frame, so a screenshot can never
-    // accidentally record a diagnostic view that was left selected. Views 0
-    // (Normal) and 1 (Split Screen A/B) are deliberately unaffected - a
-    // deliberately framed A/B comparison screenshot stays valid. The fetch
-    // runs only when a diagnostic view is actually selected (the composite
-    // path pays nothing); with the framework inactive the guard is inert and
-    // the views behave exactly as before (the shipped framework-off
-    // behavior, like the split-side fallback).
+    float4 result = finalColor;
     if (debugMode >= 2 && frameworkActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
     if (debugMode == 1)
     {
-        // Vertical split-screen A/B: one half is the pristine frame captured
-        // by the framework before any EchelonFX effect ran (falling back to
-        // this effect's own unmodified input when the framework is not
-        // running); the other half is the processed frame through this
-        // effect. The framework's global "Split screen side" selector decides
-        // which half shows which: Right (default) keeps the pristine frame on
-        // the left half, Left swaps them. The side is resolved here from the
-        // framework's fourth control texel so the setting stays
-        // framework-only: effects carry no per-effect counterpart and their
-        // call sites are unchanged. tex2Dlod keeps the branch
-        // derivative-free (SM3.0-safe).
         float4 original = frameworkActive
             ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(uv), 0.0, 0.0))
             : sourceColor;
-        // With the framework inactive the side selector is meaningless (the
-        // helper returns false regardless), so the texel-3 fetch is skipped
-        // entirely and the pristine half defaults to the left (the shipped
-        // Right-side fallback behavior).
         bool originalOnLeft = frameworkActive
             ? !EFX_Kernel_DebugSplitLeft(EFX_Kernel_Texel(3), true)
             : true;
-        return ((uv.x < 0.5) == originalOnLeft) ? original : finalColor;
+        result = ((uv.x < 0.5) == originalOnLeft) ? original : finalColor;
     }
-    if (debugMode == 2) return rawColor;
-    if (debugMode == 3) return float4(saturate(abs(finalColor.rgb - sourceColor.rgb) * 4.0), 1.0);
-    if (debugMode == 4) return float4(saturate(0.5 + (finalColor.rgb - sourceColor.rgb) * 4.0), 1.0);
-    if (debugMode == 5)
+    else if (debugMode == 2)
+        result = rawColor;
+    else if (debugMode == 3)
+        result = float4(saturate(abs(finalColor.rgb - sourceColor.rgb) * 4.0), 1.0);
+    else if (debugMode == 4)
+        result = float4(saturate(0.5 + (finalColor.rgb - sourceColor.rgb) * 4.0), 1.0);
+    else if (debugMode == 5)
     {
-        // The depth-buffer baseline is a framework-only setting (like the
-        // split-screen side above): fetch texel 6 here so the diagnostic
-        // mirrors what the gate actually applies, without touching effect
-        // call sites. The fetch runs only in the Depth Buffer diagnostic
-        // branch (debugMode 5), and only while the framework is running
-        // (0.0 fallback = standard whole-depth behavior otherwise).
         float depthBaseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : 0.0;
-        return EFX_DebugDepthView(uv, depthMode, depthNear, depthFar, depthCull, depthUsable, depthBaseline);
+        result = EFX_DebugDepthView(uv, depthMode, depthNear, depthFar,
+                                    depthCull, depthUsable, depthBaseline);
     }
-    if (debugMode == 6) return float4(diagnostic, 1.0);
-    return finalColor;
+    else if (debugMode == 6)
+        result = float4(diagnostic, 1.0);
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -817,16 +790,10 @@ EFX_GrainState EFX_Kernel_GrainState(bool overrideGrain, int localImplementation
 float4 EFX_Kernel_DebandDitherDebug(float4 composite, float2 uv, float2 pixelPos,
                                     EFX_DebandDitherState state, int view)
 {
+    float4 result = composite;
     int resolvedBits = EFX_Dither_ResolvedBitDepth(state.bitDepth);
     if (view == 0)
     {
-        // Banding acceptance map: recompute the neighborhood acceptance at the
-        // resolved threshold without modifying the image, through the exact
-        // shared helper the filter uses (the diagnostic can never drift from
-        // what the debanding stage actually accepts). Shown at the tier's own
-        // geometry (radiusScale 1.0), which is exactly the first pass the
-        // filter applies; Advanced's second pass re-runs the same acceptance
-        // at a doubled radius (see EFX_Deband_Apply).
         float3 dimmed = composite.rgb * 0.35;
         float3 acceptedSum;
         float acceptedWeight;
@@ -834,25 +801,19 @@ float4 EFX_Kernel_DebandDitherDebug(float4 composite, float2 uv, float2 pixelPos
         EFX_Deband_NeighborhoodWeights(composite.rgb, uv, pixelPos, state.sampling,
                                        1.0, max(state.debandThreshold, 0.0), resolvedBits,
                                        acceptedSum, acceptedWeight, totalTaps);
-        float evidence = saturate(acceptedWeight / (float)totalTaps);
-        return float4(dimmed + float3(0.0, 0.65, 0.0) * evidence, 1.0);
+        float evidence = saturate(acceptedWeight / max((float)totalTaps, 1.0));
+        result = float4(dimmed + float3(0.0, 0.65, 0.0) * evidence, 1.0);
     }
-    if (view == 2)
+    else if (view == 2)
     {
-        // Dithering signal: the bounded perturbation itself (what the dither
-        // stage adds at the resolved strength and bit depth), amplified x 8.
         float pattern = EFX_Dither_Pattern(pixelPos, max(state.ditherMode, 1));
         float amplitude = saturate(state.ditherStrength) * EFX_Dither_LSB(resolvedBits);
         float offset = (pattern - 0.5) * amplitude;
-        return float4(saturate(0.5.xxx + offset * 8.0), 1.0);
+        result = float4(saturate(0.5.xxx + offset * 8.0), 1.0);
     }
-    // Debanding Contribution (view 1) with both systems off: the shared system
-    // adds exactly nothing, and the documented form of this view is the signed
-    // delta around mid gray - the same flat mid-gray the enabled path renders
-    // when the deband contribution is zero.
-    if (view == 1)
-        return float4(0.5.xxx, composite.a);
-    return composite;
+    else if (view == 1)
+        result = float4(0.5.xxx, composite.a);
+    return result;
 }
 
 // Per-effect Debanding & Dithering helper for local overrides and diagnostic
@@ -866,44 +827,41 @@ float4 EFX_Kernel_DebandDitherDebug(float4 composite, float2 uv, float2 pixelPos
 float4 EFX_Kernel_DebandDither(float4 composite, float2 uv, float2 pixelPos,
                                EFX_DebandDitherState state, int debugMode, int debugBase)
 {
+    float4 result = composite;
     if (state.debandMode <= 0 && state.ditherMode <= 0)
     {
         if (debugMode >= debugBase && debugMode <= debugBase + 2)
-            return EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, debugMode - debugBase);
-        return composite;
+            result = EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, debugMode - debugBase);
     }
-    if (debugMode == debugBase)
-        return EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, 0);
-    if (debugMode == debugBase + 2)
-        return EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, 2);
-
-    float3 color = composite.rgb;
-    // Hoisted once: EFX_Dither_ResolvedBitDepth is a pure cascade of if-
-    // returns over a uniform-derived int (same input => same result), reused
-    // by the deband apply (debug view 1 + main path) and the dither
-    // amplitude. The compiler likely CSEs the two calls anyway, but the
-    // source-level hoist makes the single-evaluation intent unambiguous.
-    int resolvedBits = EFX_Dither_ResolvedBitDepth(state.bitDepth);
-    if (debugMode == debugBase + 1)
+    else if (debugMode == debugBase)
+        result = EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, 0);
+    else if (debugMode == debugBase + 2)
+        result = EFX_Kernel_DebandDitherDebug(composite, uv, pixelPos, state, 2);
+    else
     {
-        // Debanding Contribution diagnostic: process unchanged, then show the
-        // signed delta against the composite input. Routes through the same
-        // mode-level entry point as the processing path, so Advanced shows
-        // its full two-pass contribution.
-        float3 processed = EFX_Deband_Apply(color, uv, pixelPos, state.debandMode, state.sampling,
-                                            state.debandStrength, state.debandThreshold,
-                                            resolvedBits);
-        return float4(saturate(0.5.xxx + (processed - composite.rgb) * 4.0), composite.a);
+        float3 color = composite.rgb;
+        int resolvedBits = EFX_Dither_ResolvedBitDepth(state.bitDepth);
+        if (debugMode == debugBase + 1)
+        {
+            float3 processed = EFX_Deband_Apply(color, uv, pixelPos, state.debandMode, state.sampling,
+                                                state.debandStrength, state.debandThreshold,
+                                                resolvedBits);
+            result = float4(saturate(0.5.xxx + (processed - composite.rgb) * 4.0), composite.a);
+        }
+        else
+        {
+            color = EFX_Deband_Apply(color, uv, pixelPos, state.debandMode, state.sampling,
+                                     state.debandStrength, state.debandThreshold,
+                                     resolvedBits);
+            if (state.ditherMode > 0 && state.ditherStrength > 0.0)
+            {
+                float amplitude = saturate(state.ditherStrength) * EFX_Dither_LSB(resolvedBits);
+                color += (EFX_Dither_Pattern(pixelPos, state.ditherMode) - 0.5) * amplitude;
+            }
+            result = float4(color, composite.a);
+        }
     }
-    color = EFX_Deband_Apply(color, uv, pixelPos, state.debandMode, state.sampling,
-                             state.debandStrength, state.debandThreshold,
-                             resolvedBits);
-    if (state.ditherMode > 0 && state.ditherStrength > 0.0)
-    {
-        float amplitude = saturate(state.ditherStrength) * EFX_Dither_LSB(resolvedBits);
-        color += (EFX_Dither_Pattern(pixelPos, state.ditherMode) - 0.5) * amplitude;
-    }
-    return float4(color, composite.a);
+    return result;
 }
 
  
@@ -916,17 +874,20 @@ float4 EFX_Kernel_DebandDitherScoped(float4 composite, float2 uv, float2 pixelPo
                                     EFX_DebandDitherState state, int debugMode,
                                     int debugBase, float activeRegion)
 {
+    float4 result = composite;
     if (debugMode >= debugBase && debugMode <= debugBase + 2)
-        return EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
-
-    float scope = saturate(activeRegion);
-    if (scope <= 0.0)
-        return composite;
-
-    float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
-    if (scope >= 1.0)
-        return processed;
-
-    return float4(lerp(composite.rgb, processed.rgb, scope), composite.a);
+        result = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
+    else
+    {
+        float scope = saturate(activeRegion);
+        if (scope > 0.0)
+        {
+            float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
+            result = (scope >= 1.0)
+                ? processed
+                : float4(lerp(composite.rgb, processed.rgb, scope), composite.a);
+        }
+    }
+    return result;
 }
 

@@ -412,7 +412,7 @@ float EFX_Diffusion_HighlightKey(float luma)
 float3 EFX_Diffusion_VeilGamma(float3 veil)
 {
     float veilGamma = lerp(0.6, 3.0, saturate(EFX_Diffusion_Threshold / 2.0));
-    return pow(saturate(veil), veilGamma);
+    return pow(max(saturate(veil), 0.0), veilGamma);
 }
 
 // ---------------------------------------------------------------------------

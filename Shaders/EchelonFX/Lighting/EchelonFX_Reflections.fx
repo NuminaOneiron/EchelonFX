@@ -1394,30 +1394,15 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
 // ===========================================================================
 float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSource)
 {
-    // Source selection. Every reference samples the live back buffer, and that is
-    // the consistent choice: the reflected world is the scene as rendered, so a
-    // reflection is never brighter than what surrounds it. Sampling the pristine
-    // pre-effect capture instead yields a cleaner reflection at the cost of that
-    // consistency - it is available as an explicit control, defaulted off.
-    // (The earlier build always sampled the pristine capture; on a frame that AO
-    // and SSGI have already darkened, that made every reflection read as an
-    // isolated over-bright patch - the "bleed" and "overblown" report.)
     float3 sceneColor = (pristineSource > 0.5)
         ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(hitUV), 0.0, 0.0)).rgb
         : EFX_SampleColor(hitUV).rgb;
-    // ReflectionThreshold: dim source pixels below a luminance threshold toward
-    // zero. Through the conservation composite a dimmed hit also loses blend
-    // weight proportionally, so sub-threshold sources fade out of the reflection
-    // gracefully instead of painting dark radiance. Default 0 = bit-identical.
     if (EFX_SSR_ReflectionThreshold > 0.0)
     {
         float hitLuma = EFX_Luma(sceneColor);
         if (hitLuma < EFX_SSR_ReflectionThreshold)
             sceneColor *= saturate(hitLuma / max(EFX_SSR_ReflectionThreshold, 1.0e-4));
     }
-    // Optional luminance bound relative to the receiving surface (0 = off, the
-    // reference behaviour). Bounds the bleed a much brighter reflecting region
-    // otherwise spreads across the receiver, and the amplification Intensity adds.
     if (EFX_SSR_SourceClamp > 0.0)
     {
         float3 receiverColor = EFX_SampleColor(receiverUV).rgb;
@@ -1426,18 +1411,16 @@ float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSour
         float bound = receiverLuma * EFX_SSR_SourceClamp;
         if (hitLuma > bound) sceneColor *= bound * rcp(max(hitLuma, 1.0e-4));
     }
-    // Roughness cone tracing (opt-in): the LOD is the cone footprint at the hit
-    // - the physically correct blur for rough reflections, which a mirror never
-    // triggers. No distance term (see the header note above).
+    float3 result = sceneColor;
     if (EFX_SSR_ConeTracing == 1 && EFX_RT_SceneMipsFresh((float)EFX_SSR_FrameCount))
     {
         float hitScreenDist = length(hitUV - receiverUV) * max((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
         float rough2 = EFX_SSR_Roughness * EFX_SSR_Roughness;
         float coneLod = clamp(log2(max(hitScreenDist * rough2 * 4.0, 1.0)), 0.0, 5.0);
         if (coneLod > 0.0)
-            return tex2Dlod(EFX_RT_SceneMipsLinear, float4(EFX_ClampUV(hitUV), 0.0, coneLod)).rgb;
+            result = tex2Dlod(EFX_RT_SceneMipsLinear, float4(EFX_ClampUV(hitUV), 0.0, coneLod)).rgb;
     }
-    return sceneColor;
+    return result;
 }
 
 // ===========================================================================

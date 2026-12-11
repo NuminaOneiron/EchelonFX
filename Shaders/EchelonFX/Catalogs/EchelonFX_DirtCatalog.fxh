@@ -81,19 +81,22 @@ sampler2D EFX_Catalog_Dirt8S { Texture = EFX_Catalog_Dirt8; MinFilter = Linear; 
 // the last texture (presets from larger installs degrade gracefully).
 float3 EFX_Catalog_DirtSample(float2 uv, uint variant)
 {
+    float3 result = 0.0.xxx;
     float aspect = float(BUFFER_WIDTH) / float(BUFFER_HEIGHT);
     float2 f = 0.5 + (uv - 0.5) * float2(min(aspect, 1.0), min(1.0 / aspect, 1.0));
     if (variant >= (uint)EFX_CATALOG_DIRT_COUNT) variant = (uint)EFX_CATALOG_DIRT_COUNT - 1;
-    if (variant == 0u) return tex2Dlod(EFX_Catalog_Dirt0S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 1u) return tex2Dlod(EFX_Catalog_Dirt1S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 2u) return tex2Dlod(EFX_Catalog_Dirt2S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 3u) return tex2Dlod(EFX_Catalog_Dirt3S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 4u) return tex2Dlod(EFX_Catalog_Dirt4S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 5u) return tex2Dlod(EFX_Catalog_Dirt5S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 6u) return tex2Dlod(EFX_Catalog_Dirt6S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 7u) return tex2Dlod(EFX_Catalog_Dirt7S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    if (variant == 8u) return tex2Dlod(EFX_Catalog_Dirt8S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
-    return 0.0.xxx;
+    if (variant == 0u) result = tex2Dlod(EFX_Catalog_Dirt0S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 1u) result = tex2Dlod(EFX_Catalog_Dirt1S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 2u) result = tex2Dlod(EFX_Catalog_Dirt2S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 3u) result = tex2Dlod(EFX_Catalog_Dirt3S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 4u) result = tex2Dlod(EFX_Catalog_Dirt4S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 5u) result = tex2Dlod(EFX_Catalog_Dirt5S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 6u) result = tex2Dlod(EFX_Catalog_Dirt6S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 7u) result = tex2Dlod(EFX_Catalog_Dirt7S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    if (variant == 8u) result = tex2Dlod(EFX_Catalog_Dirt8S, float4(clamp(float2(0.218750, 0.000000) + f * float2(0.562500, 1.000000), float2(0.219213, 0.000463), float2(0.780787, 0.999537)), 0.0, 0.0)).rgb;
+    result = 0.0.xxx;
+
+    return result;
 }
 
 #endif // EFX_DIRT_CATALOG_FXH_INCLUDED
