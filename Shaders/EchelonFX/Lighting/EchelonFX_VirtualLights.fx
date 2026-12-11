@@ -153,14 +153,6 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
         "glowing artificially).";
 > = 0.0;
 
-// ===========================================================================
-// 2. Virtual Light 1 (one parent group per light: the enable toggle
-//    first, then the Positioning / Lighting / Color / Animation radio header
-//    sections inside the group; the Lighting section opens with this light's
-//    own scene response controls and the Color section closes with its own
-
-// ===========================================================================
-
 // Shared camera projection for all three virtual-light anchors and ray marches.
 uniform int EFX_VL_CameraProjectionHeader < ui_type = "radio"; ui_category = "Virtual Lights"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -185,6 +177,14 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 
+
+// ===========================================================================
+// 2. Virtual Light 1 (one parent group per light: the enable toggle
+//    first, then the Positioning / Lighting / Color / Animation radio header
+//    sections inside the group; the Lighting section opens with this light's
+//    own scene response controls and the Color section closes with its own
+
+// ===========================================================================
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"
@@ -1388,8 +1388,7 @@ uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "drift at the cost of fewer motion-assisted updates."; > = 0.5;
 
 // ===========================================================================
-// 10. Chromatic Aberration (the CA framework integration)// ===========================================================================
-// 9. Chromatic Aberration (the CA framework integration)
+// 10. Chromatic Aberration (the CA framework integration)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
         "When enabled, this effect uses its local\n"
