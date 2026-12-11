@@ -1721,7 +1721,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     float invScale = rcp(zoomScale);
     // Zoom blur (the tracking zoom-blur function): the initial tap is the
     // current pixel; subsequent taps move toward the tracked source. The
-    // unrolled bound is the Ultra tap count; the positive if-guard keeps the
+    // runtime loop bound is the Ultra tap count; the positive if-guard keeps the
     // taps above the active tier's count out of the accumulation (the suite's
     // no-dynamic-continue unroll policy) - at Balanced this resolves to the
     // verbatim 13-tap form (bit-identical).
