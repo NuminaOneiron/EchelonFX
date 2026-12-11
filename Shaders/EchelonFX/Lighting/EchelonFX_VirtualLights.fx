@@ -1373,14 +1373,14 @@ uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dep
         "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ===========================================================================
- // 9. Motion Vectors (consumer-side acceptance for world-space anchor motion)
- // ===========================================================================
- uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
+// 9. Motion Vectors (consumer-side acceptance for world-space anchor motion)
+// ===========================================================================
+uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect applies its local confidence\n"
         "threshold to the published motion vectors used by World\n"
         "Space light anchors. Otherwise, anchors inherit the\n"
         "Framework provider's valid/current-frame publication gate."; ui_category_closed = 1;> = false;
- uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
         "vectors' confidence, applied while 'Override Motion\n"
         "Vectors' is enabled. Higher values reject uncertain\n"
