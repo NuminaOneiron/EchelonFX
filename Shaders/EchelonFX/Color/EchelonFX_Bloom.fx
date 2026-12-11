@@ -26,7 +26,6 @@ Extracts bright regions and spreads them into a controllable highlight glow.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_LinearHDR.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
@@ -34,7 +33,6 @@ Extracts bright regions and spreads them into a controllable highlight glow.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_GatherKernels.fxh"
 #include "../Core/EchelonFX_BrightPass.fxh"
-
 
 texture EFX_Bloom_ExtractTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
 texture EFX_Bloom_HorizontalTex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
@@ -61,174 +59,137 @@ uniform bool  EFX_Bloom_DepthAvailable < source = "bufready_depth"; hidden = tru
 // spatial character of the kernels), Highlight Extraction (the bright pass),
 // Highlight Color (the highlight layer's saturation/tint pair) and Scene
 // Adaptation (the luminance-driven intensity/saturation pair). Temporal
-// persistence, depth focus, tone curve and firefly suppression were removed;
 // the Gaussian bloom-curve recombination now uses the fixed mean/spread
 // constants (1.0 / 0.45) directly.
 // ---------------------------------------------------------------------------
 uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Multi-Scale Bloom\0Dual-Filter Bloom\0Orton Glow\0HDR Highlight Bloom\0"; ui_tooltip =
-        "Selects Multi-Scale Bloom, Dual-Filter Bloom, Orton Glow, or\n"
-        "HDR Highlight Bloom. Each builds the highlight glow with a\n"
-        "different blur/reconstruction path; Quality increases blur\n"
-        "taps and radius for smoother, broader light at higher GPU\n"
-        "cost.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                              EchelonFX | Bloom                              *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Extracts bright regions and spreads them into a controllable highlight\n"
+        "  glow.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Multi-Scale Bloom: Combines several blur scales for a layered glow.\n"
+        "  2. Dual-Filter Bloom: Builds the blur through downsample and upsample\n"
+        "      filtering.\n"
+        "  3. Orton Glow: Blends a softened scene with the source for a film-like\n"
+        "      glow.\n"
+        "  4. HDR Highlight Bloom: Extracts highlights in linear light for\n"
+        "      expanded-range glow.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = 0;
 uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Sampling fidelity of every stage: separable blur taps per\n"
-        "side\n"
-        "(2/3/5/7), the shared radius scale (0.75x/1.0x/1.25x/1.5x)\n"
-        "and the\n"
-        "third-scale reconstruction rings grow with each tier. Global\n"
-        "follows\n"
-        "the shared quality level of the 'EchelonFX | Framework'\n"
-        "effect.\n"
+        "side (2/3/5/7), the shared radius scale\n"
+        "(0.75x/1.0x/1.25x/1.5x) and the third-scale reconstruction\n"
+        "rings grow with each tier. Global follows the shared\n"
+        "quality level of the 'EchelonFX | Framework' effect.\n"
         "Artistic settings are never modified."; > = 1;
 uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Master mix of the whole effect: 0 leaves the image untouched\n"
-        "(the\n"
-        "composite fast-paths to the source), 1 applies the full\n"
-        "bloom\n"
-        "contribution. The wide diffusion glow and film halation live\n"
-        "in the\n"
-        "dedicated 'EchelonFX | Diffusion' effect with its own master\n"
-        "pair."; > = 1.0;
+        "Master mix of the whole effect: 0 leaves the image\n"
+        "untouched (the composite fast-paths to the source), 1\n"
+        "applies the full bloom contribution. The wide diffusion\n"
+        "glow and film halation live in the dedicated 'EchelonFX |\n"
+        "Diffusion' effect with its own master pair."; > = 1.0;
 
 uniform float EFX_Bloom_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Gain of the bloom glow layer before the Strength mix. The\n"
-        "default 1.05\n"
-        "keeps the Dual-Filter chain's glow at its intended magnitude\n"
-        "now that\n"
-        "its up stages are energy-normalized (a constant field passes\n"
-        "the chain\n"
-        "unchanged); presets tuned before that normalization may want\n"
-        "to\n"
-        "re-tune."; > = 1.05;
+        "default 1.05 keeps the Dual-Filter chain's glow at its\n"
+        "intended magnitude now that its up stages are\n"
+        "energy-normalized (a constant field passes the chain\n"
+        "unchanged); presets tuned before that normalization may\n"
+        "want to re-tune."; > = 1.05;
 
 uniform int EFX_Bloom_GlowBodyHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Glow Body"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "shape the\n"
-        "glow body itself - the master mix and the glow gain, the\n"
-        "spatial\n"
-        "extent and blur regulation of the kernels and the edge-aware\n"
-        "tap\n"
-        "rejection that stops the glow from bleeding across\n"
-        "bright/dark edges.\n"
-        "This header is inert and has no effect on the image."; > = 0;
-
+        "Section label, not a functional control: the settings\n"
+        "below shape the glow body itself - the master mix and the\n"
+        "glow gain, the spatial extent and blur regulation of the\n"
+        "kernels and the edge-aware tap rejection that stops the\n"
+        "glow from bleeding across bright/dark edges. This header\n"
+        "is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_Bloom_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Radius"; ui_min = 0.5; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
-        "Scales the half-resolution blur distance of the bloom chain;\n"
-        "the wide\n"
-        "scale runs at 2.4x this radius and the sparse third scale\n"
-        "beyond it.\n"
-        "Dual-Filter Bloom scales its pyramid offsets, Orton Glow its\n"
-        "variable\n"
-        "radius."; > = 1.0;
+        "Scales the half-resolution blur distance of the bloom\n"
+        "chain; the wide scale runs at 2.4x this radius and the\n"
+        "sparse third scale beyond it. Dual-Filter Bloom scales its\n"
+        "pyramid offsets, Orton Glow its variable radius."; > = 1.0;
 uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Blur Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Magnitude of the blur the active implementation applies to\n"
-        "its\n"
-        "extracted highlights - the regulation of how strongly the\n"
-        "kernels\n"
-        "blur, independent of the spatial Radius (which governs the\n"
-        "blur extent\n"
-        "only)."; > = 1.0;
+        "its extracted highlights - the regulation of how strongly\n"
+        "the kernels blur, independent of the spatial Radius (which\n"
+        "governs the blur extent only)."; > = 1.0;
 uniform float EFX_Bloom_CurveSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Bloom Curve Spread"; ui_min = 0.15; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how bloom is distributed across the base, wide, and\n"
-        "third blur scales. Lower values emphasize the wide haze;\n"
-        "higher values retain more structure."; > = 0.45;
+        "Controls how bloom is distributed across the base, wide,\n"
+        "and third blur scales. Lower values emphasize the wide\n"
+        "haze; higher values retain more structure."; > = 0.45;
 uniform float EFX_Bloom_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-aware tap rejection in the bloom chain: taps are\n"
-        "weighted down\n"
-        "when their color differs from the center (highlight glow\n"
-        "stops\n"
-        "bleeding across bright/dark edges)."; > = 0.3;
+        "weighted down when their color differs from the center\n"
+        "(highlight glow stops bleeding across bright/dark edges)."; > = 0.3;
 uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Extraction"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "decide\n"
-        "what enters the bloom chain - the luminance threshold where\n"
-        "the knee\n"
-        "begins, the soft-knee width below it and the expansion\n"
-        "headroom that\n"
-        "pushes bright highlights into the glow. This header is inert\n"
-        "and has\n"
-        "no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below decide what enters the bloom chain - the luminance\n"
+        "threshold where the knee begins, the soft-knee width below\n"
+        "it and the expansion headroom that pushes bright\n"
+        "highlights into the glow. This header is inert and has no\n"
+        "effect on the image."; > = 0;
 uniform float EFX_Bloom_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
         "Luminance where the bloom knee begins, in the\n"
-        "inverse-tonemapped\n"
-        "expanded range. Domain note: HDR Highlight Bloom keys this\n"
-        "threshold\n"
-        "in linear light (its input is converted to linear first),\n"
-        "while the\n"
-        "other implementations key it in the display-referred signal\n"
-        "as\n"
-        "sampled, so the same dial value selects different highlight\n"
-        "populations per implementation."; > = 0.30;
+        "inverse-tonemapped expanded range. Domain note: HDR\n"
+        "Highlight Bloom keys this threshold in linear light (its\n"
+        "input is converted to linear first), while the other\n"
+        "implementations key it in the display-referred signal as\n"
+        "sampled, so the same dial value selects different\n"
+        "highlight populations per implementation."; > = 0.30;
 uniform float EFX_Bloom_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Knee"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Width of the quadratic soft knee below the Highlight\n"
-        "threshold, as a\n"
-        "fraction of the threshold. The fine 0.01 step gives precise\n"
-        "control\n"
-        "across all implementations. 0 produces a hard cut; larger\n"
-        "values ramp\n"
-        "highlights in smoothly and suppress threshold popping."; > = 0.5;
+        "threshold, as a fraction of the threshold. The fine 0.01\n"
+        "step gives precise control across all implementations. 0\n"
+        "produces a hard cut; larger values ramp highlights in\n"
+        "smoothly and suppress threshold popping."; > = 0.5;
 uniform float EFX_Bloom_MaxBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Expansion Ceiling"; ui_min = 1.0; ui_max = 128.0; ui_step = 0.25; ui_tooltip =
         "Headroom multiplier of the inverse-Reinhard expansion;\n"
-        "higher values\n"
-        "push brighter highlights into the bloom chain and prevent\n"
-        "bright\n"
-        "sources from overwhelming the scene. The fine 0.25 step\n"
-        "gives precise\n"
-        "control. HDR Highlight Bloom uses it directly as the white\n"
-        "point of\n"
-        "the forward tonemap."; > = 12.0;
+        "higher values push brighter highlights into the bloom\n"
+        "chain and prevent bright sources from overwhelming the\n"
+        "scene. The fine 0.25 step gives precise control. HDR\n"
+        "Highlight Bloom uses it directly as the white point of the\n"
+        "forward tonemap."; > = 12.0;
 uniform int EFX_Bloom_HighlightColorHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Highlight Color"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "tune the\n"
-        "color quality of the extracted highlight layer - its\n"
-        "saturation and\n"
-        "its color-multiplier tint. This header is inert and has no\n"
-        "effect on\n"
-        "the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below tune the color quality of the extracted highlight\n"
+        "layer - its saturation and its color-multiplier tint. This\n"
+        "header is inert and has no effect on the image."; > = 0;
 uniform float EFX_Bloom_HighlightSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Saturation of the extracted highlight layer: 0 renders a\n"
-        "monochrome\n"
-        "glow, 1 keeps the highlight colors, 2 doubles their chroma."; > = 1.0;
+        "monochrome glow, 1 keeps the highlight colors, 2 doubles\n"
+        "their chroma."; > = 1.0;
 uniform float3 EFX_Bloom_HighlightTint < ui_category = "Bloom"; ui_label = "Highlight Tint"; ui_type = "color"; ui_tooltip =
         "Color multiplier on the extracted highlight layer. Neutral\n"
-        "white by\n"
-        "default."; > = float3(1.0, 1.0, 1.0);
+        "white by default."; > = float3(1.0, 1.0, 1.0);
 uniform int EFX_Bloom_SceneAdaptationHeader < ui_type = "radio"; ui_category = "Bloom"; ui_label = " "; ui_text = "\nBloom : Scene Adaptation"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "adapt the\n"
-        "glow to the scene content - the luminance-weighted intensity\n"
-        "scaling\n"
-        "and the bright-scene desaturation (both neutral at their 0\n"
-        "defaults).\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below adapt the glow to the scene content - the\n"
+        "luminance-weighted intensity scaling and the bright-scene\n"
+        "desaturation (both neutral at their 0 defaults). This\n"
+        "header is inert and has no effect on the image."; > = 0;
 uniform float EFX_Bloom_SceneIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Scene-Adaptive Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Scene-adaptive bloom intensity: scales the bloom\n"
-        "contribution by the\n"
-        "local source luminance so brighter areas receive\n"
-        "proportionally more\n"
-        "bloom and dark areas receive less (the 0.25 floor prevents\n"
-        "bloom from\n"
-        "fully dying in shadows)."; > = 0.0;
+        "contribution by the local source luminance so brighter\n"
+        "areas receive proportionally more bloom and dark areas\n"
+        "receive less (the 0.25 floor prevents bloom from fully\n"
+        "dying in shadows)."; > = 0.0;
 uniform float EFX_Bloom_SceneSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Scene-Adaptive Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Scene-luma-driven bloom desaturation: desaturates the bloom\n"
-        "toward its\n"
-        "own luminance in bright scenes (simulating the eye's\n"
-        "adaptation to\n"
-        "bright light) and keeps it saturated in dark scenes. 0 (the\n"
-        "default)\n"
-        "keeps the static saturation; values up to 2 apply\n"
-        "progressively\n"
+        "Scene-luma-driven bloom desaturation: desaturates the\n"
+        "bloom toward its own luminance in bright scenes\n"
+        "(simulating the eye's adaptation to bright light) and\n"
+        "keeps it saturated in dark scenes. 0 (the default) keeps\n"
+        "the static saturation; values up to 2 apply progressively\n"
         "stronger scene-adaptive desaturation across all\n"
         "implementations."; > = 0.0;
-
-// chose between a black write and an Extract copy inside BloomScale3 for
-// implementations that never read that buffer - the tooltip itself disclosed
-// that the composite-stage output was identical at both settings. The pass
-// now always takes the black-write path (the default behavior, bit-identical).
-// Glare / Star-Burst, Glare Threshold, Glare Tint R/G/B removed
-// (not necessary for bloom implementations).
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -238,15 +199,14 @@ uniform float EFX_Bloom_SceneSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // (stored local values are never destroyed by switching).
 // ---------------------------------------------------------------------------
 
-
 uniform bool EFX_Bloom_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_Bloom_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_Bloom_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the composited bloom\n"
         "result."; > = 1.0;
@@ -256,9 +216,9 @@ uniform bool EFX_Bloom_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Bloom_Grain <
     ui_category = "Film Grain";
@@ -266,44 +226,35 @@ uniform int EFX_Bloom_Grain <
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system.";
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
 > = 0;
 uniform float EFX_Bloom_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_Bloom_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_Bloom_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_Bloom_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_Bloom_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_Bloom_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 uniform bool  EFX_Bloom_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
@@ -311,8 +262,7 @@ uniform bool  EFX_Bloom_OverrideDepth < ui_category = "Depth Buffer"; ui_categor
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_Bloom_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized\n"
-        "depth."; > = 0;
+        "linearized depth."; > = 0;
 uniform float EFX_Bloom_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset."; > = 0.0;
 uniform float EFX_Bloom_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
@@ -330,85 +280,59 @@ uniform bool EFX_Bloom_OverrideDD < ui_category = "Debanding & Dithering"; ui_ca
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_Bloom_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Off costs nothing;\n"
-        "Standard runs\n"
-        "one neighborhood pass at the resolved sampling quality;\n"
-        "Advanced runs\n"
-        "two passes, the second at a doubled radius, for wider\n"
-        "banding steps."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Off costs nothing; Standard runs one neighborhood\n"
+        "pass at the resolved sampling quality; Advanced runs two\n"
+        "passes, the second at a doubled radius, for wider banding\n"
+        "steps."; > = 0;
 uniform float EFX_Bloom_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider:\n"
-        "how far threshold-accepted neighborhood evidence may pull\n"
-        "this\n"
-        "effect's output toward the local average. Applies only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled."; > = 0.75;
+        "strength' slider: how far threshold-accepted neighborhood\n"
+        "evidence may pull this effect's output toward the local\n"
+        "average. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_Bloom_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth:\n"
-        "samples within this distance count as banding evidence,\n"
-        "anything\n"
-        "beyond is preserved as detail. Applies only while 'Override\n"
-        "Debanding\n"
-        "& Dithering' is enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth: samples within this distance count as\n"
+        "banding evidence, anything beyond is preserved as detail.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
 uniform int EFX_Bloom_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector:\n"
-        "Performance and Balanced sample 4 taps in one iteration,\n"
-        "Quality and\n"
-        "Ultra run two iterations (8 taps) with Ultra fading\n"
-        "acceptance\n"
-        "smoothly. Global follows the shared quality level of the\n"
-        "'EchelonFX |\n"
-        "Framework' effect. Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector: Performance and Balanced sample 4 taps\n"
+        "in one iteration, Quality and Ultra run two iterations (8\n"
+        "taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int EFX_Bloom_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied to this effect's composite output after debanding:\n"
-        "Off,\n"
-        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
-        "framework-shared\n"
-        "original high-pass-ranked dither tile, point-sampled and\n"
-        "tiled)."; > = 0;
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied to this effect's composite\n"
+        "output after debanding: Off, Ordered (deterministic 8x8\n"
+        "Bayer) or Blue Noise (the framework-shared original\n"
+        "high-pass-ranked dither tile, point-sampled and tiled)."; > = 0;
 uniform float EFX_Bloom_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_Bloom_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime color-space macros\n"
-        "(reported\n"
-        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
-        "FP16\n"
-        "mantissa step on scRGB); the manual entries override the\n"
-        "detection.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0;
-
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "color-space macros (reported back-buffer depth, 10 bits on\n"
+        "the HDR10 encodings, half an FP16 mantissa step on scRGB);\n"
+        "the manual entries override the detection. Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 0;
 
 uniform int EFX_Bloom_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Extracted Highlights\0Wide Bloom Scale\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
-        "(Normal,\n"
-        "Split Screen A/B against the framework-captured pristine\n"
-        "frame, Raw\n"
-        "Effect, Absolute Difference, Signed Contribution and the\n"
-        "Depth Buffer\n"
-        "layer view - views 3 and 4 fold in the blending and\n"
-        "depth-range\n"
-        "contributions).";  ui_category_closed = 1;> = 0;
+        "(Normal, Split Screen A/B against the framework-captured\n"
+        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution and the Depth Buffer layer view - views 3 and\n"
+        "4 fold in the blending and depth-range contributions).";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared helpers. Every implementation resolves its kernels through these
@@ -520,11 +444,6 @@ void EFX_Bloom_LineTaps(sampler2D src, float2 uv, float2 axis, int quality,
     }
 }
 
-// Multi-ring gather wrapper (the third-scale reconstruction kernel): the
-// folded Common-core ring gather bound to this effect's Edge Protection.
-// Per-tap depth-edge rejection was removed; the Common-core helper's
-// signature is unchanged, so the neutral depthEdge=false / centerDepth=0.0
-// constants are forwarded in (no per-tap depth fetch).
 float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality, float falloff,
                             float3 centerColor)
 {
@@ -1064,15 +983,9 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     // bloom chroma against it.
     if (EFX_Bloom_SceneSaturation > 0.0)
         bloom = lerp(bloom, EFX_Luma(bloom).xxx, saturate(EFX_Bloom_SceneSaturation * sceneLuma));
-    // Glare / Star-Burst removed (not necessary for bloom).
     float3 contribution = bloom * EFX_Bloom_Intensity * EFX_Bloom_Strength * sceneScale;
     float4 raw = float4(src.rgb + contribution, src.a);
 
-    // Depth/effect-aware composite: one shared blending pass over the whole
-    // contribution and the shared depth gate on the already-sampled chain
-    // Depth. The chromatic aberration was removed; the fringeDelta
-    // argument to EFX_CompositeMasked is always zero so the composite is a
-    // straight blend of source + bloom contribution.
     float3 fringeDelta = 0.0.xxx;
     float region = EFX_Kernel_DepthGateD(chainDepth, depthState, 1.0);
     // Bloom-presence scoping (the suite-wide rule, centralized in

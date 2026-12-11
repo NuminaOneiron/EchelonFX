@@ -26,7 +26,6 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
@@ -92,7 +91,6 @@ sampler2D EFX_SSGI_HistoryPoint
 // scene copy pass is the writer; a stale pyramid safely degrades the
 // Reflections consumer to full-resolution hit colors).
 
-
 // Antipodal 12-direction ring shared by the deterministic gather and the Hit
 // Bounce implementation: axes and diagonals first (their depths are cached
 // and reused as the first four taps), then four corner fillers that complete
@@ -115,179 +113,153 @@ static const float2 EFX_SSGI_Dirs[12] = {
 // ===========================================================================
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
-        "Selects one of six deterministic indirect-light gathers:\n"
-        "fast neighborhood, depth-weighted, color-bleed,\n"
-        "edge-clamped, multi-scale, or emitter-based. Wider and\n"
-        "multi-scale gathers read more neighboring pixels for broader\n"
-        "color transport at higher texture-fetch cost. Stochastic\n"
-        "ray-traced estimators are configured separately in the Ray\n"
-        "Tracing group.";  ui_category_closed = 1;> = 1;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                       EchelonFX | Global Illumination                       *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Adds screen-space indirect lighting with optional stochastic ray tracing.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Fast Neighborhood: Gathers nearby scene color with a compact\n"
+        "      neighborhood.\n"
+        "  2. Depth-Weighted Gather: Weights nearby color by depth similarity.\n"
+        "  3. Diffuse Color Bleed: Transfers nearby surface color into the\n"
+        "      indirect-light estimate.\n"
+        "  4. Edge-Aware Clamped Gather: Rejects or limits contributions across\n"
+        "      color and depth edges.\n"
+        "  5. Multi-Scale Edge-Aware Indirect: Combines edge-aware gathers at\n"
+        "      multiple scales.\n"
+        "  6. Light-Source Emitter Gather: Gathers indirect light around detected\n"
+        "      bright emitters.\n"
+        "\n"
+        "Usage:\n"
+        "  Screen-space estimation uses scene depth and color. Stochastic ray-traced\n"
+        "  estimators also require the shared Ray Tracing path.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = 1;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported, at\n"
-        "higher GPU cost. Global follows Framework Quality."; > = 1;
+        "increase sample density or filter detail where supported,\n"
+        "at higher GPU cost. Global follows Framework Quality."; > = 1;
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Blend strength of the indirect lighting layer (the composite\n"
-        "opacity\n"
-        "multiplier). 0 renders the effect neutral in every blend\n"
-        "mode: the\n"
-        "estimator is bypassed and the composite reconstructs the\n"
-        "source image\n"
-        "untouched."; > = 1.0;
+        "Blend strength of the indirect lighting layer (the\n"
+        "composite opacity multiplier). 0 renders the effect\n"
+        "neutral in every blend mode: the estimator is bypassed and\n"
+        "the composite reconstructs the source image untouched."; > = 1.0;
 
 uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "Multiplier on the accumulated indirect radiance added to the\n"
-        "image. 0\n"
-        "renders the effect neutral in every blend mode: the\n"
-        "estimator is\n"
-        "bypassed, the stored payload is zero and the composite\n"
-        "reconstructs\n"
-        "the source image untouched (the effect-specific diagnostic\n"
-        "view keeps\n"
-        "the estimator for tuning)."; > = 0.25;
+        "Multiplier on the accumulated indirect radiance added to\n"
+        "the image. 0 renders the effect neutral in every blend\n"
+        "mode: the estimator is bypassed, the stored payload is\n"
+        "zero and the composite reconstructs the source image\n"
+        "untouched (the effect-specific diagnostic view keeps the\n"
+        "estimator for tuning)."; > = 0.25;
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "shape the\n"
-        "illumination response - the composite blend strength (the\n"
-        "master\n"
-        "Strength with its full bypass at zero), the indirect\n"
-        "radiance\n"
-        "intensity, the gather reach (Radius) and the color\n"
-        "saturation of the\n"
-        "bounce. This header is inert and has no effect on the image."; > = 0;
-
-
-
+        "Section label, not a functional control: the settings\n"
+        "below shape the illumination response - the composite\n"
+        "blend strength (the master Strength with its full bypass\n"
+        "at zero), the indirect radiance intensity, the gather\n"
+        "reach (Radius) and the color saturation of the bounce.\n"
+        "This header is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Gather radius in normalized screen units, calibrated at\n"
-        "depth 1 (the\n"
-        "gather scales the footprint with the receiver's depth, so\n"
-        "nearer\n"
-        "receivers gather over a proportionally smaller screen span).\n"
-        "The\n"
-        "ray-traced estimator converts this footprint into a\n"
-        "view-space ray\n"
+        "depth 1 (the gather scales the footprint with the\n"
+        "receiver's depth, so nearer receivers gather over a\n"
+        "proportionally smaller screen span). The ray-traced\n"
+        "estimator converts this footprint into a view-space ray\n"
         "reach at the receiver's depth, scaled by its Ray Length\n"
         "setting."; > = 0.02;
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Saturation of the indirect light: 0 = achromatic (luma-only\n"
-        "/ gray\n"
-        "GI), 1 = full neighbor color. Applied to every\n"
-        "implementation (gather\n"
-        "and ray-traced) as a true saturation blend, so the control\n"
-        "produces a\n"
-        "perceptible color-bleed response at every value. The default\n"
-        "0.35\n"
+        "Saturation of the indirect light: 0 = achromatic\n"
+        "(luma-only / gray GI), 1 = full neighbor color. Applied to\n"
+        "every implementation (gather and ray-traced) as a true\n"
+        "saturation blend, so the control produces a perceptible\n"
+        "color-bleed response at every value. The default 0.35\n"
         "gives a moderate color tint."; > = 0.35;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Rejection"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "govern\n"
-        "which gathered neighbors are accepted - the depth-rejection\n"
-        "rate, the\n"
-        "depth tolerance, the luminance-edge weighting and the\n"
-        "per-sample\n"
-        "contribution clamp. This header is inert and has no effect\n"
-        "on the\n"
+        "Section label, not a functional control: the settings\n"
+        "below govern which gathered neighbors are accepted - the\n"
+        "depth-rejection rate, the depth tolerance, the\n"
+        "luminance-edge weighting and the per-sample contribution\n"
+        "clamp. This header is inert and has no effect on the\n"
         "image."; > = 0;
 uniform float EFX_SSGI_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Relative depth-rejection rate around each implementation's\n"
-        "tuned base\n"
-        "(Fast Neighborhood, Diffuse Color Bleed and Light-Source\n"
-        "Emitter\n"
-        "Gather reject softly, the others sharply). The midpoint\n"
-        "(0.5) is the\n"
-        "default behavior; higher rejects neighbors across smaller\n"
-        "depth\n"
-        "differences for tighter contact lighting, lower admits\n"
-        "deeper geometry\n"
+        "tuned base (Fast Neighborhood, Diffuse Color Bleed and\n"
+        "Light-Source Emitter Gather reject softly, the others\n"
+        "sharply). The midpoint (0.5) is the default behavior;\n"
+        "higher rejects neighbors across smaller depth differences\n"
+        "for tighter contact lighting, lower admits deeper geometry\n"
         "into the gather."; > = 0.5;
 
 uniform float EFX_SSGI_DepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
         "Depth tolerance subtracted from neighbor depth differences\n"
-        "before the\n"
-        "bilateral weight, in normalized linearized depth. Small\n"
-        "values keep\n"
-        "curved or rough surfaces from over-rejecting their own\n"
-        "bleeding light;\n"
-        "0 keeps the exact comparison."; > = 0.0;
+        "before the bilateral weight, in normalized linearized\n"
+        "depth. Small values keep curved or rough surfaces from\n"
+        "over-rejecting their own bleeding light; 0 keeps the exact\n"
+        "comparison."; > = 0.0;
 
 uniform float EFX_SSGI_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 6.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the luminance-edge weighting that separates the\n"
-        "gather\n"
-        "across brightness steps; higher keeps indirect light from\n"
-        "crossing\n"
-        "strong radiance edges."; > = 2.5;
+        "Strength of the luminance-edge weighting that separates\n"
+        "the gather across brightness steps; higher keeps indirect\n"
+        "light from crossing strong radiance edges."; > = 2.5;
 
 uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Contribution Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
-        "Opt-in firefly clamp: bounds each accepted sample's indirect\n"
-        "radiance\n"
-        "to this multiple of its source luminance (the gather clamps\n"
-        "against\n"
-        "the neighbor's luminance, the ray-traced estimator against\n"
-        "the hit\n"
-        "pixel's, the Light-Source Emitter Gather against the\n"
-        "emitter's)."; > = 0.0;
+        "Opt-in firefly clamp: bounds each accepted sample's\n"
+        "indirect radiance to this multiple of its source luminance\n"
+        "(the gather clamps against the neighbor's luminance, the\n"
+        "ray-traced estimator against the hit pixel's, the\n"
+        "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "adapt the\n"
-        "GI to the scene content - albedo-confidence modulation,\n"
-        "vegetation\n"
-        "protection, brightness protection, the pre-gather HDR\n"
-        "lightmap\n"
-        "conditioning and the brightness-adaptive sample budget. This\n"
-        "header is\n"
-        "inert and has no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below adapt the GI to the scene content -\n"
+        "albedo-confidence modulation, vegetation protection,\n"
+        "brightness protection, the pre-gather HDR lightmap\n"
+        "conditioning and the brightness-adaptive sample budget.\n"
+        "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_AlbedoExtraction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Albedo Extraction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Albedo-modulated GI: estimates the surface albedo from a\n"
-        "5-tap\n"
-        "cross-neighborhood moment statistic and modulates the GI\n"
-        "contribution\n"
-        "so it does not leak through edges or over-brighten textured\n"
-        "surfaces\n"
-        "(flat regions get full GI, textured/edge regions get reduced\n"
-        "GI)."; > = 0.0;
+        "5-tap cross-neighborhood moment statistic and modulates\n"
+        "the GI contribution so it does not leak through edges or\n"
+        "over-brighten textured surfaces (flat regions get full GI,\n"
+        "textured/edge regions get reduced GI)."; > = 0.0;
 
 uniform float EFX_SSGI_VegetationProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Vegetation Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-noise gate: detects foliage and alpha-tested surfaces\n"
-        "(rapidly\n"
-        "varying depth) and suppresses the GI there so it does not\n"
-        "smear\n"
-        "through leaves. Uses only the hardware ddx/ddy of the depth\n"
-        "- no extra\n"
-        "fetches. 0 (the default) keeps the full confidence on all\n"
-        "surfaces; 1\n"
+        "Depth-noise gate: detects foliage and alpha-tested\n"
+        "surfaces (rapidly varying depth) and suppresses the GI\n"
+        "there so it does not smear through leaves. Uses only the\n"
+        "hardware ddx/ddy of the depth - no extra fetches. 0 (the\n"
+        "default) keeps the full confidence on all surfaces; 1\n"
         "applies the full vegetation suppression."; > = 0.0;
 
 uniform float EFX_SSGI_BrightnessProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Brightness Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Prevents the GI from brightening already-bright areas: lit\n"
-        "surfaces\n"
-        "with high luminance receive progressively less GI\n"
-        "contribution,\n"
-        "preventing over-brightening when the GI intensity is high."; > = 0.0;
+        "surfaces with high luminance receive progressively less GI\n"
+        "contribution, preventing over-brightening when the GI\n"
+        "intensity is high."; > = 0.0;
 
 uniform float EFX_SSGI_HDRLightmap < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "HDR Lightmap"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Tonemap-inverse lightmap: recovers HDR-ish radiance from the\n"
-        "display-encoded backbuffer before gathering, so bright\n"
-        "sources\n"
-        "contribute proportionally more to the GI (the inverse\n"
-        "Reinhard lifts\n"
-        "bright areas up to 10x at display white)."; > = 0.0;
+        "Tonemap-inverse lightmap: recovers HDR-ish radiance from\n"
+        "the display-encoded backbuffer before gathering, so bright\n"
+        "sources contribute proportionally more to the GI (the\n"
+        "inverse Reinhard lifts bright areas up to 10x at display\n"
+        "white)."; > = 0.0;
 
 uniform float EFX_SSGI_BrightnessAdaptive < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Brightness Adaptive"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Brightness-adaptive sample count: darker receiver pixels get\n"
-        "MORE\n"
-        "gather samples (inverse-brightness scaling) because dark\n"
-        "areas have\n"
-        "the lowest signal-to-noise ratio and benefit most from extra\n"
-        "taps;\n"
-        "bright areas already carry strong signal and get fewer."; > = 0.0;
+        "Brightness-adaptive sample count: darker receiver pixels\n"
+        "get MORE gather samples (inverse-brightness scaling)\n"
+        "because dark areas have the lowest signal-to-noise ratio\n"
+        "and benefit most from extra taps; bright areas already\n"
+        "carry strong signal and get fewer."; > = 0.0;
 
 // Light-Source Emitter Gather cluster (implementation-exclusive settings stay
 // inside the primary group under an inert radio text header, the established
@@ -295,14 +267,11 @@ uniform float EFX_SSGI_BrightnessAdaptive < __UNIFORM_SLIDER_FLOAT1 ui_category 
 
 uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Minimum neighbor luminance for a sampled pixel to act as a\n"
-        "light\n"
-        "emitter in the Light-Source Emitter Gather: only neighbors\n"
-        "brighter\n"
-        "than this radiate indirect light onto the receiver. Lower\n"
-        "values let\n"
-        "dim surfaces bleed light (softer, washy); higher values\n"
-        "restrict the\n"
-        "gather to genuinely bright sources (crisper spill, quieter\n"
+        "light emitter in the Light-Source Emitter Gather: only\n"
+        "neighbors brighter than this radiate indirect light onto\n"
+        "the receiver. Lower values let dim surfaces bleed light\n"
+        "(softer, washy); higher values restrict the gather to\n"
+        "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
@@ -314,68 +283,51 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // contribution is added to the indirect layer.
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
-        "depth-aware\n"
-        "color gather that estimates one-bounce indirect lighting\n"
-        "from nearby\n"
-        "surfaces. When enabled, the indirect lighting contribution\n"
-        "is added to\n"
-        "the indirect layer alongside the main SSGI implementation\n"
-        "(requires\n"
-        "the main SSGI Intensity above 0 or a GI diagnostic view to\n"
-        "activate\n"
-        "the stage).";  ui_category_closed = 1;> = false;
+        "depth-aware color gather that estimates one-bounce\n"
+        "indirect lighting from nearby surfaces. When enabled, the\n"
+        "indirect lighting contribution is added to the indirect\n"
+        "layer alongside the main SSGI implementation (requires the\n"
+        "main SSGI Intensity above 0 or a GI diagnostic view to\n"
+        "activate the stage).";  ui_category_closed = 1;> = false;
 
 uniform float EFX_SSGI_IndirectIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indirect Intensity"; ui_min = 0.0; ui_max = 5.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the indirect lighting contribution: how much of\n"
-        "the\n"
-        "gathered one-bounce indirect light is added to the image.\n"
-        "1.0 = the\n"
-        "neutral intensity; values above 1.0 over-brighten the\n"
-        "bounce; 0 = no\n"
-        "indirect lighting."; > = 1.5;
+        "Strength of the indirect lighting contribution: how much\n"
+        "of the gathered one-bounce indirect light is added to the\n"
+        "image. 1.0 = the neutral intensity; values above 1.0\n"
+        "over-brighten the bounce; 0 = no indirect lighting."; > = 1.5;
 
 uniform float EFX_SSGI_IndirectRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indirect Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
-        "Gather radius for the indirect lighting in normalized screen\n"
-        "units:\n"
-        "how far the indirect light gather reaches to collect bounced\n"
-        "light\n"
-        "from nearby surfaces."; > = 0.02;
+        "Gather radius for the indirect lighting in normalized\n"
+        "screen units: how far the indirect light gather reaches to\n"
+        "collect bounced light from nearby surfaces."; > = 0.02;
 
 uniform float EFX_SSGI_IndirectColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Color Bleeding"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "How much neighboring surface color tints the bounced light:\n"
-        "0 =\n"
-        "achromatic indirect lighting (white bounce); 1 = full color\n"
-        "bleeding\n"
-        "(the neighbor\\'s hue carries through)."; > = 0.5;
+        "How much neighboring surface color tints the bounced\n"
+        "light: 0 = achromatic indirect lighting (white bounce); 1\n"
+        "= full color bleeding (the neighbor\\'s hue carries\n"
+        "through)."; > = 0.5;
 
 uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Spread & Scattering"; ui_min = 0.0; ui_max = 1.5; ui_step = 0.05; ui_tooltip =
         "Pushes global illumination into dark regions so light\n"
-        "penetrates\n"
-        "shadows and unlit corners more effectively. The boost is\n"
-        "dark-targeted\n"
-        "(a smoothstep from 0.2 to 0.6) so it lifts genuinely dark\n"
-        "areas most,\n"
-        "tapers smoothly through mid-dark regions, and never touches\n"
-        "midtones,\n"
+        "penetrates shadows and unlit corners more effectively. The\n"
+        "boost is dark-targeted (a smoothstep from 0.2 to 0.6) so\n"
+        "it lifts genuinely dark areas most, tapers smoothly\n"
+        "through mid-dark regions, and never touches midtones,\n"
         "highlights, light sources or already-lit surfaces (luma >\n"
         "0.6)."; > = 0.0;
 
 uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
         "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and\n"
-        "outdoor scenes have extended/far depth (distant terrain,\n"
-        "horizon,\n"
-        "sky)."; > = 0.0;
+        "geometry) and outdoor scenes have extended/far depth\n"
+        "(distant terrain, horizon, sky)."; > = 0.0;
 
 uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
         "When enabled, this effect runs its own ray-traced GI\n"
-        "implementation\n"
-        "(selected below) regardless of the global Enable Ray Tracing\n"
-        "toggle in\n"
-        "'EchelonFX | Framework'. The override IS the enable - there\n"
-        "is no\n"
-        "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
+        "implementation (selected below) regardless of the global\n"
+        "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
+        "override IS the enable - there is no separate local Enable\n"
+        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0"; ui_tooltip =
         "Selects the stochastic indirect-light estimator. Diffuse\n"
         "Rays are the base path; Hit Bounce adds a bounded\n"
@@ -384,45 +336,32 @@ uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "and require the framework motion provider."; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
-        "multiplier.\n"
-        "Applies only while 'Override Ray Tracing' is enabled;\n"
-        "otherwise the\n"
-        "framework global from 'EchelonFX | Framework' is inherited."; > = 1.0;
-// Ray Spread, Scatter and Dispersion removed (negligible impact,
-// not consumed by the GI view-space march). Ray Length and Camera FOV retained.
-// The one raySpread consumer that survived the removal - the SceneMips
-// cone-tracing LOD - now sources its cone half-angle from the Glossy
-// Roughness control below (the lobe's own physical cone width) instead of
+        "multiplier. Applies only while 'Override Ray Tracing' is\n"
+        "enabled; otherwise the framework global from 'EchelonFX |\n"
+        "Framework' is inherited."; > = 1.0;
 
 uniform float EFX_SSGI_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local override for the shared camera vertical FOV (degrees,\n"
-        "aspect-corrected). Applies only while 'Override Ray Tracing'\n"
-        "is\n"
-        "enabled; otherwise the framework global is inherited."; > = 75.0;
+        "Local override for the shared camera vertical FOV\n"
+        "(degrees, aspect-corrected). Applies only while 'Override\n"
+        "Ray Tracing' is enabled; otherwise the framework global is\n"
+        "inherited."; > = 75.0;
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
         "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase and enables\n"
-        "frame-to-frame golden-ratio rotation. Blue Noise selects the\n"
-        "shared\n"
-        "blue-noise phase and enables the same rotation."; > = 0;
+        "IGN phase and enables frame-to-frame golden-ratio\n"
+        "rotation. Blue Noise selects the shared blue-noise phase\n"
+        "and enables the same rotation."; > = 0;
 uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "are\n"
-        "implementation-specific advanced parameters that apply only\n"
-        "to\n"
-        "selected ray-tracing implementations above. This header is\n"
-        "inert and\n"
-        "has no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below are implementation-specific advanced parameters that\n"
+        "apply only to selected ray-tracing implementations above.\n"
+        "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_RTRoughness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Glossy Roughness"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Perceptual roughness of the glossy indirect lobe the Glossy\n"
-        "VNDF Rays\n"
-        "implementation traces. 0.05 keeps a near-mirror glossy\n"
-        "indirect\n"
-        "(sharp, directional bounce); 1.0 spreads the lobe across the\n"
-        "whole\n"
-        "visible hemisphere (approaching the diffuse cosine\n"
-        "estimator)."; > = 0.5;
+        "Perceptual roughness of the glossy indirect lobe the\n"
+        "Glossy VNDF Rays implementation traces. 0.05 keeps a\n"
+        "near-mirror glossy indirect (sharp, directional bounce);\n"
+        "1.0 spreads the lobe across the whole visible hemisphere\n"
+        "(approaching the diffuse cosine estimator)."; > = 0.5;
 uniform float EFX_SSGI_BentNormalGuidance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Uses Ambient Occlusion's bent-normal data to steer diffuse\n"
         "rays toward less-occluded directions. Requires Ambient\n"
@@ -440,78 +379,61 @@ uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "when estimating indirect bounce. Requires Reflections to\n"
         "publish its history."; > = 0.0;
 uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the depth-aware bilateral spatial filter applied\n"
-        "to the\n"
-        "temporally-resolved payload in the composite stage (after\n"
-        "temporal\n"
-        "accumulation). Reduces the per-pixel stochastic noise that\n"
-        "causes\n"
-        "jittering and flickering when ray tracing is enabled."; > = 0.0;
+        "Strength of the depth-aware bilateral spatial filter\n"
+        "applied to the temporally-resolved payload in the\n"
+        "composite stage (after temporal accumulation). Reduces the\n"
+        "per-pixel stochastic noise that causes jittering and\n"
+        "flickering when ray tracing is enabled."; > = 0.0;
 uniform float EFX_SSGI_OklabDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Oklab Distance Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual distance falloff: replaces the linear RGB\n"
-        "distance falloff\n"
-        "with an Oklab lightness-channel division that darkens\n"
-        "distant hits in\n"
-        "line with human brightness perception instead of linearly."; > = 0.0;
+        "distance falloff with an Oklab lightness-channel division\n"
+        "that darkens distant hits in line with human brightness\n"
+        "perception instead of linearly."; > = 0.0;
 
 uniform float3 EFX_SSGI_SkyColor < ui_category = "Ray Tracing"; ui_label = "Sky Ambient Color"; ui_type = "color"; ui_tooltip =
         "Sky-ambient fill color for sky-escape rays: when a\n"
-        "ray-traced GI ray\n"
-        "escapes to the far plane (sky), it contributes this color as\n"
-        "ambient\n"
-        "fill scaled by the cosine falloff and march distance, so\n"
-        "outdoor\n"
-        "scenes receive sky light from upward-facing directions."; > = float3(0.0, 0.0, 0.0);
+        "ray-traced GI ray escapes to the far plane (sky), it\n"
+        "contributes this color as ambient fill scaled by the\n"
+        "cosine falloff and march distance, so outdoor scenes\n"
+        "receive sky light from upward-facing directions."; > = float3(0.0, 0.0, 0.0);
 
 uniform float EFX_SSGI_MultiBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Multi-Bounce"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Multi-bounce indirect lighting via history feedback: the hit\n"
-        "color is\n"
-        "brightened by the GI already accumulated at the hit pixel in\n"
-        "previous\n"
-        "frames, so over multiple frames the GI converges toward true\n"
-        "multi-bounce indirect lighting. 0 (the default) is\n"
-        "single-bounce;\n"
-        "higher values strengthen the feedback."; > = 0.0;
-
+        "Multi-bounce indirect lighting via history feedback: the\n"
+        "hit color is brightened by the GI already accumulated at\n"
+        "the hit pixel in previous frames, so over multiple frames\n"
+        "the GI converges toward true multi-bounce indirect\n"
+        "lighting. 0 (the default) is single-bounce; higher values\n"
+        "strengthen the feedback."; > = 0.0;
 
 uniform bool EFX_SSGI_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below\n"
-        "instead of the global setting published by the 'EchelonFX |\n"
-        "Framework'\n"
-        "effect's Adaptive Sampling group.\n"
-        "Disabled by default: the effect follows the framework's\n"
-        "global Enable\n"
-        "Adaptive Sampling master switch.\n"
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch.\n"
         "Preset-stored per-effect values are kept and reapply the\n"
-        "moment this\n"
-        "is enabled.";  ui_category_closed = 1;> = false;
+        "moment this is enabled.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
         "Opt-in adaptive gather budget (deterministic gather and\n"
-        "ray-traced\n"
-        "estimator alike: the policy scales the gather taps and the\n"
-        "estimator's\n"
-        "step budget, while the ray count follows the Quality\n"
-        "ladder). The\n"
-        "first four depth samples are reused for complexity and\n"
-        "weighting;\n"
-        "frame time is not a GPU-only timer."; > = 0;
+        "ray-traced estimator alike: the policy scales the gather\n"
+        "taps and the estimator's step budget, while the ray count\n"
+        "follows the Quality ladder). The first four depth samples\n"
+        "are reused for complexity and weighting; frame time is not\n"
+        "a GPU-only timer."; > = 0;
 uniform float EFX_SSGI_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
-        "starts\n"
-        "reducing samples; requires a non-fixed sampling policy."; > = 16.7;
+        "starts reducing samples; requires a non-fixed sampling\n"
+        "policy."; > = 16.7;
 uniform float EFX_SSGI_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Lower bound on the gather budget under frame-time pressure,\n"
-        "as a ratio\n"
-        "of the requested count (clamped to 0.25-1.0)."; > = 0.5;
+        "Lower bound on the gather budget under frame-time\n"
+        "pressure, as a ratio of the requested count (clamped to\n"
+        "0.25-1.0)."; > = 0.5;
 uniform float EFX_SSGI_DepthRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Skip Low Depth-Weight Color Taps"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
         "Skips the color lookup when the depth bilateral weight is\n"
-        "negligible.\n"
-        "Set to 0 to disable the early rejection. With Override\n"
-        "Adaptive\n"
-        "Sampling off the framework's global Skip Low Depth-Weight\n"
-        "Color\n"
-        "threshold applies; with it on this local slider applies."; > = 0.02;
+        "negligible. Set to 0 to disable the early rejection. With\n"
+        "Override Adaptive Sampling off the framework's global Skip\n"
+        "Low Depth-Weight Color threshold applies; with it on this\n"
+        "local slider applies."; > = 0.02;
 
 // ===========================================================================
 // Hidden source uniforms
@@ -527,16 +449,15 @@ uniform float EFX_SSGI_FrameTimeMs < source = "frametime"; hidden = true; >;
 uniform int   EFX_SSGI_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_SSGI_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 
-
 // Blending group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_SSGI_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_SSGI_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the indirect-lit\n"
         "result."; > = 1.0;
@@ -545,48 +466,38 @@ uniform float EFX_SSGI_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
 uniform bool EFX_SSGI_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";  ui_category_closed = 1;> = false;
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system."; > = 0;
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system."; > = 0;
 uniform float EFX_SSGI_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_SSGI_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_SSGI_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_SSGI_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_SSGI_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_SSGI_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
-
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
@@ -595,8 +506,7 @@ uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_SSGI_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized\n"
-        "depth."; > = 0;
+        "linearized depth."; > = 0;
 uniform float EFX_SSGI_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset."; > = 0.0;
 uniform float EFX_SSGI_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
@@ -611,76 +521,56 @@ uniform float EFX_SSGI_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth 
 // no local override of the provider's Implementation or Quality).
 uniform bool EFX_SSGI_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect uses its own Motion Vectors\n"
-        "settings (below)\n"
-        "instead of the global settings published by the Framework.";  ui_category_closed = 1;> = false;
+        "settings (below) instead of the global settings published\n"
+        "by the Framework.";  ui_category_closed = 1;> = false;
 uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Consumer-side acceptance threshold on the published vectors'\n"
-        "confidence, applied while 'Override Motion Vectors' is\n"
-        "enabled. Higher\n"
-        "values reject uncertain reprojections harder - fewer\n"
-        "ghosting\n"
-        "artifacts at the cost of more pixels falling back to the\n"
-        "current-frame\n"
+        "Consumer-side acceptance threshold on the published\n"
+        "vectors' confidence, applied while 'Override Motion\n"
+        "Vectors' is enabled. Higher values reject uncertain\n"
+        "reprojections harder - fewer ghosting artifacts at the\n"
+        "cost of more pixels falling back to the current-frame\n"
         "estimate (which reads as more visible stochastic noise\n"
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "How much of the previous-frame estimate the temporal\n"
-        "implementations\n"
-        "(Temporal Diffuse Rays and Glossy VNDF Rays) carry forward\n"
-        "(the\n"
-        "exponential-moving-average history weight ceiling). Higher\n"
-        "values\n"
-        "resolve the stochastic noise faster and further but trail\n"
-        "genuine\n"
-        "lighting changes for roughly 1/(1 - weight) frames; 0 keeps\n"
-        "only the\n"
-        "current frame."; > = 0.85;
+        "implementations (Temporal Diffuse Rays and Glossy VNDF\n"
+        "Rays) carry forward (the exponential-moving-average\n"
+        "history weight ceiling). Higher values resolve the\n"
+        "stochastic noise faster and further but trail genuine\n"
+        "lighting changes for roughly 1/(1 - weight) frames; 0\n"
+        "keeps only the current frame."; > = 0.85;
 uniform int EFX_SSGI_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
-        "payload\n"
-        "entering the history (the shared store clamp; the same nine\n"
-        "neighborhood fetches in all modes). Padded Range (default)\n"
-        "is the\n"
-        "classic [min, max] box widened by 25% of its range per side."; > = 0;
+        "payload entering the history (the shared store clamp; the\n"
+        "same nine neighborhood fetches in all modes). Padded Range\n"
+        "(default) is the classic [min, max] box widened by 25% of\n"
+        "its range per side."; > = 0;
 uniform float EFX_SSGI_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Divergence-driven reduction of the history blend: when the\n"
-        "history\n"
-        "diverges from the current-frame estimate, the feedback drops\n"
-        "toward\n"
-        "80% of the History Weight, so genuinely changing indirect\n"
-        "light\n"
-        "re-converges faster without lowering the noise resolution of\n"
-        "static\n"
-        "areas."; > = 0.0;
+        "history diverges from the current-frame estimate, the\n"
+        "feedback drops toward 80% of the History Weight, so\n"
+        "genuinely changing indirect light re-converges faster\n"
+        "without lowering the noise resolution of static areas."; > = 0.0;
 uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Motion-distance decay of the history blend: a reprojection\n"
-        "that moves\n"
-        "the history fetch far across the frame (256 px or more at\n"
-        "full gain)\n"
-        "receives no history at all, cutting the smear trails a noisy\n"
-        "vector\n"
-        "leaves on fast pans. 0 keeps the fixed EMA (default).\n"
-        "Applies to the\n"
-        "temporal implementations only."; > = 0.0;
+        "that moves the history fetch far across the frame (256 px\n"
+        "or more at full gain) receives no history at all, cutting\n"
+        "the smear trails a noisy vector leaves on fast pans. 0\n"
+        "keeps the fixed EMA (default). Applies to the temporal\n"
+        "implementations only."; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Perceptual temporal blending: interpolates the current-frame\n"
-        "GI\n"
-        "estimate with the reprojected history in Oklab perceptual\n"
-        "color space\n"
-        "instead of linear RGB, eliminating the hue-popping artifact\n"
-        "during\n"
-        "temporal convergence. 0 (the default) keeps the linear lerp;\n"
-        "1 applies\n"
-        "the full Oklab interpolation."; > = 0.0;
+        "Perceptual temporal blending: interpolates the\n"
+        "current-frame GI estimate with the reprojected history in\n"
+        "Oklab perceptual color space instead of linear RGB,\n"
+        "eliminating the hue-popping artifact during temporal\n"
+        "convergence. 0 (the default) keeps the linear lerp; 1\n"
+        "applies the full Oklab interpolation."; > = 0.0;
 uniform float EFX_SSGI_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Sharpened history resample (Catmull-Rom, applied as a\n"
-        "0-extra-fetch\n"
-        "Laplacian sharpen on the existing 4-tap bilinear resample):\n"
-        "reduces\n"
-        "the temporal blur cascade on high-feedback configurations. 0\n"
-        "(the\n"
-        "default) keeps the bilinear resample; 1 applies the full\n"
-        "sharpening."; > = 0.0;
+        "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
+        "bilinear resample): reduces the temporal blur cascade on\n"
+        "high-feedback configurations. 0 (the default) keeps the\n"
+        "bilinear resample; 1 applies the full sharpening."; > = 0.0;
 
 // Debanding & Dithering group (Override toggle first; while OFF the framework's full-screen pass applies and the composite passes through untouched).
 uniform bool EFX_SSGI_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
@@ -688,81 +578,59 @@ uniform bool EFX_SSGI_OverrideDD < ui_category = "Debanding & Dithering"; ui_cat
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Off costs nothing;\n"
-        "Standard runs\n"
-        "one neighborhood pass at the resolved sampling quality;\n"
-        "Advanced runs\n"
-        "two passes, the second at a doubled radius, for wider\n"
-        "banding steps."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Off costs nothing; Standard runs one neighborhood\n"
+        "pass at the resolved sampling quality; Advanced runs two\n"
+        "passes, the second at a doubled radius, for wider banding\n"
+        "steps."; > = 0;
 uniform float EFX_SSGI_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider:\n"
-        "how far threshold-accepted neighborhood evidence may pull\n"
-        "this\n"
-        "effect's output toward the local average. Applies only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled."; > = 0.75;
+        "strength' slider: how far threshold-accepted neighborhood\n"
+        "evidence may pull this effect's output toward the local\n"
+        "average. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_SSGI_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth:\n"
-        "samples within this distance count as banding evidence,\n"
-        "anything\n"
-        "beyond is preserved as detail. Applies only while 'Override\n"
-        "Debanding\n"
-        "& Dithering' is enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth: samples within this distance count as\n"
+        "banding evidence, anything beyond is preserved as detail.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
 uniform int EFX_SSGI_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector:\n"
-        "Performance and Balanced sample 4 taps in one iteration,\n"
-        "Quality and\n"
-        "Ultra run two iterations (8 taps) with Ultra fading\n"
-        "acceptance\n"
-        "smoothly. Global follows the shared quality level of the\n"
-        "'EchelonFX |\n"
-        "Framework' effect. Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector: Performance and Balanced sample 4 taps\n"
+        "in one iteration, Quality and Ultra run two iterations (8\n"
+        "taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int EFX_SSGI_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied to this effect's composite output after debanding:\n"
-        "Off,\n"
-        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
-        "framework-shared\n"
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied to this effect's composite\n"
+        "output after debanding: Off, Ordered (deterministic 8x8\n"
+        "Bayer) or Blue Noise (the framework-shared\n"
         "high-pass-ranked dither tile, point-sampled and tiled)."; > = 0;
 uniform float EFX_SSGI_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_SSGI_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime macros (reported\n"
-        "back-buffer\n"
-        "depth, 10 bits on the HDR10 encodings, half an FP16 mantissa\n"
-        "step on\n"
-        "scRGB); the manual entries override the detection. Applies\n"
-        "only while\n"
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "macros (reported back-buffer depth, 10 bits on the HDR10\n"
+        "encodings, half an FP16 mantissa step on scRGB); the\n"
+        "manual entries override the detection. Applies only while\n"
         "'Override Debanding & Dithering' is enabled."; > = 0;
-
 
 uniform int EFX_SSGI_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Indirect Radiance / Gather Weights\0Indoor/Outdoor Classifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
-        "contract\n"
-        "(Normal, Split Screen A/B against the framework-captured\n"
-        "pristine\n"
-        "frame, Raw Effect, Absolute Difference, Signed Contribution\n"
-        "and the\n"
-        "Depth Buffer layer view).";  ui_category_closed = 1;> = 0;
+        "contract (Normal, Split Screen A/B against the\n"
+        "framework-captured pristine frame, Raw Effect, Absolute\n"
+        "Difference, Signed Contribution and the Depth Buffer layer\n"
+        "view).";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Oklab encode/decode for the Oklab Distance Attenuation control is delegated
@@ -1121,7 +989,6 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     // fully rough lobe at 1.0 spans the prefiltered pyramid);
                     // this restores the cone term through a control the
 
-
                     // LOD in every configuration). The diffuse
                     // implementations keep the exact screen-distance form
                     // (coneSpread 0, bit-identical to the shipped behavior).
@@ -1377,8 +1244,6 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // exactly 1.0, so the shipped default reproduces the shipped rate.
         float depthFalloff = ((EFX_SSGI_Implementation == 1 || EFX_SSGI_Implementation == 3 || EFX_SSGI_Implementation == 4) ? 65.0 : 18.0)
             * exp2((EFX_SSGI_DepthFalloff - 0.5) * 2.0);
-        // useColorBleed removed: Color Bleed is now a saturation control
-        // (0=achromatic, 1=full color) applied to EVERY implementation, not a
 
         // too subtle - the chromaticRatio has magnitude ~1, so the lerp barely
         // changed anything - and it was 0 for the default impl, so Color Bleed
@@ -1398,7 +1263,6 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // Implementation 2 (Diffuse Color Bleed) widens the gather radius
         // slightly for a broader color-bleed reach — its distinct character
 
-        // useColorBleed gate was removed when Color Bleed became universal).
         if (EFX_SSGI_Implementation == 2) depthRadius *= 1.15;
         // View-space normal reconstruction and the hemisphere projection run
         // on the shared estimator geometry hoisted above (the

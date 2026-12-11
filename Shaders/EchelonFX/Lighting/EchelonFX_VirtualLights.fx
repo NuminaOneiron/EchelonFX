@@ -27,7 +27,6 @@ controls.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
@@ -82,12 +81,27 @@ uniform bool EFX_VL_Enable <
     ui_category = "Virtual Lights";
     ui_label = "Enable Virtual Lights";
     ui_tooltip =
-        "Master switch for Virtual Lights. Off bypasses the light\n"
-        "contribution, chromatic-aberration fringe, and anchor\n"
-        "integration; on activates only the individual lights enabled\n"
-        "below. Per-light visibility, volumetric scattering, source\n"
-        "shape, and sample budgets determine the additional GPU and\n"
-        "texture-fetch cost.";
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                         EchelonFX | Virtual Lights                          *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Adds three configurable screen-space lights with visibility and\n"
+        "  volumetric controls.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Binary Occlusion Rays: Uses a low-cost hard visibility test.\n"
+        "  2. Standard Ray Tracing: Estimates partial visibility through thin and\n"
+        "      shallow blockers.\n"
+        "  3. Volumetric Raymarching: Adds in-scattered light along the visibility\n"
+        "      ray.\n"
+        "\n"
+        "Usage:\n"
+        "  Depth-based visibility requires usable game depth. Volumetric Raymarching\n"
+        "  adds sampling work; ray budgets follow the Quality setting.\n"
+        "*******************************************************************************";
  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Quality <
@@ -97,14 +111,11 @@ uniform int EFX_VL_Quality <
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
     ui_tooltip =
         "Computational fidelity of the per-light occlusion march.\n"
-        "Performance =\n"
-        "4 depth probes per light; Balanced = 6; Quality = 8; Ultra =\n"
-        "12. The\n"
-        "march budget scales further through the Adaptive Sampling\n"
-        "policy.\n"
-        "Quality scales cost/fidelity, never light intensity. Global\n"
-        "follows\n"
-        "the shared quality level of the 'EchelonFX | Framework'\n"
+        "Performance = 4 depth probes per light; Balanced = 6;\n"
+        "Quality = 8; Ultra = 12. The march budget scales further\n"
+        "through the Adaptive Sampling policy. Quality scales\n"
+        "cost/fidelity, never light intensity. Global follows the\n"
+        "shared quality level of the 'EchelonFX | Framework'\n"
         "effect.";
 > = 1;
 
@@ -121,14 +132,11 @@ uniform float EFX_VL_AtmosphericPerspective <
     ui_label = "Atmospheric Perspective";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "Depth-shaped scattering response: each light's luminous glow\n"
-        "builds\n"
-        "toward the far end of its own depth span - the\n"
-        "aerial-perspective law,\n"
-        "atmosphere accumulates with distance - so a light near the\n"
-        "camera\n"
-        "plane (little atmosphere crossed) keeps a subdued halo while\n"
-        "a light\n"
+        "Depth-shaped scattering response: each light's luminous\n"
+        "glow builds toward the far end of its own depth span - the\n"
+        "aerial-perspective law, atmosphere accumulates with\n"
+        "distance - so a light near the camera plane (little\n"
+        "atmosphere crossed) keeps a subdued halo while a light\n"
         "deep in the scene carries the full glow.";
 > = 0.0;
 
@@ -139,12 +147,10 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "How strongly the lights adapt to the scene's tone-mapped\n"
-        "brightness\n"
-        "(the shared core both Volumetric Fog and Dust consume): dark\n"
-        "scenes\n"
-        "carry dimmer virtual lights, bright scenes brighter (the\n"
-        "lights quiet\n"
-        "in the dark instead of glowing artificially).";
+        "brightness (the shared core both Volumetric Fog and Dust\n"
+        "consume): dark scenes carry dimmer virtual lights, bright\n"
+        "scenes brighter (the lights quiet in the dark instead of\n"
+        "glowing artificially).";
 > = 0.0;
 
 // ===========================================================================
@@ -157,29 +163,24 @@ uniform float EFX_VL_SceneLuminanceAdaptation <
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"
-        "the light's\n"
-        "positioning, animation, illumination and occlusion march are\n"
-        "all\n"
-        "bypassed for this slot (no shader cost beyond the enable\n"
-        "check), and\n"
-        "its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
+        "the light's positioning, animation, illumination and\n"
+        "occlusion march are all bypassed for this slot (no shader\n"
+        "cost beyond the enable check), and its world-anchor\n"
+        "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light1PositioningHeader <
     ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Positioning";
     ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "positioning.";
+        "Section label, not a functional control. The settings\n"
+        "below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "The coordinate space of the light's Position. View Space\n"
         "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 =\n"
-        "left/bottom, +1 = right/top) in the aspect-corrected view\n"
-        "frustum and\n"
-        "Z is the normalized depth plane, so the light moves with the\n"
-        "camera."; > = 0;
+        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
+        "view frustum and Z is the normalized depth plane, so the\n"
+        "light moves with the camera."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -188,99 +189,76 @@ uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = 
 
 uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
-        "the Light\n"
-        "Size core radius, the Bloom halo radius and the falloff\n"
-        "reach\n"
-        "together. 1.0 (the default) keeps the calibrated sizes; 0.25\n"
-        "=\n"
-        "quarter-size footprint; 4 = quadruple."; > = 1.0;
+        "the Light Size core radius, the Bloom halo radius and the\n"
+        "falloff reach together. 1.0 (the default) keeps the\n"
+        "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
+        "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable\n"
-        "Virtual Lights on, this light enabled with nonzero\n"
-        "Intensity,\n"
-        "Positioning Space = World Space, and the Framework's Motion\n"
-        "Vectors\n"
-        "provider enabled and publishing valid current-frame vectors."; > = 1.0;
+        "Requires Enable Virtual Lights on, this light enabled with\n"
+        "nonzero Intensity, Positioning Space = World Space, and\n"
+        "the Framework's Motion Vectors provider enabled and\n"
+        "publishing valid current-frame vectors."; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "light response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light1Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Overall brightness of this light. 0 disables the light and\n"
-        "skips its\n"
-        "occlusion march; higher values increase its emitted\n"
-        "contribution."; > = 0.0;
+        "skips its occlusion march; higher values increase its\n"
+        "emitted contribution."; > = 0.0;
 
 uniform float  EFX_VL_Light1Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
-        "point), in\n"
-        "fractions of the screen's larger dimension and scaled by the\n"
-        "Positioning Scale. 0 (the default) keeps the default\n"
-        "rendering (no\n"
-        "hard core - the glow is the pure Bloom halo); 0.05 = a small\n"
-        "sun-like\n"
-        "disc; 0.5 = a huge core."; > = 0.0;
+        "point), in fractions of the screen's larger dimension and\n"
+        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
+        "default rendering (no hard core - the glow is the pure\n"
+        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
+        "core."; > = 0.0;
 
 uniform float  EFX_VL_Light1Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
-        "fully soft\n"
-        "gradient. Controls the smoothstep transition at the glow's\n"
-        "boundary\n"
-        "(both the core disc and the bloom falloff)."; > = 0.5;
+        "fully soft gradient. Controls the smoothstep transition at\n"
+        "the glow's boundary (both the core disc and the bloom\n"
+        "falloff)."; > = 0.5;
 
 uniform float  EFX_VL_Light1Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Bloom Radius"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's bloom halo radius (the spatial extent of the\n"
-        "wide\n"
-        "scattered glow), in fractions of the screen's larger\n"
-        "dimension and\n"
-        "scaled by the Positioning Scale. The halo's ENERGY is the\n"
-        "product of\n"
-        "Scattering Intensity and Glow Intensity (its spatial extent\n"
-        "is this\n"
-        "radius alone)."; > = 0.15;
+        "wide scattered glow), in fractions of the screen's larger\n"
+        "dimension and scaled by the Positioning Scale. The halo's\n"
+        "ENERGY is the product of Scattering Intensity and Glow\n"
+        "Intensity (its spatial extent is this radius alone)."; > = 0.15;
 
 uniform float  EFX_VL_Light1Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the light responds to scene brightness (the\n"
-        "scene-brightness\n"
-        "reactivity). At 0 the light is independent of scene\n"
-        "brightness; at 1.0\n"
-        "the light's contribution is boosted where the scene is\n"
-        "bright (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
         "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light1Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
-        "distance to the\n"
-        "shading pixel: the contribution divides by (1 + distance x\n"
-        "Attenuation). 0 (the default) disables the falloff entirely\n"
-        "(uniform\n"
-        "glow); higher values make the light fall off realistically\n"
-        "with scene\n"
-        "distance, so nearby geometry receives most of the\n"
-        "illumination."; > = 0.0;
+        "distance to the shading pixel: the contribution divides by\n"
+        "(1 + distance x Attenuation). 0 (the default) disables the\n"
+        "falloff entirely (uniform glow); higher values make the\n"
+        "light fall off realistically with scene distance, so\n"
+        "nearby geometry receives most of the illumination."; > = 0.0;
 
 uniform float  EFX_VL_Light1DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Depth Perception"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's depth-band attenuation (the Volumetric\n"
-        "depth-perception\n"
-        "principle): the light's contribution fades across pixels\n"
-        "whose depth\n"
-        "leaves the light's own Z plane, so a light resting on a\n"
-        "background\n"
-        "wall does not glow over foreground objects crossing it."; > = 0.0;
+        "depth-perception principle): the light's contribution\n"
+        "fades across pixels whose depth leaves the light's own Z\n"
+        "plane, so a light resting on a background wall does not\n"
+        "glow over foreground objects crossing it."; > = 0.0;
 
 uniform float  EFX_VL_Light1AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's\n"
-        "baseline intensity. At 0 the light is at its raw intensity;\n"
-        "at 1.0 the\n"
-        "light receives up to double intensity in the brightest scene\n"
-        "regions\n"
-        "(the scene's ambient brightness amplifies the glow). This\n"
-        "light's\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
         "brightness reactivity, distinct from its Luminescence\n"
         "slider."; > = 0.0;
 
@@ -290,265 +268,199 @@ uniform float  EFX_VL_Light1SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light1Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy multiplier\n"
-        "on the\n"
-        "bloom halo (the direct bloom read around the source),\n"
-        "decoupled from\n"
-        "the volumetric in-scatter that Scattering Intensity also\n"
-        "drives."; > = 0.0;
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 0.0;
 
 uniform float  EFX_VL_Light1Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering.\n"
-        "0 disables scattered radiance; higher values increase the\n"
-        "glow. The\n"
-        "source core is unaffected."; > = 0.0;
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light1BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
-        "luminescence\n"
-        "response activates. Scene pixels brighter than this\n"
-        "threshold drive\n"
-        "this light's Luminescence response (its contribution is\n"
-        "boosted where\n"
-        "the scene is bright, creating the reactive glow). Each light\n"
-        "resolves\n"
-        "its own gate through the shared BrightnessGate core. 0.65 is\n"
-        "the\n"
-        "balanced default."; > = 0.65;
+        "luminescence response activates. Scene pixels brighter\n"
+        "than this threshold drive this light's Luminescence\n"
+        "response (its contribution is boosted where the scene is\n"
+        "bright, creating the reactive glow). Each light resolves\n"
+        "its own gate through the shared BrightnessGate core. 0.65\n"
+        "is the balanced default."; > = 0.65;
 
 uniform float  EFX_VL_Light1LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores scene\n"
-        "luminance; 1.0 is unit response; 1.2 is the shared default,\n"
-        "and higher\n"
-        "values amplify the response."; > = 1.2;
+        "Scales this light scene-brightness response. 0 ignores\n"
+        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
+        "default, and higher values amplify the response."; > = 1.2;
 
 uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
-        "Brightness\n"
-        "Threshold gate. Below 1 flattens the response; above 1 makes\n"
-        "bright\n"
-        "regions contribute more strongly and dim regions less. The\n"
-        "light's\n"
-        "base emission and spatial falloff are unaffected. 1.0\n"
-        "preserves the\n"
-        "current lighting response."; > = 1.0;
+        "Brightness Threshold gate. Below 1 flattens the response;\n"
+        "above 1 makes bright regions contribute more strongly and\n"
+        "dim regions less. The light's base emission and spatial\n"
+        "falloff are unaffected. 1.0 preserves the current lighting\n"
+        "response."; > = 1.0;
 
 uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
-        "routed\n"
-        "through the shared phase-response core (the same law the\n"
-        "Volumetric\n"
-        "Fog and Dust consumers use). Positive values produce\n"
-        "forward-scattering (the glow concentrates in the direction\n"
-        "of bright\n"
-        "scene content); negative values back-scatter; 0 (the\n"
-        "default) is\n"
-        "isotropic and costs nothing."; > = 0.0;
+        "routed through the shared phase-response core (the same\n"
+        "law the Volumetric Fog and Dust consumers use). Positive\n"
+        "values produce forward-scattering (the glow concentrates\n"
+        "in the direction of bright scene content); negative values\n"
+        "back-scatter; 0 (the default) is isotropic and costs\n"
+        "nothing."; > = 0.0;
 
 uniform int EFX_VL_Light1HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Highlights"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "highlights."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure highlights."; > = 0;
 
 uniform float  EFX_VL_Light1Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Creates HIGHLIGHTS on objects blocking THIS light's rays\n"
-        "(the streaks\n"
-        "that wrap around an occluder's silhouette). The light sits\n"
-        "at its\n"
-        "scene position; scene objects occlude it and its glow passes\n"
-        "AROUND\n"
-        "the occluder's silhouette as a halo."; > = 0.0;
+        "(the streaks that wrap around an occluder's silhouette).\n"
+        "The light sits at its scene position; scene objects\n"
+        "occlude it and its glow passes AROUND the occluder's\n"
+        "silhouette as a halo."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Minimum brightness of THIS light's resolved field required\n"
-        "for its\n"
-        "occluder-edge highlight enhancement. Independent of\n"
-        "Highlights (the\n"
-        "boost intensity), the light's base Intensity and the scene\n"
-        "Brightness\n"
-        "Threshold (the separate luminescence gate). 0 disables\n"
-        "threshold\n"
-        "qualification and preserves the existing highlight result."; > = 0.0;
+        "for its occluder-edge highlight enhancement. Independent\n"
+        "of Highlights (the boost intensity), the light's base\n"
+        "Intensity and the scene Brightness Threshold (the separate\n"
+        "luminescence gate). 0 disables threshold qualification and\n"
+        "preserves the existing highlight result."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the\n"
-        "highlight radius around the occluder's silhouette (a\n"
-        "sub-surface-scattering-like outward bleed). 0 (the default)\n"
-        "keeps the\n"
-        "1-pixel cross kernel; 1.0 triples the kernel radius."; > = 0.0;
+        "extending the highlight radius around the occluder's\n"
+        "silhouette (a sub-surface-scattering-like outward bleed).\n"
+        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
+        "triples the kernel radius."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers\n"
-        "the highlight into the surrounding glow instead of the hard\n"
-        "linear\n"
-        "ramp. 0 (the default) keeps the linear\n"
-        "saturate(edgeMagnitude x 20)\n"
-        "ramp; higher values widen the smoothstep transition."; > = 0.0;
+        "diffusion): feathers the highlight into the surrounding\n"
+        "glow instead of the hard linear ramp. 0 (the default)\n"
+        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
+        "values widen the smoothstep transition."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Dilates THIS light's highlight band outward from the\n"
-        "occluder's\n"
-        "silhouette (the sub-surface-scatter band width): a second,\n"
-        "wider\n"
-        "depth-edge cross is max'd into the detection, so the\n"
-        "full-strength\n"
-        "highlight extends up to 3x farther around the occluder while\n"
-        "the base\n"
-        "cross keeps the crisp detection."; > = 0.0;
+        "occluder's silhouette (the sub-surface-scatter band\n"
+        "width): a second, wider depth-edge cross is max'd into the\n"
+        "detection, so the full-strength highlight extends up to 3x\n"
+        "farther around the occluder while the base cross keeps the\n"
+        "crisp detection."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS light's\n"
-        "highlight\n"
-        "lands on (how the highlight interacts with the object's edge\n"
-        "and the\n"
-        "surrounding environment). 0.5 (the default) keeps the\n"
-        "default\n"
-        "both-sides band (bit-identical)."; > = 0.5;
+        "Selects which side of the occluder's silhouette THIS\n"
+        "light's highlight lands on (how the highlight interacts\n"
+        "with the object's edge and the surrounding environment).\n"
+        "0.5 (the default) keeps the default both-sides band\n"
+        "(bit-identical)."; > = 0.5;
 
 uniform float  EFX_VL_Light1HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5 (the\n"
-        "default)\n"
-        "is the neutral linear concentration (bit-identical); 1.0\n"
-        "tightens the\n"
-        "concentration into tight, glossy specular beads at the\n"
-        "strongest depth\n"
-        "edges (a bounded exponent of 4); 0.0 broadens it into a\n"
-        "wide, diffuse\n"
-        "bounce wash (an exponent of 0.25)."; > = 0.5;
+        "The energy concentration of THIS light's highlight: 0.5\n"
+        "(the default) is the neutral linear concentration\n"
+        "(bit-identical); 1.0 tightens the concentration into\n"
+        "tight, glossy specular beads at the strongest depth edges\n"
+        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
+        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
 
 uniform float  EFX_VL_Light1HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND\n"
-        "the main highlight band, simulating the highlight's light\n"
-        "bouncing off\n"
-        "the occluder's surface and illuminating its surroundings\n"
-        "(bounced\n"
-        "surface lighting / light wrap)."; > = 0.0;
+        "glow AROUND the main highlight band, simulating the\n"
+        "highlight's light bouncing off the occluder's surface and\n"
+        "illuminating its surroundings (bounced surface lighting /\n"
+        "light wrap)."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial\n"
-        "softening - a diagonal ring (up to 3x the detection radius)\n"
-        "is\n"
-        "averaged with the axial edge response (the 8-neighbor\n"
-        "isotropic mean),\n"
-        "so the band diffuses like light scattered through a frosted\n"
-        "medium\n"
-        "(the sub-surface diffusion read): the peak softens and the\n"
-        "extent\n"
-        "widens."; > = 0.0;
+        "spatial softening - a diagonal ring (up to 3x the\n"
+        "detection radius) is averaged with the axial edge response\n"
+        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
+        "light scattered through a frosted medium (the sub-surface\n"
+        "diffusion read): the peak softens and the extent widens."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
-        "(normalized\n"
-        "linearized depth): highlights ride at full strength up to\n"
-        "this depth\n"
-        "and fade beyond it. 0.0 (the default) starts the fade from\n"
-        "the camera\n"
-        "plane; higher values extend the full-strength highlight band\n"
-        "deeper\n"
-        "into the scene before the fade begins."; > = 0.0;
+        "(normalized linearized depth): highlights ride at full\n"
+        "strength up to this depth and fade beyond it. 0.0 (the\n"
+        "default) starts the fade from the camera plane; higher\n"
+        "values extend the full-strength highlight band deeper into\n"
+        "the scene before the fade begins."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The span of THIS light's highlight fade, measured from the\n"
-        "Highlight\n"
-        "Depth Bias above: the suppression is a smoothstep from\n"
-        "(bias) to (bias\n"
-        "+ falloff), so the highlights fade to zero over exactly this\n"
-        "depth\n"
-        "span."; > = 1.0;
+        "Highlight Depth Bias above: the suppression is a\n"
+        "smoothstep from (bias) to (bias + falloff), so the\n"
+        "highlights fade to zero over exactly this depth span."; > = 1.0;
 
 uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure color response."; > = 0;
 
 uniform int EFX_VL_Light1ColorPreset < ui_category = "Virtual Light 1"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use this light's\n"
-        "Color\n"
-        "control as the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use this\n"
+        "light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light1Color       < ui_category = "Virtual Light 1"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
         "The light's emitted color tint, in linear RGB (0-1 per\n"
-        "channel). Multiplied with the Intensity and the glow falloff\n"
-        "to produce the\n"
-        "final emitted color. Used when this light's Color Preset is\n"
-        "Custom;\n"
-        "the default matches this light's Natural preset, so Custom\n"
-        "starts\n"
-        "exactly where Natural is."; > = float3(1.0, 0.85, 0.6);
+        "channel). Multiplied with the Intensity and the glow\n"
+        "falloff to produce the final emitted color. Used when this\n"
+        "light's Color Preset is Custom; the default matches this\n"
+        "light's Natural preset, so Custom starts exactly where\n"
+        "Natural is."; > = float3(1.0, 0.85, 0.6);
 
 uniform float  EFX_VL_Light1ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's chroma adaptation: progressively couples the\n"
-        "light's\n"
-        "emission color toward the scene's dominant light-source\n"
-        "chromaticity\n"
-        "(the shared 8-tap luminance-weighted ring estimate, fetched\n"
-        "once per\n"
-        "pixel for all three lights), keeping the emission's own\n"
-        "luminance -\n"
-        "warm scene light warms the glow, cool light cools it."; > = 0.0;
+        "light's emission color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate, fetched once per pixel\n"
+        "for all three lights), keeping the emission's own\n"
+        "luminance - warm scene light warms the glow, cool light\n"
+        "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light1ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's luminance-preserving scattering tint: drives\n"
-        "the light's\n"
-        "emitted field brightness with the local scene luminance\n"
-        "while keeping\n"
-        "its chroma offsets - bright scene sources genuinely tint\n"
-        "this light's\n"
-        "glow around them (the Volumetric Fog scattering law, routed\n"
-        "through\n"
-        "the shared ScatteringTint core)."; > = 0.0;
+        "the light's emitted field brightness with the local scene\n"
+        "luminance while keeping its chroma offsets - bright scene\n"
+        "sources genuinely tint this light's glow around them (the\n"
+        "Volumetric Fog scattering law, routed through the shared\n"
+        "ScatteringTint core)."; > = 0.0;
 
 uniform float  EFX_VL_Light1AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends THIS light's emitted field toward a bounded\n"
-        "wide-radius ambient\n"
-        "estimate of the environment (the shared AmbientColor core -\n"
-        "a\n"
-        "fixed-radius 9-tap pixel-isotropic ring around the pixel,\n"
-        "fetched once\n"
-        "per frame-pixel for all three lights): the light inherits\n"
-        "the\n"
+        "wide-radius ambient estimate of the environment (the\n"
+        "shared AmbientColor core - a fixed-radius 9-tap\n"
+        "pixel-isotropic ring around the pixel, fetched once per\n"
+        "frame-pixel for all three lights): the light inherits the\n"
         "environment's chroma and illumination."; > = 0.0;
 
 uniform float EFX_VL_Light1AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's aerial-perspective color drift: progressively\n"
-        "shifts its\n"
-        "emitted color toward the shared atmospheric palette with\n"
-        "depth,\n"
-        "without changing its luminance. Independent of Atmospheric\n"
-        "Perspective, which shapes the light's scattering intensity.\n"
-        "0 (the\n"
-        "default) keeps the emitted color unchanged."; > = 0.0;
+        "shifts its emitted color toward the shared atmospheric\n"
+        "palette with depth, without changing its luminance.\n"
+        "Independent of Atmospheric Perspective, which shapes the\n"
+        "light's scattering intensity. 0 (the default) keeps the\n"
+        "emitted color unchanged."; > = 0.0;
 
 uniform float  EFX_VL_Light1Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Chroma shaping of THIS light's emitted field: 1.0 (the\n"
-        "default) is\n"
-        "exactly neutral; below 1.0 the light desaturates toward its\n"
-        "own luma\n"
-        "(cinematic aerial perspective); above 1.0 the chroma is\n"
-        "exaggerated\n"
-        "for stylized atmospheres. Brightness stays constant (the\n"
-        "luma pivot)."; > = 1.0;
+        "default) is exactly neutral; below 1.0 the light\n"
+        "desaturates toward its own luma (cinematic aerial\n"
+        "perspective); above 1.0 the chroma is exaggerated for\n"
+        "stylized atmospheres. Brightness stays constant (the luma\n"
+        "pivot)."; > = 1.0;
 
 uniform float  EFX_VL_Light1CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's additive chromatic-aberration enhancement,\n"
-        "active while\n"
-        "Override Chromatic Aberration is enabled (the same\n"
-        "per-feature CA\n"
-        "Visibility pattern as the Adaptive Lens Sprite / Anamorphic\n"
-        "/ Vignette\n"
-        "sliders)."; > = 0.0;
+        "active while Override Chromatic Aberration is enabled (the\n"
+        "same per-feature CA Visibility pattern as the Adaptive\n"
+        "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
 uniform int EFX_VL_Light1AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animation"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "animation."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light1AnimMode    < ui_category = "Virtual Light 1"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
@@ -556,19 +468,15 @@ uniform int    EFX_VL_Light1AnimMode    < ui_category = "Virtual Light 1"; ui_la
 
 uniform float  EFX_VL_Light1AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
-        "mode (and the\n"
-        "shared turbulence/gust envelopes)."; > = 0.3;
+        "mode (and the shared turbulence/gust envelopes)."; > = 0.3;
 
 uniform float  EFX_VL_Light1AnimStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the amplitude of the selected movement mode (the\n"
-        "orbit radius,\n"
-        "the drift reach, the turbulence displacement and the Pulse\n"
-        "intensity\n"
-        "modulation alike - the pulse envelope rides this strength).\n"
-        "1.0 (the\n"
-        "default) keeps the calibrated amplitudes; 0 collapses the\n"
-        "movement AND\n"
-        "the pulse to a static, constant-intensity anchor."; > = 1.0;
+        "orbit radius, the drift reach, the turbulence displacement\n"
+        "and the Pulse intensity modulation alike - the pulse\n"
+        "envelope rides this strength). 1.0 (the default) keeps the\n"
+        "calibrated amplitudes; 0 collapses the movement AND the\n"
+        "pulse to a static, constant-intensity anchor."; > = 1.0;
 
 uniform float EFX_VL_Light1Turbulence <
     __UNIFORM_SLIDER_FLOAT1
@@ -576,16 +484,12 @@ uniform float EFX_VL_Light1Turbulence <
     ui_label = "Turbulence";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "THIS light's turbulence envelope (the Volumetric Dust motion\n"
-        "model): a\n"
-        "value-noise flow field displaces the animated light path, so\n"
-        "the\n"
-        "movement reads as organic air response instead of a pure\n"
-        "Lissajous\n"
-        "curve. Consumed by this light's Drift + Turbulence and Drift\n"
-        "+\n"
-        "Turbulence + Gusts animation modes; scaled by its Motion\n"
-        "Strength.";
+        "THIS light's turbulence envelope (the Volumetric Dust\n"
+        "motion model): a value-noise flow field displaces the\n"
+        "animated light path, so the movement reads as organic air\n"
+        "response instead of a pure Lissajous curve. Consumed by\n"
+        "this light's Drift + Turbulence and Drift + Turbulence +\n"
+        "Gusts animation modes; scaled by its Motion Strength.";
 > = 0.35;
 
 uniform float EFX_VL_Light1Gusts <
@@ -595,35 +499,26 @@ uniform float EFX_VL_Light1Gusts <
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "THIS light's gust envelope (the Volumetric Dust motion\n"
-        "model):\n"
-        "periodic wind surges lift the light's intensity and push its\n"
-        "drift\n"
-        "direction in believable pulses. Consumed by this light's\n"
-        "Drift + Gusts\n"
-        "and Drift + Turbulence + Gusts animation modes; scaled by\n"
-        "its Motion\n"
+        "model): periodic wind surges lift the light's intensity\n"
+        "and push its drift direction in believable pulses.\n"
+        "Consumed by this light's Drift + Gusts and Drift +\n"
+        "Turbulence + Gusts animation modes; scaled by its Motion\n"
         "Strength.";
 > = 0.3;
 
-
 // --- Virtual Light 1: Positioning ---
-
 
 // --- Virtual Light 1: Lighting ---
 
 // Light Response lists source geometry before scene-lighting response.
 
-
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
-
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
 
 // ===========================================================================
 // 3. Virtual Light 2 (one parent group per light: the enable toggle
@@ -632,30 +527,25 @@ uniform float EFX_VL_Light1Gusts <
 // ===========================================================================
 
 uniform bool  EFX_VL_Light2Enable       < ui_category = "Virtual Light 2"; ui_label = "Enable Virtual Light 2"; ui_tooltip =
-        "Toggle the second virtual light source on or off. When off,\n"
-        "the\n"
-        "light's positioning, animation, illumination and occlusion\n"
-        "march are\n"
-        "all bypassed for this slot (no shader cost beyond the enable\n"
-        "check),\n"
-        "and its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
+        "Toggle the second virtual light source on or off. When\n"
+        "off, the light's positioning, animation, illumination and\n"
+        "occlusion march are all bypassed for this slot (no shader\n"
+        "cost beyond the enable check), and its world-anchor\n"
+        "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light2PositioningHeader <
     ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Positioning";
     ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "positioning.";
+        "Section label, not a functional control. The settings\n"
+        "below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "The coordinate space of the light's Position. View Space\n"
         "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 =\n"
-        "left/bottom, +1 = right/top) in the aspect-corrected view\n"
-        "frustum and\n"
-        "Z is the normalized depth plane, so the light moves with the\n"
-        "camera."; > = 0;
+        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
+        "view frustum and Z is the normalized depth plane, so the\n"
+        "light moves with the camera."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -664,99 +554,76 @@ uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = 
 
 uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
-        "the Light\n"
-        "Size core radius, the Bloom halo radius and the falloff\n"
-        "reach\n"
-        "together. 1.0 (the default) keeps the calibrated sizes; 0.25\n"
-        "=\n"
-        "quarter-size footprint; 4 = quadruple."; > = 1.0;
+        "the Light Size core radius, the Bloom halo radius and the\n"
+        "falloff reach together. 1.0 (the default) keeps the\n"
+        "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
+        "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable\n"
-        "Virtual Lights on, this light enabled with nonzero\n"
-        "Intensity,\n"
-        "Positioning Space = World Space, and the Framework's Motion\n"
-        "Vectors\n"
-        "provider enabled and publishing valid current-frame vectors."; > = 1.0;
+        "Requires Enable Virtual Lights on, this light enabled with\n"
+        "nonzero Intensity, Positioning Space = World Space, and\n"
+        "the Framework's Motion Vectors provider enabled and\n"
+        "publishing valid current-frame vectors."; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "light response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light2Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Overall brightness of this light. 0 disables the light and\n"
-        "skips its\n"
-        "occlusion march; higher values increase its emitted\n"
-        "contribution."; > = 0.0;
+        "skips its occlusion march; higher values increase its\n"
+        "emitted contribution."; > = 0.0;
 
 uniform float  EFX_VL_Light2Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
-        "point), in\n"
-        "fractions of the screen's larger dimension and scaled by the\n"
-        "Positioning Scale. 0 (the default) keeps the default\n"
-        "rendering (no\n"
-        "hard core - the glow is the pure Bloom halo); 0.05 = a small\n"
-        "sun-like\n"
-        "disc; 0.5 = a huge core."; > = 0.0;
+        "point), in fractions of the screen's larger dimension and\n"
+        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
+        "default rendering (no hard core - the glow is the pure\n"
+        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
+        "core."; > = 0.0;
 
 uniform float  EFX_VL_Light2Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
-        "fully soft\n"
-        "gradient. Controls the smoothstep transition at the glow's\n"
-        "boundary\n"
-        "(both the core disc and the bloom falloff)."; > = 0.5;
+        "fully soft gradient. Controls the smoothstep transition at\n"
+        "the glow's boundary (both the core disc and the bloom\n"
+        "falloff)."; > = 0.5;
 
 uniform float  EFX_VL_Light2Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Bloom Radius"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's bloom halo radius (the spatial extent of the\n"
-        "wide\n"
-        "scattered glow), in fractions of the screen's larger\n"
-        "dimension and\n"
-        "scaled by the Positioning Scale. The halo's ENERGY is the\n"
-        "product of\n"
-        "Scattering Intensity and Glow Intensity (its spatial extent\n"
-        "is this\n"
-        "radius alone)."; > = 0.15;
+        "wide scattered glow), in fractions of the screen's larger\n"
+        "dimension and scaled by the Positioning Scale. The halo's\n"
+        "ENERGY is the product of Scattering Intensity and Glow\n"
+        "Intensity (its spatial extent is this radius alone)."; > = 0.15;
 
 uniform float  EFX_VL_Light2Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the light responds to scene brightness (the\n"
-        "scene-brightness\n"
-        "reactivity). At 0 the light is independent of scene\n"
-        "brightness; at 1.0\n"
-        "the light's contribution is boosted where the scene is\n"
-        "bright (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
         "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light2Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
-        "distance to the\n"
-        "shading pixel: the contribution divides by (1 + distance x\n"
-        "Attenuation). 0 (the default) disables the falloff entirely\n"
-        "(uniform\n"
-        "glow); higher values make the light fall off realistically\n"
-        "with scene\n"
-        "distance, so nearby geometry receives most of the\n"
-        "illumination."; > = 0.0;
+        "distance to the shading pixel: the contribution divides by\n"
+        "(1 + distance x Attenuation). 0 (the default) disables the\n"
+        "falloff entirely (uniform glow); higher values make the\n"
+        "light fall off realistically with scene distance, so\n"
+        "nearby geometry receives most of the illumination."; > = 0.0;
 
 uniform float  EFX_VL_Light2DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Depth Perception"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's depth-band attenuation (the Volumetric\n"
-        "depth-perception\n"
-        "principle): the light's contribution fades across pixels\n"
-        "whose depth\n"
-        "leaves the light's own Z plane, so a light resting on a\n"
-        "background\n"
-        "wall does not glow over foreground objects crossing it."; > = 0.0;
+        "depth-perception principle): the light's contribution\n"
+        "fades across pixels whose depth leaves the light's own Z\n"
+        "plane, so a light resting on a background wall does not\n"
+        "glow over foreground objects crossing it."; > = 0.0;
 
 uniform float  EFX_VL_Light2AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's\n"
-        "baseline intensity. At 0 the light is at its raw intensity;\n"
-        "at 1.0 the\n"
-        "light receives up to double intensity in the brightest scene\n"
-        "regions\n"
-        "(the scene's ambient brightness amplifies the glow). This\n"
-        "light's\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
         "brightness reactivity, distinct from its Luminescence\n"
         "slider."; > = 0.0;
 
@@ -766,265 +633,199 @@ uniform float  EFX_VL_Light2SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light2Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy multiplier\n"
-        "on the\n"
-        "bloom halo (the direct bloom read around the source),\n"
-        "decoupled from\n"
-        "the volumetric in-scatter that Scattering Intensity also\n"
-        "drives."; > = 0.0;
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 0.0;
 
 uniform float  EFX_VL_Light2Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering.\n"
-        "0 disables scattered radiance; higher values increase the\n"
-        "glow. The\n"
-        "source core is unaffected."; > = 0.0;
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light2BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
-        "luminescence\n"
-        "response activates. Scene pixels brighter than this\n"
-        "threshold drive\n"
-        "this light's Luminescence response (its contribution is\n"
-        "boosted where\n"
-        "the scene is bright, creating the reactive glow). Each light\n"
-        "resolves\n"
-        "its own gate through the shared BrightnessGate core. 0.65 is\n"
-        "the\n"
-        "balanced default."; > = 0.65;
+        "luminescence response activates. Scene pixels brighter\n"
+        "than this threshold drive this light's Luminescence\n"
+        "response (its contribution is boosted where the scene is\n"
+        "bright, creating the reactive glow). Each light resolves\n"
+        "its own gate through the shared BrightnessGate core. 0.65\n"
+        "is the balanced default."; > = 0.65;
 
 uniform float  EFX_VL_Light2LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores scene\n"
-        "luminance; 1.0 is unit response; 1.2 is the shared default,\n"
-        "and higher\n"
-        "values amplify the response."; > = 1.2;
+        "Scales this light scene-brightness response. 0 ignores\n"
+        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
+        "default, and higher values amplify the response."; > = 1.2;
 
 uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
-        "Brightness\n"
-        "Threshold gate. Below 1 flattens the response; above 1 makes\n"
-        "bright\n"
-        "regions contribute more strongly and dim regions less. The\n"
-        "light's\n"
-        "base emission and spatial falloff are unaffected. 1.0\n"
-        "preserves the\n"
-        "current lighting response."; > = 1.0;
+        "Brightness Threshold gate. Below 1 flattens the response;\n"
+        "above 1 makes bright regions contribute more strongly and\n"
+        "dim regions less. The light's base emission and spatial\n"
+        "falloff are unaffected. 1.0 preserves the current lighting\n"
+        "response."; > = 1.0;
 
 uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
-        "routed\n"
-        "through the shared phase-response core (the same law the\n"
-        "Volumetric\n"
-        "Fog and Dust consumers use). Positive values produce\n"
-        "forward-scattering (the glow concentrates in the direction\n"
-        "of bright\n"
-        "scene content); negative values back-scatter; 0 (the\n"
-        "default) is\n"
-        "isotropic and costs nothing."; > = 0.0;
+        "routed through the shared phase-response core (the same\n"
+        "law the Volumetric Fog and Dust consumers use). Positive\n"
+        "values produce forward-scattering (the glow concentrates\n"
+        "in the direction of bright scene content); negative values\n"
+        "back-scatter; 0 (the default) is isotropic and costs\n"
+        "nothing."; > = 0.0;
 
 uniform int EFX_VL_Light2HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Highlights"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "highlights."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure highlights."; > = 0;
 
 uniform float  EFX_VL_Light2Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Creates HIGHLIGHTS on objects blocking THIS light's rays\n"
-        "(the streaks\n"
-        "that wrap around an occluder's silhouette). The light sits\n"
-        "at its\n"
-        "scene position; scene objects occlude it and its glow passes\n"
-        "AROUND\n"
-        "the occluder's silhouette as a halo."; > = 0.0;
+        "(the streaks that wrap around an occluder's silhouette).\n"
+        "The light sits at its scene position; scene objects\n"
+        "occlude it and its glow passes AROUND the occluder's\n"
+        "silhouette as a halo."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Minimum brightness of THIS light's resolved field required\n"
-        "for its\n"
-        "occluder-edge highlight enhancement. Independent of\n"
-        "Highlights (the\n"
-        "boost intensity), the light's base Intensity and the scene\n"
-        "Brightness\n"
-        "Threshold (the separate luminescence gate). 0 disables\n"
-        "threshold\n"
-        "qualification and preserves the existing highlight result."; > = 0.0;
+        "for its occluder-edge highlight enhancement. Independent\n"
+        "of Highlights (the boost intensity), the light's base\n"
+        "Intensity and the scene Brightness Threshold (the separate\n"
+        "luminescence gate). 0 disables threshold qualification and\n"
+        "preserves the existing highlight result."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the\n"
-        "highlight radius around the occluder's silhouette (a\n"
-        "sub-surface-scattering-like outward bleed). 0 (the default)\n"
-        "keeps the\n"
-        "1-pixel cross kernel; 1.0 triples the kernel radius."; > = 0.0;
+        "extending the highlight radius around the occluder's\n"
+        "silhouette (a sub-surface-scattering-like outward bleed).\n"
+        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
+        "triples the kernel radius."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers\n"
-        "the highlight into the surrounding glow instead of the hard\n"
-        "linear\n"
-        "ramp. 0 (the default) keeps the linear\n"
-        "saturate(edgeMagnitude x 20)\n"
-        "ramp; higher values widen the smoothstep transition."; > = 0.0;
+        "diffusion): feathers the highlight into the surrounding\n"
+        "glow instead of the hard linear ramp. 0 (the default)\n"
+        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
+        "values widen the smoothstep transition."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Dilates THIS light's highlight band outward from the\n"
-        "occluder's\n"
-        "silhouette (the sub-surface-scatter band width): a second,\n"
-        "wider\n"
-        "depth-edge cross is max'd into the detection, so the\n"
-        "full-strength\n"
-        "highlight extends up to 3x farther around the occluder while\n"
-        "the base\n"
-        "cross keeps the crisp detection."; > = 0.0;
+        "occluder's silhouette (the sub-surface-scatter band\n"
+        "width): a second, wider depth-edge cross is max'd into the\n"
+        "detection, so the full-strength highlight extends up to 3x\n"
+        "farther around the occluder while the base cross keeps the\n"
+        "crisp detection."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS light's\n"
-        "highlight\n"
-        "lands on (how the highlight interacts with the object's edge\n"
-        "and the\n"
-        "surrounding environment). 0.5 (the default) keeps the\n"
-        "default\n"
-        "both-sides band (bit-identical)."; > = 0.5;
+        "Selects which side of the occluder's silhouette THIS\n"
+        "light's highlight lands on (how the highlight interacts\n"
+        "with the object's edge and the surrounding environment).\n"
+        "0.5 (the default) keeps the default both-sides band\n"
+        "(bit-identical)."; > = 0.5;
 
 uniform float  EFX_VL_Light2HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5 (the\n"
-        "default)\n"
-        "is the neutral linear concentration (bit-identical); 1.0\n"
-        "tightens the\n"
-        "concentration into tight, glossy specular beads at the\n"
-        "strongest depth\n"
-        "edges (a bounded exponent of 4); 0.0 broadens it into a\n"
-        "wide, diffuse\n"
-        "bounce wash (an exponent of 0.25)."; > = 0.5;
+        "The energy concentration of THIS light's highlight: 0.5\n"
+        "(the default) is the neutral linear concentration\n"
+        "(bit-identical); 1.0 tightens the concentration into\n"
+        "tight, glossy specular beads at the strongest depth edges\n"
+        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
+        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
 
 uniform float  EFX_VL_Light2HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND\n"
-        "the main highlight band, simulating the highlight's light\n"
-        "bouncing off\n"
-        "the occluder's surface and illuminating its surroundings\n"
-        "(bounced\n"
-        "surface lighting / light wrap)."; > = 0.0;
+        "glow AROUND the main highlight band, simulating the\n"
+        "highlight's light bouncing off the occluder's surface and\n"
+        "illuminating its surroundings (bounced surface lighting /\n"
+        "light wrap)."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial\n"
-        "softening - a diagonal ring (up to 3x the detection radius)\n"
-        "is\n"
-        "averaged with the axial edge response (the 8-neighbor\n"
-        "isotropic mean),\n"
-        "so the band diffuses like light scattered through a frosted\n"
-        "medium\n"
-        "(the sub-surface diffusion read): the peak softens and the\n"
-        "extent\n"
-        "widens."; > = 0.0;
+        "spatial softening - a diagonal ring (up to 3x the\n"
+        "detection radius) is averaged with the axial edge response\n"
+        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
+        "light scattered through a frosted medium (the sub-surface\n"
+        "diffusion read): the peak softens and the extent widens."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
-        "(normalized\n"
-        "linearized depth): highlights ride at full strength up to\n"
-        "this depth\n"
-        "and fade beyond it. 0.0 (the default) starts the fade from\n"
-        "the camera\n"
-        "plane; higher values extend the full-strength highlight band\n"
-        "deeper\n"
-        "into the scene before the fade begins."; > = 0.0;
+        "(normalized linearized depth): highlights ride at full\n"
+        "strength up to this depth and fade beyond it. 0.0 (the\n"
+        "default) starts the fade from the camera plane; higher\n"
+        "values extend the full-strength highlight band deeper into\n"
+        "the scene before the fade begins."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The span of THIS light's highlight fade, measured from the\n"
-        "Highlight\n"
-        "Depth Bias above: the suppression is a smoothstep from\n"
-        "(bias) to (bias\n"
-        "+ falloff), so the highlights fade to zero over exactly this\n"
-        "depth\n"
-        "span."; > = 1.0;
+        "Highlight Depth Bias above: the suppression is a\n"
+        "smoothstep from (bias) to (bias + falloff), so the\n"
+        "highlights fade to zero over exactly this depth span."; > = 1.0;
 
 uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure color response."; > = 0;
 
 uniform int EFX_VL_Light2ColorPreset < ui_category = "Virtual Light 2"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use this light's\n"
-        "Color\n"
-        "control as the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use this\n"
+        "light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light2Color       < ui_category = "Virtual Light 2"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
         "The light's emitted color tint, in linear RGB (0-1 per\n"
-        "channel). Multiplied with the Intensity and the glow falloff\n"
-        "to produce the\n"
-        "final emitted color. Used when this light's Color Preset is\n"
-        "Custom;\n"
-        "the default matches this light's Natural preset, so Custom\n"
-        "starts\n"
-        "exactly where Natural is."; > = float3(0.6, 0.8, 1.0);
+        "channel). Multiplied with the Intensity and the glow\n"
+        "falloff to produce the final emitted color. Used when this\n"
+        "light's Color Preset is Custom; the default matches this\n"
+        "light's Natural preset, so Custom starts exactly where\n"
+        "Natural is."; > = float3(0.6, 0.8, 1.0);
 
 uniform float  EFX_VL_Light2ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's chroma adaptation: progressively couples the\n"
-        "light's\n"
-        "emission color toward the scene's dominant light-source\n"
-        "chromaticity\n"
-        "(the shared 8-tap luminance-weighted ring estimate, fetched\n"
-        "once per\n"
-        "pixel for all three lights), keeping the emission's own\n"
-        "luminance -\n"
-        "warm scene light warms the glow, cool light cools it."; > = 0.0;
+        "light's emission color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate, fetched once per pixel\n"
+        "for all three lights), keeping the emission's own\n"
+        "luminance - warm scene light warms the glow, cool light\n"
+        "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light2ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's luminance-preserving scattering tint: drives\n"
-        "the light's\n"
-        "emitted field brightness with the local scene luminance\n"
-        "while keeping\n"
-        "its chroma offsets - bright scene sources genuinely tint\n"
-        "this light's\n"
-        "glow around them (the Volumetric Fog scattering law, routed\n"
-        "through\n"
-        "the shared ScatteringTint core)."; > = 0.0;
+        "the light's emitted field brightness with the local scene\n"
+        "luminance while keeping its chroma offsets - bright scene\n"
+        "sources genuinely tint this light's glow around them (the\n"
+        "Volumetric Fog scattering law, routed through the shared\n"
+        "ScatteringTint core)."; > = 0.0;
 
 uniform float  EFX_VL_Light2AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends THIS light's emitted field toward a bounded\n"
-        "wide-radius ambient\n"
-        "estimate of the environment (the shared AmbientColor core -\n"
-        "a\n"
-        "fixed-radius 9-tap pixel-isotropic ring around the pixel,\n"
-        "fetched once\n"
-        "per frame-pixel for all three lights): the light inherits\n"
-        "the\n"
+        "wide-radius ambient estimate of the environment (the\n"
+        "shared AmbientColor core - a fixed-radius 9-tap\n"
+        "pixel-isotropic ring around the pixel, fetched once per\n"
+        "frame-pixel for all three lights): the light inherits the\n"
         "environment's chroma and illumination."; > = 0.0;
 
 uniform float EFX_VL_Light2AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's aerial-perspective color drift: progressively\n"
-        "shifts its\n"
-        "emitted color toward the shared atmospheric palette with\n"
-        "depth,\n"
-        "without changing its luminance. Independent of Atmospheric\n"
-        "Perspective, which shapes the light's scattering intensity.\n"
-        "0 (the\n"
-        "default) keeps the emitted color unchanged."; > = 0.0;
+        "shifts its emitted color toward the shared atmospheric\n"
+        "palette with depth, without changing its luminance.\n"
+        "Independent of Atmospheric Perspective, which shapes the\n"
+        "light's scattering intensity. 0 (the default) keeps the\n"
+        "emitted color unchanged."; > = 0.0;
 
 uniform float  EFX_VL_Light2Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Chroma shaping of THIS light's emitted field: 1.0 (the\n"
-        "default) is\n"
-        "exactly neutral; below 1.0 the light desaturates toward its\n"
-        "own luma\n"
-        "(cinematic aerial perspective); above 1.0 the chroma is\n"
-        "exaggerated\n"
-        "for stylized atmospheres. Brightness stays constant (the\n"
-        "luma pivot)."; > = 1.0;
+        "default) is exactly neutral; below 1.0 the light\n"
+        "desaturates toward its own luma (cinematic aerial\n"
+        "perspective); above 1.0 the chroma is exaggerated for\n"
+        "stylized atmospheres. Brightness stays constant (the luma\n"
+        "pivot)."; > = 1.0;
 
 uniform float  EFX_VL_Light2CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's additive chromatic-aberration enhancement,\n"
-        "active while\n"
-        "Override Chromatic Aberration is enabled (the same\n"
-        "per-feature CA\n"
-        "Visibility pattern as the Adaptive Lens Sprite / Anamorphic\n"
-        "/ Vignette\n"
-        "sliders)."; > = 0.0;
+        "active while Override Chromatic Aberration is enabled (the\n"
+        "same per-feature CA Visibility pattern as the Adaptive\n"
+        "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
 uniform int EFX_VL_Light2AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animation"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "animation."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light2AnimMode    < ui_category = "Virtual Light 2"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
@@ -1032,19 +833,15 @@ uniform int    EFX_VL_Light2AnimMode    < ui_category = "Virtual Light 2"; ui_la
 
 uniform float  EFX_VL_Light2AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
-        "mode (and the\n"
-        "shared turbulence/gust envelopes)."; > = 0.3;
+        "mode (and the shared turbulence/gust envelopes)."; > = 0.3;
 
 uniform float  EFX_VL_Light2AnimStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the amplitude of the selected movement mode (the\n"
-        "orbit radius,\n"
-        "the drift reach, the turbulence displacement and the Pulse\n"
-        "intensity\n"
-        "modulation alike - the pulse envelope rides this strength).\n"
-        "1.0 (the\n"
-        "default) keeps the calibrated amplitudes; 0 collapses the\n"
-        "movement AND\n"
-        "the pulse to a static, constant-intensity anchor."; > = 1.0;
+        "orbit radius, the drift reach, the turbulence displacement\n"
+        "and the Pulse intensity modulation alike - the pulse\n"
+        "envelope rides this strength). 1.0 (the default) keeps the\n"
+        "calibrated amplitudes; 0 collapses the movement AND the\n"
+        "pulse to a static, constant-intensity anchor."; > = 1.0;
 
 uniform float EFX_VL_Light2Turbulence <
     __UNIFORM_SLIDER_FLOAT1
@@ -1052,16 +849,12 @@ uniform float EFX_VL_Light2Turbulence <
     ui_label = "Turbulence";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "THIS light's turbulence envelope (the Volumetric Dust motion\n"
-        "model): a\n"
-        "value-noise flow field displaces the animated light path, so\n"
-        "the\n"
-        "movement reads as organic air response instead of a pure\n"
-        "Lissajous\n"
-        "curve. Consumed by this light's Drift + Turbulence and Drift\n"
-        "+\n"
-        "Turbulence + Gusts animation modes; scaled by its Motion\n"
-        "Strength.";
+        "THIS light's turbulence envelope (the Volumetric Dust\n"
+        "motion model): a value-noise flow field displaces the\n"
+        "animated light path, so the movement reads as organic air\n"
+        "response instead of a pure Lissajous curve. Consumed by\n"
+        "this light's Drift + Turbulence and Drift + Turbulence +\n"
+        "Gusts animation modes; scaled by its Motion Strength.";
 > = 0.35;
 
 uniform float EFX_VL_Light2Gusts <
@@ -1071,41 +864,30 @@ uniform float EFX_VL_Light2Gusts <
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "THIS light's gust envelope (the Volumetric Dust motion\n"
-        "model):\n"
-        "periodic wind surges lift the light's intensity and push its\n"
-        "drift\n"
-        "direction in believable pulses. Consumed by this light's\n"
-        "Drift + Gusts\n"
-        "and Drift + Turbulence + Gusts animation modes; scaled by\n"
-        "its Motion\n"
+        "model): periodic wind surges lift the light's intensity\n"
+        "and push its drift direction in believable pulses.\n"
+        "Consumed by this light's Drift + Gusts and Drift +\n"
+        "Turbulence + Gusts animation modes; scaled by its Motion\n"
         "Strength.";
 > = 0.3;
 
-
 // --- Virtual Light 2: Positioning ---
-
 
 // --- Virtual Light 2: Lighting ---
 
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
-
 // Per-light geometry, direct intensity, glow and depth-response extensions.
-
 
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
 
-
 // Per-light optical and chromatic-aberration extensions.
-
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
 
 // ===========================================================================
 // 4. Virtual Light 3 (one parent group per light: the enable toggle
@@ -1115,57 +897,46 @@ uniform float EFX_VL_Light2Gusts <
 
 uniform bool  EFX_VL_Light3Enable       < ui_category = "Virtual Light 3"; ui_label = "Enable Virtual Light 3"; ui_tooltip =
         "Toggle the third virtual light source on or off. When off,\n"
-        "the light's\n"
-        "positioning, animation, illumination and occlusion march are\n"
-        "all\n"
-        "bypassed for this slot (no shader cost beyond the enable\n"
-        "check), and\n"
-        "its world-anchor accumulator snaps to zero.";  ui_category_closed = 1;> = false;
+        "the light's positioning, animation, illumination and\n"
+        "occlusion march are all bypassed for this slot (no shader\n"
+        "cost beyond the enable check), and its world-anchor\n"
+        "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light3PositioningHeader <
     ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Positioning";
     ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "positioning.";
+        "Section label, not a functional control. The settings\n"
+        "below configure positioning.";
 > = 0;
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "The coordinate space of the light's Position. View Space\n"
         "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 =\n"
-        "left/bottom, +1 = right/top) in the aspect-corrected view\n"
-        "frustum and\n"
-        "Z is the normalized depth plane, so the light moves with the\n"
-        "camera."; > = 0;
+        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
+        "view frustum and Z is the normalized depth plane, so the\n"
+        "light moves with the camera."; > = 0;
 
 // Shared camera projection for all three virtual-light anchors and ray marches.
 // Declared after the final Positioning Space selector; the UI group is ordered
 // after the complete Virtual Light 3 group in the effect's category order.
 uniform int EFX_VL_FOVSource < ui_category = "Camera Projection"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework inherits\n"
-        "the shared\n"
-        "vertical field of view while the Framework is active; Custom\n"
-        "uses the\n"
-        "local Camera Field of View and Field of View Axis controls.\n"
-        "If the\n"
-        "Framework is inactive, the local values are used as the\n"
-        "fallback."; ui_category_closed = 1; > = 0;
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view while the\n"
+        "Framework is active; Custom uses the local Camera Field of\n"
+        "View and Field of View Axis controls. If the Framework is\n"
+        "inactive, the local values are used as the fallback."; ui_category_closed = 1; > = 0;
 
 uniform float EFX_VL_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Camera Projection"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View\n"
-        "Source is Custom, or when the Framework is inactive;\n"
-        "otherwise the\n"
-        "Framework vertical field of view is inherited."; > = 75.0;
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
 
 uniform int EFX_VL_FieldOfViewAxis < ui_category = "Camera Projection"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Axis convention for the local Camera Field of View. Used\n"
-        "when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
-        "inactive; the\n"
-        "Framework field of view is always vertical."; > = 0;
-
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1174,99 +945,76 @@ uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = 
 
 uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Global spatial multiplier on the light's footprint: scales\n"
-        "the Light\n"
-        "Size core radius, the Bloom halo radius and the falloff\n"
-        "reach\n"
-        "together. 1.0 (the default) keeps the calibrated sizes; 0.25\n"
-        "=\n"
-        "quarter-size footprint; 4 = quadruple."; > = 1.0;
+        "the Light Size core radius, the Bloom halo radius and the\n"
+        "falloff reach together. 1.0 (the default) keeps the\n"
+        "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
+        "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable\n"
-        "Virtual Lights on, this light enabled with nonzero\n"
-        "Intensity,\n"
-        "Positioning Space = World Space, and the Framework's Motion\n"
-        "Vectors\n"
-        "provider enabled and publishing valid current-frame vectors."; > = 1.0;
+        "Requires Enable Virtual Lights on, this light enabled with\n"
+        "nonzero Intensity, Positioning Space = World Space, and\n"
+        "the Framework's Motion Vectors provider enabled and\n"
+        "publishing valid current-frame vectors."; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "light response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light3Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Overall brightness of this light. 0 disables the light and\n"
-        "skips its\n"
-        "occlusion march; higher values increase its emitted\n"
-        "contribution."; > = 0.0;
+        "skips its occlusion march; higher values increase its\n"
+        "emitted contribution."; > = 0.0;
 
 uniform float  EFX_VL_Light3Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
-        "point), in\n"
-        "fractions of the screen's larger dimension and scaled by the\n"
-        "Positioning Scale. 0 (the default) keeps the default\n"
-        "rendering (no\n"
-        "hard core - the glow is the pure Bloom halo); 0.05 = a small\n"
-        "sun-like\n"
-        "disc; 0.5 = a huge core."; > = 0.0;
+        "point), in fractions of the screen's larger dimension and\n"
+        "scaled by the Positioning Scale. 0 (the default) keeps the\n"
+        "default rendering (no hard core - the glow is the pure\n"
+        "Bloom halo); 0.05 = a small sun-like disc; 0.5 = a huge\n"
+        "core."; > = 0.0;
 
 uniform float  EFX_VL_Light3Softness    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The light's edge softness (penumbra). 0 = hard edge; 1.0 =\n"
-        "fully soft\n"
-        "gradient. Controls the smoothstep transition at the glow's\n"
-        "boundary\n"
-        "(both the core disc and the bloom falloff)."; > = 0.5;
+        "fully soft gradient. Controls the smoothstep transition at\n"
+        "the glow's boundary (both the core disc and the bloom\n"
+        "falloff)."; > = 0.5;
 
 uniform float  EFX_VL_Light3Bloom       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Bloom Radius"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's bloom halo radius (the spatial extent of the\n"
-        "wide\n"
-        "scattered glow), in fractions of the screen's larger\n"
-        "dimension and\n"
-        "scaled by the Positioning Scale. The halo's ENERGY is the\n"
-        "product of\n"
-        "Scattering Intensity and Glow Intensity (its spatial extent\n"
-        "is this\n"
-        "radius alone)."; > = 0.15;
+        "wide scattered glow), in fractions of the screen's larger\n"
+        "dimension and scaled by the Positioning Scale. The halo's\n"
+        "ENERGY is the product of Scattering Intensity and Glow\n"
+        "Intensity (its spatial extent is this radius alone)."; > = 0.15;
 
 uniform float  EFX_VL_Light3Luminescence< __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Luminescence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the light responds to scene brightness (the\n"
-        "scene-brightness\n"
-        "reactivity). At 0 the light is independent of scene\n"
-        "brightness; at 1.0\n"
-        "the light's contribution is boosted where the scene is\n"
-        "bright (the\n"
+        "scene-brightness reactivity). At 0 the light is\n"
+        "independent of scene brightness; at 1.0 the light's\n"
+        "contribution is boosted where the scene is bright (the\n"
         "light glows brighter against illuminated scene areas)."; > = 0.0;
 
 uniform float  EFX_VL_Light3Attenuation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Distance Attenuation"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
         "The inverse falloff of the light over its view-space\n"
-        "distance to the\n"
-        "shading pixel: the contribution divides by (1 + distance x\n"
-        "Attenuation). 0 (the default) disables the falloff entirely\n"
-        "(uniform\n"
-        "glow); higher values make the light fall off realistically\n"
-        "with scene\n"
-        "distance, so nearby geometry receives most of the\n"
-        "illumination."; > = 0.0;
+        "distance to the shading pixel: the contribution divides by\n"
+        "(1 + distance x Attenuation). 0 (the default) disables the\n"
+        "falloff entirely (uniform glow); higher values make the\n"
+        "light fall off realistically with scene distance, so\n"
+        "nearby geometry receives most of the illumination."; > = 0.0;
 
 uniform float  EFX_VL_Light3DepthPerception     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Depth Perception"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's depth-band attenuation (the Volumetric\n"
-        "depth-perception\n"
-        "principle): the light's contribution fades across pixels\n"
-        "whose depth\n"
-        "leaves the light's own Z plane, so a light resting on a\n"
-        "background\n"
-        "wall does not glow over foreground objects crossing it."; > = 0.0;
+        "depth-perception principle): the light's contribution\n"
+        "fades across pixels whose depth leaves the light's own Z\n"
+        "plane, so a light resting on a background wall does not\n"
+        "glow over foreground objects crossing it."; > = 0.0;
 
 uniform float  EFX_VL_Light3AmbientResponse     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Ambient Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the scene's overall ambient brightness lifts THIS\n"
-        "light's\n"
-        "baseline intensity. At 0 the light is at its raw intensity;\n"
-        "at 1.0 the\n"
-        "light receives up to double intensity in the brightest scene\n"
-        "regions\n"
-        "(the scene's ambient brightness amplifies the glow). This\n"
-        "light's\n"
+        "light's baseline intensity. At 0 the light is at its raw\n"
+        "intensity; at 1.0 the light receives up to double\n"
+        "intensity in the brightest scene regions (the scene's\n"
+        "ambient brightness amplifies the glow). This light's\n"
         "brightness reactivity, distinct from its Luminescence\n"
         "slider."; > = 0.0;
 
@@ -1276,265 +1024,199 @@ uniform float  EFX_VL_Light3SurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "color while keeping its energy bounded."; > = 0.0;
 
 uniform float  EFX_VL_Light3Glow < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Glow Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's independent GLOW control: the energy multiplier\n"
-        "on the\n"
-        "bloom halo (the direct bloom read around the source),\n"
-        "decoupled from\n"
-        "the volumetric in-scatter that Scattering Intensity also\n"
-        "drives."; > = 0.0;
+        "THIS light's independent GLOW control: the energy\n"
+        "multiplier on the bloom halo (the direct bloom read around\n"
+        "the source), decoupled from the volumetric in-scatter that\n"
+        "Scattering Intensity also drives."; > = 0.0;
 
 uniform float  EFX_VL_Light3Scattering          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Strength of this light's scattered halo and volumetric\n"
-        "in-scattering.\n"
-        "0 disables scattered radiance; higher values increase the\n"
-        "glow. The\n"
-        "source core is unaffected."; > = 0.0;
+        "in-scattering. 0 disables scattered radiance; higher\n"
+        "values increase the glow. The source core is unaffected."; > = 0.0;
 
 uniform float  EFX_VL_Light3BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "THIS light's scene luminance threshold above which its\n"
-        "luminescence\n"
-        "response activates. Scene pixels brighter than this\n"
-        "threshold drive\n"
-        "this light's Luminescence response (its contribution is\n"
-        "boosted where\n"
-        "the scene is bright, creating the reactive glow). Each light\n"
-        "resolves\n"
-        "its own gate through the shared BrightnessGate core. 0.65 is\n"
-        "the\n"
-        "balanced default."; > = 0.65;
+        "luminescence response activates. Scene pixels brighter\n"
+        "than this threshold drive this light's Luminescence\n"
+        "response (its contribution is boosted where the scene is\n"
+        "bright, creating the reactive glow). Each light resolves\n"
+        "its own gate through the shared BrightnessGate core. 0.65\n"
+        "is the balanced default."; > = 0.65;
 
 uniform float  EFX_VL_Light3LuminanceResponse   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light scene-brightness response. 0 ignores scene\n"
-        "luminance; 1.0 is unit response; 1.2 is the shared default,\n"
-        "and higher\n"
-        "values amplify the response."; > = 1.2;
+        "Scales this light scene-brightness response. 0 ignores\n"
+        "scene luminance; 1.0 is unit response; 1.2 is the shared\n"
+        "default, and higher values amplify the response."; > = 1.2;
 
 uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes THIS light's scene-driven response after its\n"
-        "Brightness\n"
-        "Threshold gate. Below 1 flattens the response; above 1 makes\n"
-        "bright\n"
-        "regions contribute more strongly and dim regions less. The\n"
-        "light's\n"
-        "base emission and spatial falloff are unaffected. 1.0\n"
-        "preserves the\n"
-        "current lighting response."; > = 1.0;
+        "Brightness Threshold gate. Below 1 flattens the response;\n"
+        "above 1 makes bright regions contribute more strongly and\n"
+        "dim regions less. The light's base emission and spatial\n"
+        "falloff are unaffected. 1.0 preserves the current lighting\n"
+        "response."; > = 1.0;
 
 uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
-        "routed\n"
-        "through the shared phase-response core (the same law the\n"
-        "Volumetric\n"
-        "Fog and Dust consumers use). Positive values produce\n"
-        "forward-scattering (the glow concentrates in the direction\n"
-        "of bright\n"
-        "scene content); negative values back-scatter; 0 (the\n"
-        "default) is\n"
-        "isotropic and costs nothing."; > = 0.0;
+        "routed through the shared phase-response core (the same\n"
+        "law the Volumetric Fog and Dust consumers use). Positive\n"
+        "values produce forward-scattering (the glow concentrates\n"
+        "in the direction of bright scene content); negative values\n"
+        "back-scatter; 0 (the default) is isotropic and costs\n"
+        "nothing."; > = 0.0;
 
 uniform int EFX_VL_Light3HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Highlights"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "highlights."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure highlights."; > = 0;
 
 uniform float  EFX_VL_Light3Highlights      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Creates HIGHLIGHTS on objects blocking THIS light's rays\n"
-        "(the streaks\n"
-        "that wrap around an occluder's silhouette). The light sits\n"
-        "at its\n"
-        "scene position; scene objects occlude it and its glow passes\n"
-        "AROUND\n"
-        "the occluder's silhouette as a halo."; > = 0.0;
+        "(the streaks that wrap around an occluder's silhouette).\n"
+        "The light sits at its scene position; scene objects\n"
+        "occlude it and its glow passes AROUND the occluder's\n"
+        "silhouette as a halo."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Minimum brightness of THIS light's resolved field required\n"
-        "for its\n"
-        "occluder-edge highlight enhancement. Independent of\n"
-        "Highlights (the\n"
-        "boost intensity), the light's base Intensity and the scene\n"
-        "Brightness\n"
-        "Threshold (the separate luminescence gate). 0 disables\n"
-        "threshold\n"
-        "qualification and preserves the existing highlight result."; > = 0.0;
+        "for its occluder-edge highlight enhancement. Independent\n"
+        "of Highlights (the boost intensity), the light's base\n"
+        "Intensity and the scene Brightness Threshold (the separate\n"
+        "luminescence gate). 0 disables threshold qualification and\n"
+        "preserves the existing highlight result."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the\n"
-        "highlight radius around the occluder's silhouette (a\n"
-        "sub-surface-scattering-like outward bleed). 0 (the default)\n"
-        "keeps the\n"
-        "1-pixel cross kernel; 1.0 triples the kernel radius."; > = 0.0;
+        "extending the highlight radius around the occluder's\n"
+        "silhouette (a sub-surface-scattering-like outward bleed).\n"
+        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
+        "triples the kernel radius."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers\n"
-        "the highlight into the surrounding glow instead of the hard\n"
-        "linear\n"
-        "ramp. 0 (the default) keeps the linear\n"
-        "saturate(edgeMagnitude x 20)\n"
-        "ramp; higher values widen the smoothstep transition."; > = 0.0;
+        "diffusion): feathers the highlight into the surrounding\n"
+        "glow instead of the hard linear ramp. 0 (the default)\n"
+        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
+        "values widen the smoothstep transition."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Dilates THIS light's highlight band outward from the\n"
-        "occluder's\n"
-        "silhouette (the sub-surface-scatter band width): a second,\n"
-        "wider\n"
-        "depth-edge cross is max'd into the detection, so the\n"
-        "full-strength\n"
-        "highlight extends up to 3x farther around the occluder while\n"
-        "the base\n"
-        "cross keeps the crisp detection."; > = 0.0;
+        "occluder's silhouette (the sub-surface-scatter band\n"
+        "width): a second, wider depth-edge cross is max'd into the\n"
+        "detection, so the full-strength highlight extends up to 3x\n"
+        "farther around the occluder while the base cross keeps the\n"
+        "crisp detection."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS light's\n"
-        "highlight\n"
-        "lands on (how the highlight interacts with the object's edge\n"
-        "and the\n"
-        "surrounding environment). 0.5 (the default) keeps the\n"
-        "default\n"
-        "both-sides band (bit-identical)."; > = 0.5;
+        "Selects which side of the occluder's silhouette THIS\n"
+        "light's highlight lands on (how the highlight interacts\n"
+        "with the object's edge and the surrounding environment).\n"
+        "0.5 (the default) keeps the default both-sides band\n"
+        "(bit-identical)."; > = 0.5;
 
 uniform float  EFX_VL_Light3HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5 (the\n"
-        "default)\n"
-        "is the neutral linear concentration (bit-identical); 1.0\n"
-        "tightens the\n"
-        "concentration into tight, glossy specular beads at the\n"
-        "strongest depth\n"
-        "edges (a bounded exponent of 4); 0.0 broadens it into a\n"
-        "wide, diffuse\n"
-        "bounce wash (an exponent of 0.25)."; > = 0.5;
+        "The energy concentration of THIS light's highlight: 0.5\n"
+        "(the default) is the neutral linear concentration\n"
+        "(bit-identical); 1.0 tightens the concentration into\n"
+        "tight, glossy specular beads at the strongest depth edges\n"
+        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
+        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
 
 uniform float  EFX_VL_Light3HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND\n"
-        "the main highlight band, simulating the highlight's light\n"
-        "bouncing off\n"
-        "the occluder's surface and illuminating its surroundings\n"
-        "(bounced\n"
-        "surface lighting / light wrap)."; > = 0.0;
+        "glow AROUND the main highlight band, simulating the\n"
+        "highlight's light bouncing off the occluder's surface and\n"
+        "illuminating its surroundings (bounced surface lighting /\n"
+        "light wrap)."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial\n"
-        "softening - a diagonal ring (up to 3x the detection radius)\n"
-        "is\n"
-        "averaged with the axial edge response (the 8-neighbor\n"
-        "isotropic mean),\n"
-        "so the band diffuses like light scattered through a frosted\n"
-        "medium\n"
-        "(the sub-surface diffusion read): the peak softens and the\n"
-        "extent\n"
-        "widens."; > = 0.0;
+        "spatial softening - a diagonal ring (up to 3x the\n"
+        "detection radius) is averaged with the axial edge response\n"
+        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
+        "light scattered through a frosted medium (the sub-surface\n"
+        "diffusion read): the peak softens and the extent widens."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
-        "(normalized\n"
-        "linearized depth): highlights ride at full strength up to\n"
-        "this depth\n"
-        "and fade beyond it. 0.0 (the default) starts the fade from\n"
-        "the camera\n"
-        "plane; higher values extend the full-strength highlight band\n"
-        "deeper\n"
-        "into the scene before the fade begins."; > = 0.0;
+        "(normalized linearized depth): highlights ride at full\n"
+        "strength up to this depth and fade beyond it. 0.0 (the\n"
+        "default) starts the fade from the camera plane; higher\n"
+        "values extend the full-strength highlight band deeper into\n"
+        "the scene before the fade begins."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The span of THIS light's highlight fade, measured from the\n"
-        "Highlight\n"
-        "Depth Bias above: the suppression is a smoothstep from\n"
-        "(bias) to (bias\n"
-        "+ falloff), so the highlights fade to zero over exactly this\n"
-        "depth\n"
-        "span."; > = 1.0;
+        "Highlight Depth Bias above: the suppression is a\n"
+        "smoothstep from (bias) to (bias + falloff), so the\n"
+        "highlights fade to zero over exactly this depth span."; > = 1.0;
 
 uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure color response."; > = 0;
 
 uniform int EFX_VL_Light3ColorPreset < ui_category = "Virtual Light 3"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use this light's\n"
-        "Color\n"
-        "control as the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use this\n"
+        "light's Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_VL_Light3Color       < ui_category = "Virtual Light 3"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
         "The light's emitted color tint, in linear RGB (0-1 per\n"
-        "channel). Multiplied with the Intensity and the glow falloff\n"
-        "to produce the\n"
-        "final emitted color. Used when this light's Color Preset is\n"
-        "Custom;\n"
-        "the default matches this light's Natural preset, so Custom\n"
-        "starts\n"
-        "exactly where Natural is."; > = float3(1.0, 0.6, 0.8);
+        "channel). Multiplied with the Intensity and the glow\n"
+        "falloff to produce the final emitted color. Used when this\n"
+        "light's Color Preset is Custom; the default matches this\n"
+        "light's Natural preset, so Custom starts exactly where\n"
+        "Natural is."; > = float3(1.0, 0.6, 0.8);
 
 uniform float  EFX_VL_Light3ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's chroma adaptation: progressively couples the\n"
-        "light's\n"
-        "emission color toward the scene's dominant light-source\n"
-        "chromaticity\n"
-        "(the shared 8-tap luminance-weighted ring estimate, fetched\n"
-        "once per\n"
-        "pixel for all three lights), keeping the emission's own\n"
-        "luminance -\n"
-        "warm scene light warms the glow, cool light cools it."; > = 0.0;
+        "light's emission color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate, fetched once per pixel\n"
+        "for all three lights), keeping the emission's own\n"
+        "luminance - warm scene light warms the glow, cool light\n"
+        "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light3ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's luminance-preserving scattering tint: drives\n"
-        "the light's\n"
-        "emitted field brightness with the local scene luminance\n"
-        "while keeping\n"
-        "its chroma offsets - bright scene sources genuinely tint\n"
-        "this light's\n"
-        "glow around them (the Volumetric Fog scattering law, routed\n"
-        "through\n"
-        "the shared ScatteringTint core)."; > = 0.0;
+        "the light's emitted field brightness with the local scene\n"
+        "luminance while keeping its chroma offsets - bright scene\n"
+        "sources genuinely tint this light's glow around them (the\n"
+        "Volumetric Fog scattering law, routed through the shared\n"
+        "ScatteringTint core)."; > = 0.0;
 
 uniform float  EFX_VL_Light3AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends THIS light's emitted field toward a bounded\n"
-        "wide-radius ambient\n"
-        "estimate of the environment (the shared AmbientColor core -\n"
-        "a\n"
-        "fixed-radius 9-tap pixel-isotropic ring around the pixel,\n"
-        "fetched once\n"
-        "per frame-pixel for all three lights): the light inherits\n"
-        "the\n"
+        "wide-radius ambient estimate of the environment (the\n"
+        "shared AmbientColor core - a fixed-radius 9-tap\n"
+        "pixel-isotropic ring around the pixel, fetched once per\n"
+        "frame-pixel for all three lights): the light inherits the\n"
         "environment's chroma and illumination."; > = 0.0;
 
 uniform float EFX_VL_Light3AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's aerial-perspective color drift: progressively\n"
-        "shifts its\n"
-        "emitted color toward the shared atmospheric palette with\n"
-        "depth,\n"
-        "without changing its luminance. Independent of Atmospheric\n"
-        "Perspective, which shapes the light's scattering intensity.\n"
-        "0 (the\n"
-        "default) keeps the emitted color unchanged."; > = 0.0;
+        "shifts its emitted color toward the shared atmospheric\n"
+        "palette with depth, without changing its luminance.\n"
+        "Independent of Atmospheric Perspective, which shapes the\n"
+        "light's scattering intensity. 0 (the default) keeps the\n"
+        "emitted color unchanged."; > = 0.0;
 
 uniform float  EFX_VL_Light3Saturation           < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Chroma shaping of THIS light's emitted field: 1.0 (the\n"
-        "default) is\n"
-        "exactly neutral; below 1.0 the light desaturates toward its\n"
-        "own luma\n"
-        "(cinematic aerial perspective); above 1.0 the chroma is\n"
-        "exaggerated\n"
-        "for stylized atmospheres. Brightness stays constant (the\n"
-        "luma pivot)."; > = 1.0;
+        "default) is exactly neutral; below 1.0 the light\n"
+        "desaturates toward its own luma (cinematic aerial\n"
+        "perspective); above 1.0 the chroma is exaggerated for\n"
+        "stylized atmospheres. Brightness stays constant (the luma\n"
+        "pivot)."; > = 1.0;
 
 uniform float  EFX_VL_Light3CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "CA Visibility"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "THIS light's additive chromatic-aberration enhancement,\n"
-        "active while\n"
-        "Override Chromatic Aberration is enabled (the same\n"
-        "per-feature CA\n"
-        "Visibility pattern as the Adaptive Lens Sprite / Anamorphic\n"
-        "/ Vignette\n"
-        "sliders)."; > = 0.0;
+        "active while Override Chromatic Aberration is enabled (the\n"
+        "same per-feature CA Visibility pattern as the Adaptive\n"
+        "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
 uniform int EFX_VL_Light3AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animation"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "animation."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure animation."; > = 0;
 
 uniform int    EFX_VL_Light3AnimMode    < ui_category = "Virtual Light 3"; ui_label = "Animation"; ui_type = "combo"; ui_items = "Static\0Orbit\0Drift\0Pulse\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "Sets a light's movement mode: Static, Orbit, Drift, Pulse,\n"
@@ -1542,19 +1224,15 @@ uniform int    EFX_VL_Light3AnimMode    < ui_category = "Virtual Light 3"; ui_la
 
 uniform float  EFX_VL_Light3AnimSpeed   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anim Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The animation speed multiplier for the selected movement\n"
-        "mode (and the\n"
-        "shared turbulence/gust envelopes)."; > = 0.3;
+        "mode (and the shared turbulence/gust envelopes)."; > = 0.3;
 
 uniform float  EFX_VL_Light3AnimStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the amplitude of the selected movement mode (the\n"
-        "orbit radius,\n"
-        "the drift reach, the turbulence displacement and the Pulse\n"
-        "intensity\n"
-        "modulation alike - the pulse envelope rides this strength).\n"
-        "1.0 (the\n"
-        "default) keeps the calibrated amplitudes; 0 collapses the\n"
-        "movement AND\n"
-        "the pulse to a static, constant-intensity anchor."; > = 1.0;
+        "orbit radius, the drift reach, the turbulence displacement\n"
+        "and the Pulse intensity modulation alike - the pulse\n"
+        "envelope rides this strength). 1.0 (the default) keeps the\n"
+        "calibrated amplitudes; 0 collapses the movement AND the\n"
+        "pulse to a static, constant-intensity anchor."; > = 1.0;
 
 uniform float EFX_VL_Light3Turbulence <
     __UNIFORM_SLIDER_FLOAT1
@@ -1562,16 +1240,12 @@ uniform float EFX_VL_Light3Turbulence <
     ui_label = "Turbulence";
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "THIS light's turbulence envelope (the Volumetric Dust motion\n"
-        "model): a\n"
-        "value-noise flow field displaces the animated light path, so\n"
-        "the\n"
-        "movement reads as organic air response instead of a pure\n"
-        "Lissajous\n"
-        "curve. Consumed by this light's Drift + Turbulence and Drift\n"
-        "+\n"
-        "Turbulence + Gusts animation modes; scaled by its Motion\n"
-        "Strength.";
+        "THIS light's turbulence envelope (the Volumetric Dust\n"
+        "motion model): a value-noise flow field displaces the\n"
+        "animated light path, so the movement reads as organic air\n"
+        "response instead of a pure Lissajous curve. Consumed by\n"
+        "this light's Drift + Turbulence and Drift + Turbulence +\n"
+        "Gusts animation modes; scaled by its Motion Strength.";
 > = 0.35;
 
 uniform float EFX_VL_Light3Gusts <
@@ -1581,41 +1255,30 @@ uniform float EFX_VL_Light3Gusts <
     ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "THIS light's gust envelope (the Volumetric Dust motion\n"
-        "model):\n"
-        "periodic wind surges lift the light's intensity and push its\n"
-        "drift\n"
-        "direction in believable pulses. Consumed by this light's\n"
-        "Drift + Gusts\n"
-        "and Drift + Turbulence + Gusts animation modes; scaled by\n"
-        "its Motion\n"
+        "model): periodic wind surges lift the light's intensity\n"
+        "and push its drift direction in believable pulses.\n"
+        "Consumed by this light's Drift + Gusts and Drift +\n"
+        "Turbulence + Gusts animation modes; scaled by its Motion\n"
         "Strength.";
 > = 0.3;
 
-
 // --- Virtual Light 3: Positioning ---
-
 
 // --- Virtual Light 3: Lighting ---
 
 // Shared lighting controls use the same order as Volumetric Fog and Dust.
 
-
 // Per-light geometry, direct intensity, glow and depth-response extensions.
-
 
 // Shared color-atmosphere controls use the same order as Volumetric Fog and Dust.
 
-
 // Per-light optical and chromatic-aberration extensions.
-
 
 // Per-light additive CA Visibility: it enhances the base fringe only
 // where this light contributes and is fully bypassed at zero.
 
-
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
-
 
 // ===========================================================================
 // 6. Ray Tracing (local override group: the occlusion implementations and
@@ -1623,111 +1286,84 @@ uniform float EFX_VL_Light3Gusts <
 // ===========================================================================
 uniform bool EFX_VL_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
         "When enabled, this effect runs its own occlusion\n"
-        "implementation\n"
-        "(selected below) regardless of the global Enable Ray Tracing\n"
-        "toggle in\n"
-        "'EchelonFX | Framework'. The override IS the enable - there\n"
-        "is no\n"
-        "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
+        "implementation (selected below) regardless of the global\n"
+        "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
+        "override IS the enable - there is no separate local Enable\n"
+        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
 uniform int EFX_VL_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Binary Occlusion Rays\0Standard Ray Tracing (Light-Shaft Occlusion)\0Volumetric Raymarching\0"; ui_tooltip =
-        "Selects each light's visibility estimator. Binary Occlusion\n"
-        "Rays are the lowest-cost hard visibility path; Standard Ray\n"
-        "Tracing adds partial attenuation for thin and shallow\n"
-        "blockers; Volumetric Raymarching also gathers in-scattered\n"
-        "scene light along the ray. The volumetric mode performs\n"
-        "additional sampling, and all ray/step budgets scale with\n"
-        "Quality."; > = 0;
+        "Selects each light's visibility estimator. Binary\n"
+        "Occlusion Rays are the lowest-cost hard visibility path;\n"
+        "Standard Ray Tracing adds partial attenuation for thin and\n"
+        "shallow blockers; Volumetric Raymarching also gathers\n"
+        "in-scattered scene light along the ray. The volumetric\n"
+        "mode performs additional sampling, and all ray/step\n"
+        "budgets scale with Quality."; > = 0;
 uniform float EFX_VL_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "The occlusion march reach toward each light, as a multiplier\n"
-        "of the\n"
-        "pixel-to-light distance: 1.0 (the default) marches the full\n"
-        "path to\n"
-        "the light; 0.25 marches a quarter of the way (only the\n"
-        "closest\n"
-        "blockers register); above 1.0 the probes extend past the\n"
-        "light so\n"
-        "occluders farther along the view ray are detected while each\n"
-        "probe\n"
+        "The occlusion march reach toward each light, as a\n"
+        "multiplier of the pixel-to-light distance: 1.0 (the\n"
+        "default) marches the full path to the light; 0.25 marches\n"
+        "a quarter of the way (only the closest blockers register);\n"
+        "above 1.0 the probes extend past the light so occluders\n"
+        "farther along the view ray are detected while each probe\n"
         "step becomes coarser."; > = 1.0;
 uniform int EFX_VL_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
-        "Off disables jitter and keeps the light occlusion probes at\n"
-        "their\n"
-        "unoffset deterministic positions. Interleaved Gradient\n"
-        "selects the\n"
-        "procedural IGN phase and enables frame-to-frame golden-ratio\n"
-        "rotation. Blue Noise selects the shared blue-noise phase and\n"
-        "enables the same\n"
-        "rotation."; > = 0;
+        "Off disables jitter and keeps the light occlusion probes\n"
+        "at their unoffset deterministic positions. Interleaved\n"
+        "Gradient selects the procedural IGN phase and enables\n"
+        "frame-to-frame golden-ratio rotation. Blue Noise selects\n"
+        "the shared blue-noise phase and enables the same rotation."; > = 0;
 uniform int EFX_VL_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing: Advanced"; ui_tooltip =
         "Section label for the shared ray/step contract controls."; > = 0;
 uniform float EFX_VL_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales how the march distributes its probes over the ray\n"
-        "length: 1.0\n"
-        "(the default) spreads the quality-scaled step count evenly\n"
-        "across the\n"
-        "reach; values below 1.0 concentrate the probes near the\n"
-        "receiver\n"
-        "(coarse far field); values above 1.0 stretch the probes\n"
-        "toward the\n"
+        "length: 1.0 (the default) spreads the quality-scaled step\n"
+        "count evenly across the reach; values below 1.0\n"
+        "concentrate the probes near the receiver (coarse far\n"
+        "field); values above 1.0 stretch the probes toward the\n"
         "light (fine far field) - the same coverage law the shared\n"
-        "march\n"
-        "taxonomy exposes."; > = 1.0;
+        "march taxonomy exposes."; > = 1.0;
 uniform float EFX_VL_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip =
         "Sets the depth thickness used to attenuate light behind\n"
         "blockers. Higher values soften visibility across thin or\n"
         "shallow occluders; 0 uses a hard test."; > = 0.02;
 uniform float EFX_VL_RTOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The Beer-Lambert optical depth of the Volumetric Raymarching\n"
-        "implementation's glow absorption: the collected in-scatter\n"
-        "is\n"
-        "extinguished through this density along the marched path\n"
-        "(higher\n"
-        "values concentrate the glow near the light, lower values let\n"
-        "the\n"
-        "collected scene light travel farther)."; > = 1.0;
+        "The Beer-Lambert optical depth of the Volumetric\n"
+        "Raymarching implementation's glow absorption: the\n"
+        "collected in-scatter is extinguished through this density\n"
+        "along the marched path (higher values concentrate the glow\n"
+        "near the light, lower values let the collected scene light\n"
+        "travel farther)."; > = 1.0;
 
 // ===========================================================================
 // 7. Adaptive Sampling (local override group: the shared budget policy)
 // ===========================================================================
 uniform bool EFX_VL_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below\n"
-        "instead of the global setting published by the 'EchelonFX |\n"
-        "Framework'\n"
-        "effect's Adaptive Sampling group. Disabled by default: the\n"
-        "effect follows the framework's global Enable\n"
-        "Adaptive Sampling master switch (Fixed Quality while that\n"
-        "switch is\n"
-        "off).";  ui_category_closed = 1;> = false;
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch\n"
+        "(Fixed Quality while that switch is off).";  ui_category_closed = 1;> = false;
 uniform int EFX_VL_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
-        "The local default sampling policy for the occlusion marches.\n"
-        "Fixed\n"
-        "Quality keeps the quality ladder's budget; Depth/Edge\n"
-        "Adaptive weights\n"
-        "it by the local depth-edge complexity (the shared\n"
-        "cross-Sobel the\n"
-        "Shaft Highlight system also builds on); Frame-Time Guard\n"
-        "scales it by\n"
-        "the measured frame time against the target; Hybrid combines\n"
+        "The local default sampling policy for the occlusion\n"
+        "marches. Fixed Quality keeps the quality ladder's budget;\n"
+        "Depth/Edge Adaptive weights it by the local depth-edge\n"
+        "complexity (the shared cross-Sobel the Shaft Highlight\n"
+        "system also builds on); Frame-Time Guard scales it by the\n"
+        "measured frame time against the target; Hybrid combines\n"
         "both."; > = 0;
 uniform float EFX_VL_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "The frame-time target of the Frame-Time Guard policy: when\n"
-        "the\n"
-        "measured frame time exceeds this target the march budgets\n"
-        "scale down\n"
-        "toward the minimum budget ratio."; > = 16.7;
+        "the measured frame time exceeds this target the march\n"
+        "budgets scale down toward the minimum budget ratio."; > = 16.7;
 uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "The floor of the frame-time-scaled budgets, as a ratio of\n"
-        "the\n"
-        "requested count (the same shared floor the other\n"
-        "adaptive-sampling\n"
-        "consumers apply). This effect's LOCAL floor applies while\n"
-        "Override\n"
-        "Adaptive Sampling is enabled; with the override off the\n"
-        "framework's\n"
-        "own global floor (its Adaptive Sampling group) is consumed\n"
-        "instead,\n"
-        "and this slider is inert."; > = 0.5;
+        "the requested count (the same shared floor the other\n"
+        "adaptive-sampling consumers apply). This effect's LOCAL\n"
+        "floor applies while Override Adaptive Sampling is enabled;\n"
+        "with the override off the framework's own global floor\n"
+        "(its Adaptive Sampling group) is consumed instead, and\n"
+        "this slider is inert."; > = 0.5;
 
 // ===========================================================================
 // 8. Blending (centralized EchelonFX blending + standardized local override)
@@ -1737,13 +1373,12 @@ uniform bool  EFX_VL_OverrideBlend < ui_category = "Blending"; ui_category_toggl
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_VL_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Final mix between the game image and the composited virtual\n"
-        "lights\n"
-        "result."; > = 1.0;
+        "Final mix between the game image and the composited\n"
+        "virtual lights result."; > = 1.0;
 
 // ===========================================================================
 // 9. Film Grain (centralized EchelonFX grain + standardized local override)
@@ -1753,9 +1388,9 @@ uniform bool EFX_VL_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_VL_Grain <
     ui_category = "Film Grain";
@@ -1763,44 +1398,35 @@ uniform int EFX_VL_Grain <
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system.";
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
 > = 0;
 uniform float EFX_VL_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_VL_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_VL_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_VL_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_VL_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_VL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 // ===========================================================================
 // 10. Depth Buffer (centralized EchelonFX depth system + local override)
@@ -1811,27 +1437,22 @@ uniform bool  EFX_VL_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the virtual lights render, in ReShade\n"
-        "normalized\n"
-        "linearized depth. Full Screen preserves full-frame behavior\n"
-        "at zero\n"
-        "extra gate cost; the named presets gate the lights to one\n"
-        "depth band\n"
-        "of the scene; Custom Range uses the two sliders below."; > = 0;
+        "normalized linearized depth. Full Screen preserves\n"
+        "full-frame behavior at zero extra gate cost; the named\n"
+        "presets gate the lights to one depth band of the scene;\n"
+        "Custom Range uses the two sliders below."; > = 0;
 uniform float EFX_VL_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset, in\n"
-        "normalized\n"
-        "linearized depth (0 = near plane). Ignored by the other\n"
-        "presets."; > = 0.0;
+        "normalized linearized depth (0 = near plane). Ignored by\n"
+        "the other presets."; > = 0.0;
 uniform float EFX_VL_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in normalized\n"
-        "linearized depth (1 = far plane / sky). Ignored by the other\n"
-        "presets."; > = 1.0;
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth (1 = far plane / sky). Ignored\n"
+        "by the other presets."; > = 1.0;
 uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Width of the smooth transition at both culling points. 0\n"
-        "produces a\n"
-        "hard step; larger values feather the near/far boundaries so\n"
-        "the gate\n"
-        "never shows as a visible edge."; > = 0.02;
+        "produces a hard step; larger values feather the near/far\n"
+        "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ===========================================================================
 // 11. Chromatic Aberration (the CA framework integration)
@@ -1841,25 +1462,21 @@ uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_c
         "chromatic-aberration settings within its active region.\n"
         "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
-        "Selects the chromatic-aberration style used in this effect's\n"
-        "active region. None disables the fringe; the other options\n"
-        "change how the color channels are displaced."; > = 0;
+        "Selects the chromatic-aberration style used in this\n"
+        "effect's active region. None disables the fringe; the\n"
+        "other options change how the color channels are displaced."; > = 0;
 uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Displacement magnitude of the selected chromatic-aberration\n"
-        "style. 0\n"
-        "disables the fringing entirely."; > = 0.1;
+        "Displacement magnitude of the selected\n"
+        "chromatic-aberration style. 0 disables the fringing\n"
+        "entirely."; > = 0.1;
 uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Local override for the framework's CA Spread (the spatial\n"
-        "spread of\n"
-        "the chromatic-aberration fringe). 1.0 (the default) keeps\n"
-        "each style's\n"
-        "calibrated displacement; higher values widen the fringe\n"
-        "area; lower\n"
-        "values tighten it. Applies only while 'Override Chromatic\n"
-        "Aberration'\n"
-        "is enabled; otherwise the framework global on control texel\n"
-        "9 is\n"
-        "inherited."; > = 1.0;
+        "spread of the chromatic-aberration fringe). 1.0 (the\n"
+        "default) keeps each style's calibrated displacement;\n"
+        "higher values widen the fringe area; lower values tighten\n"
+        "it. Applies only while 'Override Chromatic Aberration' is\n"
+        "enabled; otherwise the framework global on control texel 9\n"
+        "is inherited."; > = 1.0;
 
 // ===========================================================================
 // 12. Debanding & Dithering (centralized EchelonFX DD + local override)
@@ -1869,55 +1486,42 @@ uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; 
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_DebandMode        < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Virtual lights gradients\n"
-        "are\n"
-        "banding-prone, so the shared system applies here like on\n"
-        "every\n"
-        "integrating effect."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Virtual lights gradients are banding-prone, so\n"
+        "the shared system applies here like on every integrating\n"
+        "effect."; > = 0;
 uniform float EFX_VL_DebandStrength    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0.75;
+        "strength' slider. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_VL_DebandThreshold   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
 uniform int   EFX_VL_DebandSampling    < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector\n"
-        "for the debanding neighborhood. Global follows the shared\n"
-        "quality\n"
-        "level of the 'EchelonFX | Framework' effect. Applies only\n"
-        "while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector for the debanding neighborhood. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int   EFX_VL_DitherMode        < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied after debanding right before the quantizing output\n"
-        "write.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied after debanding right before the\n"
+        "quantizing output write. Applies only while 'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0;
 uniform float EFX_VL_DitherStrength    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int   EFX_VL_OutputBitDepth   < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime macros. Applies only\n"
-        "while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "macros. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0;
 
 // ===========================================================================
 // 13. Debug (centralized EchelonFX debug routing)
@@ -1929,12 +1533,10 @@ uniform int EFX_VL_Debug <
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Light Field\0CA Fringe\0Brightness Gate\0Occlusion\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
         "Diagnostic views; 0-5 follow the shared EchelonFX debug\n"
-        "contract\n"
-        "(Normal, Split Screen A/B against the framework-captured\n"
-        "pristine\n"
-        "frame, Raw Effect, Absolute Difference, Signed Contribution\n"
-        "and the\n"
-        "Depth Buffer layer view).";
+        "contract (Normal, Split Screen A/B against the\n"
+        "framework-captured pristine frame, Raw Effect, Absolute\n"
+        "Difference, Signed Contribution and the Depth Buffer layer\n"
+        "view).";
  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
@@ -2101,9 +1703,6 @@ float EFX_VL_OcclusionMarch(
                 // shines through; the medium's absorption rides only the
                 // unblocked steps, exactly like the shared march core).
 
-                // no consumer: the visibility estimator returns the blocked
-                // fraction and the glow uses the per-step share directly -
-                // the dead multiply per unblocked step is removed.)
                 const float stepT = exp2(-(opticalDepth * stepSpan) * 1.442695);
                 glow += EFX_SampleColor(sampleUV).rgb * (1.0 - blocked) * stepT * stepSpan;
             }
@@ -2246,7 +1845,6 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
                                     impl, steps, stepScale, jitterPhase, thickness,
                                     opticalDepth, marchGlow);
     r.visibility = occ;
-
 
     // Scene Response" section dissolved into the per-light Lighting
     // configurations): the brightness gate, the ambient-lift boost and the

@@ -27,7 +27,6 @@ lighting.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
@@ -44,71 +43,74 @@ lighting.
 //    scene-aware responses both elements read)
 // ===========================================================================
 uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dust Haze\0Dust Motes\0Haze + Motes (Composite)\0"; ui_tooltip =
-        "Selects Dust Haze, Dust Motes, or Haze + Motes. The\n"
-        "composite renders both in one shared volume march; density,\n"
-        "noise, and lighting controls shape each element\n"
-        "independently. Higher march quality and path-traced lighting\n"
-        "increase GPU cost.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                         EchelonFX | Volumetric Dust                         *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Renders depth-aware dust haze and animated motes with optional volumetric\n"
+        "  lighting.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Dust Haze: Renders a depth-aware volumetric haze field.\n"
+        "  2. Dust Motes: Renders animated particles with per-cell lifetime and\n"
+        "      motion.\n"
+        "  3. Haze + Motes (Composite): Combines haze and motes in one shared volume\n"
+        "      march.\n"
+        "\n"
+        "Usage:\n"
+        "  Depth-aware placement uses the game's depth buffer. Volumetric lighting\n"
+        "  is optional.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "March fidelity. The volume march runs 8/12/16/20 steps from\n"
-        "Performance through Ultra (more steps sample the volume more\n"
-        "finely\n"
-        "along the ray at a proportionally higher cost). The Ray\n"
-        "Tracing\n"
-        "layer's ray/step budgets follow the same ladder (rays\n"
-        "2/2/3/4, steps\n"
-        "3/4/6/8). Global follows the shared quality level of the\n"
-        "'EchelonFX |\n"
-        "Framework' effect."; > = 1;
+        "March fidelity. The volume march runs 8/12/16/20 steps\n"
+        "from Performance through Ultra (more steps sample the\n"
+        "volume more finely along the ray at a proportionally\n"
+        "higher cost). The Ray Tracing layer's ray/step budgets\n"
+        "follow the same ladder (rays 2/2/3/4, steps 3/4/6/8).\n"
+        "Global follows the shared quality level of the 'EchelonFX\n"
+        "| Framework' effect."; > = 1;
 
 uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space the dust's noise fields are positioned\n"
-        "in. Both\n"
-        "elements follow this selection; each element scales the\n"
-        "World Space\n"
-        "anchoring through its own Camera Movement Response (in the\n"
-        "Dust Haze /\n"
-        "Dust Mote groups). View Space (Camera-Relative): the\n"
-        "default."; > = 0;
+        "The coordinate space the dust's noise fields are\n"
+        "positioned in. Both elements follow this selection; each\n"
+        "element scales the World Space anchoring through its own\n"
+        "Camera Movement Response (in the Dust Haze / Dust Mote\n"
+        "groups). View Space (Camera-Relative): the default."; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework inherits\n"
-        "the shared\n"
-        "vertical field of view while the Framework is active; Custom\n"
-        "uses the\n"
-        "local Camera Field of View and Field of View Axis controls.\n"
-        "If the\n"
-        "Framework is inactive, the local values are used as the\n"
-        "fallback."; > = 0;
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view while the\n"
+        "Framework is active; Custom uses the local Camera Field of\n"
+        "View and Field of View Axis controls. If the Framework is\n"
+        "inactive, the local values are used as the fallback."; > = 0;
 
 uniform float EFX_Dust_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View\n"
-        "Source is Custom, or when the Framework is inactive;\n"
-        "otherwise the\n"
-        "Framework vertical field of view is inherited."; > = 75.0;
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
 
 uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Axis convention for the local Camera Field of View. Used\n"
-        "when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
-        "inactive; the\n"
-        "Framework field of view is always vertical."; > = 0;
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
-        "sparser\n"
-        "(normalized against each element's march distance; motes\n"
-        "also shrink\n"
-        "with depth). 0 keeps the volume uniform with depth."; > = 0.0;
+        "sparser (normalized against each element's march distance;\n"
+        "motes also shrink with depth). 0 keeps the volume uniform\n"
+        "with depth."; > = 0.0;
 
 uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly both elements adapt to the scene's tone-mapped\n"
-        "brightness: dark scenes have less visible dust, bright\n"
-        "scenes more\n"
-        "(the dust quiets in the dark instead of glowing\n"
-        "artificially). 0\n"
-        "disables the adaptation."; > = 0.0;
+        "How strongly both elements adapt to the scene's\n"
+        "tone-mapped brightness: dark scenes have less visible\n"
+        "dust, bright scenes more (the dust quiets in the dark\n"
+        "instead of glowing artificially). 0 disables the\n"
+        "adaptation."; > = 0.0;
 
 // ===========================================================================
 // 2. Dust Haze (the haze element's own group: every section a radio header
@@ -116,250 +118,183 @@ uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_cat
 //    Noise Field, Lighting, Color, Animation, in that order)
 // ===========================================================================
 
-
 uniform int EFX_Dust_Haze_StructureHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Structure"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "define\n"
-        "haze strength, density, reach, humidity floor and medium\n"
-        "extinction."; ui_category_closed = 1; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below define haze strength, density, reach, humidity floor\n"
+        "and medium extinction."; ui_category_closed = 1; > = 0;
 uniform float EFX_Dust_Haze_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The haze element's master contribution gate. 0 bypasses the\n"
-        "haze\n"
-        "entirely (its march steps, density evaluations and\n"
-        "transmittance are\n"
-        "skipped); 1.0 is the full haze."; > = 0.65;
+        "The haze element's master contribution gate. 0 bypasses\n"
+        "the haze entirely (its march steps, density evaluations\n"
+        "and transmittance are skipped); 1.0 is the full haze."; > = 0.65;
 uniform float EFX_Dust_Haze_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The haze's base volume density multiplier (its Beer-Lambert\n"
-        "extinction\n"
-        "and in-scattering scale with it). Adds to the Humidity floor\n"
-        "of the\n"
-        "Dust Haze: Color section; zero both to neutralize the haze."; > = 0.85;
+        "The haze's base volume density multiplier (its\n"
+        "Beer-Lambert extinction and in-scattering scale with it).\n"
+        "Adds to the Humidity floor of the Dust Haze: Color\n"
+        "section; zero both to neutralize the haze."; > = 0.85;
 uniform float EFX_Dust_Haze_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Max Distance"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "The haze march's maximum reach in view-space units: the\n"
-        "march length\n"
-        "is the scene depth x Max Distance, clamped to Max Distance.\n"
-        "In the\n"
-        "composite the larger of the two elements' distances sets the\n"
-        "shared\n"
-        "march length. Longer marches spread the same step count over\n"
-        "more\n"
-        "distance (coarser sampling per unit)."; > = 65.0;
+        "march length is the scene depth x Max Distance, clamped to\n"
+        "Max Distance. In the composite the larger of the two\n"
+        "elements' distances sets the shared march length. Longer\n"
+        "marches spread the same step count over more distance\n"
+        "(coarser sampling per unit)."; > = 65.0;
 
 uniform float EFX_Dust_Haze_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The haze's Beer-Lambert extinction coefficient: how strongly\n"
-        "the haze\n"
-        "body darkens the scene behind it. The haze density\n"
-        "multiplies this\n"
-        "coefficient inside its own transmittance (the haze never\n"
-        "dims the\n"
-        "motes' radiance)."; > = 0.28;
+        "The haze's Beer-Lambert extinction coefficient: how\n"
+        "strongly the haze body darkens the scene behind it. The\n"
+        "haze density multiplies this coefficient inside its own\n"
+        "transmittance (the haze never dims the motes' radiance)."; > = 0.28;
 
 uniform float EFX_Dust_Haze_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Adds a baseline density floor to the haze (a humid, heavy\n"
-        "air read).\n"
-        "The floor joins the haze's base Density before the march;\n"
-        "zero both to\n"
-        "neutralize the haze."; > = 0.0;
+        "air read). The floor joins the haze's base Density before\n"
+        "the march; zero both to neutralize the haze."; > = 0.0;
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied to\n"
-        "the haze\n"
-        "noise field. Requires Positioning Space = World Space and\n"
-        "the\n"
-        "Framework's Motion Vectors provider enabled and publishing\n"
-        "valid\n"
-        "current-frame vectors; the haze Wind system must also be\n"
-        "active."; > = 1.0;
+        "Scales the World Space camera-motion compensation applied\n"
+        "to the haze noise field. Requires Positioning Space =\n"
+        "World Space and the Framework's Motion Vectors provider\n"
+        "enabled and publishing valid current-frame vectors; the\n"
+        "haze Wind system must also be active."; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "shape the\n"
-        "haze's noise field: its scale, its contrast shaping and its\n"
-        "dark-scene\n"
-        "floor."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below shape the haze's noise field: its scale, its\n"
+        "contrast shaping and its dark-scene floor."; > = 0;
 uniform float EFX_Dust_Haze_NoiseScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Noise Scale"; ui_min = 0.01; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Spatial frequency of the haze's 3D noise field: lower values\n"
-        "produce\n"
-        "broader, smoother haze banks; higher values chop the haze\n"
-        "into fine\n"
-        "patches."; > = 0.12;
+        "Spatial frequency of the haze's 3D noise field: lower\n"
+        "values produce broader, smoother haze banks; higher values\n"
+        "chop the haze into fine patches."; > = 0.12;
 uniform float EFX_Dust_Haze_NoiseStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Noise Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the haze's noise modulation on its base\n"
         "density."; > = 0.75;
 uniform float EFX_Dust_Haze_ClusterStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Cluster Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How strongly the upper band of the noise field (above 0.4)\n"
-        "clusters\n"
-        "into denser patches - the dusty clumps inside the general\n"
-        "haze."; > = 0.28;
+        "clusters into denser patches - the dusty clumps inside the\n"
+        "general haze."; > = 0.28;
 uniform float EFX_Dust_Haze_DarkFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Dark Floor"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "Minimum haze density so the haze never fully disappears in\n"
-        "dark scenes\n"
-        "(the floor the noise-modulated density is clamped to from\n"
-        "below)."; > = 0.05;
+        "dark scenes (the floor the noise-modulated density is\n"
+        "clamped to from below)."; > = 0.05;
 
 // ===========================================================================
 // 2a. Dust Haze: Lighting (the haze element's own response chain, a radio
 //     header subgroup inside the "Dust Haze" group)
 // ===========================================================================
 uniform int EFX_Dust_Haze_LightingHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Lighting"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "control\n"
-        "in-scattered radiance, scene-light response, phase asymmetry\n"
-        "and\n"
-        "visibility gain."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below control in-scattered radiance, scene-light response,\n"
+        "phase asymmetry and visibility gain."; > = 0;
 uniform float EFX_Dust_Haze_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "The haze's in-scattered radiance intensity: how brightly the\n"
-        "haze\n"
-        "glows from scattered scene light. Higher values produce a\n"
-        "brighter,\n"
-        "more luminous haze; 0 = the haze is dark (only extinction,\n"
-        "no glow)."; > = 0.0;
+        "The haze's in-scattered radiance intensity: how brightly\n"
+        "the haze glows from scattered scene light. Higher values\n"
+        "produce a brighter, more luminous haze; 0 = the haze is\n"
+        "dark (only extinction, no glow)."; > = 0.0;
 
 uniform float EFX_Dust_Haze_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance threshold that illuminates the haze:\n"
-        "scene pixels\n"
-        "brighter than this threshold light the haze up (the\n"
-        "brightness gate\n"
-        "that concentrates the haze around light shafts)."; > = 0.65;
+        "scene pixels brighter than this threshold light the haze\n"
+        "up (the brightness gate that concentrates the haze around\n"
+        "light shafts)."; > = 0.65;
 
 uniform float EFX_Dust_Haze_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "How strongly the haze responds to scene brightness. At 0 the\n"
-        "haze is\n"
-        "uniformly visible; at 1.0 the haze is significantly brighter\n"
-        "near\n"
-        "illuminated areas."; > = 1.2;
+        "How strongly the haze responds to scene brightness. At 0\n"
+        "the haze is uniformly visible; at 1.0 the haze is\n"
+        "significantly brighter near illuminated areas."; > = 1.2;
 
 uniform float EFX_Dust_Haze_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Shapes the contrast of the haze's scene-driven illumination\n"
-        "after its\n"
-        "Brightness Threshold gate. Below 1 flattens the response;\n"
-        "above 1\n"
-        "makes bright regions contribute more strongly and dim\n"
-        "regions less.\n"
-        "Density and extinction are unaffected. 1.0 preserves the\n"
-        "current\n"
+        "Shapes the contrast of the haze's scene-driven\n"
+        "illumination after its Brightness Threshold gate. Below 1\n"
+        "flattens the response; above 1 makes bright regions\n"
+        "contribute more strongly and dim regions less. Density and\n"
+        "extinction are unaffected. 1.0 preserves the current\n"
         "lighting response."; > = 1.0;
 
 uniform float EFX_Dust_Haze_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
-        "The Henyey-Greenstein phase function asymmetry of the haze's\n"
-        "light\n"
-        "response. Positive values produce forward-scattering;\n"
-        "negative values\n"
-        "back-scattering; 0 = isotropic. The Ray Tracing layer's\n"
-        "phase-shaped\n"
+        "The Henyey-Greenstein phase function asymmetry of the\n"
+        "haze's light response. Positive values produce\n"
+        "forward-scattering; negative values back-scattering; 0 =\n"
+        "isotropic. The Ray Tracing layer's phase-shaped\n"
         "implementations fold the average of both elements'\n"
-        "asymmetries into\n"
-        "their phase response."; > = 0.0;
-
-
+        "asymmetries into their phase response."; > = 0.0;
 
 uniform float EFX_Dust_Haze_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Gain on the haze's in-scattered radiance, applied after the\n"
-        "extinction: higher values make the haze glow brighter (a\n"
-        "bright,\n"
-        "dense-air read), lower values leave clear air with faint\n"
-        "haze, 0\n"
-        "leaves only the extinction (dark haze)."; > = 0.0;
+        "Gain on the haze's in-scattered radiance, applied after\n"
+        "the extinction: higher values make the haze glow brighter\n"
+        "(a bright, dense-air read), lower values leave clear air\n"
+        "with faint haze, 0 leaves only the extinction (dark haze)."; > = 0.0;
 
 uniform int EFX_Dust_Haze_ColorHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Color"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "resolve\n"
-        "the haze palette, chroma adaptation and color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below resolve the haze palette, chroma adaptation and\n"
+        "color response."; > = 0;
 uniform int EFX_Dust_Haze_ColorPreset < ui_category = "Dust Haze"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use the haze Color\n"
-        "control as\n"
-        "the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use the\n"
+        "haze Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_Dust_Haze_CustomColor < ui_category = "Dust Haze"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
         "The haze's dust color (used when the Color Preset is\n"
-        "Custom). The\n"
-        "default matches the haze's Natural preset, so Custom starts\n"
-        "exactly\n"
-        "where Natural is."; > = float3(0.78, 0.72, 0.60);
+        "Custom). The default matches the haze's Natural preset, so\n"
+        "Custom starts exactly where Natural is."; > = float3(0.78, 0.72, 0.60);
 
 uniform float EFX_Dust_Haze_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The haze's chroma adaptation: progressively couples the\n"
-        "resolved haze\n"
-        "color toward the scene's dominant light-source chromaticity\n"
-        "(the\n"
-        "shared 8-tap luminance-weighted ring estimate, fetched once\n"
-        "per pixel\n"
-        "for both elements), keeping the color's own luminance - warm\n"
-        "scene\n"
-        "light warms the dust, cool light cools it, neutral light\n"
-        "leaves it\n"
-        "untouched."; > = 0.0;
+        "resolved haze color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate, fetched once per pixel\n"
+        "for both elements), keeping the color's own luminance -\n"
+        "warm scene light warms the dust, cool light cools it,\n"
+        "neutral light leaves it untouched."; > = 0.0;
 
 uniform float EFX_Dust_Haze_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Luminance-preserving scattering tint: drives the haze\n"
-        "color's\n"
-        "brightness with the local haze light (the pixel's own\n"
-        "luminance) while\n"
-        "keeping its chroma offsets - bright sources genuinely tint\n"
-        "the haze\n"
-        "around them."; > = 0.0;
+        "color's brightness with the local haze light (the pixel's\n"
+        "own luminance) while keeping its chroma offsets - bright\n"
+        "sources genuinely tint the haze around them."; > = 0.0;
 
 uniform float EFX_Dust_Haze_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends the haze color toward a bounded wide-radius ambient\n"
-        "estimate of\n"
-        "the environment (an 8-tap pixel-isotropic ring around the\n"
-        "pixel): the\n"
-        "haze inherits the environment's chroma and illumination. 0\n"
-        "keeps the\n"
-        "pure palette."; > = 0.0;
+        "estimate of the environment (an 8-tap pixel-isotropic ring\n"
+        "around the pixel): the haze inherits the environment's\n"
+        "chroma and illumination. 0 keeps the pure palette."; > = 0.0;
 
 uniform float EFX_Dust_Haze_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The haze's aerial-perspective COLOR drift: as depth grows,\n"
-        "the haze\n"
-        "color drifts toward the shared aerial palette (a cool,\n"
-        "desaturated\n"
-        "morning-haze tone), keeping its own luminance - the color\n"
-        "response of\n"
-        "aerial perspective, independent of the Atmospheric\n"
-        "Perspective control\n"
-        "(which shapes the per-step density and size fade, not the\n"
+        "the haze color drifts toward the shared aerial palette (a\n"
+        "cool, desaturated morning-haze tone), keeping its own\n"
+        "luminance - the color response of aerial perspective,\n"
+        "independent of the Atmospheric Perspective control (which\n"
+        "shapes the per-step density and size fade, not the\n"
         "palette)."; > = 0.0;
 
 uniform float EFX_Dust_Haze_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Chroma of the resolved haze color: 0 = the luma-only gray of\n"
-        "the\n"
-        "resolved palette, 1 = the palette as-is, above 1 =\n"
+        "Chroma of the resolved haze color: 0 = the luma-only gray\n"
+        "of the resolved palette, 1 = the palette as-is, above 1 =\n"
         "exaggerated chroma."; > = 1.0;
 
-
-
-
-
 uniform int EFX_Dust_Haze_AnimationHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Atmospheric Motion"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "are the\n"
-        "haze element's atmospheric motion: the master switch, the\n"
-        "Drift /\n"
-        "Turbulence / Gusts behavior layers, the speed and strength\n"
-        "of the\n"
-        "advection and the two envelope amplitudes."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below are the haze element's atmospheric motion: the\n"
+        "master switch, the Drift / Turbulence / Gusts behavior\n"
+        "layers, the speed and strength of the advection and the\n"
+        "two envelope amplitudes."; > = 0;
 uniform bool EFX_Dust_Haze_WindEnable < ui_category = "Dust Haze"; ui_label = "Enable Dust Motion"; ui_tooltip =
         "Master switch of the haze's atmospheric motion: the wind\n"
-        "advects the\n"
-        "haze's noise field through the volume (temporal +\n"
-        "scene-depth\n"
-        "anchored, so the motion does not shift with the camera) and\n"
-        "modulates\n"
-        "its density."; > = true;
+        "advects the haze's noise field through the volume\n"
+        "(temporal + scene-depth anchored, so the motion does not\n"
+        "shift with the camera) and modulates its density."; > = true;
 uniform int EFX_Dust_Haze_WindBehavior < ui_category = "Dust Haze"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "The haze motion's behavior layers: Drift (the baseline\n"
-        "temporal +\n"
-        "depth-anchored advection), Turbulence (a domain warp of the\n"
-        "motion\n"
-        "field), Gusts (periodic density pulses)."; > = 0;
+        "temporal + depth-anchored advection), Turbulence (a domain\n"
+        "warp of the motion field), Gusts (periodic density\n"
+        "pulses)."; > = 0;
 uniform float EFX_Dust_Haze_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Rate of the haze's drift and of its turbulence/gust phases."; > = 0.3;
+        "Rate of the haze's drift and of its turbulence/gust\n"
+        "phases."; > = 0.3;
 uniform float EFX_Dust_Haze_WindStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the haze's motion: the wind offset's reach and\n"
-        "the\n"
-        "density breathing the motion induces."; > = 0.5;
+        "Amplitude of the haze's motion: the wind offset's reach\n"
+        "and the density breathing the motion induces."; > = 0.5;
 uniform float EFX_Dust_Haze_WindTurbulence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Turbulence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Strength of the turbulence domain warp (behaviors 1 and 3\n"
         "only)."; > = 0.35;
@@ -373,157 +308,118 @@ uniform float EFX_Dust_Haze_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 //    Sprite & Lifecycle, Lighting, Color, Animation, in that order)
 // ===========================================================================
 uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Spatial Response"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "shape the\n"
-        "motes' spatial response (how strongly the element follows\n"
-        "the World\n"
-        "Space anchoring of the Positioning Space selector) and their\n"
-        "free-space motion.";  ui_category_closed = 1;> = 0;
+        "Section label, not a functional control. The settings\n"
+        "below shape the motes' spatial response (how strongly the\n"
+        "element follows the World Space anchoring of the\n"
+        "Positioning Space selector) and their free-space motion.";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied to\n"
-        "the mote\n"
-        "cell field. Requires Positioning Space = World Space and the\n"
-        "Framework's Motion Vectors provider enabled and publishing\n"
-        "valid\n"
-        "current-frame vectors. 1 applies full compensation; 0 leaves\n"
-        "the field\n"
-        "in view space. It has no effect in View Space or Screen\n"
-        "Space."; > = 1.0;
+        "Scales the World Space camera-motion compensation applied\n"
+        "to the mote cell field. Requires Positioning Space = World\n"
+        "Space and the Framework's Motion Vectors provider enabled\n"
+        "and publishing valid current-frame vectors. 1 applies full\n"
+        "compensation; 0 leaves the field in view space. It has no\n"
+        "effect in View Space or Screen Space."; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the per-mote 3D wander: each mote drifts around\n"
-        "its cell\n"
-        "anchor in view space with a per-cell decorrelated phase (the\n"
-        "lateral\n"
-        "wander shifts the mote across its cell; the depth wander\n"
-        "modulates its\n"
-        "apparent size, reading as motes drifting toward and away\n"
-        "from the\n"
+        "Amplitude of the per-mote 3D wander: each mote drifts\n"
+        "around its cell anchor in view space with a per-cell\n"
+        "decorrelated phase (the lateral wander shifts the mote\n"
+        "across its cell; the depth wander modulates its apparent\n"
+        "size, reading as motes drifting toward and away from the\n"
         "camera). 0 pins every mote to its cell anchor."; > = 0.25;
 uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Rate of the per-mote 3D wander phases."; > = 0.4;
 
 uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "define\n"
-        "particle density, size, depth scaling, thresholds, radius\n"
-        "variation,\n"
-        "humidity floor and medium extinction."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below define particle density, size, depth scaling,\n"
+        "thresholds, radius variation, humidity floor and medium\n"
+        "extinction."; > = 0;
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The mote element's master contribution gate. 0 bypasses the\n"
-        "motes\n"
-        "entirely (their march steps, density evaluations and\n"
-        "transmittance are\n"
-        "skipped); 1.0 is the full mote swarm."; > = 0.65;
+        "The mote element's master contribution gate. 0 bypasses\n"
+        "the motes entirely (their march steps, density evaluations\n"
+        "and transmittance are skipped); 1.0 is the full mote\n"
+        "swarm."; > = 0.65;
 uniform float EFX_Dust_Mote_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The motes' base volume density multiplier (their\n"
-        "Beer-Lambert\n"
-        "extinction and in-scattering scale with it). Adds to the\n"
-        "Humidity\n"
-        "floor of the Dust Mote: Color section; zero both to\n"
-        "neutralize the\n"
-        "motes."; > = 0.85;
+        "Beer-Lambert extinction and in-scattering scale with it).\n"
+        "Adds to the Humidity floor of the Dust Mote: Color\n"
+        "section; zero both to neutralize the motes."; > = 0.85;
 uniform float EFX_Dust_Mote_MaxDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Max Distance"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
         "The mote march's maximum reach in view-space units: the\n"
-        "march length\n"
-        "is the scene depth x Max Distance, clamped to Max Distance.\n"
-        "In the\n"
-        "composite the larger of the two elements' distances sets the\n"
-        "shared\n"
-        "march length. Longer marches spread the same step count over\n"
-        "more\n"
-        "distance (coarser sampling per unit)."; > = 65.0;
+        "march length is the scene depth x Max Distance, clamped to\n"
+        "Max Distance. In the composite the larger of the two\n"
+        "elements' distances sets the shared march length. Longer\n"
+        "marches spread the same step count over more distance\n"
+        "(coarser sampling per unit)."; > = 65.0;
 uniform float EFX_Dust_Mote_Size < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Size"; ui_min = 0.1; ui_max = 8.0; ui_step = 0.1; ui_tooltip =
         "The mote hash-cell size in view-space units: smaller cells\n"
-        "pack more,\n"
-        "smaller motes; larger cells produce fewer, larger particles.\n"
-        "The\n"
-        "per-step depth fade (atmospheric perspective) shrinks far\n"
-        "motes on top\n"
-        "of this."; > = 3.0;
+        "pack more, smaller motes; larger cells produce fewer,\n"
+        "larger particles. The per-step depth fade (atmospheric\n"
+        "perspective) shrinks far motes on top of this."; > = 3.0;
 uniform float EFX_Dust_Mote_NearSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Near Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "The mote size multiplier at the march's near end (the\n"
-        "closest sampled\n"
-        "depth): the near/far pair fixes how strongly motes shrink\n"
-        "with depth -\n"
-        "the per-step depth fade interpolates from this value down to\n"
-        "the Far\n"
-        "Depth Size by the atmospheric perspective."; > = 1.5;
+        "closest sampled depth): the near/far pair fixes how\n"
+        "strongly motes shrink with depth - the per-step depth fade\n"
+        "interpolates from this value down to the Far Depth Size by\n"
+        "the atmospheric perspective."; > = 1.5;
 uniform float EFX_Dust_Mote_FarSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Far Depth Size"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "The mote size multiplier at the march's far end (the deepest\n"
-        "sampled\n"
-        "depth): the per-step depth fade interpolates from the Near\n"
-        "Depth Size\n"
-        "down to this value by the atmospheric perspective."; > = 0.5;
+        "The mote size multiplier at the march's far end (the\n"
+        "deepest sampled depth): the per-step depth fade\n"
+        "interpolates from the Near Depth Size down to this value\n"
+        "by the atmospheric perspective."; > = 0.5;
 uniform float EFX_Dust_Mote_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The per-cell mote acceptance threshold: cells whose hash is\n"
-        "at or\n"
-        "above it spawn a mote. Lower values fill the volume with\n"
-        "motes; higher\n"
-        "values thin the swarm. The threshold is modulated at runtime\n"
-        "by the\n"
-        "scene brightness (brighter areas lower it: more motes in the\n"
-        "light)."; > = 0.7;
+        "The per-cell mote acceptance threshold: cells whose hash\n"
+        "is at or above it spawn a mote. Lower values fill the\n"
+        "volume with motes; higher values thin the swarm. The\n"
+        "threshold is modulated at runtime by the scene brightness\n"
+        "(brighter areas lower it: more motes in the light)."; > = 0.7;
 uniform float EFX_Dust_Mote_RadiusMin < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Min"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "The minimum per-mote radius (as a fraction of the cell): the\n"
-        "base\n"
-        "radius every mote's per-cell variation builds from."; > = 0.3;
+        "The minimum per-mote radius (as a fraction of the cell):\n"
+        "the base radius every mote's per-cell variation builds\n"
+        "from."; > = 0.3;
 uniform float EFX_Dust_Mote_RadiusVar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Variation"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The per-mote radius variation range (added on top of the\n"
-        "Radius Min\n"
-        "through the per-cell hash): how much motes differ in size\n"
-        "from their\n"
-        "neighbors."; > = 0.2;
+        "Radius Min through the per-cell hash): how much motes\n"
+        "differ in size from their neighbors."; > = 0.2;
 
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The motes' Beer-Lambert extinction coefficient: how strongly\n"
-        "the mote\n"
-        "body darkens the scene behind it. The mote density\n"
-        "multiplies this\n"
-        "coefficient inside its own transmittance (the motes never\n"
-        "dim the\n"
-        "haze's radiance)."; > = 0.28;
+        "The motes' Beer-Lambert extinction coefficient: how\n"
+        "strongly the mote body darkens the scene behind it. The\n"
+        "mote density multiplies this coefficient inside its own\n"
+        "transmittance (the motes never dim the haze's radiance)."; > = 0.28;
 
 uniform float EFX_Dust_Mote_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Adds a baseline density floor to the motes (a humid, heavy\n"
-        "air read).\n"
-        "The floor joins the motes' base Density before the march;\n"
-        "zero both to\n"
-        "neutralize the motes."; > = 0.0;
+        "air read). The floor joins the motes' base Density before\n"
+        "the march; zero both to neutralize the motes."; > = 0.0;
 
 uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Sprite & Lifecycle"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "cover the\n"
-        "mote sprite rendering and the production lifecycle envelope."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below cover the mote sprite rendering and the production\n"
+        "lifecycle envelope."; > = 0;
 uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_label = "Use Sprite Texture"; ui_tooltip =
         "Renders each accepted mote through the shared 4x4 dust\n"
-        "sprite sheet\n"
-        "(soft irregular particle silhouettes) instead of the\n"
-        "procedural radial\n"
-        "falloff. Costs one texture fetch per accepted mote step."; > = false;
+        "sprite sheet (soft irregular particle silhouettes) instead\n"
+        "of the procedural radial falloff. Costs one texture fetch\n"
+        "per accepted mote step."; > = false;
 uniform bool EFX_Dust_Mote_LifecycleEnable < ui_category = "Dust Mote"; ui_label = "Enable Lifecycle"; ui_tooltip =
-        "The production mote spawn/hold/fade envelope: each mote cell\n"
-        "carries a\n"
-        "deterministic spawn time derived from its hash, and the\n"
-        "mote's age\n"
-        "within its lifetime determines a fade-in / hold / fade-out.\n"
-        "The\n"
-        "lifecycle is decorrelated per cell so individual motes fade\n"
-        "in and out\n"
-        "independently (the 'random generation' behavior)."; > = true;
+        "The production mote spawn/hold/fade envelope: each mote\n"
+        "cell carries a deterministic spawn time derived from its\n"
+        "hash, and the mote's age within its lifetime determines a\n"
+        "fade-in / hold / fade-out. The lifecycle is decorrelated\n"
+        "per cell so individual motes fade in and out independently\n"
+        "(the 'random generation' behavior)."; > = true;
 uniform float EFX_Dust_Mote_Lifetime < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Lifetime"; ui_min = 0.5; ui_max = 20.0; ui_step = 0.5; ui_tooltip =
         "The length of one mote lifecycle cycle in seconds (spawn,\n"
-        "hold, fade,\n"
-        "respawn)."; > = 5.0;
+        "hold, fade, respawn)."; > = 5.0;
 uniform float EFX_Dust_Mote_SpawnRate < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Spawn Rate"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The lifecycle duty cycle: at 1.0 each mote is alive for its\n"
-        "full\n"
-        "lifetime; at 0.5 it is alive for half the lifetime then\n"
-        "respawns after\n"
-        "a gap; at 0 no mote ever spawns."; > = 0.7;
+        "The lifecycle duty cycle: at 1.0 each mote is alive for\n"
+        "its full lifetime; at 0.5 it is alive for half the\n"
+        "lifetime then respawns after a gap; at 0 no mote ever\n"
+        "spawns."; > = 0.7;
 uniform float EFX_Dust_Mote_FadeDuration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Fade Duration"; ui_min = 0.05; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "The fade-in and fade-out duration inside each lifecycle\n"
-        "cycle (the\n"
-        "hold time is the remainder)."; > = 0.8;
+        "cycle (the hold time is the remainder)."; > = 0.8;
 
 // ===========================================================================
 // 3a. Dust Mote: Lighting (the mote element's own response chain plus the
@@ -531,186 +427,135 @@ uniform float EFX_Dust_Mote_FadeDuration < __UNIFORM_SLIDER_FLOAT1 ui_category =
 //     "Dust Mote" group)
 // ===========================================================================
 uniform int EFX_Dust_Mote_LightingHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Lighting"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "control\n"
-        "in-scattered radiance, scene-light response, phase\n"
-        "asymmetry, glints,\n"
-        "emission and visibility gain."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below control in-scattered radiance, scene-light response,\n"
+        "phase asymmetry, glints, emission and visibility gain."; > = 0;
 uniform float EFX_Dust_Mote_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "The motes' in-scattered radiance intensity: how brightly the\n"
-        "motes\n"
-        "glow from scattered scene light. Higher values produce\n"
-        "brighter\n"
-        "particles; 0 = the motes are dark (only extinction, no\n"
-        "glow)."; > = 0.0;
+        "The motes' in-scattered radiance intensity: how brightly\n"
+        "the motes glow from scattered scene light. Higher values\n"
+        "produce brighter particles; 0 = the motes are dark (only\n"
+        "extinction, no glow)."; > = 0.0;
 
 uniform float EFX_Dust_Mote_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance threshold that illuminates the motes:\n"
-        "scene pixels\n"
-        "brighter than this threshold light the particles up (the\n"
-        "brightness\n"
-        "gate that concentrates motes around light shafts and lowers\n"
-        "their\n"
-        "acceptance threshold there)."; > = 0.65;
+        "scene pixels brighter than this threshold light the\n"
+        "particles up (the brightness gate that concentrates motes\n"
+        "around light shafts and lowers their acceptance threshold\n"
+        "there)."; > = 0.65;
 
 uniform float EFX_Dust_Mote_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
-        "How strongly the motes respond to scene brightness. At 0 the\n"
-        "motes are\n"
-        "uniformly visible; at 1.0 the motes are significantly\n"
-        "brighter near\n"
-        "illuminated areas."; > = 1.2;
+        "How strongly the motes respond to scene brightness. At 0\n"
+        "the motes are uniformly visible; at 1.0 the motes are\n"
+        "significantly brighter near illuminated areas."; > = 1.2;
 
 uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Shapes the contrast of the motes' scene-driven illumination\n"
-        "after\n"
-        "their Brightness Threshold gate. Below 1 flattens the\n"
-        "response; above\n"
-        "1 makes bright regions contribute more strongly and dim\n"
-        "regions less.\n"
-        "Mote density and extinction are unaffected. 1.0 preserves\n"
-        "the current\n"
-        "lighting response."; > = 1.0;
+        "Shapes the contrast of the motes' scene-driven\n"
+        "illumination after their Brightness Threshold gate. Below\n"
+        "1 flattens the response; above 1 makes bright regions\n"
+        "contribute more strongly and dim regions less. Mote\n"
+        "density and extinction are unaffected. 1.0 preserves the\n"
+        "current lighting response."; > = 1.0;
 
 uniform float EFX_Dust_Mote_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
-        "The Henyey-Greenstein phase function asymmetry of the motes'\n"
-        "light\n"
-        "response. Positive values produce forward-scattering;\n"
-        "negative values\n"
-        "back-scattering; 0 = isotropic. The Ray Tracing layer's\n"
-        "phase-shaped\n"
+        "The Henyey-Greenstein phase function asymmetry of the\n"
+        "motes' light response. Positive values produce\n"
+        "forward-scattering; negative values back-scattering; 0 =\n"
+        "isotropic. The Ray Tracing layer's phase-shaped\n"
         "implementations fold the average of both elements'\n"
-        "asymmetries into\n"
-        "their phase response."; > = 0.0;
-
-
+        "asymmetries into their phase response."; > = 0.0;
 
 uniform float EFX_Dust_Mote_GlintThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Glint Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance above which a mote glints (sparkles)."; > = 0.8;
 
 uniform float EFX_Dust_Mote_GlintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Glint Strength"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "How brightly glinting motes sparkle above their base\n"
-        "radiance (the\n"
-        "glint bloom real dust exhibits in direct light)."; > = 0.0;
+        "radiance (the glint bloom real dust exhibits in direct\n"
+        "light)."; > = 0.0;
 
 uniform float EFX_Dust_Mote_LightEmission < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Light Emission"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales the mote element's radiance contribution\n"
-        "independently of the\n"
-        "shared scattering intensity (the motes carry their own\n"
-        "emission\n"
-        "control because they read as light-catching particles rather\n"
-        "than a\n"
-        "bulk medium)."; > = 0.0;
+        "independently of the shared scattering intensity (the\n"
+        "motes carry their own emission control because they read\n"
+        "as light-catching particles rather than a bulk medium)."; > = 0.0;
 
 uniform float EFX_Dust_Mote_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Gain on the motes' in-scattered radiance, applied after the\n"
-        "extinction: higher values make the particles glow brighter\n"
-        "(a bright,\n"
-        "dense-air read), lower values leave faint dust, 0 leaves\n"
-        "only the\n"
-        "extinction (dark motes)."; > = 0.0;
+        "Gain on the motes' in-scattered radiance, applied after\n"
+        "the extinction: higher values make the particles glow\n"
+        "brighter (a bright, dense-air read), lower values leave\n"
+        "faint dust, 0 leaves only the extinction (dark motes)."; > = 0.0;
 
 uniform int EFX_Dust_Mote_ColorHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Color"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "resolve\n"
-        "the particle palette, chroma adaptation and color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below resolve the particle palette, chroma adaptation and\n"
+        "color response."; > = 0;
 uniform int EFX_Dust_Mote_ColorPreset < ui_category = "Dust Mote"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use the mote Color\n"
-        "control as\n"
-        "the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use the\n"
+        "mote Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_Dust_Mote_CustomColor < ui_category = "Dust Mote"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
         "The motes' dust color (used when the Color Preset is\n"
-        "Custom). The\n"
-        "default matches the motes' Natural preset, so Custom starts\n"
-        "exactly\n"
-        "where Natural is."; > = float3(0.78, 0.72, 0.60);
+        "Custom). The default matches the motes' Natural preset, so\n"
+        "Custom starts exactly where Natural is."; > = float3(0.78, 0.72, 0.60);
 
 uniform float EFX_Dust_Mote_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The mote's chroma adaptation: progressively couples the\n"
-        "resolved motes\n"
-        "color toward the scene's dominant light-source chromaticity\n"
-        "(the\n"
-        "shared 8-tap luminance-weighted ring estimate, fetched once\n"
-        "per pixel\n"
-        "for both elements), keeping the color's own luminance - warm\n"
-        "scene\n"
-        "light warms the dust, cool light cools it, neutral light\n"
-        "leaves it\n"
-        "untouched."; > = 0.0;
+        "resolved motes color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate, fetched once per pixel\n"
+        "for both elements), keeping the color's own luminance -\n"
+        "warm scene light warms the dust, cool light cools it,\n"
+        "neutral light leaves it untouched."; > = 0.0;
 
 uniform float EFX_Dust_Mote_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Luminance-preserving scattering tint: drives the mote\n"
-        "color's\n"
-        "brightness with the local mote light (the pixel's own\n"
-        "luminance) while\n"
-        "keeping its chroma offsets - bright sources genuinely tint\n"
-        "the motes\n"
-        "around them."; > = 0.0;
+        "color's brightness with the local mote light (the pixel's\n"
+        "own luminance) while keeping its chroma offsets - bright\n"
+        "sources genuinely tint the motes around them."; > = 0.0;
 
 uniform float EFX_Dust_Mote_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends the mote color toward a bounded wide-radius ambient\n"
-        "estimate of\n"
-        "the environment (an 8-tap pixel-isotropic ring around the\n"
-        "pixel): the\n"
-        "motes inherit the environment's chroma and illumination. 0\n"
-        "keeps the\n"
-        "pure palette."; > = 0.0;
+        "estimate of the environment (an 8-tap pixel-isotropic ring\n"
+        "around the pixel): the motes inherit the environment's\n"
+        "chroma and illumination. 0 keeps the pure palette."; > = 0.0;
 
 uniform float EFX_Dust_Mote_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The motes's aerial-perspective COLOR drift: as depth grows,\n"
-        "the motes\n"
-        "color drifts toward the shared aerial palette (a cool,\n"
-        "desaturated\n"
-        "morning-haze tone), keeping its own luminance - the color\n"
-        "response of\n"
-        "aerial perspective, independent of the Atmospheric\n"
-        "Perspective control\n"
-        "(which shapes the per-step density and size fade, not the\n"
-        "palette)."; > = 0.0;
+        "The motes's aerial-perspective COLOR drift: as depth\n"
+        "grows, the motes color drifts toward the shared aerial\n"
+        "palette (a cool, desaturated morning-haze tone), keeping\n"
+        "its own luminance - the color response of aerial\n"
+        "perspective, independent of the Atmospheric Perspective\n"
+        "control (which shapes the per-step density and size fade,\n"
+        "not the palette)."; > = 0.0;
 
 uniform float EFX_Dust_Mote_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Chroma of the resolved mote color: 0 = the luma-only gray of\n"
-        "the\n"
-        "resolved palette, 1 = the palette as-is, above 1 =\n"
+        "Chroma of the resolved mote color: 0 = the luma-only gray\n"
+        "of the resolved palette, 1 = the palette as-is, above 1 =\n"
         "exaggerated chroma."; > = 1.0;
 
-
-
-
-
 uniform int EFX_Dust_Mote_AnimationHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Atmospheric Motion"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "are the\n"
-        "mote element's atmospheric motion: the master switch, the\n"
-        "Drift /\n"
-        "Turbulence / Gusts behavior layers, the speed and strength\n"
-        "of the\n"
-        "advection, the two envelope amplitudes and the mote-only\n"
-        "floating\n"
-        "drift pair (the dancing flake motion)."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below are the mote element's atmospheric motion: the\n"
+        "master switch, the Drift / Turbulence / Gusts behavior\n"
+        "layers, the speed and strength of the advection, the two\n"
+        "envelope amplitudes and the mote-only floating drift pair\n"
+        "(the dancing flake motion)."; > = 0;
 uniform bool EFX_Dust_Mote_WindEnable < ui_category = "Dust Mote"; ui_label = "Enable Dust Motion"; ui_tooltip =
         "Master switch of the motes' atmospheric motion: the wind\n"
-        "advects the\n"
-        "motes' cell field through the volume (temporal + scene-depth\n"
-        "anchored,\n"
-        "so the motion does not shift with the camera) and modulates\n"
-        "their\n"
-        "density."; > = true;
+        "advects the motes' cell field through the volume (temporal\n"
+        "+ scene-depth anchored, so the motion does not shift with\n"
+        "the camera) and modulates their density."; > = true;
 uniform int EFX_Dust_Mote_WindBehavior < ui_category = "Dust Mote"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "The mote motion's behavior layers: Drift (the baseline\n"
-        "temporal +\n"
-        "depth-anchored advection), Turbulence (a domain warp of the\n"
-        "motion\n"
-        "field), Gusts (periodic density pulses)."; > = 0;
+        "temporal + depth-anchored advection), Turbulence (a domain\n"
+        "warp of the motion field), Gusts (periodic density\n"
+        "pulses)."; > = 0;
 uniform float EFX_Dust_Mote_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Rate of the motes' drift and of their turbulence/gust\n"
         "phases."; > = 0.3;
 uniform float EFX_Dust_Mote_WindStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the motes' motion: the wind offset's reach and\n"
-        "the\n"
-        "density breathing the motion induces."; > = 0.5;
+        "Amplitude of the motes' motion: the wind offset's reach\n"
+        "and the density breathing the motion induces."; > = 0.5;
 uniform float EFX_Dust_Mote_WindTurbulence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Turbulence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Strength of the turbulence domain warp (behaviors 1 and 3\n"
         "only)."; > = 0.35;
@@ -719,13 +564,11 @@ uniform float EFX_Dust_Mote_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
         "only)."; > = 0.3;
 uniform float EFX_Dust_Mote_FloatSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Float Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Rate of the mote-only floating drift (the dancing flake\n"
-        "motion on top\n"
-        "of the shared wind)."; > = 0.4;
+        "motion on top of the shared wind)."; > = 0.4;
 uniform float EFX_Dust_Mote_FloatStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Float Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the mote-only floating drift, advecting the\n"
-        "motes' cell\n"
-        "field through the volume. 0 leaves the motes on the wind\n"
-        "alone."; > = 0.5;
+        "motes' cell field through the volume. 0 leaves the motes\n"
+        "on the wind alone."; > = 0.5;
 
 // ===========================================================================
 // 4. Ray Tracing (the screen-space path-traced dust layer; the shared
@@ -741,12 +584,10 @@ uniform float EFX_Dust_Mote_FloatStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
 //    fog's path-traced layers).
 // ===========================================================================
 uniform bool EFX_Dust_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
-        "When enabled, this effect runs its screen-space path-traced\n"
-        "dust layer\n"
-        "(selected below) regardless of the global Enable Ray Tracing\n"
-        "toggle in\n"
-        "'EchelonFX | Framework'. The override is the enable: there\n"
-        "is no\n"
+        "When enabled, this effect runs its screen-space\n"
+        "path-traced dust layer (selected below) regardless of the\n"
+        "global Enable Ray Tracing toggle in 'EchelonFX |\n"
+        "Framework'. The override is the enable: there is no\n"
         "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
 uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip =
         "Selects the dust-lighting estimator: screen-space march,\n"
@@ -756,89 +597,64 @@ uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "scales the bounded ray and step budgets."; > = 0;
 uniform float EFX_Dust_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced dust\n"
-        "layer. Scales the rays' optical-depth integration reach (how\n"
-        "much dust volume\n"
-        "each ray absorbs through) and, with the Long-Range Scatter\n"
-        "Rays\n"
-        "implementation, the screen-space gather reach on top of the\n"
-        "Gather\n"
-        "Radius."; > = 1.0;
+        "layer. Scales the rays' optical-depth integration reach\n"
+        "(how much dust volume each ray absorbs through) and, with\n"
+        "the Long-Range Scatter Rays implementation, the\n"
+        "screen-space gather reach on top of the Gather Radius."; > = 1.0;
 uniform int EFX_Dust_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
         "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase and enables\n"
-        "frame-to-frame golden-ratio rotation. Blue Noise selects the\n"
-        "shared\n"
-        "blue-noise phase and enables the same rotation."; > = 0;
+        "IGN phase and enables frame-to-frame golden-ratio\n"
+        "rotation. Blue Noise selects the shared blue-noise phase\n"
+        "and enables the same rotation."; > = 0;
 uniform int EFX_Dust_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "are the\n"
-        "advanced parameters of the path-traced dust layer: the march\n"
-        "tuning\n"
-        "(Gather Radius, March Step Length, Occlusion Shell\n"
-        "Thickness) and the\n"
-        "implementation-specific scattering parameters (Scattering\n"
-        "Albedo for\n"
-        "Volumetric Path Tracing, Hybrid Weight for Hybrid\n"
-        "Screen-Space +\n"
+        "Section label, not a functional control. The settings\n"
+        "below are the advanced parameters of the path-traced dust\n"
+        "layer: the march tuning (Gather Radius, March Step Length,\n"
+        "Occlusion Shell Thickness) and the implementation-specific\n"
+        "scattering parameters (Scattering Albedo for Volumetric\n"
+        "Path Tracing, Hybrid Weight for Hybrid Screen-Space +\n"
         "Volumetric)."; > = 0;
 uniform float EFX_Dust_RTGatherRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Gather Radius"; ui_min = 4.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "Screen-space radius of the path rays' anchor disk around\n"
-        "each pixel,\n"
-        "in pixels: how far from the pixel the rays' collected scene\n"
-        "light may\n"
-        "originate. Larger radii collect light from farther scene\n"
-        "regions into\n"
-        "the dust volume at the same ray budget (sparser anchoring);\n"
-        "smaller\n"
-        "radii concentrate the collection locally (denser, tighter\n"
-        "glow)."; > = 24.0;
+        "each pixel, in pixels: how far from the pixel the rays'\n"
+        "collected scene light may originate. Larger radii collect\n"
+        "light from farther scene regions into the dust volume at\n"
+        "the same ray budget (sparser anchoring); smaller radii\n"
+        "concentrate the collection locally (denser, tighter glow)."; > = 24.0;
 uniform float EFX_Dust_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales each march step's share of the ray's optical depth\n"
-        "(the\n"
-        "Beer-Lambert integration granularity): higher values make\n"
-        "each step\n"
-        "absorb more of the dust body (coarser, faster-converging\n"
-        "extinction),\n"
-        "lower values integrate finer extinction steps. 1.0 is\n"
-        "neutral."; > = 1.0;
+        "(the Beer-Lambert integration granularity): higher values\n"
+        "make each step absorb more of the dust body (coarser,\n"
+        "faster-converging extinction), lower values integrate\n"
+        "finer extinction steps. 1.0 is neutral."; > = 1.0;
 uniform float EFX_Dust_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip =
         "Depth-shell thickness of the path rays' occlusion test, in\n"
-        "normalized\n"
-        "linearized depth: how far geometry may sit in front of the\n"
-        "receiver\n"
-        "before the ray's steps treat it as blocking their in-scatter\n"
-        "collection. Thin shells keep the receiver's own coplanar\n"
-        "surface from\n"
-        "self-shadowing its light collection; thicker shells suppress\n"
-        "more\n"
-        "near-field contribution."; > = 0.02;
+        "normalized linearized depth: how far geometry may sit in\n"
+        "front of the receiver before the ray's steps treat it as\n"
+        "blocking their in-scatter collection. Thin shells keep the\n"
+        "receiver's own coplanar surface from self-shadowing its\n"
+        "light collection; thicker shells suppress more near-field\n"
+        "contribution."; > = 0.02;
 uniform float EFX_Dust_RTScatteringAlbedo < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Scattering Albedo"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Single-scattering albedo of the Volumetric Path Tracing\n"
-        "implementation: the per-step probability that a ray scatters\n"
-        "(a\n"
-        "Henyey-Greenstein secondary direction is sampled and a short\n"
-        "depth-screened secondary segment traced) instead of passing\n"
-        "straight\n"
-        "through."; > = 0.5;
+        "implementation: the per-step probability that a ray\n"
+        "scatters (a Henyey-Greenstein secondary direction is\n"
+        "sampled and a short depth-screened secondary segment\n"
+        "traced) instead of passing straight through."; > = 0.5;
 uniform float EFX_Dust_RTHybridWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hybrid Weight"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Merge weight of the Hybrid Screen-Space + Volumetric\n"
-        "implementation:\n"
-        "how much of the layer's radiance comes from the analytic\n"
-        "volumetric\n"
-        "term versus the screen-space march evidence."; > = 0.5;
+        "implementation: how much of the layer's radiance comes\n"
+        "from the analytic volumetric term versus the screen-space\n"
+        "march evidence."; > = 0.5;
 
 uniform float EFX_Dust_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Path-Traced Lighting Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Master gain for the additive path-traced dust-light layer.\n"
-        "This gain\n"
-        "only contributes while Override Ray Tracing is enabled or\n"
-        "the\n"
-        "Framework's global Enable Ray Tracing switch is on. 0 (the\n"
-        "default)\n"
-        "skips its ray march and contribution while leaving the\n"
-        "haze/mote\n"
-        "density and extinction body unchanged; values above 0 opt\n"
-        "into\n"
+        "This gain only contributes while Override Ray Tracing is\n"
+        "enabled or the Framework's global Enable Ray Tracing\n"
+        "switch is on. 0 (the default) skips its ray march and\n"
+        "contribution while leaving the haze/mote density and\n"
+        "extinction body unchanged; values above 0 opt into\n"
         "path-traced in-scattering."; > = 0.0;
 
 // ===========================================================================
@@ -850,40 +666,29 @@ uniform float EFX_Dust_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
 // ===========================================================================
 uniform bool EFX_Dust_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below\n"
-        "instead of the global setting published by the 'EchelonFX |\n"
-        "Framework'\n"
-        "effect's Adaptive Sampling group. Disabled by default: the\n"
-        "effect follows the framework's global Enable\n"
-        "Adaptive Sampling master switch (Fixed Quality while that\n"
-        "switch is\n"
-        "off).";  ui_category_closed = 1;> = false;
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch\n"
+        "(Fixed Quality while that switch is off).";  ui_category_closed = 1;> = false;
 uniform int EFX_Dust_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
         "Local sample-budget policy for the Ray Tracing path-march\n"
-        "while\n"
-        "'Override Adaptive Sampling' is enabled: Fixed Quality (the\n"
-        "quality\n"
-        "ladder only), Depth/Edge Adaptive (weights the budget by the\n"
-        "local\n"
-        "dust opacity: a denser medium earns more rays), Frame-Time\n"
-        "Guard\n"
-        "(ReShade's last-frame time scales the budget) or Hybrid\n"
-        "Adaptive\n"
+        "while 'Override Adaptive Sampling' is enabled: Fixed\n"
+        "Quality (the quality ladder only), Depth/Edge Adaptive\n"
+        "(weights the budget by the local dust opacity: a denser\n"
+        "medium earns more rays), Frame-Time Guard (ReShade's\n"
+        "last-frame time scales the budget) or Hybrid Adaptive\n"
         "(combines both)."; > = 0;
 uniform float EFX_Dust_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
-        "starts\n"
-        "reducing the Ray Tracing path-march budgets; requires a\n"
-        "non-fixed\n"
-        "sampling policy (through the override, or the framework's\n"
-        "policy\n"
-        "selecting this effect)."; > = 16.7;
+        "starts reducing the Ray Tracing path-march budgets;\n"
+        "requires a non-fixed sampling policy (through the\n"
+        "override, or the framework's policy selecting this\n"
+        "effect)."; > = 16.7;
 uniform float EFX_Dust_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Lower bound on the Ray Tracing path-march sample budget\n"
-        "under\n"
-        "frame-time pressure, as a ratio of the requested count\n"
-        "(clamped to\n"
-        "0.25-1.0)."; > = 0.5;
+        "under frame-time pressure, as a ratio of the requested\n"
+        "count (clamped to 0.25-1.0)."; > = 0.5;
 
 // 6. Blending (centralized EchelonFX blending + standardized local override)
 //    Override region-scoping: when Override Blending Mode is enabled, the
@@ -897,9 +702,9 @@ uniform bool  EFX_Dust_OverrideBlend < ui_category = "Blending"; ui_category_tog
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_Dust_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_Dust_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the composited dust\n"
         "result."; > = 1.0;
@@ -909,9 +714,9 @@ uniform bool EFX_Dust_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Dust_Grain <
     ui_category = "Film Grain";
@@ -919,44 +724,35 @@ uniform int EFX_Dust_Grain <
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system.";
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
 > = 0;
 uniform float EFX_Dust_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_Dust_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_Dust_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_Dust_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_Dust_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_Dust_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 // ===========================================================================
 // 7. Depth Buffer (centralized EchelonFX depth system + local override)
@@ -971,19 +767,16 @@ uniform bool  EFX_Dust_OverrideDepth  < ui_category = "Depth Buffer"; ui_categor
         "settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_Dust_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the dust renders, in ReShade normalized\n"
-        "linearized depth.\n"
-        "Full Screen preserves full-frame behavior; the named presets\n"
-        "gate the\n"
-        "dust to one depth band of the scene; Custom Range uses the\n"
-        "two sliders\n"
+        "linearized depth. Full Screen preserves full-frame\n"
+        "behavior; the named presets gate the dust to one depth\n"
+        "band of the scene; Custom Range uses the two sliders\n"
         "below."; > = 0;
 uniform float EFX_Dust_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset, in\n"
-        "normalized\n"
-        "linearized depth."; > = 0.0;
+        "normalized linearized depth."; > = 0.0;
 uniform float EFX_Dust_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in normalized\n"
-        "linearized depth."; > = 1.0;
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth."; > = 1.0;
 uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Width of the smooth transition at both culling points."; > = 0.02;
 
@@ -1000,55 +793,42 @@ uniform bool  EFX_Dust_OverrideDD        < ui_category = "Debanding & Dithering"
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int   EFX_Dust_DebandMode        < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Off costs nothing;\n"
-        "Standard runs\n"
-        "one neighborhood pass at the resolved sampling quality;\n"
-        "Advanced runs\n"
-        "two passes, the second at a doubled radius."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Off costs nothing; Standard runs one neighborhood\n"
+        "pass at the resolved sampling quality; Advanced runs two\n"
+        "passes, the second at a doubled radius."; > = 0;
 uniform float EFX_Dust_DebandStrength    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0.75;
+        "strength' slider. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_Dust_DebandThreshold   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
 uniform int   EFX_Dust_DebandSampling    < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector\n"
-        "for the debanding neighborhood. Global follows the shared\n"
-        "quality\n"
-        "level of the 'EchelonFX | Framework' effect. Applies only\n"
-        "while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector for the debanding neighborhood. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int   EFX_Dust_DitherMode        < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied after debanding right before the quantizing output\n"
-        "write.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied after debanding right before the\n"
+        "quantizing output write. Applies only while 'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0;
 uniform float EFX_Dust_DitherStrength    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int   EFX_Dust_OutputBitDepth    < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime color-depth macros.\n"
-        "Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "color-depth macros. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 0;
 
 // ===========================================================================
 // 9. Debug (centralized EchelonFX debug routing)
@@ -1073,13 +853,10 @@ uniform int EFX_Dust_Debug <
     ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Dust Opacity\0Scattering Radiance\0Density Field\0Haze Subsystem\0Mote Subsystem\0Path-Traced Light\0Banding Detection\0Debanding Contribution\0Dithering Signal\0";
     ui_tooltip =
         "Diagnostic views. 0-5 are the shared debug views (Normal,\n"
-        "Split Screen\n"
-        "A/B against the framework-captured pristine frame, Raw\n"
-        "Effect,\n"
-        "Absolute Difference, Signed Contribution and the Depth\n"
-        "Buffer layer\n"
-        "view; views 3 and 4 fold in the blending, chromatic\n"
-        "aberration and\n"
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution and the Depth Buffer layer view; views 3 and\n"
+        "4 fold in the blending, chromatic aberration and\n"
         "depth-range contributions).";
  ui_category_closed = 1;> = 0;
 
@@ -1593,7 +1370,6 @@ float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
     // No temporal jitter (single-pass estimate + composite): the march samples
     // the midpoint of each stride, so no per-step jitter term exists (the
-
 
     // ---- Independent transmittances per element (no-interference contract) ----
     // The haze and mote elements maintain fully independent transmittances:

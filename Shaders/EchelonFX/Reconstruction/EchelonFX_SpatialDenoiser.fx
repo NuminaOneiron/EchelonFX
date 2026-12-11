@@ -26,75 +26,76 @@ Reduces spatial noise with edge-aware neighborhood filters.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_Neighborhood.fxh"
 
 uniform int EFX_DN_Implementation < ui_category = "Spatial Denoising"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Cross-Bilateral 5-Tap\0Atrous-Inspired 9-Tap\0Impulse / Firefly Clamp\0Variance-Guided Adaptive Filter\0"; ui_tooltip =
-        "Selects a single-pass 5-tap cross-bilateral, 9-tap\n"
-        "a-trous-inspired, impulse/firefly clamp, or variance-guided\n"
-        "filter. The methods trade neighborhood cost for edge\n"
-        "preservation and outlier suppression; the variance-guided\n"
-        "path adds local moment calculations. Use Multi-Pass Atrous\n"
-        "Denoiser for the separate three-pass wavelet pipeline.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                        EchelonFX | Spatial Denoiser                         *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Reduces spatial noise with edge-aware neighborhood filters.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Cross-Bilateral 5-Tap: Uses a five-tap filter weighted by color and\n"
+        "      depth similarity.\n"
+        "  2. Atrous-Inspired 9-Tap: Uses a nine-tap edge-aware neighborhood filter.\n"
+        "  3. Impulse / Firefly Clamp: Detects and limits isolated bright or noisy\n"
+        "      samples.\n"
+        "  4. Variance-Guided Adaptive Filter: Adjusts filtering using local color\n"
+        "      variance.\n"
+        "\n"
+        "Usage:\n"
+        "  Depth-aware weighting requires usable game depth. Variance-Guided\n"
+        "  filtering derives its edge protection from color statistics.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = 0;
 uniform int EFX_DN_Quality < ui_category = "Spatial Denoising"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Filter footprint per tier: tap spacing 1.0/1.25/2.0/3.0\n"
-        "pixels at\n"
-        "Performance/Balanced/Quality/Ultra. Atrous-Inspired 9-Tap\n"
-        "adds the\n"
-        "2-pixel axial ring at Quality and the 2-pixel diagonal ring\n"
-        "at Ultra\n"
-        "(9/9/13/17 taps). Variance-Guided widens its moments\n"
-        "neighborhood to\n"
+        "pixels at Performance/Balanced/Quality/Ultra.\n"
+        "Atrous-Inspired 9-Tap adds the 2-pixel axial ring at\n"
+        "Quality and the 2-pixel diagonal ring at Ultra (9/9/13/17\n"
+        "taps). Variance-Guided widens its moments neighborhood to\n"
         "5/5/9/13 samples."; > = 1;
 uniform bool EFX_DN_UseDepth < ui_category = "Spatial Denoising"; ui_label = "Enable Depth-Aware Weighting"; ui_tooltip =
-        "When valid depth is available, reduce filtering across depth\n"
-        "discontinuities (bilateral edge stop for Cross-Bilateral and\n"
-        "Atrous-Inspired, depth agreement for the Impulse Clamp).\n"
-        "Variance-Guided derives its edge protection from color only\n"
-        "and\n"
-        "ignores this toggle. Disable for UI-only or noisy overlays."; > = true;
+        "When valid depth is available, reduce filtering across\n"
+        "depth discontinuities (bilateral edge stop for\n"
+        "Cross-Bilateral and Atrous-Inspired, depth agreement for\n"
+        "the Impulse Clamp). Variance-Guided derives its edge\n"
+        "protection from color only and ignores this toggle.\n"
+        "Disable for UI-only or noisy overlays."; > = true;
 uniform float EFX_DN_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blend toward the filtered result (0 bypasses the effect with\n"
-        "no\n"
-        "neighbor sampling, 1 replaces the pixel). Variance-Guided\n"
-        "scales it\n"
-        "down by local variance and edge confidence."; > = 0.5;
+        "Blend toward the filtered result (0 bypasses the effect\n"
+        "with no neighbor sampling, 1 replaces the pixel).\n"
+        "Variance-Guided scales it down by local variance and edge\n"
+        "confidence."; > = 0.5;
 uniform float EFX_DN_ColorSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Color Edge Protection"; ui_min = 1.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "Color edge stop of the bilateral implementations: higher\n"
-        "values reject\n"
-        "color-dissimilar neighbors more strongly. Impulse / Firefly\n"
-        "Clamp\n"
-        "reuses it as detection sensitivity (higher values clamp more\n"
-        "impulses). Variance-Guided reuses it as the edge-magnitude\n"
-        "scaler\n"
-        "(higher values keep more of strongly edged pixels)."; > = 18.0;
+        "values reject color-dissimilar neighbors more strongly.\n"
+        "Impulse / Firefly Clamp reuses it as detection sensitivity\n"
+        "(higher values clamp more impulses). Variance-Guided\n"
+        "reuses it as the edge-magnitude scaler (higher values keep\n"
+        "more of strongly edged pixels)."; > = 18.0;
 uniform float EFX_DN_DepthSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Depth Edge Protection"; ui_min = 1.0; ui_max = 128.0; ui_step = 1.0; ui_tooltip =
-        "Sets the relative-depth scale for edge rejection: neighbors\n"
-        "at a\n"
-        "relative depth difference of 1/Depth Sigma receive 50%\n"
-        "weight. Higher\n"
-        "values tighten the edge stop; lower values admit more\n"
-        "cross-edge\n"
-        "smoothing. Requires Enable Depth-Aware Weighting and usable\n"
-        "depth."; > = 48.0;
+        "Sets the relative-depth scale for edge rejection:\n"
+        "neighbors at a relative depth difference of 1/Depth Sigma\n"
+        "receive 50% weight. Higher values tighten the edge stop;\n"
+        "lower values admit more cross-edge smoothing. Requires\n"
+        "Enable Depth-Aware Weighting and usable depth."; > = 48.0;
 uniform float EFX_DN_SpatialSigma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Spatial Sigma"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
         "Spatial falloff of the bilateral kernel in texels: 0 uses\n"
-        "fixed\n"
-        "weights (1.0 axial, 0.5 diagonal, no exponential); nonzero\n"
-        "switches to\n"
-        "a Gaussian exp2(-(dx^2+dy^2)/(2*sigma^2)) for a smoother\n"
-        "kernel at the\n"
-        "cost of one exp2 per tap."; > = 0.0;
+        "fixed weights (1.0 axial, 0.5 diagonal, no exponential);\n"
+        "nonzero switches to a Gaussian\n"
+        "exp2(-(dx^2+dy^2)/(2*sigma^2)) for a smoother kernel at\n"
+        "the cost of one exp2 per tap."; > = 0.0;
 uniform float EFX_DN_MomentClamp < __UNIFORM_SLIDER_FLOAT1 ui_category = "Spatial Denoising"; ui_label = "Moment Output Clamp"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Anti-overshoot guard: clamps the denoised output into the\n"
-        "source\n"
-        "pixel's own 3x3 neighborhood [min, max] box, widened by 25\n"
-        "percent of\n"
-        "the range per unit, so no implementation can push a pixel\n"
-        "beyond the\n"
-        "signal its neighborhood carries. 0 disables it; active\n"
-        "values add 9\n"
+        "source pixel's own 3x3 neighborhood [min, max] box,\n"
+        "widened by 25 percent of the range per unit, so no\n"
+        "implementation can push a pixel beyond the signal its\n"
+        "neighborhood carries. 0 disables it; active values add 9\n"
         "fetches. Skipped at Strength 0."; > = 0.0;
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
@@ -110,69 +111,51 @@ uniform bool EFX_DN_OverrideDD < ui_category = "Debanding & Dithering"; ui_categ
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_DN_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Debanding applied to this effect's output: Off costs\n"
-        "nothing; Standard\n"
-        "runs one neighborhood pass at the resolved sampling quality;\n"
-        "Advanced\n"
-        "adds a second pass at doubled radius for wider banding\n"
-        "steps. Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+        "nothing; Standard runs one neighborhood pass at the\n"
+        "resolved sampling quality; Advanced adds a second pass at\n"
+        "doubled radius for wider banding steps. Applies only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 0;
 uniform float EFX_DN_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "How far neighborhood samples within the detection threshold\n"
-        "pull this\n"
-        "effect's output toward the local average (0 = no change, 1 =\n"
-        "full\n"
-        "pull). Applies only while 'Override Debanding & Dithering'\n"
-        "is enabled."; > = 0.75;
+        "How far neighborhood samples within the detection\n"
+        "threshold pull this effect's output toward the local\n"
+        "average (0 = no change, 1 = full pull). Applies only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 0.75;
 uniform float EFX_DN_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Maximum distance, in LSB units of the output bit depth, for\n"
-        "a\n"
-        "neighborhood sample to count as banding evidence; larger\n"
-        "differences\n"
-        "are preserved as detail. Applies only while 'Override\n"
-        "Debanding &\n"
-        "Dithering' is enabled."; > = 1.0;
+        "Maximum distance, in LSB units of the output bit depth,\n"
+        "for a neighborhood sample to count as banding evidence;\n"
+        "larger differences are preserved as detail. Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_DN_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Tap count of the debanding neighborhood: Performance and\n"
-        "Balanced\n"
-        "sample 4 taps in one iteration, Quality and Ultra run two\n"
-        "iterations\n"
-        "(8 taps) with Ultra fading acceptance smoothly. Global\n"
-        "follows the\n"
-        "shared quality level of 'EchelonFX | Framework'. Applies\n"
-        "only while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 4;
+        "Balanced sample 4 taps in one iteration, Quality and Ultra\n"
+        "run two iterations (8 taps) with Ultra fading acceptance\n"
+        "smoothly. Global follows the shared quality level of\n"
+        "'EchelonFX | Framework'. Applies only while 'Override\n"
+        "Debanding & Dithering' is enabled."; > = 4;
 uniform int EFX_DN_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Dither added to this effect's output after debanding: Off,\n"
-        "Ordered\n"
-        "(deterministic 8x8 Bayer) or Blue Noise (high-pass-ranked\n"
-        "blue-noise\n"
-        "tile). Both are temporally stable and bounded to half an LSB\n"
-        "of the\n"
-        "output bit depth. Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 0;
+        "Ordered (deterministic 8x8 Bayer) or Blue Noise\n"
+        "(high-pass-ranked blue-noise tile). Both are temporally\n"
+        "stable and bounded to half an LSB of the output bit depth.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 0;
 uniform float EFX_DN_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Dither amplitude: 1.0 is the full +/-0.5 LSB of the output\n"
-        "bit depth.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
 uniform int EFX_DN_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Bit depth the debanding threshold and dither amplitude refer\n"
-        "to: Auto\n"
-        "uses the back-buffer depth (10 bits on HDR10 encodings, FP16\n"
-        "precision\n"
-        "on scRGB); the manual entries override the detection.\n"
-        "Applies only\n"
-        "while 'Override Debanding & Dithering' is enabled."; > = 0;
+        "Bit depth the debanding threshold and dither amplitude\n"
+        "refer to: Auto uses the back-buffer depth (10 bits on\n"
+        "HDR10 encodings, FP16 precision on scRGB); the manual\n"
+        "entries override the detection. Applies only while\n"
+        "'Override Debanding & Dithering' is enabled."; > = 0;
 
 uniform int EFX_DN_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Edge / Residual Mask\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
-        "against the\n"
-        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
-        "Contribution,\n"
-        "Depth Buffer. 6 Edge / Residual Mask (edge magnitude,\n"
-        "center-vs-neighbor luma difference and depth agreement in\n"
-        "RGB).";  ui_category_closed = 1;> = 0;
+        "against the pristine frame, Raw Effect, Absolute\n"
+        "Difference, Signed Contribution, Depth Buffer. 6 Edge /\n"
+        "Residual Mask (edge magnitude, center-vs-neighbor luma\n"
+        "difference and depth agreement in RGB).";  ui_category_closed = 1;> = 0;
 
 float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float centerDepth, float neighborDepth, float spatialWeight, bool depthValid)
 {

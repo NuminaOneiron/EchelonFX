@@ -27,7 +27,6 @@ scattering.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
@@ -45,159 +44,137 @@ scattering.
 //    the Volumetric Dust effect's element groups use)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Distance Fog\0Homogeneous Fog\0Depth Band Fog\0Scattered Fog\0"; ui_tooltip =
-        "Selects Distance, Homogeneous, Depth Band, or Scattered Fog.\n"
-        "The first three use analytic density models; Scattered Fog\n"
-        "adds a spiral gather for richer in-scattering and scales\n"
-        "from 4 to 16 samples with Quality, increasing GPU cost.";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                         EchelonFX | Volumetric Fog                          *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Renders depth-aware atmospheric fog with selectable density models and\n"
+        "  light scattering.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Distance Fog: Varies fog density with scene distance.\n"
+        "  2. Homogeneous Fog: Uses a uniform density through the fog volume.\n"
+        "  3. Depth Band Fog: Restricts fog to a configurable depth interval.\n"
+        "  4. Scattered Fog: Adds a sampled in-scattering gather for richer light\n"
+        "      response.\n"
+        "\n"
+        "Usage:\n"
+        "  Uses game depth to place fog relative to scene geometry.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Processing fidelity. Scattered Fog scales its spiral sample\n"
-        "count\n"
-        "4/8/12/16 from Performance through Ultra (higher tiers\n"
-        "gather more\n"
-        "light at a proportionally higher sample cost). The Ray\n"
-        "Tracing layer\n"
-        "scales its ray/step budgets through the same ladder (rays\n"
-        "2/2/3/4,\n"
-        "steps 3/4/6/8)."; > = 1;
+        "Processing fidelity. Scattered Fog scales its spiral\n"
+        "sample count 4/8/12/16 from Performance through Ultra\n"
+        "(higher tiers gather more light at a proportionally higher\n"
+        "sample cost). The Ray Tracing layer scales its ray/step\n"
+        "budgets through the same ladder (rays 2/2/3/4, steps\n"
+        "3/4/6/8)."; > = 1;
 
 uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space the fog's noise fields (the atmospheric\n"
-        "motion\n"
-        "and the organic boundaries) are positioned in. View Space\n"
-        "(Camera-Relative): the default. The noise keys on the scene\n"
-        "depth, so fog at different distances carries an independent\n"
-        "motion\n"
-        "phase (parallax drift through the scene)."; > = 0;
+        "The coordinate space the fog's noise fields (the\n"
+        "atmospheric motion and the organic boundaries) are\n"
+        "positioned in. View Space (Camera-Relative): the default.\n"
+        "The noise keys on the scene depth, so fog at different\n"
+        "distances carries an independent motion phase (parallax\n"
+        "drift through the scene)."; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework inherits\n"
-        "the shared\n"
-        "vertical field of view while the Framework is active; Custom\n"
-        "uses the\n"
-        "local Camera Field of View and Field of View Axis controls.\n"
-        "If the\n"
-        "Framework is inactive, the local values are used as the\n"
-        "fallback."; > = 0;
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view while the\n"
+        "Framework is active; Custom uses the local Camera Field of\n"
+        "View and Field of View Axis controls. If the Framework is\n"
+        "inactive, the local values are used as the fallback."; > = 0;
 
 uniform float EFX_Fog_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View\n"
-        "Source is Custom, or when the Framework is inactive;\n"
-        "otherwise the\n"
-        "Framework vertical field of view is inherited."; > = 75.0;
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
 
 uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Axis convention for the local Camera Field of View. Used\n"
-        "when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
-        "inactive; the\n"
-        "Framework field of view is always vertical."; > = 0;
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Depth-shaped scattering glow: the fog's luminous\n"
-        "in-scattering builds\n"
-        "toward the far end of the fog span (Fog Start -> Fog End),\n"
-        "following\n"
-        "aerial perspective (atmosphere accumulates with distance),\n"
-        "while the\n"
+        "in-scattering builds toward the far end of the fog span\n"
+        "(Fog Start -> Fog End), following aerial perspective\n"
+        "(atmosphere accumulates with distance), while the\n"
         "extinction body keeps its shape. 0 (the default) keeps the\n"
-        "glow\n"
-        "depth-uniform."; > = 0.0;
+        "glow depth-uniform."; > = 0.0;
 
 uniform float EFX_Fog_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scene Luminance Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How strongly the fog adapts to the scene's tone-mapped\n"
-        "brightness:\n"
-        "dark scenes show less fog, bright scenes more (the fog\n"
-        "quiets in the\n"
-        "dark instead of glowing artificially). 0 (the default)\n"
-        "disables the\n"
-        "adaptation."; > = 0.0;
-
-
+        "brightness: dark scenes show less fog, bright scenes more\n"
+        "(the fog quiets in the dark instead of glowing\n"
+        "artificially). 0 (the default) disables the adaptation."; > = 0.0;
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied to\n"
-        "the fog's\n"
-        "noise fields. Requires Positioning Space = World Space, the\n"
-        "Framework's Motion Vectors provider enabled and publishing\n"
-        "valid\n"
-        "current-frame vectors, and at least one consuming subsystem\n"
-        "active\n"
-        "(Enable Fog Motion with Motion Strength above 0, or Enable\n"
-        "Organic\n"
+        "Scales the World Space camera-motion compensation applied\n"
+        "to the fog's noise fields. Requires Positioning Space =\n"
+        "World Space, the Framework's Motion Vectors provider\n"
+        "enabled and publishing valid current-frame vectors, and at\n"
+        "least one consuming subsystem active (Enable Fog Motion\n"
+        "with Motion Strength above 0, or Enable Organic\n"
         "Boundaries)."; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "define fog\n"
-        "density, radius, depth range, falloff, edge protection and\n"
-        "humidity\n"
-        "floor."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below define fog density, radius, depth range, falloff,\n"
+        "edge protection and humidity floor."; > = 0;
 uniform float EFX_Fog_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Master fog strength: the blend between the scene and the\n"
-        "fogged result\n"
-        "inside the raw fog layer. 0 is fully neutral: the fog\n"
-        "computation is\n"
-        "skipped entirely and the frame passes through untouched."; > = 1.0;
+        "fogged result inside the raw fog layer. 0 is fully\n"
+        "neutral: the fog computation is skipped entirely and the\n"
+        "frame passes through untouched."; > = 1.0;
 
 uniform float EFX_Fog_Density < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Density"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Base extinction density of the fog. Distance/Scattered:\n"
-        "scales the\n"
-        "exponential falloff. Homogeneous: moves the extinction\n"
-        "exponent from\n"
-        "thin (steep) to thick (shallow). Depth Band: interior fill\n"
-        "level.\n"
-        "Path-Traced layer: the optical depth the screen-space path\n"
-        "rays absorb\n"
-        "through. 0 disables the fog in every implementation (neutral\n"
-        "bypass)."; > = 1.0;
+        "scales the exponential falloff. Homogeneous: moves the\n"
+        "extinction exponent from thin (steep) to thick (shallow).\n"
+        "Depth Band: interior fill level. Path-Traced layer: the\n"
+        "optical depth the screen-space path rays absorb through. 0\n"
+        "disables the fog in every implementation (neutral bypass)."; > = 1.0;
 
 uniform float EFX_Fog_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Radius"; ui_min = 2.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "The shared radius, in screen pixels, used by every fog\n"
         "implementation. Scattered Fog: the radius of the spiral\n"
-        "gather disk around each pixel\n"
-        "(larger radii diffuse light from farther sources into the\n"
-        "fog at a\n"
-        "proportionally higher sample cost)."; > = 24.0;
+        "gather disk around each pixel (larger radii diffuse light\n"
+        "from farther sources into the fog at a proportionally\n"
+        "higher sample cost)."; > = 24.0;
 
 uniform float EFX_Fog_FogStart < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Start"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.005; ui_tooltip =
-        "Linearized depth where the fog begins: the near boundary of\n"
-        "the\n"
-        "extinction span for Distance and Scattered Fog, and of the\n"
-        "fog slice\n"
-        "for Depth Band (Homogeneous keys its power-law response to\n"
-        "the same\n"
-        "span)."; > = 0.1;
+        "Linearized depth where the fog begins: the near boundary\n"
+        "of the extinction span for Distance and Scattered Fog, and\n"
+        "of the fog slice for Depth Band (Homogeneous keys its\n"
+        "power-law response to the same span)."; > = 0.1;
 
 uniform float EFX_Fog_FogEnd < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog End"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Linearized depth where the fog reaches full density: the far\n"
-        "boundary\n"
-        "of the extinction span for Distance and Scattered Fog, and\n"
-        "of the fog\n"
-        "slice for Depth Band (Homogeneous runs its density power law\n"
-        "across\n"
-        "the same span)."; > = 0.95;
+        "Linearized depth where the fog reaches full density: the\n"
+        "far boundary of the extinction span for Distance and\n"
+        "Scattered Fog, and of the fog slice for Depth Band\n"
+        "(Homogeneous runs its density power law across the same\n"
+        "span)."; > = 0.95;
 
 uniform float EFX_Fog_FogCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Curve"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shape of the extinction response. 1 = linear. Above 1\n"
-        "concentrates the\n"
-        "fog toward the far end of the span; below 1 makes fog appear\n"
-        "early and\n"
-        "ramp slowly. Applies to Distance, Homogeneous (final\n"
-        "response shaping)\n"
-        "and Scattered; Depth Band uses it to sharpen or soften its\n"
+        "concentrates the fog toward the far end of the span; below\n"
+        "1 makes fog appear early and ramp slowly. Applies to\n"
+        "Distance, Homogeneous (final response shaping) and\n"
+        "Scattered; Depth Band uses it to sharpen or soften its\n"
         "interior."; > = 1.0;
 
 uniform float EFX_Fog_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Protects scene structure from the fog. Scattered Fog:\n"
-        "strictness of\n"
-        "the per-tap depth gate (high = only same-surface taps\n"
-        "scatter,\n"
-        "silhouettes stay clean). Depth Band: softness of the band\n"
-        "boundaries\n"
-        "(high = wide feather). Homogeneous: highlight protection\n"
-        "(bright\n"
-        "pixels resist fogging)."; > = 0.5;
+        "strictness of the per-tap depth gate (high = only\n"
+        "same-surface taps scatter, silhouettes stay clean). Depth\n"
+        "Band: softness of the band boundaries (high = wide\n"
+        "feather). Homogeneous: highlight protection (bright pixels\n"
+        "resist fogging)."; > = 0.5;
 
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
@@ -216,63 +193,47 @@ uniform bool  EFX_Fog_DepthAvailable < source = "bufready_depth"; hidden = true;
 //    invisible in the panel and belong to the whole effect)
 // ===========================================================================
 uniform float EFX_Fog_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Humidity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Atmospheric humidity: adds a baseline haze floor and softens\n"
-        "the\n"
-        "density curve."; > = 0.0;
+        "Atmospheric humidity: adds a baseline haze floor and\n"
+        "softens the density curve."; > = 0.0;
 
 uniform int EFX_Fog_LightingHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Lighting"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "control\n"
-        "in-scattered radiance, glow, visibility gain, scene-light\n"
-        "response and\n"
-        "phase asymmetry."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below control in-scattered radiance, glow, visibility\n"
+        "gain, scene-light response and phase asymmetry."; > = 0;
 uniform float EFX_Fog_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "The base fog-light intensity multiplier. It shapes the\n"
-        "scene-luminance\n"
-        "response in every fog model and the gathered spiral radiance\n"
-        "in\n"
-        "Scattered Fog. It is visibly effective only while Color\n"
-        "Scattering is\n"
-        "above 0; the Scattered Fog gather also requires either\n"
-        "Scattering\n"
-        "Intensity above 0 or both Glow Gain and Visibility above 0."; > = 0.0;
+        "scene-luminance response in every fog model and the\n"
+        "gathered spiral radiance in Scattered Fog. It is visibly\n"
+        "effective only while Color Scattering is above 0; the\n"
+        "Scattered Fog gather also requires either Scattering\n"
+        "Intensity above 0 or both Glow Gain and Visibility above\n"
+        "0."; > = 0.0;
 uniform float EFX_Fog_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene-luminance threshold used by the base fog-light\n"
-        "response.\n"
-        "Scene pixels brighter than this threshold illuminate the fog\n"
-        "more\n"
-        "strongly. This response is visibly used only while Color\n"
-        "Scattering is\n"
-        "above 0 and either Scattering Intensity is above 0, or the\n"
-        "Scattered\n"
-        "Fog model has both Glow Gain and Visibility above 0. 0.65 is\n"
-        "the\n"
-        "balanced default."; > = 0.65;
+        "response. Scene pixels brighter than this threshold\n"
+        "illuminate the fog more strongly. This response is visibly\n"
+        "used only while Color Scattering is above 0 and either\n"
+        "Scattering Intensity is above 0, or the Scattered Fog\n"
+        "model has both Glow Gain and Visibility above 0. 0.65 is\n"
+        "the balanced default."; > = 0.65;
 uniform float EFX_Fog_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
         "How strongly the base fog-light response varies with scene\n"
-        "brightness.\n"
-        "At 0 the response is uniform; at 1.0 the fog responds more\n"
-        "strongly\n"
-        "near illuminated regions. This control is visibly used only\n"
-        "while\n"
-        "Color Scattering is above 0 and either Scattering Intensity\n"
-        "is above\n"
-        "0, or the Scattered Fog model has both Glow Gain and\n"
-        "Visibility above\n"
-        "0."; > = 1.2;
+        "brightness. At 0 the response is uniform; at 1.0 the fog\n"
+        "responds more strongly near illuminated regions. This\n"
+        "control is visibly used only while Color Scattering is\n"
+        "above 0 and either Scattering Intensity is above 0, or the\n"
+        "Scattered Fog model has both Glow Gain and Visibility\n"
+        "above 0."; > = 1.2;
 uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Lighting Contrast"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shapes the contrast of the base scene-driven fog\n"
-        "illumination after\n"
-        "the Brightness Threshold gate. Below 1 flattens the\n"
-        "response; above 1\n"
-        "makes bright regions contribute more strongly and dim\n"
-        "regions less."; > = 1.0;
+        "illumination after the Brightness Threshold gate. Below 1\n"
+        "flattens the response; above 1 makes bright regions\n"
+        "contribute more strongly and dim regions less."; > = 1.0;
 
 uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "The Henyey-Greenstein phase function asymmetry parameter.\n"
-        "Positive\n"
-        "values produce forward-scattering; negative values produce\n"
-        "back-scattering; 0 = isotropic."; > = 0.0;
+        "Positive values produce forward-scattering; negative\n"
+        "values produce back-scattering; 0 = isotropic."; > = 0.0;
 
 // ===========================================================================
 // 3. Volumetric Fog: Color (color presets, humidity, visibility and the
@@ -281,195 +242,144 @@ uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
 // ===========================================================================
 uniform float EFX_Fog_GlowGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Glow Gain"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Output gain of the additive glow terms - the two most\n"
-        "visible light\n"
-        "additions of the effect: the Scattered model's diffused\n"
-        "scene light\n"
-        "(bright sources glowing through the haze) and the\n"
-        "path-traced layer's\n"
-        "collected radiance."; > = 0.0;
+        "visible light additions of the effect: the Scattered\n"
+        "model's diffused scene light (bright sources glowing\n"
+        "through the haze) and the path-traced layer's collected\n"
+        "radiance."; > = 0.0;
 
 uniform float EFX_Fog_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Gain on the light gathered by Scattered Fog and by the\n"
-        "path-traced\n"
-        "layer (Ray Tracing group): higher values make the gathered\n"
-        "glow\n"
-        "brighter, 0 removes it. Optical depth and the extinction\n"
-        "body are\n"
-        "unchanged; Distance, Homogeneous and Depth Band Fog ignore\n"
-        "this\n"
-        "control."; > = 0.0;
+        "path-traced layer (Ray Tracing group): higher values make\n"
+        "the gathered glow brighter, 0 removes it. Optical depth\n"
+        "and the extinction body are unchanged; Distance,\n"
+        "Homogeneous and Depth Band Fog ignore this control."; > = 0.0;
 
 uniform int EFX_Fog_ColorHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Color"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "resolve\n"
-        "the fog palette, chroma adaptation and color response."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below resolve the fog palette, chroma adaptation and color\n"
+        "response."; > = 0;
 uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
-        "Custom.\n"
-        "Natural is the default. The hybrid modes use the Fog Color\n"
-        "control as\n"
-        "the palette anchor."; > = 0;
+        "Custom. Natural is the default. The hybrid modes use the\n"
+        "Fog Color control as the palette anchor."; > = 0;
 
 uniform float3 EFX_Fog_CustomColor < ui_category = "Volumetric Fog"; ui_label = "Color"; ui_type = "color"; ui_tooltip =
-        "The fog's color (used when the Color Preset is Custom). The\n"
-        "default\n"
-        "matches the fog's Natural preset, so Custom starts exactly\n"
-        "where\n"
-        "Natural is."; > = float3(0.65, 0.72, 0.80);
+        "The fog's color (used when the Color Preset is Custom).\n"
+        "The default matches the fog's Natural preset, so Custom\n"
+        "starts exactly where Natural is."; > = float3(0.65, 0.72, 0.80);
 
 uniform float EFX_Fog_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The fog's chroma adaptation: progressively couples the\n"
-        "resolved fog\n"
-        "color toward the scene's dominant light-source chromaticity\n"
-        "(the\n"
-        "shared 8-tap luminance-weighted ring estimate), keeping the\n"
-        "fog\n"
-        "color's own luminance - warm scene light warms the haze,\n"
-        "cool light\n"
-        "cools it, neutral light leaves it untouched."; > = 0.0;
+        "resolved fog color toward the scene's dominant\n"
+        "light-source chromaticity (the shared 8-tap\n"
+        "luminance-weighted ring estimate), keeping the fog color's\n"
+        "own luminance - warm scene light warms the haze, cool\n"
+        "light cools it, neutral light leaves it untouched."; > = 0.0;
 
 uniform float EFX_Fog_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Master blend for the base scene-light tint and its\n"
-        "Brightness\n"
-        "Threshold, Luminance Response and Lighting Contrast\n"
-        "controls. At 0 the\n"
-        "base light-response chain is intentionally neutral and the\n"
-        "scattered-light gather is skipped; values above 0 expose the\n"
-        "scene-luminance adaptation."; > = 0.0;
+        "Brightness Threshold, Luminance Response and Lighting\n"
+        "Contrast controls. At 0 the base light-response chain is\n"
+        "intentionally neutral and the scattered-light gather is\n"
+        "skipped; values above 0 expose the scene-luminance\n"
+        "adaptation."; > = 0.0;
 
 uniform float EFX_Fog_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "How much the ambient scene color influences the fog color."; > = 0.0;
 
 uniform float EFX_Fog_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The fog's aerial-perspective COLOR drift: as depth grows,\n"
-        "the fog\n"
-        "color drifts toward the shared aerial palette (a cool,\n"
-        "desaturated\n"
-        "morning-haze tone), keeping its own luminance - the color\n"
-        "response of\n"
-        "aerial perspective, independent of the Atmospheric\n"
-        "Perspective\n"
-        "intensity control (which shapes the luminous scattering, not\n"
-        "the\n"
+        "the fog color drifts toward the shared aerial palette (a\n"
+        "cool, desaturated morning-haze tone), keeping its own\n"
+        "luminance - the color response of aerial perspective,\n"
+        "independent of the Atmospheric Perspective intensity\n"
+        "control (which shapes the luminous scattering, not the\n"
         "palette)."; > = 0.0;
 
 uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Scales fog color chroma around luminance. 1 is neutral;\n"
-        "below 1\n"
-        "desaturates the fog and above 1 increases its color\n"
-        "intensity."; > = 1.0;
-
-
-
-
-
-
+        "below 1 desaturates the fog and above 1 increases its\n"
+        "color intensity."; > = 1.0;
 
 uniform int EFX_Fog_AnimationHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Atmospheric Motion"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "control\n"
-        "atmospheric drift, turbulence, gusts, motion speed and\n"
-        "motion\n"
-        "strength."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below control atmospheric drift, turbulence, gusts, motion\n"
+        "speed and motion strength."; > = 0;
 uniform bool EFX_Fog_WindEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Fog Motion"; ui_tooltip =
         "Atmospheric motion: temporally modulates the shared fog\n"
-        "parameters of\n"
-        "every implementation. Fog Density thins and thickens in\n"
-        "patches, Fog\n"
-        "Start and Fog End breathe with decorrelated octaves, and Fog\n"
-        "Curve\n"
-        "warps the extinction response, across the behavior layers\n"
-        "below."; > = false;
+        "parameters of every implementation. Fog Density thins and\n"
+        "thickens in patches, Fog Start and Fog End breathe with\n"
+        "decorrelated octaves, and Fog Curve warps the extinction\n"
+        "response, across the behavior layers below."; > = false;
 uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "The behavioral variation layers of the atmospheric motion.\n"
-        "Drift: the\n"
-        "temporal + scene-depth advection of the noise field (the\n"
-        "base\n"
-        "behavior, always active). Turbulence: domain-warps the\n"
-        "motion field\n"
-        "through decorrelated noise octaves, adding swirling\n"
-        "dispersion so fog\n"
-        "curls instead of sliding."; > = 0;
+        "Drift: the temporal + scene-depth advection of the noise\n"
+        "field (the base behavior, always active). Turbulence:\n"
+        "domain-warps the motion field through decorrelated noise\n"
+        "octaves, adding swirling dispersion so fog curls instead\n"
+        "of sliding."; > = 0;
 uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Speed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Temporal velocity of the motion field (and of the gust\n"
-        "fronts through\n"
-        "the depth-anchored phase). 0 slows the drift to its base\n"
-        "floor (the\n"
-        "field still creeps at the built-in minimum rate); set Motion\n"
-        "Strength\n"
-        "to 0 to freeze the motion entirely."; > = 0.3;
+        "fronts through the depth-anchored phase). 0 slows the\n"
+        "drift to its base floor (the field still creeps at the\n"
+        "built-in minimum rate); set Motion Strength to 0 to freeze\n"
+        "the motion entirely."; > = 0.3;
 uniform float EFX_Fog_WindStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The overall intensity level of the atmospheric motion: how\n"
-        "far the\n"
-        "density patches thin (toward nothing in the low-density\n"
-        "pockets) and\n"
-        "thicken, how far the fog boundaries breathe, and how\n"
-        "strongly the\n"
-        "response curve warps. 0 = uniform fog (no visible motion); 1\n"
-        "= the\n"
-        "full field."; > = 0.5;
+        "far the density patches thin (toward nothing in the\n"
+        "low-density pockets) and thicken, how far the fog\n"
+        "boundaries breathe, and how strongly the response curve\n"
+        "warps. 0 = uniform fog (no visible motion); 1 = the full\n"
+        "field."; > = 0.5;
 uniform float EFX_Fog_WindTurbulence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Turbulence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the turbulence layer (Motion Behavior: Drift +\n"
-        "Turbulence\n"
-        "or the full combination): how strongly decorrelated noise\n"
-        "octaves\n"
-        "domain-warp the motion field, curling the fog into swirling\n"
-        "dispersion\n"
-        "instead of uniform temporal breathing."; > = 0.35;
+        "Amplitude of the turbulence layer (Motion Behavior: Drift\n"
+        "+ Turbulence or the full combination): how strongly\n"
+        "decorrelated noise octaves domain-warp the motion field,\n"
+        "curling the fog into swirling dispersion instead of\n"
+        "uniform temporal breathing."; > = 0.35;
 uniform float EFX_Fog_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Gusts"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the gust layer (Motion Behavior: Drift + Gusts\n"
-        "or the\n"
-        "full combination): the periodic temporal density pulses that\n"
-        "push the\n"
-        "fog apart and let it regroup - traveling fronts through the\n"
-        "depth-anchored phase at the configured intensity level."; > = 0.3;
+        "Amplitude of the gust layer (Motion Behavior: Drift +\n"
+        "Gusts or the full combination): the periodic temporal\n"
+        "density pulses that push the fog apart and let it regroup\n"
+        "- traveling fronts through the depth-anchored phase at the\n"
+        "configured intensity level."; > = 0.3;
 
 uniform int EFX_Fog_OrganicBoundariesHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Organic Boundaries"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "shape\n"
-        "boundary noise scale, strength and drift."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below shape boundary noise scale, strength and drift."; > = 0;
 
 uniform bool EFX_Fog_BoundaryIrregularity < ui_category = "Volumetric Fog"; ui_label = "Enable Organic Boundaries"; ui_tooltip =
         "When enabled, fog boundaries become organic, uneven, and\n"
-        "dynamic,\n"
-        "preventing unnatural straight-line cutoffs. A noise field\n"
-        "modulates\n"
-        "the fog start/end per pixel, creating wavy, irregular edges\n"
-        "that drift\n"
-        "over time."; > = false;
+        "dynamic, preventing unnatural straight-line cutoffs. A\n"
+        "noise field modulates the fog start/end per pixel,\n"
+        "creating wavy, irregular edges that drift over time."; > = false;
 uniform float EFX_Fog_BoundaryNoiseScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Scale"; ui_min = 1.0; ui_max = 50.0; ui_step = 1.0; ui_tooltip =
         "The spatial frequency of the boundary irregularity noise.\n"
-        "Higher\n"
-        "values create finer edge variations; lower values create\n"
-        "broader\n"
-        "waves."; > = 10.0;
+        "Higher values create finer edge variations; lower values\n"
+        "create broader waves."; > = 10.0;
 uniform float EFX_Fog_BoundaryNoiseStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Strength"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The amplitude of the per-pixel boundary wobble."; > = 0.1;
 uniform float EFX_Fog_BoundaryDriftSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Drift Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The temporal drift speed of the boundary noise, how fast the\n"
-        "irregular\n"
-        "edges breathe. Independent of the wind system."; > = 0.3;
+        "The temporal drift speed of the boundary noise, how fast\n"
+        "the irregular edges breathe. Independent of the wind\n"
+        "system."; > = 0.3;
 
 uniform int EFX_Fog_LightPulseHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Light Pulse"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "control\n"
-        "pulse timing, intensity and color."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below control pulse timing, intensity and color."; > = 0;
 
 uniform bool EFX_Fog_PulseEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Light Pulse"; ui_tooltip =
-        "Brightens the fog layer periodically (a light source pulsing\n"
-        "through\n"
-        "the haze). The pulse adds luminous energy in the Pulse\n"
-        "Color, weighted\n"
-        "by the local fog amount, so it glows only where fog exists."; > = false;
+        "Brightens the fog layer periodically (a light source\n"
+        "pulsing through the haze). The pulse adds luminous energy\n"
+        "in the Pulse Color, weighted by the local fog amount, so\n"
+        "it glows only where fog exists."; > = false;
 uniform float EFX_Fog_PulseInterval < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Pulse Interval"; ui_min = 0.5; ui_max = 30.0; ui_step = 0.1; ui_tooltip =
         "Period of the pulsation in seconds."; > = 4.0;
 uniform float EFX_Fog_PulseDepth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Pulse Depth"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Amplitude of the pulsation: how far the fog brightens toward\n"
-        "the Pulse\n"
-        "Color at each pulse peak."; > = 0.5;
+        "Amplitude of the pulsation: how far the fog brightens\n"
+        "toward the Pulse Color at each pulse peak."; > = 0.5;
 uniform float3 EFX_Fog_PulseColor < ui_category = "Volumetric Fog"; ui_label = "Pulse Color"; ui_type = "color"; ui_tooltip =
         "Color of the pulsing light added to the fog layer."; > = float3(1.0, 0.85, 0.6);
-
 
 // ---------------------------------------------------------------------------
 // 5. Ray Tracing (the screen-space path-traced fog layer; the shared
@@ -487,12 +397,10 @@ uniform float3 EFX_Fog_PulseColor < ui_category = "Volumetric Fog"; ui_label = "
 //     it.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
-        "When enabled, this effect runs its screen-space path-traced\n"
-        "fog layer\n"
-        "(selected below) regardless of the global Enable Ray Tracing\n"
-        "toggle in\n"
-        "'EchelonFX | Framework'. The override is the enable: there\n"
-        "is no\n"
+        "When enabled, this effect runs its screen-space\n"
+        "path-traced fog layer (selected below) regardless of the\n"
+        "global Enable Ray Tracing toggle in 'EchelonFX |\n"
+        "Framework'. The override is the enable: there is no\n"
         "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip =
         "Selects the fog-lighting estimator: screen-space march,\n"
@@ -502,68 +410,52 @@ uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "
         "scales the bounded ray and step budgets."; > = 0;
 uniform float EFX_Fog_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced fog\n"
-        "layer. Scales\n"
-        "the rays' optical-depth integration reach (how much fog each\n"
-        "ray\n"
-        "absorbs through) and, with the Long-Range Scatter Rays\n"
-        "implementation,\n"
-        "the screen-space gather reach on top of the shared Fog\n"
-        "Radius."; > = 1.0;
+        "layer. Scales the rays' optical-depth integration reach\n"
+        "(how much fog each ray absorbs through) and, with the\n"
+        "Long-Range Scatter Rays implementation, the screen-space\n"
+        "gather reach on top of the shared Fog Radius."; > = 1.0;
 uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
         "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase and enables\n"
-        "frame-to-frame golden-ratio rotation. Blue Noise selects the\n"
-        "shared\n"
-        "blue-noise phase and enables the same rotation."; > = 0;
+        "IGN phase and enables frame-to-frame golden-ratio\n"
+        "rotation. Blue Noise selects the shared blue-noise phase\n"
+        "and enables the same rotation."; > = 0;
 uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "are the\n"
-        "advanced parameters of the path-traced fog layer: the march\n"
-        "tuning\n"
-        "(March Step Length, Occlusion Shell Thickness) and the\n"
-        "implementation-specific scattering parameters (Scattering\n"
-        "Albedo for\n"
-        "Volumetric Path Tracing, Hybrid Weight for Hybrid\n"
-        "Screen-Space +\n"
+        "Section label, not a functional control. The settings\n"
+        "below are the advanced parameters of the path-traced fog\n"
+        "layer: the march tuning (March Step Length, Occlusion\n"
+        "Shell Thickness) and the implementation-specific\n"
+        "scattering parameters (Scattering Albedo for Volumetric\n"
+        "Path Tracing, Hybrid Weight for Hybrid Screen-Space +\n"
         "Volumetric)."; > = 0;
 uniform float EFX_Fog_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales each march step's share of the ray's optical depth\n"
-        "(the\n"
-        "Beer-Lambert integration granularity): higher values make\n"
-        "each step\n"
-        "absorb more of the body (coarser, faster-converging\n"
-        "extinction), lower\n"
-        "values integrate finer extinction steps (a smoother density\n"
-        "response\n"
-        "per ray). 1.0 is neutral."; > = 1.0;
+        "(the Beer-Lambert integration granularity): higher values\n"
+        "make each step absorb more of the body (coarser,\n"
+        "faster-converging extinction), lower values integrate\n"
+        "finer extinction steps (a smoother density response per\n"
+        "ray). 1.0 is neutral."; > = 1.0;
 uniform float EFX_Fog_RTOcclusionBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Occlusion Shell Thickness"; ui_min = 0.0; ui_max = 0.1; ui_step = 0.002; ui_tooltip =
         "Depth-shell thickness of the path rays' occlusion test, in\n"
-        "normalized\n"
-        "linearized depth: how far geometry may sit in front of the\n"
-        "receiver\n"
-        "before the ray's steps treat it as blocking their in-scatter\n"
-        "collection."; > = 0.02;
+        "normalized linearized depth: how far geometry may sit in\n"
+        "front of the receiver before the ray's steps treat it as\n"
+        "blocking their in-scatter collection."; > = 0.02;
 uniform float EFX_Fog_RTScatteringAlbedo < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Scattering Albedo"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Single-scattering albedo of the Volumetric Path Tracing\n"
-        "implementation: the per-step probability that a ray scatters\n"
-        "(a\n"
-        "Henyey-Greenstein secondary direction is sampled and a short\n"
-        "depth-screened secondary segment traced) instead of passing\n"
-        "straight\n"
-        "through."; > = 0.5;
+        "implementation: the per-step probability that a ray\n"
+        "scatters (a Henyey-Greenstein secondary direction is\n"
+        "sampled and a short depth-screened secondary segment\n"
+        "traced) instead of passing straight through."; > = 0.5;
 uniform float EFX_Fog_RTHybridWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hybrid Weight"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Merge weight of the Hybrid Screen-Space + Volumetric\n"
-        "implementation:\n"
-        "how much of the layer's radiance comes from the analytic\n"
-        "volumetric\n"
-        "term versus the screen-space march evidence."; > = 0.5;
+        "implementation: how much of the layer's radiance comes\n"
+        "from the analytic volumetric term versus the screen-space\n"
+        "march evidence."; > = 0.5;
 uniform float EFX_Fog_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Path-Traced Lighting Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Master gain for the additive path-traced fog-light layer.\n"
-        "This gain\n"
-        "only contributes while Override Ray Tracing is enabled or\n"
-        "the\n"
-        "Framework's global Enable Ray Tracing switch is on."; > = 0.0;
+        "This gain only contributes while Override Ray Tracing is\n"
+        "enabled or the Framework's global Enable Ray Tracing\n"
+        "switch is on."; > = 0.0;
 
 // 6. Adaptive Sampling group (the shared system group; governs the Scattered
 // Fog spiral budget and the Ray Tracing path-march budget - the analytic
@@ -574,33 +466,25 @@ uniform float EFX_Fog_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category =
 // off); ON uses the local selection below.
 uniform bool EFX_Fog_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below\n"
-        "instead of the global setting published by the 'EchelonFX |\n"
-        "Framework'\n"
-        "effect's Adaptive Sampling group. Disabled by default: the\n"
-        "effect follows the framework's global Enable\n"
-        "Adaptive Sampling master switch (Fixed Quality while that\n"
-        "switch is\n"
-        "off).";  ui_category_closed = 1;> = false;
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch\n"
+        "(Fixed Quality while that switch is off).";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
         "Selects how adaptive sampling allocates the Scattered Fog\n"
         "and ray-march budgets: Fixed Quality, Depth/Edge Adaptive,\n"
         "Frame-Time Guard, or Hybrid Adaptive."; > = 0;
 uniform float EFX_Fog_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
-        "starts\n"
-        "reducing the Scattered Fog sample count and the Ray Tracing\n"
-        "path-march\n"
-        "budgets; requires the Frame-Time Guard policy (through the\n"
-        "override,\n"
-        "or the framework's policy selecting this effect)."; > = 16.7;
+        "starts reducing the Scattered Fog sample count and the Ray\n"
+        "Tracing path-march budgets; requires the Frame-Time Guard\n"
+        "policy (through the override, or the framework's policy\n"
+        "selecting this effect)."; > = 16.7;
 uniform float EFX_Fog_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Lower bound on the Scattered Fog and Ray Tracing path-march\n"
-        "sample\n"
-        "budgets under frame-time pressure, as a ratio of the\n"
-        "requested count\n"
-        "(clamped to 0.25-1.0)."; > = 0.5;
-
+        "Lower bound on the Scattered Fog and Ray Tracing\n"
+        "path-march sample budgets under frame-time pressure, as a\n"
+        "ratio of the requested count (clamped to 0.25-1.0)."; > = 0.5;
 
 // ---------------------------------------------------------------------------
 // 7. Blending (centralized EchelonFX blending + standardized local override)
@@ -610,9 +494,9 @@ uniform bool EFX_Fog_OverrideBlend < ui_category = "Blending"; ui_category_toggl
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_Fog_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the composited fog\n"
         "result."; > = 1.0;
@@ -622,9 +506,9 @@ uniform bool EFX_Fog_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_Grain <
     ui_category = "Film Grain";
@@ -632,44 +516,35 @@ uniform int EFX_Fog_Grain <
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system.";
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
 > = 0;
 uniform float EFX_Fog_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_Fog_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_Fog_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_Fog_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_Fog_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_Fog_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 // ---------------------------------------------------------------------------
 // 8. Depth Buffer (centralized EchelonFX depth system + local override)
@@ -680,26 +555,22 @@ uniform bool EFX_Fog_OverrideDepth < ui_category = "Depth Buffer"; ui_category_t
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the fog renders, in ReShade normalized\n"
-        "linearized depth. Full Screen preserves full-frame behavior\n"
-        "at zero extra gate cost; the\n"
-        "named presets gate the fog to one depth band of the scene;\n"
-        "Custom\n"
-        "Range uses the two sliders below."; > = 0;
+        "linearized depth. Full Screen preserves full-frame\n"
+        "behavior at zero extra gate cost; the named presets gate\n"
+        "the fog to one depth band of the scene; Custom Range uses\n"
+        "the two sliders below."; > = 0;
 uniform float EFX_Fog_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset, in\n"
-        "normalized\n"
-        "linearized depth (0 = near plane). Ignored by the other\n"
-        "presets."; > = 0.0;
+        "normalized linearized depth (0 = near plane). Ignored by\n"
+        "the other presets."; > = 0.0;
 uniform float EFX_Fog_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in normalized\n"
-        "linearized depth (1 = far plane / sky). Ignored by the other\n"
-        "presets."; > = 1.0;
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth (1 = far plane / sky). Ignored\n"
+        "by the other presets."; > = 1.0;
 uniform float EFX_Fog_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Width of the smooth transition at both culling points. 0\n"
-        "produces a\n"
-        "hard step; larger values feather the near/far boundaries so\n"
-        "the gate\n"
-        "never shows as a visible edge."; > = 0.02;
+        "produces a hard step; larger values feather the near/far\n"
+        "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // ---------------------------------------------------------------------------
 // 9. Debanding & Dithering (centralized EchelonFX DD + local override)
@@ -709,70 +580,54 @@ uniform bool EFX_Fog_OverrideDD < ui_category = "Debanding & Dithering"; ui_cate
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_Fog_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Fog gradients are\n"
-        "especially\n"
-        "banding-prone, so the shared system applies here like on\n"
-        "every\n"
-        "integrating effect."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Fog gradients are especially banding-prone, so\n"
+        "the shared system applies here like on every integrating\n"
+        "effect."; > = 0;
 uniform float EFX_Fog_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0.75;
+        "strength' slider. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_Fog_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 1.0;
 uniform int EFX_Fog_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector\n"
-        "for the debanding neighborhood. Global follows the shared\n"
-        "quality\n"
-        "level of the 'EchelonFX | Framework' effect. Applies only\n"
-        "while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector for the debanding neighborhood. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int EFX_Fog_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied after debanding right before the quantizing output\n"
-        "write.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied after debanding right before the\n"
+        "quantizing output write. Applies only while 'Override\n"
+        "Debanding & Dithering' is enabled."; > = 0;
 uniform float EFX_Fog_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_Fog_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime color-depth macros.\n"
-        "Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "color-depth macros. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 0;
 
 // ---------------------------------------------------------------------------
 // 10. Debug (centralized EchelonFX debug routing)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Fog Amount\0Fog Color\0Animation Signal\0Motion Field\0Banding Detection\0Debanding Contribution\0Dithering Signal\0Path-Traced Light\0"; ui_tooltip =
         "Diagnostic views. 0-5 are the shared debug views (Normal,\n"
-        "Split Screen\n"
-        "A/B against the framework-captured pristine frame, Raw\n"
-        "Effect,\n"
-        "Absolute Difference, Signed Contribution, Depth Buffer).\n"
-        "View 6 shows\n"
-        "the computed fog amount. View 7 shows the final fog color\n"
-        "including\n"
-        "the ambient coloration, the scattering tint and the\n"
-        "animation light.";  ui_category_closed = 1;> = 0;
+        "Split Screen A/B against the framework-captured pristine\n"
+        "frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution, Depth Buffer). View 6 shows the computed fog\n"
+        "amount. View 7 shows the final fog color including the\n"
+        "ambient coloration, the scattering tint and the animation\n"
+        "light.";  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
 // Shared helpers

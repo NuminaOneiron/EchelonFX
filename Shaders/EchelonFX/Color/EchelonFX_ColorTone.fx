@@ -26,7 +26,6 @@ Transforms image tone and color through grading operators or a 3D LUT.
 
 ===============================================================================*/
 
-
 #include "../Core/EchelonFX_Kernel.fxh"
 #include "../Core/EchelonFX_LinearHDR.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
@@ -60,15 +59,15 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Custom Pipeline\0LUT-Only\0"; ui_tooltip =
         "Selects the color-processing path. Off bypasses tone\n"
-        "mapping, grading, and LUT sampling; Custom Pipeline applies\n"
-        "the configured operators and grading; LUT-Only applies only\n"
-        "the selected LUT. LUT paths add texture fetches; Quality\n"
-        "changes LUT resolution and interpolation, not analytic\n"
-        "stages.";  ui_category_closed = 1;> = 1;
+        "mapping, grading, and LUT sampling; Custom Pipeline\n"
+        "applies the configured operators and grading; LUT-Only\n"
+        "applies only the selected LUT. LUT paths add texture\n"
+        "fetches; Quality changes LUT resolution and interpolation,\n"
+        "not analytic stages.";  ui_category_closed = 1;> = 1;
 uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported, at\n"
-        "higher GPU cost. Global follows Framework Quality."; > = 1;
+        "increase sample density or filter detail where supported,\n"
+        "at higher GPU cost. Global follows Framework Quality."; > = 1;
 
 // ---------------------------------------------------------------------------
 // "LUTs" group - the independent 3D LUT stage. Catalog metadata supplies
@@ -76,38 +75,28 @@ uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Qual
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_LUTProfile < ui_category = "LUTs"; ui_label = "LUT Selection"; ui_type = "combo"; ui_items = EFX_CATALOG_LUT_ITEMS; ui_tooltip =
         "3D LUT applied after grading. Off (the initial selection)\n"
-        "bypasses the\n"
-        "whole stage: no LUT fetch, no domain handling, no\n"
-        "interpolation and no\n"
-        "strength mix run.";  ui_category_closed = 1;> = 0;
+        "bypasses the whole stage: no LUT fetch, no domain\n"
+        "handling, no interpolation and no strength mix run.";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_LUTStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "LUTs"; ui_label = "LUT Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix of the selected LUT into the graded image."; > = 0.6;
 uniform int EFX_ColorTone_LUTDomain < ui_category = "LUTs"; ui_label = "LUT Domain Handling"; ui_type = "combo"; ui_items = "Clamp to domain\0Fade outside domain\0Extrapolate beyond domain\0"; ui_tooltip =
         "How input outside the catalog domain (an LUT describes an\n"
-        "SDR cube,\n"
-        "while the upstream HDR reconstruction can leave values above\n"
-        "white) is\n"
-        "treated. Clamp to domain (the default): out-of-range energy\n"
-        "collapses\n"
-        "into the cube boundary."; > = 0;
+        "SDR cube, while the upstream HDR reconstruction can leave\n"
+        "values above white) is treated. Clamp to domain (the\n"
+        "default): out-of-range energy collapses into the cube\n"
+        "boundary."; > = 0;
 uniform int EFX_ColorTone_LUTInterpolation < ui_category = "LUTs"; ui_label = "LUT Interpolation Quality"; ui_type = "combo"; ui_items = "Match quality tier\0Force linear (trilinear)\0Force point (nearest)\0Sharpened (trilinear + nearest)\0"; ui_tooltip =
         "Interpolation of the cube lookup. Match quality tier keeps\n"
-        "the\n"
-        "generated dispatch's mapping (point on the profile's\n"
-        "smallest detected\n"
-        "tier at Performance; trilinear from Balanced up). The force\n"
-        "entries\n"
-        "override for every tier."; > = 0;
+        "the generated dispatch's mapping (point on the profile's\n"
+        "smallest detected tier at Performance; trilinear from\n"
+        "Balanced up). The force entries override for every tier."; > = 0;
 #if EFX_CATALOG_LUT_DIRECT_AVAILABLE
 uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Source"; ui_type = "combo"; ui_items = "Atlas panels (RGBA8)\0Direct cube (RGBA32F)\0"; ui_tooltip =
         "Storage of the LUT catalog. Atlas panels (default): the\n"
-        "generated\n"
-        "RGBA8 slice-grid panels in Textures/EchelonFX/LUTs - 8-bit\n"
-        "data,\n"
-        "universally bilinear-filterable on every backend, lowest\n"
-        "VRAM."; > = 0;
+        "generated RGBA8 slice-grid panels in\n"
+        "Textures/EchelonFX/LUTs - 8-bit data, universally\n"
+        "bilinear-filterable on every backend, lowest VRAM."; > = 0;
 #endif
-
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -130,120 +119,89 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Parametric Filmic and Piecewise Filmic subgroups.
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
         "Tone-mapping operator applied to the stage input (the HDR\n"
-        "effect's\n"
-        "reconstruction output when ordered after 'EchelonFX | HDR',\n"
-        "otherwise\n"
-        "the raw frame). Off (default-off entry) bypasses the entire\n"
-        "stage at\n"
-        "zero cost. Filmic Shoulder is the neutral Hable-style\n"
-        "rational\n"
+        "effect's reconstruction output when ordered after\n"
+        "'EchelonFX | HDR', otherwise the raw frame). Off\n"
+        "(default-off entry) bypasses the entire stage at zero\n"
+        "cost. Filmic Shoulder is the neutral Hable-style rational\n"
         "shoulder.";  ui_category_closed = 1;> = 0;
 uniform float EFX_ColorTone_TMStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Tone-Mapping Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix between the stage input and the operator output. 0\n"
-        "bypasses the\n"
-        "tone-mapping stage entirely - no operator curve, no\n"
-        "black-level remap,\n"
-        "no middle-gray key, no highlight roll-off and no highlight\n"
-        "desaturation."; > = 1.0;
+        "bypasses the tone-mapping stage entirely - no operator\n"
+        "curve, no black-level remap, no middle-gray key, no\n"
+        "highlight roll-off and no highlight desaturation."; > = 1.0;
 uniform float EFX_ColorTone_WhitePoint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "White Point"; ui_min = 0.5; ui_max = 16.0; ui_step = 0.5; ui_tooltip =
         "Sets the input value mapped to white by the tone curve.\n"
         "Higher values extend the linear range; lower values engage\n"
         "highlight roll-off earlier."; > = 4.0;
 uniform float EFX_ColorTone_MiddleGray < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Middle Gray"; ui_min = 0.2; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
         "Curve key: the input value anchored at mid-gray output.\n"
-        "Lower values\n"
-        "re-key the curve brighter (camera-style key). 0.5 is\n"
-        "neutral."; > = 0.5;
+        "Lower values re-key the curve brighter (camera-style key).\n"
+        "0.5 is neutral."; > = 0.5;
 uniform float EFX_ColorTone_HighlightRollOff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Highlight Roll-Off"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Extra shoulder compression above mid-white: softens the\n"
-        "final stops\n"
-        "toward white for all operators. 0 keeps the operator curve\n"
-        "untouched."; > = 0.0;
+        "final stops toward white for all operators. 0 keeps the\n"
+        "operator curve untouched."; > = 0.0;
 uniform float EFX_ColorTone_BlackLevel < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Black Level"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Input floor remap ahead of every operator: values at or\n"
-        "below the\n"
-        "level map to black, the rest rescales into the remaining\n"
-        "range. 0 is\n"
-        "neutral."; > = 0.0;
+        "below the level map to black, the rest rescales into the\n"
+        "remaining range. 0 is neutral."; > = 0.0;
 uniform float EFX_ColorTone_HighlightDesaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Highlight Desaturation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Pulls near-white highlight pixels toward neutral gray after\n"
-        "the tone\n"
-        "curve to tame colored clipping; the effect ramps in above\n"
-        "roughly half\n"
-        "luma."; > = 0.0;
+        "Pulls near-white highlight pixels toward neutral gray\n"
+        "after the tone curve to tame colored clipping; the effect\n"
+        "ramps in above roughly half luma."; > = 0.0;
 uniform int EFX_ColorTone_TMParametricHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping : Parametric Filmic"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "(if any)\n"
-        "are specific to the Parametric Filmic tone-mapping operator.\n"
-        "This\n"
-        "header is inert and has no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below (if any) are specific to the Parametric Filmic\n"
+        "tone-mapping operator. This header is inert and has no\n"
+        "effect on the image."; > = 0;
 uniform float EFX_ColorTone_ShoulderStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Shoulder Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Shoulder aggression of the Parametric Filmic operator\n"
-        "(scales its\n"
-        "rational shoulder constant). Neutral for the fixed-constant\n"
-        "Filmic\n"
-        "Shoulder and for Reinhard/Extended Reinhard/ACES-Fit. At the\n"
-        "joint\n"
-        "minimum with Toe strength the operator renders the neutral\n"
-        "Filmic\n"
-        "Shoulder curve instead."; > = 1.0;
+        "(scales its rational shoulder constant). Neutral for the\n"
+        "fixed-constant Filmic Shoulder and for Reinhard/Extended\n"
+        "Reinhard/ACES-Fit. At the joint minimum with Toe strength\n"
+        "the operator renders the neutral Filmic Shoulder curve\n"
+        "instead."; > = 1.0;
 uniform float EFX_ColorTone_ToeStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Toe Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Toe depth of the Parametric Filmic operator (scales its\n"
-        "shadow\n"
-        "constant). Neutral for the other operators. At the joint\n"
-        "minimum with\n"
-        "Shoulder strength the operator renders the neutral Filmic\n"
-        "Shoulder\n"
-        "curve instead."; > = 1.0;
+        "shadow constant). Neutral for the other operators. At the\n"
+        "joint minimum with Shoulder strength the operator renders\n"
+        "the neutral Filmic Shoulder curve instead."; > = 1.0;
 uniform float EFX_ColorTone_AdaptiveToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Adaptive Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Scene-luma-driven toe scaling: deepens the tonemap toe in\n"
-        "bright\n"
-        "scenes (up to 8x for dramatic shadow crushing) and preserves\n"
-        "shadow\n"
-        "detail in dark scenes. 0 (the default) keeps the static toe;\n"
-        "1 applies\n"
-        "the full scene-adaptive toe scaling."; > = 0.0;
+        "bright scenes (up to 8x for dramatic shadow crushing) and\n"
+        "preserves shadow detail in dark scenes. 0 (the default)\n"
+        "keeps the static toe; 1 applies the full scene-adaptive\n"
+        "toe scaling."; > = 0.0;
 uniform int EFX_ColorTone_TMPiecewiseHeader < ui_type = "radio"; ui_category = "Tone Mapping"; ui_label = " "; ui_text = "\nTone Mapping : Piecewise Filmic"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "(if any)\n"
-        "are specific to the Piecewise Filmic tone-mapping operator.\n"
-        "This\n"
-        "header is inert and has no effect on the image."; > = 0;
+        "Section label, not a functional control: the settings\n"
+        "below (if any) are specific to the Piecewise Filmic\n"
+        "tone-mapping operator. This header is inert and has no\n"
+        "effect on the image."; > = 0;
 uniform float EFX_ColorTone_PiecewiseToeStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Toe Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Piecewise Filmic toe strength: controls the darkness of the\n"
-        "toe\n"
-        "region. 1 (the default) is linear from 0 to the toe length;\n"
-        "values\n"
-        "above 1 crush the toe (darker shadows, pow(t, strength));\n"
-        "values below\n"
-        "1 harden the toe toward a step function at the toe length.\n"
-        "Only\n"
-        "consumed by the Piecewise Filmic operator (index 7)."; > = 1.0;
+        "Piecewise Filmic toe strength: controls the darkness of\n"
+        "the toe region. 1 (the default) is linear from 0 to the\n"
+        "toe length; values above 1 crush the toe (darker shadows,\n"
+        "pow(t, strength)); values below 1 harden the toe toward a\n"
+        "step function at the toe length. Only consumed by the\n"
+        "Piecewise Filmic operator (index 7)."; > = 1.0;
 uniform float EFX_ColorTone_PiecewiseToeLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Toe Length"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "Piecewise Filmic toe length: how far the toe extends into\n"
-        "the midtones\n"
-        "(0 = no toe, 0.5 = toe reaches mid-gray). Only consumed by\n"
-        "the\n"
-        "Piecewise Filmic operator (index 7)."; > = 0.1;
+        "the midtones (0 = no toe, 0.5 = toe reaches mid-gray).\n"
+        "Only consumed by the Piecewise Filmic operator (index 7)."; > = 0.1;
 uniform float EFX_ColorTone_PiecewiseShoulderLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Shoulder Length"; ui_min = 0.5; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Piecewise Filmic shoulder length: where the shoulder begins\n"
-        "(0.5 =\n"
-        "shoulder from mid-gray, 1.0 = shoulder at whitepoint only).\n"
-        "Only\n"
-        "consumed by the Piecewise Filmic operator (index 7)."; > = 0.8;
+        "Piecewise Filmic shoulder length: where the shoulder\n"
+        "begins (0.5 = shoulder from mid-gray, 1.0 = shoulder at\n"
+        "whitepoint only). Only consumed by the Piecewise Filmic\n"
+        "operator (index 7)."; > = 0.8;
 uniform float EFX_ColorTone_PiecewiseShoulderStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Shoulder Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Piecewise Filmic shoulder strength: controls the highlight\n"
-        "compression\n"
-        "(0 = linear, 1 = standard, 2 = hard shoulder). Only consumed\n"
-        "by the\n"
-        "Piecewise Filmic operator (index 7)."; > = 1.0;
+        "compression (0 = linear, 1 = standard, 2 = hard shoulder).\n"
+        "Only consumed by the Piecewise Filmic operator (index 7)."; > = 1.0;
 uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Piecewise Shoulder Angle"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Piecewise Filmic shoulder angle: the overshoot past the\n"
-        "whitepoint (0\n"
-        "= no overshoot, 1 = maximum overshoot for a soft highlight\n"
-        "roll-off).\n"
-        "Only consumed by the Piecewise Filmic operator (index 7)."; > = 0.0;
-
+        "whitepoint (0 = no overshoot, 1 = maximum overshoot for a\n"
+        "soft highlight roll-off). Only consumed by the Piecewise\n"
+        "Filmic operator (index 7)."; > = 0.0;
 
 // Color Grading controls are ordered by visual impact: the master switch,
 // Film Look preset and strength, then global contrast, saturation, gamma,
@@ -252,154 +210,137 @@ uniform float EFX_ColorTone_PiecewiseShoulderAngle < __UNIFORM_SLIDER_FLOAT1 ui_
 // Gamut Mapping belongs to Lab Shift and is applied as the final grading step.
 // ---------------------------------------------------------------------------
 uniform bool EFX_ColorTone_UseColorGrading < ui_category = "Color Grading"; ui_label = "Enable Color Grading"; ui_tooltip =
-        "Master switch of the whole Color Grading stage. When\n"
-        "unchecked\n"
-        "(default), ALL color grading calculations are circumvented\n"
-        "wherever\n"
-        "technically feasible: the contrast, gamma, temperature/tint,\n"
-        "shadow/midtone/highlight color, saturation, vibrance,\n"
-        "hue-palette and\n"
-        "film-look transforms are skipped and gamut mapping (the\n"
-        "final grading\n"
-        "operation) does not run.";  ui_category_closed = 1;> = false;
+        "*******************************************************************************\n"
+        "*                                                                             *\n"
+        "*                           EchelonFX | Color Tone                            *\n"
+        "*                                                                             *\n"
+        "*******************************************************************************\n"
+        "\n"
+        "Description:\n"
+        "  Transforms image tone and color through grading operators or a 3D LUT.\n"
+        "\n"
+        "Implementations:\n"
+        "  1. Off: Bypasses the tone and color stage.\n"
+        "  2. Custom Pipeline: Applies the selected tone-mapping and grading\n"
+        "      operators.\n"
+        "  3. LUT-Only: Applies the selected 3D LUT without the analytic grading\n"
+        "      stages.\n"
+        "\n"
+        "Usage:\n"
+        "  Select a LUT profile for LUT-Only mode. Custom Pipeline uses the\n"
+        "  configured grading controls.\n"
+        "*******************************************************************************";  ui_category_closed = 1;> = false;
 
 uniform int EFX_ColorTone_FilmLook < ui_category = "Color Grading"; ui_label = "Film Look"; ui_type = "combo"; ui_items = "Off\0Agfa Precisa 100\0Agfa Ultra Color 100\0Agfa Vista 200\0Fuji 160C\0Fuji 3510 Print\0Fuji 400H\0Fuji 800Z\0Fuji Astia 100F\0Fuji FP 100C\0Fuji Provia 100F\0Fuji Provia 400F\0Fuji Provia 400X\0Fuji Sensia 100\0Fuji Superia 1600\0Fuji Superia 400\0Fuji Superia 800\0Fuji Superia HG 1600\0Fuji Superia Reala 100\0Fuji Superia X-Tra 800\0Fuji Velvia 100\0Fuji Velvia 50\0Fuji X-Trans III Astia\0Fuji X-Trans III Classic Chrome\0Fuji X-Trans III Pro Neg Hi\0Fuji X-Trans III Pro Neg Std\0Fuji X-Trans III Provia\0Fuji X-Trans III Sepia\0Fuji X-Trans III Velvia\0Jodak Ektachrome 100VS\0Kodak 2383 Print\0Kodak 2393 Print\0Kodak E-100 GX Ektachrome 100\0Kodak Ektar 100\0Kodak Elite 100 Xpro\0Kodak Elite Chrome 200\0Kodak Elite Chrome 400\0Kodak Elite Color 200\0Kodak Elite Color 400\0Kodak Kodachrome 200\0Kodak Kodachrome 25\0Kodak Kodachrome 64\0Kodak Portra 160\0Kodak Portra 400\0Kodak Portra 800\0Lomography Redscale 100\0Lomography X-Pro Slide 200\0Polaroid 669\0Polaroid 690\0Polaroid PX-680\0Polaroid PX-70\0Polaroid Polachrome\0Polaroid Time Zero Expired\0"; ui_tooltip =
         "Creative film grades: 52 film-stock emulation looks baked\n"
-        "from .cube\n"
-        "3D LUTs into one packed panel atlas and sampled trilinearly\n"
-        "in the\n"
-        "display-referred domain, selected by this combo, weighted by\n"
-        "Film Look\n"
-        "Strength and reported by the Film-Look Contribution debug\n"
-        "view."; > = 0;
+        "from .cube 3D LUTs into one packed panel atlas and sampled\n"
+        "trilinearly in the display-referred domain, selected by\n"
+        "this combo, weighted by Film Look Strength and reported by\n"
+        "the Film-Look Contribution debug view."; > = 0;
 
 uniform float EFX_ColorTone_FilmLookStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Film Look Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix of the selected film-look LUT grade into the graded\n"
-        "image; 0\n"
-        "bypasses the look."; > = 0.75;
+        "image; 0 bypasses the look."; > = 0.75;
 
 uniform float EFX_ColorTone_Contrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Contrast"; ui_min = 0.5; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "S-curve contrast around the pivot: values above 1 blend\n"
-        "toward the\n"
-        "canonical smoothstep contrast curve, values below 1 flatten\n"
-        "toward the\n"
-        "pivot. Applied per channel. Only active while 'Use color\n"
-        "grading' is\n"
-        "checked."; > = 1.0;
+        "toward the canonical smoothstep contrast curve, values\n"
+        "below 1 flatten toward the pivot. Applied per channel.\n"
+        "Only active while 'Use color grading' is checked."; > = 1.0;
 
 uniform float EFX_ColorTone_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Saturation"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Mix between the color and its luminance: 0 is monochrome, 1\n"
-        "unchanged,\n"
-        "2 doubled saturation."; > = 1.0;
+        "Mix between the color and its luminance: 0 is monochrome,\n"
+        "1 unchanged, 2 doubled saturation."; > = 1.0;
 
 uniform float EFX_ColorTone_Gamma < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Gamma"; ui_min = 0.5; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Display gamma correction of the graded result; values above\n"
-        "1 brighten\n"
-        "the midtones."; > = 1.0;
+        "Display gamma correction of the graded result; values\n"
+        "above 1 brighten the midtones."; > = 1.0;
 
 uniform float EFX_ColorTone_Temperature < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Color Temperature"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Warm/cool white-balance axis: positive warms (red up, blue\n"
-        "down),\n"
-        "negative cools. Linear channel-gain approximation of the\n"
-        "Kelvin axis -\n"
-        "not a full white-point transform."; > = 0.0;
+        "down), negative cools. Linear channel-gain approximation\n"
+        "of the Kelvin axis - not a full white-point transform."; > = 0.0;
 
 uniform float EFX_ColorTone_Tint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Tint"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Green/magenta axis: positive shifts toward green, negative\n"
-        "toward\n"
-        "magenta."; > = 0.0;
+        "toward magenta."; > = 0.0;
 
 uniform float EFX_ColorTone_Vibrance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Vibrance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Saturation-weighted chroma boost: the less saturated a pixel\n"
-        "already\n"
-        "is, the more it gains, so already-vivid content is\n"
-        "preserved. Negative\n"
-        "values desaturate, pulling muted content toward gray first\n"
-        "while vivid\n"
-        "content stays protected."; > = 0.0;
+        "Saturation-weighted chroma boost: the less saturated a\n"
+        "pixel already is, the more it gains, so already-vivid\n"
+        "content is preserved. Negative values desaturate, pulling\n"
+        "muted content toward gray first while vivid content stays\n"
+        "protected."; > = 0.0;
 
 uniform float3 EFX_ColorTone_VibranceBalance < ui_category = "Color Grading"; ui_label = "Vibrance Balance"; ui_type = "color"; ui_tooltip =
-        "Per-channel weighting of the Vibrance dial (the RGB-balance\n"
-        "refinement): neutral white (1,1,1) applies the vibrance mix\n"
-        "uniformly;\n"
-        "lowering a channel protects that channel's content from the\n"
-        "chroma\n"
-        "boost - useful for skin tones (lower green/red) or brand\n"
-        "colors.\n"
-        "Channels are clamped at zero, never inverted."; > = float3(1.0, 1.0, 1.0);
+        "Per-channel weighting of the Vibrance dial (the\n"
+        "RGB-balance refinement): neutral white (1,1,1) applies the\n"
+        "vibrance mix uniformly; lowering a channel protects that\n"
+        "channel's content from the chroma boost - useful for skin\n"
+        "tones (lower green/red) or brand colors. Channels are\n"
+        "clamped at zero, never inverted."; > = float3(1.0, 1.0, 1.0);
 
 uniform int EFX_ColorTone_LGGHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Lift Gamma Gain"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "lift gamma gain."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure lift gamma gain."; > = 0;
 
 uniform float3 EFX_ColorTone_LiftColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Lift Color"; ui_tooltip =
         "LiftGammaGain shadow tint: the per-channel RGB color added\n"
-        "to the\n"
-        "shadows via the ASC-CDL slope-offset-power form. Neutral\n"
-        "gray (0.5) at\n"
-        "strength 0 leaves the image unchanged."; > = float3(0.5, 0.5, 0.5);
+        "to the shadows via the ASC-CDL slope-offset-power form.\n"
+        "Neutral gray (0.5) at strength 0 leaves the image\n"
+        "unchanged."; > = float3(0.5, 0.5, 0.5);
 
 uniform float3 EFX_ColorTone_GammaColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Gamma Color"; ui_tooltip =
-        "LiftGammaGain midtone tint: the per-channel RGB gamma shift\n"
-        "for the\n"
-        "midtones. Neutral gray (0.5) at strength 0 leaves the image\n"
-        "unchanged."; > = float3(0.5, 0.5, 0.5);
+        "LiftGammaGain midtone tint: the per-channel RGB gamma\n"
+        "shift for the midtones. Neutral gray (0.5) at strength 0\n"
+        "leaves the image unchanged."; > = float3(0.5, 0.5, 0.5);
 
 uniform float3 EFX_ColorTone_GainColor < ui_type = "color"; ui_category = "Color Grading"; ui_label = "Gain Color"; ui_tooltip =
         "LiftGammaGain highlight tint: the per-channel RGB gain for\n"
-        "the\n"
-        "highlights. Neutral gray (0.5) at strength 0 leaves the\n"
-        "image\n"
-        "unchanged."; > = float3(0.5, 0.5, 0.5);
+        "the highlights. Neutral gray (0.5) at strength 0 leaves\n"
+        "the image unchanged."; > = float3(0.5, 0.5, 0.5);
 
 uniform float EFX_ColorTone_LGGStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "LGG Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LiftGammaGain master strength: 0 (the default) bypasses the\n"
-        "LGG stage;\n"
-        "1 applies the full per-channel RGB lift/gamma/gain color\n"
-        "grading."; > = 0.0;
+        "LiftGammaGain master strength: 0 (the default) bypasses\n"
+        "the LGG stage; 1 applies the full per-channel RGB\n"
+        "lift/gamma/gain color grading."; > = 0.0;
 
 uniform int EFX_ColorTone_SplitToneHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Split Tone"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "split tone."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure split tone."; > = 0;
 
 uniform float3 EFX_ColorTone_ShadowColor < ui_category = "Color Grading"; ui_label = "Shadow Color"; ui_type = "color"; ui_tooltip =
         "Multiplicative split-tone color for the shadow band (band\n"
-        "weights are\n"
-        "smooth luminance windows). Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
+        "weights are smooth luminance windows). Neutral white\n"
+        "disables the band."; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_ShadowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-zone exposure for the shadow band\n"
-        "(shadows/midtones/highlights):\n"
-        "brightens or darkens the shadows independently of midtones\n"
-        "and\n"
-        "highlights. 0 (the default) is neutral."; > = 0.0;
+        "(shadows/midtones/highlights): brightens or darkens the\n"
+        "shadows independently of midtones and highlights. 0 (the\n"
+        "default) is neutral."; > = 0.0;
 
 uniform float EFX_ColorTone_ShadowContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Shadow Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Per-zone contrast for the shadow band\n"
-        "(shadows/midtones/highlights).\n"
-        "1.0 (the default) is neutral."; > = 1.0;
+        "(shadows/midtones/highlights). 1.0 (the default) is\n"
+        "neutral."; > = 1.0;
 
 uniform float3 EFX_ColorTone_MidtoneColor < ui_category = "Color Grading"; ui_label = "Midtone Color"; ui_type = "color"; ui_tooltip =
         "Multiplicative split-tone color for the midtone band.\n"
-        "Neutral white\n"
-        "disables the band."; > = float3(1.0, 1.0, 1.0);
+        "Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_MidtoneExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-zone exposure for the midtone band\n"
-        "(shadows/midtones/highlights).\n"
-        "0 (the default) is neutral."; > = 0.0;
+        "(shadows/midtones/highlights). 0 (the default) is neutral."; > = 0.0;
 
 uniform float EFX_ColorTone_MidtoneContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Midtone Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Per-zone contrast for the midtone band\n"
-        "(shadows/midtones/highlights).\n"
-        "1.0 (the default) is neutral."; > = 1.0;
+        "(shadows/midtones/highlights). 1.0 (the default) is\n"
+        "neutral."; > = 1.0;
 
 uniform float3 EFX_ColorTone_HighlightColor < ui_category = "Color Grading"; ui_label = "Highlight Color"; ui_type = "color"; ui_tooltip =
         "Multiplicative split-tone color for the highlight band.\n"
-        "Neutral white\n"
-        "disables the band."; > = float3(1.0, 1.0, 1.0);
+        "Neutral white disables the band."; > = float3(1.0, 1.0, 1.0);
 
 uniform float EFX_ColorTone_HighlightExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-zone exposure for the highlight band\n"
@@ -407,148 +348,130 @@ uniform float EFX_ColorTone_HighlightExposure < __UNIFORM_SLIDER_FLOAT1 ui_categ
 
 uniform float EFX_ColorTone_HighlightContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Highlight Contrast"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Per-zone contrast for the highlight band\n"
-        "(shadows/midtones/highlights). 1.0 (the default) is neutral."; > = 1.0;
+        "(shadows/midtones/highlights). 1.0 (the default) is\n"
+        "neutral."; > = 1.0;
 
 uniform float EFX_ColorTone_SplitBalance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Split-Tone Balance"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Split-tone zone balance: shifts the shadow/highlight zone\n"
-        "boundary.\n"
-        "Positive values widen the highlight zone (more of the frame\n"
-        "gets the\n"
-        "highlight tint); negative values widen the shadow zone. 0\n"
-        "(the\n"
-        "default) keeps the default zone boundaries."; > = 0.0;
+        "boundary. Positive values widen the highlight zone (more\n"
+        "of the frame gets the highlight tint); negative values\n"
+        "widen the shadow zone. 0 (the default) keeps the default\n"
+        "zone boundaries."; > = 0.0;
 
 uniform int EFX_ColorTone_LabShiftHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Lab Shift"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "lab shift."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure lab shift."; > = 0;
 
 uniform float EFX_ColorTone_LabA < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab a* (Green-Red)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
         "CIE Lab a* axis adjustment: shifts the green-red axis in\n"
-        "perceptually\n"
-        "uniform Lab color space (positive = toward red, negative =\n"
-        "toward\n"
-        "green). Unlike RGB Temperature, Lab shifts are\n"
-        "brightness-independent\n"
-        "(the same perceptual magnitude at all brightness levels). 0\n"
-        "(the\n"
-        "default) is neutral."; > = 0.0;
+        "perceptually uniform Lab color space (positive = toward\n"
+        "red, negative = toward green). Unlike RGB Temperature, Lab\n"
+        "shifts are brightness-independent (the same perceptual\n"
+        "magnitude at all brightness levels). 0 (the default) is\n"
+        "neutral."; > = 0.0;
 
 uniform float EFX_ColorTone_LabB < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab b* (Blue-Yellow)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
         "CIE Lab b* axis adjustment: shifts the blue-yellow axis in\n"
         "perceptually uniform Lab color space (positive = toward\n"
-        "yellow,\n"
-        "negative = toward blue). 0 (the default) is neutral."; > = 0.0;
+        "yellow, negative = toward blue). 0 (the default) is\n"
+        "neutral."; > = 0.0;
 
 uniform float EFX_ColorTone_GamutCompression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Gamut Mapping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Luminance-preserving gamut mapping, applied as the final\n"
-        "grading\n"
-        "operation before the LUT stage: compresses out-of-range\n"
-        "chroma toward\n"
-        "the luminance axis after grading; 0 lets channels clip\n"
-        "independently."; > = 0.0;
+        "grading operation before the LUT stage: compresses\n"
+        "out-of-range chroma toward the luminance axis after\n"
+        "grading; 0 lets channels clip independently."; > = 0.0;
 
 uniform int EFX_ColorTone_HuePaletteHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Hue Palette"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "configure\n"
-        "hue palette."; > = 0;
+        "Section label, not a functional control. The settings\n"
+        "below configure hue palette."; > = 0;
 
 uniform float EFX_ColorTone_HueRedSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, red band: shifts the saturation of red-keyed\n"
-        "content\n"
-        "proportionally (0 neutral, +1 pushes the band toward full\n"
-        "saturation,\n"
-        "-1 drains it toward gray)."; > = 0.0;
+        "content proportionally (0 neutral, +1 pushes the band\n"
+        "toward full saturation, -1 drains it toward gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueRedExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Red Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Hue Palette, red band: exposure gain of red-keyed content in\n"
-        "stops (0\n"
-        "neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "Hue Palette, red band: exposure gain of red-keyed content\n"
+        "in stops (0 neutral, +1 about +2 stops, -1 about -2\n"
+        "stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueOrangeSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, orange band: shifts the saturation of\n"
-        "orange-keyed\n"
-        "content proportionally (0 neutral, +1 pushes the band toward\n"
-        "full\n"
-        "saturation, -1 drains it toward gray)."; > = 0.0;
+        "orange-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueOrangeExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Orange Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, orange band: exposure gain of orange-keyed\n"
-        "content in\n"
-        "stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueYellowSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, yellow band: shifts the saturation of\n"
-        "yellow-keyed\n"
-        "content proportionally (0 neutral, +1 pushes the band toward\n"
-        "full\n"
-        "saturation, -1 drains it toward gray)."; > = 0.0;
+        "yellow-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueYellowExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Yellow Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, yellow band: exposure gain of yellow-keyed\n"
-        "content in\n"
-        "stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueGreenSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, green band: shifts the saturation of\n"
-        "green-keyed content\n"
-        "proportionally (0 neutral, +1 pushes the band toward full\n"
-        "saturation,\n"
-        "-1 drains it toward gray)."; > = 0.0;
+        "green-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueGreenExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Green Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, green band: exposure gain of green-keyed\n"
-        "content in stops\n"
-        "(0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueAquaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Hue Palette, aqua band: shifts the saturation of aqua-keyed\n"
-        "content\n"
-        "proportionally (0 neutral, +1 pushes the band toward full\n"
-        "saturation,\n"
-        "-1 drains it toward gray)."; > = 0.0;
+        "Hue Palette, aqua band: shifts the saturation of\n"
+        "aqua-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueAquaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Aqua Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Hue Palette, aqua band: exposure gain of aqua-keyed content\n"
-        "in stops\n"
-        "(0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "Hue Palette, aqua band: exposure gain of aqua-keyed\n"
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueBlueSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Hue Palette, blue band: shifts the saturation of blue-keyed\n"
-        "content\n"
-        "proportionally (0 neutral, +1 pushes the band toward full\n"
-        "saturation,\n"
-        "-1 drains it toward gray)."; > = 0.0;
+        "Hue Palette, blue band: shifts the saturation of\n"
+        "blue-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueBlueExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Blue Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Hue Palette, blue band: exposure gain of blue-keyed content\n"
-        "in stops\n"
-        "(0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "Hue Palette, blue band: exposure gain of blue-keyed\n"
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HuePurpleSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, purple band: shifts the saturation of\n"
-        "purple-keyed\n"
-        "content proportionally (0 neutral, +1 pushes the band toward\n"
-        "full\n"
-        "saturation, -1 drains it toward gray)."; > = 0.0;
+        "purple-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HuePurpleExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Purple Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, purple band: exposure gain of purple-keyed\n"
-        "content in\n"
-        "stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueMagentaSaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Saturation"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, magenta band: shifts the saturation of\n"
-        "magenta-keyed\n"
-        "content proportionally (0 neutral, +1 pushes the band toward\n"
-        "full\n"
-        "saturation, -1 drains it toward gray)."; > = 0.0;
+        "magenta-keyed content proportionally (0 neutral, +1 pushes\n"
+        "the band toward full saturation, -1 drains it toward\n"
+        "gray)."; > = 0.0;
 
 uniform float EFX_ColorTone_HueMagentaExposure < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Magenta Exposure"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Hue Palette, magenta band: exposure gain of magenta-keyed\n"
-        "content in\n"
-        "stops (0 neutral, +1 about +2 stops, -1 about -2 stops)."; > = 0.0;
-
+        "content in stops (0 neutral, +1 about +2 stops, -1 about\n"
+        "-2 stops)."; > = 0.0;
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -564,9 +487,9 @@ uniform bool EFX_ColorTone_OverrideBlend < ui_category = "Blending"; ui_category
         "Opacity. Otherwise, it follows the Framework blending\n"
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_ColorTone_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source image.\n"
-        "Normal uses the standard effect composite; other modes apply\n"
-        "the selected blend operation."; > = 0;
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
 uniform float EFX_ColorTone_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the processed result."; > = 1.0;
 
@@ -574,47 +497,38 @@ uniform float EFX_ColorTone_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ble
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
 uniform bool EFX_ColorTone_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
-        "When enabled, this effect uses its local Film Grain settings\n"
-        "within its active region. Otherwise, it follows the\n"
-        "Framework grain settings.";  ui_category_closed = 1;> = false;
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_ColorTone_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when Override\n"
-        "Film Grain is enabled. The available patterns match the\n"
-        "Framework grain system."; > = 0;
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system."; > = 0;
 uniform float EFX_ColorTone_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Strength of the grain (0\n"
-        "bypasses\n"
-        "before any noise evaluation)."; > = 0.0;
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
 uniform float EFX_ColorTone_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when\n"
-        "Override Film Grain is enabled. Grain cell size in pixels."; > = 1.0;
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
 uniform float EFX_ColorTone_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only active\n"
-        "when\n"
-        "Override Film Grain is enabled. The luminance the grain\n"
-        "response is\n"
-        "centered on."; > = 0.18;
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
 uniform float EFX_ColorTone_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach - only\n"
-        "active\n"
-        "when Override Film Grain is enabled. How far below the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.18;
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
 uniform float EFX_ColorTone_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active\n"
-        "when Override Film Grain is enabled. How far above the\n"
-        "anchor the\n"
-        "grain response fades out."; > = 0.5;
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
 uniform float EFX_ColorTone_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color Decorrelation\n"
-        "- only\n"
-        "active when Override Film Grain is enabled. Mix between\n"
-        "monochrome\n"
-        "grain and independent per-channel dye-layer grain."; > = 0.0;
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
 
 uniform bool EFX_ColorTone_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
@@ -622,24 +536,21 @@ uniform bool EFX_ColorTone_OverrideDepth < ui_category = "Depth Buffer"; ui_cate
         "settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_ColorTone_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the processed result contributes, in ReShade\n"
-        "normalized\n"
-        "linearized depth. Because every stage here is a global color\n"
-        "transform, the mask controls only the final contribution."; > = 0;
+        "normalized linearized depth. Because every stage here is a\n"
+        "global color transform, the mask controls only the final\n"
+        "contribution."; > = 0;
 uniform float EFX_ColorTone_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Near culling point for the Custom Range preset, in\n"
-        "normalized\n"
-        "linearized depth (0 = near plane). Ignored by the other\n"
-        "presets."; > = 0.0;
+        "normalized linearized depth (0 = near plane). Ignored by\n"
+        "the other presets."; > = 0.0;
 uniform float EFX_ColorTone_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in normalized\n"
-        "linearized depth (1 = far plane / sky). Ignored by the other\n"
-        "presets."; > = 1.0;
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth (1 = far plane / sky). Ignored\n"
+        "by the other presets."; > = 1.0;
 uniform float EFX_ColorTone_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Width of the smooth transition at both culling points. 0\n"
-        "produces a\n"
-        "hard step; larger values feather the near/far boundaries so\n"
-        "the gate\n"
-        "never shows as a visible edge."; > = 0.02;
+        "produces a hard step; larger values feather the near/far\n"
+        "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_ColorTone_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
@@ -647,86 +558,61 @@ uniform bool EFX_ColorTone_OverrideDD < ui_category = "Debanding & Dithering"; u
         "dithering settings within its active region. Otherwise, it\n"
         "follows the Framework settings.";  ui_category_closed = 1;> = false;
 uniform int EFX_ColorTone_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Debanding system'\n"
-        "selector,\n"
-        "applied to this effect's composite output only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled. Off costs nothing;\n"
-        "Standard runs\n"
-        "one neighborhood pass at the resolved sampling quality;\n"
-        "Advanced runs\n"
-        "two passes, the second at a doubled radius, for wider\n"
-        "banding steps."; > = 0;
+        "Per-effect counterpart of the framework's 'Debanding\n"
+        "system' selector, applied to this effect's composite\n"
+        "output only while 'Override Debanding & Dithering' is\n"
+        "enabled. Off costs nothing; Standard runs one neighborhood\n"
+        "pass at the resolved sampling quality; Advanced runs two\n"
+        "passes, the second at a doubled radius, for wider banding\n"
+        "steps."; > = 0;
 uniform float EFX_ColorTone_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
-        "strength' slider:\n"
-        "how far threshold-accepted neighborhood evidence may pull\n"
-        "this\n"
-        "effect's output toward the local average. Applies only while\n"
-        "'Override\n"
-        "Debanding & Dithering' is enabled."; > = 0.75;
+        "strength' slider: how far threshold-accepted neighborhood\n"
+        "evidence may pull this effect's output toward the local\n"
+        "average. Applies only while 'Override Debanding &\n"
+        "Dithering' is enabled."; > = 0.75;
 uniform float EFX_ColorTone_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Banding detection\n"
-        "threshold' slider, in LSB units of the resolved output bit\n"
-        "depth:\n"
-        "samples within this distance count as banding evidence,\n"
-        "anything\n"
-        "beyond is preserved as detail. Applies only while 'Override\n"
-        "Debanding\n"
-        "& Dithering' is enabled."; > = 1.0;
+        "Per-effect counterpart of the framework's 'Banding\n"
+        "detection threshold' slider, in LSB units of the resolved\n"
+        "output bit depth: samples within this distance count as\n"
+        "banding evidence, anything beyond is preserved as detail.\n"
+        "Applies only while 'Override Debanding & Dithering' is\n"
+        "enabled."; > = 1.0;
 uniform int EFX_ColorTone_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Sampling quality'\n"
-        "selector:\n"
-        "Performance and Balanced sample 4 taps in one iteration,\n"
-        "Quality and\n"
-        "Ultra run two iterations (8 taps) with Ultra fading\n"
-        "acceptance\n"
-        "smoothly. Global follows the shared quality level of the\n"
-        "'EchelonFX |\n"
-        "Framework' effect. Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 4;
+        "Per-effect counterpart of the framework's 'Sampling\n"
+        "quality' selector: Performance and Balanced sample 4 taps\n"
+        "in one iteration, Quality and Ultra run two iterations (8\n"
+        "taps) with Ultra fading acceptance smoothly. Global\n"
+        "follows the shared quality level of the 'EchelonFX |\n"
+        "Framework' effect. Applies only while 'Override Debanding\n"
+        "& Dithering' is enabled."; > = 4;
 uniform int EFX_ColorTone_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Dithering system'\n"
-        "selector,\n"
-        "applied to this effect's composite output after debanding:\n"
-        "Off,\n"
-        "Ordered (deterministic 8x8 Bayer) or Blue Noise (the\n"
-        "framework-shared\n"
-        "original high-pass-ranked dither tile, point-sampled and\n"
-        "tiled)."; > = 0;
+        "Per-effect counterpart of the framework's 'Dithering\n"
+        "system' selector, applied to this effect's composite\n"
+        "output after debanding: Off, Ordered (deterministic 8x8\n"
+        "Bayer) or Blue Noise (the framework-shared original\n"
+        "high-pass-ranked dither tile, point-sampled and tiled)."; > = 0;
 uniform float EFX_ColorTone_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
-        "strength' slider:\n"
-        "1.0 is the classic full-scale dither (+/- 0.5 LSB of the\n"
-        "resolved\n"
-        "output bit depth). Applies only while 'Override Debanding &\n"
-        "Dithering'\n"
-        "is enabled."; > = 1.0;
+        "strength' slider: 1.0 is the classic full-scale dither\n"
+        "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
+        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
 uniform int EFX_ColorTone_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
-        "Per-effect counterpart of the framework's 'Output bit depth'\n"
-        "selector:\n"
-        "Auto resolves through ReShade's runtime color-space macros\n"
-        "(reported\n"
-        "back-buffer depth, 10 bits on the HDR10 encodings, half an\n"
-        "FP16\n"
-        "mantissa step on scRGB); the manual entries override the\n"
-        "detection.\n"
-        "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 0;
+        "Per-effect counterpart of the framework's 'Output bit\n"
+        "depth' selector: Auto resolves through ReShade's runtime\n"
+        "color-space macros (reported back-buffer depth, 10 bits on\n"
+        "the HDR10 encodings, half an FP16 mantissa step on scRGB);\n"
+        "the manual entries override the detection. Applies only\n"
+        "while 'Override Debanding & Dithering' is enabled."; > = 0;
 
 uniform int EFX_ColorTone_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Implementation Identifier\0Tone-Mapping Output\0Color-Grading Transform\0Gamut-Mapping Signal\0LUT Contribution\0Film-Look Contribution\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
-        "(Normal,\n"
-        "Split Screen A/B against the framework-captured pristine\n"
-        "frame, Raw\n"
-        "Effect, Absolute Difference, Signed Contribution and the\n"
-        "Depth Buffer\n"
-        "layer view). 6 identifies the active implementation by a\n"
-        "color bar at\n"
-        "the bottom of the screen (gray = Off, white = Custom\n"
-        "Pipeline, amber =\n"
-        "LUT-Only).";  ui_category_closed = 1;> = 0;
+        "(Normal, Split Screen A/B against the framework-captured\n"
+        "pristine frame, Raw Effect, Absolute Difference, Signed\n"
+        "Contribution and the Depth Buffer layer view). 6\n"
+        "identifies the active implementation by a color bar at the\n"
+        "bottom of the screen (gray = Off, white = Custom Pipeline,\n"
+        "amber = LUT-Only).";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Film looks: the ONLY available options are the Film Look LUT collection
@@ -792,13 +678,6 @@ float3 EFX_ColorTone_FilmLookTransform(float3 color, int look)
     float3 graded = c;
 
     // (updated) - the Film Look LUT collection: the Film Look
-
-    // grades - Print Contrast, Bleach Bypass, Teal & Amber, Silver Retention
-    // and Night Exterior - were removed and their entries replaced by the
-    // updated LUT collection). Look 0 (Off) bypasses; looks 1..COUNT fetch
-    // the packed atlas trilinearly, weighted by the same Film Look Strength
-    // mix below. The out-of-atlas guard collapses hand-edited presets beyond
-    // the collection to the identity (the same out-of-contract policy the
 
     if (look >= EFX_FILMLOOK_LUT_BASE && look < EFX_FILMLOOK_LUT_BASE + EFX_FILMLOOK_LUT_COUNT)
         graded = EFX_ColorTone_FilmLookLUT(c, look);
@@ -1083,7 +962,6 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     return lerp(inputColor, y, saturate(EFX_ColorTone_TMStrength));
 }
 
-
     // encode/decode pair it consumes - forward references are not legal in
     // ReShade FX.)
 
@@ -1163,7 +1041,6 @@ float3 EFX_ColorTone_ToneMapStage(float3 inputColor, int tmOperator)
     }
     return result;
 }
-
 
 // ---------------------------------------------------------------------------
 // Per-hue palette helpers (the hue-palette control model reference,
@@ -1489,14 +1366,6 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     int tmOperator = EFX_ColorTone_TMOperator;
     if (EFX_ColorTone_Implementation != 0)
     {
-        // 1. Tone mapping stage. Runs for the Custom Pipeline (operator per
-        //    the selector); LUT-Only bypasses it regardless of its settings.
-        //    The Off operator (selection 0) bypasses the whole stage inside
-        //    EFX_ColorTone_ToneMap; the migrated highlight desaturation is
-        //    part of the stage and is skipped with it - for BOTH bypass
-        //    forms (the Off operator and a zeroed Tone-mapping strength
-        //    resolve identically: no curve, remap, key, roll-off, strength
-        //    mix or desaturation).
         if (EFX_ColorTone_Implementation == 1)
         {
             postTM = EFX_ColorTone_ToneMapStage(stageInput, tmOperator);
