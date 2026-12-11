@@ -694,8 +694,8 @@ def _nested_unroll_sampling_loops(source: str) -> list[int]:
     return findings
 
 
-def _function_return_count(source: str, function_name: str) -> int | None:
-    """Count source-level returns in one shader function after stripping comments."""
+def _function_body_text(source: str, function_name: str) -> str | None:
+    """Return one shader function body with comments masked for structural checks."""
     code = re.sub(r"/\*.*?\*/|//[^\n]*",
                   lambda match: re.sub(r"[^\n]", " ", match.group(0)),
                   source, flags=re.S)
@@ -717,7 +717,19 @@ def _function_return_count(source: str, function_name: str) -> int | None:
         end += 1
     if depth != 0:
         return None
-    return len(re.findall(r"\breturn\b", code[brace + 1:end]))
+    return code[brace + 1:end]
+
+
+def _function_return_count(source: str, function_name: str) -> int | None:
+    """Count source-level returns in one shader function."""
+    body = _function_body_text(source, function_name)
+    return None if body is None else len(re.findall(r"\breturn\b", body))
+
+
+def _function_result_initialized(source: str, function_name: str) -> bool:
+    """Require the compiler-visible result local to be initialized before use."""
+    body = _function_body_text(source, function_name)
+    return body is not None and re.search(r"\bfloat[34]\s+result\s*=", body) is not None
 
 
 def _loop_policy_self_test() -> list[str]:
@@ -757,6 +769,8 @@ for (int i = 0; i < 4; ++i) {
     early_return = "float3 Sample(float x) { if (x > 0.0) return x.xxx; return 0.0.xxx; }"
     if _function_return_count(single_return, "Sample") != 1:
         failures.append("single-return shader helper was not recognized")
+    if not _function_result_initialized(single_return, "Sample"):
+        failures.append("initialized shader result local was not recognized")
     if _function_return_count(early_return, "Sample") != 2:
         failures.append("multi-return shader helper regression was not detected")
     return failures
@@ -1549,11 +1563,13 @@ def validate(root: Path) -> dict[str, Any]:
         for function_name in function_names:
             count = _function_return_count(source, function_name)
             check(count == 1,
-                  f"{relative}:{function_name} must initialize its result and have one final return (FXC X4000 regression)")
+                  f"{relative}:{function_name} must have exactly one final return (FXC X4000 regression)")
+            check(_function_result_initialized(source, function_name),
+                  f"{relative}:{function_name} must initialize a float3/float4 result before returning it (FXC X4000 regression)")
 
     dirt_catalog_source = (group / "Catalogs" / "EchelonFX_DirtCatalog.fxh").read_text(encoding="utf-8")
     lut_catalog_source = (group / "Catalogs" / "EchelonFX_LUTCatalog.fxh").read_text(encoding="utf-8")
-    check("    result = 0.0.xxx;\\n\\n    return result;" not in dirt_catalog_source,
+    check(re.search(r"(?m)^\s*result\s*=\s*0\.0\.xxx\s*;\s*return\s+result\s*;", dirt_catalog_source) is None,
           "Dirt catalog fallback must not overwrite a selected texture sample")
     check("    result = inputColor; // Off or unknown profile" not in lut_catalog_source,
           "LUT catalog fallback must not overwrite a selected profile/tier result")
@@ -1570,8 +1586,10 @@ def validate(root: Path) -> dict[str, Any]:
               "Dirt catalog generator must emit an initialized single-return sampler")
         check("float3 result = inputColor;" in catalog_generator
               and "if (quality == %d) result = EFX_Catalog_LUTFetch(" in catalog_generator
-              and "if (quality == %d) result = EFX_Catalog_LUTDirectFetch(" in catalog_generator,
-              "LUT catalog generator must emit initialized single-return atlas and direct samplers")
+              and "if (quality == %d) result = EFX_Catalog_LUTDirectFetch(" in catalog_generator
+              and "if (quality < 0 || quality > 3) result = EFX_Catalog_LUTFetch(" in catalog_generator
+              and "if (quality < 0 || quality > 3) result = EFX_Catalog_LUTDirectFetch(" in catalog_generator,
+              "LUT catalog generator must emit initialized single-return samplers with guarded out-of-range fallback")
 
     grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
     grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
