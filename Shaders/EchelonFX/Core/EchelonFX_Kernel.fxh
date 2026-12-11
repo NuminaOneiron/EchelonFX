@@ -66,18 +66,15 @@ in opt-in modules imported only by their measured consumer sets.
  *    publishes a non-Normal global Debug view (anything but entry 0), that
  *    global selection drives every effect's diagnostic output; a Normal
  *    global selection hands control back to each effect's own Debug group.
- *  - The Debanding & Dithering resolve through EFX_DebandDitherState
- *    (EFX_Kernel_DebandDitherState) and apply through EFX_Kernel_DebandDither:
- *    one resolver and one processing stage for the whole group, applied by
- *    every integrating effect to its composite output after EFX_CompositeMasked
- *    and before the shared debug compositor (debanding first, dithering last,
- *    so dither is the final operation before the quantizing back-buffer write).
- *    Both systems default to Off everywhere - with the framework enabled or
- *    not - so a fresh configuration renders bit-identically to the previous
- *    release and pays nothing until a system is switched on. The stage is
- *    applied to composite outputs only; effects whose contract defines a
- *    pass-through fallback may keep that specific path untouched (the
- *    depth-unavailable path of the virtual lights does).
+ *  - The Framework owns the global full-screen Debanding & Dithering pass:
+ *    it resolves the shared controls and applies them once to the full frame
+ *    before downstream EchelonFX effects run. EFX_DebandDitherState remains
+ *    the common resolver used by both the Framework and effect-local paths.
+ *    An effect invokes EFX_Kernel_DebandDither only when its local "Override
+ *    Debanding & Dithering" is enabled (scoped to that effect's active region)
+ *    or when a shared diagnostic preview is requested. The helper bypasses
+ *    normal processing when both systems are Off, preserving neutral output
+ *    without unnecessary sampler work.
  *  - The "Debug" group is declared last in every file, so it sorts last.
  *
  * Shared debug view contract (indices are a stored-preset contract):
@@ -858,17 +855,14 @@ float4 EFX_Kernel_DebandDitherDebug(float4 composite, float2 uv, float2 pixelPos
     return composite;
 }
 
-// The single Debanding & Dithering application point shared by every
-// effect composite. Order inside the stage: debanding first (reconstruct
-// quantized gradients), dithering last (mask residual quantization at the
-// resolved output bit depth) - so dithering is the final operation before the
-// quantizing back-buffer write and no subsequent framework system reprocesses
-// it. Debanding routes through EFX_Deband_Apply, whose mode contract is
-// Standard = one neighborhood pass and Advanced = a second pass at a doubled
-// radius. When both systems are Off and no deband diagnostic view is active
-// the stage returns the input unchanged before touching any sampler,
-// preserving the pre-feature cost exactly. debugMode/debugBase route the
-// three shared diagnostic views described above.
+// Per-effect Debanding & Dithering helper for local overrides and diagnostic
+// previews. The Framework applies the inherited global configuration through
+// its own full-screen pass; effect call sites use this helper for region-scoped
+// local settings only when Override Debanding & Dithering is enabled (or to
+// display an explicitly selected shared diagnostic). The helper preserves the
+// common processing order: debanding first, dithering last. When both systems
+// are Off and no diagnostic view is active, it returns the input before
+// touching any sampler.
 float4 EFX_Kernel_DebandDither(float4 composite, float2 uv, float2 pixelPos,
                                EFX_DebandDitherState state, int debugMode, int debugBase)
 {

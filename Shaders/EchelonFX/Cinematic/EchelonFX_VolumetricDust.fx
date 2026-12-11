@@ -570,8 +570,99 @@ uniform float EFX_Dust_Mote_FloatStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "motes' cell field through the volume. 0 leaves the motes\n"
         "on the wind alone."; > = 0.5;
 
+// 4. Blending (centralized EchelonFX blending + standardized local override)
+//    Override region-scoping: when Override Blending Mode is enabled, the
+//    blend mode and opacity are restricted to the areas where volumetric
+//    dust is active (the dust presence factor). When the Override setting is
+//    disabled, the global full-screen settings from EchelonFX_Framework.fx
+//    apply (the dust presence factor is unused).
 // ===========================================================================
-// 4. Ray Tracing (the screen-space path-traced dust layer; the shared
+uniform bool  EFX_Dust_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_Dust_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
+uniform float EFX_Dust_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the composited dust\n"
+        "result."; > = 1.0;
+
+uniform bool EFX_Dust_OverrideGrain <
+    ui_category = "Film Grain";
+    ui_category_toggle = 1;
+    ui_label = "Override Film Grain";
+    ui_tooltip =
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
+ ui_category_closed = 1;> = false;
+uniform int EFX_Dust_Grain <
+    ui_category = "Film Grain";
+    ui_label = "Implementation";
+    ui_type = "combo";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_tooltip =
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
+> = 0;
+uniform float EFX_Dust_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
+uniform float EFX_Dust_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
+uniform float EFX_Dust_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
+uniform float EFX_Dust_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
+uniform float EFX_Dust_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
+uniform float EFX_Dust_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
+
+// ===========================================================================
+// 6. Depth Buffer (centralized EchelonFX depth system + local override)
+//    Override presence-scaling: when Override Depth Buffer is enabled, the
+//    depth range is restricted to the areas where volumetric dust is active
+//    (the dust presence factor). When the Override setting is disabled, the
+//    global full-screen settings from EchelonFX_Framework.fx apply.
+// ===========================================================================
+uniform bool  EFX_Dust_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_Dust_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the dust renders, in ReShade normalized\n"
+        "linearized depth. Full Screen preserves full-frame\n"
+        "behavior; the named presets gate the dust to one depth\n"
+        "band of the scene; Custom Range uses the two sliders\n"
+        "below."; > = 0;
+uniform float EFX_Dust_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset, in\n"
+        "normalized linearized depth."; > = 0.0;
+uniform float EFX_Dust_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth."; > = 1.0;
+uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points."; > = 0.02;
+
+// ===========================================================================
+// ===========================================================================
+// 7. Ray Tracing (the screen-space path-traced dust layer; the shared
 //    system group, following the same structural layout the Ambient
 //    Occlusion and Global Illumination effects use). The path-traced layer
 //    is ADDITIVE: it computes the dust volume's in-scattered light with
@@ -658,7 +749,7 @@ uniform float EFX_Dust_RTLightingStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "path-traced in-scattering."; > = 0.0;
 
 // ===========================================================================
-// 5. Adaptive Sampling (the shared system group; governs the path-traced
+// 8. Adaptive Sampling (the shared system group; governs the path-traced
 //     dust layer's ray/step budgets - the policy applies to the path-traced
 //     implementation selected in the Ray Tracing group, and the mote and
 //     haze systems keep their own quality-ladder budgets).
@@ -690,98 +781,7 @@ uniform float EFX_Dust_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "under frame-time pressure, as a ratio of the requested\n"
         "count (clamped to 0.25-1.0)."; > = 0.5;
 
-// 6. Blending (centralized EchelonFX blending + standardized local override)
-//    Override region-scoping: when Override Blending Mode is enabled, the
-//    blend mode and opacity are restricted to the areas where volumetric
-//    dust is active (the dust presence factor). When the Override setting is
-//    disabled, the global full-screen settings from EchelonFX_Framework.fx
-//    apply (the dust presence factor is unused).
-// ===========================================================================
-uniform bool  EFX_Dust_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
-        "When enabled, this effect uses its local Blend Mode and\n"
-        "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_Dust_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source\n"
-        "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation."; > = 0;
-uniform float EFX_Dust_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Final mix between the game image and the composited dust\n"
-        "result."; > = 1.0;
-
-uniform bool EFX_Dust_OverrideGrain <
-    ui_category = "Film Grain";
-    ui_category_toggle = 1;
-    ui_label = "Override Film Grain";
-    ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";
- ui_category_closed = 1;> = false;
-uniform int EFX_Dust_Grain <
-    ui_category = "Film Grain";
-    ui_label = "Implementation";
-    ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
-> = 0;
-uniform float EFX_Dust_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
-uniform float EFX_Dust_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels."; > = 1.0;
-uniform float EFX_Dust_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only\n"
-        "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on."; > = 0.18;
-uniform float EFX_Dust_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out."; > = 0.18;
-uniform float EFX_Dust_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out."; > = 0.5;
-uniform float EFX_Dust_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color\n"
-        "Decorrelation - only active when Override Film Grain is\n"
-        "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain."; > = 0.0;
-
-// ===========================================================================
-// 7. Depth Buffer (centralized EchelonFX depth system + local override)
-//    Override presence-scaling: when Override Depth Buffer is enabled, the
-//    depth range is restricted to the areas where volumetric dust is active
-//    (the dust presence factor). When the Override setting is disabled, the
-//    global full-screen settings from EchelonFX_Framework.fx apply.
-// ===========================================================================
-uniform bool  EFX_Dust_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
-        "When enabled, this effect uses its local Depth Range\n"
-        "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_Dust_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
-        "Limits where the dust renders, in ReShade normalized\n"
-        "linearized depth. Full Screen preserves full-frame\n"
-        "behavior; the named presets gate the dust to one depth\n"
-        "band of the scene; Custom Range uses the two sliders\n"
-        "below."; > = 0;
-uniform float EFX_Dust_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset, in\n"
-        "normalized linearized depth."; > = 0.0;
-uniform float EFX_Dust_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in\n"
-        "normalized linearized depth."; > = 1.0;
-uniform float EFX_Dust_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points."; > = 0.02;
-
-// ===========================================================================
-// 8. Debanding & Dithering (centralized EchelonFX DD + local override)
+// 9. Debanding & Dithering (centralized EchelonFX DD + local override)
 //    Override contribution-region scoping: when Override Debanding & Dithering is
 //    enabled, the processed composite is restricted to the
 //    areas where volumetric dust is active (the dust presence factor). When
@@ -1895,7 +1895,7 @@ technique EchelonFX_VolumetricDust <
         "* Higher ray and step budgets increase sampling cost.  *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Ray Tracing\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VolumetricDust { VertexShader = PostProcessVS; PixelShader = EFX_Dust_Pixel; }

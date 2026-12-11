@@ -916,28 +916,6 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
         "view frustum and Z is the normalized depth plane, so the\n"
         "light moves with the camera."; > = 0;
 
-// Shared camera projection for all three virtual-light anchors and ray marches.
-// Declared after the final Positioning Space selector; the UI group is ordered
-// after the complete Virtual Light 3 group in the effect's category order.
-uniform int EFX_VL_FOVSource < ui_category = "Camera Projection"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework\n"
-        "inherits the shared vertical field of view while the\n"
-        "Framework is active; Custom uses the local Camera Field of\n"
-        "View and Field of View Axis controls. If the Framework is\n"
-        "inactive, the local values are used as the fallback."; ui_category_closed = 1; > = 0;
-
-uniform float EFX_VL_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Camera Projection"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
-        "inactive; otherwise the Framework vertical field of view\n"
-        "is inherited."; > = 75.0;
-
-uniform int EFX_VL_FieldOfViewAxis < ui_category = "Camera Projection"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
-        "Axis convention for the local Camera Field of View. Used\n"
-        "when Camera Field of View Source is Custom, or when the\n"
-        "Framework is inactive; the Framework field of view is\n"
-        "always vertical."; > = 0;
-
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
         "coordinate meaning depends on Positioning Space; animation\n"
@@ -1280,8 +1258,143 @@ uniform float EFX_VL_Light3Gusts <
 // Unique per-light shaft highlights: kept after all shared spatial,
 // lighting, color-atmosphere and animation controls. Highlights defaults to zero.
 
+// Shared camera projection for all three virtual-light anchors and ray marches.
+// Declared after the complete Virtual Light 3 settings block so its UI
+// category appears once, after all light-specific controls.
+uniform int EFX_VL_FOVSource < ui_category = "Camera Projection"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view while the\n"
+        "Framework is active; Custom uses the local Camera Field of\n"
+        "View and Field of View Axis controls. If the Framework is\n"
+        "inactive, the local values are used as the fallback."; ui_category_closed = 1; > = 0;
+
+uniform float EFX_VL_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Camera Projection"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
+        "Local camera field of view in degrees. Used when Camera\n"
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
+
+uniform int EFX_VL_FieldOfViewAxis < ui_category = "Camera Projection"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
+        "Axis convention for the local Camera Field of View. Used\n"
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
+
 // ===========================================================================
-// 6. Ray Tracing (local override group: the occlusion implementations and
+// 6. Blending (centralized EchelonFX blending + standardized local override)
+// ===========================================================================
+uniform bool  EFX_VL_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_VL_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
+uniform float EFX_VL_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the composited\n"
+        "virtual lights result."; > = 1.0;
+
+// ===========================================================================
+// 7. Film Grain (centralized EchelonFX grain + standardized local override)
+// ===========================================================================
+uniform bool EFX_VL_OverrideGrain <
+    ui_category = "Film Grain";
+    ui_category_toggle = 1;
+    ui_label = "Override Film Grain";
+    ui_tooltip =
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";
+ ui_category_closed = 1;> = false;
+uniform int EFX_VL_Grain <
+    ui_category = "Film Grain";
+    ui_label = "Implementation";
+    ui_type = "combo";
+    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_tooltip =
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system.";
+> = 0;
+uniform float EFX_VL_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
+uniform float EFX_VL_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
+uniform float EFX_VL_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
+uniform float EFX_VL_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
+uniform float EFX_VL_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
+uniform float EFX_VL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
+
+// ===========================================================================
+// 8. Depth Buffer (centralized EchelonFX depth system + local override)
+// ===========================================================================
+uniform bool  EFX_VL_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_VL_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the virtual lights render, in ReShade\n"
+        "normalized linearized depth. Full Screen preserves\n"
+        "full-frame behavior at zero extra gate cost; the named\n"
+        "presets gate the lights to one depth band of the scene;\n"
+        "Custom Range uses the two sliders below."; > = 0;
+uniform float EFX_VL_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset, in\n"
+        "normalized linearized depth (0 = near plane). Ignored by\n"
+        "the other presets."; > = 0.0;
+uniform float EFX_VL_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset, in\n"
+        "normalized linearized depth (1 = far plane / sky). Ignored\n"
+        "by the other presets."; > = 1.0;
+uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points. 0\n"
+        "produces a hard step; larger values feather the near/far\n"
+        "boundaries so the gate never shows as a visible edge."; > = 0.02;
+
+// ===========================================================================
+// 9. Chromatic Aberration (the CA framework integration)
+// ===========================================================================
+uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
+        "When enabled, this effect uses its local\n"
+        "chromatic-aberration settings within its active region.\n"
+        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
+        "Selects the chromatic-aberration style used in this\n"
+        "effect's active region. None disables the fringe; the\n"
+        "other options change how the color channels are displaced."; > = 0;
+uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Displacement magnitude of the selected\n"
+        "chromatic-aberration style. 0 disables the fringing\n"
+        "entirely."; > = 0.1;
+uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Local override for the framework's CA Spread (the spatial\n"
+        "spread of the chromatic-aberration fringe). 1.0 (the\n"
+        "default) keeps each style's calibrated displacement;\n"
+        "higher values widen the fringe area; lower values tighten\n"
+        "it. Applies only while 'Override Chromatic Aberration' is\n"
+        "enabled; otherwise the framework global on control texel 9\n"
+        "is inherited."; > = 1.0;
+
+// ===========================================================================
+// 10. Ray Tracing (local override group: the occlusion implementations and
 //    the shared ray/step contract)
 // ===========================================================================
 uniform bool EFX_VL_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
@@ -1335,7 +1448,7 @@ uniform float EFX_VL_RTOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "travel farther)."; > = 1.0;
 
 // ===========================================================================
-// 7. Adaptive Sampling (local override group: the shared budget policy)
+// 11. Adaptive Sampling (local override group: the shared budget policy)
 // ===========================================================================
 uniform bool EFX_VL_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -1364,119 +1477,6 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "with the override off the framework's own global floor\n"
         "(its Adaptive Sampling group) is consumed instead, and\n"
         "this slider is inert."; > = 0.5;
-
-// ===========================================================================
-// 8. Blending (centralized EchelonFX blending + standardized local override)
-// ===========================================================================
-uniform bool  EFX_VL_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
-        "When enabled, this effect uses its local Blend Mode and\n"
-        "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_VL_Blend         < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source\n"
-        "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation."; > = 0;
-uniform float EFX_VL_Opacity       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Final mix between the game image and the composited\n"
-        "virtual lights result."; > = 1.0;
-
-// ===========================================================================
-// 9. Film Grain (centralized EchelonFX grain + standardized local override)
-// ===========================================================================
-uniform bool EFX_VL_OverrideGrain <
-    ui_category = "Film Grain";
-    ui_category_toggle = 1;
-    ui_label = "Override Film Grain";
-    ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";
- ui_category_closed = 1;> = false;
-uniform int EFX_VL_Grain <
-    ui_category = "Film Grain";
-    ui_label = "Implementation";
-    ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
-    ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
-> = 0;
-uniform float EFX_VL_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
-uniform float EFX_VL_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels."; > = 1.0;
-uniform float EFX_VL_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only\n"
-        "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on."; > = 0.18;
-uniform float EFX_VL_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out."; > = 0.18;
-uniform float EFX_VL_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out."; > = 0.5;
-uniform float EFX_VL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color\n"
-        "Decorrelation - only active when Override Film Grain is\n"
-        "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain."; > = 0.0;
-
-// ===========================================================================
-// 10. Depth Buffer (centralized EchelonFX depth system + local override)
-// ===========================================================================
-uniform bool  EFX_VL_OverrideDepth  < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
-        "When enabled, this effect uses its local Depth Range\n"
-        "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_VL_DepthLayer     < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
-        "Limits where the virtual lights render, in ReShade\n"
-        "normalized linearized depth. Full Screen preserves\n"
-        "full-frame behavior at zero extra gate cost; the named\n"
-        "presets gate the lights to one depth band of the scene;\n"
-        "Custom Range uses the two sliders below."; > = 0;
-uniform float EFX_VL_DepthNear      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset, in\n"
-        "normalized linearized depth (0 = near plane). Ignored by\n"
-        "the other presets."; > = 0.0;
-uniform float EFX_VL_DepthFar       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset, in\n"
-        "normalized linearized depth (1 = far plane / sky). Ignored\n"
-        "by the other presets."; > = 1.0;
-uniform float EFX_VL_DepthCull      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points. 0\n"
-        "produces a hard step; larger values feather the near/far\n"
-        "boundaries so the gate never shows as a visible edge."; > = 0.02;
-
-// ===========================================================================
-// 11. Chromatic Aberration (the CA framework integration)
-// ===========================================================================
-uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
-        "When enabled, this effect uses its local\n"
-        "chromatic-aberration settings within its active region.\n"
-        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
-        "Selects the chromatic-aberration style used in this\n"
-        "effect's active region. None disables the fringe; the\n"
-        "other options change how the color channels are displaced."; > = 0;
-uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Displacement magnitude of the selected\n"
-        "chromatic-aberration style. 0 disables the fringing\n"
-        "entirely."; > = 0.1;
-uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Local override for the framework's CA Spread (the spatial\n"
-        "spread of the chromatic-aberration fringe). 1.0 (the\n"
-        "default) keeps each style's calibrated displacement;\n"
-        "higher values widen the fringe area; lower values tighten\n"
-        "it. Applies only while 'Override Chromatic Aberration' is\n"
-        "enabled; otherwise the framework global on control texel 9\n"
-        "is inherited."; > = 1.0;
 
 // ===========================================================================
 // 12. Debanding & Dithering (centralized EchelonFX DD + local override)
@@ -2546,7 +2546,7 @@ technique EchelonFX_VirtualLights <
         "* Volumetric visibility uses more samples.             *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Camera Projection\0Ray Tracing\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Camera Projection\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }

@@ -368,10 +368,10 @@
         "Blending",
         "Film Grain",
         "Depth Buffer",
+        "Chromatic Aberration",
         "Ray Tracing",
         "Adaptive Sampling",
         "Motion Vectors",
-        "Chromatic Aberration",
         "Debanding & Dithering",
         "Debug"
       ],

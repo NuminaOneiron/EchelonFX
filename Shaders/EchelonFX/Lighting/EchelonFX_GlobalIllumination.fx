@@ -322,6 +322,85 @@ uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "In
         "geometry) and outdoor scenes have extended/far depth\n"
         "(distant terrain, horizon, sky)."; > = 0.0;
 
+// ===========================================================================
+// Hidden source uniforms
+// ===========================================================================
+// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
+// each effect declares its own hidden source uniforms - ReShade merges nothing;
+// bufready_depth is silently dropped on ReShade 5.0+, so EFX_SSGI_DepthAvailable is
+// only the 4.x framework-off fallback - the live depth-presence verdict comes
+// from the framework control texture). The adaptive-sampling frame-time input
+// is EFX_SSGI_FrameTimeMs (the documented ReShade frametime source, milliseconds).
+uniform float EFX_SSGI_Timer < source = "timer"; hidden = true; >;
+uniform float EFX_SSGI_FrameTimeMs < source = "frametime"; hidden = true; >;
+uniform int   EFX_SSGI_FrameCount < source = "framecount"; hidden = true; >;
+uniform bool  EFX_SSGI_DepthAvailable < source = "bufready_depth"; hidden = true; >;
+
+// Blending group (Override toggle first; inherits the framework globals while OFF).
+uniform bool EFX_SSGI_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
+        "When enabled, this effect uses its local Blend Mode and\n"
+        "Opacity. Otherwise, it follows the Framework blending\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_SSGI_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
+        "Selects how this effect is composited with the source\n"
+        "image. Normal uses the standard effect composite; other\n"
+        "modes apply the selected blend operation."; > = 0;
+uniform float EFX_SSGI_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Final mix between the game image and the indirect-lit\n"
+        "result."; > = 1.0;
+
+// Film Grain group (Override toggle first; the local grain rides this effect's
+// own output inside its region while ON - the framework's global full-screen
+// grain pass covers the frame while OFF).
+uniform bool EFX_SSGI_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
+        "When enabled, this effect uses its local Film Grain\n"
+        "settings within its active region. Otherwise, it follows\n"
+        "the Framework grain settings.";  ui_category_closed = 1;> = false;
+uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+        "Selects the grain pattern used by this effect when\n"
+        "Override Film Grain is enabled. The available patterns\n"
+        "match the Framework grain system."; > = 0;
+uniform float EFX_SSGI_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Amount - only\n"
+        "active when Override Film Grain is enabled. Strength of\n"
+        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
+uniform float EFX_SSGI_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Film Grain Size - only\n"
+        "active when Override Film Grain is enabled. Grain cell\n"
+        "size in pixels."; > = 1.0;
+uniform float EFX_SSGI_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Anchor - only\n"
+        "active when Override Film Grain is enabled. The luminance\n"
+        "the grain response is centered on."; > = 0.18;
+uniform float EFX_SSGI_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Shadow Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "below the anchor the grain response fades out."; > = 0.18;
+uniform float EFX_SSGI_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the framework's Grain Highlight Reach -\n"
+        "only active when Override Film Grain is enabled. How far\n"
+        "above the anchor the grain response fades out."; > = 0.5;
+uniform float EFX_SSGI_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "LOCAL override of the framework's Grain Color\n"
+        "Decorrelation - only active when Override Film Grain is\n"
+        "enabled. Mix between monochrome grain and independent\n"
+        "per-channel dye-layer grain."; > = 0.0;
+
+// Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
+uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
+        "When enabled, this effect uses its local Depth Range\n"
+        "settings. Otherwise, it follows the Framework depth\n"
+        "settings.";  ui_category_closed = 1;> = false;
+uniform int   EFX_SSGI_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
+        "Limits where the effect renders, in ReShade normalized\n"
+        "linearized depth."; > = 0;
+uniform float EFX_SSGI_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Near culling point for the Custom Range preset."; > = 0.0;
+uniform float EFX_SSGI_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Far culling point for the Custom Range preset."; > = 1.0;
+uniform float EFX_SSGI_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition at both culling points."; > = 0.02;
+
 uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
         "When enabled, this effect runs its own ray-traced GI\n"
         "implementation (selected below) regardless of the global\n"
@@ -434,85 +513,6 @@ uniform float EFX_SSGI_DepthRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "Override Adaptive Sampling off the framework's global Skip\n"
         "Low Depth-Weight Color threshold applies; with it on this\n"
         "local slider applies."; > = 0.02;
-
-// ===========================================================================
-// Hidden source uniforms
-// ===========================================================================
-// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
-// each effect declares its own hidden source uniforms - ReShade merges nothing;
-// bufready_depth is silently dropped on ReShade 5.0+, so EFX_SSGI_DepthAvailable is
-// only the 4.x framework-off fallback - the live depth-presence verdict comes
-// from the framework control texture). The adaptive-sampling frame-time input
-// is EFX_SSGI_FrameTimeMs (the documented ReShade frametime source, milliseconds).
-uniform float EFX_SSGI_Timer < source = "timer"; hidden = true; >;
-uniform float EFX_SSGI_FrameTimeMs < source = "frametime"; hidden = true; >;
-uniform int   EFX_SSGI_FrameCount < source = "framecount"; hidden = true; >;
-uniform bool  EFX_SSGI_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-
-// Blending group (Override toggle first; inherits the framework globals while OFF).
-uniform bool EFX_SSGI_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
-        "When enabled, this effect uses its local Blend Mode and\n"
-        "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSGI_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
-        "Selects how this effect is composited with the source\n"
-        "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation."; > = 0;
-uniform float EFX_SSGI_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Final mix between the game image and the indirect-lit\n"
-        "result."; > = 1.0;
-
-// Film Grain group (Override toggle first; the local grain rides this effect's
-// own output inside its region while ON - the framework's global full-screen
-// grain pass covers the frame while OFF).
-uniform bool EFX_SSGI_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system."; > = 0;
-uniform float EFX_SSGI_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Amount - only\n"
-        "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
-uniform float EFX_SSGI_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Film Grain Size - only\n"
-        "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels."; > = 1.0;
-uniform float EFX_SSGI_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Anchor - only\n"
-        "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on."; > = 0.18;
-uniform float EFX_SSGI_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Shadow Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out."; > = 0.18;
-uniform float EFX_SSGI_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "LOCAL override of the framework's Grain Highlight Reach -\n"
-        "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out."; > = 0.5;
-uniform float EFX_SSGI_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "LOCAL override of the framework's Grain Color\n"
-        "Decorrelation - only active when Override Film Grain is\n"
-        "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain."; > = 0.0;
-
-// Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
-uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
-        "When enabled, this effect uses its local Depth Range\n"
-        "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_SSGI_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
-        "Limits where the effect renders, in ReShade normalized\n"
-        "linearized depth."; > = 0;
-uniform float EFX_SSGI_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset."; > = 0.0;
-uniform float EFX_SSGI_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset."; > = 1.0;
-uniform float EFX_SSGI_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points."; > = 0.02;
 
 // Motion Vectors group (consumer side of the shared framework provider; the
 // temporal implementations (Temporal Diffuse Rays, Glossy VNDF Rays) consume
@@ -1981,7 +1981,7 @@ technique EchelonFX_GlobalIllumination <
         "* motion-vector provider.                              *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Global Illumination\0Indirect Lighting\0Ray Tracing\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSGISceneCopy { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; GenerateMipMaps = true; }

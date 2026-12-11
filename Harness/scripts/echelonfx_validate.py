@@ -268,15 +268,13 @@ BLEND_MODES = ["Normal", "Add", "Screen", "Multiply", "Overlay", "Soft Light", "
                "Linear Burn", "Linear Dodge", "Vivid Light", "Linear Light", "Pin Light", "Hard Mix"]
 # Shared debug-view contract (index 6 is the effect-specific diagnostic).
 DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Difference", "Signed Contribution", "Depth Buffer"]
-# Framework settings-group UI order (declaration order in the framework file;
-# the control-texture texel slots are a separate wire format and unaffected).
-# Framework-file-specific order (enforced for this file only, per the spec):
-# Quality first, then Blending, Film Grain and Depth Buffer, then Ray Tracing
-# directly after Depth Buffer with Adaptive Sampling immediately after Ray
-# Tracing, then Motion Vectors, Chromatic Aberration, Debanding & Dithering
-# and Debug. (The per-effect files keep their own spec order: primary group,
-# Ray Tracing + Adaptive Sampling, effect-specific groups, shared tail.)
-FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+# ReShade creates visible setting groups while walking the effect's uniforms;
+# category declaration order, not the EchelonFX ui_category_order annotation,
+# determines the actual UI order. Keep the annotation as a checked mirror for
+# project tooling. Framework and effect files share this canonical group tail.
+FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
+EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
+EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
 # Shared Debanding & Dithering catalogs (framework group nine).
 DEBAND_MODES = ["Off", "Standard", "Advanced"]
 DITHER_MODES = ["Off", "Ordered", "Blue Noise"]
@@ -2366,13 +2364,18 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
             check('ui_category = "Camera Projection"' in src
                   and 'ui_category_closed = 1;' in src[src.find("uniform int EFX_VL_FOVSource"):src.find("uniform float EFX_VL_FieldOfView")]
-                  and 'ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Camera Projection\\0Ray Tracing\\0' in src,
+                  and 'ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Camera Projection\\0Blending\\0Film Grain\\0Depth Buffer\\0Chromatic Aberration\\0Ray Tracing\\0Adaptive Sampling\\0Debanding & Dithering\\0Debug\\0' in src,
                   f"{eid}: the shared Camera Projection group must be collapsed by default and follow all three per-light Positioning Space controls")
             declaration_names = [name for name, _annotation, _category, _offset in _effect_uniform_decls(src)]
-            light3_space_index = declaration_names.index("EFX_VL_Light3Space") if "EFX_VL_Light3Space" in declaration_names else -1
-            check(light3_space_index >= 0
-                  and declaration_names[light3_space_index + 1:light3_space_index + 4] == projection_names,
-                  f"{eid}: the shared Camera Projection controls must immediately follow the final per-light Positioning Space declaration")
+            light3_indices = [index for index, name in enumerate(declaration_names)
+                              if name.startswith("EFX_VL_Light3")]
+            projection_indices = [declaration_names.index(name) for name in projection_names
+                                  if name in declaration_names]
+            ray_tracing_index = declaration_names.index("EFX_VL_OverrideRT") if "EFX_VL_OverrideRT" in declaration_names else -1
+            check(bool(light3_indices) and len(projection_indices) == len(projection_names)
+                  and max(light3_indices) < min(projection_indices)
+                  and max(projection_indices) < ray_tracing_index,
+                  f"{eid}: Camera Projection controls must follow the complete Virtual Light 3 group and precede shared Ray Tracing")
         # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
         # Index 0 is Off; either non-Off entry enables temporal decorrelation and selects
         # its respective phase source. Framework inheritance and local Override RT
@@ -2644,6 +2647,40 @@ def validate(root: Path) -> dict[str, Any]:
         # exactly the inherited state. Runs for every effect (the framework
         # hosts the globals and carries no Override toggles - a no-op there).
         effect_decls = _effect_uniform_decls(src)
+        # ReShade renders categories in uniform declaration order. Compress
+        # adjacent uniforms into their visible category sequence, then verify
+        # contiguous groups and that project metadata mirrors runtime order.
+        visible_categories = [category for _name, _annotation, category, _offset
+                              in effect_decls if category is not None]
+        declared_categories: list[str] = []
+        for category in visible_categories:
+            if not declared_categories or declared_categories[-1] != category:
+                declared_categories.append(category)
+        check(len(declared_categories) == len(set(declared_categories)),
+              f"{eid}: each UI category must occupy one contiguous declaration block")
+        check(_category_order(src) == declared_categories,
+              f"{eid}: ui_category_order metadata must mirror ReShade's uniform declaration order")
+        if effect.get("framework") is True:
+            check(declared_categories == FRAMEWORK_GROUP_ORDER,
+                  f"{eid}: Framework UI groups must follow the canonical shared order {FRAMEWORK_GROUP_ORDER!r}")
+        else:
+            present_shared = [category for category in declared_categories
+                              if category in EFFECT_SHARED_GROUP_SET]
+            expected_shared = [category for category in EFFECT_SHARED_GROUP_ORDER
+                               if category in set(declared_categories)]
+            check(present_shared == expected_shared,
+                  f"{eid}: shared UI groups must follow the canonical order {EFFECT_SHARED_GROUP_ORDER!r}, omitting only inapplicable groups")
+            first_shared = next((index for index, category in enumerate(declared_categories)
+                                 if category in EFFECT_SHARED_GROUP_SET),
+                                len(declared_categories))
+            effect_categories = declared_categories[:first_shared]
+            check(bool(effect_categories) and effect_categories[0] not in EFFECT_SHARED_GROUP_SET
+                  and effect_categories[0] != "Debug",
+                  f"{eid}: the primary effect-specific UI group must appear first")
+            if "Debug" in declared_categories:
+                check(declared_categories[-1] == "Debug",
+                      f"{eid}: Debug must be the final UI group")
+
         first_category_decl: dict[str, int] = {}
         for d_name, _d_annot, d_cat, d_pos in effect_decls:
             if d_cat is not None and d_cat not in first_category_decl:
@@ -3703,7 +3740,7 @@ def validate(root: Path) -> dict[str, Any]:
             # static and temporal selector entries resolved bit-identically.
             check("aoJitterRotates" in src and "EFX_RT_JitterEx(pos.xy, aoJitterRotates, rtState.jitterPattern)" in src,
                   f"{eid}: the Temporal Contact Rays (2) and Temporal Hi-Z Visibility Rays (6) entries must force the per-frame noise rotation (their documented distinction from the static siblings 0/4; the all-impl temporal accumulation alone made the selector entries dead)")
-            ao_order = ["Ambient Occlusion", "Shadow Casting", "Ray Tracing", "Adaptive Sampling", "Blending", "Film Grain", "Depth Buffer", "Motion Vectors", "Debanding & Dithering", "Debug"]
+            ao_order = ["Ambient Occlusion", "Shadow Casting", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
             ao_order_positions = [src.find('ui_category = "%s"' % n) for n in ao_order]
             check(all(p >= 0 for p in ao_order_positions) and ao_order_positions == sorted(ao_order_positions),
                   f"{eid}: settings groups must appear in the order Ambient Occlusion -> Shadow Casting -> Ray Tracing -> Adaptive Sampling -> Blending -> Film Grain -> Depth Buffer -> Motion Vectors -> Debanding & Dithering -> Debug (the Shadow Casting group sits directly below the primary Ambient Occlusion group per the spec-required file-specific ordering; Ray Tracing and Adaptive Sampling follow; Film Grain sits in the canonical shared position between Blending and Depth Buffer)")
@@ -3859,7 +3896,7 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_RT_CosineDirection(xi, hemisphereNormal, tangent, bitangent)" in src and "EFX_RT_TangentFrame(hemisphereNormal, tangent, bitangent)" in src and "float3 hemisphereNormal = giNormal;" in src and "EFX_RT_MarchView(giPosC, rayDir, rayLen, rtSteps, thicknessZ," in src, f"{eid}: the ray-traced estimator must generate cosine-hemisphere rays and route through the shared march core (the shared hoisted estimator-geometry names; the hemisphere normal derives from giNormal through the opt-in bent-normal guidance blend - at guidance 0 hemisphereNormal IS giNormal bit-identically - and the march core stays the shared EFX_RT_MarchView)")
             check("if (march.hit && !march.sky)" in src, f"{eid}: the ray-traced estimator must exclude far-plane/sky escapes from the indirect layer (no sun-disk blowout through the radiance fetch)")
             check("bounceColor * EFX_Luma(bounceColor)" in src, f"{eid}: the Hit Bounce implementation must gather absolute radiance (brightness-weighted, matching the deterministic gather's neighbor x luma form — the reference SSIL/SSGI lineage)")
-            ssgi_order = ["Global Illumination", "Indirect Lighting", "Ray Tracing", "Adaptive Sampling", "Blending", "Film Grain", "Depth Buffer", "Motion Vectors", "Debanding & Dithering", "Debug"]
+            ssgi_order = ["Global Illumination", "Indirect Lighting", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
             ssgi_order_positions = [src.find('ui_category = "%s"' % n) for n in ssgi_order]
             check(all(p >= 0 for p in ssgi_order_positions) and ssgi_order_positions == sorted(ssgi_order_positions),
                   f"{eid}: settings groups must appear in the order Global Illumination -> Indirect Lighting -> Ray Tracing -> Adaptive Sampling -> Blending -> Film Grain -> Depth Buffer -> Motion Vectors -> Debanding & Dithering -> Debug (the Indirect Lighting group sits directly below the primary Global Illumination group per the spec-required file-specific ordering - the SSIL sub-stage is part of the same indirect pipeline; Ray Tracing and Adaptive Sampling follow; Film Grain sits in the canonical shared position between Blending and Depth Buffer)")

@@ -499,38 +499,6 @@ uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
 > = 0.0;
 
 // ===========================================================================
-// Adaptive Sampling group.
-// ===========================================================================
-uniform bool EFX_SSR_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
-        "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below instead of the global setting published by\n"
-        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
-        "group. Disabled by default: the effect follows the\n"
-        "framework's global Enable Adaptive Sampling master switch.\n"
-        "Preset-stored per-effect values are kept and reapply the\n"
-        "moment this is enabled.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSR_SamplingPolicy <
-    ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo";
-    ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0";
-    ui_tooltip =
-        "Opt-in adaptive trace budget. The policy scales the march\n"
-        "step budget of every implementation, while the bisection\n"
-        "refinement follows the Quality ladder. The depth/edge\n"
-        "modes fetch two extra depth samples for complexity; frame\n"
-        "time is ReShade's last-frame duration, not a GPU-only\n"
-        "timer.";
-> = 0;
-uniform float EFX_SSR_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
-        "Frame budget (milliseconds) at which the frame-time guard\n"
-        "starts reducing samples; requires a non-fixed sampling\n"
-        "policy."; > = 16.7;
-uniform float EFX_SSR_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Lower bound on the trace budget under frame-time pressure,\n"
-        "as a ratio of the requested count (clamped to 0.25-1.0)."; > = 0.5;
-
-// ===========================================================================
 // Hidden source uniforms
 // ===========================================================================
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
@@ -624,6 +592,38 @@ uniform float EFX_SSR_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth B
         "Width of the smooth transition at both culling points."; > = 0.02;
 
 // ===========================================================================
+// ===========================================================================
+// Adaptive Sampling group.
+// ===========================================================================
+uniform bool EFX_SSR_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
+        "When enabled, this effect uses its own Sampling Policy\n"
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch.\n"
+        "Preset-stored per-effect values are kept and reapply the\n"
+        "moment this is enabled.";  ui_category_closed = 1;> = false;
+uniform int EFX_SSR_SamplingPolicy <
+    ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo";
+    ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0";
+    ui_tooltip =
+        "Opt-in adaptive trace budget. The policy scales the march\n"
+        "step budget of every implementation, while the bisection\n"
+        "refinement follows the Quality ladder. The depth/edge\n"
+        "modes fetch two extra depth samples for complexity; frame\n"
+        "time is ReShade's last-frame duration, not a GPU-only\n"
+        "timer.";
+> = 0;
+uniform float EFX_SSR_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
+        "Frame budget (milliseconds) at which the frame-time guard\n"
+        "starts reducing samples; requires a non-fixed sampling\n"
+        "policy."; > = 16.7;
+uniform float EFX_SSR_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Lower bound on the trace budget under frame-time pressure,\n"
+        "as a ratio of the requested count (clamped to 0.25-1.0)."; > = 0.5;
+
 // Motion Vectors group (consumer side of EchelonFX_Motion.fxh).
 // ===========================================================================
 uniform bool EFX_SSR_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
@@ -3317,7 +3317,7 @@ technique EchelonFX_Reflections <
         "* shared motion data.                                  *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Reflections\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }

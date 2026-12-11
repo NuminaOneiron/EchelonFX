@@ -309,7 +309,75 @@ uniform float EFX_Framework_DepthCull <
 
 
 // ---------------------------------------------------------------------------
-// 5. Global Ray Tracing. FIFTH group. The global master switch for every ray-tracing / ray-marching
+// 5. Global Chromatic Aberration. Consumed only by the chromatic-aberration
+//    capable effects (color- and light-transport effects); structural,
+//    restorative and detail effects (denoisers, anti-aliasing,
+//    local contrast, sharpening, relief, clarity, temporal stabilization)
+//    deliberately do not incorporate the chromatic-aberration system, and
+//    neither does the HDR color effect (a color-grading effect, not a
+//    chromatic one) nor the Lighting effects (ambient occlusion, SSGI, SSR
+
+//
+//    The Lens Profile shape parameters (red/blue amplitudes and radial
+//    power) are now hardcoded sentinels (1.0, 1.0, 2.0) published into
+//    control texel 3 .y/.z/.w - the lens description is one physical
+//    constant, not a user-tunable global, so the three Lens Profile
+//    sliders (Lens Red Amplitude, Lens Blue Amplitude, Lens Radial Power)
+
+//    displaced-source fetches now do a direct back-buffer sample instead of
+//    the Gaussian scatter blur); the texel 9 .y channel it once occupied now
+//    carries the adaptive-sampling minimum budget ratio
+//    (EFX_Framework_MinimumBudgetRatio, published alongside the spread in
+//    .x and the reserved depth-weight color threshold in .z).
+//
+//    The global CA application is this effect's own full-screen CAPS pass
+//    (between the pristine capture and the motion estimation below): the
+//    resolved style is painted across the entire frame, and an effect's
+//    'Override Chromatic Aberration' toggle layers the LOCAL style only
+//    inside that effect's active region on top of it. FIFTH group.
+// ---------------------------------------------------------------------------
+uniform int EFX_Framework_CA <
+    ui_category = "Chromatic Aberration";
+    ui_label = "Implementation";
+    ui_type = "combo";
+    ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0";
+    ui_tooltip =
+        "Global lens-fringe style, applied across the entire frame\n"
+        "by the framework's own full-screen chromatic-aberration\n"
+        "pass. An effect's 'Override Chromatic Aberration' toggle\n"
+        "layers that effect's local style inside its active region\n"
+        "on top of the global pass and reroutes only the style and\n"
+        "strength (the spread always stays the global value).";
+ ui_category_closed = 1;> = 0;
+uniform float EFX_Framework_CAStrength <
+    __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Chromatic Aberration";
+    ui_label = "CA Strength";
+    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Global displacement magnitude of the chromatic-aberration\n"
+        "style, applied across the entire frame by the framework's\n"
+        "full-screen pass. 0 disables the fringing entirely (the\n"
+        "pass is bypassed at zero cost). Effects with 'Override\n"
+        "Chromatic Aberration' enabled use their own strength\n"
+        "inside their region instead.";
+> = 0.1;
+uniform float EFX_Framework_CASpread <
+    __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Chromatic Aberration";
+    ui_label = "CA Spread";
+    ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
+    ui_tooltip =
+        "Global spatial spread of the chromatic-aberration fringe.\n"
+        "1.0 (the default) keeps each style's calibrated\n"
+        "displacement; higher values widen the fringe area; lower\n"
+        "values tighten it (0 collapses the displaced taps onto the\n"
+        "center pixel).";
+> = 1.0;
+
+
+// ---------------------------------------------------------------------------
+// 6. Global Ray Tracing. SIXTH group. The global master switch for every ray-tracing / ray-marching
 //    estimator in the suite (Global Illumination, Ambient Occlusion,
 //    Volumetric Fog and Volumetric Dust - the four effects with local Ray
 //    Tracing groups and ray-traced implementations; Reflections always
@@ -371,7 +439,7 @@ uniform int EFX_Framework_JitterPattern <
 > = 0;
 
 // ---------------------------------------------------------------------------
-// 6. Global Adaptive Sampling. SIXTH group. The global master switch for the adaptive sampling
+// 7. Global Adaptive Sampling. SEVENTH group. The global master switch for the adaptive sampling
 //    policies (Depth/Edge Adaptive, Frame-Time Guard, Hybrid Adaptive) in
 //    every consumer effect (Global Illumination, Ambient Occlusion,
 //    Reflections, Volumetric Dust and Volumetric Fog). The toggle is
@@ -419,8 +487,8 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// 7. Motion Vectors. The group's single shared motion-vector provider.
-//    SEVENTH group. "Implementation" is intentionally the FIRST setting and
+// 8. Motion Vectors. The group's single shared motion-vector provider.
+//    EIGHTH group. "Implementation" is intentionally the FIRST setting and
 //    "Quality" the second, matching every other EchelonFX effect's primary
 //    group contract. The settings are consumed only by this file's own
 //    estimator passes (the published vector contract is quality-agnostic),
@@ -576,74 +644,6 @@ uniform int EFX_Motion_InvalidMode <
         "or retain the raw estimate for diagnostics. Consumers must\n"
         "still check the validity flag.";
 > = 0;
-
-
-// ---------------------------------------------------------------------------
-// 8. Global Chromatic Aberration. Consumed only by the chromatic-aberration
-//    capable effects (color- and light-transport effects); structural,
-//    restorative and detail effects (denoisers, anti-aliasing,
-//    local contrast, sharpening, relief, clarity, temporal stabilization)
-//    deliberately do not incorporate the chromatic-aberration system, and
-//    neither does the HDR color effect (a color-grading effect, not a
-//    chromatic one) nor the Lighting effects (ambient occlusion, SSGI, SSR
-
-//
-//    The Lens Profile shape parameters (red/blue amplitudes and radial
-//    power) are now hardcoded sentinels (1.0, 1.0, 2.0) published into
-//    control texel 3 .y/.z/.w - the lens description is one physical
-//    constant, not a user-tunable global, so the three Lens Profile
-//    sliders (Lens Red Amplitude, Lens Blue Amplitude, Lens Radial Power)
-
-//    displaced-source fetches now do a direct back-buffer sample instead of
-//    the Gaussian scatter blur); the texel 9 .y channel it once occupied now
-//    carries the adaptive-sampling minimum budget ratio
-//    (EFX_Framework_MinimumBudgetRatio, published alongside the spread in
-//    .x and the reserved depth-weight color threshold in .z).
-//
-//    The global CA application is this effect's own full-screen CAPS pass
-//    (between the pristine capture and the motion estimation below): the
-//    resolved style is painted across the entire frame, and an effect's
-//    'Override Chromatic Aberration' toggle layers the LOCAL style only
-//    inside that effect's active region on top of it. EIGHTH group.
-// ---------------------------------------------------------------------------
-uniform int EFX_Framework_CA <
-    ui_category = "Chromatic Aberration";
-    ui_label = "Implementation";
-    ui_type = "combo";
-    ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0";
-    ui_tooltip =
-        "Global lens-fringe style, applied across the entire frame\n"
-        "by the framework's own full-screen chromatic-aberration\n"
-        "pass. An effect's 'Override Chromatic Aberration' toggle\n"
-        "layers that effect's local style inside its active region\n"
-        "on top of the global pass and reroutes only the style and\n"
-        "strength (the spread always stays the global value).";
- ui_category_closed = 1;> = 0;
-uniform float EFX_Framework_CAStrength <
-    __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Chromatic Aberration";
-    ui_label = "CA Strength";
-    ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip =
-        "Global displacement magnitude of the chromatic-aberration\n"
-        "style, applied across the entire frame by the framework's\n"
-        "full-screen pass. 0 disables the fringing entirely (the\n"
-        "pass is bypassed at zero cost). Effects with 'Override\n"
-        "Chromatic Aberration' enabled use their own strength\n"
-        "inside their region instead.";
-> = 0.1;
-uniform float EFX_Framework_CASpread <
-    __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Chromatic Aberration";
-    ui_label = "CA Spread";
-    ui_min = 0.0; ui_max = 2.0; ui_step = 0.01;
-    ui_tooltip =
-        "Global spatial spread of the chromatic-aberration fringe.\n"
-        "1.0 (the default) keeps each style's calibrated\n"
-        "displacement; higher values widen the fringe area; lower\n"
-        "values tighten it (0 collapses the displaced taps onto the\n"
-        "center pixel).";
-> = 1.0;
 
 
 // ---------------------------------------------------------------------------
@@ -1754,7 +1754,7 @@ technique EchelonFX_Framework <
         "* take precedence when enabled.                        *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FrameworkControls

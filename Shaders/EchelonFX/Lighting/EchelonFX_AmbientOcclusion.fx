@@ -358,79 +358,6 @@ uniform bool EFX_AO_ShadowBlueNoise < ui_category = "Shadow Casting"; ui_label =
         "pixels and frames, reducing visible banding. Applies only\n"
         "to the View-Space Shared Core shadow march."; > = false;
 
-// Ray Tracing group (shared contract with the other Lighting effects; the
-// traversal, jitter, ray generation and normal reconstruction live in
-// EchelonFX_RayTracing.fxh).
-uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
-        "When enabled, this effect runs its own ray-traced AO\n"
-        "implementation (selected below) regardless of the global\n"
-        "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
-        "override IS the enable - there is no separate local Enable\n"
-        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Temporal Contact Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
-        "Selects the stochastic visibility estimator: contact rays\n"
-        "focus on nearby blockers, long-range and exponential\n"
-        "marches extend reach, temporal variants accumulate through\n"
-        "shared motion vectors, Hi-Z uses conservative min-depth\n"
-        "stepping, and hemisphere multi-bounce adds a secondary\n"
-        "ray."; > = 0;
-uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Local override for the shared Ray Tracing ray march reach\n"
-        "multiplier. Applies only while 'Override Ray Tracing' is\n"
-        "enabled; otherwise the framework global from 'EchelonFX |\n"
-        "Framework' is inherited."; > = 1.0;
-uniform float EFX_AO_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local override for the shared camera vertical FOV\n"
-        "(degrees, aspect-corrected). Applies only while 'Override\n"
-        "Ray Tracing' is enabled; otherwise the framework global is\n"
-        "inherited."; > = 75.0;
-uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
-        "Off disables optional temporal decorrelation for the\n"
-        "standard AO estimators. Temporal Contact Rays and Temporal\n"
-        "Hi-Z Visibility Rays retain the intrinsic per-frame\n"
-        "rotation they had before this selector change, using the\n"
-        "IGN phase when Off is selected."; > = 0;
-uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control: the settings\n"
-        "below are implementation-specific advanced parameters that\n"
-        "apply only to selected ray-tracing implementations above.\n"
-        "This header is inert and has no effect on the image."; > = 0;
-uniform float EFX_AO_HiZThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hi-Z Thickness Window"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-thickness window of the Hi-Z Visibility Rays\n"
-        "implementation, as a fraction of the current position's\n"
-        "view depth: how far surfaces extend behind their visible\n"
-        "edge when testing the conservative-leap and hit\n"
-        "conditions."; > = 0.6;
-uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the depth-aware bilateral spatial filter\n"
-        "applied to the temporally-resolved payload in the\n"
-        "composite stage (after temporal accumulation). Reduces the\n"
-        "per-pixel stochastic noise that causes jittering and\n"
-        "flickering when ray tracing is enabled."; > = 0.0;
-
-uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
-        "When enabled, this effect uses its own Sampling Policy\n"
-        "selection below instead of the global setting published by\n"
-        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
-        "group. Disabled by default: the effect follows the\n"
-        "framework's global Enable Adaptive Sampling master switch.\n"
-        "Preset-stored per-effect values are kept and reapply the\n"
-        "moment this is enabled.";  ui_category_closed = 1;> = false;
-uniform int EFX_AO_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
-        "Opt-in adaptive sample budgeting for the AO ring, the ray\n"
-        "march, the Ground-Truth GTAO step budget and the\n"
-        "screen-space shadow march. Edge modes reuse cached depth\n"
-        "taps; frame-time guard uses ReShade's last-frame time, not\n"
-        "GPU-only timing."; > = 0;
-uniform float EFX_AO_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
-        "Frame budget (milliseconds) at which the frame-time guard\n"
-        "starts reducing samples; requires a non-fixed sampling\n"
-        "policy."; > = 16.7;
-uniform float EFX_AO_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Lower bound on the sample budget under frame-time\n"
-        "pressure, as a ratio of the requested count (clamped to\n"
-        "0.25-1.0)."; > = 0.5;
-
 // ===========================================================================
 // Hidden source uniforms
 // ===========================================================================
@@ -508,6 +435,79 @@ uniform float EFX_AO_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buf
         "Far culling point for the Custom Range preset."; > = 1.0;
 uniform float EFX_AO_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
         "Width of the smooth transition at both culling points."; > = 0.02;
+
+// Ray Tracing group (shared contract with the other Lighting effects; the
+// traversal, jitter, ray generation and normal reconstruction live in
+// EchelonFX_RayTracing.fxh).
+uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
+        "When enabled, this effect runs its own ray-traced AO\n"
+        "implementation (selected below) regardless of the global\n"
+        "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
+        "override IS the enable - there is no separate local Enable\n"
+        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
+uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Temporal Contact Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
+        "Selects the stochastic visibility estimator: contact rays\n"
+        "focus on nearby blockers, long-range and exponential\n"
+        "marches extend reach, temporal variants accumulate through\n"
+        "shared motion vectors, Hi-Z uses conservative min-depth\n"
+        "stepping, and hemisphere multi-bounce adds a secondary\n"
+        "ray."; > = 0;
+uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Local override for the shared Ray Tracing ray march reach\n"
+        "multiplier. Applies only while 'Override Ray Tracing' is\n"
+        "enabled; otherwise the framework global from 'EchelonFX |\n"
+        "Framework' is inherited."; > = 1.0;
+uniform float EFX_AO_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
+        "Local override for the shared camera vertical FOV\n"
+        "(degrees, aspect-corrected). Applies only while 'Override\n"
+        "Ray Tracing' is enabled; otherwise the framework global is\n"
+        "inherited."; > = 75.0;
+uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
+        "Off disables optional temporal decorrelation for the\n"
+        "standard AO estimators. Temporal Contact Rays and Temporal\n"
+        "Hi-Z Visibility Rays retain the intrinsic per-frame\n"
+        "rotation they had before this selector change, using the\n"
+        "IGN phase when Off is selected."; > = 0;
+uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
+        "Section label, not a functional control: the settings\n"
+        "below are implementation-specific advanced parameters that\n"
+        "apply only to selected ray-tracing implementations above.\n"
+        "This header is inert and has no effect on the image."; > = 0;
+uniform float EFX_AO_HiZThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hi-Z Thickness Window"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-thickness window of the Hi-Z Visibility Rays\n"
+        "implementation, as a fraction of the current position's\n"
+        "view depth: how far surfaces extend behind their visible\n"
+        "edge when testing the conservative-leap and hit\n"
+        "conditions."; > = 0.6;
+uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Strength of the depth-aware bilateral spatial filter\n"
+        "applied to the temporally-resolved payload in the\n"
+        "composite stage (after temporal accumulation). Reduces the\n"
+        "per-pixel stochastic noise that causes jittering and\n"
+        "flickering when ray tracing is enabled."; > = 0.0;
+
+uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
+        "When enabled, this effect uses its own Sampling Policy\n"
+        "selection below instead of the global setting published by\n"
+        "the 'EchelonFX | Framework' effect's Adaptive Sampling\n"
+        "group. Disabled by default: the effect follows the\n"
+        "framework's global Enable Adaptive Sampling master switch.\n"
+        "Preset-stored per-effect values are kept and reapply the\n"
+        "moment this is enabled.";  ui_category_closed = 1;> = false;
+uniform int EFX_AO_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
+        "Opt-in adaptive sample budgeting for the AO ring, the ray\n"
+        "march, the Ground-Truth GTAO step budget and the\n"
+        "screen-space shadow march. Edge modes reuse cached depth\n"
+        "taps; frame-time guard uses ReShade's last-frame time, not\n"
+        "GPU-only timing."; > = 0;
+uniform float EFX_AO_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
+        "Frame budget (milliseconds) at which the frame-time guard\n"
+        "starts reducing samples; requires a non-fixed sampling\n"
+        "policy."; > = 16.7;
+uniform float EFX_AO_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Lower bound on the sample budget under frame-time\n"
+        "pressure, as a ratio of the requested count (clamped to\n"
+        "0.25-1.0)."; > = 0.5;
 
 // Motion Vectors group (consumer side of the shared framework provider; the
 // temporal implementations (Temporal Contact Rays, Temporal Hi-Z Visibility
@@ -2656,7 +2656,7 @@ technique EchelonFX_AmbientOcclusion <
         "* history.                                             *\n"
         "*                                                      *\n"
         "********************************************************";
-    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Ray Tracing\0Adaptive Sampling\0Blending\0Film Grain\0Depth Buffer\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass AOHiZGenMip0   { VertexShader = PostProcessVS; PixelShader = EFX_AO_GenerateHiZMip0PS; RenderTarget0 = EchelonFX_HiZMip0; RenderTarget1 = EFX_AO_SmoothedNormals; }

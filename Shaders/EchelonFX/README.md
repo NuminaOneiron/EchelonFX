@@ -29,6 +29,8 @@ Temporal Stabilization depends on usable motion data and should be evaluated aft
 
 ## Shared settings
 
+**Visible group order:** ReShade forms UI categories from uniform declaration order, so each category remains in one contiguous source block. After effect-specific groups, the shared groups follow this order wherever applicable: Blending, Film Grain, Depth Buffer, Chromatic Aberration, Ray Tracing, Adaptive Sampling, Motion Vectors, and Debanding & Dithering. Debug remains last. The `ui_category_order` annotation mirrors this source order for EchelonFX tooling; it is not a runtime reordering mechanism.
+
 Effect-specific groups appear first. Shared groups follow only when applicable. The shared groups have different execution roles:
 
 - **Framework full-screen stages:** Chromatic Aberration, Film Grain, and Debanding & Dithering run as Framework-owned passes across the full back buffer. Their local Override controls enable additional effect-local settings; those local contributions are restricted to the effect's active region and do not shrink or replace the Framework pass.
