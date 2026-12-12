@@ -1060,9 +1060,8 @@ static const int   SSR_CONSERVATIVE_LOOP_GUARD               = 1024;   // 2 * th
 static const float SSR_ROUGHNESS_SHARED_DEFAULT             = 0.1;
 
 // ===========================================================================
-// Unit conversions. These three functions are the ONLY place the far-plane
-// scale appears; the source-contract validator pins their presence so a
-// normalized/metric mix cannot creep back into a march body.
+// Unit conversions. These functions are the only place where the far-plane
+// scale is applied, keeping normalized and metric depth out of march bodies.
 // ===========================================================================
 float EFX_SSR_NormalizedToMetricDepth(float normalizedDepth)
 {
