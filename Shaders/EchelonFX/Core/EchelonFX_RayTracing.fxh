@@ -34,10 +34,11 @@ implementation consumes.
 /*
  *
  * This header consolidates the ray-tracing machinery shared by the Lighting
- * effects: the stochastic jitter source and view-space reconstruction
- * remain in this base contract. AO/GI-only surface reconstruction,
- * cosine-hemisphere estimators and bounded view-space marching are isolated
- * in EchelonFX_RayTracingEstimators.fxh. Bus textures and bus readers are
+ * effects: stochastic jitter, view-space reconstruction and the shared
+ * position-differential normal reconstruction remain in this base contract.
+ * AO/GI-specific surface samplers, cosine-hemisphere estimators and bounded
+ * view-space marching are isolated in EchelonFX_RayTracingEstimators.fxh.
+ * Bus textures and bus readers are
  * isolated in their corresponding optional resource headers.
  *
  * Contract (enforced by the source-contract validator):
@@ -289,27 +290,27 @@ float2 EFX_RT_ViewToUV(float3 pos, float tanV, float tanH)
 
 // Perspective-correct approximate normal from view-space position
 // differentials. Per axis the differential with the smaller view-z
-// component wins, which suppresses the huge deltas across depth
-// silhouettes (the exponential-stride reference side-selection trick). For a camera-facing
-// surface the cross product points back toward the camera (-z); callers
-// that need the outward geometry hemisphere already hold this convention.
-float3 EFX_RT_NormalFromPositions(float3 centerPos,
-                                  float3 leftPos, float3 rightPos,
-                                  float3 upPos, float3 downPos)
+// component wins, suppressing large deltas across depth silhouettes. The
+// positions use normalized-depth view space, so the cross product can be
+// many orders of magnitude smaller than a unit vector: normalize against
+// its own length and use an exact-zero fallback rather than EFX_SafeNormalize.
+// For a camera-facing surface the result points back toward the camera (-Z).
+float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
+                                  float3 posU, float3 posD)
 {
-    // Choose the one-sided difference with the smaller depth change on each
-    // axis. This avoids crossing a depth discontinuity when the opposite
-    // neighbor belongs to a foreground/background surface.
-    const float3 horizontal = (abs(rightPos.z - centerPos.z)
-                               <= abs(centerPos.z - leftPos.z))
-        ? rightPos - centerPos : centerPos - leftPos;
-    const float3 vertical = (abs(downPos.z - centerPos.z)
-                             <= abs(centerPos.z - upPos.z))
-        ? downPos - centerPos : centerPos - upPos;
+    float3 dx = posR - posC;
+    float3 dxAlt = posC - posL;
+    float3 dy = posU - posC;
+    float3 dyAlt = posC - posD;
+    dx = (abs(dx.z) <= abs(dxAlt.z)) ? dx : dxAlt;
+    dy = (abs(dy.z) <= abs(dyAlt.z)) ? dy : dyAlt;
 
-    // UV Y increases downward while view-space Y increases upward, so this
-    // winding produces the documented camera-facing (-Z) normal.
-    return EFX_SafeNormalize(cross(horizontal, vertical));
+    // EFX_SafeNormalize has a unit-scale epsilon floor that would dominate
+    // these tiny normalized-depth differentials. Preserve their direction
+    // with exact-length normalization and a camera-facing degenerate fallback.
+    float3 n = cross(dy, dx);
+    float n2 = dot(n, n);
+    return (n2 > 0.0) ? n * rsqrt(n2) : float3(0.0, 0.0, -1.0);
 }
 
 
