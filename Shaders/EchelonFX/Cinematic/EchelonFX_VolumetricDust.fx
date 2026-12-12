@@ -54,16 +54,13 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
         "  lighting.\n"
         "\n"
         "Implementations:\n"
-        "  1. Dust Haze: Renders a depth-aware volumetric haze field.\n"
-        "  2. Dust Motes: Renders animated particles with per-cell lifetime and\n"
-        "      motion.\n"
-        "  3. Haze + Motes (Composite): Combines haze and motes in one shared volume\n"
-        "      march.\n"
-        "\n"
+        "  1. Dust Haze: Renders the depth-aware volumetric haze field.\n"
+        "  2. Dust Motes: Renders animated particles with per-cell lifetime and motion.\n"
+        "  3. Haze + Motes (Composite): Evaluates both components in one shared volume march.\n"
         "Usage:\n"
         "  Depth-aware placement uses the game's depth buffer. Volumetric lighting\n"
         "  is optional.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "March fidelity. The volume march runs 8/12/16/20 steps\n"
@@ -608,11 +605,14 @@ uniform int EFX_Dust_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the grain synthesis family used by this effect when\n"
+        "Override Film Grain is enabled. The order groups the\n"
+        "emulsion response first, then energy-conservative and\n"
+        "sensor-domain noise, structured gradient fields, and\n"
+        "quantized/correlated variants. These are distinct noise\n"
+        "models, not a strict image-quality scale.";
 > = 0;
 uniform float EFX_Dust_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -686,12 +686,28 @@ uniform bool EFX_Dust_OverrideRT < ui_category = "Ray Tracing"; ui_category_togg
         "global Enable Ray Tracing toggle in 'EchelonFX |\n"
         "Framework'. The override is the enable: there is no\n"
         "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip =
-        "Selects the dust-lighting estimator: screen-space march,\n"
-        "exponential stride, long-range scatter, volumetric path\n"
-        "tracing, or hybrid. Longer reach and secondary scattering\n"
-        "require more ray/step work and can increase noise; Quality\n"
+uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Hybrid Screen-Space + Volumetric\0Volumetric Path Tracing\0"; ui_tooltip =
+        "Selects the dust-lighting estimator from simpler to more\\nadvanced: uniform screen-space marching, exponential-step\\nmarching, long-range scatter, hybrid analytic single\\nscattering, then secondary-scattering volumetric path tracing.\n";
+ Quality\n"
         "scales the bounded ray and step budgets."; > = 0;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+// This keeps the algorithm associated with each label unchanged after reordering.
+int EFX_Dust_RTImplementation_Stable()
+{
+    const int selected = EFX_Dust_RTImplementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 2;
+        case 3: return 4;
+        case 4: return 3;
+        default: return selected;
+    }
+}
+#define EFX_Dust_RTImplementation EFX_Dust_RTImplementation_Stable()
+
 uniform float EFX_Dust_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced dust\n"
         "layer. Scales the rays' optical-depth integration reach\n"
@@ -1886,35 +1902,28 @@ technique EchelonFX_VolumetricDust <
         "* Renders depth-aware dust haze and animated 3D motes  *\n"
         "* within the scene.                                    *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Dust Haze: Scatters scene light through a         *\n"
-        "*    depth-aware volumetric density field.             *\n"
-        "*                                                      *\n"
-        "* 2. Dust Motes: Adds animated particles positioned by *\n"
-        "*    reconstructed scene depth.                        *\n"
-        "*                                                      *\n"
-        "* 3. Haze + Motes: Combines both elements in one       *\n"
-        "*    volume march.                                     *\n"
-        "*                                                      *\n"
-        "* 4. Screen-Space Path March: Samples the dust volume  *\n"
-        "*    along screen-space depth.                         *\n"
-        "*                                                      *\n"
-        "* 5. Exponential-Stride Path March: Increases march    *\n"
-        "*    spacing along the ray.                            *\n"
-        "*                                                      *\n"
-        "* 6. Long-Range Scatter Rays: Extends the lighting     *\n"
-        "*    gather to farther scene regions.                  *\n"
-        "*                                                      *\n"
-        "* 7. Volumetric Path Tracing: Integrates lighting      *\n"
-        "*    through the dust volume.                          *\n"
-        "*                                                      *\n"
-        "* 8. Hybrid Screen-Space + Volumetric: Combines        *\n"
-        "*    screen-space and volumetric lighting paths.       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Dust Haze: Renders the depth-aware volumetric haze  *\n"
+        "* field.                                                 *\n"
+        "* 2. Dust Motes: Renders animated particles with         *\n"
+        "* per-cell lifetime and motion.                          *\n"
+        "* 3. Haze + Motes (Composite): Evaluates both components *\n"
+        "* in one shared volume march.                            *\n"
+        "* 4. Screen-Space Path March: Uses uniform depth-tested  *\n"
+        "* path steps.                                            *\n"
+        "* 5. Exponential-Stride Path March: Front-loads steps    *\n"
+        "* near the ray origin.                                   *\n"
+        "* 6. Long-Range Scatter Rays: Extends reach with a       *\n"
+        "* reduced ray budget.                                    *\n"
+        "* 7. Hybrid Screen-Space + Volumetric: Combines          *\n"
+        "* screen-space evidence with analytic single scattering. *\n"
+        "* 8. Volumetric Path Tracing: Adds phase-sampled         *\n"
+        "* secondary scattering and Russian-roulette              *\n"
+        "* continuation.                                          *\n"
+        "Usage:                                               *\n"
         "* Higher ray and step budgets increase sampling cost.  *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
