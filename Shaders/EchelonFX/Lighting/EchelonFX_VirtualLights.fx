@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -117,27 +117,29 @@ uniform bool EFX_VL_Enable <
     ui_category = "Virtual Lights";
     ui_label = "Enable Virtual Lights";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                         EchelonFX | Virtual Lights                          *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Adds three configurable screen-space lights with visibility and\n"
-        "  volumetric controls.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Binary Occlusion Rays: Uses a low-cost hard visibility test.\n"
-        "  2. Standard Ray Tracing: Estimates partial visibility through thin and\n"
-        "      shallow blockers.\n"
-        "  3. Volumetric Raymarching: Adds in-scattered light along the visibility\n"
-        "      ray.\n"
-        "\n"
-        "Usage:\n"
-        "  Depth-based visibility requires usable game depth. Volumetric Raymarching\n"
-        "  adds sampling work; ray budgets follow the Quality setting.\n"
-        "*******************************************************************************";
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*              EchelonFX | Virtual Lights              *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Adds up to three configurable screen-space lights    *\n"
+        "* with independent color, position, animation, and     *\n"
+        "* visibility controls.                                 *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Binary Occlusion Rays: Uses a low-cost hard       *\n"
+        "*    visibility test.                                  *\n"
+        "* 2. Standard Ray Tracing: Estimates partial           *\n"
+        "*    visibility behind thin or shallow blockers.       *\n"
+        "* 3. Volumetric Raymarching: Gathers in-scattered      *\n"
+        "*    scene light along the visibility ray.             *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Depth-based visibility requires usable game depth.   *\n"
+        "* Volumetric Raymarching uses additional samples.      *\n"
+        "*                                                      *\n"
+        "********************************************************";
  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Quality <
@@ -2856,21 +2858,19 @@ technique EchelonFX_VirtualLights <
         "* Description:                                         *\n"
         "* Adds up to three configurable screen-space lights    *\n"
         "* with independent color, position, animation, and     *\n"
-        "* visibility settings.                                 *\n"
+        "* visibility controls.                                 *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
         "* 1. Binary Occlusion Rays: Uses a low-cost hard       *\n"
         "*    visibility test.                                  *\n"
-        "*                                                      *\n"
-        "* 2. Standard Ray Tracing: Estimates partial light     *\n"
-        "*    attenuation behind thin or shallow blockers.      *\n"
-        "*                                                      *\n"
-        "* 3. Volumetric Raymarching: Also gathers in-scattered *\n"
-        "*    scene light along the ray.                        *\n"
+        "* 2. Standard Ray Tracing: Estimates partial           *\n"
+        "*    visibility behind thin or shallow blockers.       *\n"
+        "* 3. Volumetric Raymarching: Gathers in-scattered      *\n"
+        "*    scene light along the visibility ray.             *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Enable the master switch and individual lights.      *\n"
-        "* Volumetric visibility uses more samples.             *\n"
+        "* Depth-based visibility requires usable game depth.   *\n"
+        "* Volumetric Raymarching uses additional samples.      *\n"
         "*                                                      *\n"
         "********************************************************";
     ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
