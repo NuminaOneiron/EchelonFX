@@ -1837,42 +1837,51 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 }
 
 // ---------------------------------------------------------------------------
-// USRR resolve: the current GI estimator remains the source candidate. The
-// Framework controls are read only when the Framework is fresh; otherwise the
-// exact current-frame estimate is forwarded. Spatial candidates are gathered
-// from four cardinal neighbors and are accepted only when both estimator
-// region and relative linearized depth agree with the receiver.
 // ---------------------------------------------------------------------------
-float4 EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+// Resolve the current GI estimate and compatible temporal/spatial candidates.
+// The paired MRT outputs preserve selected radiance + M separately from W.
+// ---------------------------------------------------------------------------
+void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                            out float4 reservoirState : SV_Target0,
+                            out float weightSum : SV_Target1)
 {
     const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
-
-    // Preserve the current estimator exactly when the Framework is inactive,
-    // USRR is disabled, this is a diagnostic estimator frame, or the GI region
-    // is empty. Alpha is reserved for effective sample mass in the USRR target.
-    if (!frameworkActive)
-        return float4(current.rgb, current.a > 0.0 ? 1.0 : 0.0);
-
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
     const float4 settings0 = EFX_Kernel_Texel(13);
-    if (settings0.x <= 0.5 || current.a <= 0.0 || debugMode == 6 || debugMode == 11)
-        return float4(current.rgb, current.a > 0.0 ? 1.0 : 0.0);
+
+    // Disabled/invalid paths emit zero mass; debug 11 is still evaluated for
+    // display but is excluded from persistent history updates.
+    if (!frameworkActive || settings0.x <= 0.5 || current.a <= 0.0 || debugMode == 6)
+    {
+        reservoirState = float4(current.rgb, 0.0);
+        weightSum = 0.0;
+        return;
+    }
 
     const float4 settings1 = EFX_Kernel_Texel(14);
+
+    // If both reuse strengths are zero, keep the current estimate as a
+    // one-candidate reservoir without depth, history or spatial texture reads.
     if (settings0.y <= 0.0 && settings0.z <= 0.0)
-        return float4(current.rgb, 1.0);
+    {
+        reservoirState = float4(current.rgb, 1.0);
+        weightSum = EFX_USRR_Target(current.rgb);
+        return;
+    }
 
     const float centerDepth = EFX_SampleDepth(uv);
     if (centerDepth >= 0.99999)
-        return float4(current.rgb, 1.0);
+    {
+        reservoirState = float4(current.rgb, 1.0);
+        weightSum = EFX_USRR_Target(current.rgb);
+        return;
+    }
 
-    // Four cardinal proposals use the same pixel-space radius. Out-of-frame
-    // proposals are rejected rather than clamped to avoid duplicate border taps.
-    // Initialize candidates outside the branch because the shared resolve
-    // always consumes them; zero weight makes the temporal-only form safe.
+    // Candidate temporaries outlive the optional spatial gather branch and
+    // default to zero support. Temporal-only mode incurs no cardinal taps.
     float4 leftSample = 0.0.xxxx;
     float4 rightSample = 0.0.xxxx;
     float4 upSample = 0.0.xxxx;
@@ -1882,7 +1891,6 @@ float4 EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
     float upDepth = 1.0;
     float downDepth = 1.0;
 
-    // Skip all cardinal neighbor color/depth reads in temporal-only mode.
     if (settings0.z > 0.0)
     {
         const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
@@ -1919,20 +1927,15 @@ float4 EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
             downSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(downUV, 0.0, 0.0));
             if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
         }
-
     }
 
-    return EFX_USRR_Resolve(current, uv, EFX_SSGI_FrameCount, centerDepth,
-                            leftSample, leftDepth, rightSample, rightDepth,
-                            upSample, upDepth, downSample, downDepth,
-                            settings0, settings1);
+    reservoirState = EFX_USRR_Resolve(current, uv, EFX_SSGI_FrameCount, centerDepth,
+                                      leftSample, leftDepth, rightSample, rightDepth,
+                                      upSample, upDepth, downSample, downDepth,
+                                      settings0, settings1, weightSum);
 }
 
-// USRR history stores are independent of the existing GI temporal history.
-// The meta plane is the authority: it records receiver depth and the frame /
-// epoch that produced the corresponding reservoir. A disabled feature or
-// diagnostic frame always writes an invalid record, preventing stale reuse
-// after toggling or after the GI diagnostic path changes the payload.
+// Persist selected candidate X and accumulated W after compositing.
 float4 EFX_SSGI_USRRStoreHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -1946,12 +1949,15 @@ float4 EFX_SSGI_USRRStoreHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOOR
     if (settings0.x <= 0.5 || debugMode == 6 || debugMode == 11)
         return 0.0.xxxx;
 
-    const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (current.a <= 0.0)
+    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+    if (state.a <= 0.0 || weight <= 0.0)
         return 0.0.xxxx;
-    return tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+
+    return float4(state.rgb, weight);
 }
 
+// Metadata invalidation is explicit; .w packs the history API version + M.
 float4 EFX_SSGI_USRRStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
@@ -1972,15 +1978,15 @@ float4 EFX_SSGI_USRRStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) 
     if (settings0.x <= 0.5 || debugMode == 6 || debugMode == 11)
         return float4(0.0, invalidTag, epoch, 0.0);
 
-    const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (current.a <= 0.0)
+    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    if (state.a <= 0.0)
         return float4(0.0, invalidTag, epoch, 0.0);
 
     const float depth = EFX_SampleDepth(uv);
     if (depth >= 0.99999)
         return float4(0.0, invalidTag, epoch, 0.0);
 
-    return float4(depth, tag, epoch, EFX_USRR_HISTORY_INTERFACE_VERSION);
+    return float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
 }
 
 // ---------------------------------------------------------------------------
@@ -2078,19 +2084,26 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     }
     if (debugMode == 11)
     {
-        // Effective reservoir mass: 1 is the current estimate only; values
-        // approaching the shared cap indicate stronger accepted reuse.
+        // Effective represented mass: one is the current GI estimate only;
+        // higher values indicate accepted temporal/spatial reservoir reuse.
         const float4 diagnosticReservoir = tex2Dlod(
             EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
         float support = saturate(diagnosticReservoir.a / EFX_USRR_MAX_RESERVOIR_MASS);
         return float4(support, support, support, 1.0);
     }
 
-    // With the master toggle off, retain the original GI payload and avoid the
-    // additional full-resolution reservoir texture read.
+    // Master-off preserves the original GI payload and avoids both USRR
+    // scratch reads. When enabled, reconstruct selected X using accumulated W
+    // and represented mass M.
     float3 payload = stored.rgb;
     if (EFX_FWActive && EFX_Kernel_Texel(13).x > 0.5)
-        payload = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+    {
+        const float4 reservoir = tex2Dlod(
+            EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        const float weightSum = tex2Dlod(
+            EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+        payload = EFX_USRR_Estimate(reservoir, weightSum);
+    }
     // The region factor the estimate pass resolved (depth range x presence x
     // the uniform-coherent Intensity/Debug activity) - applied exactly once,
     // here, through the shared compositor. Extracted before the spatial filter
@@ -2386,7 +2399,13 @@ technique EchelonFX_GlobalIllumination <
         BlendOpAlpha = ADD;
     }
     pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget = EFX_SSGI_Temporal; }
-    pass SSGIUSRRResolve { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRResolvePS; RenderTarget = EchelonFX_USRR_Resolved; }
+    pass SSGIUSRRResolve
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_SSGI_USRRResolvePS;
+        RenderTarget0 = EchelonFX_USRR_Resolved;
+        RenderTarget1 = EchelonFX_USRR_Weights;
+    }
     pass SSGIComposite { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_CompositePS; }
     pass SSGIUSRRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreHistoryPS; RenderTarget = EchelonFX_USRR_History; }
     pass SSGIUSRRStoreMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreMetaPS; RenderTarget = EchelonFX_USRR_HistoryMeta; }

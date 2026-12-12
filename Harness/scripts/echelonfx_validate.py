@@ -4117,14 +4117,33 @@ def validate(root: Path) -> dict[str, Any]:
                 check(all(p >= 0 for p in usrr_pass_order) and usrr_pass_order == sorted(usrr_pass_order),
                       "Global Illumination: USRR must resolve after its raw estimate, feed the composite, and store history after compositing")
                 check("texture2D EchelonFX_USRR_Resolved < pooled = true; >" in usrr_header_source
+                      and "texture2D EchelonFX_USRR_Weights < pooled = true; >" in usrr_header_source
                       and "texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source
                       and "texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >" in usrr_header_source
-                      and "EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source,
-                      "USRR Core: resolved output must be pooled scratch, histories persistent, and metadata versioned")
+                      and "EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source
+                      and "EFX_USRR_Update(" in usrr_header_source
+                      and "selectedRadiance" in usrr_header_source,
+                      "USRR Core: selected-candidate state uses pooled scratch and persistent versioned history")
+                check("out float4 reservoirState : SV_Target0" in src
+                      and "out float weightSum : SV_Target1" in src
+                      and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
+                      and "RenderTarget1 = EchelonFX_USRR_Weights" in src,
+                      "USRR GI: selected radiance/mass and accumulated W must be emitted through paired MRT outputs")
                 check("EFX_Motion_Published(frameCount)" in usrr_header_source
                       and "EFX_Motion_ReprojectionInFrame" in usrr_header_source
                       and "EFX_USRR_DepthCompatibility" in usrr_header_source,
                       "USRR Core: temporal reuse must require fresh shared motion, in-frame reprojection and receiver-depth compatibility")
+                resolve_start = src.find("void EFX_SSGI_USRRResolvePS(")
+                resolve_end = src.find("float4 EFX_SSGI_USRRStoreHistoryPS(", resolve_start)
+                resolve_body = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
+                spatial_gate = resolve_body.find("if (settings0.z > 0.0)")
+                candidate_decls = [resolve_body.find("float4 " + n + " = 0.0.xxxx;")
+                                   for n in ("leftSample", "rightSample", "upSample", "downSample")]
+                depth_decls = [resolve_body.find("float " + n + " = 1.0;")
+                               for n in ("leftDepth", "rightDepth", "upDepth", "downDepth")]
+                check(spatial_gate >= 0 and all(0 <= p < spatial_gate for p in candidate_decls + depth_decls)
+                      and resolve_body.find("reservoirState = EFX_USRR_Resolve(") > spatial_gate,
+                      "USRR GI resolver: spatial candidate temporaries must be initialized outside the optional gather branch")
                 resolve_start = src.find("float4 EFX_SSGI_USRRResolvePS(")
                 resolve_end = src.find("float4 EFX_SSGI_USRRStoreHistoryPS(", resolve_start)
                 resolve_body = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
