@@ -108,9 +108,7 @@ uniform int EFX_VL_FrameCount < source = "framecount"; hidden = true; >;
 //    Camera Projection subgroup, and then the three per-light groups. There is
 //    no global CA Visibility gate: each light's CA Visibility stays in that
 //    light's Color Response subgroup as an additive contribution to the
-//    centralized Chromatic Aberration fringe. The former shared Response and
-//    Atmosphere sections are folded into each light's Light Response and
-//    Color Response subgroups.
+//    centralized Chromatic Aberration fringe.
 // ===========================================================================
 
 uniform bool EFX_VL_Enable <
