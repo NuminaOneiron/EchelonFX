@@ -4125,6 +4125,17 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_Motion_ReprojectionInFrame" in usrr_header_source
                       and "EFX_USRR_DepthCompatibility" in usrr_header_source,
                       "USRR Core: temporal reuse must require fresh shared motion, in-frame reprojection and receiver-depth compatibility")
+                resolve_start = src.find("float4 EFX_SSGI_USRRResolvePS(")
+                resolve_end = src.find("float4 EFX_SSGI_USRRStoreHistoryPS(", resolve_start)
+                resolve_body = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
+                spatial_gate = resolve_body.find("if (settings0.z > 0.0)")
+                candidate_decls = [resolve_body.find("float4 " + n + " = 0.0.xxxx;")
+                                   for n in ("leftSample", "rightSample", "upSample", "downSample")]
+                depth_decls = [resolve_body.find("float " + n + " = 1.0;")
+                               for n in ("leftDepth", "rightDepth", "upDepth", "downDepth")]
+                check(spatial_gate >= 0 and all(0 <= p < spatial_gate for p in candidate_decls + depth_decls)
+                      and resolve_body.find("return EFX_USRR_Resolve(") > spatial_gate,
+                      "USRR GI resolver: spatial candidates must be initialized outside the optional gather branch and remain in scope for the shared resolve")
 
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"'),

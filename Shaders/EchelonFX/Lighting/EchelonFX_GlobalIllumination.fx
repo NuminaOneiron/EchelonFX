@@ -1870,21 +1870,23 @@ float4 EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
         return float4(current.rgb, 1.0);
 
     // Four cardinal proposals use the same pixel-space radius. Out-of-frame
+    // proposals are rejected rather than clamped to avoid duplicate border taps.
+    // Initialize candidates outside the branch because the shared resolve
+    // always consumes them; zero weight makes the temporal-only form safe.
+    float4 leftSample = 0.0.xxxx;
+    float4 rightSample = 0.0.xxxx;
+    float4 upSample = 0.0.xxxx;
+    float4 downSample = 0.0.xxxx;
+    float leftDepth = 1.0;
+    float rightDepth = 1.0;
+    float upDepth = 1.0;
+    float downDepth = 1.0;
+
     // Skip all cardinal neighbor color/depth reads in temporal-only mode.
     if (settings0.z > 0.0)
     {
-        // proposals are rejected rather than clamped, avoiding duplicate border
-        // samples that would otherwise bias the reservoir toward edge texels.
         const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
         const float2 halfTexel = ReShade::PixelSize * 0.5;
-        float4 leftSample = 0.0.xxxx;
-        float4 rightSample = 0.0.xxxx;
-        float4 upSample = 0.0.xxxx;
-        float4 downSample = 0.0.xxxx;
-        float leftDepth = 1.0;
-        float rightDepth = 1.0;
-        float upDepth = 1.0;
-        float downDepth = 1.0;
 
         const float2 leftUV = uv - float2(radiusUV.x, 0.0);
         if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y

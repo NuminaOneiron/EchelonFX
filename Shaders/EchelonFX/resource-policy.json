@@ -840,14 +840,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and initially consumed only by diffuse GI. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (radiance/mass and receiver depth/frame/epoch/interface-version metadata); budgets include these declared buffers without assuming pooling savings.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and initially consumed only by diffuse GI. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (radiance/mass and receiver depth/frame/epoch/interface-version metadata); budgets include the three declared full-resolution RGBA16F planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings.",
       "budgetMiBByResolution": {
         "640x480": 18,
-        "1280x720": 50,
-        "1920x1080": 110,
-        "2560x1440": 195,
-        "3840x2160": 430,
-        "7681x4321": 1600
+        "1280x720": 51,
+        "1920x1080": 107,
+        "2560x1440": 193,
+        "3840x2160": 427,
+        "7681x4321": 1573
       }
     },
     {
