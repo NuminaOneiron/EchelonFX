@@ -37,6 +37,46 @@ lighting.
 #include "../Core/EchelonFX_VolumetricDustCore.fxh"
 #define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
+#include "../Core/EchelonFX_RadianceReservoir.fxh"
+
+texture2D EFX_Dust_USRR_Current < pooled = true; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RGBA16F;
+};
+sampler2D EFX_Dust_USRR_CurrentPoint
+{
+    Texture = EFX_Dust_USRR_Current;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+texture2D EchelonFX_Dust_USRR_History < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RGBA16F;
+};
+sampler2D EFX_Dust_USRR_HistoryPoint
+{
+    Texture = EchelonFX_Dust_USRR_History;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+texture2D EchelonFX_Dust_USRR_HistoryMeta < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RGBA16F;
+};
+sampler2D EFX_Dust_USRR_HistoryMetaPoint
+{
+    Texture = EchelonFX_Dust_USRR_HistoryMeta;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+
 
 // ===========================================================================
 // 1. Volumetric Dust (the primary group: the shared selectors and the
@@ -1113,7 +1153,7 @@ void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
     }
 }
 
-float4 EFX_Dust_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
 {
     float4 src = EFX_SampleColor(uv);
 
@@ -1894,6 +1934,162 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
 // ===========================================================================
 // Technique
 // ===========================================================================
+
+float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv);
+    const float4 source = EFX_SampleColor(uv);
+    const float3 contribution = finalEffect.rgb - source.rgb;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
+    const bool localPostProcess = EFX_Dust_OverrideGrain || EFX_Dust_OverrideDD;
+    const float valid = (debugMode == 0 && !localPostProcess
+                         && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
+    return float4(contribution, valid);
+}
+
+void EFX_Dust_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                            out float4 reservoirState : SV_Target0,
+                            out float weightSum : SV_Target1)
+{
+    const float4 current = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    if (!frameworkActive || current.a <= 0.0)
+    {
+        reservoirState = float4(current.rgb, 0.0);
+        weightSum = 0.0;
+        return;
+    }
+    const float4 settings0 = EFX_Kernel_Texel(13);
+    if (settings0.x <= 0.5)
+    {
+        reservoirState = float4(current.rgb, 0.0);
+        weightSum = 0.0;
+        return;
+    }
+    const float4 settings1 = EFX_Kernel_Texel(14);
+    if (settings0.y <= 0.0 && settings0.z <= 0.0)
+    {
+        reservoirState = float4(current.rgb, 1.0);
+        weightSum = 1.0;
+        return;
+    }
+
+    const float centerDepth = EFX_SampleDepth(uv);
+    if (centerDepth >= 0.99999)
+    {
+        reservoirState = float4(current.rgb, 1.0);
+        weightSum = 1.0;
+        return;
+    }
+    const float4 motion = EFX_Motion_Sample(uv);
+    const bool motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);
+    float4 previousReservoir = 0.0.xxxx;
+    float4 previousMeta = 0.0.xxxx;
+    float2 previousUV;
+    if (settings0.y > 0.0 && motionPublished && EFX_Motion_IsValid(motion)
+        && EFX_Motion_Confidence(motion) >= settings1.y
+        && EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+    {
+        previousReservoir = tex2Dlod(EFX_Dust_USRR_HistoryPoint, float4(previousUV, 0.0, 0.0));
+        previousMeta = tex2Dlod(EFX_Dust_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
+    }
+
+    float4 leftSample = 0.0.xxxx, rightSample = 0.0.xxxx;
+    float4 upSample = 0.0.xxxx, downSample = 0.0.xxxx;
+    float leftDepth = 1.0, rightDepth = 1.0, upDepth = 1.0, downDepth = 1.0;
+    if (settings0.z > 0.0)
+    {
+        const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
+        const float2 halfTexel = ReShade::PixelSize * 0.5;
+        const float2 leftUV = uv - float2(radiusUV.x, 0.0);
+        if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y
+            && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
+        {
+            leftSample = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
+            if (leftSample.a > 0.0) leftDepth = EFX_SampleDepth(leftUV);
+        }
+        const float2 rightUV = uv + float2(radiusUV.x, 0.0);
+        if (rightUV.x >= halfTexel.x && rightUV.y >= halfTexel.y
+            && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
+        {
+            rightSample = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
+            if (rightSample.a > 0.0) rightDepth = EFX_SampleDepth(rightUV);
+        }
+        const float2 upUV = uv - float2(0.0, radiusUV.y);
+        if (upUV.x >= halfTexel.x && upUV.y >= halfTexel.y
+            && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
+        {
+            upSample = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
+            if (upSample.a > 0.0) upDepth = EFX_SampleDepth(upUV);
+        }
+        const float2 downUV = uv + float2(0.0, radiusUV.y);
+        if (downUV.x >= halfTexel.x && downUV.y >= halfTexel.y
+            && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
+        {
+            downSample = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
+            if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
+        }
+    }
+
+    reservoirState = EFX_USRR_ResolveCandidates(
+        current, uv, EFX_Dust_FrameCount, centerDepth, 0.0.xxx,
+        previousReservoir, previousMeta, 0.0.xxx, motion, motionPublished,
+        leftSample, leftDepth, 0.0.xxx, rightSample, rightDepth, 0.0.xxx,
+        upSample, upDepth, 0.0.xxx, downSample, downDepth, 0.0.xxx,
+        settings0, settings1, false, true, weightSum);
+}
+
+float4 EFX_Dust_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const float4 source = EFX_SampleColor(uv);
+    const float4 current = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    float3 contribution = current.rgb;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    if (frameworkActive && current.a > 0.0)
+    {
+        const float4 settings0 = EFX_Kernel_Texel(13);
+        if (settings0.x > 0.5)
+        {
+            const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+            const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+            if (state.a > 0.0 && weight > 0.0)
+                contribution = EFX_USRR_EstimateMode(state, weight, true);
+        }
+    }
+    return float4(source.rgb + contribution, source.a);
+}
+
+void EFX_Dust_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                          out float4 historyOut : SV_Target0,
+                          out float4 metaOut : SV_Target1)
+{
+    const float tag = EFX_FrameTag(EFX_Dust_FrameCount);
+    const float epoch = EFX_FrameEpoch(EFX_Dust_FrameCount);
+    const float invalidTag = -(tag + 1.0);
+    const float4 current = tex2Dlod(EFX_Dust_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
+    const float depth = EFX_SampleDepth(uv);
+    const bool valid = EFX_Dust_FrameCount > 0 && frameworkActive && settings0.x > 0.5
+        && current.a > 0.0 && state.a > 0.0 && weight > 0.0 && depth < 0.99999;
+    if (!valid)
+    {
+        historyOut = 0.0.xxxx;
+        metaOut = float4(0.0, invalidTag, epoch, 0.0);
+        return;
+    }
+    historyOut = float4(state.rgb, weight);
+    metaOut = float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
+}
+
 technique EchelonFX_VolumetricDust <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Dust";
@@ -1933,6 +2129,23 @@ technique EchelonFX_VolumetricDust <
     ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
-    pass VolumetricDust { VertexShader = PostProcessVS; PixelShader = EFX_Dust_Pixel; }
+    pass DustUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_Dust_USRRLayerPS; RenderTarget = EFX_Dust_USRR_Current; }
+
+    pass DustUSRRResolve
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Dust_USRRResolvePS;
+        RenderTarget0 = EchelonFX_USRR_Resolved;
+        RenderTarget1 = EchelonFX_USRR_Weights;
+    }
+    pass DustUSRRComposite { VertexShader = PostProcessVS; PixelShader = EFX_Dust_USRRCompositePS; }
+    pass DustUSRRStore
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Dust_USRRStorePS;
+        RenderTarget0 = EchelonFX_Dust_USRR_History;
+        RenderTarget1 = EchelonFX_Dust_USRR_HistoryMeta;
+    }
+
 }
 
