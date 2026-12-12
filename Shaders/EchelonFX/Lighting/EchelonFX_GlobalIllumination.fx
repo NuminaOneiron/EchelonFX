@@ -45,14 +45,11 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage. EFX_SSGI_Temporal is the per-frame handoff
 // between the estimate and composite passes (RGB = indirect radiance, A =
-// resolved region factor). EFX_SSGI_History is mode-exclusive persistent
-// state: ray-traced modes store previous-frame GI radiance and a positive
-// frame tag; deterministic gather stores prior receiver depth and a negative
-// frame tag for validating the scalar radius-response history. The signed
-// tag prevents either mode from interpreting the other's payload. Neither
-// texture may be pooled: its contents are deliberately reused across passes
-// and frames (the explicit pooled = false annotations pin that correctness
-// contract, not a hint). Both are allocated while the effect is installed.
+// resolved region factor). EFX_SSGI_History stores frame-tagged GI radiance
+// for the deterministic camera-reprojected gather and ray-traced temporal
+// implementations. EFX_SSGI_GatherOffsetMetaHistory independently stores
+// receiver depth and a negative frame tag for validating the deterministic
+// gather-offset response. These persistent resources are never pooled.
 // ---------------------------------------------------------------------------
 texture2D EFX_SSGI_Temporal < pooled = false; >
 {
@@ -75,6 +72,21 @@ texture2D EFX_SSGI_History < pooled = false; >
 sampler2D EFX_SSGI_HistoryPoint
 {
     Texture = EFX_SSGI_History;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+// Compact persistent receiver-depth/frame-tag metadata for validating the
+// scalar gather-offset response. The radiance history remains in History.
+texture2D EFX_SSGI_GatherOffsetMetaHistory < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_SSGI_GatherOffsetMetaHistoryPoint
+{
+    Texture = EFX_SSGI_GatherOffsetMetaHistory;
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
@@ -179,7 +191,7 @@ uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global I
         "below shape the illumination response - the composite\n"
         "blend strength (the master Strength with its full bypass\n"
         "at zero), the indirect radiance intensity, the gather\n"
-        "reach (Radius) and the color saturation of the bounce.\n"
+        "reach (Radius), offset response speed, and color saturation.\n"
         "This header is inert and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
@@ -209,6 +221,46 @@ uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Globa
         "saturation blend, so the control produces a perceptible\n"
         "color-bleed response at every value. The default 0.35\n"
         "gives a moderate color tint."; > = 0.35;
+
+ 
+// Camera Projection is independent of the Ray Tracing enable switch: the
+// deterministic gather and ray-traced estimator share one aspect-correct
+// camera projection. Positioning Space controls whether the gather footprint
+// is camera-relative, motion-anchored, or fixed to the display.
+uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "resolve the gather's positioning space and the camera\n"
+        "projection shared by the deterministic and ray-traced\n"
+        "estimators."; > = 0;
+uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "Controls the deterministic gather footprint. View Space\n"
+        "and World Space use a depth-proportional footprint; both can\n"
+        "use fresh motion vectors to reproject and smooth gather\n"
+        "history. World Space is motion-anchored; View Space remains\n"
+        "camera-relative. Screen Space keeps the sample footprint\n"
+        "fixed on the display and skips motion reprojection."; > = 0;
+uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
+        "Selects the camera field-of-view source. Framework\n"
+        "inherits the shared vertical field of view; Custom uses\n"
+        "the local Camera Field of View and Field of View Axis\n"
+        "controls. If the Framework is inactive, local values are\n"
+        "used as the fallback."; > = 0;
+uniform float EFX_SSGI_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
+        "Local camera field of view in degrees. Used when Camera\n"
+        "Field of View Source is Custom, or when the Framework is\n"
+        "inactive; otherwise the Framework vertical field of view\n"
+        "is inherited."; > = 75.0;
+uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
+        "Axis convention for the custom Camera Field of View. Used\n"
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical."; > = 0;
+uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales motion-reprojected history for the deterministic\n"
+        "gather in View Space and World Space. 1 uses the selected\n"
+        "History Weight; 0 uses only the current-frame estimate.\n"
+        "Requires valid, current-frame Framework Motion Vectors and\n"
+        "History Weight above 0. Has no effect in Screen Space."; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Rejection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -445,11 +497,7 @@ uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray 
         "enabled; otherwise the framework global from 'EchelonFX |\n"
         "Framework' is inherited."; > = 1.0;
 
-uniform float EFX_SSGI_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local override for the shared camera vertical FOV\n"
-        "(degrees, aspect-corrected). Applies only while 'Override\n"
-        "Ray Tracing' is enabled; otherwise the framework global is\n"
-        "inherited."; > = 75.0;
+
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
         "frame-stable. Interleaved Gradient selects the procedural\n"
@@ -668,6 +716,26 @@ uniform int EFX_SSGI_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Resolve the GI camera model once for every estimator. The Framework
+// publishes a vertical FOV; the local axis selector applies only to Custom
+// or when the Framework is inactive. Keeping this independent from
+// EFX_Kernel_RTState makes the deterministic gather use the same projection
+// whether ray tracing is enabled or not.
+void EFX_SSGI_CameraTangentPair(bool frameworkActive, float frameworkFov,
+                                out float tanV, out float tanH)
+{
+    const bool inheritFrameworkFov = frameworkActive && (EFX_SSGI_FOVSource == 0);
+    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_SSGI_FieldOfView;
+    EFX_RT_TangentPair(cameraFov, tanV, tanH);
+    if (!inheritFrameworkFov && EFX_SSGI_FieldOfViewAxis == 1)
+    {
+        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+        tanH = tan(radians(clamp(EFX_SSGI_FieldOfView, 30.0, 120.0)) * 0.5);
+        tanV = tanH * rcp(aspect);
+    }
+}
+
 // Gather Offset Response pass: smooth the depth-scaled footprint before
 // the deterministic gather evaluates any sample positions. The persistent
 // R16F target is updated with fixed-function blending, so this pass never
@@ -691,8 +759,11 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     if (centerDepth >= 0.99999)
         return 0.0.xxxx;
 
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
+    const float depthScale = (positionSpace == 2)
+        ? 1.0 : rcp(max(centerDepth, 0.02));
     float currentDepthRadius = EFX_SSGI_Radius
-        / max(centerDepth, 0.02) * (1.0 + EFX_SSGI_Spread * 0.5);
+        * depthScale * (1.0 + EFX_SSGI_Spread * 0.5);
     if (EFX_SSGI_Implementation == 2)
         currentDepthRadius *= 1.15;
 
@@ -703,10 +774,10 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         // Negative tags identify deterministic offset metadata; positive
         // tags belong to ray-traced radiance history and are never accepted.
         const float4 previousMeta = tex2Dlod(
-            EFX_SSGI_HistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+            EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
         const float expectedTag =
             -EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount));
-        if (abs(previousMeta.a - expectedTag) < 0.25)
+        if (abs(previousMeta.g - expectedTag) < 0.25)
         {
             const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
                 ? EFX_SSGI_FrameTimeMs : 16.6667;
@@ -715,7 +786,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             // current radius at a frame-time-normalized rate.
             responseAlpha = 1.0 - pow(1.0 - responseSpeed, frameScale);
             const float relativeDepthDelta =
-                abs(previousMeta.g - centerDepth) / max(centerDepth, 0.02);
+                abs(previousMeta.r - centerDepth) / max(centerDepth, 0.02);
             // A new surface/disocclusion must not inherit another surface's
             // offset history. Smooth only while receiver depth agrees.
             const float disocclusion = smoothstep(0.15, 0.5, relativeDepthDelta);
@@ -752,8 +823,9 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTCameraFOV, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -869,7 +941,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // slider span from collapsing the tangent to zero (the projection
         // would divide by it); the Kernel resolvers clamp the same way.
         float giTanV, giTanH;
-        EFX_RT_TangentPair(rtState.cameraFov, giTanV, giTanH);
+        EFX_SSGI_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, giTanV, giTanH);
         float3 giPosC = EFX_RT_ViewPos(uv, centerDepth, giTanV, giTanH);
         float giDl = EFX_SampleDepth(uv - float2(px.x, 0));
         float giDr = EFX_SampleDepth(uv + float2(px.x, 0));
@@ -1595,6 +1667,30 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         }
         indirect = accum / max(weightSum, EFX_EPSILON);
         }
+        // Motion-reproject the deterministic gather in View and World
+        // Space. The previous estimate is fetched at the receiver's previous
+        // frame location, then validated by the shared frame-tag,
+        // vector-confidence, bounds and per-tap depth-rejection contract.
+        // Screen Space stays display-fixed and skips surface reprojection.
+        // Missing or invalid motion safely falls back to this frame's estimate.
+        if (!rtEnableResolved && positionSpace != 2
+            && EFX_SSGI_CameraResponse > 0.0
+            && EFX_SSGI_HistoryWeight > 0.0
+            && EFX_Motion_Published(EFX_SSGI_FrameCount))
+        {
+            const float4 gatherMotion = EFX_Motion_Sample(uv);
+            const float gatherConfidence = EFX_SSGI_OverrideMotion
+                ? EFX_SSGI_MotionConfidence : -1.0;
+            const float4 gatherHistory = EFX_RT_TemporalHistory(
+                uv, centerDepth, EFX_SSGI_HistoryPoint, gatherMotion,
+                (float)EFX_SSGI_FrameCount, gatherConfidence,
+                false, false, indirect,
+                EFX_SSGI_HistoryWeight * saturate(EFX_SSGI_CameraResponse),
+                EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay,
+                EFX_SSGI_CatmullRomHistory);
+            temporalSupport = gatherHistory.a;
+            indirect = lerp(indirect, gatherHistory.rgb, gatherHistory.a);
+        }
         }
     // Screen-Space Indirect Lighting (the SSIL lineage): a hemisphere ray
     // march that estimates one-bounce indirect light by tracing cosine-
@@ -1758,7 +1854,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     float4 EFX_FW5 = EFX_Kernel_Texel(5);
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTCameraFOV, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_SSGI_OverrideBlend, EFX_SSGI_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -1954,42 +2050,66 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
 float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW1 = EFX_Kernel_Texel(1); // contractually mandated (uniform trio); unused locally
+    float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
-    // Ray Tracing resolution (the shared override contract): texel 7.x carries
-    // the framework's global Enable Ray Tracing master switch. Without the
-    // local override, the framework switch gates the ray-traced estimator;
-    // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTCameraFOV, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(
+        EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
+        EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 stored = tex2Dlod(
+        EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
 
-    // Deterministic mode stores only receiver depth and a negative frame tag.
-    // The smoothed radius lives in the separate R16F target, so StorePS never
-    // samples from the texture it is writing.
-    if (!rtEnableResolved)
-    {
-        const float offsetDepth = EFX_SampleDepth(uv);
-        const bool offsetMetaValid = EFX_SSGI_FrameCount > 0
-            && debugMode != 6 && stored.a > 0.0 && offsetDepth < 0.99999;
-        return float4(0.0, offsetDepth, 0.0,
-                      offsetMetaValid ? -tag : -(tag + 1.0));
-    }
-
-    // Ray-traced temporal implementations keep their original radiance
-    // payload and same-depth store clamp. Positive frame tags prevent
-    // deterministic depth metadata from being consumed as GI radiance.
-    float3 storedPayload = (rtEnableResolved
-                            && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
-                            && EFX_SSGI_HistoryWeight > 0.0 && stored.a > 0.0 && debugMode != 6)
-        ? EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSGI_TemporalPoint, EFX_SSGI_HistoryClamp)
+    // Deterministic camera history is enabled only for View/World positioning
+    // with a positive response and history weight. Ray-traced temporal modes
+    // continue to share the same radiance history and temporal store clamp.
+    const bool deterministicGatherHistory = !rtEnableResolved
+        && positionSpace != 2 && EFX_SSGI_CameraResponse > 0.0
+        && EFX_SSGI_HistoryWeight > 0.0;
+    const bool temporalHistoryActive = deterministicGatherHistory
+        || (rtEnableResolved
+            && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3));
+    const bool historyValid = temporalHistoryActive
+        && EFX_SSGI_FrameCount > 0 && debugMode != 6 && stored.a > 0.0;
+    const float3 storedPayload = (historyValid)
+        ? EFX_RT_TemporalStoreClamp(
+            stored.rgb, uv, EFX_SSGI_TemporalPoint, EFX_SSGI_HistoryClamp)
         : stored.rgb;
-    return float4(storedPayload, (debugMode == 6 || stored.a <= 0.0) ? -(tag + 1.0) : tag);
+
+    // Negative tags invalidate diagnostic, empty-region, and non-temporal
+    // frames. The next valid history resolve then starts from the current
+    // estimate rather than consuming stale radiance.
+    return float4(storedPayload, historyValid ? tag : -(tag + 1.0));
+}
+
+// Store receiver depth and a negative frame tag for the Gather Offset Response
+// prepass. This metadata has its own RG16F target so radiance History remains
+// available to the deterministic camera-reprojection path.
+float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 EFX_FW0 = EFX_Kernel_Texel(0);
+    float4 EFX_FW2 = EFX_Kernel_Texel(2);
+    const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
+    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
+    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(
+        EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
+        EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
+    const bool rtEnableResolved = rtState.enabled;
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const float4 stored = tex2Dlod(
+        EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float offsetDepth = EFX_SampleDepth(uv);
+    const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
+    const bool metadataValid = !rtEnableResolved
+        && EFX_SSGI_FrameCount > 0 && debugMode != 6
+        && stored.a > 0.0 && offsetDepth < 0.99999;
+    return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);
 }
 
 // Scene copy pass: copies the backbuffer into the mip pyramid. The
@@ -2089,4 +2209,5 @@ technique EchelonFX_GlobalIllumination <
     pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget = EFX_SSGI_Temporal; }
     pass SSGIComposite { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_CompositePS; }
     pass SSGIStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StorePS; RenderTarget = EFX_SSGI_History; }
+    pass SSGIStoreGatherOffsetMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StoreGatherOffsetMetaPS; RenderTarget = EFX_SSGI_GatherOffsetMetaHistory; }
 }
