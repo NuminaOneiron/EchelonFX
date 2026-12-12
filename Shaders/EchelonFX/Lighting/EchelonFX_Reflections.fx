@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -22,8 +22,8 @@ SOFTWARE.
 
 EchelonFX | Reflections
 
-Renders screen-space reflections with selectable ray-march and
-hit-resolution methods.
+Renders screen-space reflections with selectable ray-march and hit-resolution
+methods.
 
 ===============================================================================*/
 
@@ -171,33 +171,35 @@ uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                           EchelonFX | Reflections                           *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Renders screen-space reflections with selectable ray-march and\n"
-        "  hit-resolution methods.\n"
-        "\n"
-        "Implementations:\n"
-        "* 1. Linear Trace SSR: Uses a linear depth traversal.    *\n"
-        "* 2. Exponential Trace SSR: Uses a progressively         *\n"
-        "* increasing march stride.                               *\n"
-        "* 3. Stochastic SSR: Adds stochastic phase to            *\n"
-        "* screen-space reflection marching.                      *\n"
-        "* 4. Adaptive Thickness SSR: Adapts hit thickness to the *\n"
-        "* surface and ray.                                       *\n"
-        "* 5. Glossy Blend SSR: Blends reflection samples for     *\n"
-        "* rough surfaces.                                        *\n"
-        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth, DDA *\n"
-        "* traversal, and conservative hit acceptance.            *\n"
-        "Usage:\n"
-        "  Requires usable scene depth and color. Screen-space reflections cannot\n"
-        "  show geometry outside the captured frame.\n"
-        "*******************************************************************************\n"
-        "\n";
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*               EchelonFX | Reflections                *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Renders screen-space reflections using selectable    *\n"
+        "* depth traversal and hit-resolution methods.          *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Linear Trace SSR: Uses a linear depth traversal.  *\n"
+        "* 2. Exponential Trace SSR: Increases the march stride *\n"
+        "*    along the ray.                                    *\n"
+        "* 3. Stochastic SSR: Adds a stochastic phase to        *\n"
+        "*    reflection marching.                              *\n"
+        "* 4. Adaptive Thickness SSR: Adapts the hit threshold  *\n"
+        "*    to the surface and ray.                           *\n"
+        "* 5. Glossy Blend SSR: Blends reflection samples for   *\n"
+        "*    rough surfaces.                                   *\n"
+        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth,   *\n"
+        "*    DDA traversal, and conservative hit acceptance.   *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Requires usable scene depth and color. Screen-space  *\n"
+        "* reflections cannot show off-screen geometry;         *\n"
+        "* temporal reuse also requires valid Framework motion  *\n"
+        "* data.                                                *\n"
+        "*                                                      *\n"
+        "********************************************************";
  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -224,7 +226,8 @@ uniform int EFX_SSR_Quality <
     ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality.\n";
+        "at higher GPU cost. Global follows Framework Quality.\n"
+        "";
 > = 1;
 
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
@@ -232,7 +235,8 @@ uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Reflection blend strength (the composite opacity on the\n"
         "reflection layer). 0 = neutral (skips all work). 1 = the\n"
-        "default blend; up to 2 for more pronounced reflections.\n";
+        "default blend; up to 2 for more pronounced reflections.\n"
+        "";
 > = 1.0;
 
 uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
@@ -240,13 +244,15 @@ uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Reflection brightness multiplier on the hit color (applied\n"
         "in the composite). 1 = natural; up to 4 for HDR-strength\n"
-        "reflections.\n";
+        "reflections.\n"
+        "";
 > = 1.0;
 
 uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "select eligible receiving surfaces and reflection sources,\n"
-        "provide miss fallbacks, and condition source radiance.\n"; > = 0;
+        "provide miss fallbacks, and condition source radiance.\n"
+        ""; > = 0;
 
 uniform int EFX_SSR_SurfaceTarget <
     ui_category = "Reflections"; ui_label = "Surface Target Mode"; ui_type = "combo";
@@ -256,7 +262,8 @@ uniform int EFX_SSR_SurfaceTarget <
         "six implementations: the gate resolves once in the shared\n"
         "setup and folds into the published region, so it costs one\n"
         "comparison per core, a rejected receiver traces nothing,\n"
-        "publishes a closed region and leaves no history.\n";
+        "publishes a closed region and leaves no history.\n"
+        "";
 > = 0;
 
 uniform float EFX_SSR_SurfaceAngle < __UNIFORM_SLIDER_FLOAT1
@@ -265,7 +272,8 @@ uniform float EFX_SSR_SurfaceAngle < __UNIFORM_SLIDER_FLOAT1
         "The |normal.y| orientation band separating\n"
         "floors/walls/ceilings for the Surface Target Mode. 0.5 =\n"
         "the default. Only effective when Surface Target Mode is\n"
-        "not All.\n";
+        "not All.\n"
+        "";
 > = 0.5;
 
 uniform int EFX_SSR_ReflectionSource <
@@ -276,7 +284,8 @@ uniform int EFX_SSR_ReflectionSource <
         "consistent choice: the reflected world is the scene as it\n"
         "has been rendered, including any AO or SSGI the suite\n"
         "applied before this effect, so a reflection can never be\n"
-        "brighter than its surroundings.\n";
+        "brighter than its surroundings.\n"
+        "";
 > = 0;
 
 uniform float3 EFX_SSR_EnvironmentColor <
@@ -287,7 +296,8 @@ uniform float3 EFX_SSR_EnvironmentColor <
         "reflective surface, the miss composites this color, shaped\n"
         "by the same Fresnel, Intensity and depth fade as a\n"
         "confirmed hit. Black (the default) keeps the no-fill\n"
-        "behavior.\n";
+        "behavior.\n"
+        "";
 > = float3(0.0, 0.0, 0.0);
 
 uniform int EFX_SSR_SkyFallback <
@@ -298,14 +308,16 @@ uniform int EFX_SSR_SkyFallback <
         "to every implementation). Off keeps the miss unfilled (the\n"
         "environment term alone). Pristine Frame projects the ray\n"
         "into the framework-captured pristine pre-effect frame and\n"
-        "fetches the sky there.\n";
+        "fetches the sky there.\n"
+        "";
 > = 0;
 
 uniform float EFX_SSR_SourceClamp < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Source Brightness Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25;
     ui_tooltip =
         "Bounds the reflected sample's luminance to this multiple\n"
-        "of the receiving surface's own. 0 (default) is off.\n";
+        "of the receiving surface's own. 0 (default) is off.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
@@ -313,20 +325,23 @@ uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Pixel brightness threshold controlling which source pixels\n"
         "are eligible to be reflected. Only source pixels whose\n"
-        "luminance exceeds this threshold contribute fully.\n";
+        "luminance exceeds this threshold contribute fully.\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "define the camera projection used to reconstruct view-space\n"
         "reflection rays from scene depth. This header is inert and\n"
-        "has no effect on the image.\n"; > = 0;
+        "has no effect on the image.\n"
+        ""; > = 0;
 
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
         "the local Camera Field of View and Field of View Axis\n"
-        "controls.\n"; > = 0;
+        "controls.\n"
+        ""; > = 0;
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
@@ -334,7 +349,8 @@ uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
         "Local camera field of view in degrees. Used when Camera\n"
         "Field of View Source is Custom, or when the Framework is\n"
         "inactive; otherwise the Framework vertical field of view\n"
-        "is inherited.\n";
+        "is inherited.\n"
+        "";
 > = 75.0;
 
 uniform int EFX_SSR_FieldOfViewAxis <
@@ -344,19 +360,22 @@ uniform int EFX_SSR_FieldOfViewAxis <
         "Axis convention for the custom Camera Field of View. Used\n"
         "when Camera Field of View Source is Custom, or when the\n"
         "Framework is inactive; the Framework field of view is\n"
-        "always vertical.\n";
+        "always vertical.\n"
+        "";
 > = 0;
 
 uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below configure ray geometry & sampling.\n"; > = 0;
+        "below configure ray geometry & sampling.\n"
+        ""; > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip =
         "Scales the ray reach for each reflection implementation.\n"
         "Higher values extend the search but may increase\n"
-        "screen-edge misses or false hits.\n";
+        "screen-edge misses or false hits.\n"
+        "";
 > = 0.02;
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
@@ -366,7 +385,8 @@ uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
         "Stochastic's dynamic thickness, Adaptive Thickness'\n"
         "thickness threshold, Linear Trace's depth thickness,\n"
         "Exponential's accept range, Glossy Blend's ray depth and\n"
-        "Hi-Z Conservative's prepass-fed thickness window.\n";
+        "Hi-Z Conservative's prepass-fed thickness window.\n"
+        "";
 > = 1.0;
 
 uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
@@ -378,7 +398,8 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
         "applies a light direction jitter, Exponential raises its\n"
         "stride jitter amount, Glossy Blend drives the\n"
         "mirror/hemisphere blend exponent, Hi-Z Conservative adds a\n"
-        "bounded lobe jitter.\n";
+        "bounded lobe jitter.\n"
+        "";
 > = 0.1;
 
 uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
@@ -387,7 +408,8 @@ uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
         "Lobe roughness for Glossy Blend SSR (impl 4). At 0 the\n"
         "shared Roughness slider defines the lobe; above 0 this\n"
         "value overrides the lobe shape for Glossy Blend only,\n"
-        "while other implementations keep using Roughness.\n";
+        "while other implementations keep using Roughness.\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_JitterPattern <
@@ -399,7 +421,8 @@ uniform int EFX_SSR_JitterPattern <
         "Noise sources the phase from the framework's shared\n"
         "blue-noise dither tile: the residual sampling error\n"
         "concentrates at high spatial frequencies, where the\n"
-        "temporal resolve averages it out fastest.\n";
+        "temporal resolve averages it out fastest.\n"
+        "";
 > = 0;
 
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
@@ -407,13 +430,15 @@ uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Amplitude of the per-pixel march-phase jitter, as a\n"
         "fraction of each implementation's own amplitude. 1\n"
-        "(default) is the full amplitude.\n";
+        "(default) is the full amplitude.\n"
+        "";
 > = 1.0;
 
 uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Reconstruction & Filtering"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "configure detail and normal reconstruction, spatial and\n"
-        "roughness-dependent filtering, and surface guidance.\n"; > = 0;
+        "roughness-dependent filtering, and surface guidance.\n"
+        ""; > = 0;
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -421,7 +446,8 @@ uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
         "Detail perturbs the traced normal with backbuffer luma\n"
         "gradients before the march, so reflections follow surface\n"
         "micro-detail. 0 (the default) traces the geometric normal\n"
-        "only.\n";
+        "only.\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_UsePristineFrame <
@@ -430,7 +456,8 @@ uniform int EFX_SSR_UsePristineFrame <
     ui_tooltip =
         "Which frame the Detail control's luma gradients are\n"
         "computed from. Current Frame samples the live back buffer\n"
-        "(the default).\n";
+        "(the default).\n"
+        "";
 > = 0;
 
 uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
@@ -440,7 +467,8 @@ uniform float EFX_SSR_DetailRadius < __UNIFORM_SLIDER_FLOAT1
         "1 is the one-pixel gradient (maximum detail, maximum\n"
         "shimmer); widening it low-passes the gradient so the bump\n"
         "reflects broader surface shape instead of per-pixel noise.\n"
-        "No effect while Detail is 0.\n";
+        "No effect while Detail is 0.\n"
+        "";
 > = 1.0;
 
 uniform float EFX_SSR_NormalRadius < __UNIFORM_SLIDER_FLOAT1
@@ -448,7 +476,8 @@ uniform float EFX_SSR_NormalRadius < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Sets pixel spacing for depth-based normal reconstruction.\n"
         "Wider spacing smooths noisy normals on grazing surfaces\n"
-        "without extra samples.\n";
+        "without extra samples.\n"
+        "";
 > = 2.0;
 
 uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
@@ -459,7 +488,8 @@ uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
         "normals (its MRT second target): catches creases and\n"
         "corners where depth is continuous but orientation changes,\n"
         "so rough-reflection noise smooths without bleeding across\n"
-        "the crease.\n";
+        "the crease.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
@@ -468,7 +498,8 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
         "Radius, in pixels, of the roughness-driven spatial filter,\n"
         "applied to every implementation. 0 (the default)\n"
         "contributes no radius of its own - the kernel then follows\n"
-        "Roughness alone (no filter and no cost at Roughness 0).\n";
+        "Roughness alone (no filter and no cost at Roughness 0).\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_ConeTracing <
@@ -479,7 +510,8 @@ uniform int EFX_SSR_ConeTracing <
         "roughness-derived level-of-detail: a hit at distance d\n"
         "with roughness r reads the mip level of its cone footprint\n"
         "(the physically correct blur for rough reflections, which\n"
-        "a mirror never triggers).\n";
+        "a mirror never triggers).\n"
+        "";
 > = 0;
 
 uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
@@ -489,7 +521,8 @@ uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
         "receiver normal's facing angle to distinguish between\n"
         "sharp reflections on smooth surfaces (camera-facing\n"
         "normals) and blurred light-bounce on rough surfaces\n"
-        "(grazing-angle normals).\n";
+        "(grazing-angle normals).\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
@@ -501,7 +534,8 @@ uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
         "implementations): the trace normal blends toward the bent\n"
         "normal proportionally to roughness, so rough lobes sample\n"
         "unoccluded space instead of tracing rays their own\n"
-        "geometry blocks.\n";
+        "geometry blocks.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
@@ -509,13 +543,15 @@ uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Reduces reflected hit radiance where the shared\n"
         "bent-normal data indicates occlusion. Requires Ambient\n"
-        "Occlusion to publish bent normals.\n";
+        "Occlusion to publish bent normals.\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Confidence & Edge Validation"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "govern hit confidence, geometry-edge rejection, and\n"
-        "reflection attenuation during camera or object movement.\n"; > = 0;
+        "reflection attenuation during camera or object movement.\n"
+        ""; > = 0;
 
 uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
@@ -525,7 +561,8 @@ uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
         "is below this value. 0 (default) keeps every hit. Raise it\n"
         "to cut the weak, long-range and near-silhouette hits that\n"
         "carry most of the visible noise, at the cost of shorter\n"
-        "reflections.\n";
+        "reflections.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
@@ -536,14 +573,16 @@ uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
         "strength dial over the edge-mask threshold). The mask\n"
         "compares the receiver's trace normal with its two axial\n"
         "neighbours; a disagreement means the pixel sits on a\n"
-        "depth/normal discontinuity.\n";
+        "depth/normal discontinuity.\n"
+        "";
 > = 0.0;
 
 uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Controls how aggressively reflections fade during camera\n"
-        "or object movement to minimize visual artifacts.\n";
+        "or object movement to minimize visual artifacts.\n"
+        "";
 > = 0.0;
 
 uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Fresnel & Composite Response"; ui_tooltip =
@@ -551,7 +590,8 @@ uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "
         "define the Fresnel response - the reflection angle exponent\n"
         "and normal-incidence base reflectivity. Primary Strength\n"
         "and Intensity remain above this subgroup. This header is\n"
-        "inert and has no effect on the image.\n"; > = 0;
+        "inert and has no effect on the image.\n"
+        ""; > = 0;
 
 uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Reflection Exponent"; ui_min = 1.0; ui_max = 10.0; ui_step = 0.1;
@@ -562,7 +602,8 @@ uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
         "spread them across the surface. Glossy Blend uses a\n"
         "roughness-lerped exponent (lerp(4, 0, roughness)) instead\n"
         "of this value, so rough glossy surfaces keep full-strength\n"
-        "Fresnel.\n";
+        "Fresnel.\n"
+        "";
 > = 5.0;
 
 uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
@@ -572,7 +613,8 @@ uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
         "by every implementation. 0.04 is the dielectric default.\n"
         "Typical values: Stochastic SSR 1.0 (mirror), Adaptive\n"
         "Thickness SSR 0.5 (dielectric), Exponential Trace SSR\n"
-        "0.04, Glossy Blend SSR 0.05.\n";
+        "0.04, Glossy Blend SSR 0.05.\n"
+        "";
 > = 0.04;
 
 // ===========================================================================
@@ -594,17 +636,20 @@ uniform bool  EFX_SSR_DepthAvailable < source = "bufready_depth"; hidden = true;
 uniform bool EFX_SSR_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.\n";  ui_category_closed = 1;> = false;
+        "settings.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int EFX_SSR_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo";
     ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0";
     ui_tooltip =
         "Selects how this effect is composited with the source\n"
         "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation.\n"; > = 0;
+        "modes apply the selected blend operation.\n"
+        ""; > = 0;
 uniform float EFX_SSR_Opacity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the\n"
-        "reflection-composited result.\n"; > = 1.0;
+        "reflection-composited result.\n"
+        ""; > = 1.0;
 
 uniform bool EFX_SSR_OverrideGrain <
     ui_category = "Film Grain";
@@ -613,7 +658,8 @@ uniform bool EFX_SSR_OverrideGrain <
     ui_tooltip =
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.\n";
+        "the Framework grain settings.\n"
+        "";
  ui_category_closed = 1;> = false;
 uniform int EFX_SSR_Grain <
     ui_category = "Film Grain";
@@ -623,33 +669,40 @@ uniform int EFX_SSR_Grain <
     ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.\n";
+        "match the Framework grain system.\n"
+        "";
 > = 0;
 uniform float EFX_SSR_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation).\n"; > = 0.0;
+        "the grain (0 bypasses before any noise evaluation).\n"
+        ""; > = 0.0;
 uniform float EFX_SSR_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
         "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels.\n"; > = 1.0;
+        "size in pixels.\n"
+        ""; > = 1.0;
 uniform float EFX_SSR_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Anchor - only\n"
         "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on.\n"; > = 0.18;
+        "the grain response is centered on.\n"
+        ""; > = 0.18;
 uniform float EFX_SSR_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Shadow Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out.\n"; > = 0.18;
+        "below the anchor the grain response fades out.\n"
+        ""; > = 0.18;
 uniform float EFX_SSR_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out.\n"; > = 0.5;
+        "above the anchor the grain response fades out.\n"
+        ""; > = 0.5;
 uniform float EFX_SSR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Grain Color\n"
         "Decorrelation - only active when Override Film Grain is\n"
         "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain.\n"; > = 0.0;
+        "per-channel dye-layer grain.\n"
+        ""; > = 0.0;
 
 // ===========================================================================
 // Depth Buffer group.
@@ -657,16 +710,21 @@ uniform float EFX_SSR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category =
 uniform bool  EFX_SSR_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
-        "settings.\n";  ui_category_closed = 1;> = false;
+        "settings.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int   EFX_SSR_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized depth.\n"; > = 0;
+        "linearized depth.\n"
+        ""; > = 0;
 uniform float EFX_SSR_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset.\n"; > = 0.0;
+        "Near culling point for the Custom Range preset.\n"
+        ""; > = 0.0;
 uniform float EFX_SSR_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset.\n"; > = 1.0;
+        "Far culling point for the Custom Range preset.\n"
+        ""; > = 1.0;
 uniform float EFX_SSR_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points.\n"; > = 0.02;
+        "Width of the smooth transition at both culling points.\n"
+        ""; > = 0.02;
 
 // ===========================================================================
 // ===========================================================================
@@ -679,7 +737,8 @@ uniform bool EFX_SSR_OverrideAS < ui_category = "Adaptive Sampling"; ui_category
         "group. Disabled by default: the effect follows the\n"
         "framework's global Enable Adaptive Sampling master switch.\n"
         "Preset-stored per-effect values are kept and reapply the\n"
-        "moment this is enabled.\n";  ui_category_closed = 1;> = false;
+        "moment this is enabled.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int EFX_SSR_SamplingPolicy <
     ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo";
     ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0";
@@ -689,30 +748,35 @@ uniform int EFX_SSR_SamplingPolicy <
         "refinement follows the Quality ladder. The depth/edge\n"
         "modes fetch two extra depth samples for complexity; frame\n"
         "time is ReShade's last-frame duration, not a GPU-only\n"
-        "timer.\n";
+        "timer.\n"
+        "";
 > = 0;
 uniform float EFX_SSR_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts reducing samples; requires a non-fixed sampling\n"
-        "policy.\n"; > = 16.7;
+        "policy.\n"
+        ""; > = 16.7;
 uniform float EFX_SSR_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Lower bound on the trace budget under frame-time pressure,\n"
-        "as a ratio of the requested count (clamped to 0.25-1.0).\n"; > = 0.5;
+        "as a ratio of the requested count (clamped to 0.25-1.0).\n"
+        ""; > = 0.5;
 
 // Motion Vectors group (consumer side of EchelonFX_Motion.fxh).
 // ===========================================================================
 uniform bool EFX_SSR_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect uses its own Motion Vectors\n"
         "settings (below) instead of the global settings published\n"
-        "by the Framework.\n";  ui_category_closed = 1;> = false;
+        "by the Framework.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform bool EFX_SSR_UseMotionHistory <
     ui_category = "Motion Vectors"; ui_label = "Temporal Accumulation";
     ui_tooltip =
         "Reprojects the previous frame's reflection through the\n"
         "framework's published motion vectors and blends it in\n"
-        "(History Weight below).\n";
+        "(History Weight below).\n"
+        "";
 > = false;
 
 uniform float EFX_SSR_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -721,45 +785,52 @@ uniform float EFX_SSR_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "Vectors' is enabled. Higher values reject uncertain\n"
         "reprojections harder - fewer ghosting artifacts at the\n"
         "cost of more pixels falling back to the current-frame\n"
-        "trace.\n"; > = 0.5;
+        "trace.\n"
+        ""; > = 0.5;
 uniform float EFX_SSR_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "How much of the previous-frame reflection the temporal\n"
         "resolve carries forward (the exponential-moving-average\n"
         "history weight ceiling), applied to all six\n"
         "implementations when the Framework publishes motion\n"
-        "vectors.\n"; > = 0.85;
+        "vectors.\n"
+        ""; > = 0.85;
 uniform int EFX_SSR_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
         "same nine neighborhood fetches in all modes). Padded Range\n"
         "(default) is the classic [min, max] box widened by 25% of\n"
-        "its range per side.\n"; > = 0;
+        "its range per side.\n"
+        ""; > = 0;
 uniform float EFX_SSR_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Divergence-driven reduction of the history blend: when the\n"
         "history diverges from the current-frame trace the feedback\n"
         "drops toward 80% of the History Weight, so genuinely\n"
         "changing reflections re-converge faster without lowering\n"
         "the noise resolution of static areas. 0 keeps the fixed\n"
-        "EMA (default). Applies to all six implementations.\n"; > = 0.0;
+        "EMA (default). Applies to all six implementations.\n"
+        ""; > = 0.0;
 uniform float EFX_SSR_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Motion-distance decay of the history blend: a reprojection\n"
         "that moves the history fetch far across the frame (256 px\n"
         "or more at full gain) receives no history at all, cutting\n"
         "the smear trails a noisy vector leaves on fast pans. 0\n"
         "keeps the fixed EMA (default). Applies to all six\n"
-        "implementations.\n"; > = 0.0;
+        "implementations.\n"
+        ""; > = 0.0;
 uniform float EFX_SSR_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual temporal blending: interpolates the\n"
         "current-frame reflection trace with the reprojected\n"
         "history in Oklab perceptual color space instead of linear\n"
         "RGB, eliminating the hue-popping artifact during temporal\n"
-        "convergence. 0 (the default) keeps the linear blend.\n"; > = 0.0;
+        "convergence. 0 (the default) keeps the linear blend.\n"
+        ""; > = 0.0;
 uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Sharpened history resample (Catmull-Rom, applied as a\n"
         "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
         "bilinear resample): reduces the temporal blur cascade on\n"
         "high-feedback configurations. 0 (the default) keeps the\n"
-        "bilinear resample.\n"; > = 0.0;
+        "bilinear resample.\n"
+        ""; > = 0.0;
 
 // ===========================================================================
 // Debanding & Dithering group.
@@ -767,50 +838,58 @@ uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform bool EFX_SSR_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
         "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.\n";  ui_category_closed = 1;> = false;
+        "follows the Framework settings.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int EFX_SSR_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
         "output only while 'Override Debanding & Dithering' is\n"
         "enabled. Off costs nothing; Standard runs one neighborhood\n"
         "pass at the resolved sampling quality; Advanced runs two\n"
-        "passes, the second at a doubled radius.\n"; > = 0;
+        "passes, the second at a doubled radius.\n"
+        ""; > = 0;
 uniform float EFX_SSR_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "strength' slider: how far threshold-accepted neighborhood\n"
         "evidence may pull this effect's output toward the local\n"
         "average. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled.\n"; > = 0.75;
+        "Dithering' is enabled.\n"
+        ""; > = 0.75;
 uniform float EFX_SSR_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Banding\n"
         "detection threshold' slider, in LSB units of the resolved\n"
         "output bit depth: samples within this distance count as\n"
         "banding evidence, anything beyond is preserved as detail.\n"
         "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled.\n"; > = 1.0;
+        "enabled.\n"
+        ""; > = 1.0;
 uniform int EFX_SSR_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Sampling\n"
         "quality' selector: Performance and Balanced sample 4 taps\n"
         "in one iteration, Quality and Ultra run two iterations (8\n"
         "taps) with Ultra fading acceptance smoothly. Global\n"
         "follows the shared quality level. Applies only while\n"
-        "'Override Debanding & Dithering' is enabled.\n"; > = 4;
+        "'Override Debanding & Dithering' is enabled.\n"
+        ""; > = 4;
 uniform int EFX_SSR_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "system' selector, applied to this effect's composite\n"
         "output after debanding: Off, Ordered (deterministic 8x8\n"
         "Bayer) or Blue Noise (the framework-shared\n"
-        "high-pass-ranked dither tile).\n"; > = 0;
+        "high-pass-ranked dither tile).\n"
+        ""; > = 0;
 uniform float EFX_SSR_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "strength' slider: 1.0 is the classic full-scale dither\n"
         "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled.\n"; > = 1.0;
+        "only while 'Override Debanding & Dithering' is enabled.\n"
+        ""; > = 1.0;
 uniform int EFX_SSR_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Output bit\n"
         "depth' selector: Auto resolves through ReShade's runtime\n"
         "macros. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled.\n"; > = 0;
+        "Dithering' is enabled.\n"
+        ""; > = 0;
 
 // ===========================================================================
 // Debug group (declared last so it sorts last).
@@ -820,7 +899,8 @@ uniform int EFX_SSR_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_t
     ui_tooltip =
         "Selects diagnostic views for reflection luminance, hit\n"
         "confidence, trace status, depth, and shared\n"
-        "debanding/dithering output.\n";
+        "debanding/dithering output.\n"
+        "";
  ui_category_closed = 1;> = 0;
 
 // ===========================================================================
@@ -3543,25 +3623,26 @@ technique EchelonFX_Reflections <
         "********************************************************\n"
         "* Description:                                         *\n"
         "* Renders screen-space reflections using selectable    *\n"
-        "* depth-march strategies.                              *\n"
+        "* depth traversal and hit-resolution methods.          *\n"
         "*                                                      *\n"
-        "* Implementations:                                       *\n"
-        "* 1. Linear Trace SSR: Uses a linear depth traversal.    *\n"
-        "* 2. Exponential Trace SSR: Uses a progressively         *\n"
-        "* increasing march stride.                               *\n"
-        "* 3. Stochastic SSR: Adds stochastic phase to            *\n"
-        "* screen-space reflection marching.                      *\n"
-        "* 4. Adaptive Thickness SSR: Adapts hit thickness to the *\n"
-        "* surface and ray.                                       *\n"
-        "* 5. Glossy Blend SSR: Blends reflection samples for     *\n"
-        "* rough surfaces.                                        *\n"
-        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth, DDA *\n"
-        "* traversal, and conservative hit acceptance.            *\n"
-        "* Usage:                                                 *\n"
-        "* Requires usable scene depth. Quality controls march  *\n"
-        "\n"
-        "* Temporal support uses shared motion data.            *\n"
-        "* Reprojection validates history before it is reused.   *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Linear Trace SSR: Uses a linear depth traversal.  *\n"
+        "* 2. Exponential Trace SSR: Increases the march stride *\n"
+        "*    along the ray.                                    *\n"
+        "* 3. Stochastic SSR: Adds a stochastic phase to        *\n"
+        "*    reflection marching.                              *\n"
+        "* 4. Adaptive Thickness SSR: Adapts the hit threshold  *\n"
+        "*    to the surface and ray.                           *\n"
+        "* 5. Glossy Blend SSR: Blends reflection samples for   *\n"
+        "*    rough surfaces.                                   *\n"
+        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth,   *\n"
+        "*    DDA traversal, and conservative hit acceptance.   *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Requires usable scene depth and color. Screen-space  *\n"
+        "* reflections cannot show off-screen geometry;         *\n"
+        "* temporal reuse also requires valid Framework motion  *\n"
+        "* data.                                                *\n"
         "*                                                      *\n"
         "********************************************************";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
