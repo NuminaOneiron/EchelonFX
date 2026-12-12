@@ -31,46 +31,28 @@ compile everywhere with a pixel-shader fallback.
 
 ===============================================================================*/
 /*
- * Provenance of every fact encoded here (verified, not folklore):
- *   - Renderer encodings: the ReShade runtime and the suite's offline
- *     compile driver both define __RENDERER__ as a decimal string; the
- *     encodings are
- *     D3D9 = 0x9000, D3D10 = 0xA000, D3D11 = 0xB000 (SM 5.0) / 0xB100
- *     (SM 4.1), D3D12 = 0xC000, OpenGL = 0x10000 | (major << 12) | (minor
- *     << 8), Vulkan = 0x20000 | VK_API_VERSION.
- *   - Compute: the 'shader' / 'numthreads' entry-point attributes are parsed
- *     by the pinned compiler; compute passes have no
- *     D3D9/D3D10 device path and need OpenGL 4.3+.
- *   - Storage / atomics: tex*Dstore storage writes and the atomic* texture
- *     intrinsics share the compute floors.
- *   - 3D textures: texture3d is a compiler-level feature since ReShade 5.9
- *     on every backend; the D3D9 device backend creates texture_3d resource
- *     views (D3D9 volume textures exist). Rendering INTO 3D slices is not
- *     exercised by the suite yet - any future 3D-LUT writer must verify the
- *     slice-write path on all four required targets first.
- *   - f16tof32 / f32tof16: emitted as the raw HLSL intrinsic (SM 3.0 has no
- *     half ALU - D3D9 is excluded), packHalf2x16 / unpackHalf2x16 on GLSL and
- *     GLSLstd450 (Un)packHalf2x16 on SPIR-V.
- *   - ddx_coarse / ddx_fine: graceful everywhere - the HLSL emitter
- *     auto-degrades to plain ddx below shader model 5.0, GLSL emits
- *     dFdxCoarse / dFdxFine, SPIR-V adds the DerivativeControl capability.
- *   - Color spaces: BUFFER_COLOR_SPACE carries the reshade::api::color_space
- *     value; the runtime maps srgb / scrgb / hdr10_pq / hdr10_hlg explicitly
- *     and leaves unknown (0) as the defensive default.
+ * Renderer identifiers and capability gates:
+ * - ReShade defines __RENDERER__ as a decimal string. D3D9 = 0x9000,
+ *   D3D10 = 0xA000, D3D11 = 0xB000 (SM 5.0) or 0xB100 (SM 4.1),
+ *   D3D12 = 0xC000, OpenGL = 0x10000 | (major << 12) | (minor << 8),
+ *   and Vulkan = 0x20000 | VK_API_VERSION.
+ * - Compute entry points use shader/numthreads. Compute and storage paths
+ *   are unavailable on D3D9/D3D10 and require OpenGL 4.3 or later.
+ * - Texture storage writes and texture atomics share the compute capability
+ *   gates.
+ * - 3D textures are supported by the shader backends; D3D9 creates volume
+ *   texture views for texture3D resources.
+ * - Half conversion uses HLSL f16tof32/f32tof16 or the corresponding GLSL
+ *   and SPIR-V pack/unpack intrinsics. D3D9 has no half-precision ALU.
+ * - Coarse/fine derivatives map to backend equivalents and fall back to
+ *   ordinary derivatives where the target does not expose derivative control.
+ * - BUFFER_COLOR_SPACE carries the ReShade color-space enum. The runtime
+ *   identifies sRGB, scRGB, HDR10 PQ and HDR10 HLG; unknown values use the
+ *   defensive default.
  *
- * Contract status: this block is the platform-contract twin of the suite's
- * contract-required framework APIs. It is deliberately NOT deleted for having
- * no shader-side caller beyond the color-space constants - the compute /
- * storage / 3D consumers arrive with future work - and the source-contract
- * validator pins these exact definitions so a silent capability-boundary
- * drift fails validation instead of shipping.
- *
- * Backward compatibility: every runtime-facing construct this suite consumes
- * (the ui_category_toggle / noedit / nosave annotations, the screenshot
- * special uniform source) degrades gracefully on ReShade versions older than
- * the development pin - unknown annotations read as zero, unknown special
- * sources never set their uniform - so no capability here RAISES the suite's
- * minimum runtime version.
+ * The capability macros below centralize renderer checks so optional paths
+ * compile only on supported targets and can select their pixel-shader
+ * fallbacks elsewhere.
  */
 #pragma once
 
