@@ -57,13 +57,28 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // Quality second (with the trailing Global entry resolving through the
 // shared framework quality level).
 // ---------------------------------------------------------------------------
-uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Custom Pipeline\0LUT-Only\0"; ui_tooltip =
+uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0LUT-Only\0Custom Pipeline\0"; ui_tooltip =
         "Selects the color-processing path. Off bypasses tone\n"
         "mapping, grading, and LUT sampling; Custom Pipeline\n"
         "applies the configured operators and grading; LUT-Only\n"
         "applies only the selected LUT. LUT paths add texture\n"
         "fetches; Quality changes LUT resolution and interpolation,\n"
-        "not analytic stages.";  ui_category_closed = 1;> = 1;
+        "not analytic stages.";  ui_category_closed = 1;> = 2;
+
+// Translate the ranked UI selection to the pre-existing shader implementation ID.
+int EFX_ColorTone_Implementation_Stable()
+{
+    const int selected = EFX_ColorTone_Implementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 2;
+        case 2: return 1;
+        default: return selected;
+    }
+}
+#define EFX_ColorTone_Implementation EFX_ColorTone_Implementation_Stable()
+
 uniform int EFX_ColorTone_Quality < ui_category = "Color Tone"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -117,13 +132,28 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // Tone Mapping keeps its implementation and common response controls in the
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
-uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Filmic Shoulder\0Reinhard\0Extended Reinhard\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
-        "Tone-mapping operator applied to the stage input (the HDR\n"
-        "effect's reconstruction output when ordered after\n"
-        "'EchelonFX | HDR', otherwise the raw frame). Off\n"
-        "(default-off entry) bypasses the entire stage at zero\n"
-        "cost. Filmic Shoulder is the neutral Hable-style rational\n"
-        "shoulder.";  ui_category_closed = 1;> = 0;
+uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
+        "Tone-mapping operator, ordered from simple rational\\ncompression (Reinhard and Extended Reinhard), through\\nfilmic and fitted curves (Filmic Shoulder and ACES-Fit),\\nthen parameterized/advanced filmic operators (Parametric\\nFilmic, AgX Base, Piecewise Filmic). Off bypasses the stage.\n";  ui_category_closed = 1;> = 0;
+
+// Translate the ranked UI selection to the pre-existing shader implementation ID.
+int EFX_ColorTone_TMOperator_Stable()
+{
+    const int selected = EFX_ColorTone_TMOperator;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 2;
+        case 2: return 3;
+        case 3: return 1;
+        case 4: return 4;
+        case 5: return 5;
+        case 6: return 6;
+        case 7: return 7;
+        default: return selected;
+    }
+}
+#define EFX_ColorTone_TMOperator EFX_ColorTone_TMOperator_Stable()
+
 uniform float EFX_ColorTone_TMStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Tone Mapping"; ui_label = "Tone-Mapping Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Mix between the stage input and the operator output. 0\n"
         "bypasses the tone-mapping stage entirely - no operator\n"
@@ -500,10 +530,11 @@ uniform bool EFX_ColorTone_OverrideGrain < ui_category = "Film Grain"; ui_catego
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
         "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_ColorTone_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system."; > = 0;
+uniform int EFX_ColorTone_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale."; > = 0;
 uniform float EFX_ColorTone_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
@@ -1545,26 +1576,22 @@ technique EchelonFX_ColorTone <
         "* Transforms image tone and color through grading      *\n"
         "* operators or a 3D LUT.                               *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Off: Bypasses tone mapping, grading, and LUT      *\n"
-        "*    stages.                                           *\n"
-        "*                                                      *\n"
-        "* 2. Custom Pipeline: Applies the configured           *\n"
-        "*    tone-mapping and color-grading operations.        *\n"
-        "*                                                      *\n"
-        "* 3. LUT-Only: Applies the selected 3D LUT without the *\n"
-        "*    analytic pipeline.                                *\n"
-        "*                                                      *\n"
-        "* 4. Tone-Mapping Operators: Custom Pipeline offers    *\n"
-        "*    Filmic Shoulder, Reinhard, Extended Reinhard,     *\n"
-        "*    ACES-Fit Approximation, Parametric Filmic, AgX    *\n"
-        "*    (Base), and Piecewise Filmic.                     *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Off: Bypasses tone mapping, grading, and LUT        *\n"
+        "* stages.                                                *\n"
+        "* 2. LUT-Only: Applies the selected 3D LUT without       *\n"
+        "* analytic grading stages.                               *\n"
+        "* 3. Custom Pipeline: Runs the configured tone-mapping,  *\n"
+        "* grading, and LUT stages.                               *\n"
+        "* 4. Tone-Mapping Operators: Reinhard, Extended          *\n"
+        "* Reinhard, Filmic Shoulder, ACES-Fit Approximation,     *\n"
+        "* Parametric Filmic, AgX (Base), and Piecewise Filmic,   *\n"
+        "* after Off.                                             *\n"
+        "Usage:                                               *\n"
         "* Custom Pipeline applies grading and the selected     *\n"
         "* tone mapper. LUT-Only bypasses the analytic stages.  *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
