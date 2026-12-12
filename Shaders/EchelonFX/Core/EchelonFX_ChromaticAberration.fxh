@@ -49,13 +49,10 @@ The six shared chromatic-aberration styles and the displaced-source wrappers.
 // higher values widen the fringe area, lower values tighten it. Applies to
 // every CA mode (RGB Shift, Radial Zoom, Spectral Fringe, Lens Profile,
 // Spectral Dispersion).
-// The `lens` and `scattering` parameters are retained in the signature for
-// backward compatibility with existing callers but are DEPRECATED NO-OPS:
-// the lens shape is now hardcoded (red=1.0, blue=1.0, power=1.0 + s*3.0) and
-// the Gaussian scatter blur was removed (the displaced-source fetches now do
-// a direct tex2Dlod back-buffer sample at the displaced UV). All sampling is
-// tex2Dlod-based so the helper stays free of implicit derivatives and remains
-// legal inside varying-iteration loops (see the EFX_SampleColor note above).
+// The `lens` and `scattering` parameters remain in the signature for
+// existing callers but do not affect the result. The lens shape is fixed
+// (red=1.0, blue=1.0, power=1.0 + s*3.0), and displaced red/blue samples use
+// direct tex2Dlod back-buffer fetches. All sampling avoids implicit derivatives.
 // Map the ranked UI order to the original CA implementation IDs.
 int EFX_CA_ResolveImplementation(int selected)
 {
@@ -112,16 +109,9 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         // displacement grows as radius^power (the physical radial model; the
         // linear modes 1-2 displace proportionally), is calibrated to 4% of
         // the corner radius at full strength. The `lens` parameter (red
-        // amplitude, blue amplitude, radial power) is now DEPRECATED: the
-        // amplitudes are hardcoded to 1.0 (symmetric lens) and the radial
-        // power is derived from strength as `1.0 + s * 3.0` so it spans 1.0
-        // (proportional, at strength 0) to 4.0 (aggressive corner
-        // concentration, at strength 1) - the former Lens Radial Power slider
-        // is retired and the framework publishes a stub sentinel into control
-        // texel 3 .z. `spread` multiplies the radial magnitude
-        // (widening/tightening the fringe). The `scattering` parameter is
-        // also a deprecated no-op (the displaced red/blue samples now do a
-        // direct back-buffer fetch instead of a Gaussian scatter blur).
+        // Lens amplitude is fixed at 1.0 for a symmetric shape. Radial power is
+        // derived from strength as `1.0 + s * 3.0`. `spread` scales the radial
+        // magnitude; the `scattering` compatibility parameter has no effect.
         float2 toPixels = float2((float)BUFFER_HEIGHT / (float)BUFFER_WIDTH, 1.0);
         float2 cc = fromCenter * toPixels;
         float r = length(cc);
@@ -208,12 +198,8 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         return accum / max(weightSum, EFX_EPSILON.xxx);
     }
     // mode 4: Spectral Fringe. Fixed 8-tap sweep with hue weights; the result
-    // is normalized per channel by each channel's summed weight, so a flat
-    // field reproduces itself exactly (the former single-scalar mean of the
-    // three channel sums left unequal per-channel totals - the tap grid
-    // double-weights the red end of the sweep - and rendered every uniform
-    // region with a (1.2, 0.9, 0.9) gain: a visible warm cast that contradicted
-    // the energy-neutral contract). `spread` widens the sweep direction's
+    // is normalized per channel by its own summed weight, so a flat input
+    // remains neutral. `spread` widens the sweep direction's
     // magnitude; the multi-wavelength averaging is itself a diffusion
     // mechanism so no additional diffusion pass is applied.
     float2 direction = fromCenter * (s * 0.06 * sp);
@@ -239,8 +225,8 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
 // `spread` forwards to EFX_CA_Source (default 1.0 keeps the prior calibrated
 // displacement for existing callers). The `lens` and `scattering` parameters
 // are retained for backward compatibility but are DEPRECATED NO-OPS:
-// EFX_CA_Source ignores them entirely (the lens shape is hardcoded and the
-// scatter blur was removed).
+// EFX_CA_Source ignores them; the lens shape is fixed and displaced samples
+// use direct back-buffer fetches.
 // Back-buffer wrapper of the shared CA source: the canonical form every
 // composite consumes (the displaced-source contract fetches the live back
 // buffer). EFX_CA_SourceEx is the identical implementation parameterized on
