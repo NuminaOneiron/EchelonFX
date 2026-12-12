@@ -319,8 +319,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
                               EFX_Deband_Hash12(cell + float2(29.0, 163.0)));
         noise = lerp(noise.r.xxx, noise, decorr);
         // Zero mean: E[u^2.2] over u ~ U[0,1] is 1/3.2, so the re-centering
-        // constant is 1/3.2 (the former 0.5 injected a -0.1875 DC darkening
-        // scaled by amount and response).
+        // constant is 1/3.2, which keeps the transformed signal zero-mean.
         return (pow(max(noise, 0.0), 2.2) - (1.0 / 3.2)) * (a * response);
     }
 
@@ -359,8 +358,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
             g = lerp(g, float3(gR, gG, gB), decorr);
         }
         // The lerp factor is saturated so the gain stays inside [1 - a, 1 + a]
-        // (the former unclamped form reduced to gain = 1 - 2 a^2 g: negative -
-        // inverted pixels - for 31% of the frame at Amount 1.0).
+        // Saturating the interpolation factor keeps the gain inside [1 - a, 1 + a].
         float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx, saturate(0.5 + g * a));
         return color * ((gain - 1.0) * response);
     }
