@@ -56,9 +56,25 @@ The six shared chromatic-aberration styles and the displaced-source wrappers.
 // a direct tex2Dlod back-buffer sample at the displaced UV). All sampling is
 // tex2Dlod-based so the helper stays free of implicit derivatives and remains
 // legal inside varying-iteration loops (see the EFX_SampleColor note above).
+// Map the ranked UI order to the original CA implementation IDs.
+int EFX_CA_ResolveImplementation(int selected)
+{
+    switch (selected)
+    {
+        case 0: return 0; // None
+        case 1: return 1; // RGB Shift
+        case 2: return 2; // Radial Zoom
+        case 3: return 5; // Lens Profile
+        case 4: return 3; // Spectral Dispersion
+        case 5: return 4; // Spectral Fringe
+        default: return selected;
+    }
+}
+
 float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength, float3 lens, float3 plainSource,
                        float spread = 1.0, float scattering = 0.0)
 {
+    mode = EFX_CA_ResolveImplementation(mode);
     float2 fromCenter = uv - 0.5;
     float s = saturate(strength);
     float sp = max(spread, 0.0);
