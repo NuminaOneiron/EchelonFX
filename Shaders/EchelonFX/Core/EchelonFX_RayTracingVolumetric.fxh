@@ -163,10 +163,8 @@ EFX_RT_VolumetricMarch EFX_RT_VolumetricMarchRay(float2 uv, float receiverDepth,
                 // weighted by the transmittance at the step MIDPOINT (the
                 // cumulative T_before times sqrt(stepT) - the EFX_VCore
                 // midpoint law), not by the step's own transmittance. The
-                // former form never attenuated a step by the medium in front
-                // of it, so the collected light scaled with the step count
-                // (1.8x too bright at 8 steps through optical depth 2, 2.3x
-                // in the continuum limit).
+                // so each sample includes attenuation accumulated before the step and
+                // across half of the current step.
                 const float Tmid = m.transmittance * sqrt(stepT);
                 m.transmittance *= stepT;
                 m.light += sceneColor * scatterGate * (1.0 - blocker) * Tmid * (fNext - fPrev);
@@ -374,8 +372,7 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                 // Henyey-Greenstein phase, the phase response enters THROUGH
                 // the sampled bounce directions - no per-step phase multiplier
                 // is needed (a pixel-space dot product is not a physical
-                // scattering angle, and the former saturate() form killed the
-                // backscattering lobe entirely).
+                // scattering angle; the sampled bounce directions carry the phase response.
                 m.light += sceneColor * scatterGate * (1.0 - blocker) * Tmid * (fNext - fPrev);
                 // The probabilistic scattering event (Russian roulette on the
                 // single-scattering albedo scaled by the step's share of the
@@ -399,20 +396,14 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                     [branch] if (xiEvent.x < eventP)
                     {
                         // The direction sample runs on its own decorrelated
-                        // stream (the former form reused the event-test random
-                        // for the HG cosine, correlating the sampled direction
-                        // with the scatter range).
+                        // stream, decorrelating the sampled direction from the event test.
                         phaseStream += 0.6180339887;
                         const float2 xiDir = EFX_RT_SampleXi(phaseStream * 57.31, j + 17);
                         const float3 bounceDir = EFX_RT_HGSampleDirection(xiDir, propagateDir, asymmetry);
                         // The secondary direction lives in the same pixel
                         // space (y down) as the primary propagation, so its xy
                         // components project DIRECTLY onto a screen-space step
-                        // (plain pixel strides - the former form applied the
-                        // view-space y-flip and a tangent-pair scaling to a
-                        // pixel-space direction, mirroring the secondary
-                        // segment's vertical component against the primary
-                        // ray).
+                        // so the secondary segment follows the primary ray's screen-space axes.
                         const float2 bounceStepUV = bounceDir.xy * ReShade::PixelSize * 16.0;
                         const float bounceW = m.transmittance * saturate(albedo) / max(eventP, 1.0e-3)
                                             / (float)EFX_RT_VOLUMETRIC_PT_BOUNCE_STEPS;
