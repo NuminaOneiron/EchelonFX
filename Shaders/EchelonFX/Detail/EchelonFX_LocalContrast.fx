@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -54,35 +54,36 @@ uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                         EchelonFX | Local Contrast                          *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Enhances local contrast with edge-aware filters and adaptive tonal\n"
-        "  adjustment.\n"
-        "\n"
-        "Implementations:\n"
-        "* 1. Local Contrast: Applies guided-filtered detail gain *\n"
-        "* around local luminance.                                *\n"
-        "* 2. Contrast-Adaptive Detail Clamp: Limits detail gain  *\n"
-        "* according to local contrast.                           *\n"
-        "* 3. Noise-Aware Detail Recovery: Suppresses likely      *\n"
-        "* noise while restoring local detail.                    *\n"
-        "* 4. Amplitude-Gated Contrast: Gates enhancement using   *\n"
-        "* local detail amplitude.                                *\n"
-        "* 5. Edge-Protective Kuwahara: Uses region-aware         *\n"
-        "* filtering while protecting edges.                      *\n"
-        "* 6. CLAHE Luma Normalization: Normalizes local          *\n"
-        "* luminance histograms.                                  *\n"
-        "* 7. Exposure-Fusion Contrast: Combines local contrast   *\n"
-        "* responses across exposure representations.             *\n"
-        "Usage:\n"
-        "  CLAHE Luma Normalization is tuned for SDR-range input.\n"
-        "*******************************************************************************\n"
-        "\n";
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*              EchelonFX | Local Contrast              *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Enhances local image contrast with edge-aware        *\n"
+        "* filtering and adaptive tonal control.                *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Local Contrast: Applies guided-filtered detail    *\n"
+        "*    gain around local luminance.                      *\n"
+        "* 2. Contrast-Adaptive Detail Clamp: Limits detail     *\n"
+        "*    gain according to local contrast.                 *\n"
+        "* 3. Noise-Aware Detail Recovery: Suppresses likely    *\n"
+        "*    noise while restoring local detail.               *\n"
+        "* 4. Amplitude-Gated Contrast: Gates enhancement using *\n"
+        "*    local detail amplitude.                           *\n"
+        "* 5. Edge-Protective Kuwahara: Uses region-aware       *\n"
+        "*    filtering to preserve edges.                      *\n"
+        "* 6. CLAHE Luma Normalization: Normalizes local        *\n"
+        "*    luminance histograms.                             *\n"
+        "* 7. Exposure-Fusion Contrast: Combines local contrast *\n"
+        "*    responses across exposure representations.        *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* CLAHE Luma Normalization is tuned for SDR-range      *\n"
+        "* input.                                               *\n"
+        "*                                                      *\n"
+        "********************************************************";
  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -110,7 +111,8 @@ uniform int EFX_LC_Quality <
     ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality.\n";
+        "at higher GPU cost. Global follows Framework Quality.\n"
+        "";
 > = 1;
 
 uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
@@ -121,13 +123,15 @@ uniform float EFX_LC_Strength < __UNIFORM_SLIDER_FLOAT1
         "0 is exactly neutral for every implementation in every\n"
         "blend mode: the composite returns the untouched source\n"
         "before any analysis neighborhood, CLAHE block-statistics\n"
-        "pass, response math or composite work runs.\n";
+        "pass, response math or composite work runs.\n"
+        "";
 > = 0.4;
 uniform float EFX_LC_Intensity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Scales the response of each local-contrast method on top\n"
-        "of Strength. 0.5 is the neutral response.\n";
+        "of Strength. 0.5 is the neutral response.\n"
+        "";
 > = 0.5;
 
 uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
@@ -139,7 +143,8 @@ uniform float EFX_LC_DetailRadius < __UNIFORM_SLIDER_FLOAT1
         "instead). 1.0 is a classic per-texel neighborhood; larger\n"
         "values widen the contrast band the enhancement reacts to,\n"
         "shifting from fine texture toward large-scale local\n"
-        "contrast.\n";
+        "contrast.\n"
+        "";
 > = 1.5;
 
 uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
@@ -147,20 +152,23 @@ uniform float EFX_LC_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_tooltip =
         "Balances fine texture against broader tonal structure.\n"
         "Each implementation applies the control to its own detail\n"
-        "or analysis range.\n";
+        "or analysis range.\n"
+        "";
 > = 0.5;
 
 uniform int EFX_LC_TonalEdgeHeader < ui_type = "radio"; ui_category = "Local Contrast"; ui_label = " "; ui_text = "\nLocal Contrast : Tonal Targeting & Edge Protection"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below limit local contrast by luminance and protect strong\n"
-        "edges.\n"; > = 0;
+        "edges.\n"
+        ""; > = 0;
 
 uniform float EFX_LC_EdgeProtection < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Local Contrast"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Controls edge and halo suppression in implementations that\n"
         "use edge gating. CLAHE and Exposure-Fusion use their own\n"
-        "tonal and exposure-based protection.\n";
+        "tonal and exposure-based protection.\n"
+        "";
 > = 0.5;
 
 uniform float EFX_LC_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
@@ -170,7 +178,8 @@ uniform float EFX_LC_HighlightThreshold < __UNIFORM_SLIDER_FLOAT1
         "knee (up to 0.2 wide, clamped to the remaining bright\n"
         "range at high thresholds), protecting blown highlights\n"
         "from over-amplification. 1.0 disables highlight\n"
-        "protection; lower values protect more of the bright range.\n";
+        "protection; lower values protect more of the bright range.\n"
+        "";
 > = 0.8;
 
 uniform float EFX_LC_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
@@ -180,14 +189,16 @@ uniform float EFX_LC_ShadowThreshold < __UNIFORM_SLIDER_FLOAT1
         "(up to 0.2 wide, clamped to the remaining dark range at\n"
         "low thresholds), protecting crushed shadows from noise\n"
         "amplification. 0.0 disables shadow protection; higher\n"
-        "values protect more of the dark range.\n";
+        "values protect more of the dark range.\n"
+        "";
 > = 0.2;
 
 // Blending group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_LC_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.\n";  ui_category_closed = 1;> = false;
+        "settings.\n"
+        "";  ui_category_closed = 1;> = false;
 
 uniform int EFX_LC_Blend <
     ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo";
@@ -195,13 +206,15 @@ uniform int EFX_LC_Blend <
     ui_tooltip =
         "Selects how this effect is composited with the source\n"
         "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation.\n";
+        "modes apply the selected blend operation.\n"
+        "";
 > = 0;
 
 uniform float EFX_LC_Opacity < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Final mix between the game image and the enhanced result.\n";
+        "Final mix between the game image and the enhanced result.\n"
+        "";
 > = 1.0;
 
 uniform bool EFX_LC_OverrideGrain <
@@ -211,7 +224,8 @@ uniform bool EFX_LC_OverrideGrain <
     ui_tooltip =
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.\n";
+        "the Framework grain settings.\n"
+        "";
  ui_category_closed = 1;> = false;
 uniform int EFX_LC_Grain <
     ui_category = "Film Grain";
@@ -222,42 +236,48 @@ uniform int EFX_LC_Grain <
         "Selects the shared grain family. The order groups emulsion,\n"
         "energy-conservative and sensor-domain noise, structured\n"
         "gradient fields, then quantized and correlated variants.\n"
-        "These are distinct noise models, not a quality scale.\n";
+        "These are distinct noise models, not a quality scale.\n"
+        "";
 > = 0;
 uniform float EFX_LC_GrainAmount < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation).\n";
+        "the grain (0 bypasses before any noise evaluation).\n"
+        "";
 > = 0.0;
 uniform float EFX_LC_GrainSize < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
     ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
         "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels.\n";
+        "size in pixels.\n"
+        "";
 > = 1.0;
 uniform float EFX_LC_GrainAnchor < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "LOCAL override of the framework's Grain Anchor - only\n"
         "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on.\n";
+        "the grain response is centered on.\n"
+        "";
 > = 0.18;
 uniform float EFX_LC_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "LOCAL override of the framework's Grain Shadow Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out.\n";
+        "below the anchor the grain response fades out.\n"
+        "";
 > = 0.18;
 uniform float EFX_LC_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out.\n";
+        "above the anchor the grain response fades out.\n"
+        "";
 > = 0.5;
 uniform float EFX_LC_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
@@ -265,7 +285,8 @@ uniform float EFX_LC_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
         "LOCAL override of the framework's Grain Color\n"
         "Decorrelation - only active when Override Film Grain is\n"
         "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain.\n";
+        "per-channel dye-layer grain.\n"
+        "";
 > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
@@ -280,22 +301,28 @@ uniform bool  EFX_LC_DepthAvailable < source = "bufready_depth"; hidden = true; 
 uniform bool  EFX_LC_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
-        "settings.\n";  ui_category_closed = 1;> = false;
+        "settings.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int   EFX_LC_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized depth.\n"; > = 0;
+        "linearized depth.\n"
+        ""; > = 0;
 uniform float EFX_LC_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset.\n"; > = 0.0;
+        "Near culling point for the Custom Range preset.\n"
+        ""; > = 0.0;
 uniform float EFX_LC_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset.\n"; > = 1.0;
+        "Far culling point for the Custom Range preset.\n"
+        ""; > = 1.0;
 uniform float EFX_LC_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points.\n"; > = 0.02;
+        "Width of the smooth transition at both culling points.\n"
+        ""; > = 0.02;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_LC_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
         "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.\n";  ui_category_closed = 1;> = false;
+        "follows the Framework settings.\n"
+        "";  ui_category_closed = 1;> = false;
 uniform int EFX_LC_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
@@ -303,20 +330,23 @@ uniform int EFX_LC_DebandMode < ui_category = "Debanding & Dithering"; ui_label 
         "enabled. Off costs nothing; Standard runs one neighborhood\n"
         "pass at the resolved sampling quality; Advanced runs two\n"
         "passes, the second at a doubled radius, for wider banding\n"
-        "steps.\n"; > = 0;
+        "steps.\n"
+        ""; > = 0;
 uniform float EFX_LC_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "strength' slider: how far threshold-accepted neighborhood\n"
         "evidence may pull this effect's output toward the local\n"
         "average. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled.\n"; > = 0.75;
+        "Dithering' is enabled.\n"
+        ""; > = 0.75;
 uniform float EFX_LC_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Banding\n"
         "detection threshold' slider, in LSB units of the resolved\n"
         "output bit depth: samples within this distance count as\n"
         "banding evidence, anything beyond is preserved as detail.\n"
         "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled.\n"; > = 1.0;
+        "enabled.\n"
+        ""; > = 1.0;
 uniform int EFX_LC_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Sampling\n"
         "quality' selector: Performance and Balanced sample 4 taps\n"
@@ -324,25 +354,29 @@ uniform int EFX_LC_DebandSampling < ui_category = "Debanding & Dithering"; ui_la
         "taps) with Ultra fading acceptance smoothly. Global\n"
         "follows the shared quality level of the 'EchelonFX |\n"
         "Framework' effect. Applies only while 'Override Debanding\n"
-        "& Dithering' is enabled.\n"; > = 4;
+        "& Dithering' is enabled.\n"
+        ""; > = 4;
 uniform int EFX_LC_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "system' selector, applied to this effect's composite\n"
         "output after debanding: Off, Ordered (deterministic 8x8\n"
         "Bayer) or Blue Noise (the framework-shared original\n"
-        "high-pass-ranked dither tile, point-sampled and tiled).\n"; > = 0;
+        "high-pass-ranked dither tile, point-sampled and tiled).\n"
+        ""; > = 0;
 uniform float EFX_LC_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "strength' slider: 1.0 is the classic full-scale dither\n"
         "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled.\n"; > = 1.0;
+        "only while 'Override Debanding & Dithering' is enabled.\n"
+        ""; > = 1.0;
 uniform int EFX_LC_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Output bit\n"
         "depth' selector: Auto follows ReShade's runtime\n"
         "back-buffer format (reported back-buffer depth, 10 bits on\n"
         "the HDR10 encodings, half an FP16 mantissa step on scRGB);\n"
         "the manual entries override the detection. Applies only\n"
-        "while 'Override Debanding & Dithering' is enabled.\n"; > = 0;
+        "while 'Override Debanding & Dithering' is enabled.\n"
+        ""; > = 0;
 
 // Debug group (last).
 uniform int EFX_LC_Debug <
@@ -351,7 +385,8 @@ uniform int EFX_LC_Debug <
     ui_tooltip =
         "Selects diagnostic views for the detail residual, noise\n"
         "gate, Kuwahara mask, CLAHE gain, fusion weights, depth,\n"
-        "and debanding/dithering.\n";
+        "and debanding/dithering.\n"
+        "";
  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
@@ -1054,29 +1089,30 @@ technique EchelonFX_LocalContrast <
         "*                                                      *\n"
         "********************************************************\n"
         "* Description:                                         *\n"
-        "* Enhances local contrast with edge-aware filters and  *\n"
-        "* adaptive tonal adjustment.                           *\n"
+        "* Enhances local image contrast with edge-aware        *\n"
+        "* filtering and adaptive tonal control.                *\n"
         "*                                                      *\n"
-        "* Implementations:                                       *\n"
-        "* 1. Local Contrast: Applies guided-filtered detail gain *\n"
-        "* around local luminance.                                *\n"
-        "* 2. Contrast-Adaptive Detail Clamp: Limits detail gain  *\n"
-        "* according to local contrast.                           *\n"
-        "* 3. Noise-Aware Detail Recovery: Suppresses likely      *\n"
-        "* noise while restoring local detail.                    *\n"
-        "* 4. Amplitude-Gated Contrast: Gates enhancement using   *\n"
-        "* local detail amplitude.                                *\n"
-        "* 5. Edge-Protective Kuwahara: Uses region-aware         *\n"
-        "* filtering while protecting edges.                      *\n"
-        "* 6. CLAHE Luma Normalization: Normalizes local          *\n"
-        "* luminance histograms.                                  *\n"
-        "* 7. Exposure-Fusion Contrast: Combines local contrast   *\n"
-        "* responses across exposure representations.             *\n"
-        "* Usage:                                                 *\n"
-        "* CLAHE is tuned for SDR input in the [0,1] range.     *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Local Contrast: Applies guided-filtered detail    *\n"
+        "*    gain around local luminance.                      *\n"
+        "* 2. Contrast-Adaptive Detail Clamp: Limits detail     *\n"
+        "*    gain according to local contrast.                 *\n"
+        "* 3. Noise-Aware Detail Recovery: Suppresses likely    *\n"
+        "*    noise while restoring local detail.               *\n"
+        "* 4. Amplitude-Gated Contrast: Gates enhancement using *\n"
+        "*    local detail amplitude.                           *\n"
+        "* 5. Edge-Protective Kuwahara: Uses region-aware       *\n"
+        "*    filtering to preserve edges.                      *\n"
+        "* 6. CLAHE Luma Normalization: Normalizes local        *\n"
+        "*    luminance histograms.                             *\n"
+        "* 7. Exposure-Fusion Contrast: Combines local contrast *\n"
+        "*    responses across exposure representations.        *\n"
         "*                                                      *\n"
-        "********************************************************\n"
-        "\n";
+        "* Usage:                                               *\n"
+        "* CLAHE Luma Normalization is tuned for SDR-range      *\n"
+        "* input.                                               *\n"
+        "*                                                      *\n"
+        "********************************************************";
     ui_category_order = "Local Contrast\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
