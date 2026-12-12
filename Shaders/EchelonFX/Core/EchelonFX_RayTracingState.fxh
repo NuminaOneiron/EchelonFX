@@ -37,8 +37,8 @@ Framework control textures and general resolvers remain in Kernel.
 // (Ray Length, Camera FOV, Jitter Pattern with derived temporal enable, Ray Spread,
 // Scatter, Dispersion) through this one call. The per-effect "Override Ray
 // Tracing" toggle implicitly enables RT for that effect regardless of the
-// framework's global toggle (the local "Enable Ray Tracing" toggle is retired
-// - the override IS the enable). When the override is off, the framework's
+// framework's global toggle. Enabling this override also enables ray
+// tracing for the effect. When the override is off, the framework's
 // global toggle (texel 7.x) governs. The shared parameters are always
 // inherited from the framework (texels 7-8) when it is running, falling back
 // to the per-effect local RT parameter values otherwise.
@@ -56,8 +56,8 @@ struct EFX_RTGlobalState
 // otherwise active Framework values are inherited. The public Jitter Pattern
 // enum is shared by both paths: 0 = Off (stable phase), 1 = Interleaved
 // Gradient (IGN phase plus temporal rotation), 2 = Blue Noise (blue-noise
-// phase plus temporal rotation). Deriving both internal fields from this
-// single selector removes the former independent temporal-jitter toggle.
+// phase plus temporal rotation). The selected pattern defines both the base
+// noise source and its temporal phase behavior.
 EFX_RTGlobalState EFX_Kernel_RTState(
     bool overrideRT, bool frameworkActive, float4 texel7, float4 texel8,
     float localRayLength, float localCameraFov, int localJitterSelection)
