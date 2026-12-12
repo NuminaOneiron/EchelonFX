@@ -76,7 +76,7 @@ hit-resolution methods.
 // Reflections : Fresnel & Composite Response: Reflection Exponent and Base
 // Reflectivity (F0).
 //
-// // Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
+// Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
 // Debanding & Dithering and Debug use the shared
 // framework contracts. Payload and history resources remain persistent when
 // their contents are reused across frames.
