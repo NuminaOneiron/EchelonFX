@@ -30,13 +30,10 @@ Diffusion and Clarity.
 #include "EchelonFX_Common.fxh"
 
 // ---------------------------------------------------------------------------
-// Shared bright-pass curve + kernel tap machinery. Folded here from the
-// former EchelonFX_BloomDiffusion.fx on the Bloom/Diffusion file split, fully
-// parameterized so the bloom bright pass (EchelonFX_Bloom.fx) binds exactly
-// one expansion + knee curve, and the bloom chain's taps share one
-// edge-aware kernel (the diffusion gathers bind the kernel through their own
-// wrappers; the diffusion SOURCE is the plain scene frame and no longer
-// consumes the bright-pass curve). Effect-specific controls stay in
+// Shared bright-pass curve and kernel tap machinery. The Bloom bright pass
+// binds one expansion and knee curve, and its taps share an edge-aware kernel.
+// Diffusion gathers use the kernel through their own wrappers and process the
+// plain scene frame without the bright-pass curve. Effect-specific controls stay in
 // the effect files (each binds its own uniform values through thin wrappers);
 // only the mathematical core is shared.
 // ---------------------------------------------------------------------------
