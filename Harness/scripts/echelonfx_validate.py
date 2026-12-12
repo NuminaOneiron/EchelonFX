@@ -4486,14 +4486,21 @@ def validate(root: Path) -> dict[str, Any]:
                   and "Format = RG16F" in src,
                   f"{eid}: gather-offset receiver depth/tag metadata must be stored independently from radiance History")
             meta_store_body = src.split("float4 EFX_SSGI_StoreGatherOffsetMetaPS(", 1)[-1].split("\n}", 1)[0]
-            meta_guard = meta_store_body.find("if (rtEnableResolved || EFX_SSGI_FrameCount <= 0 || debugMode == 6)")
+            meta_local_gate = meta_store_body.find("[branch] if (EFX_SSGI_OverrideRT || EFX_SSGI_FrameCount <= 0)")
+            meta_framework_read = meta_store_body.find("EFX_Kernel_Texel(0)")
+            meta_framework_rt_gate = meta_store_body.find("[branch] if (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5)")
+            meta_debug_read = meta_store_body.find("EFX_Kernel_Texel(2)")
+            meta_debug_gate = meta_store_body.find("[branch] if (debugMode == 6)")
             meta_history_read = meta_store_body.find("tex2Dlod(")
-            meta_empty_guard = meta_store_body.find("if (!(stored.a > 0.0))")
+            meta_empty_guard = meta_store_body.find("[branch] if (!(stored.a > 0.0))")
             meta_depth_sample = meta_store_body.find("EFX_SampleDepth(uv)")
-            check(meta_guard >= 0 and meta_guard < meta_history_read < meta_empty_guard < meta_depth_sample
+            check(meta_local_gate >= 0
+                  and meta_local_gate < meta_framework_read < meta_framework_rt_gate
+                  and meta_framework_rt_gate < meta_debug_read < meta_debug_gate
+                  and meta_debug_gate < meta_history_read < meta_empty_guard < meta_depth_sample
                   and "const float invalidTag = -(tag + 1.0);" in meta_store_body
                   and "return float4(0.0, invalidTag, 0.0, 1.0);" in meta_store_body,
-                  f"{eid}: gather-offset metadata must skip history/depth samples in invalid states and fetch depth only after a valid radiance payload is confirmed")
+                  f"{eid}: gather-offset metadata must bypass Framework/debug/history/depth fetches in invalid states, and preserve the positive-payload test before depth sampling")
             check("EFX_SSGI_GatherOffsetResponseSpeed" in src
                   and "Format = R16F" in src
                   and "float4 EFX_SSGI_GatherOffsetPS(" in src

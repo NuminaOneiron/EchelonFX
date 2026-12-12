@@ -2093,27 +2093,32 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
 // available to the deterministic camera-reprojection path.
 float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    float4 EFX_FW0 = EFX_Kernel_Texel(0);
-    float4 EFX_FW2 = EFX_Kernel_Texel(2);
-    const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
-
-    // Match GatherOffsetPS exactly: local Override Ray Tracing, or the
-    // Framework master switch while its control record is fresh.
-    const bool rtEnableResolved = EFX_SSGI_OverrideRT
-        || (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5);
-    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
     const float invalidTag = -(tag + 1.0);
 
-    // A negative invalid tag guarantees that GatherOffsetPS cannot consume
-    // this frame's R channel. Skip the temporal read in states that cannot
-    // publish valid metadata at all.
-    if (rtEnableResolved || EFX_SSGI_FrameCount <= 0 || debugMode == 6)
+    // Local ray tracing override and frame-start states cannot publish
+    // deterministic gather-offset metadata. Resolve this uniform-coherent
+    // bypass before touching the shared Framework control texture.
+    [branch] if (EFX_SSGI_OverrideRT || EFX_SSGI_FrameCount <= 0)
+        return float4(0.0, invalidTag, 0.0, 1.0);
+
+    float4 EFX_FW0 = EFX_Kernel_Texel(0);
+    const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
+
+    // Match GatherOffsetPS: when the Framework's fresh master switch enables
+    // ray tracing, the metadata tag is invalid and no further data is needed.
+    [branch] if (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5)
+        return float4(0.0, invalidTag, 0.0, 1.0);
+
+    float4 EFX_FW2 = EFX_Kernel_Texel(2);
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    [branch] if (debugMode == 6)
         return float4(0.0, invalidTag, 0.0, 1.0);
 
     const float4 stored = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (!(stored.a > 0.0))
+    // Preserve the original positive-payload test, including its NaN behavior.
+    [branch] if (!(stored.a > 0.0))
         return float4(0.0, invalidTag, 0.0, 1.0);
 
     // Depth is needed only for a non-empty, non-diagnostic deterministic frame.
