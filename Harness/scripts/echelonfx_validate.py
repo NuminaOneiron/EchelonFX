@@ -2814,6 +2814,11 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_SSGI_CameraProjectionHeader",
                 ["EFX_SSGI_PositioningSpace", "EFX_SSGI_FOVSource",
                  "EFX_SSGI_FieldOfView", "EFX_SSGI_FieldOfViewAxis"]),
+            "EchelonFX_AmbientOcclusion": (
+                "EFX_AO_", "EFX_AO_Intensity",
+                "EFX_AO_CameraProjectionHeader",
+                ["EFX_AO_PositioningSpace", "EFX_AO_FOVSource",
+                 "EFX_AO_FieldOfView", "EFX_AO_FieldOfViewAxis"]),
         }
         if eid in camera_projection_contracts:
             projection_prefix, scene_adaptation_name, header_name, projection_names = camera_projection_contracts[eid]
@@ -2825,9 +2830,13 @@ def validate(root: Path) -> dict[str, Any]:
             header_pos = _uniform_decl_pos(src, "int", header_name)
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
-            header_title = ("Global Illumination : Camera Projection"
-                            if eid == "EchelonFX_GlobalIllumination"
-                            else "Virtual Lights : Camera Projection")
+            header_title = (
+                "Global Illumination : Camera Projection"
+                if eid == "EchelonFX_GlobalIllumination"
+                else "Ambient Occlusion : Camera Projection"
+                if eid == "EchelonFX_AmbientOcclusion"
+                else "Virtual Lights : Camera Projection"
+            )
             check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos
                   and all(position > header_pos for position in projection_positions)
                   and projection_positions == sorted(projection_positions),
@@ -2837,7 +2846,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Camera Projection must be a radio subgroup titled {header_title}")
             check(selector_items(src, projection_prefix + "FOVSource") == ["Framework", "Custom"]
                   and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"]
-                  and (eid != "EchelonFX_GlobalIllumination"
+                  and (eid not in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion")
                        or selector_items(src, projection_prefix + "PositioningSpace") ==
                           ["View Space (Camera-Relative)", "World Space (Motion-Anchored)", "Screen Space (Display-Fixed)"]),
                   f"{eid}: camera FOV and positioning selectors must retain the Framework/Custom, Vertical/Horizontal and View/World/Screen contracts")
@@ -2854,6 +2863,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_VolumetricDust": "Volumetric Dust",
                 "EchelonFX_VirtualLights": "Virtual Lights",
                 "EchelonFX_GlobalIllumination": "Global Illumination",
+                "EchelonFX_AmbientOcclusion": "Ambient Occlusion",
             }[eid]
             check(declaration_categories.get(header_name) == primary_category
                   and all(declaration_categories.get(name) == primary_category for name in projection_names),
@@ -2868,6 +2878,14 @@ def validate(root: Path) -> dict[str, Any]:
                       and header_pos > _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
                       and header_pos > _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed"),
                       f"{eid}: Camera Projection must follow Gather & Response and Camera Movement Response must follow Field of View Axis")
+            if eid == "EchelonFX_AmbientOcclusion":
+                response_pos = _uniform_decl_pos(src, "float", "EFX_AO_CameraResponse")
+                check(response_pos > max(projection_positions)
+                      and header_pos > _uniform_decl_pos(src, "float", "EFX_AO_Intensity"),
+                      f"{eid}: Camera Projection must follow the AO primary response controls and Camera Movement Response must follow Field of View Axis")
+                check("EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse)" in src
+                      and "positionSpace != 2" in src,
+                      f"{eid}: Camera Movement Response must scale validated RT history and Screen Space must bypass motion reprojection")
             if eid == "EchelonFX_VirtualLights":
                 light1_pos = _uniform_decl_pos(src, "bool", "EFX_VL_Light1Enable")
                 check(max(projection_positions) < light1_pos,
@@ -2994,6 +3012,12 @@ def validate(root: Path) -> dict[str, Any]:
                     if eid in ("EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
                         check(f"{impl_prefix}_CameraTangentPair(" in src,
                               f"{eid}: the resolved camera projection must feed the common ray path before implementation dispatch")
+                    elif eid == "EchelonFX_AmbientOcclusion":
+                        check("EFX_AO_CameraTangentPair(" in src
+                              and "EFX_AO_FOVSource == 0" in src
+                              and "EFX_AO_FieldOfViewAxis == 1" in src
+                              and "rtState.cameraFov" not in src,
+                              f"{eid}: the AO-wide projection resolver must feed deterministic and ray-traced view-space reconstruction without a duplicate Ray Tracing FOV")
                     else:
                         check("rtState.cameraFov" in src,
                               f"{eid}: the resolved camera FOV must feed view-space reconstruction for every technique")
@@ -3077,9 +3101,11 @@ def validate(root: Path) -> dict[str, Any]:
                 check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check([title for title, _controls in sections] ==
-                      ["Ambient Occlusion : Radius & Kernel Geometry",
+                      ["Ambient Occlusion : Camera Projection",
+                       "Ambient Occlusion : Depth & Edge Protection",
+                       "Ambient Occlusion : Radius & Kernel Geometry",
                        "Ambient Occlusion : Composite Response Shaping"],
-                      f"{eid}: singleton technical sections must be folded into the most relevant AO subgroups")
+                      f"{eid}: AO camera projection, depth/edge protection, kernel geometry and composite response must remain in their reviewed subgroup order")
             if eid == "EchelonFX_GlobalIllumination":
                 check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
@@ -4309,8 +4335,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # task contract pins the exact string, including its spelling);
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 17,
-                  f"{eid}: the Ambient Occlusion parent category must contain the 17 current declarations: its four primary controls, two subgroup headers, nine kernel/geometry controls and two composite-response controls")
+            check(src.count('ui_category = "Ambient Occlusion"') == 25,
+                  f"{eid}: the Ambient Occlusion parent category must contain the 25 current declarations: four primary controls, six Camera Projection declarations, five Depth & Edge Protection declarations, seven Radius & Kernel Geometry declarations and three Composite Response declarations")
             # Round 33 regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
@@ -4325,17 +4351,25 @@ def validate(root: Path) -> dict[str, Any]:
             # geometry controls; there are no singleton algorithm subgroups.
             ao_setting_order = ["EFX_AO_Implementation", "EFX_AO_Quality",
                                 "EFX_AO_Strength", "EFX_AO_Intensity",
+                                "EFX_AO_CameraProjectionHeader",
+                                "EFX_AO_PositioningSpace", "EFX_AO_FOVSource",
+                                "EFX_AO_FieldOfView", "EFX_AO_FieldOfViewAxis",
+                                "EFX_AO_CameraResponse",
+                                "EFX_AO_DepthEdgeHeader", "EFX_AO_DepthFalloff",
+                                "EFX_AO_Bias", "EFX_AO_NormalSmoothing",
+                                "EFX_AO_IndoorOutdoor",
                                 "EFX_AO_KernelHeader", "EFX_AO_Radius",
-                                "EFX_AO_DepthFalloff", "EFX_AO_Bias",
-                                "EFX_AO_HBAOViewBias", "EFX_AO_NormalSmoothing",
-                                "EFX_AO_GeometricHorizonFusion", "EFX_AO_GTAOThickness",
-                                "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
+                                "EFX_AO_HBAOViewBias", "EFX_AO_GeometricHorizonFusion",
+                                "EFX_AO_GTAOThickness", "EFX_AO_GTAOFarFieldMips",
+                                "EFX_AO_ContactRadiusScale",
                                 "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
                                 "EFX_AO_SourceAmbientRemoval"]
             ao_int_controls = {
                 "EFX_AO_Implementation", "EFX_AO_Quality",
-                "EFX_AO_KernelHeader", "EFX_AO_GTAOFarFieldMips",
-                "EFX_AO_ResponseHeader",
+                "EFX_AO_CameraProjectionHeader", "EFX_AO_PositioningSpace",
+                "EFX_AO_FOVSource", "EFX_AO_FieldOfViewAxis",
+                "EFX_AO_DepthEdgeHeader", "EFX_AO_KernelHeader",
+                "EFX_AO_GTAOFarFieldMips", "EFX_AO_ResponseHeader",
             }
             ao_setting_positions = [_uniform_decl_pos(src, "int" if n in ao_int_controls else "float", n)
                                     for n in ao_setting_order]

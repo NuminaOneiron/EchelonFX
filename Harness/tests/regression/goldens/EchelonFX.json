@@ -228,6 +228,8 @@
     "EFX_AO_AdaptiveFeedback",
     "EFX_AO_Bias",
     "EFX_AO_Blend",
+    "EFX_AO_CameraProjectionHeader",
+    "EFX_AO_CameraResponse",
     "EFX_AO_CatmullRomHistory",
     "EFX_AO_ContactRadiusScale",
     "EFX_AO_DebandMode",
@@ -243,6 +245,9 @@
     "EFX_AO_DepthNear",
     "EFX_AO_DitherMode",
     "EFX_AO_DitherStrength",
+    "EFX_AO_FOVSource",
+    "EFX_AO_FieldOfView",
+    "EFX_AO_FieldOfViewAxis",
     "EFX_AO_FrameCount",
     "EFX_AO_FrameTimeMs",
     "EFX_AO_GTAOFarFieldMips",
@@ -278,9 +283,9 @@
     "EFX_AO_OverrideMotion",
     "EFX_AO_OverrideRT",
     "EFX_AO_Penumbra",
+    "EFX_AO_PositioningSpace",
     "EFX_AO_Quality",
     "EFX_AO_RTAdvancedHeader",
-    "EFX_AO_RTCameraFOV",
     "EFX_AO_RTImplementation",
     "EFX_AO_RTJitterPattern",
     "EFX_AO_RTRayLength",
@@ -2499,6 +2504,14 @@
       ]
     },
     {
+      "n": "EFX_AO_CameraProjectionHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_AO_CameraResponse",
+      "d": "1.0"
+    },
+    {
       "n": "EFX_AO_CatmullRomHistory",
       "d": "0.0"
     },
@@ -2595,6 +2608,26 @@
     {
       "n": "EFX_AO_DitherStrength",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_AO_FieldOfView",
+      "d": "75.0"
+    },
+    {
+      "n": "EFX_AO_FieldOfViewAxis",
+      "d": "0",
+      "i": [
+        "Vertical",
+        "Horizontal"
+      ]
+    },
+    {
+      "n": "EFX_AO_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
     },
     {
       "n": "EFX_AO_FrameCount",
@@ -2777,6 +2810,15 @@
       "d": "0.5"
     },
     {
+      "n": "EFX_AO_PositioningSpace",
+      "d": "0",
+      "i": [
+        "View Space (Camera-Relative)",
+        "World Space (Motion-Anchored)",
+        "Screen Space (Display-Fixed)"
+      ]
+    },
+    {
       "n": "EFX_AO_Quality",
       "d": "1",
       "i": [
@@ -2798,10 +2840,6 @@
     {
       "n": "EFX_AO_RTAdvancedHeader",
       "d": "0"
-    },
-    {
-      "n": "EFX_AO_RTCameraFOV",
-      "d": "75.0"
     },
     {
       "n": "EFX_AO_RTImplementation",

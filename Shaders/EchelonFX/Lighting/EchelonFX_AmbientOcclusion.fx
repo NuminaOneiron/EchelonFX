@@ -182,71 +182,38 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "occlusion."; > = 1.0;
 
 uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Camera Projection"; ui_tooltip =
-
         "Section label, not a functional control: the settings\n"
-
         "below define the AO sampling space, the camera projection\n"
-
         "shared by deterministic and ray-traced reconstruction, and\n"
-
         "the response of motion-reprojected ray-traced history.\n"
-
         "This header is inert and has no effect on the image."; > = 0;
-
 uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-
         "Selects the AO sampling footprint. View Space and World\n"
-
         "Space use a receiver-depth-scaled radius; Screen Space\n"
-
         "keeps the radius fixed in display UV units. View/World\n"
-
         "allow validated motion-reprojected RT history; Screen\n"
-
         "Space uses the current-frame RT estimate."; > = 0;
-
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-
         "Framework inherits the shared vertical FOV, independent\n"
-
         "of the Ray Tracing override. Custom uses the local Camera\n"
-
         "Field of View and Field of View Axis controls. If the\n"
-
         "Framework is inactive, local values are used as fallback."; > = 0;
-
 uniform float EFX_AO_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-
         "Local camera field of view in degrees. Used when Camera\n"
-
         "Field of View Source is Custom, or when the Framework is\n"
-
         "inactive; otherwise the Framework vertical field of view\n"
-
         "is inherited."; > = 75.0;
-
 uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
-
         "Axis convention for the custom Camera Field of View. Used\n"
-
         "when Camera Field of View Source is Custom, or when the\n"
-
         "Framework is inactive; the Framework field of view is\n"
-
         "always vertical."; > = 0;
-
 uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-
         "Scales the motion-reprojected history contribution used\n"
-
         "by ray-traced AO. 1 preserves the full History Weight; 0\n"
-
         "uses only the current-frame estimate and skips motion\n"
-
         "history sampling. Applies in View/World Space, not Screen\n"
-
         "Space. Deterministic AO remains current-frame only."; > = 1.0;
-
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below govern depth-aware occluder rejection, self-\n"
@@ -1692,10 +1659,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // ---------------------------------------------------------------
             if (centerDepth < EFX_RT_SKY_Z)
             {
-                // Aspect-correct view-space camera model (Ray-Tracing FoV).
-                // The in-file clamp keeps a hand-edited preset value outside
-                // the slider span from collapsing the tangent to zero; the
-                // Kernel resolvers clamp the same way.
+                // Aspect-correct view-space camera model resolved by the
+                // AO Camera Projection subgroup (Framework vertical FOV or
+                // the local custom FOV/axis pair).
                 float tanV = cameraTanV;
                 float tanH = cameraTanH;
                 float3 posC = EFX_RT_ViewPos(uv, centerDepth, tanV, tanH);
@@ -2123,8 +2089,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float drG = dr;
                 float duG = du;
                 float ddG = dd;
-                // View-space camera model (the Ray-Tracing FoV control; the
-                // in-file clamp mirrors the other consumers).
+                // View-space camera model shared by the AO estimators.
                 float tanVG = cameraTanV;
                 float tanHG = cameraTanH;
                 float3 posCG = EFX_RT_ViewPos(uv, centerDepth, tanVG, tanHG);
