@@ -441,7 +441,7 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
         # orphaned prose such as "; temporal modes ..." that ReShade's parser
         # reports later as an unexpected identifier or backslash.
         if re.search(
-            r'\\bui_tooltip\\s*=\\s*(?:"(?:\\\\.|[^"\\\\])*"\\s*)+;\\s*(?![A-Za-z_]\\w*\\s*=|>)[A-Za-z_]\\w*',
+            r'\bui_tooltip\s*=\s*(?:"(?:\\.|[^"\\])*"\s*)+;\s*(?![A-Za-z_]\w*\s*=|>)[A-Za-z_]\w*',
             src,
         ):
             findings.append(
