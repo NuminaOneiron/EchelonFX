@@ -134,7 +134,7 @@ static const float2 EFX_SSGI_Dirs[12] = {
 // the established preset-section convention - never standalone categories).
 // Implementation and Quality keep their primary positions; the remaining
 // settings are filed under the functional sub-category headers (Gather &
-// Response, Depth & Edge Rejection, Scene Adaptation & Protection, Light-
+// Response, Depth & Edge Protection, Scene Adaptation & Protection, Light-
 // Source Emitter Gather), and the Indirect Lighting group follows directly
 // Below as part of the same indirect pipeline.
 // ===========================================================================
@@ -262,13 +262,13 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "Requires valid, current-frame Framework Motion Vectors and\n"
         "History Weight above 0. Has no effect in Screen Space."; > = 1.0;
 
-uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Rejection"; ui_tooltip =
+uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
-        "below govern which gathered neighbors are accepted - the\n"
-        "depth-rejection rate, the depth tolerance, the\n"
-        "luminance-edge weighting and the per-sample contribution\n"
-        "clamp. This header is inert and has no effect on the\n"
-        "image."; > = 0;
+        "below govern depth-aware neighbor acceptance and edge\n"
+        "preservation - the depth-rejection rate, depth tolerance,\n"
+        "luminance-edge weighting and scene-enclosure adaptation.\n"
+        "The per-sample radiance clamp is kept with GI protection.\n"
+        "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Relative depth-rejection rate around each implementation's\n"
         "tuned base (Fast Neighborhood, Diffuse Color Bleed and\n"
@@ -290,19 +290,19 @@ uniform float EFX_SSGI_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "the gather across brightness steps; higher keeps indirect\n"
         "light from crossing strong radiance edges."; > = 2.5;
 
-uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Contribution Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
-        "Opt-in firefly clamp: bounds each accepted sample's\n"
-        "indirect radiance to this multiple of its source luminance\n"
-        "(the gather clamps against the neighbor's luminance, the\n"
-        "ray-traced estimator against the hit pixel's, the\n"
-        "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
+uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
+        "predominantly near depth (foreground surfaces, nearby\n"
+        "geometry) and outdoor scenes have extended/far depth\n"
+        "(distant terrain, horizon, sky)."; > = 0.0;
+
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
-        "below adapt the GI to the scene content -\n"
-        "albedo-confidence modulation, vegetation protection,\n"
-        "brightness protection, the pre-gather HDR lightmap\n"
-        "conditioning and the brightness-adaptive sample budget.\n"
+        "below adapt or protect the GI contribution - albedo\n"
+        "confidence, vegetation and brightness protection, the\n"
+        "pre-gather HDR lightmap conditioning, brightness-adaptive\n"
+        "sampling and the per-sample radiance contribution clamp.\n"
         "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_AlbedoExtraction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Albedo Extraction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Albedo-modulated GI: estimates the surface albedo from a\n"
@@ -338,6 +338,13 @@ uniform float EFX_SSGI_BrightnessAdaptive < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "because dark areas have the lowest signal-to-noise ratio\n"
         "and benefit most from extra taps; bright areas already\n"
         "carry strong signal and get fewer."; > = 0.0;
+
+uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Contribution Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
+        "Opt-in firefly clamp: bounds each accepted sample's\n"
+        "indirect radiance to this multiple of its source luminance\n"
+        "(the gather clamps against the neighbor's luminance, the\n"
+        "ray-traced estimator against the hit pixel's, the\n"
+        "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
 
 // Light-Source Emitter Gather cluster (implementation-exclusive settings stay
 // inside the primary group under an inert radio text header, the established
@@ -394,11 +401,6 @@ uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect 
         "highlights, light sources or already-lit surfaces (luma >\n"
         "0.6)."; > = 0.0;
 
-uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
 
 // ===========================================================================
 // Hidden source uniforms

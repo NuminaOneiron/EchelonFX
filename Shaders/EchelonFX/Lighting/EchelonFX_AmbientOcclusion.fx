@@ -183,20 +183,18 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "Intensity is the fine multiplier. 1 = the default\n"
         "occlusion."; > = 1.0;
 
-uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
+uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
+
         "Section label, not a functional control: the settings\n"
-        "below define the occlusion kernel's reach and geometric\n"
-        "inputs - the view-relative Occlusion Radius, the Depth\n"
-        "Falloff rejection window, the self-occlusion Depth Bias\n"
-        "and the Normal Smoothing of the reconstructed normals the\n"
-        "horizon estimators build on. This header is inert and has\n"
-        "no effect on the image."; > = 0;
-uniform float EFX_AO_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occlusion Radius"; ui_min = 0.005; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
-        "View-relative occlusion radius. The screen-space kernel is\n"
-        "derived as radius / pixel depth (capped near the camera),\n"
-        "so the sampled neighborhood keeps a consistent world-space\n"
-        "size and shadows scale naturally with distance instead of\n"
-        "painting artificial halos around nearby objects."; > = 0.06;
+
+        "below govern depth-aware occluder rejection, self-\n"
+
+        "occlusion tolerance, edge-preserving normal reconstruction\n"
+
+        "and optional scene-enclosure adaptation. This header is\n"
+
+        "inert and has no effect on the image."; > = 0;
+
 uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Falloff"; ui_min = 0.01; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
         "Soft depth window for occluders, scaled by the receiver's\n"
         "own depth. Samples whose depth differs from the receiver\n"
@@ -204,6 +202,7 @@ uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
         "walls and background geometry stop darkening nearby\n"
         "objects; lower tightens occlusion to true contact, higher\n"
         "admits deeper occluders."; > = 0.1;
+
 uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
         "Depth offset subtracted from neighbor comparisons to keep\n"
         "surfaces from occluding themselves (view-depth units).\n"
@@ -211,10 +210,7 @@ uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlu
         "confirmed geometrically by the shared march's first-stride\n"
         "self-intersection guard and stride-consistent hit band,\n"
         "which take over this role."; > = 0.003;
-uniform float EFX_AO_HBAOViewBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "HBAO+ View Bias"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "Adjusts HBAO+ self-occlusion at grazing angles. Higher\n"
-        "values reduce false occlusion on shallow surfaces; other\n"
-        "implementations ignore this control."; > = 0.1;
+
 uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Normal Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-preserving smoothing of the reconstructed surface\n"
         "normals (a prefiltered-depth approach: the mip-0 prepass\n"
@@ -223,6 +219,32 @@ uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Am
         "agreement so only same-surface pairs contribute - flat and\n"
         "curved surfaces smooth, silhouette edges keep their hard\n"
         "normal)."; > = 0.0;
+
+uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
+        "predominantly near depth (foreground surfaces, nearby\n"
+        "geometry) and outdoor scenes have extended/far depth\n"
+        "(distant terrain, horizon, sky)."; > = 0.0;
+
+
+
+uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
+        "Section label, not a functional control: the settings\n"
+        "below define the occlusion kernel's reach and\n"
+        "implementation-specific geometric inputs - the view-relative\n"
+        "Occlusion Radius, HBAO+ View Bias, geometric horizon fusion,\n"
+        "occluder thickness and far-field sampling. This header is\n"
+        "inert and has no effect on the image."; > = 0;
+uniform float EFX_AO_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occlusion Radius"; ui_min = 0.005; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
+        "View-relative occlusion radius. The screen-space kernel is\n"
+        "derived as radius / pixel depth (capped near the camera),\n"
+        "so the sampled neighborhood keeps a consistent world-space\n"
+        "size and shadows scale naturally with distance instead of\n"
+        "painting artificial halos around nearby objects."; > = 0.06;
+uniform float EFX_AO_HBAOViewBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "HBAO+ View Bias"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
+        "Adjusts HBAO+ self-occlusion at grazing angles. Higher\n"
+        "values reduce false occlusion on shallow surfaces; other\n"
+        "implementations ignore this control."; > = 0.1;
 
 uniform float EFX_AO_GeometricHorizonFusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Geometric Horizon Fusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blend between the linear depth-response occlusion (0) and\n"
@@ -322,11 +344,6 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shado
         "where shadows are most visible. Lets raytraced shadows\n"
         "integrate naturally without excessive darkening of\n"
         "midtones, deep shadows, or the general environment."; > = 0.0;
-uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
 // shared EFX_RT_ShellBlocker contract) is the SIGMA/RTGI-lineage upgrade of
