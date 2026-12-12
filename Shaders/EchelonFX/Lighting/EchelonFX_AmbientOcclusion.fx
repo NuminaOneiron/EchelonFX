@@ -1599,9 +1599,12 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float edgeComplexity = 1.0;
     if (aoActive && region > 0.0)
     {
-        // Resolve once and share the same projection across deterministic and RT AO.
-        float cameraTanV, cameraTanH;
-        EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+        // Resolve projection lazily: the RT sky fast path and screen-space
+        // HBAO+ path do not need view-space tangents. The first consumer
+        // resolves them; any later consumer in this pixel reuses the result.
+        float cameraTanV = 0.0;
+        float cameraTanH = 0.0;
+        bool cameraProjectionResolved = false;
         // Four cardinal 1px depth taps shared by the indoor/outdoor classifier,
         // the RT normal reconstruction and the GTAO dispatch's normal
         // reconstruction. Hoisted above every consumer to avoid duplicate
@@ -1659,6 +1662,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // ---------------------------------------------------------------
             if (centerDepth < EFX_RT_SKY_Z)
             {
+                EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                cameraProjectionResolved = true;
                 // Aspect-correct view-space camera model resolved by the
                 // AO Camera Projection subgroup (Framework vertical FOV or
                 // the local custom FOV/axis pair).
@@ -2090,6 +2095,11 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float duG = du;
                 float ddG = dd;
                 // View-space camera model shared by the AO estimators.
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
                 float tanVG = cameraTanV;
                 float tanHG = cameraTanH;
                 float3 posCG = EFX_RT_ViewPos(uv, centerDepth, tanVG, tanHG);
@@ -2290,6 +2300,11 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // the nDotD weight was redundant as well as harmful. Removing it
                 // also drops the 4 neighbor depth fetches + 4 ViewPos calls the
                 // normal reconstruction cost per deterministic-gather pixel.
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
                 float aoTanV = cameraTanV;
                 float aoTanH = cameraTanH;
                 float3 aoPosC = EFX_RT_ViewPos(uv, centerDepth, aoTanV, aoTanH);
@@ -2380,8 +2395,15 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (EFX_AO_ShadowMarchCore == 0)
                 shadowTerm = EFX_AO_ShadowTerm(uv, centerDepth, min(shadowCount, 16));
             else
+            {
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
                 shadowTerm = EFX_AO_ShadowTermViewSpace(uv, centerDepth, min(shadowCount, 16),
                                                         cameraTanV, cameraTanH, rtState.rayLength);
+            }
         }
         // Physical payload: occlusion composed with the directional shadow
         // term (a visibility estimate like the occlusion itself), BEFORE the

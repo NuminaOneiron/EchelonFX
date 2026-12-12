@@ -2886,6 +2886,11 @@ def validate(root: Path) -> dict[str, Any]:
                 check("EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse)" in src
                       and "positionSpace != 2" in src,
                       f"{eid}: Camera Movement Response must scale validated RT history and Screen Space must bypass motion reprojection")
+                check("bool cameraProjectionResolved = false;" in src
+                      and "if (!cameraProjectionResolved)" in src
+                      and "cameraProjectionResolved = true;" in src
+                      and "EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);" in src,
+                      f"{eid}: AO camera tangents must resolve lazily at actual view-space consumers and be reused, avoiding tangent work on RT sky and screen-space HBAO+ paths")
                 camera_fov_decl = re.search(
                     r"uniform\\s+float\\s+EFX_AO_FieldOfView\\s*<(?P<meta>[^>]+)>\\s*=\\s*75\\.0\\s*;",
                     src, re.S)
