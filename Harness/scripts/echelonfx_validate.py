@@ -4488,7 +4488,7 @@ def validate(root: Path) -> dict[str, Any]:
             meta_store_body = src.split("float4 EFX_SSGI_StoreGatherOffsetMetaPS(", 1)[-1].split("\n}", 1)[0]
             meta_guard = meta_store_body.find("if (rtEnableResolved || EFX_SSGI_FrameCount <= 0 || debugMode == 6)")
             meta_history_read = meta_store_body.find("tex2Dlod(")
-            meta_empty_guard = meta_store_body.find("if (stored.a <= 0.0)")
+            meta_empty_guard = meta_store_body.find("if (!(stored.a > 0.0))")
             meta_depth_sample = meta_store_body.find("EFX_SampleDepth(uv)")
             check(meta_guard >= 0 and meta_guard < meta_history_read < meta_empty_guard < meta_depth_sample
                   and "const float invalidTag = -(tag + 1.0);" in meta_store_body

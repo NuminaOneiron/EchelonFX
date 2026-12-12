@@ -2113,7 +2113,7 @@ float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TE
 
     const float4 stored = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (stored.a <= 0.0)
+    if (!(stored.a > 0.0))
         return float4(0.0, invalidTag, 0.0, 1.0);
 
     // Depth is needed only for a non-empty, non-diagnostic deterministic frame.
