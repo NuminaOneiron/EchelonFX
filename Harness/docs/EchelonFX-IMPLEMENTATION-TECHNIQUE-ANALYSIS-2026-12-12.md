@@ -937,14 +937,16 @@ The current reflection catalog accurately identifies SSR as screen-space ray mar
 
 ### 8.4 Resolve current catalog/source drift
 
-Three concrete discrepancies surfaced:
+The selector/catalog discrepancies found in this review have been corrected on `work/echelonfx`:
 
-1. **Ambient Occlusion:** source exposes ten deterministic entries, including HBAO+ at index 9; EFFECT_CATALOG.md documents only nine and omits HBAO+.
-2. **Film Grain:** current source combo includes Correlated Grain as an additional option; the catalog item list stops at Simplex Gradient.
-3. **HDR:** the catalog describes a None entry followed by three HDR modes, while the current source combo exposes only Guided Range Recovery, Highlight Expansion and Adaptive Normalization. Either the selector should provide the documented None choice or the catalog should describe the current source semantics.
-4. **Historical architecture inventory:** the dated architecture report refers to 22 .fx effect files, whereas the current branch tree and EFFECT_CATALOG.md agree on 21 total entry points (Framework + 20 consumer effects). Treat the dated 22-file figures as historical until the old report is updated or clearly marked as belonging to a different tree snapshot.
+1. **Ambient Occlusion:** the catalog now lists all ten deterministic options in live UI order. HBAO+ is UI index 6; the stable adapter maps it to internal estimator ID 9. The earlier wording that called it UI index 9 conflated the UI index with its internal identifier.
+2. **Film Grain:** the catalog now matches all ten source choices in order, including Energy Conservative before Digital Sensor and the Correlated Grain model at the end.
+3. **HDR:** the live selector has three choices, in order: Highlight Expansion, Adaptive Normalization and Guided Range Recovery. There is no None selector; Strength 0 leaves the reconstruction contribution neutral, while Exposure remains independently configurable.
+4. **Reflections:** the catalog now matches the six live radio subgroups, the six implementation choices in UI order, their stable internal-ID mapping, and the subgroup control membership. The Surface Target (seven options), Sky Fallback (three options) and Detail Frame Source (two options) metadata are documented from their actual declarations.
+5. **Tooltip formatting:** duplicated backslash-newline escapes were normalized in Volumetric Dust, Volumetric Fog, Color Tone, Framework, Ambient Occlusion and Atrous Denoiser. The validator now rejects reintroduction of these malformed escapes.
+6. **Historical architecture inventory:** the dated architecture report's 22-file figure is retained as historical. The current source tree still has 21 entry-point `.fx` files (Framework + 20 consumer effects).
 
-These differences do not by themselves establish runtime defects, but they make the catalog unreliable as a sole source for current selector counts. The code declarations should be the authority for the live UI; the catalog should be regenerated or validated against them.
+The validator now compares AO, Grain, HDR and Reflections selector metadata with the catalog, checks the AO/HDR/Reflections stable-index adapters, verifies the six Reflections control groups and their declaration order, and checks the corrected tooltip escape convention. This prevents these specific source/catalog discrepancies from silently returning.
 
 ### 8.5 Avoid calling à-trous schedule choices separate algorithms
 
