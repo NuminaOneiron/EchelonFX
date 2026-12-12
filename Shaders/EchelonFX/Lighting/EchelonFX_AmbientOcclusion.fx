@@ -162,7 +162,8 @@ uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label 
         "Usage:\n"
         "  Requires usable game depth for screen-space occlusion. Ray-traced\n"
         "  estimators also use the shared Ray Tracing settings.\n"
-        "*******************************************************************************\n";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n"
+        "\n";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_AO_Implementation_Stable()
@@ -188,7 +189,7 @@ int EFX_AO_Implementation_Stable()
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality."; > = 1;
+        "at higher GPU cost. Global follows Framework Quality.\n"; > = 1;
 
 uniform float EFX_AO_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Maximum ambient occlusion darkening applied through the\n"
@@ -197,7 +198,7 @@ uniform float EFX_AO_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient O
         "untouched and all AO sampling (axis taps, the occlusion\n"
         "ring, the ray march, the adaptive-policy evaluation and\n"
         "the optional shadow march) is bypassed for that\n"
-        "configuration."; > = 0.65;
+        "configuration.\n"; > = 0.65;
 
 uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Occlusion intensity multiplier - fine-tunes the shadow\n"
@@ -205,47 +206,47 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "Strength (effective occlusion = Strength x Intensity) so\n"
         "Strength remains the coarse magnitude / bypass control and\n"
         "Intensity is the fine multiplier. 1 = the default\n"
-        "occlusion."; > = 1.0;
+        "occlusion.\n"; > = 1.0;
 
 uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Sampling Space & Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below define the AO sampling space, the camera projection\n"
         "shared by deterministic and ray-traced reconstruction, and\n"
         "the response of motion-reprojected ray-traced history.\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "This header is inert and has no effect on the image.\n"; > = 0;
 uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "Selects the AO sampling footprint. View Space and World\n"
         "Space use a receiver-depth-scaled radius; Screen Space\n"
         "keeps the radius fixed in display UV units. View/World\n"
         "allow validated motion-reprojected RT history; Screen\n"
-        "Space uses the current-frame RT estimate."; > = 0;
+        "Space uses the current-frame RT estimate.\n"; > = 0;
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Framework inherits the shared vertical FOV, independent\n"
         "of the Ray Tracing override. Custom uses the local Camera\n"
         "Field of View and Field of View Axis controls. If the\n"
-        "Framework is inactive, local values are used as fallback."; > = 0;
+        "Framework is inactive, local values are used as fallback.\n"; > = 0;
 uniform float EFX_AO_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
         "Field of View Source is Custom, or when the Framework is\n"
         "inactive; otherwise the Framework vertical field of view\n"
-        "is inherited."; > = 75.0;
+        "is inherited.\n"; > = 75.0;
 uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Axis convention for the custom Camera Field of View. Used\n"
         "when Camera Field of View Source is Custom, or when the\n"
         "Framework is inactive; the Framework field of view is\n"
-        "always vertical."; > = 0;
+        "always vertical.\n"; > = 0;
 uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the motion-reprojected history contribution used\n"
         "by ray-traced AO. 1 preserves the full History Weight; 0\n"
         "uses only the current-frame estimate and skips motion\n"
         "history sampling. Applies in View/World Space, not Screen\n"
-        "Space. Deterministic AO remains current-frame only."; > = 1.0;
+        "Space. Deterministic AO remains current-frame only.\n"; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below govern depth-aware occluder rejection, self-\n"
         "occlusion tolerance, edge-preserving normal reconstruction\n"
         "and optional scene-enclosure adaptation. This header is\n"
-        "inert and has no effect on the image."; > = 0;
+        "inert and has no effect on the image.\n"; > = 0;
 
 uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Falloff"; ui_min = 0.01; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
         "Soft depth window for occluders, scaled by the receiver's\n"
@@ -253,7 +254,7 @@ uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
         "by more than this window fade out of the estimate, so far\n"
         "walls and background geometry stop darkening nearby\n"
         "objects; lower tightens occlusion to true contact, higher\n"
-        "admits deeper occluders."; > = 0.1;
+        "admits deeper occluders.\n"; > = 0.1;
 
 uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
         "Depth offset subtracted from neighbor comparisons to keep\n"
@@ -261,7 +262,7 @@ uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlu
         "Neutral for the ray-traced estimator: its hits are\n"
         "confirmed geometrically by the shared march's first-stride\n"
         "self-intersection guard and stride-consistent hit band,\n"
-        "which take over this role."; > = 0.003;
+        "which take over this role.\n"; > = 0.003;
 
 uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Normal Smoothing"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-preserving smoothing of the reconstructed surface\n"
@@ -270,13 +271,13 @@ uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Am
         "and four diagonal pairs, blending them weighted by depth\n"
         "agreement so only same-surface pairs contribute - flat and\n"
         "curved surfaces smooth, silhouette edges keep their hard\n"
-        "normal)."; > = 0.0;
+        "normal).\n"; > = 0.0;
 
 uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adapts Depth Falloff and Depth Bias to scene enclosure,\n"
         "and attenuates ray-traced occlusion and directional\n"
         "shadows in open outdoor areas. 0 disables the adaptation\n"
-        "and its classifier/probe work (identity response)."; > = 0.0;
+        "and its classifier/probe work (identity response).\n"; > = 0.0;
 
 uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -284,17 +285,17 @@ uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occl
         "implementation-specific geometric inputs - the view-relative\n"
         "Occlusion Radius, HBAO+ View Bias, geometric horizon fusion,\n"
         "occluder thickness and far-field sampling. This header is\n"
-        "inert and has no effect on the image."; > = 0;
+        "inert and has no effect on the image.\n"; > = 0;
 uniform float EFX_AO_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occlusion Radius"; ui_min = 0.005; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
         "View-relative occlusion radius. The screen-space kernel is\n"
         "derived as radius / pixel depth (capped near the camera),\n"
         "so the sampled neighborhood keeps a consistent world-space\n"
         "size and shadows scale naturally with distance instead of\n"
-        "painting artificial halos around nearby objects."; > = 0.06;
+        "painting artificial halos around nearby objects.\n"; > = 0.06;
 uniform float EFX_AO_HBAOViewBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "HBAO+ View Bias"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "Adjusts HBAO+ self-occlusion at grazing angles. Higher\n"
         "values reduce false occlusion on shallow surfaces; other\n"
-        "implementations ignore this control."; > = 0.1;
+        "implementations ignore this control.\n"; > = 0.1;
 
 uniform float EFX_AO_GeometricHorizonFusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Geometric Horizon Fusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blend between the linear depth-response occlusion (0) and\n"
@@ -303,7 +304,7 @@ uniform float EFX_AO_GeometricHorizonFusion < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "the occluder's depth difference by the view-space distance\n"
         "to the sample - the physically accurate horizon elevation\n"
         "- while the linear form is the default depthDelta x\n"
-        "depthResponse approximation."; > = 0.5;
+        "depthResponse approximation.\n"; > = 0.5;
 
 uniform float EFX_AO_GTAOThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Occluder Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Assumed occluder thickness of the Thickness-Aware Bitmask\n"
@@ -311,12 +312,12 @@ uniform float EFX_AO_GTAOThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambi
         "of the far plane): how far surfaces extend behind their\n"
         "visible edge when testing occlusion. 0 disables the\n"
         "occlusion this estimator measures; large values converge\n"
-        "to the classic solid-horizon GTAO coverage."; > = 0.01;
+        "to the classic solid-horizon GTAO coverage.\n"; > = 0.01;
 
 uniform int EFX_AO_GTAOFarFieldMips < ui_category = "Ambient Occlusion"; ui_label = "Far-Field Mip Sampling"; ui_type = "combo"; ui_items = "Off\0Confidence-Weighted\0Unattenuated\0"; ui_tooltip =
         "Selects how distant GTAO horizon samples use the shared\n"
         "Hi-Z depth pyramid. Mip sampling accelerates far-field\n"
-        "reads but can make the horizon more conservative."; > = 0;
+        "reads but can make the horizon more conservative.\n"; > = 0;
 
 uniform float EFX_AO_ContactRadiusScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Contact Radius Scale"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Radius of the Multi-Layer GTAO implementation's contact\n"
@@ -325,7 +326,7 @@ uniform float EFX_AO_ContactRadiusScale < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "contact-darkening layer under the broad ambient layer; 1.0\n"
         "makes both layers share the full radius (the composition\n"
         "then mostly darkens edges twice - a legal but degenerate\n"
-        "setting)."; > = 0.25;
+        "setting).\n"; > = 0.25;
 
 uniform int EFX_AO_ResponseHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Composite Response Shaping"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -333,20 +334,20 @@ uniform int EFX_AO_ResponseHeader < ui_type = "radio"; ui_category = "Ambient Oc
         "darkens - the response-shaping pair: the scene Luminance\n"
         "Protection and the Source Ambient Removal, both applied\n"
         "where the composite merges the occlusion into the image.\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "This header is inert and has no effect on the image.\n"; > = 0;
 uniform float EFX_AO_LuminanceProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Luminance Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Scene luminance protection: reduces the occlusion term in\n"
         "extreme-luminance regions so AO does not over-darken\n"
         "already-dark scenes (crushed blacks) or already-bright\n"
         "highlights (false muddy shading). The reduction peaks at\n"
         "pure black and pure white (full removal at 1) and is zero\n"
-        "at midtone (unchanged)."; > = 0.0;
+        "at midtone (unchanged).\n"; > = 0.0;
 uniform float EFX_AO_SourceAmbientRemoval < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Source Ambient Removal"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Source-ambient removal: increases the occlusion on bright\n"
         "pixels where the game's flat ambient is strongest, so the\n"
         "AO replaces rather than stacks on top of the engine's\n"
         "ambient. 0 (the default) keeps the default occlusion; 1\n"
-        "fully removes the source ambient from bright areas."; > = 0.0;
+        "fully removes the source ambient from bright areas.\n"; > = 0.0;
 
 // Thickness-Aware Bitmask GTAO cluster (implementation-exclusive settings
 // stay inside the primary group under an inert radio text header, the
@@ -359,41 +360,41 @@ uniform bool EFX_AO_Shadows < ui_category = "Shadow Casting"; ui_label = "Enable
         "pixels occluded in depth, like an inverted god-ray layer.\n"
         "Depth-relative weighting and adjustable penumbra widen\n"
         "occluder edges realistically; this sees only\n"
-        "depth-buffer-visible geometry and is not a shadow map.";  ui_category_closed = 1;> = false;
+        "depth-buffer-visible geometry and is not a shadow map.\n";  ui_category_closed = 1;> = false;
 uniform float EFX_AO_ShadowDirectionX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Light Direction X"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Horizontal component of the screen-space direction the\n"
         "shadow march steps toward, normalized together with the Y\n"
         "component (so only the orientation matters). X and Y both\n"
         "near zero bypass the march entirely - the term resolves to\n"
-        "fully unshadowed at no sampling cost."; > = 0.45;
+        "fully unshadowed at no sampling cost.\n"; > = 0.45;
 uniform float EFX_AO_ShadowDirectionY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Light Direction Y"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Vertical component of the screen-space light direction\n"
         "(see Light Direction X). Negative values move the march\n"
         "toward the top of the screen - texture-space Y points\n"
-        "down."; > = -0.45;
+        "down.\n"; > = -0.45;
 uniform float EFX_AO_ShadowDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Distance"; ui_min = 0.005; ui_max = 0.2; ui_step = 0.005; ui_tooltip =
         "Total screen-space march distance toward the light, in\n"
         "normalized UV units, split evenly across the shadow\n"
         "samples (the march core is linear). Longer distances catch\n"
         "occluders farther from the receiver at the same sample\n"
         "cost; the penumbra half-width grows quadratically with the\n"
-        "marched distance."; > = 0.05;
+        "marched distance.\n"; > = 0.05;
 uniform float EFX_AO_ShadowStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "How strongly occluded pixels darken. 0 bypasses the shadow\n"
         "march entirely (the term resolves to fully unshadowed at\n"
-        "no sampling cost)."; > = 0.6;
+        "no sampling cost).\n"; > = 0.6;
 uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Penumbra Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Simulated penumbra: per-step march offsets widen\n"
         "quadratically with distance so occluder edges soften like\n"
         "physically penumbral shadows. 0 gives hard contact\n"
-        "shadows."; > = 0.5;
+        "shadows.\n"; > = 0.5;
 uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Spread & Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Reduces the occlusion term in already-dark regions\n"
         "(prevents deep-shadow crushing and detail loss) while\n"
         "preserving full occlusion in midtones and bright regions\n"
         "where shadows are most visible. Lets raytraced shadows\n"
         "integrate naturally without excessive darkening of\n"
-        "midtones, deep shadows, or the general environment."; > = 0.0;
+        "midtones, deep shadows, or the general environment.\n"; > = 0.0;
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
 // shared EFX_RT_ShellBlocker contract) is the SIGMA/RTGI-lineage upgrade of
@@ -405,13 +406,13 @@ uniform int EFX_AO_ShadowMarchCore < ui_category = "Shadow Casting"; ui_label = 
         "Opt-in march cores for the directional shadow term.\n"
         "Screen-Space (UV March): a linear UV march with quadratic\n"
         "perpendicular penumbra spread and frame-stable\n"
-        "interleaved-gradient dither (default)."; > = 0;
+        "interleaved-gradient dither (default).\n"; > = 0;
 uniform float EFX_AO_ShadowThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Shell Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the View-Space (Shared Core) shadow\n"
         "march, in normalized view depth (a fraction of the far\n"
         "plane - the same unit the GTAO Occluder Thickness control\n"
         "uses): how far in front of a blocker's visible depth the\n"
-        "shared occluder-shell test still counts it."; > = 0.01;
+        "shared occluder-shell test still counts it.\n"; > = 0.01;
 uniform float EFX_AO_ShadowPenumbraSpan < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Penumbra Span"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Penumbra-widening span of the View-Space (Shared Core)\n"
         "shadow march (the shared foundation's influence law): each\n"
@@ -419,11 +420,11 @@ uniform float EFX_AO_ShadowPenumbraSpan < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "along the march, so blockers near the receiver shade at\n"
         "full strength and blockers at the ray's end shade weakly -\n"
         "contact shadows stay crisp while distant occluders soften\n"
-        "physically."; > = 0.5;
+        "physically.\n"; > = 0.5;
 uniform bool EFX_AO_ShadowBlueNoise < ui_category = "Shadow Casting"; ui_label = "Blue-Noise Stride Decorrelation"; ui_tooltip =
         "Uses blue-noise samples to vary march strides across\n"
         "pixels and frames, reducing visible banding. Applies only\n"
-        "to the View-Space Shared Core shadow march."; > = false;
+        "to the View-Space Shared Core shadow march.\n"; > = false;
 
 // ===========================================================================
 // Hidden source uniforms
@@ -443,13 +444,13 @@ uniform bool  EFX_AO_DepthAvailable < source = "bufready_depth"; hidden = true; 
 uniform bool EFX_AO_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.";  ui_category_closed = 1;> = false;
+        "settings.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
         "Selects how this effect is composited with the source\n"
         "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation."; > = 0;
+        "modes apply the selected blend operation.\n"; > = 0;
 uniform float EFX_AO_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Final mix between the game image and the AO-shaded result."; > = 1.0;
+        "Final mix between the game image and the AO-shaded result.\n"; > = 1.0;
 
 // Film Grain group (Override toggle first; the local grain rides this effect's
 // own output inside its region while ON - the framework's global full-screen
@@ -457,51 +458,51 @@ uniform float EFX_AO_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending";
 uniform bool EFX_AO_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";  ui_category_closed = 1;> = false;
+        "the Framework grain settings.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system."; > = 0;
+        "match the Framework grain system.\n"; > = 0;
 uniform float EFX_AO_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
+        "the grain (0 bypasses before any noise evaluation).\n"; > = 0.0;
 uniform float EFX_AO_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
         "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels."; > = 1.0;
+        "size in pixels.\n"; > = 1.0;
 uniform float EFX_AO_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Anchor - only\n"
         "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on."; > = 0.18;
+        "the grain response is centered on.\n"; > = 0.18;
 uniform float EFX_AO_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Shadow Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out."; > = 0.18;
+        "below the anchor the grain response fades out.\n"; > = 0.18;
 uniform float EFX_AO_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out."; > = 0.5;
+        "above the anchor the grain response fades out.\n"; > = 0.5;
 uniform float EFX_AO_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Grain Color\n"
         "Decorrelation - only active when Override Film Grain is\n"
         "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain."; > = 0.0;
+        "per-channel dye-layer grain.\n"; > = 0.0;
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 uniform bool  EFX_AO_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
+        "settings.\n";  ui_category_closed = 1;> = false;
 uniform int   EFX_AO_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized depth."; > = 0;
+        "linearized depth.\n"; > = 0;
 uniform float EFX_AO_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset."; > = 0.0;
+        "Near culling point for the Custom Range preset.\n"; > = 0.0;
 uniform float EFX_AO_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset."; > = 1.0;
+        "Far culling point for the Custom Range preset.\n"; > = 1.0;
 uniform float EFX_AO_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points."; > = 0.02;
+        "Width of the smooth transition at both culling points.\n"; > = 0.02;
 
 // Ray Tracing group (shared contract with the other Lighting effects; the
 // traversal, jitter, ray generation and normal reconstruction live in
@@ -511,9 +512,13 @@ uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle
         "implementation (selected below) regardless of the global\n"
         "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
         "override IS the enable - there is no separate local Enable\n"
-        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
+        "Ray Tracing toggle.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Contact Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
-        "Selects the stochastic AO visibility estimator from simpler\\nto more advanced: contact rays, extended-range and exponential\\nmarching, hierarchical Hi-Z traversal, secondary hemisphere\\nvisibility, then temporal contact and temporal Hi-Z estimates.\n"; > = 0;
+        "Selects the stochastic AO visibility estimator from simpler\\\n"
+        "to more advanced: contact rays, extended-range and exponential\\\n"
+        "marching, hierarchical Hi-Z traversal, secondary hemisphere\\\n"
+        "visibility, then temporal contact and temporal Hi-Z estimates.\n"
+        "\n"; > = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_AO_RTImplementation_Stable()
@@ -537,31 +542,31 @@ uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tr
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
         "enabled; otherwise the framework global from 'EchelonFX |\n"
-        "Framework' is inherited."; > = 1.0;
+        "Framework' is inherited.\n"; > = 1.0;
 
 uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables optional temporal decorrelation for the\n"
         "standard AO estimators. Temporal Contact Rays and Temporal\n"
         "Hi-Z Visibility Rays retain the intrinsic per-frame\n"
         "rotation they had before this selector change, using the\n"
-        "IGN phase when Off is selected."; > = 0;
+        "IGN phase when Off is selected.\n"; > = 0;
 uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below are implementation-specific advanced parameters that\n"
         "apply only to selected ray-tracing implementations above.\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "This header is inert and has no effect on the image.\n"; > = 0;
 uniform float EFX_AO_HiZThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hi-Z Thickness Window"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Depth-thickness window of the Hi-Z Visibility Rays\n"
         "implementation, as a fraction of the current position's\n"
         "view depth: how far surfaces extend behind their visible\n"
         "edge when testing the conservative-leap and hit\n"
-        "conditions."; > = 0.6;
+        "conditions.\n"; > = 0.6;
 uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Strength of the depth-aware bilateral spatial filter\n"
         "applied to the temporally-resolved payload in the\n"
         "composite stage (after temporal accumulation). Reduces the\n"
         "per-pixel stochastic noise that causes jittering and\n"
-        "flickering when ray tracing is enabled."; > = 0.0;
+        "flickering when ray tracing is enabled.\n"; > = 0.0;
 
 uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
@@ -570,21 +575,21 @@ uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_
         "group. Disabled by default: the effect follows the\n"
         "framework's global Enable Adaptive Sampling master switch.\n"
         "Preset-stored per-effect values are kept and reapply the\n"
-        "moment this is enabled.";  ui_category_closed = 1;> = false;
+        "moment this is enabled.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
         "Opt-in adaptive sample budgeting for the AO ring, the ray\n"
         "march, the Ground-Truth GTAO step budget and the\n"
         "screen-space shadow march. Edge modes reuse cached depth\n"
         "taps; frame-time guard uses ReShade's last-frame time, not\n"
-        "GPU-only timing."; > = 0;
+        "GPU-only timing.\n"; > = 0;
 uniform float EFX_AO_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
         "starts reducing samples; requires a non-fixed sampling\n"
-        "policy."; > = 16.7;
+        "policy.\n"; > = 16.7;
 uniform float EFX_AO_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Minimum Sample Budget Ratio"; ui_min = 0.25; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Lower bound on the sample budget under frame-time\n"
         "pressure, as a ratio of the requested count (clamped to\n"
-        "0.25-1.0)."; > = 0.5;
+        "0.25-1.0).\n"; > = 0.5;
 
 // Motion Vectors group (consumer side of the shared framework provider; the
 // temporal implementations (Temporal Contact Rays, Temporal Hi-Z Visibility
@@ -600,7 +605,7 @@ uniform float EFX_AO_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform bool EFX_AO_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect uses its own Motion Vectors\n"
         "settings (below) instead of the global settings published\n"
-        "by the Framework.";  ui_category_closed = 1;> = false;
+        "by the Framework.\n";  ui_category_closed = 1;> = false;
 uniform float EFX_AO_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
         "vectors' confidence, applied while 'Override Motion\n"
@@ -608,44 +613,44 @@ uniform float EFX_AO_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "M
         "reprojections harder - fewer ghosting artifacts at the\n"
         "cost of more pixels falling back to the current-frame\n"
         "estimate (which reads as more visible stochastic noise\n"
-        "there)."; > = 0.5;
+        "there).\n"; > = 0.5;
 uniform float EFX_AO_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "How much of the previous-frame occlusion the temporal\n"
         "implementations (all ray-traced AO modes) carry forward.\n"
         "The effective feedback is this value multiplied by Camera\n"
         "Movement Response; deterministic AO remains current-frame\n"
-        "only."; > = 0.85;
+        "only.\n"; > = 0.85;
 uniform int EFX_AO_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
         "same nine neighborhood fetches in both modes). Padded\n"
         "Range (default) is the classic [min, max] box widened by\n"
-        "25% of its range per side."; > = 0;
+        "25% of its range per side.\n"; > = 0;
 uniform float EFX_AO_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Adaptive Feedback"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Divergence-driven reduction of the history blend: when the\n"
         "history diverges from the current-frame occlusion, the\n"
         "feedback drops toward 80% of the History Weight, so\n"
         "genuinely changing occlusion re-converges faster without\n"
-        "lowering the noise resolution of static areas."; > = 0.0;
+        "lowering the noise resolution of static areas.\n"; > = 0.0;
 uniform float EFX_AO_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Motion-distance decay of the history blend: a reprojection\n"
         "that moves the history fetch far across the frame (256 px\n"
         "or more at full gain) receives no history at all, cutting\n"
         "the smear trails a noisy vector leaves on fast pans. 0\n"
         "keeps the fixed EMA (default). Applies to all RT\n"
-        "implementations."; > = 0.0;
+        "implementations.\n"; > = 0.0;
 uniform float EFX_AO_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Sharpened history resample (Catmull-Rom, applied as a\n"
         "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
         "bilinear resample): reduces the temporal blur cascade on\n"
         "high-feedback configurations. 0 (the default) keeps the\n"
-        "bilinear resample; 1 applies the full sharpening."; > = 0.0;
+        "bilinear resample; 1 applies the full sharpening.\n"; > = 0.0;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_AO_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
         "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "follows the Framework settings.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
@@ -653,20 +658,20 @@ uniform int EFX_AO_DebandMode < ui_category = "Debanding & Dithering"; ui_label 
         "enabled. Off costs nothing; Standard runs one neighborhood\n"
         "pass at the resolved sampling quality; Advanced runs two\n"
         "passes, the second at a doubled radius, for wider banding\n"
-        "steps."; > = 0;
+        "steps.\n"; > = 0;
 uniform float EFX_AO_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "strength' slider: how far threshold-accepted neighborhood\n"
         "evidence may pull this effect's output toward the local\n"
         "average. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled."; > = 0.75;
+        "Dithering' is enabled.\n"; > = 0.75;
 uniform float EFX_AO_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Banding\n"
         "detection threshold' slider, in LSB units of the resolved\n"
         "output bit depth: samples within this distance count as\n"
         "banding evidence, anything beyond is preserved as detail.\n"
         "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "enabled.\n"; > = 1.0;
 uniform int EFX_AO_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Sampling\n"
         "quality' selector: Performance and Balanced sample 4 taps\n"
@@ -674,30 +679,30 @@ uniform int EFX_AO_DebandSampling < ui_category = "Debanding & Dithering"; ui_la
         "taps) with Ultra fading acceptance smoothly. Global\n"
         "follows the shared quality level of the 'EchelonFX |\n"
         "Framework' effect. Applies only while 'Override Debanding\n"
-        "& Dithering' is enabled."; > = 4;
+        "& Dithering' is enabled.\n"; > = 4;
 uniform int EFX_AO_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "system' selector, applied to this effect's composite\n"
         "output after debanding: Off, Ordered (deterministic 8x8\n"
         "Bayer) or Blue Noise (the framework-shared\n"
-        "high-pass-ranked dither tile, point-sampled and tiled)."; > = 0;
+        "high-pass-ranked dither tile, point-sampled and tiled).\n"; > = 0;
 uniform float EFX_AO_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "strength' slider: 1.0 is the classic full-scale dither\n"
         "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
+        "only while 'Override Debanding & Dithering' is enabled.\n"; > = 1.0;
 uniform int EFX_AO_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Output bit\n"
         "depth' selector: Auto resolves through ReShade's runtime\n"
         "macros (reported back-buffer depth, 10 bits on the HDR10\n"
         "encodings, half an FP16 mantissa step on scRGB); the\n"
         "manual entries override the detection. Applies only while\n"
-        "'Override Debanding & Dithering' is enabled."; > = 0;
+        "'Override Debanding & Dithering' is enabled.\n"; > = 0;
 
 uniform int EFX_AO_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0AO / Shadow / Depth\0Indoor/Outdoor Classifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Selects diagnostic views for stored occlusion, shadow\n"
         "contribution, depth, estimator output, and shared\n"
-        "debanding/dithering.";  ui_category_closed = 1;> = 0;
+        "debanding/dithering.\n";  ui_category_closed = 1;> = 0;
 
 // Screen-space shadows with penumbra, marched toward a screen-space light
 // direction (relative-depth weighting after the directional visibility idea). A sample that
@@ -2784,7 +2789,7 @@ technique EchelonFX_AmbientOcclusion <
         "* deterministic screen-space and optional stochastic   *\n"
         "* ray-traced estimators.                               *\n"
         "*                                                      *\n"
-        "* Implementations:\n"
+        "* Implementations:                                       *\n"
         "* 1. Screen-Space AO: Compact SSAO, Horizon-Weighted     *\n"
         "* SSAO, Short-Range Contact AO, Depth-Bilateral AO,      *\n"
         "* Multi-Radius SSAO, Ground-Truth GTAO, HBAO+,           *\n"
@@ -2795,9 +2800,10 @@ technique EchelonFX_AmbientOcclusion <
         "* Visibility Rays, Hemisphere Multi-Bounce Rays,         *\n"
         "* Temporal Contact Rays, and Temporal Hi-Z Visibility    *\n"
         "* Rays.                                                  *\n"
-        "Usage:                                               *\n"
+        "* Usage:                                                 *\n"
         "* Requires usable depth. Ray tracing and temporal      *\n"
         "* estimators require the corresponding Framework       *\n"
+        "\n"
         "\n"; temporal modes use motion data and         *\n"
         "* history.                                             *\n"
         "*                                                      *\n"
