@@ -1806,10 +1806,10 @@ One complete parent group per light slot: the `Enable Virtual Light N` toggle op
 Complete rewrite hosting **six implementations** behind one shared settings contract. Each implementation adapts its own march core into the ReShade pass convention (the Hi-Z Conservative core's RTF thickness/roughness prepass, then Estimate → Composite → Store), uses Framework motion publication for validated temporal consumers, and shares the frame-tagged reflection history. Full-resolution targets are used throughout. The Reflections primary group contains Implementation, Quality, Strength and Intensity; the remaining settings are filed under the six radio subgroups below. The technique ships `enabled = false`.
 
 **Implementation selector** — `EFX_SSR_Implementation` — *Implementation*:
-0. **Stochastic SSR** — jittered view-space mirror march, dynamic thickness, bisection refinement and distance/edge fade.
-1. **Adaptive Thickness SSR** — adaptive hit thickness with grazing compensation and surface-target gating.
-2. **Linear Trace SSR** — minimal linear mirror march with a stride-consistent thickness band and first-hit-wins behavior.
-3. **Exponential Trace SSR** — exponential stride, Bayer/stratified phase fusion, refinement and grazing/distance fades.
+0. **Linear Trace SSR** — minimal linear mirror march with a stride-consistent thickness band and first-hit-wins behavior.
+1. **Exponential Trace SSR** — exponential stride, Bayer/stratified phase fusion, refinement and grazing/distance fades.
+2. **Stochastic SSR** — jittered view-space mirror march, dynamic thickness, bisection refinement and distance/edge fade.
+3. **Adaptive Thickness SSR** — adaptive hit thickness with grazing compensation and surface-target gating.
 4. **Glossy Blend SSR** — roughness-driven mirror/hemisphere direction blending with decorrelated sampling.
 5. **Hi-Z Conservative SSR** — pixel-scaled direct-depth DDA with a thickness/roughness prepass and conservative hit validation.
 
@@ -1822,11 +1822,11 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_Intensity`** *(float/slider)* — **Intensity**: brightness multiplier on reflected hit color; 1 is natural, higher values strengthen the reflection contribution.
 
 ### Reflections : Surface Eligibility & Source
-- **`EFX_SSR_SurfaceTarget`** *(int/combo)* — **Surface Target Mode**: receiver orientation filter: All / Floors / Walls / Ceilings / Floors + Ceilings.
+- **`EFX_SSR_SurfaceTarget`** *(int/combo)* — **Surface Target Mode**: All / Floors / Walls / Ceilings / Floors + Ceilings / Floors + Walls / Walls + Ceiling receiver-orientation masks.
 - **`EFX_SSR_SurfaceAngle`** *(float/slider)* — **Surface Angle Threshold**: `|normal.y|` boundary used to classify floors, walls and ceilings.
-- **`EFX_SSR_ReflectionSource`** *(int/combo)* — **Reflection Source**: Current Frame or Pristine Frame capture.
+- **`EFX_SSR_ReflectionSource`** *(int/combo)* — **Reflection Source**: Current Frame (reference; includes earlier suite lighting) or Pristine Frame capture.
 - **`EFX_SSR_EnvironmentColor`** *(float3/color)* — **Environment Color**: fallback fill for rays without a geometry hit or sky fallback; black is neutral.
-- **`EFX_SSR_SkyFallback`** *(bool/toggle)* — **Sky Fallback**: enables the sky-color fallback for misses.
+- **`EFX_SSR_SkyFallback`** *(int/combo)* — **Sky Fallback**: Off / Pristine Frame / Environment Color. Applies to rays that exit the frame pointing upward.
 - **`EFX_SSR_SourceClamp`** *(float/slider)* — **Source Brightness Limit**: bounds reflected sample luminance relative to receiver luminance; 0 disables the clamp.
 - **`EFX_SSR_ReflectionThreshold`** *(float/slider)* — **Reflection Brightness Threshold**: attenuates reflected sources below the selected luminance threshold; 0 is neutral.
 
@@ -1845,7 +1845,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 
 ### Reflections : Surface Reconstruction & Filtering
 - **`EFX_SSR_Detail`** *(float/slider)* — **Detail**: backbuffer-luminance-gradient perturbation of the geometric surface normal.
-- **`EFX_SSR_DetailFrameSource`** *(int/combo)* — **Detail Frame Source**: chooses which frame color contributes to the detail-gradient reconstruction.
+- **`EFX_SSR_UsePristineFrame`** *(int/combo)* — **Detail Frame Source**: Current Frame or Pristine Frame; selects the image whose luminance gradients perturb the traced surface normal.
 - **`EFX_SSR_DetailRadius`** *(float/slider)* — **Detail Radius**: luminance-gradient tap spacing.
 - **`EFX_SSR_NormalRadius`** *(float/slider)* — **Normal Sample Radius**: spacing of the depth differences used to reconstruct the trace normal.
 - **`EFX_SSR_NormalAwareFilter`** *(float/slider)* — **Normal-Aware Filter**: weights spatial filtering by normal agreement to preserve geometry boundaries.
@@ -1853,6 +1853,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_ConeTracing`** *(bool/toggle)* — **Roughness Cone Tracing**: samples the shared scene mip pyramid at a roughness-cone LOD; requires the Global Illumination scene-pyramid producer, with freshness-gated full-resolution fallback.
 - **`EFX_SSR_SurfaceRoughness`** *(float/slider)* — **Surface Roughness**: grazing-angle roughness modulation that softens reflections on shallow-angle surfaces.
 - **`EFX_SSR_BentNormalBias`** *(float/slider)* — **Bent Normal Guidance**: roughness-scaled guidance toward the shared AO bent-normal bus; 0 is neutral.
+- **`EFX_SSR_SpecularOcclusion`** *(float/slider)* — **Specular Occlusion**: reduces reflected hit radiance where the shared AO bent-normal data indicates occlusion; requires Ambient Occlusion to publish bent normals.
 
 ### Reflections : Hit Confidence & Edge Validation
 - **`EFX_SSR_ConfidenceThreshold`** *(float/slider)* — **Confidence Threshold**: rejects hits whose per-implementation confidence is below the selected value; 0 retains reference hits.

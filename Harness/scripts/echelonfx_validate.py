@@ -1501,6 +1501,82 @@ def validate(root: Path) -> dict[str, Any]:
     check(all(name in reflection_actual and "### " + name in reflection_doc for name in reflection_headers),
           "EFFECT_CATALOG.md Reflections subgroup headings must match all six live source subgroup labels")
 
+    reflection_items = [
+        "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
+        "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+    ]
+    check(selector_items(reflection_source, "EFX_SSR_Implementation") == reflection_items,
+          "Reflections selector must retain the live source order from Linear Trace through Hi-Z Conservative")
+    check(stable_mapping(reflection_source, "EFX_SSR_Implementation_Stable") ==
+          {0: 2, 1: 3, 2: 0, 3: 1, 4: 4, 5: 5},
+          "Reflections ranked UI choices must map to the intended stable internal estimator identifiers")
+
+    expected_reflection_groups = {
+        "Primary": [
+            "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Strength", "EFX_SSR_Intensity",
+        ],
+        "Reflections : Surface Eligibility & Source": [
+            "EFX_SSR_SurfaceTarget", "EFX_SSR_SurfaceAngle", "EFX_SSR_ReflectionSource",
+            "EFX_SSR_EnvironmentColor", "EFX_SSR_SkyFallback", "EFX_SSR_SourceClamp",
+            "EFX_SSR_ReflectionThreshold",
+        ],
+        "Reflections : Camera Projection": [
+            "EFX_SSR_FOVSource", "EFX_SSR_FieldOfView", "EFX_SSR_FieldOfViewAxis",
+        ],
+        "Reflections : Ray Geometry & Sampling": [
+            "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
+            "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
+        ],
+        "Reflections : Surface Reconstruction & Filtering": [
+            "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame", "EFX_SSR_DetailRadius",
+            "EFX_SSR_NormalRadius", "EFX_SSR_NormalAwareFilter", "EFX_SSR_FilterRadius",
+            "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness", "EFX_SSR_BentNormalBias",
+            "EFX_SSR_SpecularOcclusion",
+        ],
+        "Reflections : Hit Confidence & Edge Validation": [
+            "EFX_SSR_ConfidenceThreshold", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
+        ],
+        "Reflections : Fresnel & Composite Response": [
+            "EFX_SSR_FresnelExponent", "EFX_SSR_F0",
+        ],
+    }
+    actual_reflection_groups = {"Primary": []}
+    active_reflection_group = "Primary"
+    for uniform_match in re.finditer(
+        r"uniform\s+\w+\s+(\w+)\s*<(?P<attrs>[\s\S]*?)>\s*=\s*[^;]+;",
+        reflection_source,
+    ):
+        uniform_name = uniform_match.group(1)
+        attrs = uniform_match.group("attrs")
+        header_match = re.search(r'ui_text\s*=\s*"\\n([^"]+)"', attrs)
+        if header_match:
+            active_reflection_group = header_match.group(1)
+            actual_reflection_groups.setdefault(active_reflection_group, [])
+            continue
+        if 'ui_category = "Reflections"' in attrs:
+            actual_reflection_groups.setdefault(active_reflection_group, []).append(uniform_name)
+
+    check(actual_reflection_groups == expected_reflection_groups,
+          "Reflections controls must remain in their exact primary/subgroup order, including Specular Occlusion and Detail Frame Source")
+
+    for control_name in (
+        "EFX_SSR_SurfaceTarget", "EFX_SSR_SkyFallback", "EFX_SSR_ReflectionSource",
+        "EFX_SSR_UsePristineFrame", "EFX_SSR_SpecularOcclusion",
+    ):
+        check(control_name in reflection_doc,
+              f"EFFECT_CATALOG.md Reflections section must document live control {control_name}")
+
+    check(selector_items(reflection_source, "EFX_SSR_SurfaceTarget") ==
+          ["All", "Floors", "Walls", "Ceilings", "Floors + Ceilings", "Floors + Walls", "Walls + Ceiling"],
+          "Reflections Surface Target Mode must retain all seven live receiver masks")
+    check(selector_items(reflection_source, "EFX_SSR_SkyFallback") ==
+          ["Off", "Pristine Frame", "Environment Color"],
+          "Reflections Sky Fallback must retain Off, Pristine Frame and Environment Color")
+    check(selector_items(reflection_source, "EFX_SSR_UsePristineFrame") ==
+          ["Current Frame", "Pristine Frame"],
+          "Reflections Detail Frame Source must retain Current Frame and Pristine Frame")
+
+
 
     check("PNG tier family merges to one profile with detected tiers in ascending order" in catalog_source,
           "native catalog self-test must validate PNG-only LUT tier-family grouping")
