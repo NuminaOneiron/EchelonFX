@@ -2867,6 +2867,11 @@ def validate(root: Path) -> dict[str, Any]:
                 continue
             first_pass = texture_spec.get("firstPass")
             last_pass = texture_spec.get("lastPass")
+            # An omitted interval means conservatively live for the whole
+            # technique. This is used by Framework resources whose consumers
+            # extend into later effect techniques; do not narrow that lifetime.
+            if first_pass is None and last_pass is None:
+                continue
             valid_interval = (
                 isinstance(first_pass, int) and not isinstance(first_pass, bool)
                 and isinstance(last_pass, int) and not isinstance(last_pass, bool)
@@ -2875,7 +2880,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(valid_interval,
                   f"{eid}/{texture_spec.get('name', '<unnamed>')}: resource lifetime "
                   f"[{first_pass}, {last_pass}] must fit the {len(technique_passes)} "
-                  f"zero-based technique passes")
+                  f"zero-based technique passes (or omit both endpoints to declare full-technique lifetime)")
         # Every visible control must explain its behavior in ReShade's UI.
         # Runtime/source uniforms are hidden, while ui_text radio declarations
         # are intentional section headings rather than interactive controls.
