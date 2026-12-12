@@ -739,7 +739,7 @@ void EFX_SSGI_CameraTangentPair(bool frameworkActive, float frameworkFov,
 // Gather Offset Response pass: smooth the depth-scaled footprint before
 // the deterministic gather evaluates any sample positions. The persistent
 // R16F target is updated with fixed-function blending, so this pass never
-// samples from the texture it is writing. Existing History stores only the
+// samples from the texture it is writing. GatherOffsetMetaHistory stores only the
 // previous receiver depth/tag metadata while ray tracing is disabled.
 float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -753,7 +753,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         return 0.0.xxxx;
 
     const float centerDepth = EFX_SampleDepth(uv);
-    // Sky/no-receiver pixels preserve their scalar history. StorePS poisons
+    // Sky/no-receiver pixels preserve their scalar history. the metadata store poisons
     // their depth/tag metadata, so a later surface entering this pixel forces
     // a full reset rather than inheriting the old radius.
     if (centerDepth >= 0.99999)

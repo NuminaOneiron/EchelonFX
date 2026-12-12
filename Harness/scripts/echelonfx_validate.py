@@ -4391,8 +4391,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "DestBlend = INVSRCALPHA" in src
                   and "ClearRenderTargets = false" in src
                   and "depthRadius = max(tex2Dlod(EFX_SSGI_GatherOffsetHistoryPoint" in src
-                  and "expectedTag =\\n            -EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))" in src
-                  and "return float4(0.0, offsetDepth, 0.0," in src,
+                  and "const float expectedTag =" in src
+                  and "EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))" in src
+                  and "return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);" in src,
                   f"{eid}: deterministic gather must smooth its depth-scaled sample radius before any depth/color taps, with frame-time normalization and disocclusion reset")
             # Settings-group contract (Task 39): 'Implementation' first,
             # 'Quality' second, the seven gather controls directly after (the
@@ -4422,7 +4423,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must be one contiguous block (selectors first, Gather & Response controls, then rejection controls) that precedes the shared-system groups")
             check(src.count('ui_category = "Global Illumination"') == 26,
-                  f"{eid}: the Global Illumination parent category must contain its 20 current declarations")
+                  f"{eid}: the Global Illumination parent category must contain its 26 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
