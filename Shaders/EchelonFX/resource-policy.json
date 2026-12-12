@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "group": "EchelonFX",
-  "description": "Conservative logical texture policy for ordinary ReShade FX, including declared intermediate buffers and the per-LUT slice-grid panels (Textures/EchelonFX/LUTs, emitted beside their .cube sources). Budgets are per-effect estimates, not driver overhead or a hard VRAM quota.",
+  "description": "Conservative logical texture policy for ordinary ReShade FX, including shared USRR reservoirs, declared intermediate buffers and the per-LUT slice-grid panels (Textures/EchelonFX/LUTs, emitted beside their .cube sources). Budgets are per-effect estimates, not driver overhead or a hard VRAM quota.",
   "accounting": {
     "defaultWidth": 1920,
     "defaultHeight": 1080,
@@ -566,7 +566,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 6,
+          "lastPass": 9,
           "purpose": "Edge-preserving smoothed-normal prepass target: written by the mip-0 depth prepass as its MRT second target whenever Normal Smoothing is enabled (four cross-section normals blended weighted by depth agreement - the prefiltered-depth lineage), read by the estimate pass's GTAO and ray-traced estimators behind the same slider. The prepass work is skipped entirely at the default 0 (the target then carries the no-data sentinel and no estimator reads it)."
         },
         {
@@ -648,6 +648,46 @@
           "firstPass": 6,
           "lastPass": 6,
           "purpose": "Shared Lighting-family bent-normal bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's estimate pass writes it as the MRT second target): RG = octahedral-encoded least-occluded direction - the true arc-integral bent normal under the Ground-Truth and Solid-Angle GTAO implementations, the geometric receiver normal under AO ray tracing, the (2,2) no-data sentinel otherwise. Consumers: the Global Illumination effect's Bent Normal Guidance and the Reflections effect's Bent Normal Bias, both freshness-gated through EFX_RT_AOBusFresh and both defaulting to no bus reads (bit-identical)."
+        },
+        {
+          "name": "EFX_AO_USRR_Current",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 10,
+          "purpose": "Per-frame signed ambient-occlusion contribution handoff (original composite minus source); alpha marks valid reservoir candidates."
+        },
+        {
+          "name": "EchelonFX_AO_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent AO reservoir history: RGB selected signed contribution X, A accumulated candidate weight W. Never pooled."
+        },
+        {
+          "name": "EchelonFX_AO_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        },
+        {
+          "name": "EchelonFX_AO_USRR_HistoryNormal",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -687,14 +727,14 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries).",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries). USRR adds a per-frame signed-contribution handoff and effect-specific persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. AO's smoothed receiver normals are retained through the USRR resolve. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination.",
       "budgetMiBByResolution": {
-        "640x480": 8,
-        "1280x720": 18,
-        "1920x1080": 40,
-        "2560x1440": 70,
-        "3840x2160": 160,
-        "7681x4321": 640
+        "640x480": 17,
+        "1280x720": 43,
+        "1920x1080": 96,
+        "2560x1440": 169,
+        "3840x2160": 382,
+        "7681x4321": 1527
       }
     },
     {
@@ -786,7 +826,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 3,
-          "lastPass": 5,
+          "lastPass": 4,
           "purpose": "Per-frame diffuse-GI reservoir resolve scratch: RGB is the depth-validated spatiotemporal radiance estimate and A is bounded effective sample mass. Fully rewritten after the raw GI estimate; safe for pooling."
         },
         {
@@ -797,7 +837,7 @@
           "pooled": false,
           "firstPass": 3,
           "lastPass": 5,
-          "purpose": "Persistent diffuse-GI reservoir history: RGB is the previous frame's resolved radiance estimate and A is bounded represented sample mass. Read by resolve before being overwritten by the post-composite store. Never pooled."
+          "purpose": "Persistent diffuse-GI reservoir history: RGB stores the selected radiance candidate X and A stores accumulated candidate weight W. Represented sample mass M is packed with the history-interface version in the separate metadata plane. Read by resolve before it is overwritten after compositing. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_HistoryMeta",
@@ -807,7 +847,7 @@
           "pooled": false,
           "firstPass": 3,
           "lastPass": 6,
-          "purpose": "Persistent diffuse-GI receiver metadata: X linearized depth, Y frame tag, Z frame epoch and W packed history-interface version plus represented reservoir mass. Rejects disocclusion, stale frames and incompatible metadata after shader updates. Never pooled."
+          "purpose": "Persistent diffuse-GI receiver metadata: X = linearized receiver depth, Y = frame tag, Z = frame epoch, W = packed history-interface version plus represented sample mass M. Rejects disocclusion, stale frames, incompatible metadata and unsupported history. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_Weights",
@@ -816,8 +856,28 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 3,
-          "lastPass": 5,
+          "lastPass": 4,
           "purpose": "Per-frame weighted-reservoir candidate weight sum W, paired via MRT with selected radiance/represented mass. Used to reconstruct GI and copied into persistent history after compositing. Safe for pooling."
+        },
+        {
+          "name": "EFX_SSGI_USRR_NormalCurrent",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 3,
+          "purpose": "Per-frame octahedral receiver normal emitted alongside the GI estimate. Read by USRR temporal and four-cardinal spatial compatibility tests."
+        },
+        {
+          "name": "EchelonFX_SSGI_USRR_HistoryNormal",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 3,
+          "lastPass": 7,
+          "purpose": "Persistent octahedral receiver-normal history, reprojected with the GI reservoir. Rejects temporal candidates whose surface orientation is incompatible. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -850,14 +910,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and initially consumed only by diffuse GI. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (radiance/mass and receiver depth/frame/epoch/interface-version metadata); budgets include the three declared full-resolution RGBA16F planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings. The USRR resolve uses paired pooled scratch targets: full-resolution RGBA16F selected candidate/represented-mass state and R16F accumulated candidate weight. Persistent history stores the selected candidate and W, with receiver depth, frame tag, epoch and packed interface version/mass in a separate RGBA16F plane. This is a screen-space radiance reservoir, not path-level unbiased ReSTIR.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and consumed by diffuse GI, reflections, ambient occlusion, virtual lights, volumetric fog and volumetric dust. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (selected radiance/weight and receiver depth/frame/epoch/interface-version/mass metadata), plus a persistent RG16F octahedral receiver-normal history; budgets include the three declared full-resolution RGBA16F planes plus the GI current and persistent RG16F normal planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings. The USRR resolve uses two shared pooled scratch targets: full-resolution RGBA16F selected candidate/represented-mass state and R16F accumulated candidate weight. They are reused serially by the six consumers and are accounted once here rather than multiplied per effect. Persistent history stores selected radiance X and accumulated weight W; represented mass M is packed with the interface version in the separate RGBA16F metadata plane. GI additionally stores octahedral receiver-normal history for surface compatibility. This is a screen-space radiance reservoir, not path-level unbiased ReSTIR.",
       "budgetMiBByResolution": {
-        "640x480": 18,
-        "1280x720": 51,
-        "1920x1080": 107,
-        "2560x1440": 193,
-        "3840x2160": 427,
-        "7681x4321": 1573
+        "640x480": 21,
+        "1280x720": 59,
+        "1920x1080": 123,
+        "2560x1440": 222,
+        "3840x2160": 491,
+        "7681x4321": 1827
       }
     },
     {
@@ -934,7 +994,38 @@
       "id": "EchelonFX_VolumetricFog",
       "file": "Cinematic/EchelonFX_VolumetricFog.fx",
       "defaultBudgetMiB": 1,
-      "textures": [],
+      "textures": [
+        {
+          "name": "EFX_Fog_USRR_Current",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Per-frame signed fog contribution handoff (original composite minus source); alpha marks valid reservoir candidates."
+        },
+        {
+          "name": "EchelonFX_Fog_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent fog reservoir history: RGB selected signed contribution X, A accumulated candidate weight W. Never pooled."
+        },
+        {
+          "name": "EchelonFX_Fog_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent volumetric receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        }
+      ],
       "qualityProfiles": {
         "Performance": {
           "samples": 4
@@ -956,7 +1047,15 @@
         "appliesTo": "Scattered Fog spiral gather and the Ray Tracing path-march budgets (ray and step counts of every path-traced implementation); the analytic density models are loop-free and unaffected",
         "frameTimeSource": "frametime"
       },
-      "notes": "Single-pass, zero private textures: every implementation computes per-pixel in the composite pass (the Scattered Fog spiral is a bounded 4-16 tap loop, not a render pass). The wind/pulse/wave animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement."
+      "notes": "Single-pass, zero private textures: every implementation computes per-pixel in the composite pass (the Scattered Fog spiral is a bounded 4-16 tap loop, not a render pass). The wind/pulse/wave animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. USRR adds a per-frame signed-contribution handoff and isolated persistent radiance/weight and receiver depth/frame/epoch/interface-version/mass histories. Volumetric reuse uses depth and motion validation without surface-normal rejection. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination.",
+      "budgetMiBByResolution": {
+        "640x480": 12,
+        "1280x720": 26,
+        "1920x1080": 52,
+        "2560x1440": 89,
+        "3840x2160": 194,
+        "7681x4321": 764
+      }
     },
     {
       "id": "EchelonFX_TemporalStabilization",
@@ -1609,7 +1708,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 2,
+          "lastPass": 4,
           "purpose": "The estimate pass's MRT second target: octahedral-encoded (possibly bent-biased, bump-perturbed) trace normals - the normal-aware spatial filter's edge stop (EFX_RT_SpatialFilterNormalAware), which catches creases and corners where depth is continuous but orientation changes. Read only while Normal-Aware Filter is above 0 (the default keeps the plain depth+color bilateral, bit-identical)."
         },
         {
@@ -1621,6 +1720,46 @@
           "firstPass": 1,
           "lastPass": 3,
           "purpose": "Persistent frame-tagged history of the reflections, shared Lighting-family cross-effect bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's store pass is the writer): RGB = accumulated reflection radiance, A = exact frame tag of the writing frame. The Global Illumination effect's Cross-Effect Bounce reads the accumulated reflections at its hit pixels as additional multi-bounce evidence, freshness-gated through EFX_RT_ReflectionBusFresh (a stale bus safely skips the term). Never pooled (contents deliberately reused across frames)."
+        },
+        {
+          "name": "EFX_SSR_USRR_Current",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 5,
+          "purpose": "Per-frame signed reflection contribution handoff (original composite minus source); alpha marks valid reservoir candidates."
+        },
+        {
+          "name": "EchelonFX_SSR_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent reflection reservoir history: RGB selected signed contribution X, A accumulated candidate weight W. Never pooled."
+        },
+        {
+          "name": "EchelonFX_SSR_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        },
+        {
+          "name": "EchelonFX_SSR_USRR_HistoryNormal",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -1653,21 +1792,81 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset.",
+      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset. USRR adds a per-frame signed-contribution handoff and effect-specific persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination; SSR reuses those textures after the GI technique completes.",
       "budgetMiBByResolution": {
-        "640x480": 8,
-        "1280x720": 24,
-        "1920x1080": 48,
-        "2560x1440": 88,
-        "3840x2160": 192,
-        "7681x4321": 720
+        "640x480": 17,
+        "1280x720": 49,
+        "1920x1080": 104,
+        "2560x1440": 187,
+        "3840x2160": 414,
+        "7681x4321": 1607
       }
     },
     {
       "id": "EchelonFX_VirtualLights",
       "file": "Lighting/EchelonFX_VirtualLights.fx",
       "defaultBudgetMiB": 1,
-      "textures": []
+      "textures": [
+        {
+          "name": "EFX_VL_USRR_NormalCurrent",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 4,
+          "purpose": "Per-frame octahedral receiver normals produced by the USRR normal prepass for surface-compatibility checks."
+        },
+        {
+          "name": "EFX_VL_USRR_Current",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 5,
+          "purpose": "Per-frame signed virtual-light contribution handoff (original composite minus source); alpha marks valid reservoir candidates."
+        },
+        {
+          "name": "EchelonFX_VL_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent virtual-light reservoir history: RGB selected signed contribution X, A accumulated candidate weight W. Never pooled."
+        },
+        {
+          "name": "EchelonFX_VL_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        },
+        {
+          "name": "EchelonFX_VL_USRR_HistoryNormal",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
+        }
+      ],
+      "budgetMiBByResolution": {
+        "640x480": 14,
+        "1280x720": 33,
+        "1920x1080": 68,
+        "2560x1440": 117,
+        "3840x2160": 258,
+        "7681x4321": 1017
+      },
+      "notes": " USRR adds a per-frame signed-contribution handoff, a small normal prepass and isolated persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination."
     },
     {
       "id": "EchelonFX_VolumetricDust",
@@ -1685,6 +1884,36 @@
           "purpose": "Dust mote sprite sheet (the 4x4 textured-mote atlas, source-backed EFX_DustMoteSet.png): the composite's textured-mote pathway samples it per march step while the procedural radial falloff is not selected. Unpooled: source-backed static content.",
           "dimensionType": "fixed2d",
           "depth": 1
+        },
+        {
+          "name": "EFX_Dust_USRR_Current",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Per-frame signed dust contribution handoff (original composite minus source); alpha marks valid reservoir candidates."
+        },
+        {
+          "name": "EchelonFX_Dust_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent dust reservoir history: RGB selected signed contribution X, A accumulated candidate weight W. Never pooled."
+        },
+        {
+          "name": "EchelonFX_Dust_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 3,
+          "purpose": "Persistent volumetric receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -1708,7 +1937,15 @@
         "appliesTo": "Ray Tracing path-traced layer only (ray and step budgets; the haze and mote marches keep the quality-ladder step count)",
         "frameTimeSource": "frametime"
       },
-      "notes": "Two volumetric elements (Dust Haze, Dust Motes) marched in the single composite pass (the quality ladder scales the march steps 8/12/16/20; the Ray Tracing path-traced layer adds the shared estimator's rays 2/2/3/4 x steps 3/4/6/8 ladder). One private texture: the 256x256 RGBA8 mote sprite atlas (source-backed, sampled only while the textured-mote pathway is selected). The wind/gust animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement."
+      "notes": "Two volumetric elements (Dust Haze, Dust Motes) marched in the single composite pass (the quality ladder scales the march steps 8/12/16/20; the Ray Tracing path-traced layer adds the shared estimator's rays 2/2/3/4 x steps 3/4/6/8 ladder). One private texture: the 256x256 RGBA8 mote sprite atlas (source-backed, sampled only while the textured-mote pathway is selected). The wind/gust animation is procedural (hash-based value noise + trigonometry on the timer source) and allocates nothing. Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. USRR adds a per-frame signed-contribution handoff and isolated persistent radiance/weight and receiver depth/frame/epoch/interface-version/mass histories. Volumetric reuse uses depth and motion validation without surface-normal rejection. The existing fixed 256x256 RGBA8 mote atlas remains included in the declared-footprint budget. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination.",
+      "budgetMiBByResolution": {
+        "640x480": 12,
+        "1280x720": 26,
+        "1920x1080": 52,
+        "2560x1440": 89,
+        "3840x2160": 195,
+        "7681x4321": 764
+      }
     }
   ],
   "performancePolicies": {
