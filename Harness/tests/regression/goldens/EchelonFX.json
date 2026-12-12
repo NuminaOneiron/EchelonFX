@@ -1171,6 +1171,7 @@
     "EFX_SSR_AdaptiveFeedback",
     "EFX_SSR_BentNormalBias",
     "EFX_SSR_Blend",
+    "EFX_SSR_CameraProjectionHeader",
     "EFX_SSR_CatmullRomHistory",
     "EFX_SSR_CompositeResponseHeader",
     "EFX_SSR_ConeTracing",
@@ -7956,6 +7957,10 @@
         "Pin Light",
         "Hard Mix"
       ]
+    },
+    {
+      "n": "EFX_SSR_CameraProjectionHeader",
+      "d": "0"
     },
     {
       "n": "EFX_SSR_CatmullRomHistory",

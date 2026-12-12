@@ -162,10 +162,6 @@ uniform int EFX_SSR_Quality <
         "at higher GPU cost. Global follows Framework Quality.";
 > = 1;
 
-uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Composite Response"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure composite response."; > = 0;
-
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
     ui_tooltip =
@@ -182,31 +178,10 @@ uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
         "reflections.";
 > = 1.0;
 
-uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Reflection Exponent"; ui_min = 1.0; ui_max = 10.0; ui_step = 0.1;
-    ui_tooltip =
-        "Schlick angle-falloff power applied in the composite. 5 is\n"
-        "the physical value and the default; higher values restrict\n"
-        "reflections to very flat grazing angles, lower values\n"
-        "spread them across the surface. Glossy Blend uses a\n"
-        "roughness-lerped exponent (lerp(4, 0, roughness)) instead\n"
-        "of this value, so rough glossy surfaces keep full-strength\n"
-        "Fresnel.";
-> = 5.0;
-
-uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Base Reflectivity (F0)"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
-    ui_tooltip =
-        "Normal-incidence reflectivity of the Schlick term shared\n"
-        "by every implementation. 0.04 is the dielectric default.\n"
-        "Typical values: Stochastic SSR 1.0 (mirror), Adaptive\n"
-        "Thickness SSR 0.5 (dielectric), Exponential Trace SSR\n"
-        "0.04, Glossy Blend SSR 0.05.";
-> = 0.04;
-
 uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure surface eligibility & source."; > = 0;
+        "Section label, not a functional control: the settings below\n"
+        "select eligible receiving surfaces and reflection sources,\n"
+        "provide miss fallbacks, and condition source radiance."; > = 0;
 
 uniform int EFX_SSR_SurfaceTarget <
     ui_category = "Reflections"; ui_label = "Surface Target Mode"; ui_type = "combo";
@@ -261,9 +236,26 @@ uniform int EFX_SSR_SkyFallback <
         "fetches the sky there.";
 > = 0;
 
-uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure ray geometry & sampling."; > = 0;
+uniform float EFX_SSR_SourceClamp < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Source Brightness Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25;
+    ui_tooltip =
+        "Bounds the reflected sample's luminance to this multiple\n"
+        "of the receiving surface's own. 0 (default) is off.";
+> = 0.0;
+
+uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Reflection Brightness Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Pixel brightness threshold controlling which source pixels\n"
+        "are eligible to be reflected. Only source pixels whose\n"
+        "luminance exceeds this threshold contribute fully.";
+> = 0.0;
+
+uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "define the camera projection used to reconstruct view-space\n"
+        "reflection rays from scene depth. This header is inert and\n"
+        "has no effect on the image."; > = 0;
 
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -289,6 +281,10 @@ uniform int EFX_SSR_FieldOfViewAxis <
         "Framework is inactive; the Framework field of view is\n"
         "always vertical.";
 > = 0;
+
+uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below configure ray geometry & sampling."; > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
@@ -349,9 +345,10 @@ uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
         "(default) is the full amplitude.";
 > = 1.0;
 
-uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Reconstruction"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure surface reconstruction."; > = 0;
+uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Reconstruction & Filtering"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "configure detail and normal reconstruction, spatial and\n"
+        "roughness-dependent filtering, and surface guidance."; > = 0;
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -409,6 +406,17 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
         "Roughness alone (no filter and no cost at Roughness 0).";
 > = 0.0;
 
+uniform int EFX_SSR_ConeTracing <
+    ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
+    ui_items = "Off\0On\0";
+    ui_tooltip =
+        "Sample the shared scene mip pyramid for hit colors at a\n"
+        "roughness-derived level-of-detail: a hit at distance d\n"
+        "with roughness r reads the mip level of its cone footprint\n"
+        "(the physically correct blur for rough reflections, which\n"
+        "a mirror never triggers).";
+> = 0;
+
 uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -439,24 +447,10 @@ uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
         "Occlusion to publish bent normals.";
 > = 0.0;
 
-uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Validation & Fade"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure hit validation & fade."; > = 0;
-
-uniform float EFX_SSR_SourceClamp < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Source Brightness Limit"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.25;
-    ui_tooltip =
-        "Bounds the reflected sample's luminance to this multiple\n"
-        "of the receiving surface's own. 0 (default) is off.";
-> = 0.0;
-
-uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Reflection Brightness Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip =
-        "Pixel brightness threshold controlling which source pixels\n"
-        "are eligible to be reflected. Only source pixels whose\n"
-        "luminance exceeds this threshold contribute fully.";
-> = 0.0;
+uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Confidence & Edge Validation"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "govern hit confidence, geometry-edge rejection, and\n"
+        "reflection attenuation during camera or object movement."; > = 0;
 
 uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
@@ -480,23 +474,41 @@ uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
         "depth/normal discontinuity.";
 > = 0.0;
 
-uniform int EFX_SSR_ConeTracing <
-    ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
-    ui_items = "Off\0On\0";
-    ui_tooltip =
-        "Sample the shared scene mip pyramid for hit colors at a\n"
-        "roughness-derived level-of-detail: a hit at distance d\n"
-        "with roughness r reads the mip level of its cone footprint\n"
-        "(the physically correct blur for rough reflections, which\n"
-        "a mirror never triggers).";
-> = 0;
-
 uniform float EFX_SSR_MotionFade < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Reflection Motion Fade"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Controls how aggressively reflections fade during camera\n"
         "or object movement to minimize visual artifacts.";
 > = 0.0;
+
+uniform int EFX_SSR_CompositeResponseHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Fresnel & Composite Response"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "define the Fresnel response - the reflection angle exponent\n"
+        "and normal-incidence base reflectivity. Primary Strength\n"
+        "and Intensity remain above this subgroup. This header is\n"
+        "inert and has no effect on the image."; > = 0;
+
+uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Reflection Exponent"; ui_min = 1.0; ui_max = 10.0; ui_step = 0.1;
+    ui_tooltip =
+        "Schlick angle-falloff power applied in the composite. 5 is\n"
+        "the physical value and the default; higher values restrict\n"
+        "reflections to very flat grazing angles, lower values\n"
+        "spread them across the surface. Glossy Blend uses a\n"
+        "roughness-lerped exponent (lerp(4, 0, roughness)) instead\n"
+        "of this value, so rough glossy surfaces keep full-strength\n"
+        "Fresnel.";
+> = 5.0;
+
+uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Base Reflectivity (F0)"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
+    ui_tooltip =
+        "Normal-incidence reflectivity of the Schlick term shared\n"
+        "by every implementation. 0.04 is the dielectric default.\n"
+        "Typical values: Stochastic SSR 1.0 (mirror), Adaptive\n"
+        "Thickness SSR 0.5 (dielectric), Exponential Trace SSR\n"
+        "0.04, Glossy Blend SSR 0.05.";
+> = 0.04;
 
 // ===========================================================================
 // Hidden source uniforms

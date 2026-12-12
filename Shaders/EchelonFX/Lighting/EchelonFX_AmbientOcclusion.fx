@@ -181,7 +181,7 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "Intensity is the fine multiplier. 1 = the default\n"
         "occlusion."; > = 1.0;
 
-uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Camera Projection"; ui_tooltip =
+uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Sampling Space & Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below define the AO sampling space, the camera projection\n"
         "shared by deterministic and ray-traced reconstruction, and\n"

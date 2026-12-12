@@ -2831,16 +2831,20 @@ def validate(root: Path) -> dict[str, Any]:
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
             header_title = (
-                "Global Illumination : Camera Projection"
+                "Global Illumination : Sampling Space & Camera Projection"
                 if eid == "EchelonFX_GlobalIllumination"
-                else "Ambient Occlusion : Camera Projection"
+                else "Ambient Occlusion : Sampling Space & Camera Projection"
                 if eid == "EchelonFX_AmbientOcclusion"
                 else "Virtual Lights : Camera Projection"
             )
-            check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos
-                  and all(position > header_pos for position in projection_positions)
-                  and projection_positions == sorted(projection_positions),
-                  f"{eid}: the Virtual Lights : Camera Projection subgroup must follow Scene Luminance Adaptation and retain its control order")
+            projection_ordered = (all(position > header_pos for position in projection_positions)
+                                  and projection_positions == sorted(projection_positions))
+            if eid == "EchelonFX_GlobalIllumination":
+                check(scene_adaptation_pos >= 0 and header_pos < scene_adaptation_pos and projection_ordered,
+                      f"{eid}: Sampling Space & Camera Projection must precede Gather Geometry & Radiance Response and retain its control order")
+            else:
+                check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos and projection_ordered,
+                      f"{eid}: Camera Projection must retain its reviewed position and control order")
             check('ui_type = "radio"' in header_text
                   and f'ui_text = "\\n{header_title}"' in header_text,
                   f"{eid}: Camera Projection must be a radio subgroup titled {header_title}")
@@ -2875,9 +2879,9 @@ def validate(root: Path) -> dict[str, Any]:
             if eid == "EchelonFX_GlobalIllumination":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_CameraResponse")
                 check(response_pos > max(projection_positions)
-                      and header_pos > _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
-                      and header_pos > _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed"),
-                      f"{eid}: Camera Projection must follow Gather & Response and Camera Movement Response must follow Field of View Axis")
+                      and header_pos < _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
+                      and _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader") < _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed"),
+                      f"{eid}: Sampling Space & Camera Projection must precede Gather Geometry & Radiance Response, and Camera Movement Response must follow Field of View Axis")
             if eid == "EchelonFX_AmbientOcclusion":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_AO_CameraResponse")
                 check(response_pos > max(projection_positions)
@@ -3120,7 +3124,7 @@ def validate(root: Path) -> dict[str, Any]:
                 check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check([title for title, _controls in sections] ==
-                      ["Ambient Occlusion : Camera Projection",
+                      ["Ambient Occlusion : Sampling Space & Camera Projection",
                        "Ambient Occlusion : Depth & Edge Protection",
                        "Ambient Occlusion : Radius & Kernel Geometry",
                        "Ambient Occlusion : Composite Response Shaping"],
@@ -3157,14 +3161,47 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Gamut Mapping controls must be inside Color Grading : Lab Shift")
 
         if eid == "EchelonFX_Reflections":
-            _reflection_primary, reflection_sections = _effect_ui_sections(src, "Reflections")
-            geometry = next((controls for title, controls in reflection_sections
-                             if title == "Reflections : Ray Geometry & Sampling"), [])
-            check("Camera Field of View Source" in geometry
+            reflection_primary, reflection_sections = _effect_ui_sections(src, "Reflections")
+            reflection_titles = [
+                "Reflections : Surface Eligibility & Source",
+                "Reflections : Camera Projection",
+                "Reflections : Ray Geometry & Sampling",
+                "Reflections : Surface Reconstruction & Filtering",
+                "Reflections : Hit Confidence & Edge Validation",
+                "Reflections : Fresnel & Composite Response",
+            ]
+            reflection_map = dict(reflection_sections)
+            check(reflection_primary == ["Implementation", "Quality", "Strength", "Intensity"],
+                  f"{eid}: the primary controls must be Implementation -> Quality -> Strength -> Intensity, all directly in the parent group")
+            check([title for title, _controls in reflection_sections] == reflection_titles,
+                  f"{eid}: Reflections subgroup order must be Source -> Camera Projection -> Ray Geometry -> Surface Reconstruction & Filtering -> Hit Confidence & Edge Validation -> Fresnel & Composite Response")
+            check(reflection_map.get("Reflections : Surface Eligibility & Source") == [
+                      "Surface Target Mode", "Surface Angle Threshold", "Reflection Source",
+                      "Environment Color", "Sky Fallback", "Source Brightness Limit",
+                      "Reflection Brightness Threshold"],
+                  f"{eid}: source subgroup must also contain source brightness conditioning")
+            check(reflection_map.get("Reflections : Camera Projection") == [
+                      "Camera Field of View Source", "Camera Field of View", "Field of View Axis"]
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
-                  f"{eid}: the Framework/Custom FOV selector must be in Ray Geometry & Sampling")
-            check("Override Camera Field Of View" not in src
-                  and "Override FOV" not in src,
+                  f"{eid}: camera-projection controls must be together in their dedicated subgroup")
+            check(reflection_map.get("Reflections : Ray Geometry & Sampling") == [
+                      "Ray Length", "Thickness Scale", "Roughness", "Lobe Roughness",
+                      "Jitter Pattern", "Stride Jitter"],
+                  f"{eid}: ray geometry/sampling must contain only ray construction and march-sampling controls")
+            check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
+                      "Detail", "Detail Frame Source", "Detail Radius", "Normal Sample Radius",
+                      "Normal-Aware Filter", "Filter Radius", "Roughness Cone Tracing",
+                      "Surface Roughness", "Bent Normal Guidance", "Specular Occlusion"],
+                  f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
+            check(reflection_map.get("Reflections : Hit Confidence & Edge Validation") == [
+                      "Confidence Threshold", "Geometry Edge Masking", "Reflection Motion Fade"],
+                  f"{eid}: hit validation must contain confidence, edge rejection and movement stability controls")
+            check(reflection_map.get("Reflections : Fresnel & Composite Response") == [
+                      "Reflection Exponent", "Base Reflectivity (F0)"],
+                  f"{eid}: Fresnel controls must be separate from direct primary Strength and Intensity")
+            check(all(len(controls) >= 2 for _title, controls in reflection_sections),
+                  f"{eid}: Reflections must not contain single-control subgroups")
+            check("Override Camera Field Of View" not in src and "Override FOV" not in src,
                   f"{eid}: obsolete camera-FOV override toggles must be absent")
 
         if eid == "EchelonFX_VirtualLights":
@@ -4220,20 +4257,28 @@ def validate(root: Path) -> dict[str, Any]:
                                  _uniform_decl_pos(src, "float", primary_order[3])]
             check(all(p >= 0 for p in primary_positions) and primary_positions == sorted(primary_positions),
                   f"{eid}: the Reflections group must open with the primary sequence Implementation -> Quality -> Strength -> Intensity")
-            # Task 8.2 (Round 8) reorganization: the five sub-headers are
-            # Composite Response, Ray Tracing, Surfaces, Surface Detail and
-            # Hit Response (the former Trace March / Material Response /
-            # Advanced trio was redistributed into them).
-            for header_text in ("Reflections : Composite Response", "Reflections : Ray Geometry & Sampling", "Reflections : Surface Eligibility & Source",
-                                "Reflections : Surface Reconstruction", "Reflections : Hit Validation & Fade"):
+            # Reflections UI contract: projection, ray geometry, surface
+            # reconstruction, hit validation, source conditioning and Fresnel
+            # response are intentionally separate subgroups.
+            for header_text in (
+                    "Reflections : Surface Eligibility & Source",
+                    "Reflections : Camera Projection",
+                    "Reflections : Ray Geometry & Sampling",
+                    "Reflections : Surface Reconstruction & Filtering",
+                    "Reflections : Hit Confidence & Edge Validation",
+                    "Reflections : Fresnel & Composite Response"):
                 check(f'ui_text = "\\n{header_text}"' in src,
-                      f"{eid}: the radio sub-category header '{header_text}' must exist (implementation-specific settings live under sub-headers; general settings sit directly in the group)")
-            check('ui_text = "\\nReflections: Camera Setup"' not in src
-                  and 'ui_label = "Camera Field of View Source"' in src
+                      f"{eid}: the subgroup header '{header_text}' must exist")
+            check('ui_label = "Camera Field of View Source"' in src
                   and 'ui_items = "Framework\\0Custom\\0"' in src
                   and "EFX_SSR_OverrideFOV" not in src
-                  and _uniform_decl_pos(src, "int", "EFX_SSR_RayMarchingHeader") < _uniform_decl_pos(src, "int", "EFX_SSR_FOVSource") < _uniform_decl_pos(src, "float", "EFX_SSR_FieldOfView"),
-                  f"{eid}: the FOV source selector must be a Framework/Custom dropdown inside Ray Geometry & Sampling; the former leading override toggle must not return")
+                  and _uniform_decl_pos(src, "int", "EFX_SSR_CameraProjectionHeader")
+                      < _uniform_decl_pos(src, "int", "EFX_SSR_FOVSource")
+                      < _uniform_decl_pos(src, "float", "EFX_SSR_FieldOfView")
+                      < _uniform_decl_pos(src, "int", "EFX_SSR_FieldOfViewAxis")
+                      < _uniform_decl_pos(src, "int", "EFX_SSR_RayMarchingHeader")
+                      < _uniform_decl_pos(src, "float", "EFX_SSR_RayLength"),
+                  f"{eid}: FOV source, FOV and axis must be in Camera Projection before ray geometry")
             # Hi-Z Conservative rewrite (D10): the reference's own pixel-scaled
             # world, complete - far-plane z, the FOV correction, the RTF prepass
             # pass, the verbatim DDA snap, the roughness promotion, the
@@ -4448,34 +4493,33 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))" in src
                   and "return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);" in src,
                   f"{eid}: deterministic gather must smooth its depth-scaled sample radius before any depth/color taps, with frame-time normalization and disocclusion reset")
-            # Settings-group contract (Task 39): 'Implementation' first,
-            # 'Quality' second, the Gather & Response controls followed by Camera Projection (the
-            # shared-settings contract: commons follow the selectors), then the
-            # opt-in Adaptive Sampling group. ReShade merges same-name
-            # categories at render time, so the source layout pins the
-            # readable logical progression.
+            # Settings-group contract: primary controls first, then camera
+            # projection, gather response, depth rejection and scene adaptation.
             ssgi_categorized = re.findall(r"uniform\s+\w+\s+(\w+)\s*<[^>]*ui_category\s*=", src)
             check(ssgi_categorized[:2] == ["EFX_SSGI_Implementation", "EFX_SSGI_Quality"], f"{eid}: 'Implementation' must be the first and 'Quality' the second categorized setting")
+            check('ui_text = "\\nGlobal Illumination : Gather Geometry & Radiance Response"' in src,
+                  f"{eid}: the gather subgroup must describe gather geometry and radiance response")
             gi_positions = [_uniform_decl_pos(src, gi_type, gi_name) for gi_type, gi_name in (
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
-                ("float", "EFX_SSGI_Strength"),
-                ("float", "EFX_SSGI_Intensity"), ("float", "EFX_SSGI_Radius"),
-                ("float", "EFX_SSGI_GatherOffsetResponseSpeed"),
-                ("float", "EFX_SSGI_ColorBleed"),
+                ("float", "EFX_SSGI_Strength"), ("float", "EFX_SSGI_Intensity"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
-                ("int", "EFX_SSGI_PositioningSpace"),
-                ("int", "EFX_SSGI_FOVSource"),
-                ("float", "EFX_SSGI_FieldOfView"),
-                ("int", "EFX_SSGI_FieldOfViewAxis"),
+                ("int", "EFX_SSGI_PositioningSpace"), ("int", "EFX_SSGI_FOVSource"),
+                ("float", "EFX_SSGI_FieldOfView"), ("int", "EFX_SSGI_FieldOfViewAxis"),
                 ("float", "EFX_SSGI_CameraResponse"),
-                ("float", "EFX_SSGI_DepthFalloff"),
+                ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
+                ("float", "EFX_SSGI_GatherOffsetResponseSpeed"), ("float", "EFX_SSGI_ColorBleed"),
+                ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
+                ("float", "EFX_SSGI_IndoorOutdoor"),
+                ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
+                ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
+                ("float", "EFX_SSGI_HDRLightmap"), ("float", "EFX_SSGI_BrightnessAdaptive"),
                 ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_EmitterThreshold"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must be one contiguous block (selectors first, Gather & Response controls, then rejection controls) that precedes the shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 26,
+            check(src.count('ui_category = "Global Illumination"') == 27,
                   f"{eid}: the Global Illumination parent category must contain its 26 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")

@@ -186,48 +186,11 @@ uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global
         "untouched (the effect-specific diagnostic view keeps the\n"
         "estimator for tuning)."; > = 0.25;
 
-uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
-        "Section label, not a functional control: the settings\n"
-        "below shape the illumination response - the composite\n"
-        "blend strength (the master Strength with its full bypass\n"
-        "at zero), the indirect radiance intensity, the gather\n"
-        "reach (Radius), offset response speed, and color saturation.\n"
-        "This header is inert and has no effect on the image."; > = 0;
-
-uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
-        "Gather radius in normalized screen units, calibrated at\n"
-        "depth 1 (the gather scales the footprint with the\n"
-        "receiver's depth, so nearer receivers gather over a\n"
-        "proportionally smaller screen span). The ray-traced\n"
-        "estimator converts this footprint into a view-space ray\n"
-        "reach at the receiver's depth, scaled by its Ray Length\n"
-        "setting."; > = 0.02;
-
-// Response speed for the deterministic gather's depth-scaled sample offsets.
-// The control filters the footprint before any depth or color tap is sampled;
-// it does not blend the completed indirect-light estimate.
-uniform float EFX_SSGI_GatherOffsetResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset Response Speed"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls how quickly the deterministic gather's sample\n"
-        "offsets follow changes in Gather Radius and receiver depth.\n"
-        "Lower values ease the offset over more frames; 1.0 follows\n"
-        "the current radius immediately. The response is normalized\n"
-        "by frame time and resets at depth discontinuities."; > = 0.65;
-
-
-uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Saturation of the indirect light: 0 = achromatic\n"
-        "(luma-only / gray GI), 1 = full neighbor color. Applied to\n"
-        "every implementation (gather and ray-traced) as a true\n"
-        "saturation blend, so the control produces a perceptible\n"
-        "color-bleed response at every value. The default 0.35\n"
-        "gives a moderate color tint."; > = 0.35;
-
- 
 // Camera Projection is independent of the Ray Tracing enable switch: the
 // deterministic gather and ray-traced estimator share one aspect-correct
 // camera projection. Positioning Space controls whether the gather footprint
 // is camera-relative, motion-anchored, or fixed to the display.
-uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Camera Projection"; ui_tooltip =
+uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Sampling Space & Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "resolve the gather's positioning space and the camera\n"
         "projection shared by the deterministic and ray-traced\n"
@@ -261,6 +224,42 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "History Weight; 0 uses only the current-frame estimate.\n"
         "Requires valid, current-frame Framework Motion Vectors and\n"
         "History Weight above 0. Has no effect in Screen Space."; > = 1.0;
+
+uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "configure the gather footprint, the temporal response of\n"
+        "sample offsets, and the saturation of gathered indirect\n"
+        "radiance. Primary Strength and Intensity remain above\n"
+        "this subgroup. This header is inert and has no effect on\n"
+        "the image."; > = 0;
+
+uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
+        "Gather radius in normalized screen units, calibrated at\n"
+        "depth 1 (the gather scales the footprint with the\n"
+        "receiver's depth, so nearer receivers gather over a\n"
+        "proportionally smaller screen span). The ray-traced\n"
+        "estimator converts this footprint into a view-space ray\n"
+        "reach at the receiver's depth, scaled by its Ray Length\n"
+        "setting."; > = 0.02;
+
+// Response speed for the deterministic gather's depth-scaled sample offsets.
+// The control filters the footprint before any depth or color tap is sampled;
+// it does not blend the completed indirect-light estimate.
+uniform float EFX_SSGI_GatherOffsetResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset Response Speed"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Controls how quickly the deterministic gather's sample\n"
+        "offsets follow changes in Gather Radius and receiver depth.\n"
+        "Lower values ease the offset over more frames; 1.0 follows\n"
+        "the current radius immediately. The response is normalized\n"
+        "by frame time and resets at depth discontinuities."; > = 0.65;
+
+
+uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Saturation of the indirect light: 0 = achromatic\n"
+        "(luma-only / gray GI), 1 = full neighbor color. Applied to\n"
+        "every implementation (gather and ray-traced) as a true\n"
+        "saturation blend, so the control produces a perceptible\n"
+        "color-bleed response at every value. The default 0.35\n"
+        "gives a moderate color tint."; > = 0.35;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -366,6 +365,7 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 // main SSGI implementation (requires the main SSGI stage to be active:
 // Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
 // contribution is added to the indirect layer.
+
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
         "depth-aware color gather that estimates one-bounce\n"
