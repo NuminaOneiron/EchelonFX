@@ -43,19 +43,6 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 #include "../Core/EchelonFX_RayTracingSpatialFilter.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
-texture2D EFX_SSGI_USRR_NormalCurrent < pooled = true; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RG16F;
-};
-sampler2D EFX_SSGI_USRR_NormalCurrentPoint
-{
-    Texture = EFX_SSGI_USRR_NormalCurrent;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
-
 texture2D EchelonFX_SSGI_USRR_HistoryNormal < pooled = false; >
 {
     Width = BUFFER_WIDTH;
@@ -1869,7 +1856,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
 // ---------------------------------------------------------------------------
 float3 EFX_SSGI_USRRNormalAt(float2 uv)
 {
-    const float2 encoded = tex2Dlod(EFX_SSGI_USRR_NormalCurrentPoint,
+    const float2 encoded = tex2Dlod(EFX_USRR_NormalCurrentPoint,
                                     float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     return EFX_USRR_DecodeNormal(encoded);
 }
@@ -2067,7 +2054,7 @@ float2 EFX_SSGI_USRRStoreNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD
     const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (state.a <= 0.0)
         return float2(2.0, 2.0);
-    return tex2Dlod(EFX_SSGI_USRR_NormalCurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
+    return tex2Dlod(EFX_USRR_NormalCurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
 }
 
 // ---------------------------------------------------------------------------
@@ -2479,7 +2466,7 @@ technique EchelonFX_GlobalIllumination <
         DestBlendAlpha = ZERO;
         BlendOpAlpha = ADD;
     }
-    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget0 = EFX_SSGI_Temporal; RenderTarget1 = EFX_SSGI_USRR_NormalCurrent; }
+    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget0 = EFX_SSGI_Temporal; RenderTarget1 = EchelonFX_USRR_NormalCurrent; }
     pass SSGIUSRRResolve
     {
         VertexShader = PostProcessVS;
