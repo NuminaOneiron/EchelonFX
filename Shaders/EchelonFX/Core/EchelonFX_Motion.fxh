@@ -25,8 +25,7 @@ EchelonFX | Motion
 The canonical motion-vector interface shared by the suite: the framework's
 estimator publishes the current-to-previous motion field, its confidence and
 its validity through the resources and resolver helpers declared here, and
-every temporal consumer - Temporal Stabilization today - reads the published
-data exclusively through them.
+every temporal consumer reads the published data exclusively through them.
 
 ===============================================================================*/
 /*
@@ -39,7 +38,7 @@ data exclusively through them.
  * exclusively through the helpers below; no consumer re-estimates motion and
  * no consumer writes to any resource declared here.
  *
- * Provider invariants (enforced by the source-contract validator):
+ * Provider behavior:
  *  - The provider runs inside the framework technique, before every other
  *    EchelonFX effect, so published vectors are same-frame for correctly
  *    ordered setups.
@@ -123,9 +122,7 @@ data exclusively through them.
  *    EchelonFX_Motion_LumaQ / EchelonFX_Motion_LumaS /
  *    EchelonFX_Motion_SeedS: pooled scratch intermediates, fully rewritten
  *    (or early-outed) every frame before use. Never history.
- *
- * Interface version history:
- *   1.0 - initial contract (channel table above, 1x1 meta record).
+
  */
 #pragma once
 #include "ReShade.fxh"
@@ -166,7 +163,7 @@ sampler2D EFX_MotionMetaSampler
 // ---------------------------------------------------------------------------
 // Provider-internal persistent history. Written and read only by the
 // framework technique; declared here so the storage exists exactly once for
-// the whole group. pooled = false is a correctness requirement, not a hint.
+// the whole group. Persistent history uses pooled = false.
 // ---------------------------------------------------------------------------
 texture EchelonFX_Motion_PrevColor < pooled = false; >
 {
@@ -286,9 +283,8 @@ sampler2D EFX_Motion_SeedSLinear
 static const float EFX_MOTION_INTERFACE_VERSION = 1.0;
 // Confidence normalization of every implementation's match cost: a color
 // match cost at or below this value maps linearly onto confidence [0,1].
-// Fixed by contract (the shipped estimator default) so confidence keeps
-// one documented meaning across implementations; the user-facing acceptance
-// control is the provider's Confidence Threshold, applied at publish.
+// A shared tolerance keeps confidence comparable across implementations.
+// The provider's Confidence Threshold controls acceptance at publication.
 static const float EFX_MOTION_COST_TOLERANCE = 0.28;
 // Adaptive-search near-exact bound shared by every search-based
 // implementation (Nine-Point Local Match, Coarse-to-Fine Pyramid, Quantized
