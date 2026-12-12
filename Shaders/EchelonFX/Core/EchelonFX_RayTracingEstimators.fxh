@@ -196,9 +196,7 @@ EFX_RT_MarchResult EFX_RT_MarchView(float3 origin, float3 direction, float rayLe
         // matching the coarser depth precision of distant geometry. Applied
         // identically in every stride mode - the uniform and quadratic modes
         // need the stride floor exactly as much as the exponential mode
-        // (the former mode-gated form left the default march's band flat
-        // and tunnel-prone whenever the caller's threshold fell below the
-        // per-step z travel).
+        // so the hit band covers per-step depth travel and avoids tunneling.
         float localStride = rayLength * (t - previousT);
         // The x1.25 stride-widening factor is THIS march's lineage constant
         // (the uber-RT hit-band form, part of the reference contract, not a
