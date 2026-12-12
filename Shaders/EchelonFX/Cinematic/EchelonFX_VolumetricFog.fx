@@ -38,18 +38,6 @@ scattering.
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
-texture2D EFX_Fog_USRR_Current < pooled = true; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RGBA16F;
-};
-sampler2D EFX_Fog_USRR_CurrentPoint
-{
-    Texture = EFX_Fog_USRR_Current;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
 texture2D EchelonFX_Fog_USRR_History < pooled = false; >
 {
     Width = BUFFER_WIDTH;
@@ -1648,7 +1636,7 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 reservoirState : SV_Target0,
                            out float weightSum : SV_Target1)
 {
-    const float4 current = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
     if (!frameworkActive || current.a <= 0.0)
@@ -1703,28 +1691,28 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y
             && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
         {
-            leftSample = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
+            leftSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
             if (leftSample.a > 0.0) leftDepth = EFX_SampleDepth(leftUV);
         }
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
         if (rightUV.x >= halfTexel.x && rightUV.y >= halfTexel.y
             && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
         {
-            rightSample = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
+            rightSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
             if (rightSample.a > 0.0) rightDepth = EFX_SampleDepth(rightUV);
         }
         const float2 upUV = uv - float2(0.0, radiusUV.y);
         if (upUV.x >= halfTexel.x && upUV.y >= halfTexel.y
             && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
         {
-            upSample = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
+            upSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
             if (upSample.a > 0.0) upDepth = EFX_SampleDepth(upUV);
         }
         const float2 downUV = uv + float2(0.0, radiusUV.y);
         if (downUV.x >= halfTexel.x && downUV.y >= halfTexel.y
             && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
         {
-            downSample = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
+            downSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
             if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
         }
     }
@@ -1740,7 +1728,7 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 float4 EFX_Fog_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 source = EFX_SampleColor(uv);
-    const float4 current = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     float3 contribution = current.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
@@ -1765,7 +1753,7 @@ void EFX_Fog_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float tag = EFX_FrameTag(EFX_Fog_FrameCount);
     const float epoch = EFX_FrameEpoch(EFX_Fog_FrameCount);
     const float invalidTag = -(tag + 1.0);
-    const float4 current = tex2Dlod(EFX_Fog_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -1826,7 +1814,7 @@ technique EchelonFX_VolumetricFog <
     ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
-    pass FogUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_Fog_USRRLayerPS; RenderTarget = EFX_Fog_USRR_Current; }
+    pass FogUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_Fog_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
 
     pass FogUSRRResolve
     {
