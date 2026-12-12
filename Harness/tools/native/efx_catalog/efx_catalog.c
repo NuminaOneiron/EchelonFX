@@ -2393,7 +2393,7 @@ static void emit_fxh_header(FILE *f, const char *title, const char *what, int sh
         "| ____|___| |__   ___| | ___  _ __ |  ___\\ \\/ /\n"
         "|  _| / __| '_ \\ / _ \\ |/ _ \\| '_ \\| |_   \\  /\n"
         "| |__| (__| | | |  __/ | (_) | | | | _|  /  \\\n"
-        "|_____\\___|_| |_|\\___|_|\\___/|_| |_|_|   /_/\\_\\\n\n"
+        "|_____\\___|_| |_\\___/|_|\\___/|_| |_|_|   /_/\\_\\\n\n"
         "MIT License\n\n"
         "Copyright (c) 2026 Numina Oneiron\n\n"
         "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n"
