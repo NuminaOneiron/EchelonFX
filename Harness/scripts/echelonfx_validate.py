@@ -4185,8 +4185,8 @@ def validate(root: Path) -> dict[str, Any]:
                                      "EchelonFX_USRR_NormalCurrent",
                                      "EchelonFX_USRR_Resolved",
                                      "EchelonFX_USRR_Weights"):
-                    check(re.search(r"texture2D\\s+" + re.escape(texture_name)
-                                    + r"\\s*<\\s*pooled\\s*=\\s*true\\s*;\\s*>",
+                    check(re.search(r"texture2D\s+" + re.escape(texture_name)
+                                    + r"\s*<\s*pooled\s*=\s*true\s*;\s*>",
                                     usrr_header_source) is not None,
                           f"USRR Core: {texture_name} must be a shared pooled scratch resource")
                 check("EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source
@@ -4209,8 +4209,8 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_USRR_ResolvedPoint" in src
                       and "EFX_USRR_WeightsPoint" in src,
                       f"{eid}: consumer must use the shared contribution, resolve and weight resources")
-                check(re.search(r"out\\s+float4\\s+reservoirState\\s*:\\s*SV_Target0", src) is not None
-                      and re.search(r"out\\s+float\\s+weightSum\\s*:\\s*SV_Target1", src) is not None
+                check(re.search(r"out\s+float4\s+reservoirState\s*:\s*SV_Target0", src) is not None
+                      and re.search(r"out\s+float\s+weightSum\s*:\s*SV_Target1", src) is not None
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
                       and "RenderTarget1 = EchelonFX_USRR_Weights" in src,
                       f"{eid}: resolve must publish selected state and total weight through paired MRT outputs")
@@ -4249,9 +4249,9 @@ def validate(root: Path) -> dict[str, Any]:
                           f"{eid}: volumetric resolver must disable surface-normal validation")
 
                 if eid == "EchelonFX_GlobalIllumination":
-                    check("float4 EFX_USRR_History" not in usrr_header_source
-                          or "texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source,
-                          "Global Illumination: core persistent history must be explicitly non-pooled")
+                    check("texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source
+                          and "texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >" in usrr_header_source,
+                          "Global Illumination: core persistent history and metadata must be explicitly non-pooled")
                     check("reservoirState = EFX_USRR_ResolveCandidates(" in src
                           and "float4 leftSample = 0.0.xxxx" in src
                           and "float leftDepth = 1.0" in src,
