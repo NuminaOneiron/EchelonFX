@@ -39,7 +39,7 @@ Adaptive Lens effect.
 #ifndef EFX_DIRT_CATALOG_FXH_INCLUDED
 #define EFX_DIRT_CATALOG_FXH_INCLUDED
 
-// ---- provenance (SHA-256 verified by the contract validator) --------------
+// ---- source provenance (SHA-256) -------------------------------------------
 // dirt  Cosmic Dirty Lens Flare Overlay | EchelonFX/LensDirt/Cosmic Dirty Lens Flare Overlay.png | sha256 8a92a28a468e00e4c3a73525d6c8ff6d394f5e3a33affb4f5dff1f021851437d | 1920x1080
 // dirt  Dirty Lens Grunge Overlay | EchelonFX/LensDirt/Dirty Lens Grunge Overlay.png | sha256 13538537958f996810205644fd8620b17583aad82f48d36f9b1a1c0388f18834 | 1920x1080
 // dirt  Prismatic Cracked Lens Flare | EchelonFX/LensDirt/Prismatic Cracked Lens Flare.png | sha256 a15849053f47bed29c61ea8735a3cd6c8bd47a296dde541a2d5f4a225ff89964 | 1920x1080
