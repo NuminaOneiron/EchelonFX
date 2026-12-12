@@ -62,7 +62,7 @@ uniform bool  EFX_Bloom_DepthAvailable < source = "bufready_depth"; hidden = tru
 // the Gaussian bloom-curve recombination now uses the fixed mean/spread
 // constants (1.0 / 0.45) directly.
 // ---------------------------------------------------------------------------
-uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Multi-Scale Bloom\0Dual-Filter Bloom\0Orton Glow\0HDR Highlight Bloom\0"; ui_tooltip =
+uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dual-Filter Bloom\0Multi-Scale Bloom\0Orton Glow\0HDR Highlight Bloom\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                              EchelonFX | Bloom                              *\n"
@@ -74,14 +74,27 @@ uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implem
         "  glow.\n"
         "\n"
         "Implementations:\n"
-        "  1. Multi-Scale Bloom: Combines several blur scales for a layered glow.\n"
-        "  2. Dual-Filter Bloom: Builds the blur through downsample and upsample\n"
-        "      filtering.\n"
-        "  3. Orton Glow: Blends a softened scene with the source for a film-like\n"
-        "      glow.\n"
-        "  4. HDR Highlight Bloom: Extracts highlights in linear light for\n"
-        "      expanded-range glow.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "  1. Dual-Filter Bloom: Builds the glow with paired downsample and upsample filters.\n"
+        "  2. Multi-Scale Bloom: Combines blur responses at several scales.\n"
+        "  3. Orton Glow: Blends a softened scene with the source for photographic glow.\n"
+        "  4. HDR Highlight Bloom: Adds HDR highlight roll-off to multi-scale bloom.\n"
+        "********\n";  ui_category_closed = 1;> = 1;
+
+// Translate the ranked UI selection to the pre-existing shader implementation ID.
+int EFX_Bloom_Implementation_Stable()
+{
+    const int selected = EFX_Bloom_Implementation;
+    switch (selected)
+    {
+        case 0: return 1;
+        case 1: return 0;
+        case 2: return 2;
+        case 3: return 3;
+        default: return selected;
+    }
+}
+#define EFX_Bloom_Implementation EFX_Bloom_Implementation_Stable()
+
 uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Sampling fidelity of every stage: separable blur taps per\n"
         "side (2/3/5/7), the shared radius scale\n"
@@ -224,11 +237,12 @@ uniform int EFX_Bloom_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_Bloom_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -1073,24 +1087,20 @@ technique EchelonFX_Bloom <
         "* Extracts bright regions and spreads them into a      *\n"
         "* controllable highlight glow.                         *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Multi-Scale Bloom: Combines blur results at       *\n"
-        "*    several scales.                                   *\n"
-        "*                                                      *\n"
-        "* 2. Dual-Filter Bloom: Builds glow with paired        *\n"
-        "*    downsample and upsample filters.                  *\n"
-        "*                                                      *\n"
-        "* 3. Orton Glow: Blends a softened image with          *\n"
-        "*    highlights for a soft glow.                       *\n"
-        "*                                                      *\n"
-        "* 4. HDR Highlight Bloom: Processes highlights in HDR  *\n"
-        "*    range.                                            *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Dual-Filter Bloom: Builds the glow with paired      *\n"
+        "* downsample and upsample filters.                       *\n"
+        "* 2. Multi-Scale Bloom: Combines blur responses at       *\n"
+        "* several scales.                                        *\n"
+        "* 3. Orton Glow: Blends a softened scene with the source *\n"
+        "* for photographic glow.                                 *\n"
+        "* 4. HDR Highlight Bloom: Adds HDR highlight roll-off to *\n"
+        "* multi-scale bloom.                                     *\n"
+        "Usage:                                               *\n"
         "* Use Highlight Threshold and Radius to control the    *\n"
         "* glow source and spread.                              *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Bloom\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
