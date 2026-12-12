@@ -22,7 +22,7 @@ SOFTWARE.
 
 EchelonFX | Film Grain
 
-The shared film-grain synthesis family and its eight selectable
+The shared film-grain synthesis family and its ten selectable
 implementation paths.
 
 ===============================================================================*/
@@ -242,10 +242,32 @@ float2 EFX_Grain_CoordRot(float2 pixelPos, float angle)
 //  - timerSeconds   : temporal salt; the suite's stability policy keeps every
 //                     field temporally stable except the Rotated Perlin drift
 //                     (its slow continuous rotation is the lineage's signature).
+// Map the ranked UI order to the original grain synthesis IDs. The selector
+// presents related noise families together; the synthesis dispatcher retains
+// its established IDs so every grain technique remains unchanged.
+int EFX_Grain_ResolveImplementation(int selected)
+{
+    switch (selected)
+    {
+        case 0: return 0; // None
+        case 1: return 1; // Emulsion
+        case 2: return 3; // Energy Conservative
+        case 3: return 2; // Digital Sensor
+        case 4: return 5; // Gaussian Multiplicative
+        case 5: return 4; // Rotated Perlin
+        case 6: return 6; // Density Perlin
+        case 7: return 8; // Simplex Gradient
+        case 8: return 7; // Quantized Halide
+        case 9: return 9; // Correlated Grain
+        default: return selected;
+    }
+}
+
 float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float amount, float grainSize,
                        float anchor, float shadowReach, float highlightReach,
                        float decorrelation, float timerSeconds)
 {
+    implementation = EFX_Grain_ResolveImplementation(implementation);
     if (implementation <= 0 || amount <= 0.0)
         return 0.0.xxx;
     float a = saturate(amount);
