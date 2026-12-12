@@ -754,7 +754,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 
     const float centerDepth = EFX_SampleDepth(uv);
     // Sky/no-receiver pixels preserve their scalar history. the metadata store poisons
-    // their depth/tag metadata, so a later surface entering this pixel forces
+    // The metadata store poisons their depth/tag record, so a later surface entering this pixel forces
     // a full reset rather than inheriting the old radius.
     if (centerDepth >= 0.99999)
         return 0.0.xxxx;
@@ -2095,12 +2095,11 @@ float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TE
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(
-        EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
-        EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
-    const bool rtEnableResolved = rtState.enabled;
+
+    // Match GatherOffsetPS exactly: local Override Ray Tracing, or the
+    // Framework master switch while its control record is fresh.
+    const bool rtEnableResolved = EFX_SSGI_OverrideRT
+        || (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
     const float4 stored = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));

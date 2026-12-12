@@ -4396,7 +4396,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);" in src,
                   f"{eid}: deterministic gather must smooth its depth-scaled sample radius before any depth/color taps, with frame-time normalization and disocclusion reset")
             # Settings-group contract (Task 39): 'Implementation' first,
-            # 'Quality' second, the seven gather controls directly after (the
+            # 'Quality' second, the Gather & Response controls followed by Camera Projection (the
             # shared-settings contract: commons follow the selectors), then the
             # opt-in Adaptive Sampling group. ReShade merges same-name
             # categories at render time, so the source layout pins the
