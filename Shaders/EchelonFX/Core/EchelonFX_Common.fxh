@@ -38,10 +38,8 @@ is static and its peak footprint is budgeted offline.
 #include "EchelonFX_Platform.fxh"
 
 // Per-effect runtime source uniforms and the Depth Buffer override block are
-// declared literally in every effect file (the validator's source contract is
-// textual, and the literal declarations double as living documentation of the
-// per-effect contract at each declaration site). The former collapsing macros
-// were retired once every consumer inlined them.
+// declared in each effect file. Keeping these declarations local makes each
+// effect's source and depth inputs explicit at their declaration sites.
 
 static const float EFX_EPSILON = 1.0e-5;
 
@@ -86,8 +84,8 @@ float2 EFX_ClampUV(float2 uv)
 // and moves the increment into the loop body, so a 'continue' whose guard
 // depends on runtime values reassigns the induction variable on a second path
 // and fxc's unroller cannot prove termination. [unroll] loops therefore use
-// positive if-guards ('if (i < count) { ... }') instead of dynamic continues;
-// the source-contract validator enforces this rule suite-wide.
+// positive if-guards ('if (i < count) { ... }') instead of dynamic continues,
+// keeping the bounded iteration visible to the compiler.
 float4 EFX_SampleColor(float2 uv)
 {
     return tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv), 0.0, 0.0));
@@ -340,10 +338,8 @@ float2 EFX_DepthLayerRange(int mode, float customNear, float customFar)
 // 1 = far plane; EFX_SampleDepth already absorbs reversed/upside-down/
 // logarithmic input, so normal and reversed game depth buffers share the same
 // convention). bandNear/bandFar may arrive in either order (the Custom Range
-// sliders are free-form) and are normalized here. Correctness rules, each
-// enforced by this shared implementation and pinned by the source-contract
-// validator (helper signature + every call site; the boundary matrix below
-// is additionally exercised by the harness sandbox execution suite):
+// sliders are free-form) and are normalized here. The boundary rules below
+// keep the selected interval consistent at the near and far planes:
 //  - A band starting at the near plane (nearBound <= 0) skips the near ramp:
 //    every valid sample is on its inner side, so the closest pixels are fully
 //    selected (a symmetric smoothstep used to fade the near plane to 50%).
@@ -378,11 +374,9 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
 // that gate in-chain (inside a multi-pass chain rather than at the composite
 // stage). It does NOT apply the depth-buffer baseline floor — callers that
 // need the baseline should use EFX_Kernel_DepthGate / EFX_Kernel_DepthGateD
-// (the composite-stage gates) instead. Part of the Core depth contract
-// (contract-required: the shared depth-region gate the contract validator
-// pins); current composite-stage consumers route through the kernel gates.
-// contract-required: EchelonFX Core depth API (the source-contract validator
-// pins the zero-cost Full Screen exit ahead of any depth sampling)
+// (the composite-stage gates) instead. Composite stages use the kernel
+// gates; this helper returns immediately for Full Screen mode before
+// sampling depth.
 float EFX_DepthRegion(float2 uv, int mode, float customNear, float customFar, float cullWidth)
 {
     if (mode <= 0) return 1.0;
@@ -691,8 +685,7 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 
 
 
-// Effect-aware compositor shared by every EchelonFX effect (replaces the former
-// always-full-screen EFX_Composite).
+// Effect-aware compositor shared by every EchelonFX effect.
 //  - blendMode 0 ("Normal") composites the effect's own regional composition:
 //    the raw layer is faded toward the untouched source by the shared region
 //    factor. This is what implements the Depth Range gate for the default
