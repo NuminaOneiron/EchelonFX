@@ -35,26 +35,23 @@ texture2D EFX_ATR_Step2Tex < pooled = true; > { Width = (BUFFER_WIDTH + 1) / 2; 
 sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
-uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Standard 1/2/4\0Conservative 0.75/1.5/3\0Wide 2/4/8\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                   EchelonFX | Multi-Pass Atrous Denoiser                    *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Reduces image noise with three edge-aware a-trous filtering passes.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Standard 1/2/4: Uses dilation steps of 1, 2, and 4 pixels.\n"
-        "  2. Conservative 0.75/1.5/3: Uses smaller dilation steps to retain fine\n"
-        "      detail.\n"
-        "  3. Wide 2/4/8: Uses wider dilation steps to reach larger noise patterns.\n"
-        "\n"
-        "Usage:\n"
-        "  Depth- and normal-aware weighting are optional and require usable game\n"
-        "  depth.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
+        "Dilation schedule for the same three-pass edge-aware à-trous filter.\\nConservative uses the smallest iteration spacing, Standard\\nuses the baseline 1/2/4 progression, and Wide reaches larger\\nspatial separations. These are coverage trade-offs, not\\ndifferent denoising algorithms.\n";  ui_category_closed = 1;> = 1;
+
+// Translate the ranked UI selection to the original dilation-schedule ID.
+int EFX_ATR_ResolveImplementation()
+{
+    const int selected = EFX_ATR_Implementation;
+    switch (selected)
+    {
+        case 0: return 1; // Conservative
+        case 1: return 0; // Standard
+        case 2: return 2; // Wide
+        default: return selected;
+    }
+}
+#define EFX_ATR_Implementation EFX_ATR_ResolveImplementation()
+
 uniform int EFX_ATR_Quality < ui_category = "Multi-Pass Atrous"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Per-pass kernel and blend scale: Performance and Balanced\n"
         "use the 3x3 B-spline kernel (8 taps) at a 0.75/0.85 blend,\n"
@@ -589,21 +586,20 @@ technique EchelonFX_AtrousDenoiser <
         "* Reduces image noise with a fixed three-pass,         *\n"
         "* edge-aware a-trous filter.                           *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Standard 1/2/4: Balances filtering reach and      *\n"
-        "*    detail retention.                                 *\n"
-        "*                                                      *\n"
-        "* 2. Conservative 0.75/1.5/3: Uses smaller dilation    *\n"
-        "*    steps to retain fine detail.                      *\n"
-        "*                                                      *\n"
-        "* 3. Wide 2/4/8: Covers larger noise patterns but may  *\n"
-        "*    soften more detail.                               *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Conservative 0.75/1.5/3: Uses smaller dilation      *\n"
+        "* steps to retain fine detail.                           *\n"
+        "* 2. Standard 1/2/4: Uses the baseline three-pass        *\n"
+        "* dilation progression.                                  *\n"
+        "* 3. Wide 2/4/8: Reaches larger spatial separations but  *\n"
+        "* may soften more detail.                                *\n"
+        "* All three options are dilation schedules for the same  *\n"
+        "* edge-aware à-trous filter, not separate algorithms.    *\n"
+        "Usage:                                               *\n"
         "* Depth-aware and normal-aware weighting can protect   *\n"
         "* edges when usable data is available.                 *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     // Enforce the category display order so the primary group leads and the
     // spatial-only effect carries no Motion Vectors group (ReShade sorts
     // categories alphabetically by default; this annotation overrides that
