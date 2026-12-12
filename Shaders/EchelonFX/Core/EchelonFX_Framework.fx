@@ -158,7 +158,7 @@ uniform int EFX_Framework_GrainImplementation <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
         "Grain synthesis method of the shared film-grain system.\n"
         "Every implementation consumes the same six shared controls\n"
@@ -468,15 +468,31 @@ uniform int EFX_Motion_Implementation <
     ui_category = "Motion Vectors";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "Same-Pixel Validation\0Nine-Point Local Match\0Coarse-to-Fine Pyramid\0Quantized Quarter-Res\0";
+    ui_items = "Same-Pixel Validation\0Quantized Quarter-Res\0Nine-Point Local Match\0Coarse-to-Fine Pyramid\0";
     ui_tooltip =
-        "Active motion-vector estimation algorithm of the shared\n"
-        "provider. Same-Pixel Validation checks the same pixel's\n"
-        "correspondence against the previous frame (cheapest, zero\n"
-        "search). Nine-Point Local Match runs bounded small-window\n"
-        "block matching (center, 4 axial and 4 diagonal candidates)\n"
-        "with optional subpixel refinement.";
-> = 1;
+        "Active motion-vector estimator, ordered from simplest to\n"
+        "most sophisticated: Same-Pixel Validation (no search),\n"
+        "Quantized Quarter-Res (reduced-resolution quantized flow),\n"
+        "Nine-Point Local Match (bounded neighborhood with optional\n"
+        "subpixel refinement), then Coarse-to-Fine Pyramid\n"
+        "(multi-resolution search and fine refinement).";
+> = 2;
+
+// Translate the ranked UI selection to its original motion-estimator ID.
+int EFX_Motion_ResolveImplementation()
+{
+    const int selected = EFX_Motion_Implementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 3;
+        case 2: return 1;
+        case 3: return 2;
+        default: return selected;
+    }
+}
+#define EFX_Motion_Implementation EFX_Motion_ResolveImplementation()
+
 uniform int EFX_Motion_Quality <
     ui_category = "Motion Vectors";
     ui_label = "Quality";
@@ -610,7 +626,7 @@ uniform int EFX_Framework_CA <
     ui_category = "Chromatic Aberration";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0";
+    ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0";
     ui_tooltip =
         "Global lens-fringe style, applied across the entire frame\n"
         "by the framework's own full-screen chromatic-aberration\n"
@@ -1736,24 +1752,16 @@ technique EchelonFX_Framework <
         "* Provides shared controls and per-frame data used by  *\n"
         "* EchelonFX effects.                                   *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Quality: Sets the shared sample tier for effects  *\n"
-        "*    whose local Quality control is set to Global.     *\n"
-        "*                                                      *\n"
-        "* 2. Motion Vectors: Offers Same-Pixel Validation,     *\n"
-        "*    Nine-Point Local Match, Coarse-to-Fine Pyramid,   *\n"
-        "*    and Quantized Quarter-Res estimation.             *\n"
-        "*                                                      *\n"
-        "* 3. Shared Processing: Supplies depth, blending, film *\n"
-        "*    grain, chromatic aberration, debanding,           *\n"
-        "*    dithering, and diagnostics.                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Quality: Sets the shared sample tier for effects whose local Quality control is set to Global.\n"
+        "* 2. Motion Vectors: Same-Pixel Validation, Quantized Quarter-Res, Nine-Point Local Match, and Coarse-to-Fine Pyramid, ordered from the simplest estimate to the broadest search.\n"
+        "* 3. Shared Processing: Supplies depth, blending, film grain, chromatic aberration, debanding, dithering, and diagnostics.\n"
+        "Usage:                                               *\n"
         "* Enable the motion-vector provider before effects     *\n"
         "* that consume motion data. Effect-level overrides     *\n"
         "* take precedence when enabled.                        *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
