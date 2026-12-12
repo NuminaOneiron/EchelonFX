@@ -107,7 +107,8 @@ static const float EFX_USRR_HISTORY_INTERFACE_VERSION = 1.0;
 // ---------------------------------------------------------------------------
 float EFX_USRR_Target(float3 radiance)
 {
-    return max(saturate(EFX_Luma(max(radiance, 0.0))), 1.0e-4);
+    const float luminance = dot(max(radiance, 0.0), float3(0.2126, 0.7152, 0.0722));
+    return max(saturate(luminance), 1.0e-4);
 }
 
 // Deterministic per-pixel/per-frame random stream for weighted selection.

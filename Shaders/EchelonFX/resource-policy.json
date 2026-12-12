@@ -807,7 +807,7 @@
           "pooled": false,
           "firstPass": 3,
           "lastPass": 6,
-          "purpose": "Persistent diffuse-GI receiver metadata: X linearized depth, Y frame tag, Z frame epoch and W history-interface version. Rejects disocclusion, stale frames and incompatible metadata after shader updates. Never pooled."
+          "purpose": "Persistent diffuse-GI receiver metadata: X linearized depth, Y frame tag, Z frame epoch and W packed history-interface version plus represented reservoir mass. Rejects disocclusion, stale frames and incompatible metadata after shader updates. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_Weights",
