@@ -162,14 +162,11 @@ in opt-in modules imported only by their measured consumer sets.
  *   texel 0 = (DepthLayer, DepthNear, DepthFar, MAGIC 0.5)
  *   texel 1 = (DepthCull, DepthValid, CAMode, CAStrength)
  *   texel 2 = (BlendMode, Opacity, Quality, DebugMode)
- *   texel 3 = (DebugSplitSide, CA lens red amplitude_RESERVED, CA lens blue amplitude_RESERVED,
- *              CA lens radial power_RESERVED) - the Lens Profile shape
- *              parameters were retired: the lens description is now hardcoded
- *              (red=1.0, blue=1.0, power=1.0 + s*3.0 derived from strength)
- *              and the framework publishes stub sentinels (1.0, 1.0, 2.0) into
- *              .y/.z/.w. The .y/.z/.w channels stay reserved for the
- *              backward-compatible texel layout; consumers fall back to
- *              EFX_KERNEL_CA_LENS when the framework is not running
+ *   texel 3 = (DebugSplitSide, Reserved, Reserved, Reserved) -
+ *              .x selects the Split Screen A/B layout. The remaining channels
+ *              are unused; the lens shape is derived from the shared style
+ *              and strength controls. Effects use EFX_KERNEL_CA_LENS when the
+ *              Framework is inactive.
  *   texel 4 = (DebandMode, DebandStrength, DebandThreshold, DebandSampling)
  *   texel 5 = (DitherMode, DitherStrength, OutputBitDepth, RayTracingEnable)
  *              - the .w channel carries the framework's global Ray Tracing
@@ -198,19 +195,13 @@ in opt-in modules imported only by their measured consumer sets.
  *             enabled bit in .w (1 when the Jitter Pattern is not Off).
  *             Framework-only; the EchelonFX_RayTracingState.fxh resolver fetches
  *             texels 7-8 together.
- *   texel 8 = (JitterPattern, RaySpread_RETIRED, Scatter_RETIRED, Dispersion_RETIRED) -
- *             public selector index in .x (0 = Off, 1 = Interleaved Gradient,
- *             2 = Blue Noise). The resolver derives temporal enable and maps
- *             this index to its internal 0 = IGN / 1 = Blue Noise phase source.
- *             The .y (Ray Spread), .z (Scatter) and .w (Dispersion) channels
- *             were removed from the framework globals (the uniforms
- *             EFX_Framework_RaySpread, the multi-Scatter strength and
- *             EFX_Framework_Dispersion were retired, together with every
- *             Ray Spread / Scatter / Dispersion parameter of
- *             EchelonFX_RayTracingState.fxh parameter contract); the framework publishes 0.0 here and the
- *             channels stay reserved and inert for the backward-compatible
- *             texel layout. Framework-only; the per-effect local RT
- *             parameter values apply when the framework is off.
+ *   texel 8 = (JitterPattern, Reserved, Reserved, Reserved) -
+ *             .x is the public selector index (0 = Off, 1 = Interleaved
+ *             Gradient, 2 = Blue Noise). The resolver maps it to its internal
+ *             0 = IGN / 1 = Blue Noise phase source and derives temporal enable.
+ *             .y/.z/.w are reserved, remain zero, and are not sampled.
+ *             Framework-only; local ray-tracing settings apply when the
+ *             Framework is inactive.
  *   texel 9 = (CASpread, MinimumBudgetRatio, SkipLowDepthWeightColor, ScreenshotActive) -
  *             the framework-global CA Spread slider in .x (spatial spread of
  *             the chromatic-aberration fringe, 0-2, default 1.0), the
@@ -223,13 +214,10 @@ in opt-in modules imported only by their measured consumer sets.
  *             by the shared debug compositor to collapse the diagnostic views
  *             (2 and above) to Normal output for that frame so no screenshot
  *             accidentally records a diagnostic view; views 0 (Normal) and 1
- *             (Split Screen A/B) are unaffected. The CA Scattering channel
- *             that historically occupied .y is gone: the Gaussian diffusion
- *             of the chromatic channels was removed and the displaced-source
- *             fetches now do a direct back-buffer sample instead of the
- *             scatter blur. The spread applies to every CA mode (RGB Shift,
- *             Radial Zoom,
- *             Spectral Fringe, Lens Profile, Spectral Dispersion) and to
+ *             (Split Screen A/B) are unaffected. Chromatic samples use direct
+ *             back-buffer fetches; .y carries the Minimum Sample Budget Ratio.
+ *             The shared spread applies to every CA mode (RGB Shift, Radial
+ *             Zoom, Spectral Fringe, Lens Profile, Spectral Dispersion) and to
  *             every chromatic-aberration capable effect that has not enabled
  *             its own 'Override Chromatic Aberration'; per-effect overrides
  *             reroute only the style and strength (the spread stays the
@@ -284,9 +272,8 @@ sampler2D EFX_FrameworkOriginalSampler
 // cleared/never-written texture (all zeros) can never read as "alive".
 static const float EFX_KERNEL_MAGIC = 0.5;
 
-// Historical EchelonFX defaults, used verbatim when the framework is not
-// running. They mirror the shipped per-system defaults, so a disabled
-// framework renders bit-identically to the previous release.
+// Fallback defaults used when the Framework is not running. They match the
+// defaults of each shared subsystem, so local effects remain consistent.
 static const int   EFX_KERNEL_DEPTH_LAYER = 0; // Full Screen
 static const float EFX_KERNEL_DEPTH_NEAR  = 0.0;
 static const float EFX_KERNEL_DEPTH_FAR   = 1.0;
@@ -338,10 +325,9 @@ static const int   EFX_QUALITY_GLOBAL     = 4; // trailing "Global" quality entr
 // consumes the verdict (debug-routing-only composite passes fetch the trio
 // 0+1+2: 0 for the Active sentinel, 2 for the debug routing, 1 for the
 // uniform-trio pairing invariant). Kernel stages that do not consume the
-// depth-presence verdict (e.g. blur chain passes whose in-stage depth gate
-// was removed) may fetch only texels 0 and 2. The source-contract validator
-// pins the texel-0 fetch suite-wide and accepts texel-1 fetch at the
-// composite level (texel1 >= 1 and texel1 <= texel0 per pass).
+// depth-presence verdict (for example, blur passes without an in-stage depth
+// gate) may fetch only texels 0 and 2. Composite stages fetch texel 1 when
+// their depth-state resolver requires it.
 // ---------------------------------------------------------------------------
 float4 EFX_Kernel_Texel(int index)
 {
@@ -365,8 +351,8 @@ bool EFX_Kernel_Active(float4 texel0)
 // before the framework in the same frame still sees the record written one
 // frame ago) and gives a one-frame grace at the disable boundary instead of a
 // same-frame glitch. The tag values are small integers (period 2047), exactly
-// representable in the RGBA16F storage. When the framework never ran this
-// session, texel 12 is zero and both comparisons fail - inactive.
+// representable in the RGBA16F storage. Before the first Framework
+// publication, texel 12 remains zero and the framework is inactive.
 bool EFX_Kernel_FrameworkActive(float4 texel0, int frameCount)
 {
     if (!EFX_Kernel_Active(texel0)) return false;
@@ -454,24 +440,21 @@ struct EFX_DepthState
                      // baseline. 0 keeps the standard whole-depth behavior.
     bool usable;     // depth may be sampled: the framework's depth-presence verdict
                      // (the 24-probe variation scan published in texel 1.y) when the
-                     // framework runs, otherwise the effect's own bufready_depth
-                     // source (the 4.x framework-off fallback)
+                     // framework runs, otherwise the effect's own depth-availability
+                     // uniform supplies the fallback verdict
 };
 
-// One-call resolver replacing the former per-effect boilerplate. The per-effect
+// Shared one-call resolver for Framework and per-effect depth settings. The
 // "Override Depth Buffer" toggle routes to the effect's own controls; otherwise
 // the framework globals published in texel 0 (layer/near/far) and texel 1.x
 // (cull) apply, falling back to the shipped defaults when the framework is
 // not running. The usability verdict lets the framework's variation verdict
-// (texel 1.y) stand alone when the framework runs - the legacy bufready_depth
-// source string was silently dropped in ReShade 5.0 and stays false on 5.0+,
-// so a hard AND would silently disable every depth-dependent feature on
-// modern ReShade; the variation scan samples the always-bound DepthBufferTex
-// directly and subsumes both the availability check (a bound-but-empty
-// plane has zero variation) and the degenerate-content check, so it is the
-// single reliable depth-presence signal. localDepthReady (the per-effect
-// *_DepthAvailable uniform) remains the fallback ONLY when the framework is
-// off (the 4.x path where bufready_depth is still recognized). The depth-buffer baseline
+// (texel 1.y) stand alone when the Framework runs. The variation scan samples
+// the always-bound DepthBufferTex directly and subsumes both the availability
+// check (a bound-but-empty plane has zero variation) and the degenerate-content
+// check, so it is the reliable depth-presence signal. localDepthReady (the
+// per-effect *_DepthAvailable uniform) supplies the fallback when the
+// Framework is inactive. The depth-buffer baseline
 // (texel 6.x) is a framework-only setting with no per-effect override (like the
 // split-screen side): the resolver fetches it internally when the framework is
 // running, falling back to 0.0 (standard whole-depth behavior) otherwise, so
@@ -580,10 +563,10 @@ float EFX_Kernel_DepthGateD(float d, EFX_DepthState state, float presence)
 // floors the highlighted band's near boundary exactly like the gate, and a
 // baseline mask dims the region below the threshold so the excluded UI strip
 // is always visible (at baseline 0 the mask is 1 everywhere, so the standard
-// whole-depth view is bit-identical to the former form). An unusable depth
-// buffer (the framework's variation verdict reports no usable depth, or on
-// 4.x without the framework the per-effect *_DepthAvailable uniform is
-// false) renders solid magenta so the reason depth-dependent effects
+// whole-depth range selects the complete depth interval. An unusable depth
+// buffer (the Framework's variation verdict reports no usable depth, or the
+// per-effect *_DepthAvailable uniform is false when the Framework is inactive)
+// renders solid magenta so the reason depth-dependent effects
 // deactivate is always visible.
 static const float3 EFX_DEBUG_TINT_FOREGROUND = float3(1.00, 0.42, 0.18);
 static const float3 EFX_DEBUG_TINT_MIDGROUND  = float3(0.35, 1.00, 0.45);
