@@ -436,6 +436,17 @@ def annotation_findings(group_root: Path | None = None) -> list[str]:
     for path in sorted(group_dir.rglob("EchelonFX_*.fx")) + sorted(group_dir.rglob("EchelonFX_*.fxh")):
         rel = path.relative_to(group_dir.parent)
         src = path.read_text(encoding="utf-8")
+        # A tooltip must be one or more adjacent string literals, followed only
+        # by valid annotation assignments or the annotation close. This catches
+        # orphaned prose such as "; temporal modes ..." that ReShade's parser
+        # reports later as an unexpected identifier or backslash.
+        if re.search(
+            r'\\bui_tooltip\\s*=\\s*(?:"(?:\\\\.|[^"\\\\])*"\\s*)+;\\s*(?![A-Za-z_]\\w*\\s*=|>)[A-Za-z_]\\w*',
+            src,
+        ):
+            findings.append(
+                f"{rel}: ui_tooltip has unquoted text after its string-literal sequence"
+            )
         for utype, uname, attr_block, udefault in _scan_uniforms(src):
             attrs = _annotation_attrs(attr_block)
             if attrs.get("hidden", "").lower() == "true" or "source" in attrs:
