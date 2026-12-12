@@ -4214,9 +4214,13 @@ def validate(root: Path) -> dict[str, Any]:
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
                       and "RenderTarget1 = EchelonFX_USRR_Weights" in src,
                       f"{eid}: resolve must publish selected state and total weight through paired MRT outputs")
-                check(spec["history"] in src and spec["history_meta"] in src
-                      and "pooled = false" in src,
-                      f"{eid}: persistent reservoir and metadata histories must remain effect-owned and unpooled")
+                history_source = (usrr_header_source if eid == "EchelonFX_GlobalIllumination"
+                                  else src)
+                for history_name in (spec["history"], spec["history_meta"]):
+                    check(re.search(r"texture2D\s+" + re.escape(history_name)
+                                    + r"\s*<\s*pooled\s*=\s*false\s*;\s*>",
+                                    history_source) is not None,
+                          f"{eid}: persistent resource {history_name} must be explicitly unpooled")
                 check("EFX_USRR_EncodeHistoryMeta(" in src
                       and "EFX_FrameTag(" in src and "EFX_FrameEpoch(" in src,
                       f"{eid}: store path must write versioned represented-mass metadata with frame and epoch tags")
