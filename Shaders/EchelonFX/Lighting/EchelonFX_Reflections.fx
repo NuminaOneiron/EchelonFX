@@ -95,18 +95,6 @@ hit-resolution methods.
 #include "../Core/EchelonFX_RayTracingTemporal.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
-texture2D EFX_SSR_USRR_Current < pooled = true; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RGBA16F;
-};
-sampler2D EFX_SSR_USRR_CurrentPoint
-{
-    Texture = EFX_SSR_USRR_Current;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
 texture2D EchelonFX_SSR_USRR_History < pooled = false; >
 {
     Width = BUFFER_WIDTH;
@@ -3381,7 +3369,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 reservoirState : SV_Target0,
                            out float weightSum : SV_Target1)
 {
-    const float4 current = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     if (!frameworkActive || current.a <= 0.0)
@@ -3442,7 +3430,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y
             && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
         {
-            leftSample = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
+            leftSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(leftUV, 0.0, 0.0));
             if (leftSample.a > 0.0)
             {
                 leftDepth = EFX_SampleDepth(leftUV);
@@ -3453,7 +3441,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         if (rightUV.x >= halfTexel.x && rightUV.y >= halfTexel.y
             && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
         {
-            rightSample = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
+            rightSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(rightUV, 0.0, 0.0));
             if (rightSample.a > 0.0)
             {
                 rightDepth = EFX_SampleDepth(rightUV);
@@ -3464,7 +3452,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         if (upUV.x >= halfTexel.x && upUV.y >= halfTexel.y
             && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
         {
-            upSample = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
+            upSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(upUV, 0.0, 0.0));
             if (upSample.a > 0.0)
             {
                 upDepth = EFX_SampleDepth(upUV);
@@ -3475,7 +3463,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         if (downUV.x >= halfTexel.x && downUV.y >= halfTexel.y
             && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
         {
-            downSample = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
+            downSample = tex2Dlod(EFX_USRR_CurrentPoint, float4(downUV, 0.0, 0.0));
             if (downSample.a > 0.0)
             {
                 downDepth = EFX_SampleDepth(downUV);
@@ -3495,7 +3483,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 float4 EFX_SSR_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 source = EFX_SampleColor(uv);
-    const float4 current = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     float3 contribution = current.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
@@ -3521,7 +3509,7 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
     const float epoch = EFX_FrameEpoch(EFX_SSR_FrameCount);
     const float invalidTag = -(tag + 1.0);
-    const float4 current = tex2Dlod(EFX_SSR_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -3581,7 +3569,7 @@ technique EchelonFX_Reflections <
 {
     pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }
     pass SSREstimate     { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimatePS;  RenderTarget0 = EFX_SSR_Temporal; RenderTarget1 = EFX_SSR_HitNormals; }
-    pass SSRUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSR_USRRLayerPS; RenderTarget = EFX_SSR_USRR_Current; }
+    pass SSRUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSR_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
     pass SSRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StorePS;      RenderTarget = EchelonFX_ReflectionHistory; }
 
     pass SSRUSRRResolve
