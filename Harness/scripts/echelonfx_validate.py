@@ -4165,7 +4165,7 @@ def validate(root: Path) -> dict[str, Any]:
                     "history_meta": "EchelonFX_AO_USRR_HistoryMeta",
                     "normal_history": "EchelonFX_AO_USRR_HistoryNormal",
                     "normal_mode": "estimate_mrt",
-                    "normal_validation": True,
+                    "normal_validation": "conditional",
                     "signed": True,
                 },
                 "EchelonFX_VirtualLights": {
@@ -4261,11 +4261,19 @@ def validate(root: Path) -> dict[str, Any]:
                 resolve_start = src.find("EFX_USRR_ResolveCandidates(")
                 resolve_end = src.find(";", resolve_start)
                 resolve_call = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
-                expected_mode = "settings0, settings1, " + (
-                    "true" if spec["normal_validation"] else "false"
-                ) + ", " + ("true" if spec["signed"] else "false") + ", weightSum)"
-                check(expected_mode in resolve_call,
-                      f"{eid}: resolver mode must match its surface-normal and signed-contribution contract")
+                if spec["normal_validation"] == "conditional":
+                    check("settings0, settings1, useNormalValidation, true, weightSum)" in resolve_call
+                          and "const bool useNormalValidation = EFX_AO_NormalSmoothing > 0.0" in src
+                          and "if (useNormalValidation)" in src
+                          and "(!useNormalValidation || dot(receiverNormal, receiverNormal) > 1.0e-4)" in src
+                          and "normalOut = useNormalValidation" in src,
+                          "Ambient Occlusion: validate receiver normals only when Normal Smoothing has produced a valid normal field; otherwise retain depth-only reservoir compatibility")
+                else:
+                    expected_mode = "settings0, settings1, " + (
+                        "true" if spec["normal_validation"] else "false"
+                    ) + ", " + ("true" if spec["signed"] else "false") + ", weightSum)"
+                    check(expected_mode in resolve_call,
+                          f"{eid}: resolver mode must match its surface-normal and signed-contribution contract")
 
                 if spec["normal_history"]:
                     check(spec["normal_history"] in src
