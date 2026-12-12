@@ -128,7 +128,7 @@ uniform float EFX_TAA_FilteredVelocityClip < __UNIFORM_SLIDER_FLOAT1 ui_category
         "three-by-three motion-vector neighborhood. 0 keeps the\n"
         "published vector; 1 applies the strongest component-wise\n"
         "clip to reject incoherent background vectors across edges."; > = 0.75;
-uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization: History Stabilization"; ui_tooltip =
+uniform int EFX_TAA_HistoryStabilizationHeader < ui_type = "radio"; ui_category = "Temporal Stabilization"; ui_label = " "; ui_text = "\nTemporal Stabilization : History Stabilization"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below tune the Temporal Stabilization mode's history\n"
         "validation and are ignored by the Motion Blur mode."; > = 0;

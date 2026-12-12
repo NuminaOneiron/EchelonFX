@@ -88,7 +88,7 @@ uniform float EFX_Dust_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "adaptation."; > = 0.0;
 
 // Shared camera projection for the haze and mote elements.
-uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Dust"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
+uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Dust"; ui_label = " "; ui_text = "\nVolumetric Dust : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "define the shared positioning space and camera projection\n"
         "used by both volumetric dust elements."; > = 0;

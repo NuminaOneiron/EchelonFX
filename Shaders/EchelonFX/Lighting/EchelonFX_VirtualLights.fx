@@ -1404,7 +1404,7 @@ uniform int EFX_VL_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Ji
         "Gradient selects the procedural IGN phase and enables\n"
         "frame-to-frame golden-ratio rotation. Blue Noise selects\n"
         "the shared blue-noise phase and enables the same rotation."; > = 0;
-uniform int EFX_VL_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing: Advanced"; ui_tooltip =
+uniform int EFX_VL_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label for the shared ray/step contract controls."; > = 0;
 uniform float EFX_VL_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales how the march distributes its probes over the ray\n"

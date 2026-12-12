@@ -2835,6 +2835,10 @@ def validate(root: Path) -> dict[str, Any]:
                 if eid == "EchelonFX_GlobalIllumination"
                 else "Ambient Occlusion : Sampling Space & Camera Projection"
                 if eid == "EchelonFX_AmbientOcclusion"
+                else "Volumetric Dust : Camera Projection"
+                if eid == "EchelonFX_VolumetricDust"
+                else "Volumetric Fog : Camera Projection"
+                if eid == "EchelonFX_VolumetricFog"
                 else "Virtual Lights : Camera Projection"
             )
             projection_ordered = (all(position > header_pos for position in projection_positions)

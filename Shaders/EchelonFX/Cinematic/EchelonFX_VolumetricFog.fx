@@ -88,7 +88,7 @@ uniform float EFX_Fog_SceneLuminanceAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "artificially). 0 (the default) disables the adaptation."; > = 0.0;
 
 // Camera projection and motion response for the fog volume.
-uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVirtual Lights : Camera Projection"; ui_tooltip =
+uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "define the fog volume's positioning space, camera projection\n"
         "and response to trusted camera motion."; > = 0;
