@@ -120,12 +120,10 @@ sampler2D EFX_AO_SmoothedNormalsPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
-// Tuning factor of the view-relative radius mapping applied in the estimate
-// pass:
-//   radiusUV = min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor
-// Dividing by depth keeps the sampled world-space neighborhood consistent at
-// every distance, and the ratio cap stops near-field kernels from inflating
-// into the artificial halos a raw screen-space radius painted around close
+// Tuning factor of the AO radius mapping applied in the estimate pass:
+// View/World use a receiver-depth-scaled footprint; Screen Space keeps the
+// radius fixed in display UV units. Both paths use the same conservative cap
+// and scale factor to prevent near-field kernel inflation.
 
 // radius: min(0.06 / 0.5, 0.12) * 0.15 = 0.018 screen units at depth 0.5.
 static const float EFX_AO_RadiusScaleFactor = 0.15;
@@ -182,6 +180,72 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "Strength remains the coarse magnitude / bypass control and\n"
         "Intensity is the fine multiplier. 1 = the default\n"
         "occlusion."; > = 1.0;
+
+uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Camera Projection"; ui_tooltip =
+
+        "Section label, not a functional control: the settings\n"
+
+        "below define the AO sampling space, the camera projection\n"
+
+        "shared by deterministic and ray-traced reconstruction, and\n"
+
+        "the response of motion-reprojected ray-traced history.\n"
+
+        "This header is inert and has no effect on the image."; > = 0;
+
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+
+        "Selects the AO sampling footprint. View Space and World\n"
+
+        "Space use a receiver-depth-scaled radius; Screen Space\n"
+
+        "keeps the radius fixed in display UV units. View/World\n"
+
+        "allow validated motion-reprojected RT history; Screen\n"
+
+        "Space uses the current-frame RT estimate."; > = 0;
+
+uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
+
+        "Framework inherits the shared vertical FOV, independent\n"
+
+        "of the Ray Tracing override. Custom uses the local Camera\n"
+
+        "Field of View and Field of View Axis controls. If the\n"
+
+        "Framework is inactive, local values are used as fallback."; > = 0;
+
+uniform float EFX_AO_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
+
+        "Local camera field of view in degrees. Used when Camera\n"
+
+        "Field of View Source is Custom, or when the Framework is\n"
+
+        "inactive; otherwise the Framework vertical field of view\n"
+
+        "is inherited."; > = 75.0;
+
+uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label = "Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
+
+        "Axis convention for the custom Camera Field of View. Used\n"
+
+        "when Camera Field of View Source is Custom, or when the\n"
+
+        "Framework is inactive; the Framework field of view is\n"
+
+        "always vertical."; > = 0;
+
+uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+
+        "Scales the motion-reprojected history contribution used\n"
+
+        "by ray-traced AO. 1 preserves the full History Weight; 0\n"
+
+        "uses only the current-frame estimate and skips motion\n"
+
+        "history sampling. Applies in View/World Space, not Screen\n"
+
+        "Space. Deterministic AO remains current-frame only."; > = 1.0;
 
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -467,11 +531,7 @@ uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tr
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
         "enabled; otherwise the framework global from 'EchelonFX |\n"
         "Framework' is inherited."; > = 1.0;
-uniform float EFX_AO_RTCameraFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
-        "Local override for the shared camera vertical FOV\n"
-        "(degrees, aspect-corrected). Applies only while 'Override\n"
-        "Ray Tracing' is enabled; otherwise the framework global is\n"
-        "inherited."; > = 75.0;
+
 uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables optional temporal decorrelation for the\n"
         "standard AO estimators. Temporal Contact Rays and Temporal\n"
@@ -544,9 +604,10 @@ uniform float EFX_AO_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "M
         "there)."; > = 0.5;
 uniform float EFX_AO_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "How much of the previous-frame occlusion the temporal\n"
-        "implementations (Temporal Contact Rays and Temporal Hi-Z\n"
-        "Visibility Rays) carry forward (the\n"
-        "exponential-moving-average history weight ceiling)."; > = 0.85;
+        "implementations (all ray-traced AO modes) carry forward.\n"
+        "The effective feedback is this value multiplied by Camera\n"
+        "Movement Response; deterministic AO remains current-frame\n"
+        "only."; > = 0.85;
 uniform int EFX_AO_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
@@ -695,13 +756,37 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 // transmittance blended toward fully-unshadowed by the Shadow Strength
 
 // product-form transmittance).
+// Shared AO camera projection: unlike the old RT-local FOV, this resolver
+// feeds deterministic and ray-traced reconstruction alike. Framework
+// always publishes a vertical FOV; the axis selector applies only to a
+// custom/local FOV (including the Framework-inactive fallback).
+void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
+                              out float tanV, out float tanH)
+{
+    const bool inheritFrameworkFov = frameworkActive && (EFX_AO_FOVSource == 0);
+    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_AO_FieldOfView;
+    EFX_RT_TangentPair(cameraFov, tanV, tanH);
+    if (!inheritFrameworkFov && EFX_AO_FieldOfViewAxis == 1)
+    {
+        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+        tanH = tan(radians(clamp(EFX_AO_FieldOfView, 30.0, 120.0)) * 0.5);
+        tanV = tanH * rcp(aspect);
+    }
+}
+
+// View/World retain the depth-relative footprint. Screen Space removes the
+// receiver-depth scale while preserving the same conservative radius cap.
+float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
+{
+    if (positionSpace == 2)
+        return min(EFX_AO_Radius, 0.12) * EFX_AO_RadiusScaleFactor;
+    return min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
+}
 float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
-                                 float cameraFov, float rayLengthScale)
+                                 float tanV, float tanH, float rayLengthScale)
 {
     float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
     if (length(dirXY) < 1.0e-4) return 1.0;
-    float tanV, tanH;
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
     // Screen direction -> view-space lateral direction (y flips: view +y is
     // up, texture +y is down; the x/y tangent weights make the view-space
 
@@ -884,13 +969,10 @@ void EFX_AO_GenerateHiZMip0PS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float dBL = EFX_SampleDepth(uv + float2(-px.x, px.y));
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_AO_FrameCount);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTCameraFOV, EFX_AO_RTJitterPattern);
-    // View-space positions (the estimate's own camera model; the FoV comes
-    // from the shared rtState resolver).
+    // Reconstruct normals with the same AO-wide projection used by every estimator.
     float smTanV, smTanH;
-    EFX_RT_TangentPair(rtState.cameraFov, smTanV, smTanH);
+    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, smTanV, smTanH);
     float3 pC = EFX_RT_ViewPos(uv, dC, smTanV, smTanH);
     // Per-pair cross-section normals and depth-agreement weights. The
     // agreement window is the receiver's own depth window (the shared
@@ -1414,8 +1496,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTCameraFOV, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
+    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -1549,6 +1632,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float edgeComplexity = 1.0;
     if (aoActive && region > 0.0)
     {
+        // Resolve once and share the same projection across deterministic and RT AO.
+        float cameraTanV, cameraTanH;
+        EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
         // Four cardinal 1px depth taps shared by the indoor/outdoor classifier,
         // the RT normal reconstruction and the GTAO dispatch's normal
         // reconstruction. Hoisted above every consumer to avoid duplicate
@@ -1610,8 +1696,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // The in-file clamp keeps a hand-edited preset value outside
                 // the slider span from collapsing the tangent to zero; the
                 // Kernel resolvers clamp the same way.
-                float tanV, tanH;
-                EFX_RT_TangentPair(rtState.cameraFov, tanV, tanH);
+                float tanV = cameraTanV;
+                float tanH = cameraTanH;
                 float3 posC = EFX_RT_ViewPos(uv, centerDepth, tanV, tanH);
                 float3 posL = EFX_RT_ViewPos(uv - float2(px.x, 0), dl, tanV, tanH);
                 float3 posR = EFX_RT_ViewPos(uv + float2(px.x, 0), dr, tanV, tanH);
@@ -1647,7 +1733,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // to a view-space reach at the receiver depth and scaled by
                 // the Ray Length multiplier (the documented mapping; the
                 // radius control's deterministic meaning is unchanged).
-                float radiusUV = min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
+                float radiusUV = EFX_AO_RadiusUV(centerDepth, positionSpace);
                 float rayLen = radiusUV * 2.0 * tanV * max(centerDepth, 0.02) * rtState.rayLength;
                 // reference ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
                 // the R2 stratification of EFX_RT_SampleXi at dyadic sample
@@ -1965,7 +2051,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     // identity and every fetch/validation below is dead work
                     // (the documented "0 keeps only the current frame"); the
                     // debug-6 temporal support stays exactly 0 either way.
-                    if (EFX_AO_HistoryWeight > 0.0 && EFX_Motion_Published(EFX_AO_FrameCount))
+                    if (positionSpace != 2 && EFX_AO_CameraResponse > 0.0
+                        && EFX_AO_HistoryWeight > 0.0
+                        && EFX_Motion_Published(EFX_AO_FrameCount))
                     {
                         float4 motion = EFX_Motion_Sample(uv);
                         float confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
@@ -1978,7 +2066,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // adaptive-feedback and motion-decay modulations).
                         float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_RT_AOHistoryPoint,
                             motion, (float)EFX_AO_FrameCount, confidenceThreshold,
-                            true, true, ao.xxx, EFX_AO_HistoryWeight,
+                            true, true, ao.xxx,
+                            EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse),
                             EFX_AO_AdaptiveFeedback, EFX_AO_MotionDecay, EFX_AO_CatmullRomHistory);
                         temporalSupport = history.a;
                         ao = lerp(ao, history.r, history.a);
@@ -1998,7 +2087,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // View-relative radius: the screen-space footprint shrinks with distance so a
             // given radius covers a consistent world-space neighborhood. Without this,
             // near-field geometry inflates the kernel and paints artificial halos.
-            float radiusUV = min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
+            float radiusUV = EFX_AO_RadiusUV(centerDepth, positionSpace);
             radiusUV *= EFX_QualityScale(quality) * lerp(1.0, 0.38, contactMode);
             // Soft depth window for occluders, scaled by the receiver's own depth.
             float falloffWindow = max(EFX_AO_DepthFalloff * max(centerDepth, 0.05), 1.0e-3);
@@ -2036,8 +2125,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float ddG = dd;
                 // View-space camera model (the Ray-Tracing FoV control; the
                 // in-file clamp mirrors the other consumers).
-                float tanVG, tanHG;
-                EFX_RT_TangentPair(rtState.cameraFov, tanVG, tanHG);
+                float tanVG = cameraTanV;
+                float tanHG = cameraTanH;
                 float3 posCG = EFX_RT_ViewPos(uv, centerDepth, tanVG, tanHG);
                 float3 posLG = EFX_RT_ViewPos(uv - float2(pxG.x, 0), dlG, tanVG, tanHG);
                 float3 posRG = EFX_RT_ViewPos(uv + float2(pxG.x, 0), drG, tanVG, tanHG);
@@ -2236,8 +2325,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // the nDotD weight was redundant as well as harmful. Removing it
                 // also drops the 4 neighbor depth fetches + 4 ViewPos calls the
                 // normal reconstruction cost per deterministic-gather pixel.
-                float aoTanV, aoTanH;
-                EFX_RT_TangentPair(rtState.cameraFov, aoTanV, aoTanH);
+                float aoTanV = cameraTanV;
+                float aoTanH = cameraTanH;
                 float3 aoPosC = EFX_RT_ViewPos(uv, centerDepth, aoTanV, aoTanH);
                 // Loop-invariant: the indoor/outdoor depth-bias offset is the
                 // same scalar for every tap of the gather (uniforms and the
@@ -2327,7 +2416,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 shadowTerm = EFX_AO_ShadowTerm(uv, centerDepth, min(shadowCount, 16));
             else
                 shadowTerm = EFX_AO_ShadowTermViewSpace(uv, centerDepth, min(shadowCount, 16),
-                                                        rtState.cameraFov, rtState.rayLength);
+                                                        cameraTanV, cameraTanH, rtState.rayLength);
         }
         // Physical payload: occlusion composed with the directional shadow
         // term (a visibility estimate like the occlusion itself), BEFORE the
@@ -2410,7 +2499,7 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTCameraFOV, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_AO_OverrideBlend, EFX_AO_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -2614,8 +2703,11 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTCameraFOV, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
+    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
+    const bool cameraHistoryActive = positionSpace != 2
+        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0;
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
     float2 stored2 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): all RT
@@ -2634,7 +2726,7 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // onto them fails the freshness check and their stored value is never
     // read regardless of the clamp. The clamp only shapes payload that a
     // later frame can actually consume.
-    float storedPayload = (rtEnableResolved && EFX_AO_HistoryWeight > 0.0 && stored2.g > 0.0)
+    float storedPayload = (rtEnableResolved && cameraHistoryActive && stored2.g > 0.0)
         ? EFX_RT_TemporalStoreClamp(stored2.r.xxx, uv, EFX_AO_TemporalPoint, EFX_AO_HistoryClamp).r
         : stored2.r;
     float tag = EFX_FrameTag(EFX_AO_FrameCount);
