@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -29,25 +29,32 @@ resolves.
 
 #include "../Core/EchelonFX_Kernel.fxh"
 uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Luma Edge AA\0Color Edge AA\0Soft Spatial AA\0Directional 8-Tap Resolve\0SMAA-Style Edge Detect\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                      EchelonFX | Spatial Anti-Aliasing                      *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Reduces spatial aliasing with single-pass edge detection and neighborhood\n"
-        "  resolves.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Luma Edge AA: Detects edges from luminance changes.\n"
-        "  2. Color Edge AA: Detects edges from color differences.\n"
-        "  3. Soft Spatial AA: Softens jagged edges with neighborhood averaging.\n"
-        "  4. Directional 8-Tap Resolve: Uses directional edge analysis with an\n"
-        "      eight-tap resolve.\n"
-        "  5. SMAA-Style Edge Detect: Uses pattern-based edge detection for spatial\n"
-        "      resolve.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*          EchelonFX | Spatial Anti-Aliasing           *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Reduces spatial aliasing by detecting edges and      *\n"
+        "* resolving them with neighboring pixels.              *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Luma Edge AA: Detects edges from luminance        *\n"
+        "*    differences.                                      *\n"
+        "* 2. Color Edge AA: Detects edges from per-channel     *\n"
+        "*    color differences.                                *\n"
+        "* 3. Soft Spatial AA: Softens jagged edges with        *\n"
+        "*    neighborhood averaging.                           *\n"
+        "* 4. Directional 8-Tap Resolve: Uses directional edge  *\n"
+        "*    analysis and an eight-tap resolve.                *\n"
+        "* 5. SMAA-Style Edge Detect: Detects common edge       *\n"
+        "*    patterns before spatial blending.                 *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Uses spatial samples only; it does not require       *\n"
+        "* temporal history or motion vectors.                  *\n"
+        "*                                                      *\n"
+        "********************************************************";  ui_category_closed = 1;> = 0;
 uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -598,26 +605,23 @@ technique EchelonFX_SpatialAA <
         "********************************************************\n"
         "* Description:                                         *\n"
         "* Reduces spatial aliasing by detecting edges and      *\n"
-        "* blending neighboring pixels in one pass.             *\n"
+        "* resolving them with neighboring pixels.              *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
         "* 1. Luma Edge AA: Detects edges from luminance        *\n"
         "*    differences.                                      *\n"
-        "*                                                      *\n"
         "* 2. Color Edge AA: Detects edges from per-channel     *\n"
         "*    color differences.                                *\n"
-        "*                                                      *\n"
-        "* 3. Soft Spatial AA: Applies a softened neighborhood  *\n"
-        "*    average.                                          *\n"
-        "*                                                      *\n"
-        "* 4. Directional 8-Tap Resolve: Uses directional       *\n"
-        "*    samples for edge-aware blending.                  *\n"
-        "*                                                      *\n"
+        "* 3. Soft Spatial AA: Softens jagged edges with        *\n"
+        "*    neighborhood averaging.                           *\n"
+        "* 4. Directional 8-Tap Resolve: Uses directional edge  *\n"
+        "*    analysis and an eight-tap resolve.                *\n"
         "* 5. SMAA-Style Edge Detect: Detects common edge       *\n"
-        "*    patterns before neighborhood blending.            *\n"
+        "*    patterns before spatial blending.                 *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Uses no temporal history or motion vectors.          *\n"
+        "* Uses spatial samples only; it does not require       *\n"
+        "* temporal history or motion vectors.                  *\n"
         "*                                                      *\n"
         "********************************************************";
     // Enforce the category display order so the primary group leads, the
