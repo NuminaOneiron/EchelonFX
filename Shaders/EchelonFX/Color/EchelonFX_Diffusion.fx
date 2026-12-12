@@ -71,7 +71,8 @@ uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label =
         "* backscatter around highlights.                         *\n"
         "* 4. Optical Printing Glow: Uses cascaded multi-radius   *\n"
         "* optical gathers.                                       *\n"
-        "********\n";  ui_category_closed = 1;> = 1;
+        "********\n"
+        "\n";  ui_category_closed = 1;> = 1;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_Diffusion_Implementation_Stable()
@@ -94,26 +95,26 @@ uniform int EFX_Diffusion_Quality < ui_category = "Diffusion"; ui_label = "Quali
         "tier, and the gather spacing scales 0.75x/1.0x/1.25x/1.5x\n"
         "with the same tiers (the shared radius scale). Global\n"
         "follows the shared quality level of the 'EchelonFX |\n"
-        "Framework' effect. Artistic settings are never modified."; > = 1;
+        "Framework' effect. Artistic settings are never modified.\n"; > = 1;
 uniform float EFX_Diffusion_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the whole effect: 0 leaves the image\n"
         "untouched, 1 applies the full diffusion and halation\n"
         "contribution. The 0..1 range at a 0.05 step gives precise\n"
         "control over the master mix, useful for counteracting\n"
         "Bloom over-brightening when layering with 'EchelonFX |\n"
-        "Bloom'."; > = 1.0;
+        "Bloom'.\n"; > = 1.0;
 uniform float EFX_Diffusion_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Gain of the combined diffusion and halation veil layer\n"
         "before the Strength mix. The 0..1 range matches the\n"
         "bounded screen composite: the veil lifts the scene by at\n"
         "most its own value scaled by (1 - base), so even the full\n"
-        "1.0 cannot clip or over-brighten."; > = 0.3;
+        "1.0 cannot clip or over-brighten.\n"; > = 0.3;
 uniform float EFX_Diffusion_Amount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Amount"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Amount of the wide diffusion glow gathered from the\n"
         "stage's own scene-light source. 0 disables the wide gather\n"
         "entirely; the widened 0..2 range at a fine 0.01 step gives\n"
         "precise control over the wide-layer weight against the\n"
-        "decoupled halation sub-stage below (Enable Halation)."; > = 0.25;
+        "decoupled halation sub-stage below (Enable Halation).\n"; > = 0.25;
 uniform float EFX_Diffusion_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Scale"; ui_min = 1.0; ui_max = 8.0; ui_step = 0.25; ui_tooltip =
         "Position of the diffusion in the scale hierarchy, in\n"
         "multiples of the stage's own tight-scale spacing: 1 sits\n"
@@ -121,56 +122,56 @@ uniform float EFX_Diffusion_Scale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffu
         "Independent of the Bloom Radius. Optical Printing Glow\n"
         "blends two gathers (one at Scale x 0.5 for the soft wash,\n"
         "one at the full Scale for the tight core) so this dial\n"
-        "drives both radii coherently."; > = 3.0;
+        "drives both radii coherently.\n"; > = 3.0;
 
 uniform float EFX_Diffusion_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Radius"; ui_min = 0.1; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Fine trim on the diffusion gather radius on top of the\n"
         "Diffusion scale. The widened 0.1..4 range at a fine 0.01\n"
         "step gives precise radius control from very tight cores to\n"
-        "very wide washes."; > = 1.0;
+        "very wide washes.\n"; > = 1.0;
 
 uniform int EFX_Diffusion_SourceHeader < ui_type = "radio"; ui_category = "Diffusion"; ui_label = " "; ui_text = "\nDiffusion : Source & Thresholding"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below select source highlights and shadows that contribute\n"
-        "to diffusion."; > = 0;
+        "to diffusion.\n"; > = 0;
 
 uniform float EFX_Diffusion_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
         "Sets the luminance threshold used to shape the gathered\n"
         "diffusion veil and, where enabled, halation and\n"
-        "optical-printing responses."; > = 0.30;
+        "optical-printing responses.\n"; > = 0.30;
 uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Knee"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls softness of the post-gather luminance ramp. Lower\n"
         "values create a sharper transition; higher values spread\n"
-        "the response across more tones."; > = 0.5;
+        "the response across more tones.\n"; > = 0.5;
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Balance between the keyed highlight bloom and the shadow\n"
         "wash of every implementation's keyed blend: the (1 - key)\n"
         "residual term returns part of the gathered veil's shadow\n"
         "detail alongside the highlight bloom (the Soft-FX contract\n"
         "- the shadow detail the wide gather lifted is preserved\n"
-        "rather than discarded)."; > = 0.5;
+        "rather than discarded).\n"; > = 0.5;
 
 uniform int EFX_Diffusion_SpatialColorHeader < ui_type = "radio"; ui_category = "Diffusion"; ui_label = " "; ui_text = "\nDiffusion : Spatial & Color Refinement"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below shape spatial falloff, color response and edge\n"
-        "preservation."; > = 0;
+        "preservation.\n"; > = 0;
 
 uniform float EFX_Diffusion_Falloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Falloff"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shape of the diffusion kernel falloff: values below 1\n"
         "fatten the tails into a long optical scatter (Pro-Mist and\n"
         "Optical Printing Glow lean into this for the creamy\n"
         "long-tail look), values above 1 tighten the glow toward\n"
-        "the center (Black Pro-Mist's tighter controlled flare)."; > = 1.0;
+        "the center (Black Pro-Mist's tighter controlled flare).\n"; > = 1.0;
 uniform float EFX_Diffusion_Desaturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Desaturation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "How far the wide diffusion layer is pulled toward\n"
         "monochrome - the classic photographic diffusion look keeps\n"
-        "the wide glow colorless."; > = 0.75;
+        "the wide glow colorless.\n"; > = 0.75;
 uniform float EFX_Diffusion_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Edge Protection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Edge-aware tap rejection in the diffusion and halation\n"
         "gathers: taps are weighted down when their color differs\n"
         "from the center (the glow stops bleeding across\n"
         "bright/dark edges). Every implementation consumes this\n"
-        "dial through the shared EFX_RingGather helper."; > = 0.3;
+        "dial through the shared EFX_RingGather helper.\n"; > = 0.3;
 uniform int EFX_Diffusion_HalationHeader < ui_type = "radio"; ui_category = "Diffusion"; ui_label = " "; ui_text = "\nDiffusion : Halation"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below control the halation (the warm spectral backscatter\n"
@@ -178,7 +179,7 @@ uniform int EFX_Diffusion_HalationHeader < ui_type = "radio"; ui_category = "Dif
         "from the Diffusion implementation. Halation runs\n"
         "independently of the wide-glow gather and can be enabled\n"
         "with any implementation. This header is inert and has no\n"
-        "effect on the image."; > = 0;
+        "effect on the image.\n"; > = 0;
 uniform bool EFX_Diffusion_UseHalation < ui_category = "Diffusion"; ui_label = "Enable Halation"; ui_tooltip =
         "Toggle the halation sub-stage independently of the\n"
         "Diffusion implementation. When enabled, the warm spectral\n"
@@ -186,29 +187,29 @@ uniform bool EFX_Diffusion_UseHalation < ui_category = "Diffusion"; ui_label = "
         "when disabled, halation is skipped entirely (the Halation\n"
         "Strength, Radius and Spectral settings below have no\n"
         "effect; Halation Tint still colors the Vintage Film\n"
-        "Halation implementation)."; > = false;
+        "Halation implementation).\n"; > = false;
 uniform float EFX_Diffusion_HalationStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Halation Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls the amount of tinted, low-frequency film halation\n"
-        "around bright areas. Requires Enable Halation."; > = 0.0;
+        "around bright areas. Requires Enable Halation.\n"; > = 0.0;
 uniform float EFX_Diffusion_HalationRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Halation Radius"; ui_min = 0.25; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
         "Radius of the halation gather in multiples of the\n"
         "diffusion stage's own tight-scale spacing (independent of\n"
         "the Bloom Radius). With the Spectral Halation dial above 0\n"
         "this is the red channel's radius - the green and blue\n"
-        "channels scatter tighter from there (see that dial)."; > = 1.0;
+        "channels scatter tighter from there (see that dial).\n"; > = 1.0;
 uniform float EFX_Diffusion_HalationSpectral < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Spectral Halation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Wavelength-scaled scatter width of the halation (the\n"
         "film-stock physics: longer wavelengths penetrate the\n"
         "emulsion base deeper and backscatter wider, so the red\n"
         "halo is the widest and the blue the tightest - the flat\n"
         "single-radius gather is a simplification of that\n"
-        "behavior)."; > = 0.0;
+        "behavior).\n"; > = 0.0;
 uniform float3 EFX_Diffusion_HalationTint < ui_category = "Diffusion"; ui_label = "Halation Tint"; ui_type = "color"; ui_tooltip =
         "Color of the halation scatter. The warm red-orange default\n"
         "reproduces the film-stock red-halation look; cool tints\n"
         "give a sci-fi bloom feel. Also keys the Vintage Film\n"
         "Halation implementation, which keeps at least the default\n"
-        "warm magnitude in every channel."; > = float3(1.0, 0.55, 0.35);
+        "warm magnitude in every channel.\n"; > = float3(1.0, 0.55, 0.35);
 
 // ---------------------------------------------------------------------------
 // Shared framework systems. Order: Blending -> Film Grain -> Depth Buffer ->
@@ -224,14 +225,14 @@ uniform float3 EFX_Diffusion_HalationTint < ui_category = "Diffusion"; ui_label 
 uniform bool EFX_Diffusion_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
         "When enabled, this effect uses its local Blend Mode and\n"
         "Opacity. Otherwise, it follows the Framework blending\n"
-        "settings.";  ui_category_closed = 1;> = false;
+        "settings.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_Diffusion_Blend < ui_category = "Blending"; ui_label = "Blend Mode"; ui_type = "combo"; ui_items = "Normal\0Add\0Screen\0Multiply\0Overlay\0Soft Light\0Hard Light\0Difference\0Lighten\0Darken\0Color Dodge\0Color Burn\0Exclusion\0Hue\0Saturation\0Color\0Luminosity\0Linear Burn\0Linear Dodge\0Vivid Light\0Linear Light\0Pin Light\0Hard Mix\0"; ui_tooltip =
         "Selects how this effect is composited with the source\n"
         "image. Normal uses the standard effect composite; other\n"
-        "modes apply the selected blend operation."; > = 0;
+        "modes apply the selected blend operation.\n"; > = 0;
 uniform float EFX_Diffusion_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"; ui_label = "Opacity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Final mix between the game image and the composited\n"
-        "diffusion result."; > = 1.0;
+        "diffusion result.\n"; > = 1.0;
 
 uniform bool EFX_Diffusion_OverrideGrain <
     ui_category = "Film Grain";
@@ -240,7 +241,7 @@ uniform bool EFX_Diffusion_OverrideGrain <
     ui_tooltip =
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";
+        "the Framework grain settings.\n";
  ui_category_closed = 1;> = false;
 uniform int EFX_Diffusion_Grain <
     ui_category = "Film Grain";
@@ -251,47 +252,47 @@ uniform int EFX_Diffusion_Grain <
         "Selects the shared grain family. The order groups emulsion,\n"
         "energy-conservative and sensor-domain noise, structured\n"
         "gradient fields, then quantized and correlated variants.\n"
-        "These are distinct noise models, not a quality scale.";
+        "These are distinct noise models, not a quality scale.\n";
 > = 0;
 uniform float EFX_Diffusion_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
-        "the grain (0 bypasses before any noise evaluation)."; > = 0.0;
+        "the grain (0 bypasses before any noise evaluation).\n"; > = 0.0;
 uniform float EFX_Diffusion_GrainSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Size"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Film Grain Size - only\n"
         "active when Override Film Grain is enabled. Grain cell\n"
-        "size in pixels."; > = 1.0;
+        "size in pixels.\n"; > = 1.0;
 uniform float EFX_Diffusion_GrainAnchor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Anchor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Anchor - only\n"
         "active when Override Film Grain is enabled. The luminance\n"
-        "the grain response is centered on."; > = 0.18;
+        "the grain response is centered on.\n"; > = 0.18;
 uniform float EFX_Diffusion_GrainShadowReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Shadow Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Shadow Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "below the anchor the grain response fades out."; > = 0.18;
+        "below the anchor the grain response fades out.\n"; > = 0.18;
 uniform float EFX_Diffusion_GrainHighlightReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Highlight Reach"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Grain Highlight Reach -\n"
         "only active when Override Film Grain is enabled. How far\n"
-        "above the anchor the grain response fades out."; > = 0.5;
+        "above the anchor the grain response fades out.\n"; > = 0.5;
 uniform float EFX_Diffusion_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Grain Color Decorrelation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "LOCAL override of the framework's Grain Color\n"
         "Decorrelation - only active when Override Film Grain is\n"
         "enabled. Mix between monochrome grain and independent\n"
-        "per-channel dye-layer grain."; > = 0.0;
+        "per-channel dye-layer grain.\n"; > = 0.0;
 
 uniform bool  EFX_Diffusion_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
+        "settings.\n";  ui_category_closed = 1;> = false;
 uniform int   EFX_Diffusion_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
-        "linearized depth."; > = 0;
+        "linearized depth.\n"; > = 0;
 uniform float EFX_Diffusion_DepthNear < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Near Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Near culling point for the Custom Range preset."; > = 0.0;
+        "Near culling point for the Custom Range preset.\n"; > = 0.0;
 uniform float EFX_Diffusion_DepthFar < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Far Depth Layer"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Far culling point for the Custom Range preset."; > = 1.0;
+        "Far culling point for the Custom Range preset.\n"; > = 1.0;
 uniform float EFX_Diffusion_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth Buffer"; ui_label = "Culling Softness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition at both culling points."; > = 0.02;
+        "Width of the smooth transition at both culling points.\n"; > = 0.02;
 // ---------------------------------------------------------------------------
 // Debanding & Dithering group - the per-effect counterpart of the
 // framework globals, applied to this effect's composite output through the
@@ -303,7 +304,7 @@ uniform float EFX_Diffusion_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 uniform bool EFX_Diffusion_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "When enabled, this effect uses its local debanding and\n"
         "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "follows the Framework settings.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_Diffusion_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
@@ -311,20 +312,20 @@ uniform int EFX_Diffusion_DebandMode < ui_category = "Debanding & Dithering"; ui
         "enabled. Off costs nothing; Standard runs one neighborhood\n"
         "pass at the resolved sampling quality; Advanced runs two\n"
         "passes, the second at a doubled radius, for wider banding\n"
-        "steps."; > = 0;
+        "steps.\n"; > = 0;
 uniform float EFX_Diffusion_DebandStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "strength' slider: how far threshold-accepted neighborhood\n"
         "evidence may pull this effect's output toward the local\n"
         "average. Applies only while 'Override Debanding &\n"
-        "Dithering' is enabled."; > = 0.75;
+        "Dithering' is enabled.\n"; > = 0.75;
 uniform float EFX_Diffusion_DebandThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Banding\n"
         "detection threshold' slider, in LSB units of the resolved\n"
         "output bit depth: samples within this distance count as\n"
         "banding evidence, anything beyond is preserved as detail.\n"
         "Applies only while 'Override Debanding & Dithering' is\n"
-        "enabled."; > = 1.0;
+        "enabled.\n"; > = 1.0;
 uniform int EFX_Diffusion_DebandSampling < ui_category = "Debanding & Dithering"; ui_label = "Sampling Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Sampling\n"
         "quality' selector: Performance and Balanced sample 4 taps\n"
@@ -332,32 +333,32 @@ uniform int EFX_Diffusion_DebandSampling < ui_category = "Debanding & Dithering"
         "taps) with Ultra fading acceptance smoothly. Global\n"
         "follows the shared quality level of the 'EchelonFX |\n"
         "Framework' effect. Applies only while 'Override Debanding\n"
-        "& Dithering' is enabled."; > = 4;
+        "& Dithering' is enabled.\n"; > = 4;
 uniform int EFX_Diffusion_DitherMode < ui_category = "Debanding & Dithering"; ui_label = "Dithering System"; ui_type = "combo"; ui_items = "Off\0Ordered\0Blue Noise\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "system' selector, applied to this effect's composite\n"
         "output after debanding: Off, Ordered (deterministic 8x8\n"
         "Bayer) or Blue Noise (the framework-shared original\n"
-        "high-pass-ranked dither tile, point-sampled and tiled)."; > = 0;
+        "high-pass-ranked dither tile, point-sampled and tiled).\n"; > = 0;
 uniform float EFX_Diffusion_DitherStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Dithering Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Per-effect counterpart of the framework's 'Dithering\n"
         "strength' slider: 1.0 is the classic full-scale dither\n"
         "(+/- 0.5 LSB of the resolved output bit depth). Applies\n"
-        "only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
+        "only while 'Override Debanding & Dithering' is enabled.\n"; > = 1.0;
 uniform int EFX_Diffusion_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_label = "Output Bit Depth"; ui_type = "combo"; ui_items = "Auto\06-bit\08-bit\010-bit\016-bit\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Output bit\n"
         "depth' selector: Auto resolves through ReShade's runtime\n"
         "color-space macros (reported back-buffer depth, 10 bits on\n"
         "the HDR10 encodings, half an FP16 mantissa step on scRGB);\n"
         "the manual entries override the detection. Applies only\n"
-        "while 'Override Debanding & Dithering' is enabled."; > = 0;
+        "while 'Override Debanding & Dithering' is enabled.\n"; > = 0;
 
 uniform int EFX_Diffusion_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Diffusion Buffer\0Halation Contribution\0Implementation Identifier\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
         "Diagnostic views; 0-5 are the shared EchelonFX debug views\n"
         "(Normal, Split Screen A/B against the framework-captured\n"
         "pristine frame, Raw Effect, Absolute Difference, Signed\n"
         "Contribution and the Depth Buffer layer view - views 3 and\n"
-        "4 fold in the blending and depth-range contributions).";  ui_category_closed = 1;> = 0;
+        "4 fold in the blending and depth-range contributions).\n";  ui_category_closed = 1;> = 0;
 
 // ---------------------------------------------------------------------------
 // Shared helpers. The gathers resolve through the folded Common-core
@@ -905,7 +906,7 @@ technique EchelonFX_Diffusion <
         "* Softens bright highlights with film-style diffusion  *\n"
         "* and optional halation.                               *\n"
         "*                                                      *\n"
-        "* Implementations:\n"
+        "* Implementations:                                       *\n"
         "* 1. Black Pro-Mist: Adds highlight diffusion with a     *\n"
         "* darker contrast veil.                                  *\n"
         "* 2. Pro-Mist / Soft FX: Applies highlight-keyed soft    *\n"
@@ -914,10 +915,11 @@ technique EchelonFX_Diffusion <
         "* backscatter around highlights.                         *\n"
         "* 4. Optical Printing Glow: Uses cascaded multi-radius   *\n"
         "* optical gathers.                                       *\n"
-        "Usage:                                               *\n"
+        "* Usage:                                                 *\n"
         "* Use Strength to balance diffusion against Bloom.     *\n"
         "*                                                      *\n"
-        "********************************************************\n";
+        "********************************************************\n"
+        "\n";
     ui_category_order = "Diffusion\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
