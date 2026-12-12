@@ -51,7 +51,7 @@ uniform bool  EFX_Diffusion_DepthAvailable < source = "bufready_depth"; hidden =
 // contract. Every dial below is consumed by every implementation so the
 // four film-emulsion kernels share one tuning surface.
 // ---------------------------------------------------------------------------
-uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Pro-Mist / Soft FX\0Black Pro-Mist\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
+uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Black Pro-Mist\0Pro-Mist / Soft FX\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                            EchelonFX | Diffusion                            *\n"
@@ -63,14 +63,31 @@ uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label =
         "  halation.\n"
         "\n"
         "Implementations:\n"
-        "  1. Pro-Mist / Soft FX: Softens highlights with a broad, low-contrast\n"
-        "      glow.\n"
-        "  2. Black Pro-Mist: Adds highlight diffusion with a darker contrast veil.\n"
-        "  3. Vintage Film Halation: Adds warm spectral backscatter around bright\n"
-        "      highlights.\n"
-        "  4. Optical Printing Glow: Combines two gathers for a multi-scale optical\n"
-        "      glow.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "* 1. Black Pro-Mist: Adds highlight diffusion with a     *\n"
+        "* darker contrast veil.                                  *\n"
+        "* 2. Pro-Mist / Soft FX: Applies highlight-keyed soft    *\n"
+        "* diffusion.                                             *\n"
+        "* 3. Vintage Film Halation: Adds warm spectral           *\n"
+        "* backscatter around highlights.                         *\n"
+        "* 4. Optical Printing Glow: Uses cascaded multi-radius   *\n"
+        "* optical gathers.                                       *\n"
+        "********\n";  ui_category_closed = 1;> = 1;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_Diffusion_Implementation_Stable()
+{
+    const int selected = EFX_Diffusion_Implementation;
+    switch (selected)
+    {
+        case 0: return 1;
+        case 1: return 0;
+        case 2: return 2;
+        case 3: return 3;
+        default: return selected;
+    }
+}
+#define EFX_Diffusion_Implementation EFX_Diffusion_Implementation_Stable()
+
 uniform int EFX_Diffusion_Quality < ui_category = "Diffusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Sampling fidelity of the gathers: the diffusion and\n"
         "halation gather rings (4/8/12/16 taps) grow with each\n"
@@ -229,11 +246,12 @@ uniform int EFX_Diffusion_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_Diffusion_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -887,23 +905,19 @@ technique EchelonFX_Diffusion <
         "* Softens bright highlights with film-style diffusion  *\n"
         "* and optional halation.                               *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Pro-Mist / Soft FX: Diffuses highlights with a    *\n"
-        "*    soft contrast veil.                               *\n"
-        "*                                                      *\n"
-        "* 2. Black Pro-Mist: Adds diffusion while retaining    *\n"
-        "*    stronger shadow contrast.                         *\n"
-        "*                                                      *\n"
-        "* 3. Vintage Film Halation: Adds colored highlight     *\n"
-        "*    backscatter.                                      *\n"
-        "*                                                      *\n"
-        "* 4. Optical Printing Glow: Uses multi-scale gathers   *\n"
-        "*    for optical glow.                                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Black Pro-Mist: Adds highlight diffusion with a     *\n"
+        "* darker contrast veil.                                  *\n"
+        "* 2. Pro-Mist / Soft FX: Applies highlight-keyed soft    *\n"
+        "* diffusion.                                             *\n"
+        "* 3. Vintage Film Halation: Adds warm spectral           *\n"
+        "* backscatter around highlights.                         *\n"
+        "* 4. Optical Printing Glow: Uses cascaded multi-radius   *\n"
+        "* optical gathers.                                       *\n"
+        "Usage:                                               *\n"
         "* Use Strength to balance diffusion against Bloom.     *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Diffusion\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
