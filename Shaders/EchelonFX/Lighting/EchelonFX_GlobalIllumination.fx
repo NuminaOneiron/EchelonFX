@@ -435,10 +435,11 @@ uniform bool EFX_SSGI_OverrideGrain < ui_category = "Film Grain"; ui_category_to
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
         "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system."; > = 0;
+uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale."; > = 0;
 uniform float EFX_SSGI_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
