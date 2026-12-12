@@ -55,15 +55,13 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
         "  light scattering.\n"
         "\n"
         "Implementations:\n"
-        "  1. Distance Fog: Varies fog density with scene distance.\n"
-        "  2. Homogeneous Fog: Uses a uniform density through the fog volume.\n"
-        "  3. Depth Band Fog: Restricts fog to a configurable depth interval.\n"
-        "  4. Scattered Fog: Adds a sampled in-scattering gather for richer light\n"
-        "      response.\n"
-        "\n"
+        "  1. Distance Fog: Uses exponential extinction over linearized depth.\n"
+        "  2. Homogeneous Fog: Applies a uniform volume-density response.\n"
+        "  3. Depth Band Fog: Restricts fog to a soft selected depth interval.\n"
+        "  4. Scattered Fog: Adds a depth-gated golden-angle bright-scene gather.\n"
         "Usage:\n"
         "  Uses game depth to place fog relative to scene geometry.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Processing fidelity. Scattered Fog scales its spiral\n"
@@ -415,11 +413,12 @@ uniform int EFX_Fog_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_Fog_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -493,12 +492,27 @@ uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggl
         "global Enable Ray Tracing toggle in 'EchelonFX |\n"
         "Framework'. The override is the enable: there is no\n"
         "separate local Enable Ray Tracing toggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Volumetric Path Tracing\0Hybrid Screen-Space + Volumetric\0"; ui_tooltip =
-        "Selects the fog-lighting estimator: screen-space march,\n"
-        "exponential stride, long-range scatter, volumetric path\n"
-        "tracing, or hybrid. Longer reach and secondary scattering\n"
-        "require more ray/step work and can increase noise; Quality\n"
+uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Hybrid Screen-Space + Volumetric\0Volumetric Path Tracing\0"; ui_tooltip =
+        "Selects the fog-lighting estimator from simpler to more\\nadvanced: uniform screen-space marching, exponential-step\\nmarching, long-range scatter, hybrid analytic single\\nscattering, then secondary-scattering volumetric path tracing.\n";
+ Quality\n"
         "scales the bounded ray and step budgets."; > = 0;
+
+// Preserve original shader implementation IDs after UI ranking.
+int EFX_Fog_RTImplementation_Stable()
+{
+    const int selected = EFX_Fog_RTImplementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 2;
+        case 3: return 4;
+        case 4: return 3;
+        default: return selected;
+    }
+}
+#define EFX_Fog_RTImplementation EFX_Fog_RTImplementation_Stable()
+
 uniform float EFX_Fog_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shared ray march reach multiplier of the path-traced fog\n"
         "layer. Scales the rays' optical-depth integration reach\n"
@@ -1582,39 +1596,31 @@ technique EchelonFX_VolumetricFog <
         "* Renders depth-aware atmospheric fog with selectable  *\n"
         "* density models and light scattering.                 *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Distance Fog: Increases fog density with view     *\n"
-        "*    distance.                                         *\n"
-        "*                                                      *\n"
-        "* 2. Homogeneous Fog: Uses uniform density through the *\n"
-        "*    depth range.                                      *\n"
-        "*                                                      *\n"
-        "* 3. Depth Band Fog: Confines fog to a selected depth  *\n"
-        "*    interval.                                         *\n"
-        "*                                                      *\n"
-        "* 4. Scattered Fog: Adds sampled in-scattering for a   *\n"
-        "*    softer light response.                            *\n"
-        "*                                                      *\n"
-        "* 5. Screen-Space Path March: Samples fog along        *\n"
-        "*    screen-space depth.                               *\n"
-        "*                                                      *\n"
-        "* 6. Exponential-Stride Path March: Increases march    *\n"
-        "*    spacing along the ray.                            *\n"
-        "*                                                      *\n"
-        "* 7. Long-Range Scatter Rays: Extends the lighting     *\n"
-        "*    gather to farther scene regions.                  *\n"
-        "*                                                      *\n"
-        "* 8. Volumetric Path Tracing: Integrates light         *\n"
-        "*    scattering through the fog volume.                *\n"
-        "*                                                      *\n"
-        "* 9. Hybrid Screen-Space + Volumetric: Combines        *\n"
-        "*    screen-space and volumetric lighting paths.       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Distance Fog: Uses exponential extinction over      *\n"
+        "* linearized depth.                                      *\n"
+        "* 2. Homogeneous Fog: Applies a uniform volume-density   *\n"
+        "* response.                                              *\n"
+        "* 3. Depth Band Fog: Restricts fog to a soft selected    *\n"
+        "* depth interval.                                        *\n"
+        "* 4. Scattered Fog: Adds a depth-gated golden-angle      *\n"
+        "* bright-scene gather.                                   *\n"
+        "* 5. Screen-Space Path March: Uses uniform depth-tested  *\n"
+        "* path steps.                                            *\n"
+        "* 6. Exponential-Stride Path March: Front-loads steps    *\n"
+        "* near the ray origin.                                   *\n"
+        "* 7. Long-Range Scatter Rays: Extends reach with a       *\n"
+        "* reduced ray budget.                                    *\n"
+        "* 8. Hybrid Screen-Space + Volumetric: Combines          *\n"
+        "* screen-space evidence with analytic single scattering. *\n"
+        "* 9. Volumetric Path Tracing: Adds phase-sampled         *\n"
+        "* secondary scattering and Russian-roulette              *\n"
+        "* continuation.                                          *\n"
+        "Usage:                                               *\n"
         "* Requires usable scene depth. Scattered Fog and ray   *\n"
         "* tracing use more samples.                            *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
