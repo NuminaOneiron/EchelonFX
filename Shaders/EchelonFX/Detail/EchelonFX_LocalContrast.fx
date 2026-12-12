@@ -52,7 +52,7 @@ sampler2D EFX_LC_BlockStatsSampler { Texture = EFX_LC_BlockStats; AddressU = CLA
  */
 uniform int EFX_LC_Implementation <
     ui_category = "Local Contrast"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Amplitude-Gated Contrast\0Exposure-Fusion Contrast\0";
+    ui_items = "Local Contrast\0Contrast-Adaptive Detail Clamp\0Noise-Aware Detail Recovery\0Amplitude-Gated Contrast\0Edge-Protective Kuwahara\0CLAHE Luma Normalization\0Exposure-Fusion Contrast\0";
     ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
@@ -65,25 +65,43 @@ uniform int EFX_LC_Implementation <
         "  adjustment.\n"
         "\n"
         "Implementations:\n"
-        "  1. Local Contrast: Applies guided-filtered detail gain around local\n"
-        "      luminance.\n"
-        "  2. Contrast-Adaptive Detail Clamp: Limits detail gain according to local\n"
-        "      contrast.\n"
-        "  3. Noise-Aware Detail Recovery: Suppresses likely noise while restoring\n"
-        "      local detail.\n"
-        "  4. Edge-Protective Kuwahara: Selects local neighborhoods while preserving\n"
-        "      edges.\n"
-        "  5. CLAHE Luma Normalization: Normalizes local luminance within\n"
-        "      quarter-resolution blocks.\n"
-        "  6. Amplitude-Gated Contrast: Scales local contrast according to detail\n"
-        "      amplitude.\n"
-        "  7. Exposure-Fusion Contrast: Combines local contrast from multiple\n"
-        "      exposure responses.\n"
-        "\n"
+        "* 1. Local Contrast: Applies guided-filtered detail gain *\n"
+        "* around local luminance.                                *\n"
+        "* 2. Contrast-Adaptive Detail Clamp: Limits detail gain  *\n"
+        "* according to local contrast.                           *\n"
+        "* 3. Noise-Aware Detail Recovery: Suppresses likely      *\n"
+        "* noise while restoring local detail.                    *\n"
+        "* 4. Amplitude-Gated Contrast: Gates enhancement using   *\n"
+        "* local detail amplitude.                                *\n"
+        "* 5. Edge-Protective Kuwahara: Uses region-aware         *\n"
+        "* filtering while protecting edges.                      *\n"
+        "* 6. CLAHE Luma Normalization: Normalizes local          *\n"
+        "* luminance histograms.                                  *\n"
+        "* 7. Exposure-Fusion Contrast: Combines local contrast   *\n"
+        "* responses across exposure representations.             *\n"
         "Usage:\n"
         "  CLAHE Luma Normalization is tuned for SDR-range input.\n"
-        "*******************************************************************************";
+        "*******************************************************************************\n";
  ui_category_closed = 1;> = 0;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_LC_Implementation_Stable()
+{
+    const int selected = EFX_LC_Implementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 2;
+        case 3: return 5;
+        case 4: return 3;
+        case 5: return 4;
+        case 6: return 6;
+        default: return selected;
+    }
+}
+#define EFX_LC_Implementation EFX_LC_Implementation_Stable()
+
 
 uniform int EFX_LC_Quality <
     ui_category = "Local Contrast"; ui_label = "Quality"; ui_type = "combo";
@@ -198,11 +216,12 @@ uniform int EFX_LC_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+ "energy-conservative and sensor-domain noise, structured\n"
+ "gradient fields, then quantized and correlated variants.\n"
+ "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_LC_GrainAmount < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
@@ -1037,31 +1056,25 @@ technique EchelonFX_LocalContrast <
         "* Enhances local contrast with edge-aware filters and  *\n"
         "* adaptive tonal adjustment.                           *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Local Contrast: Applies guided local detail gain. *\n"
-        "*                                                      *\n"
-        "* 2. Contrast-Adaptive Detail Clamp: Limits detail     *\n"
-        "*    gain to reduce edge halos.                        *\n"
-        "*                                                      *\n"
-        "* 3. Noise-Aware Detail Recovery: Suppresses noisy     *\n"
-        "*    detail while restoring local contrast.            *\n"
-        "*                                                      *\n"
-        "* 4. Edge-Protective Kuwahara: Selects low-variance    *\n"
-        "*    neighborhoods to preserve edges.                  *\n"
-        "*                                                      *\n"
-        "* 5. CLAHE Luma Normalization: Adjusts local luminance *\n"
-        "*    histograms.                                       *\n"
-        "*                                                      *\n"
-        "* 6. Amplitude-Gated Contrast: Gates contrast by local *\n"
-        "*    detail strength.                                  *\n"
-        "*                                                      *\n"
-        "* 7. Exposure-Fusion Contrast: Combines local contrast *\n"
-        "*    responses across exposures.                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Local Contrast: Applies guided-filtered detail gain *\n"
+        "* around local luminance.                                *\n"
+        "* 2. Contrast-Adaptive Detail Clamp: Limits detail gain  *\n"
+        "* according to local contrast.                           *\n"
+        "* 3. Noise-Aware Detail Recovery: Suppresses likely      *\n"
+        "* noise while restoring local detail.                    *\n"
+        "* 4. Amplitude-Gated Contrast: Gates enhancement using   *\n"
+        "* local detail amplitude.                                *\n"
+        "* 5. Edge-Protective Kuwahara: Uses region-aware         *\n"
+        "* filtering while protecting edges.                      *\n"
+        "* 6. CLAHE Luma Normalization: Normalizes local          *\n"
+        "* luminance histograms.                                  *\n"
+        "* 7. Exposure-Fusion Contrast: Combines local contrast   *\n"
+        "* responses across exposure representations.             *\n"
+        "Usage:                                               *\n"
         "* CLAHE is tuned for SDR input in the [0,1] range.     *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Local Contrast\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
