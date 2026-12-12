@@ -44,7 +44,7 @@ uniform bool  EFX_Clarity_DepthAvailable < source = "bufready_depth"; hidden = t
 // second (with the trailing Global entry resolving through the shared
 // framework quality level), then the unified clarity control contract.
 // ---------------------------------------------------------------------------
-uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Midtone-Keyed Gather\0Octave Punch\0Blend-Curve Clarity\0"; ui_tooltip =
+uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Blend-Curve Clarity\0Midtone-Keyed Gather\0Octave Punch\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                             EchelonFX | Clarity                             *\n"
@@ -56,13 +56,28 @@ uniform int EFX_Clarity_Implementation < ui_category = "Clarity"; ui_label = "Im
         "  control.\n"
         "\n"
         "Implementations:\n"
-        "  1. Midtone-Keyed Gather: Concentrates local contrast enhancement around\n"
-        "      midtones.\n"
-        "  2. Octave Punch: Combines two spatial rings for stronger multi-scale\n"
-        "      detail.\n"
-        "  3. Blend-Curve Clarity: Shapes the local detail response with a blend\n"
-        "      curve.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "* 1. Blend-Curve Clarity: Shapes local detail with a     *\n"
+        "* blend-curve response.                                  *\n"
+        "* 2. Midtone-Keyed Gather: Concentrates local contrast   *\n"
+        "* enhancement around midtones.                           *\n"
+        "* 3. Octave Punch: Combines two spatial bands with       *\n"
+        "* agreement-based halo suppression.                      *\n"
+        "********\n";  ui_category_closed = 1;> = 1;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_Clarity_Implementation_Stable()
+{
+    const int selected = EFX_Clarity_Implementation;
+    switch (selected)
+    {
+        case 0: return 2;
+        case 1: return 0;
+        case 2: return 1;
+        default: return selected;
+    }
+}
+#define EFX_Clarity_Implementation EFX_Clarity_Implementation_Stable()
+
 uniform int EFX_Clarity_Quality < ui_category = "Clarity"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -151,11 +166,12 @@ uniform int EFX_Clarity_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_Clarity_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -691,21 +707,18 @@ technique EchelonFX_Clarity <
         "* Enhances local midtone contrast with wide-radius     *\n"
         "* analysis and halo control.                           *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Midtone-Keyed Gather: Applies a local contrast    *\n"
-        "*    response weighted toward midtones.                *\n"
-        "*                                                      *\n"
-        "* 2. Octave Punch: Uses two gather scales for a        *\n"
-        "*    stronger, multi-scale response.                   *\n"
-        "*                                                      *\n"
-        "* 3. Blend-Curve Clarity: Shapes local contrast with a *\n"
-        "*    blend-curve response.                             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Blend-Curve Clarity: Shapes local detail with a     *\n"
+        "* blend-curve response.                                  *\n"
+        "* 2. Midtone-Keyed Gather: Concentrates local contrast   *\n"
+        "* enhancement around midtones.                           *\n"
+        "* 3. Octave Punch: Combines two spatial bands with       *\n"
+        "* agreement-based halo suppression.                      *\n"
+        "Usage:                                               *\n"
         "* Use Edge Protection to limit contrast changes across *\n"
         "* depth boundaries.                                    *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Clarity\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
