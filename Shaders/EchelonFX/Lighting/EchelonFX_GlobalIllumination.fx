@@ -43,6 +43,33 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 #include "../Core/EchelonFX_RayTracingSpatialFilter.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
+texture2D EFX_SSGI_USRR_NormalCurrent < pooled = true; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_SSGI_USRR_NormalCurrentPoint
+{
+    Texture = EFX_SSGI_USRR_NormalCurrent;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+texture2D EchelonFX_SSGI_USRR_HistoryNormal < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_SSGI_USRR_HistoryNormalPoint
+{
+    Texture = EchelonFX_SSGI_USRR_HistoryNormal;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+
 // ---------------------------------------------------------------------------
 // Temporal accumulation storage. EFX_SSGI_Temporal is the per-frame handoff
 // between the estimate and composite passes (RGB = indirect radiance, A =
@@ -810,7 +837,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 // 6 hands its intermediates through the same payload slots, and the composite
 // pass renders them directly.
 // ---------------------------------------------------------------------------
-float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out float4 payloadOut : SV_Target0, out float2 normalOut : SV_Target1)
 {
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -875,7 +902,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // image untouched and renders the shared depth diagnostic itself.
         // (The backbuffer sample below sits after this early-out so menu and
         // cinematic frames skip the fetch entirely.)
-        return float4(0.0, 0.0, 0.0, 0.0);
+        payloadOut = float4(0.0, 0.0, 0.0, 0.0); normalOut = float2(2.0, 2.0); return;
     }
     float centerDepth = EFX_SampleDepth(uv);
     // Region-first gather gating: the composite fades the raw layer back
@@ -905,6 +932,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);
     const bool giActive = region > 0.0;
     float3 indirect = 0.0.xxx;
+    float3 usrrReceiverNormal = 0.0.xxx;
     float diagnosticWeightSum = 0.0;
     float diagnosticEdgeSum = 0.0;
     int diagnosticTaps = 0;
@@ -956,6 +984,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         float3 giPosU = EFX_RT_ViewPos(uv - float2(0, px.y), giDu, giTanV, giTanH);
         float3 giPosD = EFX_RT_ViewPos(uv + float2(0, px.y), giDd, giTanV, giTanH);
         float3 giNormal = EFX_RT_NormalFromPositions(giPosC, giPosL, giPosR, giPosU, giPosD);
+        usrrReceiverNormal = giNormal;
         // Indoor/outdoor classifier (shared EFX_IndoorFactor): reuses the
         // four cardinal depths sampled above - zero extra fetches. The
         // derived emphases attenuate the RT/SSIL payloads and modulate the
@@ -1833,10 +1862,18 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                      (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
             : float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF))
         : indirect;
-    return float4(payload, region);
+    payloadOut = float4(payload, region);
+    normalOut = EFX_USRR_EncodeNormal(usrrReceiverNormal);
 }
 
 // ---------------------------------------------------------------------------
+float3 EFX_SSGI_USRRNormalAt(float2 uv)
+{
+    const float2 encoded = tex2Dlod(EFX_SSGI_USRR_NormalCurrentPoint,
+                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
+    return EFX_USRR_DecodeNormal(encoded);
+}
+
 // ---------------------------------------------------------------------------
 // Resolve the current GI estimate and compatible temporal/spatial candidates.
 // The paired MRT outputs preserve selected radiance + M separately from W.
@@ -1852,8 +1889,6 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
     const float4 settings0 = EFX_Kernel_Texel(13);
 
-    // Disabled/invalid paths emit zero mass; debug 11 is still evaluated for
-    // display but is excluded from persistent history updates.
     if (!frameworkActive || settings0.x <= 0.5 || current.a <= 0.0 || debugMode == 6)
     {
         reservoirState = float4(current.rgb, 0.0);
@@ -1862,9 +1897,6 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
 
     const float4 settings1 = EFX_Kernel_Texel(14);
-
-    // If both reuse strengths are zero, keep the current estimate as a
-    // one-candidate reservoir without depth, history or spatial texture reads.
     if (settings0.y <= 0.0 && settings0.z <= 0.0)
     {
         reservoirState = float4(current.rgb, 1.0);
@@ -1880,16 +1912,28 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
 
-    // Candidate temporaries outlive the optional spatial gather branch and
-    // default to zero support. Temporal-only mode incurs no cardinal taps.
-    float4 leftSample = 0.0.xxxx;
-    float4 rightSample = 0.0.xxxx;
-    float4 upSample = 0.0.xxxx;
-    float4 downSample = 0.0.xxxx;
-    float leftDepth = 1.0;
-    float rightDepth = 1.0;
-    float upDepth = 1.0;
-    float downDepth = 1.0;
+    const float3 centerNormal = EFX_SSGI_USRRNormalAt(uv);
+    const float4 motion = EFX_Motion_Sample(uv);
+    const bool motionPublished = EFX_Motion_Published(EFX_SSGI_FrameCount);
+    float4 previousReservoir = 0.0.xxxx;
+    float4 previousMeta = 0.0.xxxx;
+    float3 previousNormal = 0.0.xxx;
+    float2 previousUV;
+    if (settings0.y > 0.0 && motionPublished && EFX_Motion_IsValid(motion)
+        && EFX_Motion_Confidence(motion) >= settings1.y
+        && EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+    {
+        previousReservoir = tex2Dlod(EFX_USRR_HistoryPoint, float4(previousUV, 0.0, 0.0));
+        previousMeta = tex2Dlod(EFX_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
+        previousNormal = EFX_USRR_DecodeNormal(tex2Dlod(
+            EFX_SSGI_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg);
+    }
+
+    float4 leftSample = 0.0.xxxx, rightSample = 0.0.xxxx;
+    float4 upSample = 0.0.xxxx, downSample = 0.0.xxxx;
+    float leftDepth = 1.0, rightDepth = 1.0, upDepth = 1.0, downDepth = 1.0;
+    float3 leftNormal = 0.0.xxx, rightNormal = 0.0.xxx;
+    float3 upNormal = 0.0.xxx, downNormal = 0.0.xxx;
 
     if (settings0.z > 0.0)
     {
@@ -1901,7 +1945,11 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
         {
             leftSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(leftUV, 0.0, 0.0));
-            if (leftSample.a > 0.0) leftDepth = EFX_SampleDepth(leftUV);
+            if (leftSample.a > 0.0)
+            {
+                leftDepth = EFX_SampleDepth(leftUV);
+                leftNormal = EFX_SSGI_USRRNormalAt(leftUV);
+            }
         }
 
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
@@ -1909,7 +1957,11 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
         {
             rightSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(rightUV, 0.0, 0.0));
-            if (rightSample.a > 0.0) rightDepth = EFX_SampleDepth(rightUV);
+            if (rightSample.a > 0.0)
+            {
+                rightDepth = EFX_SampleDepth(rightUV);
+                rightNormal = EFX_SSGI_USRRNormalAt(rightUV);
+            }
         }
 
         const float2 upUV = uv - float2(0.0, radiusUV.y);
@@ -1917,7 +1969,11 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
         {
             upSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(upUV, 0.0, 0.0));
-            if (upSample.a > 0.0) upDepth = EFX_SampleDepth(upUV);
+            if (upSample.a > 0.0)
+            {
+                upDepth = EFX_SampleDepth(upUV);
+                upNormal = EFX_SSGI_USRRNormalAt(upUV);
+            }
         }
 
         const float2 downUV = uv + float2(0.0, radiusUV.y);
@@ -1925,14 +1981,20 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
         {
             downSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(downUV, 0.0, 0.0));
-            if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
+            if (downSample.a > 0.0)
+            {
+                downDepth = EFX_SampleDepth(downUV);
+                downNormal = EFX_SSGI_USRRNormalAt(downUV);
+            }
         }
     }
 
-    reservoirState = EFX_USRR_Resolve(current, uv, EFX_SSGI_FrameCount, centerDepth,
-                                      leftSample, leftDepth, rightSample, rightDepth,
-                                      upSample, upDepth, downSample, downDepth,
-                                      settings0, settings1, weightSum);
+    reservoirState = EFX_USRR_ResolveCandidates(
+        current, uv, EFX_SSGI_FrameCount, centerDepth, centerNormal,
+        previousReservoir, previousMeta, previousNormal, motion, motionPublished,
+        leftSample, leftDepth, leftNormal, rightSample, rightDepth, rightNormal,
+        upSample, upDepth, upNormal, downSample, downDepth, downNormal,
+        settings0, settings1, true, false, weightSum);
 }
 
 // Persist selected candidate X and accumulated W after compositing.
@@ -1987,6 +2049,25 @@ float4 EFX_SSGI_USRRStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) 
         return float4(0.0, invalidTag, epoch, 0.0);
 
     return float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
+}
+
+float2 EFX_SSGI_USRRStoreNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    if (!frameworkActive || EFX_SSGI_FrameCount <= 0)
+        return float2(2.0, 2.0);
+
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    const float4 settings0 = EFX_Kernel_Texel(13);
+    if (settings0.x <= 0.5 || debugMode == 6 || debugMode == 11)
+        return float2(2.0, 2.0);
+
+    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    if (state.a <= 0.0)
+        return float2(2.0, 2.0);
+    return tex2Dlod(EFX_SSGI_USRR_NormalCurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
 }
 
 // ---------------------------------------------------------------------------
@@ -2398,7 +2479,7 @@ technique EchelonFX_GlobalIllumination <
         DestBlendAlpha = ZERO;
         BlendOpAlpha = ADD;
     }
-    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget = EFX_SSGI_Temporal; }
+    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget0 = EFX_SSGI_Temporal; RenderTarget1 = EFX_SSGI_USRR_NormalCurrent; }
     pass SSGIUSRRResolve
     {
         VertexShader = PostProcessVS;
@@ -2409,6 +2490,7 @@ technique EchelonFX_GlobalIllumination <
     pass SSGIComposite { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_CompositePS; }
     pass SSGIUSRRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreHistoryPS; RenderTarget = EchelonFX_USRR_History; }
     pass SSGIUSRRStoreMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreMetaPS; RenderTarget = EchelonFX_USRR_HistoryMeta; }
+    pass SSGIUSRRStoreNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreNormalPS; RenderTarget = EFX_SSGI_USRR_HistoryNormal; }
     pass SSGIStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StorePS; RenderTarget = EFX_SSGI_History; }
     pass SSGIStoreGatherOffsetMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StoreGatherOffsetMetaPS; RenderTarget = EFX_SSGI_GatherOffsetMetaHistory; }
 }
