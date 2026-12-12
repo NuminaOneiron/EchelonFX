@@ -22,13 +22,13 @@ a complete material buffer, or off-screen scene geometry.
 // Shared reservoir resources.
 // Resolved is a full-resolution per-frame scratch target (pooled); RGB carries
 // radiance and A carries effective sample mass. History stores the previous
-// Resolved (RGBA16F, pooled): RGB = selected radiance candidate; A = represented
-// candidate mass M. Weights (R16F, pooled): accumulated candidate weight W.
-// History (RGBA16F, persistent): selected candidate RGB and accumulated W.
-// HistoryMeta (RGBA16F, persistent): receiver depth, frame tag, frame epoch,
-// and packed history-interface version + represented mass M.
-// Resolved and Weights are matching full-resolution MRT scratch targets.
-// History resources persist across frames and must never be pooled.
+// Resolved (RGBA16F, pooled): RGB = selected candidate X; A = represented
+// sample mass M. Weights (R16F, pooled): accumulated candidate weight W.
+// Persistent History (RGBA16F): RGB = selected candidate X; A = accumulated W.
+// Persistent HistoryMeta (RGBA16F): X = receiver depth, Y = frame tag,
+// Z = frame epoch, W = packed history-interface version + represented mass M.
+// Each consumer owns its persistent history. The pooled Resolved and Weights
+// scratch targets are shared because ReShade executes effect techniques serially.
 // ---------------------------------------------------------------------------
 texture2D EchelonFX_USRR_Resolved < pooled = true; >
 {
@@ -56,18 +56,7 @@ sampler2D EFX_USRR_WeightsPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
-texture2D EchelonFX_USRR_Weights < pooled = true; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = R16F;
-};
-sampler2D EFX_USRR_WeightsPoint
-{
-    Texture = EchelonFX_USRR_Weights;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
+
 
 texture2D EchelonFX_USRR_History < pooled = false; >
 {
@@ -97,7 +86,7 @@ sampler2D EFX_USRR_HistoryMetaPoint
 
 static const float EFX_USRR_MAX_RESERVOIR_MASS = 8.0;
 // Increment when the history channel layout or interpretation changes.
-static const float EFX_USRR_HISTORY_INTERFACE_VERSION = 1.0;
+static const float EFX_USRR_HISTORY_INTERFACE_VERSION = 2.0;
 
 // ---------------------------------------------------------------------------
 // Candidate target and weighted reservoir selection.
@@ -300,4 +289,180 @@ float3 EFX_USRR_Estimate(float4 reservoir, float weightSum)
     const float normalization = max(
         reservoir.a * EFX_USRR_Target(reservoir.rgb), 1.0e-5);
     return reservoir.rgb * (max(weightSum, 0.0) / normalization);
+}
+
+
+// ---------------------------------------------------------------------------
+// Shared normal validation and generic signed/unsigned contribution resolve.
+// Surface-bound consumers supply receiver normals; volumetric consumers pass
+// useNormalValidation=false and rely on depth compatibility. Each effect owns
+// persistent history, while the pooled resolve targets are shared across
+// serial ReShade techniques.
+// ---------------------------------------------------------------------------
+static const float EFX_USRR_NORMAL_DOT_MIN = 0.75;
+static const float EFX_USRR_NORMAL_DOT_FULL = 0.95;
+
+float2 EFX_USRR_EncodeNormal(float3 normal)
+{
+    const float normalLengthSq = dot(normal, normal);
+    if (normalLengthSq < 1.0e-5)
+        return float2(2.0, 2.0);
+    normal *= rsqrt(normalLengthSq);
+    normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1.0e-5);
+    float2 encoded = normal.xy;
+    if (normal.z < 0.0)
+    {
+        const float2 signs = float2(encoded.x >= 0.0 ? 1.0 : -1.0,
+                                    encoded.y >= 0.0 ? 1.0 : -1.0);
+        encoded = (1.0 - abs(encoded.yx)) * signs;
+    }
+    return encoded;
+}
+
+float3 EFX_USRR_DecodeNormal(float2 encoded)
+{
+    if (any(abs(encoded) > 1.5))
+        return 0.0.xxx;
+    float3 normal = float3(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
+    if (normal.z < 0.0)
+    {
+        const float2 signs = float2(normal.x >= 0.0 ? 1.0 : -1.0,
+                                    normal.y >= 0.0 ? 1.0 : -1.0);
+        normal.xy = (1.0 - abs(normal.yx)) * signs;
+    }
+    return normal * rsqrt(max(dot(normal, normal), 1.0e-5));
+}
+
+float EFX_USRR_NormalCompatibility(float3 receiverNormal, float3 candidateNormal,
+                                    bool useNormalValidation)
+{
+    if (!useNormalValidation)
+        return 1.0;
+    const float receiverLength = dot(receiverNormal, receiverNormal);
+    const float candidateLength = dot(candidateNormal, candidateNormal);
+    if (receiverLength < 1.0e-4 || candidateLength < 1.0e-4)
+        return 0.0;
+    const float alignment = saturate(dot(receiverNormal * rsqrt(receiverLength),
+                                         candidateNormal * rsqrt(candidateLength)));
+    return smoothstep(EFX_USRR_NORMAL_DOT_MIN, EFX_USRR_NORMAL_DOT_FULL, alignment);
+}
+
+// Resolve a current estimate, an optional motion-reprojected reservoir and up
+// to four depth/normal-compatible neighbors. Signed mode uses a unit target,
+// preserving darkening as well as additive radiance. The previous reservoir's
+// W is already target-weighted, so its target ratio cancels during reuse.
+float4 EFX_USRR_ResolveCandidates(
+    float4 current, float2 uv, int frameCount, float centerDepth, float3 centerNormal,
+    float4 previousReservoir, float4 previousMeta, float3 previousNormal,
+    float4 motion, bool motionPublished,
+    float4 leftSample, float leftDepth, float3 leftNormal,
+    float4 rightSample, float rightDepth, float3 rightNormal,
+    float4 upSample, float upDepth, float3 upNormal,
+    float4 downSample, float downDepth, float3 downNormal,
+    float4 settings0, float4 settings1,
+    bool useNormalValidation, bool signedContribution,
+    out float weightSum)
+{
+    weightSum = 0.0;
+    if (current.a <= 0.0)
+        return float4(current.rgb, 0.0);
+
+    float representedMass = 0.0;
+    float3 selectedRadiance = current.rgb;
+    float randomState = EFX_USRR_RandomSeed(uv, frameCount);
+    const float currentTarget = signedContribution ? 1.0 : EFX_USRR_Target(current.rgb);
+
+    EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                    current.rgb, currentTarget, 1.0, 0.0);
+
+    const float temporalReuse = saturate(settings0.y);
+    const float spatialReuse = saturate(settings0.z);
+    const float relativeDepthThreshold = max(settings1.x, 0.001);
+    const float motionConfidenceThreshold = saturate(settings1.y);
+
+    if (temporalReuse > 0.0 && frameCount > 0 && motionPublished
+        && EFX_Motion_IsValid(motion))
+    {
+        const float motionConfidence = EFX_Motion_Confidence(motion);
+        float2 previousUV;
+        if (motionConfidence >= motionConfidenceThreshold
+            && EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+        {
+            const int previousFrame = EFX_PreviousFrameIndex(frameCount);
+            const bool frameMatches =
+                abs(previousMeta.y - EFX_FrameTag(previousFrame)) < 0.25
+                && abs(previousMeta.z - EFX_FrameEpoch(previousFrame)) < 0.25;
+            const float metaVersion = EFX_USRR_HistoryMetaVersion(previousMeta.w);
+            if (frameMatches
+                && abs(metaVersion - EFX_USRR_HISTORY_INTERFACE_VERSION) < 0.05)
+            {
+                const float depthCompatibility = EFX_USRR_DepthCompatibility(
+                    centerDepth, previousMeta.x, relativeDepthThreshold);
+                const float normalCompatibility = EFX_USRR_NormalCompatibility(
+                    centerNormal, previousNormal, useNormalValidation);
+                const float reuseFactor = temporalReuse * motionConfidence
+                                        * depthCompatibility * normalCompatibility;
+                if (reuseFactor > 0.0 && previousReservoir.a > 0.0)
+                {
+                    const float previousMass = EFX_USRR_HistoryMetaMass(previousMeta.w);
+                    const float temporalWeight = max(previousReservoir.a, 0.0) * reuseFactor;
+                    const float temporalMass = previousMass * reuseFactor;
+                    EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                                    previousReservoir.rgb, temporalWeight, temporalMass,
+                                    EFX_USRR_NextRandom(randomState));
+                }
+            }
+        }
+    }
+
+    if (spatialReuse > 0.0)
+    {
+        const float leftMass = spatialReuse * saturate(leftSample.a)
+            * EFX_USRR_DepthCompatibility(centerDepth, leftDepth, relativeDepthThreshold)
+            * EFX_USRR_NormalCompatibility(centerNormal, leftNormal, useNormalValidation);
+        EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                        leftSample.rgb,
+                        (signedContribution ? 1.0 : EFX_USRR_Target(leftSample.rgb)) * leftMass,
+                        leftMass, EFX_USRR_NextRandom(randomState));
+
+        const float rightMass = spatialReuse * saturate(rightSample.a)
+            * EFX_USRR_DepthCompatibility(centerDepth, rightDepth, relativeDepthThreshold)
+            * EFX_USRR_NormalCompatibility(centerNormal, rightNormal, useNormalValidation);
+        EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                        rightSample.rgb,
+                        (signedContribution ? 1.0 : EFX_USRR_Target(rightSample.rgb)) * rightMass,
+                        rightMass, EFX_USRR_NextRandom(randomState));
+
+        const float upMass = spatialReuse * saturate(upSample.a)
+            * EFX_USRR_DepthCompatibility(centerDepth, upDepth, relativeDepthThreshold)
+            * EFX_USRR_NormalCompatibility(centerNormal, upNormal, useNormalValidation);
+        EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                        upSample.rgb,
+                        (signedContribution ? 1.0 : EFX_USRR_Target(upSample.rgb)) * upMass,
+                        upMass, EFX_USRR_NextRandom(randomState));
+
+        const float downMass = spatialReuse * saturate(downSample.a)
+            * EFX_USRR_DepthCompatibility(centerDepth, downDepth, relativeDepthThreshold)
+            * EFX_USRR_NormalCompatibility(centerNormal, downNormal, useNormalValidation);
+        EFX_USRR_Update(selectedRadiance, weightSum, representedMass,
+                        downSample.rgb,
+                        (signedContribution ? 1.0 : EFX_USRR_Target(downSample.rgb)) * downMass,
+                        downMass, EFX_USRR_NextRandom(randomState));
+    }
+
+    if (representedMass > EFX_USRR_MAX_RESERVOIR_MASS)
+    {
+        const float scale = EFX_USRR_MAX_RESERVOIR_MASS / representedMass;
+        representedMass *= scale;
+        weightSum *= scale;
+    }
+
+    return float4(selectedRadiance, representedMass);
+}
+
+float3 EFX_USRR_EstimateMode(float4 reservoir, float weightSum, bool signedContribution)
+{
+    if (signedContribution)
+        return reservoir.rgb * (max(weightSum, 0.0) / max(reservoir.a, 1.0e-5));
+    return EFX_USRR_Estimate(reservoir, weightSum);
 }
