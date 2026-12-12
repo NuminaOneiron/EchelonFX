@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -30,28 +30,31 @@ Reduces spatial noise with edge-aware neighborhood filters.
 #include "../Core/EchelonFX_Neighborhood.fxh"
 
 uniform int EFX_DN_Implementation < ui_category = "Spatial Denoising"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Cross-Bilateral 5-Tap\0Atrous-Inspired 9-Tap\0Impulse / Firefly Clamp\0Variance-Guided Adaptive Filter\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                        EchelonFX | Spatial Denoiser                         *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Reduces spatial noise with edge-aware neighborhood filters.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Cross-Bilateral 5-Tap: Uses a five-tap filter weighted by color and\n"
-        "      depth similarity.\n"
-        "  2. Atrous-Inspired 9-Tap: Uses a nine-tap edge-aware neighborhood filter.\n"
-        "  3. Impulse / Firefly Clamp: Detects and limits isolated bright or noisy\n"
-        "      samples.\n"
-        "  4. Variance-Guided Adaptive Filter: Adjusts filtering using local color\n"
-        "      variance.\n"
-        "\n"
-        "Usage:\n"
-        "  Depth-aware weighting requires usable game depth. Variance-Guided\n"
-        "  filtering derives its edge protection from color statistics.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*             EchelonFX | Spatial Denoiser             *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Reduces image noise with single-pass spatial filters *\n"
+        "* and optional depth-aware weighting.                  *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Cross-Bilateral 5-Tap: Filters a five-sample      *\n"
+        "*    cross with color and depth weighting.             *\n"
+        "* 2. Atrous-Inspired 9-Tap: Uses a wider, dilated      *\n"
+        "*    nine-tap neighborhood.                            *\n"
+        "* 3. Impulse / Firefly Clamp: Limits isolated bright   *\n"
+        "*    or dark outliers.                                 *\n"
+        "* 4. Variance-Guided Adaptive Filter: Adapts filtering *\n"
+        "*    to local color variance and edge confidence.      *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Depth-aware weighting requires usable game depth.    *\n"
+        "* Variance-Guided filtering derives edge protection    *\n"
+        "* from color statistics.                               *\n"
+        "*                                                      *\n"
+        "********************************************************";  ui_category_closed = 1;> = 0;
 uniform int EFX_DN_Quality < ui_category = "Spatial Denoising"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Filter footprint per tier: tap spacing 1.0/1.25/2.0/3.0\n"
         "pixels at Performance/Balanced/Quality/Ultra.\n"
@@ -537,25 +540,22 @@ technique EchelonFX_SpatialDenoiser <
         "********************************************************\n"
         "* Description:                                         *\n"
         "* Reduces image noise with single-pass spatial filters *\n"
-        "* using color and optional depth.                      *\n"
+        "* and optional depth-aware weighting.                  *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
-        "* 1. Cross-Bilateral 5-Tap: Filters a cross-shaped     *\n"
-        "*    neighborhood with edge weighting.                 *\n"
-        "*                                                      *\n"
+        "* 1. Cross-Bilateral 5-Tap: Filters a five-sample      *\n"
+        "*    cross with color and depth weighting.             *\n"
         "* 2. Atrous-Inspired 9-Tap: Uses a wider, dilated      *\n"
-        "*    neighborhood.                                     *\n"
-        "*                                                      *\n"
+        "*    nine-tap neighborhood.                            *\n"
         "* 3. Impulse / Firefly Clamp: Limits isolated bright   *\n"
         "*    or dark outliers.                                 *\n"
-        "*                                                      *\n"
         "* 4. Variance-Guided Adaptive Filter: Adapts filtering *\n"
-        "*    to local variance and edge confidence.            *\n"
+        "*    to local color variance and edge confidence.      *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Depth-aware weighting is not used by the             *\n"
-        "* Variance-Guided implementation. Use Multi-Pass       *\n"
-        "* Atrous Denoiser for the separate three-pass filter.  *\n"
+        "* Depth-aware weighting requires usable game depth.    *\n"
+        "* Variance-Guided filtering derives edge protection    *\n"
+        "* from color statistics.                               *\n"
         "*                                                      *\n"
         "********************************************************";
     // Enforce the category display order so the primary group leads and the
