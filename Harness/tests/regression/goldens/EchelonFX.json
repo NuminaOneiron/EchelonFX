@@ -2610,6 +2610,14 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_AO_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_AO_FieldOfView",
       "d": "75.0"
     },
@@ -2622,20 +2630,25 @@
       ]
     },
     {
-      "n": "EFX_AO_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
-      ]
-    },
-    {
       "n": "EFX_AO_FrameCount",
       "d": null
     },
     {
       "n": "EFX_AO_FrameTimeMs",
       "d": null
+    },
+    {
+      "n": "EFX_AO_GTAOFarFieldMips",
+      "d": "0",
+      "i": [
+        "Off",
+        "Confidence-Weighted",
+        "Unattenuated"
+      ]
+    },
+    {
+      "n": "EFX_AO_GTAOThickness",
+      "d": "0.01"
     },
     {
       "n": "EFX_AO_GeometricHorizonFusion",
@@ -2682,21 +2695,12 @@
       "d": "1.0"
     },
     {
-      "n": "EFX_AO_GTAOFarFieldMips",
-      "d": "0",
-      "i": [
-        "Off",
-        "Confidence-Weighted",
-        "Unattenuated"
-      ]
-    },
-    {
-      "n": "EFX_AO_GTAOThickness",
-      "d": "0.01"
-    },
-    {
       "n": "EFX_AO_HBAOViewBias",
       "d": "0.1"
+    },
+    {
+      "n": "EFX_AO_HiZThickness",
+      "d": "0.6"
     },
     {
       "n": "EFX_AO_HistoryClamp",
@@ -2709,10 +2713,6 @@
     {
       "n": "EFX_AO_HistoryWeight",
       "d": "0.85"
-    },
-    {
-      "n": "EFX_AO_HiZThickness",
-      "d": "0.6"
     },
     {
       "n": "EFX_AO_Implementation",
@@ -2830,14 +2830,6 @@
       ]
     },
     {
-      "n": "EFX_AO_Radius",
-      "d": "0.06"
-    },
-    {
-      "n": "EFX_AO_ResponseHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_AO_RTAdvancedHeader",
       "d": "0"
     },
@@ -2870,6 +2862,14 @@
     {
       "n": "EFX_AO_RTSpatialFilter",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_AO_Radius",
+      "d": "0.06"
+    },
+    {
+      "n": "EFX_AO_ResponseHeader",
+      "d": "0"
     },
     {
       "n": "EFX_AO_SamplingPolicy",
@@ -2910,10 +2910,6 @@
       "d": "0.5"
     },
     {
-      "n": "EFX_AO_Shadows",
-      "d": "false"
-    },
-    {
       "n": "EFX_AO_ShadowSpread",
       "d": "0.0"
     },
@@ -2924,6 +2920,10 @@
     {
       "n": "EFX_AO_ShadowThickness",
       "d": "0.01"
+    },
+    {
+      "n": "EFX_AO_Shadows",
+      "d": "false"
     },
     {
       "n": "EFX_AO_SourceAmbientRemoval",
@@ -3958,28 +3958,12 @@
       ]
     },
     {
-      "n": "EFX_ColorTone_LabA",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_ColorTone_LabB",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_ColorTone_LabShiftHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_ColorTone_LGGHeader",
       "d": "0"
     },
     {
       "n": "EFX_ColorTone_LGGStrength",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_ColorTone_LiftColor",
-      "d": "float3(0.5, 0.5, 0.5)"
     },
     {
       "n": "EFX_ColorTone_LUTDomain",
@@ -4018,6 +4002,22 @@
     {
       "n": "EFX_ColorTone_LUTStrength",
       "d": "0.6"
+    },
+    {
+      "n": "EFX_ColorTone_LabA",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_ColorTone_LabB",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_ColorTone_LabShiftHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_ColorTone_LiftColor",
+      "d": "float3(0.5, 0.5, 0.5)"
     },
     {
       "n": "EFX_ColorTone_MiddleGray",
@@ -4126,18 +4126,6 @@
       "d": "0"
     },
     {
-      "n": "EFX_ColorTone_Temperature",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_ColorTone_Timer",
-      "d": null
-    },
-    {
-      "n": "EFX_ColorTone_Tint",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_ColorTone_TMOperator",
       "d": "0",
       "i": [
@@ -4164,6 +4152,18 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_ColorTone_Temperature",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_ColorTone_Timer",
+      "d": null
+    },
+    {
+      "n": "EFX_ColorTone_Tint",
+      "d": "0.0"
+    },
+    {
       "n": "EFX_ColorTone_ToeStrength",
       "d": "1.0"
     },
@@ -4182,302 +4182,6 @@
     {
       "n": "EFX_ColorTone_WhitePoint",
       "d": "4.0"
-    },
-    {
-      "n": "EFX_Diffusion_Amount",
-      "d": "0.25"
-    },
-    {
-      "n": "EFX_Diffusion_Blend",
-      "d": "0",
-      "i": [
-        "Normal",
-        "Add",
-        "Screen",
-        "Multiply",
-        "Overlay",
-        "Soft Light",
-        "Hard Light",
-        "Difference",
-        "Lighten",
-        "Darken",
-        "Color Dodge",
-        "Color Burn",
-        "Exclusion",
-        "Hue",
-        "Saturation",
-        "Color",
-        "Luminosity",
-        "Linear Burn",
-        "Linear Dodge",
-        "Vivid Light",
-        "Linear Light",
-        "Pin Light",
-        "Hard Mix"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DebandMode",
-      "d": "0",
-      "i": [
-        "Off",
-        "Standard",
-        "Advanced"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DebandSampling",
-      "d": "4",
-      "i": [
-        "Performance",
-        "Balanced",
-        "Quality",
-        "Ultra",
-        "Global"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DebandStrength",
-      "d": "0.75"
-    },
-    {
-      "n": "EFX_Diffusion_DebandThreshold",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_Debug",
-      "d": "0",
-      "i": [
-        "Normal",
-        "Split Screen A/B",
-        "Raw Effect",
-        "Absolute Difference",
-        "Signed Contribution",
-        "Depth Buffer",
-        "Diffusion Buffer",
-        "Halation Contribution",
-        "Implementation Identifier",
-        "Banding Detection",
-        "Debanding Contribution",
-        "Dithering Signal"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DepthAvailable",
-      "d": null
-    },
-    {
-      "n": "EFX_Diffusion_DepthCull",
-      "d": "0.02"
-    },
-    {
-      "n": "EFX_Diffusion_DepthFar",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_DepthLayer",
-      "d": "0",
-      "i": [
-        "Full Screen",
-        "Foreground",
-        "Midground",
-        "Background",
-        "Midground + Background",
-        "Custom Range"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DepthNear",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Diffusion_Desaturation",
-      "d": "0.75"
-    },
-    {
-      "n": "EFX_Diffusion_DitherMode",
-      "d": "0",
-      "i": [
-        "Off",
-        "Ordered",
-        "Blue Noise"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_DitherStrength",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_EdgeProtection",
-      "d": "0.3"
-    },
-    {
-      "n": "EFX_Diffusion_Falloff",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_FrameCount",
-      "d": null
-    },
-    {
-      "n": "EFX_Diffusion_Grain",
-      "d": "0",
-      "i": [
-        "None",
-        "Emulsion",
-        "Digital Sensor",
-        "Energy Conservative",
-        "Rotated Perlin",
-        "Gaussian Multiplicative",
-        "Density Perlin",
-        "Quantized Halide",
-        "Simplex Gradient",
-        "Correlated Grain"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_GrainAmount",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Diffusion_GrainAnchor",
-      "d": "0.18"
-    },
-    {
-      "n": "EFX_Diffusion_GrainDecorrelation",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Diffusion_GrainHighlightReach",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Diffusion_GrainShadowReach",
-      "d": "0.18"
-    },
-    {
-      "n": "EFX_Diffusion_GrainSize",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_HalationHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_Diffusion_HalationRadius",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_HalationSpectral",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Diffusion_HalationStrength",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Diffusion_HalationTint",
-      "d": "float3(1.0, 0.55, 0.35)"
-    },
-    {
-      "n": "EFX_Diffusion_Implementation",
-      "d": "0",
-      "i": [
-        "Pro-Mist / Soft FX",
-        "Black Pro-Mist",
-        "Vintage Film Halation",
-        "Optical Printing Glow"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_Intensity",
-      "d": "0.3"
-    },
-    {
-      "n": "EFX_Diffusion_Knee",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Diffusion_Opacity",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_OutputBitDepth",
-      "d": "0",
-      "i": [
-        "Auto",
-        "6-bit",
-        "8-bit",
-        "10-bit",
-        "16-bit"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_OverrideBlend",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Diffusion_OverrideDD",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Diffusion_OverrideDepth",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Diffusion_OverrideGrain",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Diffusion_Quality",
-      "d": "1",
-      "i": [
-        "Performance",
-        "Balanced",
-        "Quality",
-        "Ultra",
-        "Global"
-      ]
-    },
-    {
-      "n": "EFX_Diffusion_Radius",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_Scale",
-      "d": "3.0"
-    },
-    {
-      "n": "EFX_Diffusion_ShadowVeil",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Diffusion_SourceHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_Diffusion_SpatialColorHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_Diffusion_Strength",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Diffusion_Threshold",
-      "d": "0.30"
-    },
-    {
-      "n": "EFX_Diffusion_Timer",
-      "d": null
-    },
-    {
-      "n": "EFX_Diffusion_UseHalation",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Dither_FrameCount",
-      "d": null
     },
     {
       "n": "EFX_DN_ColorSigma",
@@ -4844,16 +4548,16 @@
       "d": "false"
     },
     {
+      "n": "EFX_DOF_FNumber",
+      "d": "2.8"
+    },
+    {
       "n": "EFX_DOF_FarBlur",
       "d": "1.0"
     },
     {
       "n": "EFX_DOF_FarRange",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_DOF_FNumber",
-      "d": "2.8"
     },
     {
       "n": "EFX_DOF_FocalLength",
@@ -5034,6 +4738,302 @@
       "d": null
     },
     {
+      "n": "EFX_Diffusion_Amount",
+      "d": "0.25"
+    },
+    {
+      "n": "EFX_Diffusion_Blend",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Add",
+        "Screen",
+        "Multiply",
+        "Overlay",
+        "Soft Light",
+        "Hard Light",
+        "Difference",
+        "Lighten",
+        "Darken",
+        "Color Dodge",
+        "Color Burn",
+        "Exclusion",
+        "Hue",
+        "Saturation",
+        "Color",
+        "Luminosity",
+        "Linear Burn",
+        "Linear Dodge",
+        "Vivid Light",
+        "Linear Light",
+        "Pin Light",
+        "Hard Mix"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DebandMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Standard",
+        "Advanced"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DebandSampling",
+      "d": "4",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DebandStrength",
+      "d": "0.75"
+    },
+    {
+      "n": "EFX_Diffusion_DebandThreshold",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_Debug",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Split Screen A/B",
+        "Raw Effect",
+        "Absolute Difference",
+        "Signed Contribution",
+        "Depth Buffer",
+        "Diffusion Buffer",
+        "Halation Contribution",
+        "Implementation Identifier",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DepthAvailable",
+      "d": null
+    },
+    {
+      "n": "EFX_Diffusion_DepthCull",
+      "d": "0.02"
+    },
+    {
+      "n": "EFX_Diffusion_DepthFar",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_DepthLayer",
+      "d": "0",
+      "i": [
+        "Full Screen",
+        "Foreground",
+        "Midground",
+        "Background",
+        "Midground + Background",
+        "Custom Range"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DepthNear",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Diffusion_Desaturation",
+      "d": "0.75"
+    },
+    {
+      "n": "EFX_Diffusion_DitherMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Ordered",
+        "Blue Noise"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_DitherStrength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_EdgeProtection",
+      "d": "0.3"
+    },
+    {
+      "n": "EFX_Diffusion_Falloff",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_FrameCount",
+      "d": null
+    },
+    {
+      "n": "EFX_Diffusion_Grain",
+      "d": "0",
+      "i": [
+        "None",
+        "Emulsion",
+        "Digital Sensor",
+        "Energy Conservative",
+        "Rotated Perlin",
+        "Gaussian Multiplicative",
+        "Density Perlin",
+        "Quantized Halide",
+        "Simplex Gradient",
+        "Correlated Grain"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_GrainAmount",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Diffusion_GrainAnchor",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Diffusion_GrainDecorrelation",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Diffusion_GrainHighlightReach",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Diffusion_GrainShadowReach",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Diffusion_GrainSize",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_HalationHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_Diffusion_HalationRadius",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_HalationSpectral",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Diffusion_HalationStrength",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Diffusion_HalationTint",
+      "d": "float3(1.0, 0.55, 0.35)"
+    },
+    {
+      "n": "EFX_Diffusion_Implementation",
+      "d": "0",
+      "i": [
+        "Pro-Mist / Soft FX",
+        "Black Pro-Mist",
+        "Vintage Film Halation",
+        "Optical Printing Glow"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_Intensity",
+      "d": "0.3"
+    },
+    {
+      "n": "EFX_Diffusion_Knee",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Diffusion_Opacity",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_OutputBitDepth",
+      "d": "0",
+      "i": [
+        "Auto",
+        "6-bit",
+        "8-bit",
+        "10-bit",
+        "16-bit"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_OverrideBlend",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Diffusion_OverrideDD",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Diffusion_OverrideDepth",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Diffusion_OverrideGrain",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Diffusion_Quality",
+      "d": "1",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Diffusion_Radius",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_Scale",
+      "d": "3.0"
+    },
+    {
+      "n": "EFX_Diffusion_ShadowVeil",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Diffusion_SourceHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_Diffusion_SpatialColorHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_Diffusion_Strength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Diffusion_Threshold",
+      "d": "0.30"
+    },
+    {
+      "n": "EFX_Diffusion_Timer",
+      "d": null
+    },
+    {
+      "n": "EFX_Diffusion_UseHalation",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Dither_FrameCount",
+      "d": null
+    },
+    {
       "n": "EFX_Dust_AtmosphericPerspective",
       "d": "0.0"
     },
@@ -5157,6 +5157,14 @@
       "d": "1.0"
     },
     {
+      "n": "EFX_Dust_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_Dust_FieldOfView",
       "d": "75.0"
     },
@@ -5166,14 +5174,6 @@
       "i": [
         "Vertical",
         "Horizontal"
-      ]
-    },
-    {
-      "n": "EFX_Dust_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
       ]
     },
     {
@@ -5297,16 +5297,16 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Dust_Haze_LightResponse",
+      "d": "1.2"
+    },
+    {
       "n": "EFX_Dust_Haze_LightingContrast",
       "d": "1.0"
     },
     {
       "n": "EFX_Dust_Haze_LightingHeader",
       "d": "0"
-    },
-    {
-      "n": "EFX_Dust_Haze_LightResponse",
-      "d": "1.2"
     },
     {
       "n": "EFX_Dust_Haze_MaxDistance",
@@ -5488,16 +5488,16 @@
       "d": "0.0"
     },
     {
+      "n": "EFX_Dust_Mote_LightResponse",
+      "d": "1.2"
+    },
+    {
       "n": "EFX_Dust_Mote_LightingContrast",
       "d": "1.0"
     },
     {
       "n": "EFX_Dust_Mote_LightingHeader",
       "d": "0"
-    },
-    {
-      "n": "EFX_Dust_Mote_LightResponse",
-      "d": "1.2"
     },
     {
       "n": "EFX_Dust_Mote_MaxDistance",
@@ -5929,6 +5929,14 @@
       "d": "0.5"
     },
     {
+      "n": "EFX_Fog_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_Fog_FieldOfView",
       "d": "75.0"
     },
@@ -5951,14 +5959,6 @@
     {
       "n": "EFX_Fog_FogStart",
       "d": "0.1"
-    },
-    {
-      "n": "EFX_Fog_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
-      ]
     },
     {
       "n": "EFX_Fog_FrameCount",
@@ -6027,20 +6027,20 @@
       ]
     },
     {
-      "n": "EFX_Fog_LightingContrast",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Fog_LightingHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_Fog_LightPulseHeader",
       "d": "0"
     },
     {
       "n": "EFX_Fog_LightResponse",
       "d": "1.2"
+    },
+    {
+      "n": "EFX_Fog_LightingContrast",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Fog_LightingHeader",
+      "d": "0"
     },
     {
       "n": "EFX_Fog_MinimumBudgetRatio",
@@ -6126,10 +6126,6 @@
       ]
     },
     {
-      "n": "EFX_Fog_Radius",
-      "d": "24.0"
-    },
-    {
       "n": "EFX_Fog_RTAdvancedHeader",
       "d": "0"
     },
@@ -6176,6 +6172,10 @@
     {
       "n": "EFX_Fog_RTStepLength",
       "d": "1.0"
+    },
+    {
+      "n": "EFX_Fog_Radius",
+      "d": "24.0"
     },
     {
       "n": "EFX_Fog_SamplingPolicy",
@@ -6295,16 +6295,16 @@
       ]
     },
     {
-      "n": "EFX_Framework_CameraFOV",
-      "d": "75.0"
-    },
-    {
       "n": "EFX_Framework_CASpread",
       "d": "1.0"
     },
     {
       "n": "EFX_Framework_CAStrength",
       "d": "0.1"
+    },
+    {
+      "n": "EFX_Framework_CameraFOV",
+      "d": "75.0"
     },
     {
       "n": "EFX_Framework_DebandMode",
@@ -7170,6 +7170,10 @@
       "d": "true"
     },
     {
+      "n": "EFX_RT_FrameIndex",
+      "d": null
+    },
+    {
       "n": "EFX_Relief_Blend",
       "d": "0",
       "i": [
@@ -7433,289 +7437,6 @@
       "d": null
     },
     {
-      "n": "EFX_RT_FrameIndex",
-      "d": null
-    },
-    {
-      "n": "EFX_Sharp_AntiHaloing",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_AntiRinging",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_Blend",
-      "d": "0",
-      "i": [
-        "Normal",
-        "Add",
-        "Screen",
-        "Multiply",
-        "Overlay",
-        "Soft Light",
-        "Hard Light",
-        "Difference",
-        "Lighten",
-        "Darken",
-        "Color Dodge",
-        "Color Burn",
-        "Exclusion",
-        "Hue",
-        "Saturation",
-        "Color",
-        "Luminosity",
-        "Linear Burn",
-        "Linear Dodge",
-        "Vivid Light",
-        "Linear Light",
-        "Pin Light",
-        "Hard Mix"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DebandMode",
-      "d": "0",
-      "i": [
-        "Off",
-        "Standard",
-        "Advanced"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DebandSampling",
-      "d": "4",
-      "i": [
-        "Performance",
-        "Balanced",
-        "Quality",
-        "Ultra",
-        "Global"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DebandStrength",
-      "d": "0.75"
-    },
-    {
-      "n": "EFX_Sharp_DebandThreshold",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_Debug",
-      "d": "0",
-      "i": [
-        "Normal",
-        "Split Screen A/B",
-        "Raw Effect",
-        "Absolute Difference",
-        "Signed Contribution",
-        "Depth Buffer",
-        "Edge / Residual Mask",
-        "Banding Detection",
-        "Debanding Contribution",
-        "Dithering Signal"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DepthAvailable",
-      "d": null
-    },
-    {
-      "n": "EFX_Sharp_DepthCull",
-      "d": "0.02"
-    },
-    {
-      "n": "EFX_Sharp_DepthEdgeMask",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_DepthEdgeSensitivity",
-      "d": "50.0"
-    },
-    {
-      "n": "EFX_Sharp_DepthFar",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_DepthLayer",
-      "d": "0",
-      "i": [
-        "Full Screen",
-        "Foreground",
-        "Midground",
-        "Background",
-        "Midground + Background",
-        "Custom Range"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DepthNear",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_Detail",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_DitherMode",
-      "d": "0",
-      "i": [
-        "Off",
-        "Ordered",
-        "Blue Noise"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_DitherStrength",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_EdgeProtection",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_EdgeProtectionHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_Sharp_FireflySuppression",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_FrameCount",
-      "d": null
-    },
-    {
-      "n": "EFX_Sharp_Grain",
-      "d": "0",
-      "i": [
-        "None",
-        "Emulsion",
-        "Digital Sensor",
-        "Energy Conservative",
-        "Rotated Perlin",
-        "Gaussian Multiplicative",
-        "Density Perlin",
-        "Quantized Halide",
-        "Simplex Gradient",
-        "Correlated Grain"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_GrainAmount",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_GrainAnchor",
-      "d": "0.18"
-    },
-    {
-      "n": "EFX_Sharp_GrainDecorrelation",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_GrainHighlightReach",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_GrainShadowReach",
-      "d": "0.18"
-    },
-    {
-      "n": "EFX_Sharp_GrainSize",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_HighlightThreshold",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_Implementation",
-      "d": "0",
-      "i": [
-        "Adaptive Contrast",
-        "High-Pass Residual",
-        "Edge-Adaptive Amplification",
-        "Weighted Neural-Style Residual",
-        "Directional Edge Sharpening",
-        "Multi-Scale Residual",
-        "Robust Contrast Adaptive (RCAS)",
-        "Variable-Sigma (NVGFE)",
-        "Local-Laplacian Sharpen"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_Intensity",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_LaplacianRemapStrength",
-      "d": "0.5"
-    },
-    {
-      "n": "EFX_Sharp_Opacity",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_OutputBitDepth",
-      "d": "0",
-      "i": [
-        "Auto",
-        "6-bit",
-        "8-bit",
-        "10-bit",
-        "16-bit"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_OverrideBlend",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Sharp_OverrideDD",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Sharp_OverrideDepth",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Sharp_OverrideGrain",
-      "d": "false"
-    },
-    {
-      "n": "EFX_Sharp_Quality",
-      "d": "1",
-      "i": [
-        "Performance",
-        "Balanced",
-        "Quality",
-        "Ultra",
-        "Global"
-      ]
-    },
-    {
-      "n": "EFX_Sharp_Radius",
-      "d": "1.0"
-    },
-    {
-      "n": "EFX_Sharp_ShadowThreshold",
-      "d": "0.0"
-    },
-    {
-      "n": "EFX_Sharp_Strength",
-      "d": "0.6"
-    },
-    {
-      "n": "EFX_Sharp_Timer",
-      "d": null
-    },
-    {
-      "n": "EFX_Sharp_TonalTargetingHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_SSGI_AdaptationHeader",
       "d": "0"
     },
@@ -7726,6 +7447,10 @@
     {
       "n": "EFX_SSGI_AlbedoExtraction",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_BNStratification",
+      "d": "false"
     },
     {
       "n": "EFX_SSGI_BentNormalGuidance",
@@ -7759,10 +7484,6 @@
         "Pin Light",
         "Hard Mix"
       ]
-    },
-    {
-      "n": "EFX_SSGI_BNStratification",
-      "d": "false"
     },
     {
       "n": "EFX_SSGI_BrightnessAdaptive",
@@ -7903,6 +7624,14 @@
       "d": "0.3"
     },
     {
+      "n": "EFX_SSGI_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_SSGI_FieldOfView",
       "d": "75.0"
     },
@@ -7912,14 +7641,6 @@
       "i": [
         "Vertical",
         "Horizontal"
-      ]
-    },
-    {
-      "n": "EFX_SSGI_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
       ]
     },
     {
@@ -8111,18 +7832,6 @@
       ]
     },
     {
-      "n": "EFX_SSGI_Radius",
-      "d": "0.02"
-    },
-    {
-      "n": "EFX_SSGI_RejectionHeader",
-      "d": "0"
-    },
-    {
-      "n": "EFX_SSGI_ResponseHeader",
-      "d": "0"
-    },
-    {
       "n": "EFX_SSGI_RTAdvancedHeader",
       "d": "0"
     },
@@ -8156,6 +7865,18 @@
     {
       "n": "EFX_SSGI_RTSpatialFilter",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_SSGI_Radius",
+      "d": "0.02"
+    },
+    {
+      "n": "EFX_SSGI_RejectionHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_SSGI_ResponseHeader",
+      "d": "0"
     },
     {
       "n": "EFX_SSGI_SamplingPolicy",
@@ -8358,6 +8079,14 @@
       "d": "0.04"
     },
     {
+      "n": "EFX_SSR_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_SSR_FieldOfView",
       "d": "75.0"
     },
@@ -8372,14 +8101,6 @@
     {
       "n": "EFX_SSR_FilterRadius",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_SSR_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
-      ]
     },
     {
       "n": "EFX_SSR_FrameCount",
@@ -8671,6 +8392,285 @@
         "Current Frame",
         "Pristine Frame"
       ]
+    },
+    {
+      "n": "EFX_Sharp_AntiHaloing",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_AntiRinging",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_Blend",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Add",
+        "Screen",
+        "Multiply",
+        "Overlay",
+        "Soft Light",
+        "Hard Light",
+        "Difference",
+        "Lighten",
+        "Darken",
+        "Color Dodge",
+        "Color Burn",
+        "Exclusion",
+        "Hue",
+        "Saturation",
+        "Color",
+        "Luminosity",
+        "Linear Burn",
+        "Linear Dodge",
+        "Vivid Light",
+        "Linear Light",
+        "Pin Light",
+        "Hard Mix"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DebandMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Standard",
+        "Advanced"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DebandSampling",
+      "d": "4",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DebandStrength",
+      "d": "0.75"
+    },
+    {
+      "n": "EFX_Sharp_DebandThreshold",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_Debug",
+      "d": "0",
+      "i": [
+        "Normal",
+        "Split Screen A/B",
+        "Raw Effect",
+        "Absolute Difference",
+        "Signed Contribution",
+        "Depth Buffer",
+        "Edge / Residual Mask",
+        "Banding Detection",
+        "Debanding Contribution",
+        "Dithering Signal"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DepthAvailable",
+      "d": null
+    },
+    {
+      "n": "EFX_Sharp_DepthCull",
+      "d": "0.02"
+    },
+    {
+      "n": "EFX_Sharp_DepthEdgeMask",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_DepthEdgeSensitivity",
+      "d": "50.0"
+    },
+    {
+      "n": "EFX_Sharp_DepthFar",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_DepthLayer",
+      "d": "0",
+      "i": [
+        "Full Screen",
+        "Foreground",
+        "Midground",
+        "Background",
+        "Midground + Background",
+        "Custom Range"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DepthNear",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_Detail",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_DitherMode",
+      "d": "0",
+      "i": [
+        "Off",
+        "Ordered",
+        "Blue Noise"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_DitherStrength",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_EdgeProtection",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_EdgeProtectionHeader",
+      "d": "0"
+    },
+    {
+      "n": "EFX_Sharp_FireflySuppression",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_FrameCount",
+      "d": null
+    },
+    {
+      "n": "EFX_Sharp_Grain",
+      "d": "0",
+      "i": [
+        "None",
+        "Emulsion",
+        "Digital Sensor",
+        "Energy Conservative",
+        "Rotated Perlin",
+        "Gaussian Multiplicative",
+        "Density Perlin",
+        "Quantized Halide",
+        "Simplex Gradient",
+        "Correlated Grain"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_GrainAmount",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_GrainAnchor",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Sharp_GrainDecorrelation",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_GrainHighlightReach",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_GrainShadowReach",
+      "d": "0.18"
+    },
+    {
+      "n": "EFX_Sharp_GrainSize",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_HighlightThreshold",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_Implementation",
+      "d": "0",
+      "i": [
+        "Adaptive Contrast",
+        "High-Pass Residual",
+        "Edge-Adaptive Amplification",
+        "Weighted Neural-Style Residual",
+        "Directional Edge Sharpening",
+        "Multi-Scale Residual",
+        "Robust Contrast Adaptive (RCAS)",
+        "Variable-Sigma (NVGFE)",
+        "Local-Laplacian Sharpen"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_Intensity",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_LaplacianRemapStrength",
+      "d": "0.5"
+    },
+    {
+      "n": "EFX_Sharp_Opacity",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_OutputBitDepth",
+      "d": "0",
+      "i": [
+        "Auto",
+        "6-bit",
+        "8-bit",
+        "10-bit",
+        "16-bit"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_OverrideBlend",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sharp_OverrideDD",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sharp_OverrideDepth",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sharp_OverrideGrain",
+      "d": "false"
+    },
+    {
+      "n": "EFX_Sharp_Quality",
+      "d": "1",
+      "i": [
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra",
+        "Global"
+      ]
+    },
+    {
+      "n": "EFX_Sharp_Radius",
+      "d": "1.0"
+    },
+    {
+      "n": "EFX_Sharp_ShadowThreshold",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_Sharp_Strength",
+      "d": "0.6"
+    },
+    {
+      "n": "EFX_Sharp_Timer",
+      "d": null
+    },
+    {
+      "n": "EFX_Sharp_TonalTargetingHeader",
+      "d": "0"
     },
     {
       "n": "EFX_TAA_AdaptiveFeedback",
@@ -9024,6 +9024,14 @@
       "d": "false"
     },
     {
+      "n": "EFX_VL_FOVSource",
+      "d": "0",
+      "i": [
+        "Framework",
+        "Custom"
+      ]
+    },
+    {
       "n": "EFX_VL_FieldOfView",
       "d": "75.0"
     },
@@ -9033,14 +9041,6 @@
       "i": [
         "Vertical",
         "Horizontal"
-      ]
-    },
-    {
-      "n": "EFX_VL_FOVSource",
-      "d": "0",
-      "i": [
-        "Framework",
-        "Custom"
       ]
     },
     {
@@ -9145,12 +9145,12 @@
       "d": "0.65"
     },
     {
-      "n": "EFX_VL_Light1CameraResponse",
-      "d": "1.0"
-    },
-    {
       "n": "EFX_VL_Light1CAVisibility",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1CameraResponse",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light1Color",
@@ -9221,16 +9221,8 @@
       "d": "0.5"
     },
     {
-      "n": "EFX_VL_Light1Highlights",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_VL_Light1HighlightScattering",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_VL_Light1HighlightsHeader",
-      "d": "0"
     },
     {
       "n": "EFX_VL_Light1HighlightSpread",
@@ -9243,6 +9235,14 @@
     {
       "n": "EFX_VL_Light1HighlightThreshold",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1Highlights",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light1HighlightsHeader",
+      "d": "0"
     },
     {
       "n": "EFX_VL_Light1Intensity",
@@ -9363,12 +9363,12 @@
       "d": "0.65"
     },
     {
-      "n": "EFX_VL_Light2CameraResponse",
-      "d": "1.0"
-    },
-    {
       "n": "EFX_VL_Light2CAVisibility",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2CameraResponse",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light2Color",
@@ -9439,16 +9439,8 @@
       "d": "0.5"
     },
     {
-      "n": "EFX_VL_Light2Highlights",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_VL_Light2HighlightScattering",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_VL_Light2HighlightsHeader",
-      "d": "0"
     },
     {
       "n": "EFX_VL_Light2HighlightSpread",
@@ -9461,6 +9453,14 @@
     {
       "n": "EFX_VL_Light2HighlightThreshold",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2Highlights",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light2HighlightsHeader",
+      "d": "0"
     },
     {
       "n": "EFX_VL_Light2Intensity",
@@ -9581,12 +9581,12 @@
       "d": "0.65"
     },
     {
-      "n": "EFX_VL_Light3CameraResponse",
-      "d": "1.0"
-    },
-    {
       "n": "EFX_VL_Light3CAVisibility",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3CameraResponse",
+      "d": "1.0"
     },
     {
       "n": "EFX_VL_Light3Color",
@@ -9657,16 +9657,8 @@
       "d": "0.5"
     },
     {
-      "n": "EFX_VL_Light3Highlights",
-      "d": "0.0"
-    },
-    {
       "n": "EFX_VL_Light3HighlightScattering",
       "d": "0.0"
-    },
-    {
-      "n": "EFX_VL_Light3HighlightsHeader",
-      "d": "0"
     },
     {
       "n": "EFX_VL_Light3HighlightSpread",
@@ -9679,6 +9671,14 @@
     {
       "n": "EFX_VL_Light3HighlightThreshold",
       "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3Highlights",
+      "d": "0.0"
+    },
+    {
+      "n": "EFX_VL_Light3HighlightsHeader",
+      "d": "0"
     },
     {
       "n": "EFX_VL_Light3Intensity",

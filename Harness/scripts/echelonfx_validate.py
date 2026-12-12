@@ -2886,6 +2886,20 @@ def validate(root: Path) -> dict[str, Any]:
                 check("EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse)" in src
                       and "positionSpace != 2" in src,
                       f"{eid}: Camera Movement Response must scale validated RT history and Screen Space must bypass motion reprojection")
+                camera_fov_decl = re.search(
+                    r"uniform\\s+float\\s+EFX_AO_FieldOfView\\s*<(?P<meta>[^>]+)>\\s*=\\s*75\\.0\\s*;",
+                    src, re.S)
+                camera_response_decl = re.search(
+                    r"uniform\\s+float\\s+EFX_AO_CameraResponse\\s*<(?P<meta>[^>]+)>\\s*=\\s*1\\.0\\s*;",
+                    src, re.S)
+                check(camera_fov_decl is not None
+                      and all(token in camera_fov_decl.group("meta") for token in
+                              ("ui_min = 30.0", "ui_max = 120.0", "ui_step = 1.0")),
+                      f"{eid}: Camera Field of View must span 30-120 degrees, step 1, default 75")
+                check(camera_response_decl is not None
+                      and all(token in camera_response_decl.group("meta") for token in
+                              ("ui_min = 0.0", "ui_max = 1.0", "ui_step = 0.01")),
+                      f"{eid}: Camera Movement Response must span 0-1, step 0.01, default 1")
             if eid == "EchelonFX_VirtualLights":
                 light1_pos = _uniform_decl_pos(src, "bool", "EFX_VL_Light1Enable")
                 check(max(projection_positions) < light1_pos,
