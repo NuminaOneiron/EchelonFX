@@ -757,7 +757,7 @@
           "pooled": false,
           "firstPass": 1,
           "lastPass": 4,
-          "purpose": "Persistent frame-tagged history of the temporal implementation: RGB = accumulated radiance, A = exact frame tag of the writing frame. Read by the next frame's estimate pass; never pooled (contents deliberately reused across frames)."
+          "purpose": "Persistent mode-exclusive history shared by the GI paths. Ray-traced temporal implementations store RGB indirect radiance with the positive frame tag in A. Deterministic gather stores receiver depth in G with a negative frame tag in A; the Gather Offset Response prepass reads that depth/tag metadata before applying the filtered radius. The later Store pass writes mode-appropriate data. Never pooled; contents are reused across frames."
         },
         {
           "name": "EFX_SSGI_GatherOffsetHistory",

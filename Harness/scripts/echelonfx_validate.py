@@ -2809,6 +2809,11 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_VL_", "EFX_VL_SceneLuminanceAdaptation",
                 "EFX_VL_CameraProjectionHeader",
                 ["EFX_VL_FOVSource", "EFX_VL_FieldOfView", "EFX_VL_FieldOfViewAxis"]),
+            "EchelonFX_GlobalIllumination": (
+                "EFX_SSGI_", "EFX_SSGI_ColorBleed",
+                "EFX_SSGI_CameraProjectionHeader",
+                ["EFX_SSGI_PositioningSpace", "EFX_SSGI_FOVSource",
+                 "EFX_SSGI_FieldOfView", "EFX_SSGI_FieldOfViewAxis"]),
         }
         if eid in camera_projection_contracts:
             projection_prefix, scene_adaptation_name, header_name, projection_names = camera_projection_contracts[eid]
@@ -2820,7 +2825,9 @@ def validate(root: Path) -> dict[str, Any]:
             header_pos = _uniform_decl_pos(src, "int", header_name)
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
-            header_title = "Virtual Lights : Camera Projection"
+            header_title = ("Global Illumination : Camera Projection"
+                            if eid == "EchelonFX_GlobalIllumination"
+                            else "Virtual Lights : Camera Projection")
             check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos
                   and all(position > header_pos for position in projection_positions)
                   and projection_positions == sorted(projection_positions),
@@ -2829,7 +2836,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and f'ui_text = "\\n{header_title}"' in header_text,
                   f"{eid}: Camera Projection must be a radio subgroup titled {header_title}")
             check(selector_items(src, projection_prefix + "FOVSource") == ["Framework", "Custom"]
-                  and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"],
+                  and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"]
+                  and (eid != "EchelonFX_GlobalIllumination"
+                       or selector_items(src, projection_prefix + "PositioningSpace") ==
+                          ["View Space (Camera-Relative)", "World Space (Motion-Anchored)", "Screen Space (Display-Fixed)"]),
                   f"{eid}: Camera Field of View Source and Field of View Axis must match the Framework/Custom and Vertical/Horizontal contracts")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
@@ -2843,6 +2853,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_VolumetricFog": "Volumetric Fog",
                 "EchelonFX_VolumetricDust": "Volumetric Dust",
                 "EchelonFX_VirtualLights": "Virtual Lights",
+                "EchelonFX_GlobalIllumination": "Global Illumination",
             }[eid]
             check(declaration_categories.get(header_name) == primary_category
                   and all(declaration_categories.get(name) == primary_category for name in projection_names),
@@ -2851,6 +2862,12 @@ def validate(root: Path) -> dict[str, Any]:
                 response_pos = _uniform_decl_pos(src, "float", "EFX_Fog_CameraResponse")
                 check(response_pos > max(projection_positions),
                       f"{eid}: Camera Movement Response must remain inside the Camera Projection subgroup after Field of View Axis")
+            if eid == "EchelonFX_GlobalIllumination":
+                response_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_CameraResponse")
+                check(response_pos > max(projection_positions)
+                      and header_pos > _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
+                      and header_pos > _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed"),
+                      f"{eid}: Camera Projection must follow Gather & Response and Camera Movement Response must follow Field of View Axis")
             if eid == "EchelonFX_VirtualLights":
                 light1_pos = _uniform_decl_pos(src, "bool", "EFX_VL_Light1Enable")
                 check(max(projection_positions) < light1_pos,
@@ -4349,21 +4366,20 @@ def validate(root: Path) -> dict[str, Any]:
                   and "if (depthWeight < depthRejectResolved) continue;" not in src
                   and "const float depthRejectResolved = adaptiveState.skipLowDepthWeightThreshold;" in src,
                   f"{eid}: low-contribution depth samples must be rejectable before color sampling through a positive if-guard (never a dynamic continue - the suite's loop-shape discipline), with the threshold routed through the centralized Adaptive Sampling state (OFF -> framework global texel 9.z, ON -> the local slider)")
-            check("EFX_SSGI_RTCameraFOV" in src
-                  and "EFX_SSGI_CameraProjectionHeader" not in src
-                  and "EFX_SSGI_CameraTangentPair" not in src,
-                  f"{eid}: GI must retain its RT-only camera FOV override; the failed shared Camera Projection controls must be absent")
-            check("EFX_SSGI_GatherOffsetResponseSpeed" in src
-                  and "Format = R16F" in src
-                  and "float4 EFX_SSGI_GatherOffsetPS(" in src
-                  and "BlendEnable = true" in src
-                  and "SrcBlend = SRCALPHA" in src
-                  and "DestBlend = INVSRCALPHA" in src
-                  and "ClearRenderTargets = false" in src
-                  and "depthRadius = max(tex2Dlod(EFX_SSGI_GatherOffsetHistoryPoint" in src
-                  and "expectedTag =\\n            -EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))" in src
-                  and "return float4(0.0, offsetDepth, 0.0," in src,
-                  f"{eid}: deterministic gather must smooth its depth-scaled sample radius before any depth/color taps, with frame-time normalization and disocclusion reset")
+            check("EFX_SSGI_RTCameraFOV" not in src
+                  and "EFX_SSGI_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, giTanV, giTanH)" in src
+                  and "EFX_SSGI_FOVSource == 0" in src
+                  and "EFX_SSGI_FieldOfViewAxis == 1" in src,
+                  f"{eid}: deterministic and ray-traced GI must share the Camera Projection FOV resolver; the obsolete RT-only FOV must be absent")
+            check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
+                  and "EFX_RT_TemporalHistory(" in src
+                  and "positionSpace != 2" in src
+                  and "EFX_SSGI_GatherResponseSpeed" in src
+                  and "gatherFrameScale = clamp(gatherFrameTimeMs / 16.6667, 0.25, 4.0)" in src
+                  and "pow(saturate(EFX_SSGI_HistoryWeight), gatherResponseExponent)" in src
+                  and "smoothstep(" in src
+                  and "const bool deterministicGatherHistory = !rtEnableResolved" in src,
+                  f"{eid}: deterministic View/World gather must use frame-normalized response speed, eased transition smoothing, fresh motion vectors, and the shared validated temporal store")
             # Settings-group contract (Task 39): 'Implementation' first,
             # 'Quality' second, the seven gather controls directly after (the
             # shared-settings contract: commons follow the selectors), then the
@@ -4376,17 +4392,24 @@ def validate(root: Path) -> dict[str, Any]:
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
                 ("float", "EFX_SSGI_Strength"),
                 ("float", "EFX_SSGI_Intensity"), ("float", "EFX_SSGI_Radius"),
-                ("float", "EFX_SSGI_GatherOffsetResponseSpeed"),
                 ("float", "EFX_SSGI_ColorBleed"),
+                ("float", "EFX_SSGI_GatherResponseSpeed"),
+                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
+                ("int", "EFX_SSGI_CameraProjectionHeader"),
+                ("int", "EFX_SSGI_PositioningSpace"),
+                ("int", "EFX_SSGI_FOVSource"),
+                ("float", "EFX_SSGI_FieldOfView"),
+                ("int", "EFX_SSGI_FieldOfViewAxis"),
+                ("float", "EFX_SSGI_CameraResponse"),
                 ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
                 ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_EmitterThreshold"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
-                  f"{eid}: the Global Illumination group must be one contiguous block (selectors first, Gather & Response controls, then rejection controls) that precedes the shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 20,
-                  f"{eid}: the Global Illumination parent category must contain its 20 current declarations")
+                  f"{eid}: the Global Illumination group must be one contiguous block (selectors first, the eight gather controls after) that precedes the shared-system groups")
+            check(src.count('ui_category = "Global Illumination"') == 27,
+                  f"{eid}: the Global Illumination parent category must contain its 27 current declarations, including Gather & Response and Camera Projection controls")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
