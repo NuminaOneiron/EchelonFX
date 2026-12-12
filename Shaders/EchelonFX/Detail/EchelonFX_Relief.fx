@@ -33,7 +33,7 @@ Adds screen-space relief shading from color or depth gradients.
 /*
  * Relief group — Implementation first, Quality second.
  */
-uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Color-Derived Relief\0Depth-Gradient Relief\0Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Parallax Height Relief\0"; ui_tooltip =
+uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Directional Emboss\0Smart Emboss (Contrast-Weighted)\0Color-Derived Relief\0Depth-Gradient Relief\0Parallax Height Relief\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                             EchelonFX | Relief                              *\n"
@@ -44,20 +44,37 @@ uniform int EFX_Relief_Implementation < ui_category = "Relief"; ui_label = "Impl
         "  Adds screen-space relief shading from color or depth gradients.\n"
         "\n"
         "Implementations:\n"
-        "  1. Color-Derived Relief: Builds surface relief from image-color\n"
-        "      gradients.\n"
-        "  2. Depth-Gradient Relief: Uses game-depth gradients to shape the relief.\n"
-        "  3. Directional Emboss: Applies emboss shading from a configured light\n"
-        "      direction.\n"
-        "  4. Smart Emboss (Contrast-Weighted): Weights emboss response by local\n"
-        "      image contrast.\n"
-        "  5. Parallax Height Relief: Uses additional height-field samples for\n"
-        "      screen-space depth impression.\n"
-        "\n"
+        "* 1. Directional Emboss: Applies local image-difference  *\n"
+        "* shading from a configured light direction.             *\n"
+        "* 2. Smart Emboss (Contrast-Weighted): Weights the       *\n"
+        "* emboss response by local image contrast.               *\n"
+        "* 3. Color-Derived Relief: Estimates surface orientation *\n"
+        "* from image-color gradients.                            *\n"
+        "* 4. Depth-Gradient Relief: Uses reconstructed           *\n"
+        "* game-depth gradients when usable depth is available.   *\n"
+        "* 5. Parallax Height Relief: Adds heightfield            *\n"
+        "* displacement and occlusion-weighted stepping.          *\n"
         "Usage:\n"
         "  Depth-Gradient Relief requires a usable game depth buffer. Parallax\n"
         "  Height Relief is a screen-space approximation, not geometry displacement.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n";  ui_category_closed = 1;> = 2;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_Relief_Implementation_Stable()
+{
+    const int selected = EFX_Relief_Implementation;
+    switch (selected)
+    {
+        case 0: return 2;
+        case 1: return 3;
+        case 2: return 0;
+        case 3: return 1;
+        case 4: return 4;
+        default: return selected;
+    }
+}
+#define EFX_Relief_Implementation EFX_Relief_Implementation_Stable()
+
 uniform int EFX_Relief_Quality < ui_category = "Relief"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -208,11 +225,12 @@ uniform int EFX_Relief_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system.";
+        "Selects the shared grain family. The order groups emulsion,\n"
+ "energy-conservative and sensor-domain noise, structured\n"
+ "gradient fields, then quantized and correlated variants.\n"
+ "These are distinct noise models, not a quality scale.";
 > = 0;
 uniform float EFX_Relief_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
@@ -1024,28 +1042,23 @@ technique EchelonFX_Relief <
         "* Adds screen-space relief shading from color or depth *\n"
         "* gradients.                                           *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Color-Derived Relief: Uses color gradients to     *\n"
-        "*    estimate surface orientation.                     *\n"
-        "*                                                      *\n"
-        "* 2. Depth-Gradient Relief: Uses reconstructed depth   *\n"
-        "*    gradients when usable depth is available.         *\n"
-        "*                                                      *\n"
-        "* 3. Directional Emboss: Shades directional image      *\n"
-        "*    gradients.                                        *\n"
-        "*                                                      *\n"
-        "* 4. Smart Emboss: Weights embossing by local          *\n"
-        "*    contrast.                                         *\n"
-        "*                                                      *\n"
-        "* 5. Parallax Height Relief: Uses additional           *\n"
-        "*    height-field samples for apparent depth.          *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Directional Emboss: Applies local image-difference  *\n"
+        "* shading from a configured light direction.             *\n"
+        "* 2. Smart Emboss (Contrast-Weighted): Weights the       *\n"
+        "* emboss response by local image contrast.               *\n"
+        "* 3. Color-Derived Relief: Estimates surface orientation *\n"
+        "* from image-color gradients.                            *\n"
+        "* 4. Depth-Gradient Relief: Uses reconstructed           *\n"
+        "* game-depth gradients when usable depth is available.   *\n"
+        "* 5. Parallax Height Relief: Adds heightfield            *\n"
+        "* displacement and occlusion-weighted stepping.          *\n"
+        "Usage:                                               *\n"
         "* Depth-Gradient requires usable depth. Parallax is a  *\n"
         "* screen-space approximation, not geometry             *\n"
         "* displacement.                                        *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "Relief\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
