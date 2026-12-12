@@ -249,14 +249,14 @@ in opt-in modules imported only by their measured consumer sets.
 // textures into one storage, which is exactly how the framework publishes its
 // globals. Do not declare it anywhere else and never write to it from an
 // effect other than the framework.
-// Texel 12 is the freshness record (frame tag + epoch written every frame the
+// Texel 12 remains the freshness record (frame tag + epoch written every frame the
 // framework runs): EFX_Kernel_FrameworkActive validates it so disabling the
 // framework in the ReShade panel deactivates every framework-driven consumer
 // path on the next frame (the control texels themselves keep their last
 // written values while the technique is off, so the magic in texel 0.a alone
 // cannot distinguish "running" from "stopped this session").
 // ---------------------------------------------------------------------------
-texture EchelonFX_FrameworkControls < pooled = false; > { Width = 13; Height = 1; Format = RGBA16F; };
+texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; };
 sampler2D EFX_FrameworkControlsSampler { Texture = EchelonFX_FrameworkControls; };
 
 // Pristine pre-effect frame, written once per frame by the framework's capture
@@ -349,7 +349,7 @@ float4 EFX_Kernel_Texel(int index)
 {
     // tex2Dlod keeps the helper free of implicit derivatives (fxc gradient
     // policy, see EFX_SampleColor). Literal indices constant-fold the UV.
-    float x = (float(index) + 0.5) / 13.0;
+    float x = (float(index) + 0.5) / 15.0;
     return tex2Dlod(EFX_FrameworkControlsSampler, float4(x, 0.5, 0.0, 0.0));
 }
 

@@ -93,11 +93,13 @@ uniform int EFX_Framework_Quality <
         "      policies.\n"
         "  7. Motion Vectors: Estimates and publishes motion data for temporal\n"
         "      effects.\n"
-        "  8. Chromatic Aberration: Provides the shared screen-space color-fringe\n"
+        "  8. Radiance Reservoir: Manages shared spatiotemporal radiance reuse\n"
+        "      for compatible lighting estimators.\n"
+        "  9. Chromatic Aberration: Provides the shared screen-space color-fringe\n"
         "      effect.\n"
-        "  9. Debanding & Dithering: Reduces banding and controls output dithering\n"
+        "  10. Debanding & Dithering: Reduces banding and controls output dithering\n"
         "      and bit depth.\n"
-        "  10. Debug: Provides shared diagnostic and split-screen views.\n"
+        "  11. Debug: Provides shared diagnostic and split-screen views.\n"
         "\n"
         "Usage:\n"
         "  Effects inherit shared settings unless a local override is enabled. Local\n"
@@ -420,7 +422,7 @@ uniform float EFX_Framework_SkipLowDepthWeightColor < __UNIFORM_SLIDER_FLOAT1 ui
 //    "Quality" the second, matching every other EchelonFX effect's primary
 //    group contract. The settings are consumed only by this file's own
 //    estimator passes (the published vector contract is quality-agnostic),
-//    so this group needs no control-texture texel: the 13x1 layout is
+//    so this group needs no control-texture texel: the 15x1 layout is
 //    unchanged for these uniforms and no consumer reads them.
 //
 //    Implementations (all original EchelonFX code; the estimation FAMILIES
@@ -591,7 +593,74 @@ uniform int EFX_Motion_InvalidMode <
 
 
 // ---------------------------------------------------------------------------
-// 8. Global Chromatic Aberration. Consumed only by the chromatic-aberration
+// 8. Global Radiance Reservoir. Framework-managed configuration for the
+//    Unified Spatiotemporal Radiance Reservoir (USRR). Consumers import the
+//    Core module and read texels 13-14; the initial consumer is Global
+//    Illumination. Temporal reuse additionally requires fresh, valid motion
+//    vectors from the shared provider. SIX SETTINGS (master + five controls).
+// ---------------------------------------------------------------------------
+uniform bool EFX_Framework_USRREnable <
+    ui_category = "Radiance Reservoir";
+    ui_label = "Enable Unified Spatiotemporal Radiance Reservoir";
+    ui_tooltip =
+        "Enables shared screen-space radiance-reservoir reuse for\n"
+        "compatible lighting estimators. Global Illumination is the\n"
+        "first consumer. The current estimate remains the fallback\n"
+        "when depth, history or motion validation fails. Temporal\n"
+        "reuse requires the Framework Motion Vectors provider to be\n"
+        "enabled and publishing valid vectors.\n";
+ ui_category_closed = 1;> = false;
+uniform float EFX_Framework_USRRTemporalReuse < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Radiance Reservoir";
+    ui_label = "Temporal Reuse";
+    ui_min = 0.0; ui_max = 0.95; ui_step = 0.05;
+    ui_tooltip =
+        "Strength of validated previous-frame radiance reuse. 0\n"
+        "disables temporal input; higher values retain more history.\n"
+        "History is rejected on stale frame/epoch tags, invalid or\n"
+        "low-confidence motion, out-of-frame reprojection, or a\n"
+        "relative-depth mismatch.\n";
+> = 0.65;
+uniform float EFX_Framework_USRRSpatialReuse < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Radiance Reservoir";
+    ui_label = "Spatial Reuse";
+    ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Strength of the four-cardinal-neighbor radiance reuse.\n"
+        "Only neighbors with a non-empty estimator region and\n"
+        "compatible linearized depth contribute. 0 disables spatial\n"
+        "reuse.\n";
+> = 0.35;
+uniform float EFX_Framework_USRRRadius < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Radiance Reservoir";
+    ui_label = "Spatial Radius (Pixels)";
+    ui_min = 1.0; ui_max = 4.0; ui_step = 1.0;
+    ui_tooltip =
+        "Pixel spacing for the four cardinal spatial candidates.\n"
+        "Out-of-frame candidates are rejected rather than clamped.\n";
+> = 2.0;
+uniform float EFX_Framework_USRRDepthThreshold < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Radiance Reservoir";
+    ui_label = "Surface Depth Threshold";
+    ui_min = 0.001; ui_max = 0.1; ui_step = 0.001;
+    ui_tooltip =
+        "Maximum relative linearized-depth difference accepted\n"
+        "between radiance candidates. Lower values protect depth\n"
+        "boundaries more aggressively; higher values admit more\n"
+        "reuse across nearby surfaces.\n";
+> = 0.02;
+uniform float EFX_Framework_USRRMotionConfidence < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Radiance Reservoir";
+    ui_label = "Motion Confidence Threshold";
+    ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Minimum published motion confidence required for temporal\n"
+        "reuse. Spatial reuse is independent of motion confidence.\n";
+> = 0.25;
+
+
+// ---------------------------------------------------------------------------
+// 9. Global Chromatic Aberration. Consumed only by the chromatic-aberration
 //    capable effects (color- and light-transport effects); structural,
 //    restorative and detail effects (denoisers, anti-aliasing,
 //    local contrast, sharpening, relief, clarity, temporal stabilization)
@@ -820,7 +889,7 @@ float EFX_Framework_DetectDepthVariation()
     return (dmax - dmin) > 1.0e-3 ? 1.0 : 0.0;
 }
 
-// Control publisher: one pass, thirteen output texels (slot = pixel index).
+// Control publisher: one pass, fifteen output texels (slot = pixel index).
 // Depth presence is consumed only by texel 1, so the 24-probe variation scan
 // runs only in that slot's invocation: the other eleven slots return their
 // static uniforms without touching the depth buffer (11/12 of the scan cost
@@ -880,16 +949,16 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // window every grain implementation consumes).
         outColor = float4(EFX_Framework_GrainAnchor, EFX_Framework_GrainShadowReach,
                           EFX_Framework_GrainHighlightReach, EFX_Framework_GrainDecorrelation);
-    else // slot 12: the freshness record - the current frame tag and epoch,
-        // written EVERY frame this technique runs. The shared
-        // EFX_Kernel_FrameworkActive verdict in EchelonFX_Kernel.fxh validates
-        // this record so disabling the framework in the ReShade panel
-        // deactivates every framework-driven consumer path on the next frame
-        // (control texels keep their last written values while the technique
-        // is off, so the texel-0 magic alone cannot distinguish "running" from
-
-        // exactly representable in RGBA16F.
+    else if (slot == 12) // freshness record; index unchanged for every existing consumer.
         outColor = float4(EFX_FrameTag(EFX_Motion_FrameCount), EFX_FrameEpoch(EFX_Motion_FrameCount), 1.0, 1.0);
+    else if (slot == 13) // USRR enable, temporal reuse, spatial reuse and spatial radius.
+        outColor = float4(EFX_Framework_USRREnable ? 1.0 : 0.0,
+                          EFX_Framework_USRRTemporalReuse,
+                          EFX_Framework_USRRSpatialReuse,
+                          EFX_Framework_USRRRadius);
+    else // slot 14: relative depth threshold, motion confidence; .zw reserved.
+        outColor = float4(EFX_Framework_USRRDepthThreshold,
+                          EFX_Framework_USRRMotionConfidence, 0.0, 0.0);
     return outColor;
 }
 
@@ -1749,6 +1818,7 @@ technique EchelonFX_Framework <
         "* 2. Motion Vectors: Same-Pixel Validation, Quantized    *\n"
         "* Quarter-Res, Nine-Point Local Match, then              *\n"
         "* Coarse-to-Fine Pyramid.                                *\n"
+        "*    USRR adds shared temporal and spatial radiance reuse. *\n"
         "* 3. Film Grain: None, Emulsion, Energy Conservative,    *\n"
         "* Digital Sensor, Gaussian Multiplicative, Rotated       *\n"
         "* Perlin, Density Perlin, Simplex Gradient, Quantized    *\n"
@@ -1768,7 +1838,7 @@ technique EchelonFX_Framework <
         "********************************************************\n"
         "\n"
         "\n";
-    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FrameworkControls
