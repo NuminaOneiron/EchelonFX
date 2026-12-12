@@ -39,7 +39,7 @@ Color Tone, including the optional direct .cube sampling path.
 #ifndef EFX_LUT_CATALOG_FXH_INCLUDED
 #define EFX_LUT_CATALOG_FXH_INCLUDED
 
-// ---- provenance (SHA-256 verified by the contract validator) --------------
+// ---- source provenance (SHA-256) -------------------------------------------
 // lut   builtin:Warm Film-Inspired:17 | EchelonFX/LUTs/EFX_FilmWarm_17.cube | sha256 ce999184d7b0ab793503a47c920dbaab8bf0263acbf9dbd28ba877284712b350 | generated EchelonFX/LUTs/EFX_FilmWarm_17.png | gen-sha256 86fe235ef850adfd0eee8be8b2a2bc24e5e281446af3569b224950f9d66ed660
 // lut   builtin:Warm Film-Inspired:33 | EchelonFX/LUTs/EFX_FilmWarm_33.cube | sha256 490650cf5bc6855a27a37f3a2587715a3aefbfb2942ee107c09f60e67824cb17 | generated EchelonFX/LUTs/EFX_FilmWarm_33.png | gen-sha256 3e2b141fee8e6f3e83c64f923b4adc7294ff953a280ff933b45c52b001568aad
 // lut   builtin:Warm Film-Inspired:65 | EchelonFX/LUTs/EFX_FilmWarm_65.cube | sha256 8ddfc5aa14353bf7201cffd41050768ebee121d531a32c591d808ceafbf103b4 | generated EchelonFX/LUTs/EFX_FilmWarm_65.png | gen-sha256 fcc996093de1af2929876129c824853cac6463443c1b347ccc91b3362b48fdc8
