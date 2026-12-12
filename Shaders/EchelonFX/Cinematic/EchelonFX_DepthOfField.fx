@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -78,32 +78,35 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // framework quality level), then the unified depth-of-field control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                         EchelonFX | Depth of Field                          *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Simulates lens defocus from scene depth, with separate foreground and\n"
-        "  background behavior.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Fast Defocus: Applies a low-cost depth-ramp blur.\n"
-        "  2. Foreground/Background Separated: Processes near and far blur layers\n"
-        "      separately before compositing.\n"
-        "  3. Soft Circle of Confusion: Uses a smoothed circle-of-confusion field\n"
-        "      for gradual defocus.\n"
-        "  4. Polygonal Bokeh: Uses a polygon-shaped aperture gather for highlights.\n"
-        "  5. Anamorphic Bokeh: Stretches the aperture response for elongated\n"
-        "      highlights.\n"
-        "  6. Physically-based Bokeh: Uses an aperture-shaped gather for highlight\n"
-        "      bokeh.\n"
-        "\n"
-        "Usage:\n"
-        "  Requires usable game depth for defocus and autofocus. Disable Autofocus\n"
-        "  to use the manual Focus Distance control.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*              EchelonFX | Depth of Field              *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Simulates lens defocus from scene depth, with        *\n"
+        "* separate foreground and background blur.             *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Fast Defocus: Applies a low-cost depth-based      *\n"
+        "*    blur.                                             *\n"
+        "* 2. Foreground/Background Separated: Processes near   *\n"
+        "*    and far blur layers separately before compositing *\n"
+        "* 3. Soft Circle of Confusion: Uses a softened         *\n"
+        "*    circle-of-confusion field for gradual defocus.    *\n"
+        "* 4. Polygonal Bokeh: Shapes out-of-focus highlights   *\n"
+        "*    with a polygonal aperture.                        *\n"
+        "* 5. Anamorphic Bokeh: Stretches the aperture response *\n"
+        "*    into elongated highlights.                        *\n"
+        "* 6. Physically Based Bokeh: Uses aperture-shaped      *\n"
+        "*    sampling for highlight bokeh.                     *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Requires usable game depth. Autofocus selects the    *\n"
+        "* focus distance from scene depth; disable it to set   *\n"
+        "* Focus Distance manually.                             *\n"
+        "*                                                      *\n"
+        "********************************************************";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -2092,29 +2095,26 @@ technique EchelonFX_DepthOfField <
         "********************************************************\n"
         "* Description:                                         *\n"
         "* Simulates lens defocus from scene depth, with        *\n"
-        "* separate foreground and background behavior.         *\n"
+        "* separate foreground and background blur.             *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
-        "* 1. Fast Defocus: Applies a low-cost depth-ramp blur. *\n"
-        "*                                                      *\n"
+        "* 1. Fast Defocus: Applies a low-cost depth-based      *\n"
+        "*    blur.                                             *\n"
         "* 2. Foreground/Background Separated: Processes near   *\n"
-        "*    and far blur layers separately.                   *\n"
-        "*                                                      *\n"
+        "*    and far blur layers separately before compositing *\n"
         "* 3. Soft Circle of Confusion: Uses a softened         *\n"
-        "*    circle-of-confusion blur.                         *\n"
-        "*                                                      *\n"
-        "* 4. Polygonal Bokeh: Shapes highlights with a         *\n"
-        "*    polygonal aperture.                               *\n"
-        "*                                                      *\n"
-        "* 5. Anamorphic Bokeh: Stretches highlights into       *\n"
-        "*    anamorphic shapes.                                *\n"
-        "*                                                      *\n"
-        "* 6. Physically-based Bokeh: Uses aperture-shaped blur *\n"
-        "*    sampling.                                         *\n"
+        "*    circle-of-confusion field for gradual defocus.    *\n"
+        "* 4. Polygonal Bokeh: Shapes out-of-focus highlights   *\n"
+        "*    with a polygonal aperture.                        *\n"
+        "* 5. Anamorphic Bokeh: Stretches the aperture response *\n"
+        "*    into elongated highlights.                        *\n"
+        "* 6. Physically Based Bokeh: Uses aperture-shaped      *\n"
+        "*    sampling for highlight bokeh.                     *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Requires usable game depth. Configure focus and      *\n"
-        "* near/far ranges.                                     *\n"
+        "* Requires usable game depth. Autofocus selects the    *\n"
+        "* focus distance from scene depth; disable it to set   *\n"
+        "* Focus Distance manually.                             *\n"
         "*                                                      *\n"
         "********************************************************";
     ui_category_order = "Depth of Field\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
