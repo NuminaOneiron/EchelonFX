@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -76,28 +76,31 @@ uniform int   EFX_TAA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_TAA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform bool EFX_TAA_ResetHistory < source = "key"; keycode = 0x78; mode = "press"; hidden = true; >; // F9, one-frame history reset
 uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                     EchelonFX | Temporal Stabilization                      *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Stabilizes image detail with frame-history reprojection or motion-blur\n"
-        "  output.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Temporal Stabilization: Reprojects and blends frame history to\n"
-        "      stabilize detail.\n"
-        "  2. Motion Blur (Estimated Flow): Builds motion blur from the estimated\n"
-        "      motion field.\n"
-        "  3. Filtered Motion Blur: Filters the motion field and adds shutter,\n"
-        "      velocity, depth, jitter, and asymmetric weighting.\n"
-        "\n"
-        "Usage:\n"
-        "  Temporal Stabilization relies on valid frame history and motion data.\n"
-        "  Motion-blur modes use the selected motion source.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*          EchelonFX | Temporal Stabilization          *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Stabilizes image detail with validated frame-history *\n"
+        "* reprojection or adds motion blur from motion data.   *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Temporal Stabilization: Reprojects and blends     *\n"
+        "*    validated frame history.                          *\n"
+        "* 2. Motion Blur (Estimated Flow): Blurs along the     *\n"
+        "*    estimated motion field.                           *\n"
+        "* 3. Filtered Motion Blur: Filters motion and applies  *\n"
+        "*    shutter, velocity, depth, jitter, and asymmetric  *\n"
+        "*    sample weighting.                                 *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Temporal Stabilization requires valid frame history  *\n"
+        "* and motion data. Motion-blur modes use the selected  *\n"
+        "* motion source; the Framework provider must be        *\n"
+        "* enabled when required by that source.                *\n"
+        "*                                                      *\n"
+        "********************************************************";  ui_category_closed = 1;> = 0;
 uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -895,24 +898,23 @@ technique EchelonFX_TemporalStabilization <
         "*                                                      *\n"
         "********************************************************\n"
         "* Description:                                         *\n"
-        "* Uses frame-history reprojection for temporal         *\n"
-        "* stabilization or the shared motion field for motion  *\n"
-        "* blur.                                                *\n"
+        "* Stabilizes image detail with validated frame-history *\n"
+        "* reprojection or adds motion blur from motion data.   *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
         "* 1. Temporal Stabilization: Reprojects and blends     *\n"
         "*    validated frame history.                          *\n"
-        "*                                                      *\n"
         "* 2. Motion Blur (Estimated Flow): Blurs along the     *\n"
         "*    estimated motion field.                           *\n"
-        "*                                                      *\n"
-        "* 3. Filtered Motion Blur: Adds shutter, depth,        *\n"
-        "*    jitter, and asymmetric sample weighting.          *\n"
+        "* 3. Filtered Motion Blur: Filters motion and applies  *\n"
+        "*    shutter, velocity, depth, jitter, and asymmetric  *\n"
+        "*    sample weighting.                                 *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Motion-blur modes require the Framework              *\n"
-        "* motion-vector provider enabled and ordered before    *\n"
-        "* this effect.                                         *\n"
+        "* Temporal Stabilization requires valid frame history  *\n"
+        "* and motion data. Motion-blur modes use the selected  *\n"
+        "* motion source; the Framework provider must be        *\n"
+        "* enabled when required by that source.                *\n"
         "*                                                      *\n"
         "********************************************************";
     // Enforce the category display order so the primary group leads, the
