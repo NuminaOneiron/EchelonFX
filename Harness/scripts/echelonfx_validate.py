@@ -2850,6 +2850,32 @@ def validate(root: Path) -> dict[str, Any]:
         if not path.is_file():
             continue
         src = path.read_text(encoding="utf-8")
+        # Resource-policy intervals are zero-based, inclusive indices into this
+        # effect's actual technique. A stale interval can make the peak-live
+        # estimator miss resources that coexist in a real pass (for example,
+        # after passes are added, removed or reordered). Strip comments before
+        # counting so documentation snippets never inflate the pass count.
+        pass_source = re.sub(r"/\*[\s\S]*?\*/", "", src)
+        pass_source = re.sub(r"//[^\r\n]*", "", pass_source)
+        technique_passes = re.findall(
+            r"(?m)^\s*pass\s+([A-Za-z_]\w*)\s*\{", pass_source
+        )
+        resource_effect = policy_by_id.get(eid, {})
+        for texture_spec in resource_effect.get("textures", []):
+            if not isinstance(texture_spec, dict):
+                check(False, f"{eid}: resource-policy texture entry must be an object")
+                continue
+            first_pass = texture_spec.get("firstPass")
+            last_pass = texture_spec.get("lastPass")
+            valid_interval = (
+                isinstance(first_pass, int) and not isinstance(first_pass, bool)
+                and isinstance(last_pass, int) and not isinstance(last_pass, bool)
+                and 0 <= first_pass <= last_pass < len(technique_passes)
+            )
+            check(valid_interval,
+                  f"{eid}/{texture_spec.get('name', '<unnamed>')}: resource lifetime "
+                  f"[{first_pass}, {last_pass}] must fit the {len(technique_passes)} "
+                  f"zero-based technique passes")
         # Every visible control must explain its behavior in ReShade's UI.
         # Runtime/source uniforms are hidden, while ui_text radio declarations
         # are intentional section headings rather than interactive controls.
