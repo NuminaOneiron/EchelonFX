@@ -4485,6 +4485,15 @@ def validate(root: Path) -> dict[str, Any]:
                   and "pass SSGIStoreGatherOffsetMeta" in src
                   and "Format = RG16F" in src,
                   f"{eid}: gather-offset receiver depth/tag metadata must be stored independently from radiance History")
+            meta_store_body = src.split("float4 EFX_SSGI_StoreGatherOffsetMetaPS(", 1)[-1].split("\n}", 1)[0]
+            meta_guard = meta_store_body.find("if (rtEnableResolved || EFX_SSGI_FrameCount <= 0 || debugMode == 6)")
+            meta_history_read = meta_store_body.find("tex2Dlod(")
+            meta_empty_guard = meta_store_body.find("if (stored.a <= 0.0)")
+            meta_depth_sample = meta_store_body.find("EFX_SampleDepth(uv)")
+            check(meta_guard >= 0 and meta_guard < meta_history_read < meta_empty_guard < meta_depth_sample
+                  and "const float invalidTag = -(tag + 1.0);" in meta_store_body
+                  and "return float4(0.0, invalidTag, 0.0, 1.0);" in meta_store_body,
+                  f"{eid}: gather-offset metadata must skip history/depth samples in invalid states and fetch depth only after a valid radiance payload is confirmed")
             check("EFX_SSGI_GatherOffsetResponseSpeed" in src
                   and "Format = R16F" in src
                   and "float4 EFX_SSGI_GatherOffsetPS(" in src
@@ -4512,13 +4521,14 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_CameraResponse"),
                 ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
                 ("float", "EFX_SSGI_GatherOffsetResponseSpeed"), ("float", "EFX_SSGI_ColorBleed"),
+                ("float", "EFX_SSGI_EmitterThreshold"),
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
                 ("float", "EFX_SSGI_IndoorOutdoor"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
                 ("float", "EFX_SSGI_HDRLightmap"), ("float", "EFX_SSGI_BrightnessAdaptive"),
-                ("float", "EFX_SSGI_ContributionLimit"), ("float", "EFX_SSGI_EmitterThreshold"))]
+                ("float", "EFX_SSGI_ContributionLimit"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,

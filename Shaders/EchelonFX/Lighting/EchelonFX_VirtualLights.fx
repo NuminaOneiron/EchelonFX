@@ -63,18 +63,14 @@ sampler2D EFX_VL_AnchorHistSampler { Texture = EFX_VL_AnchorHistTex; AddressU = 
 uniform int EFX_VL_FrameCount < source = "framecount"; hidden = true; >;
 
 // ===========================================================================
-// 1. Virtual Lights (the primary group: the master toggle and the quality
-//    ladder first, then the two shared scene responses every volumetric
-//    lighting effect carries in the same primary-group position -
-//    Atmospheric Perspective and Scene Luminance Adaptation - directly after
-//    Quality, before the per-light groups. There is no global CA Visibility
-//    gate here - the CA Visibility control lives in each
-//    "Virtual Light N: Color" section as a per-light ADDITIVE enhancement of
-//    the centralized Chromatic Aberration fringe, the suite's per-feature CA
-
-//    Response" and "Virtual Lights: Atmosphere" radio header sections were
-//    dissolved into the per-light Lighting / Color configurations - each
-//    virtual light manages its own scene response and atmosphere)
+// 1. Virtual Lights: Enable and Quality come first, followed by the shared
+//    Atmospheric Perspective and Scene Luminance Adaptation controls, the
+//    Camera Projection subgroup, and then the three per-light groups. There is
+//    no global CA Visibility gate: each light's CA Visibility stays in that
+//    light's Color Response subgroup as an additive contribution to the
+//    centralized Chromatic Aberration fringe. The former shared Response and
+//    Atmosphere sections are folded into each light's Light Response and
+//    Color Response subgroups.
 // ===========================================================================
 
 uniform bool EFX_VL_Enable <

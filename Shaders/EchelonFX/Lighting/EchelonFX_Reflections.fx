@@ -53,25 +53,30 @@ hit-resolution methods.
 // ---------------------------------------------------------------------------
 // Shared controls
 // ---------------------------------------------------------------------------
-// Main Reflections group: Implementation, Quality, Strength, Intensity,
-// Reflection Exponent and Base Reflectivity.
+// Main Reflections group: Implementation, Quality, Strength and Intensity.
 //
 // Reflections : Surface Eligibility & Source: Surface Target Mode, Surface
-// Angle Threshold, Reflection Source, Environment Color and Sky Fallback.
+// Angle Threshold, Reflection Source, Environment Color, Sky Fallback,
+// Source Brightness Limit and Reflection Brightness Threshold.
 //
-// Reflections : Ray Geometry & Sampling: Camera Field of View Source,
-// Camera Field Of View, Field Of View Axis, Ray Length, Thickness Scale,
+// Reflections : Camera Projection: Camera Field of View Source, Camera Field
+// of View and Field of View Axis.
+//
+// Reflections : Ray Geometry & Sampling: Ray Length, Thickness Scale,
 // Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
 //
-// Reflections : Surface Reconstruction: Detail, Detail Frame Source,
-// Detail Radius, Normal Sample Radius, Normal-Aware Filter, Filter Radius,
-// Surface Roughness, Bent Normal Guidance and Specular Occlusion.
+// Reflections : Surface Reconstruction & Filtering: Detail, Detail Frame
+// Source, Detail Radius, Normal Sample Radius, Normal-Aware Filter, Filter
+// Radius, Roughness Cone Tracing, Surface Roughness, Bent Normal Guidance
+// and Specular Occlusion.
 //
-// Reflections : Hit Validation & Fade: Source Brightness Limit, Reflection
-// Brightness Threshold, Confidence Threshold, Geometry Edge Masking,
-// Roughness Cone Tracing and Reflection Motion Fade.
+// Reflections : Hit Confidence & Edge Validation: Confidence Threshold,
+// Geometry Edge Masking and Reflection Motion Fade.
 //
-// Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
+// Reflections : Fresnel & Composite Response: Reflection Exponent and Base
+// Reflectivity (F0).
+//
+// // Adaptive Sampling, Motion Vectors, Blending, Film Grain, Depth Buffer,
 // Debanding & Dithering and Debug use the shared
 // framework contracts. Payload and history resources remain persistent when
 // their contents are reused across frames.

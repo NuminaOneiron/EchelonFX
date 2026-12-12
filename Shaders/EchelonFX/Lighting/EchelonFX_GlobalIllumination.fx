@@ -129,14 +129,14 @@ static const float2 EFX_SSGI_Dirs[12] = {
     float2(0.9239,0.3827), float2(0.3827,0.9239), float2(-0.9239,-0.3827), float2(-0.3827,-0.9239)
 };
 
-// Global Illumination group. Always visible as the technique's primary group
-// (: the settings are filed under the radio sub-category headers,
-// the established preset-section convention - never standalone categories).
-// Implementation and Quality keep their primary positions; the remaining
-// settings are filed under the functional sub-category headers (Gather &
-// Response, Depth & Edge Protection, Scene Adaptation & Protection, Light-
-// Source Emitter Gather), and the Indirect Lighting group follows directly
-// Below as part of the same indirect pipeline.
+// Global Illumination group. Implementation, Quality, Strength and Intensity
+// are the primary controls. The radio subgroups then follow the UI order:
+// Sampling Space & Camera Projection, Gather Geometry & Radiance Response,
+// Depth & Edge Protection, and Scene Adaptation & Protection. The
+// implementation-specific Emitter Threshold stays with the gather-response
+// controls rather than creating a one-control subgroup. Indirect Lighting is
+// a separate category immediately below the primary group and feeds the same
+// indirect-lighting pipeline.
 // ===========================================================================
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
@@ -228,10 +228,10 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "configure the gather footprint, the temporal response of\n"
-        "sample offsets, and the saturation of gathered indirect\n"
-        "radiance. Primary Strength and Intensity remain above\n"
-        "this subgroup. This header is inert and has no effect on\n"
-        "the image."; > = 0;
+        "sample offsets, the saturation of gathered indirect radiance,\n"
+        "and the bright-emitter selection threshold. Primary Strength\n"
+        "and Intensity remain above this subgroup. This header is\n"
+        "inert and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Gather radius in normalized screen units, calibrated at\n"
@@ -261,13 +261,27 @@ uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Globa
         "color-bleed response at every value. The default 0.35\n"
         "gives a moderate color tint."; > = 0.35;
 
+// The emitter threshold is implementation-specific, but remains with the
+// gather-response controls rather than creating a one-control subgroup.
+uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Minimum neighbor luminance for a sampled pixel to act as a\n"
+        "light emitter in the Light-Source Emitter Gather: only\n"
+        "neighbors brighter than this radiate indirect light onto\n"
+        "the receiver. Lower values let dim surfaces bleed light\n"
+        "(softer, washy); higher values restrict the gather to\n"
+        "genuinely bright sources (crisper spill, quieter\n"
+        "estimate)."; > = 0.3;
+
+
+
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below govern depth-aware neighbor acceptance and edge\n"
         "preservation - the depth-rejection rate, depth tolerance,\n"
         "luminance-edge weighting and scene-enclosure adaptation.\n"
-        "The per-sample radiance clamp is kept with GI protection.\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "The per-sample radiance clamp remains with Scene Adaptation\n"
+        "& Protection. This header is inert and has no effect on the\n"
+        "image."; > = 0;
 uniform float EFX_SSGI_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Relative depth-rejection rate around each implementation's\n"
         "tuned base (Fast Neighborhood, Diffuse Color Bleed and\n"
@@ -344,19 +358,6 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "(the gather clamps against the neighbor's luminance, the\n"
         "ray-traced estimator against the hit pixel's, the\n"
         "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
-
-// Light-Source Emitter Gather cluster (implementation-exclusive settings stay
-// inside the primary group under an inert radio text header, the established
-// preset-section convention - never a standalone category).
-
-uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Minimum neighbor luminance for a sampled pixel to act as a\n"
-        "light emitter in the Light-Source Emitter Gather: only\n"
-        "neighbors brighter than this radiate indirect light onto\n"
-        "the receiver. Lower values let dim surfaces bleed light\n"
-        "(softer, washy); higher values restrict the gather to\n"
-        "genuinely bright sources (crisper spill, quieter\n"
-        "estimate)."; > = 0.3;
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
 // color gather that estimates one-bounce indirect light from nearby surfaces.
@@ -2103,14 +2104,24 @@ float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TE
     const bool rtEnableResolved = EFX_SSGI_OverrideRT
         || (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
+    const float invalidTag = -(tag + 1.0);
+
+    // A negative invalid tag guarantees that GatherOffsetPS cannot consume
+    // this frame's R channel. Skip the temporal read in states that cannot
+    // publish valid metadata at all.
+    if (rtEnableResolved || EFX_SSGI_FrameCount <= 0 || debugMode == 6)
+        return float4(0.0, invalidTag, 0.0, 1.0);
+
     const float4 stored = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    if (stored.a <= 0.0)
+        return float4(0.0, invalidTag, 0.0, 1.0);
+
+    // Depth is needed only for a non-empty, non-diagnostic deterministic frame.
     const float offsetDepth = EFX_SampleDepth(uv);
-    const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
-    const bool metadataValid = !rtEnableResolved
-        && EFX_SSGI_FrameCount > 0 && debugMode != 6
-        && stored.a > 0.0 && offsetDepth < 0.99999;
-    return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);
+    const bool metadataValid = offsetDepth < 0.99999;
+    return float4(offsetDepth, metadataValid ? -tag : invalidTag, 0.0, 1.0);
 }
 
 // Scene copy pass: copies the backbuffer into the mip pyramid. The
