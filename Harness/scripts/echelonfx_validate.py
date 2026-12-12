@@ -4227,9 +4227,10 @@ def validate(root: Path) -> dict[str, Any]:
                 resolve_start = src.find("EFX_USRR_ResolveCandidates(")
                 resolve_end = src.find(";", resolve_start)
                 resolve_call = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
-                check(("true, true" in resolve_call) == spec["normal_validation"]
-                      and ("false, true" in resolve_call) == (not spec["normal_validation"])
-                      and ("true, false" in resolve_call) == (not spec["signed"]),
+                expected_mode = "settings0, settings1, " + (
+                    "true" if spec["normal_validation"] else "false"
+                ) + ", " + ("true" if spec["signed"] else "false") + ", weightSum)"
+                check(expected_mode in resolve_call,
                       f"{eid}: resolver mode must match its surface-normal and signed-contribution contract")
 
                 if spec["normal_history"]:
