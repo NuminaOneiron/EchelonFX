@@ -736,7 +736,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 1,
+          "lastPass": 2,
           "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
         },
         {
@@ -745,8 +745,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 2,
+          "firstPass": 2,
+          "lastPass": 4,
           "purpose": "Per-frame temporal handoff of the Temporal Diffuse Rays implementation: RGB = accumulated raw indirect radiance, A = resolved region factor (or the effect-diagnostic intermediates on diagnostic frames). Written by the estimate pass, read by the composite pass."
         },
         {
@@ -756,8 +756,18 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 3,
+          "lastPass": 4,
           "purpose": "Persistent frame-tagged history of the temporal implementation: RGB = accumulated radiance, A = exact frame tag of the writing frame. Read by the next frame's estimate pass; never pooled (contents deliberately reused across frames)."
+        },
+        {
+          "name": "EFX_SSGI_GatherOffsetHistory",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "R16F",
+          "pooled": false,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Persistent deterministic-gather sample-radius response state. The response prepass writes the depth-scaled radius with fixed-function SRCALPHA/INVSRCALPHA blending; the following estimate pass reads the filtered radius before generating gather taps. This target is separate from the History render target to avoid sampling a texture while it is bound for writing."
         }
       ],
       "qualityProfiles": {
@@ -790,7 +800,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder; no additional texture resources are allocated. The Temporal Diffuse Rays implementation adds two full-resolution RGBA16F stores (per-frame handoff + frame-tagged history); the deterministic gathers remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Light-Source Emitter Gather implementation (the emitter-gather SSGI port) gathers the same samples ladder as absolute emitter radiance (color x luminance above the Emitter Threshold) with a golden-ratio radial disc distribution; the same samples/rtRays/rtSteps profiles apply.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses one persistent full-resolution R16F offset-response history plus negative-tagged receiver-depth metadata in History. Motion vectors remain exclusive to ray-traced temporal implementations. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 24,
