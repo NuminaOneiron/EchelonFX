@@ -2,9 +2,9 @@
 
  _____     _          _             _______  __
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
-|  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
-| |__| (__| | | |  __/ | (_) | | | | _|  /  \
-|_____\___|_| |_|\___|_|\___/|_| |_|_|   /_/\_\
+|  _| / __| '_ \ / _ \ |/ _ \ | '_ \| |_   \  /
+| |__| (__| | | |  __/ | (_) | | | |  _|  /  \
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -117,32 +117,37 @@ sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   Addre
 // 1. Adaptive Lens (master enablement, quality)
 // ---------------------------------------------------------------------------
 uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip =
-        "*******************************************************************************\n"
-        "*                                                                             *\n"
-        "*                          EchelonFX | Adaptive Lens                          *\n"
-        "*                                                                             *\n"
-        "*******************************************************************************\n"
-        "\n"
-        "Description:\n"
-        "  Adds lens dirt, optical flares, anamorphic streaks, and vignette using\n"
-        "  existing scene light.\n"
-        "\n"
-        "Implementations:\n"
-        "  1. Ambient Dirt: Diffuses bright scene light through a selected dirt texture.\n"
-        "  2. Dirt Modulation: Uses the dirt pattern to modulate image and lens light.\n"
-        "  3. Ghost Flare: Generates displaced ghost images from bright scene sources.\n"
-        "  4. Chapman Flare: Creates chromatic ghost shapes and a halo from defocused\n"
-        "      bright sources.\n"
-        "  5. Anamorphic Flare: Adds horizontal diffraction streaks around intense\n"
-        "      light sources.\n"
-        "  6. Flare Shafts: Projects radial light shafts from a tracked bright source.\n"
-        "  7. Lens Vignette: Applies edge falloff with optional motion-responsive\n"
-        "      animation.\n"
-        "\n"
-        "Usage:\n"
-        "  Ghost and Chapman layers share the Flare Sprite control. Use the individual\n"
-        "  module toggles to enable the desired layers.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = false;
+        "********************************************************\n"
+        "*                                                      *\n"
+        "*              EchelonFX | Adaptive Lens               *\n"
+        "*                                                      *\n"
+        "********************************************************\n"
+        "* Description:                                         *\n"
+        "* Adds lens dirt, optical flares, anamorphic streaks,  *\n"
+        "* and vignette using bright scene content.             *\n"
+        "*                                                      *\n"
+        "* Implementations:                                     *\n"
+        "* 1. Ambient Dirt: Diffuses bright scene light through *\n"
+        "*    the selected dirt texture.                        *\n"
+        "* 2. Dirt Modulation: Uses the dirt pattern to         *\n"
+        "*    modulate scene and lens light.                    *\n"
+        "* 3. Ghost Flare: Creates displaced ghost images       *\n"
+        "*    around bright light sources.                      *\n"
+        "* 4. Chapman Flare: Adds colored ghost shapes and a    *\n"
+        "*    halo around bright sources.                       *\n"
+        "* 5. Anamorphic Flare: Creates horizontal diffraction  *\n"
+        "*    streaks around intense lights.                    *\n"
+        "* 6. Flare Shafts: Projects radial light shafts from a *\n"
+        "*    tracked bright source.                            *\n"
+        "* 7. Lens Vignette: Applies configurable edge falloff  *\n"
+        "*    with optional animation.                          *\n"
+        "*                                                      *\n"
+        "* Usage:                                               *\n"
+        "* Ghost and Chapman layers share the Flare Sprite      *\n"
+        "* source. Use the module toggles to enable the desired *\n"
+        "* layers.                                              *\n"
+        "*                                                      *\n"
+        "********************************************************";  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -4838,26 +4843,28 @@ technique EchelonFX_AdaptiveLens <
         "********************************************************\n"
         "* Description:                                         *\n"
         "* Adds lens dirt, optical flares, anamorphic streaks,  *\n"
-        "* and vignette using existing scene light.             *\n"
+        "* and vignette using bright scene content.             *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
-        "* 1. Dirt layers: Ambient Dirt diffuses bright light   *\n"
-        "*    through a dirt texture; Dirt Modulation shapes    *\n"
-        "*    the image with texture-based attenuation.         *\n"
-        "*                                                      *\n"
-        "* 2. Flare modules: Sprite Flares, Shafts, Ghost       *\n"
-        "*    Flare, and Chapman Flare add different optical    *\n"
-        "*    highlight patterns.                               *\n"
-        "*                                                      *\n"
-        "* 3. Anamorphic streaks: Adds elongated, directionally *\n"
-        "*    shaped highlights.                                *\n"
-        "*                                                      *\n"
-        "* 4. Vignette models: Mechanical, Sensor, or Combined  *\n"
-        "*    controls lens-edge falloff.                       *\n"
+        "* 1. Ambient Dirt: Diffuses bright scene light through *\n"
+        "*    the selected dirt texture.                        *\n"
+        "* 2. Dirt Modulation: Uses the dirt pattern to         *\n"
+        "*    modulate scene and lens light.                    *\n"
+        "* 3. Ghost Flare: Creates displaced ghost images       *\n"
+        "*    around bright light sources.                      *\n"
+        "* 4. Chapman Flare: Adds colored ghost shapes and a    *\n"
+        "*    halo around bright sources.                       *\n"
+        "* 5. Anamorphic Flare: Creates horizontal diffraction  *\n"
+        "*    streaks around intense lights.                    *\n"
+        "* 6. Flare Shafts: Projects radial light shafts from a *\n"
+        "*    tracked bright source.                            *\n"
+        "* 7. Lens Vignette: Applies configurable edge falloff  *\n"
+        "*    with optional animation.                          *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
-        "* Enable only the modules you need. The effect         *\n"
-        "* modulates existing scene light.                      *\n"
+        "* Ghost and Chapman layers share the Flare Sprite      *\n"
+        "* source. Use the module toggles to enable the desired *\n"
+        "* layers.                                              *\n"
         "*                                                      *\n"
         "********************************************************";
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
