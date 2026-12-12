@@ -3873,6 +3873,11 @@ def validate(root: Path) -> dict[str, Any]:
                 "EchelonFX_ColorTone", "EchelonFX_HDR"},
             "EchelonFX_DepthUsable.fxh": {"EchelonFX_AtrousDenoiser",
                 "EchelonFX_DepthOfField", "EchelonFX_TemporalStabilization"},
+            "EchelonFX_RadianceReservoir.fxh": {
+                "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
+                "EchelonFX_Reflections", "EchelonFX_VirtualLights",
+                "EchelonFX_VolumetricFog", "EchelonFX_VolumetricDust",
+            },
         }
         module_dir = Path(str(rel)).parent.as_posix()
         for module_name, consumers in optional_consumers.items():
@@ -4101,64 +4106,173 @@ def validate(root: Path) -> dict[str, Any]:
             if isinstance(src, str) and eid == "EchelonFX_AmbientOcclusion":
                 check(src.find('#include "../Core/EchelonFX_RayTracingHiZ.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingAO.fxh"'),
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
-            if isinstance(src, str) and eid == "EchelonFX_GlobalIllumination":
+            usrr_specs = {
+                "EchelonFX_GlobalIllumination": {
+                    "passes": ("SSGIEstimate", "SSGIUSRRResolve", "SSGIComposite",
+                               "SSGIUSRRStoreHistory", "SSGIUSRRStoreMeta",
+                               "SSGIUSRRStoreNormal"),
+                    "history": "EchelonFX_USRR_History",
+                    "history_meta": "EchelonFX_USRR_HistoryMeta",
+                    "normal_history": "EFX_SSGI_USRR_HistoryNormal",
+                    "normal_mode": "estimate_mrt",
+                    "normal_validation": True,
+                    "signed": False,
+                },
+                "EchelonFX_Reflections": {
+                    "passes": ("SSREstimate", "SSRUSRRLayer", "SSRUSRRResolve",
+                               "SSRUSRRComposite", "SSRUSRRStore"),
+                    "history": "EchelonFX_SSR_USRR_History",
+                    "history_meta": "EchelonFX_SSR_USRR_HistoryMeta",
+                    "normal_history": "EchelonFX_SSR_USRR_HistoryNormal",
+                    "normal_mode": "estimate_mrt",
+                    "normal_validation": True,
+                    "signed": True,
+                },
+                "EchelonFX_AmbientOcclusion": {
+                    "passes": ("AOEstimate", "AOUSRRLayer", "AOUSRRResolve",
+                               "AOUSRRComposite", "AOUSRRStore"),
+                    "history": "EchelonFX_AO_USRR_History",
+                    "history_meta": "EchelonFX_AO_USRR_HistoryMeta",
+                    "normal_history": "EchelonFX_AO_USRR_HistoryNormal",
+                    "normal_mode": "estimate_mrt",
+                    "normal_validation": True,
+                    "signed": True,
+                },
+                "EchelonFX_VirtualLights": {
+                    "passes": ("VLUSRRNormal", "VLUSRRLayer", "VLUSRRResolve",
+                               "VLUSRRComposite", "VLUSRRStore"),
+                    "history": "EchelonFX_VL_USRR_History",
+                    "history_meta": "EchelonFX_VL_USRR_HistoryMeta",
+                    "normal_history": "EchelonFX_VL_USRR_HistoryNormal",
+                    "normal_mode": "normal_prepass",
+                    "normal_validation": True,
+                    "signed": True,
+                },
+                "EchelonFX_VolumetricFog": {
+                    "passes": ("FogUSRRLayer", "FogUSRRResolve",
+                               "FogUSRRComposite", "FogUSRRStore"),
+                    "history": "EchelonFX_Fog_USRR_History",
+                    "history_meta": "EchelonFX_Fog_USRR_HistoryMeta",
+                    "normal_history": None,
+                    "normal_mode": "volumetric",
+                    "normal_validation": False,
+                    "signed": True,
+                },
+                "EchelonFX_VolumetricDust": {
+                    "passes": ("DustUSRRLayer", "DustUSRRResolve",
+                               "DustUSRRComposite", "DustUSRRStore"),
+                    "history": "EchelonFX_Dust_USRR_History",
+                    "history_meta": "EchelonFX_Dust_USRR_HistoryMeta",
+                    "normal_history": None,
+                    "normal_mode": "volumetric",
+                    "normal_validation": False,
+                    "signed": True,
+                },
+            }
+            if eid in usrr_specs:
+                spec = usrr_specs[eid]
                 usrr_header_path = group / "Core" / "EchelonFX_RadianceReservoir.fxh"
-                usrr_header_source = usrr_header_path.read_text(encoding="utf-8") if usrr_header_path.is_file() else ""
+                usrr_header_source = (usrr_header_path.read_text(encoding="utf-8")
+                                      if usrr_header_path.is_file() else "")
                 check(usrr_header_path.is_file()
-                      and '#include "../Core/EchelonFX_RadianceReservoir.fxh"' in src
-                      and "float4 EFX_USRR_Resolve(" in usrr_header_source,
-                      "Global Illumination: the shared USRR Core contract must be imported from EchelonFX_RadianceReservoir.fxh")
-                usrr_pass_order = [src.find("pass SSGIEstimate"),
-                                   src.find("pass SSGIUSRRResolve"),
-                                   src.find("pass SSGIComposite"),
-                                   src.find("pass SSGIUSRRStoreHistory"),
-                                   src.find("pass SSGIUSRRStoreMeta"),
-                                   src.find("pass SSGIStoreHistory")]
-                check(all(p >= 0 for p in usrr_pass_order) and usrr_pass_order == sorted(usrr_pass_order),
-                      "Global Illumination: USRR must resolve after its raw estimate, feed the composite, and store history after compositing")
-                check("texture2D EchelonFX_USRR_Resolved < pooled = true; >" in usrr_header_source
-                      and "texture2D EchelonFX_USRR_Weights < pooled = true; >" in usrr_header_source
-                      and "texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source
-                      and "texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >" in usrr_header_source
-                      and "EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source
-                      and "EFX_USRR_Update(" in usrr_header_source
-                      and "selectedRadiance" in usrr_header_source,
-                      "USRR Core: selected-candidate state uses pooled scratch and persistent versioned history")
-                check("out float4 reservoirState : SV_Target0" in src
-                      and "out float weightSum : SV_Target1" in src
+                      and '#include "../Core/EchelonFX_RadianceReservoir.fxh"' in src,
+                      f"{eid}: import the shared USRR contract from EchelonFX_RadianceReservoir.fxh")
+                check("float4 EFX_USRR_ResolveCandidates(" in usrr_header_source
+                      and "float3 EFX_USRR_EstimateMode(" in usrr_header_source
+                      and "void EFX_USRR_Update(" in usrr_header_source,
+                      "USRR Core: generic candidate resolver, signed/unsigned reconstruction and weighted replacement must be present")
+                for texture_name in ("EchelonFX_USRR_Current",
+                                     "EchelonFX_USRR_NormalCurrent",
+                                     "EchelonFX_USRR_Resolved",
+                                     "EchelonFX_USRR_Weights"):
+                    check(re.search(r"texture2D\\s+" + re.escape(texture_name)
+                                    + r"\\s*<\\s*pooled\\s*=\\s*true\\s*;\\s*>",
+                                    usrr_header_source) is not None,
+                          f"USRR Core: {texture_name} must be a shared pooled scratch resource")
+                check("EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source
+                      and "EFX_USRR_EncodeHistoryMeta(" in usrr_header_source
+                      and "EFX_USRR_HistoryMetaVersion(" in usrr_header_source
+                      and "EFX_USRR_HistoryMetaMass(" in usrr_header_source,
+                      "USRR Core: persistent histories must use the versioned metadata and represented-mass contract")
+                check("float EFX_USRR_NormalCompatibility(" in usrr_header_source
+                      and "EFX_USRR_DepthCompatibility(" in usrr_header_source,
+                      "USRR Core: depth and optional receiver-normal validation must be centralized")
+                check("float4 EFX_USRR_Resolve(" not in usrr_header_source,
+                      "USRR Core: retired GI-only resolver must not coexist with the generic six-consumer resolver")
+
+                pass_positions = [src.find("pass " + name) for name in spec["passes"]]
+                check(all(position >= 0 for position in pass_positions)
+                      and pass_positions == sorted(pass_positions),
+                      f"{eid}: USRR layer, resolve, composite and persistent-store passes must exist in execution order")
+                check("EFX_USRR_ResolveCandidates(" in src
+                      and "EFX_USRR_CurrentPoint" in src
+                      and "EFX_USRR_ResolvedPoint" in src
+                      and "EFX_USRR_WeightsPoint" in src,
+                      f"{eid}: consumer must use the shared contribution, resolve and weight resources")
+                check(re.search(r"out\\s+float4\\s+reservoirState\\s*:\\s*SV_Target0", src) is not None
+                      and re.search(r"out\\s+float\\s+weightSum\\s*:\\s*SV_Target1", src) is not None
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
                       and "RenderTarget1 = EchelonFX_USRR_Weights" in src,
-                      "USRR GI: selected radiance/mass and accumulated W must be emitted through paired MRT outputs")
-                check("EFX_Motion_Published(frameCount)" in usrr_header_source
-                      and "EFX_Motion_ReprojectionInFrame" in usrr_header_source
-                      and "EFX_USRR_DepthCompatibility" in usrr_header_source,
-                      "USRR Core: temporal reuse must require fresh shared motion, in-frame reprojection and receiver-depth compatibility")
-                resolve_start = src.find("void EFX_SSGI_USRRResolvePS(")
-                resolve_end = src.find("float4 EFX_SSGI_USRRStoreHistoryPS(", resolve_start)
-                resolve_body = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
-                spatial_gate = resolve_body.find("if (settings0.z > 0.0)")
-                candidate_decls = [resolve_body.find("float4 " + n + " = 0.0.xxxx;")
-                                   for n in ("leftSample", "rightSample", "upSample", "downSample")]
-                depth_decls = [resolve_body.find("float " + n + " = 1.0;")
-                               for n in ("leftDepth", "rightDepth", "upDepth", "downDepth")]
-                check(spatial_gate >= 0 and all(0 <= p < spatial_gate for p in candidate_decls + depth_decls)
-                      and resolve_body.find("reservoirState = EFX_USRR_Resolve(") > spatial_gate,
-                      "USRR GI resolver: spatial candidate temporaries must be initialized outside the optional gather branch")
-                resolve_start = src.find("float4 EFX_SSGI_USRRResolvePS(")
-                resolve_end = src.find("float4 EFX_SSGI_USRRStoreHistoryPS(", resolve_start)
-                resolve_body = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
-                spatial_gate = resolve_body.find("if (settings0.z > 0.0)")
-                candidate_decls = [resolve_body.find("float4 " + n + " = 0.0.xxxx;")
-                                   for n in ("leftSample", "rightSample", "upSample", "downSample")]
-                depth_decls = [resolve_body.find("float " + n + " = 1.0;")
-                               for n in ("leftDepth", "rightDepth", "upDepth", "downDepth")]
-                check(spatial_gate >= 0 and all(0 <= p < spatial_gate for p in candidate_decls + depth_decls)
-                      and resolve_body.find("return EFX_USRR_Resolve(") > spatial_gate,
-                      "USRR GI resolver: spatial candidates must be initialized outside the optional gather branch and remain in scope for the shared resolve")
+                      f"{eid}: resolve must publish selected state and total weight through paired MRT outputs")
+                check(spec["history"] in src and spec["history_meta"] in src
+                      and "pooled = false" in src,
+                      f"{eid}: persistent reservoir and metadata histories must remain effect-owned and unpooled")
+                check("EFX_USRR_EncodeHistoryMeta(" in src
+                      and "EFX_FrameTag(" in src and "EFX_FrameEpoch(" in src,
+                      f"{eid}: store path must write versioned represented-mass metadata with frame and epoch tags")
+                check("EFX_Motion_Published(" in src
+                      and "EFX_Motion_IsValid(" in src
+                      and "EFX_Motion_ReprojectionInFrame(" in src,
+                      f"{eid}: temporal reuse must require a fresh, valid, in-frame motion reprojection")
+                resolve_start = src.find("EFX_USRR_ResolveCandidates(")
+                resolve_end = src.find(";", resolve_start)
+                resolve_call = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""
+                check(("true, true" in resolve_call) == spec["normal_validation"]
+                      and ("false, true" in resolve_call) == (not spec["normal_validation"])
+                      and ("true, false" in resolve_call) == (not spec["signed"]),
+                      f"{eid}: resolver mode must match its surface-normal and signed-contribution contract")
 
-                check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
-                      and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"'),
-                      "Global Illumination: AO and scene bus resources must be declared before their reader helpers")
+                if spec["normal_history"]:
+                    check(spec["normal_history"] in src
+                          and "EFX_USRR_EncodeNormal(" in src,
+                          f"{eid}: surface consumer must persist receiver-normal history")
+                if spec["normal_mode"] == "estimate_mrt":
+                    check("RenderTarget1 = EFX_" in src
+                          or "RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src,
+                          f"{eid}: estimate pass must publish receiver normals before reservoir resolve")
+                elif spec["normal_mode"] == "normal_prepass":
+                    check("RenderTarget = EchelonFX_USRR_NormalCurrent" in src
+                          and "EFX_USRR_NormalCurrentPoint" in src,
+                          f"{eid}: dedicated receiver-normal prepass must populate the shared normal scratch")
+                else:
+                    check("0.0.xxx, motion, motionPublished" in src,
+                          f"{eid}: volumetric resolver must disable surface-normal validation")
+
+                if eid == "EchelonFX_GlobalIllumination":
+                    check("float4 EFX_USRR_History" not in usrr_header_source
+                          or "texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source,
+                          "Global Illumination: core persistent history must be explicitly non-pooled")
+                    check("reservoirState = EFX_USRR_ResolveCandidates(" in src
+                          and "float4 leftSample = 0.0.xxxx" in src
+                          and "float leftDepth = 1.0" in src,
+                          "Global Illumination: initialize optional spatial candidate state before its gather branch")
+                    check("SSGIEstimate" in src
+                          and "RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src
+                          and "SSGIUSRRStoreNormal" in src,
+                          "Global Illumination: the estimate MRT must publish current receiver normals and store their history")
+                if eid == "EchelonFX_Reflections":
+                    check("float2 EFX_SSR_USRRNormalAt(" in src
+                          and "RenderTarget1 = EFX_SSR_HitNormals" in src,
+                          "Reflections: reservoir compatibility must use the trace's receiver-normal MRT")
+                if eid == "EchelonFX_AmbientOcclusion":
+                    check("float3 EFX_AO_USRRNormalAt(" in src
+                          and "EFX_AO_SmoothedNormalAt(uv)" in src
+                          and "RenderTarget1 = EFX_AO_SmoothedNormals" in src,
+                          "Ambient Occlusion: reservoir compatibility must use the shared smoothed receiver-normal field")
+                if eid == "EchelonFX_VirtualLights":
+                    check("RenderTarget = EchelonFX_USRR_NormalCurrent" in src
+                          and "EFX_RT_NormalFromPositions(" in src,
+                          "Virtual Lights: normal prepass must derive receiver normals from reconstructed positions")
             if isinstance(src, str) and eid == "EchelonFX_Reflections":
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"'),
