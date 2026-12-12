@@ -2838,7 +2838,6 @@ def validate(root: Path) -> dict[str, Any]:
     check(resource_performance.get("adaptiveSampling", {}).get("allocatesPrivateTextures") is False, "resource policy must confirm adaptive sampling allocates no private texture")
     check(resource_performance.get("adaptiveSampling", {}).get("changesBackbufferResolution") is False and resource_performance.get("adaptiveSampling", {}).get("dynamicVrs") is False, "resource policy must not claim FX can change backbuffer resolution or hardware VRS")
     seen_techniques: dict[str, str] = {}
-    seen_textures: dict[str, str] = {}
     for effect in effects:
         if not isinstance(effect, dict):
             check(False, "catalog effect entry must be an object")
