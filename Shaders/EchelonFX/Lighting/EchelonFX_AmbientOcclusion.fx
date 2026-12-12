@@ -2818,7 +2818,15 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
 float3 EFX_AO_USRRNormalAt(float2 uv)
 {
-    return EFX_AO_SmoothedNormalAt(uv);
+    // The smoothed-normal prepass deliberately writes (2,2) when Normal
+    // Smoothing is off. Preserve that sentinel instead of decoding it as a
+    // surface normal; the resolver falls back to depth-only compatibility
+    // while this optional normal field is unavailable.
+    const float2 encoded = tex2Dlod(EFX_AO_SmoothedNormalsPoint,
+                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
+    if (any(abs(encoded) > 1.5))
+        return 0.0.xxx;
+    return EFX_RT_OctDecode(encoded);
 }
 
 float4 EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -2871,7 +2879,15 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         weightSum = 1.0;
         return;
     }
-    const float3 centerNormal = EFX_AO_USRRNormalAt(uv);
+    // Surface-normal validation is available only when the prepass has
+    // produced a real smoothed-normal field. At the default smoothing value
+    // of zero the prepass intentionally writes its no-data sentinel; in that
+    // mode depth compatibility remains active and invalid normals are neither
+    // sampled nor allowed to poison temporal/spatial candidate weights.
+    const bool useNormalValidation = EFX_AO_NormalSmoothing > 0.0;
+    float3 centerNormal = 0.0.xxx;
+    if (useNormalValidation)
+        centerNormal = EFX_AO_USRRNormalAt(uv);
     const float4 motion = EFX_Motion_Sample(uv);
     const bool motionPublished = EFX_Motion_Published(EFX_AO_FrameCount);
     float4 previousReservoir = 0.0.xxxx;
@@ -2884,8 +2900,9 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     {
         previousReservoir = tex2Dlod(EFX_AO_USRR_HistoryPoint, float4(previousUV, 0.0, 0.0));
         previousMeta = tex2Dlod(EFX_AO_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
-        previousNormal = EFX_USRR_DecodeNormal(tex2Dlod(
-            EFX_AO_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg);
+        if (useNormalValidation)
+            previousNormal = EFX_USRR_DecodeNormal(tex2Dlod(
+                EFX_AO_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg);
     }
 
     float4 leftSample = 0.0.xxxx, rightSample = 0.0.xxxx;
@@ -2905,7 +2922,8 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (leftSample.a > 0.0)
             {
                 leftDepth = EFX_SampleDepth(leftUV);
-                leftNormal = EFX_AO_USRRNormalAt(leftUV);
+                if (useNormalValidation)
+                    leftNormal = EFX_AO_USRRNormalAt(leftUV);
             }
         }
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
@@ -2916,7 +2934,8 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (rightSample.a > 0.0)
             {
                 rightDepth = EFX_SampleDepth(rightUV);
-                rightNormal = EFX_AO_USRRNormalAt(rightUV);
+                if (useNormalValidation)
+                    rightNormal = EFX_AO_USRRNormalAt(rightUV);
             }
         }
         const float2 upUV = uv - float2(0.0, radiusUV.y);
@@ -2927,7 +2946,8 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (upSample.a > 0.0)
             {
                 upDepth = EFX_SampleDepth(upUV);
-                upNormal = EFX_AO_USRRNormalAt(upUV);
+                if (useNormalValidation)
+                    upNormal = EFX_AO_USRRNormalAt(upUV);
             }
         }
         const float2 downUV = uv + float2(0.0, radiusUV.y);
@@ -2938,7 +2958,8 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (downSample.a > 0.0)
             {
                 downDepth = EFX_SampleDepth(downUV);
-                downNormal = EFX_AO_USRRNormalAt(downUV);
+                if (useNormalValidation)
+                    downNormal = EFX_AO_USRRNormalAt(downUV);
             }
         }
     }
@@ -2948,7 +2969,7 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         previousReservoir, previousMeta, previousNormal, motion, motionPublished,
         leftSample, leftDepth, leftNormal, rightSample, rightDepth, rightNormal,
         upSample, upDepth, upNormal, downSample, downDepth, downNormal,
-        settings0, settings1, true, true, weightSum);
+        settings0, settings1, useNormalValidation, true, weightSum);
 }
 
 float4 EFX_AO_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -2987,10 +3008,14 @@ void EFX_AO_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
     const float depth = EFX_SampleDepth(uv);
-    const float3 receiverNormal = EFX_AO_USRRNormalAt(uv);
+    const bool useNormalValidation = EFX_AO_NormalSmoothing > 0.0;
+    float3 receiverNormal = 0.0.xxx;
+    if (useNormalValidation)
+        receiverNormal = EFX_AO_USRRNormalAt(uv);
     const bool valid = EFX_AO_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
-        && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;
+        && depth < 0.99999
+        && (!useNormalValidation || dot(receiverNormal, receiverNormal) > 1.0e-4);
     if (!valid)
     {
         historyOut = 0.0.xxxx;
@@ -3000,7 +3025,8 @@ void EFX_AO_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
     historyOut = float4(state.rgb, weight);
     metaOut = float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
-    normalOut = EFX_USRR_EncodeNormal(receiverNormal);
+    normalOut = useNormalValidation
+        ? EFX_USRR_EncodeNormal(receiverNormal) : float2(2.0, 2.0);
 }
 
 technique EchelonFX_AmbientOcclusion <
