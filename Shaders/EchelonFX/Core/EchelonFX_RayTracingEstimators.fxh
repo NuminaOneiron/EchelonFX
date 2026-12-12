@@ -120,28 +120,6 @@ float EFX_EnvironmentOpenness(float2 uv, float centerDepth)
     return saturate(max(depthOpenness, skyFraction));
 }
 
-float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
-                                  float3 posU, float3 posD)
-{
-    float3 dx = posR - posC;
-    float3 dxAlt = posC - posL;
-    float3 dy = posU - posC;
-    float3 dyAlt = posC - posD;
-    dx = (abs(dx.z) <= abs(dxAlt.z)) ? dx : dxAlt;
-    dy = (abs(dy.z) <= abs(dyAlt.z)) ? dy : dyAlt;
-    // DO NOT use EFX_SafeNormalize on this cross product. Its EFX_EPSILON floor
-    // (v * rsqrt(max(dot(v,v), 1e-6))) is calibrated for unit-scale vectors, but
-    // every caller feeds positions in the NORMALIZED-depth view space (z is the
-    // linearized depth, so x/y are depth-scaled to a fraction of a unit). The
-    // cross product's squared length there is ~1e-22..1e-12, the floor is always
-    // active, and the helper returned a null vector (|n| ~ 1e-6) instead of a unit
-    // normal for the whole depth range - which silently degenerates every normal
-    // term the AO and SSGI estimators derive from it. Normalize against the
-    // vector's own length, exact-zero guard only (what HLSL normalize() does).
-    float3 n = cross(dy, dx);
-    float n2 = dot(n, n);
-    return (n2 > 0.0) ? n * rsqrt(n2) : float3(0.0, 0.0, -1.0);
-}
 
 EFX_RT_MarchResult EFX_RT_MarchView(float3 origin, float3 direction, float rayLength,
                                     int steps, float thicknessZ,
