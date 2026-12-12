@@ -60,7 +60,7 @@ uniform bool EFX_HDR_ResetExposure < source = "key"; keycode = 0x79; mode = "pre
 // radio section header). The radio headers are inert labels - they have
 // no effect on the image and exist only to visually delimit the sections.
 // ---------------------------------------------------------------------------
-uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Guided Range Recovery\0Highlight Expansion\0Adaptive Normalization\0"; ui_tooltip =
+uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Highlight Expansion\0Adaptive Normalization\0Guided Range Recovery\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                               EchelonFX | HDR                               *\n"
@@ -72,13 +72,28 @@ uniform int EFX_HDR_Implementation < ui_category = "HDR"; ui_label = "Implementa
         "  luminance.\n"
         "\n"
         "Implementations:\n"
-        "  1. Guided Range Recovery: Uses local guidance to recover compressed tonal\n"
-        "      detail.\n"
-        "  2. Highlight Expansion: Expands highlight headroom before display-range\n"
-        "      compression.\n"
-        "  3. Adaptive Normalization: Adapts normalization to the measured scene and\n"
-        "      channel range.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "* 1. Highlight Expansion: Expands highlight headroom     *\n"
+        "* before display-range compression.                      *\n"
+        "* 2. Adaptive Normalization: Adapts normalization to     *\n"
+        "* measured scene and channel range.                      *\n"
+        "* 3. Guided Range Recovery: Uses local edge-aware        *\n"
+        "* guidance to reconstruct tonal detail.                  *\n"
+        "********\n";  ui_category_closed = 1;> = 2;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_HDR_Implementation_Stable()
+{
+    const int selected = EFX_HDR_Implementation;
+    switch (selected)
+    {
+        case 0: return 1;
+        case 1: return 2;
+        case 2: return 0;
+        default: return selected;
+    }
+}
+#define EFX_HDR_Implementation EFX_HDR_Implementation_Stable()
+
 uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for metering and reconstruction.\n"
         "Higher tiers use more grid samples, gather taps, and\n"
@@ -279,10 +294,11 @@ uniform bool EFX_HDR_OverrideGrain < ui_category = "Film Grain"; ui_category_tog
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
         "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_HDR_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
-        "Selects the grain pattern used by this effect when\n"
-        "Override Film Grain is enabled. The available patterns\n"
-        "match the Framework grain system."; > = 0;
+uniform int EFX_HDR_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
+        "Selects the shared grain family. The order groups emulsion,\n"
+        "energy-conservative and sensor-domain noise, structured\n"
+        "gradient fields, then quantized and correlated variants.\n"
+        "These are distinct noise models, not a quality scale."; > = 0;
 uniform float EFX_HDR_GrainAmount < __UNIFORM_SLIDER_FLOAT1 ui_category = "Film Grain"; ui_label = "Film Grain Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "LOCAL override of the framework's Film Grain Amount - only\n"
         "active when Override Film Grain is enabled. Strength of\n"
@@ -1475,21 +1491,18 @@ technique EchelonFX_HDR <
         "* Adapts exposure and reconstructs highlight and       *\n"
         "* shadow detail across scene luminance.                *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Guided Range Recovery: Rebuilds local contrast    *\n"
-        "*    around the measured scene range.                  *\n"
-        "*                                                      *\n"
-        "* 2. Highlight Expansion: Recovers and expands bright  *\n"
-        "*    highlight detail.                                 *\n"
-        "*                                                      *\n"
-        "* 3. Adaptive Normalization: Adjusts channel range     *\n"
-        "*    from measured scene values.                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Highlight Expansion: Expands highlight headroom     *\n"
+        "* before display-range compression.                      *\n"
+        "* 2. Adaptive Normalization: Adapts normalization to     *\n"
+        "* measured scene and channel range.                      *\n"
+        "* 3. Guided Range Recovery: Uses local edge-aware        *\n"
+        "* guidance to reconstruct tonal detail.                  *\n"
+        "Usage:                                               *\n"
         "* Configure exposure separately from reconstruction    *\n"
         "* Strength and Intensity.                              *\n"
         "*                                                      *\n"
-        "********************************************************";
+        "********************************************************\n";
     ui_category_order = "HDR\0Exposure\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
