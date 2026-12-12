@@ -58,11 +58,11 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // shared framework quality level).
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0LUT-Only\0Custom Pipeline\0"; ui_tooltip =
-        "Selects the color-processing path in increasing processing\\\n"
-        "scope: Off bypasses tone mapping, grading, and LUT sampling;\\\n"
-        "LUT-Only applies only the selected 3D LUT; Custom Pipeline\\\n"
-        "runs the configured tone mapper, color grading, and LUT stages.\\\n"
-        "LUT paths add texture fetches; Quality changes LUT resolution\\\n"
+        "Selects the color-processing path in increasing processing\n"
+        "scope: Off bypasses tone mapping, grading, and LUT sampling;\n"
+        "LUT-Only applies only the selected 3D LUT; Custom Pipeline\n"
+        "runs the configured tone mapper, color grading, and LUT stages.\n"
+        "LUT paths add texture fetches; Quality changes LUT resolution\n"
         "and interpolation, not the analytic stages.\n"
         "\n"; Custom Pipeline\n"
         "applies the configured operators and grading; LUT-Only\n"
@@ -138,10 +138,10 @@ uniform int EFX_ColorTone_LUTSource < ui_category = "LUTs"; ui_label = "LUT Sour
 // parent group. Operator-specific parameters are separated into the
 // Parametric Filmic and Piecewise Filmic subgroups.
 uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0Reinhard\0Extended Reinhard\0Filmic Shoulder\0ACES-Fit Approximation\0Parametric Filmic\0AgX (Base)\0Piecewise Filmic\0"; ui_tooltip =
-        "Tone-mapping operator, ordered from simple rational\\\n"
-        "compression (Reinhard and Extended Reinhard), through\\\n"
-        "filmic and fitted curves (Filmic Shoulder and ACES-Fit),\\\n"
-        "then parameterized/advanced filmic operators (Parametric\\\n"
+        "Tone-mapping operator, ordered from simple rational\n"
+        "compression (Reinhard and Extended Reinhard), through\n"
+        "filmic and fitted curves (Filmic Shoulder and ACES-Fit),\n"
+        "then parameterized/advanced filmic operators (Parametric\n"
         "Filmic, AgX Base, Piecewise Filmic). Off bypasses the stage.\n"
         "\n";  ui_category_closed = 1;> = 0;
 

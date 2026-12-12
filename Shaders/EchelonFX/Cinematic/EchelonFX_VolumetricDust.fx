@@ -688,9 +688,9 @@ uniform bool EFX_Dust_OverrideRT < ui_category = "Ray Tracing"; ui_category_togg
         "Framework'. The override is the enable: there is no\n"
         "separate local Enable Ray Tracing toggle.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Screen-Space Path March\0Exponential-Stride Path March\0Long-Range Scatter Rays\0Hybrid Screen-Space + Volumetric\0Volumetric Path Tracing\0"; ui_tooltip =
-        "Selects the dust-lighting estimator from simpler to more\\\n"
-        "advanced: uniform screen-space marching, exponential-step\\\n"
-        "marching, long-range scatter, hybrid analytic single\\\n"
+        "Selects the dust-lighting estimator from simpler to more\n"
+        "advanced: uniform screen-space marching, exponential-step\n"
+        "marching, long-range scatter, hybrid analytic single\n"
         "scattering, then secondary-scattering volumetric path tracing.\n"
         "\n";
  Quality\n"

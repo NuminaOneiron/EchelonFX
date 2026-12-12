@@ -514,9 +514,9 @@ uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle
         "override IS the enable - there is no separate local Enable\n"
         "Ray Tracing toggle.\n";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Contact Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
-        "Selects the stochastic AO visibility estimator from simpler\\\n"
-        "to more advanced: contact rays, extended-range and exponential\\\n"
-        "marching, hierarchical Hi-Z traversal, secondary hemisphere\\\n"
+        "Selects the stochastic AO visibility estimator from simpler\n"
+        "to more advanced: contact rays, extended-range and exponential\n"
+        "marching, hierarchical Hi-Z traversal, secondary hemisphere\n"
         "visibility, then temporal contact and temporal Hi-Z estimates.\n"
         "\n"; > = 0;
 

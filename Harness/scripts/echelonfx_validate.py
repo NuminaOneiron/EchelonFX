@@ -1396,6 +1396,20 @@ def validate(root: Path) -> dict[str, Any]:
                 check(portable_resizer.get("binaryToolVersion") == resizer_tool_version,
                       "rebuilt portable texture resizer version must match catalogTool.textureResizerToolVersion")
 
+    # UI tooltip strings use a single FX newline escape. Extra backslashes
+    # render literal "\n" fragments or stray slashes in the ReShade UI.
+    for relative in (
+        "Cinematic/EchelonFX_VolumetricDust.fx",
+        "Cinematic/EchelonFX_VolumetricFog.fx",
+        "Color/EchelonFX_ColorTone.fx",
+        "Core/EchelonFX_Framework.fx",
+        "Lighting/EchelonFX_AmbientOcclusion.fx",
+        "Reconstruction/EchelonFX_AtrousDenoiser.fx",
+    ):
+        tooltip_source = (group / relative).read_text(encoding="utf-8")
+        check(re.search(r"\\{2,}n", tooltip_source) is None,
+              f"{relative}: tooltip line-break escapes must use a single backslash before n")
+
     # Explicit selector binding: generated directory catalogs must feed the
     # exact ReShade UI controls that expose these files to users.
     adaptive_source_for_selectors = (group / "Cinematic" / "EchelonFX_AdaptiveLens.fx").read_text(encoding="utf-8")

@@ -36,10 +36,10 @@ sampler2D EFX_ATR_Step1Sampler { Texture = EFX_ATR_Step1Tex; AddressU = CLAMP; A
 sampler2D EFX_ATR_Step2Sampler { Texture = EFX_ATR_Step2Tex; AddressU = CLAMP; AddressV = CLAMP; MinFilter = LINEAR; MagFilter = LINEAR; };
 
 uniform int EFX_ATR_Implementation < ui_category = "Multi-Pass Atrous"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Conservative 0.75/1.5/3\0Standard 1/2/4\0Wide 2/4/8\0"; ui_tooltip =
-        "Dilation schedule for the same three-pass edge-aware à-trous filter.\\\n"
-        "Conservative uses the smallest iteration spacing, Standard\\\n"
-        "uses the baseline 1/2/4 progression, and Wide reaches larger\\\n"
-        "spatial separations. These are coverage trade-offs, not\\\n"
+        "Dilation schedule for the same three-pass edge-aware à-trous filter.\n"
+        "Conservative uses the smallest iteration spacing, Standard\n"
+        "uses the baseline 1/2/4 progression, and Wide reaches larger\n"
+        "spatial separations. These are coverage trade-offs, not\n"
         "different denoising algorithms.\n"
         "\n";  ui_category_closed = 1;> = 1;
 

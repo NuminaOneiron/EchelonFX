@@ -160,7 +160,7 @@ uniform int EFX_Framework_GrainImplementation <
     ui_type = "combo";
     ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
-        "Shared film-grain synthesis family, ordered by increasing\\nsampling/model sophistication: None, Emulsion, Energy\\nConservative, Digital Sensor, Gaussian Multiplicative, Rotated\\nPerlin, Density Perlin, Simplex Gradient, Quantized Halide,\\nand Correlated Grain. These are distinct statistical models,\\nnot a strict image-quality ranking. All modes share Amount,\\nSize, Anchor, Shadow Reach, Highlight Reach and Decorrelation.\n";
+        "Shared film-grain synthesis family, ordered by increasing\nsampling/model sophistication: None, Emulsion, Energy\nConservative, Digital Sensor, Gaussian Multiplicative, Rotated\nPerlin, Density Perlin, Simplex Gradient, Quantized Halide,\nand Correlated Grain. These are distinct statistical models,\nnot a strict image-quality ranking. All modes share Amount,\nSize, Anchor, Shadow Reach, Highlight Reach and Decorrelation.\n";
 > = 0;
 uniform float EFX_Framework_GrainAmount <
     __UNIFORM_SLIDER_FLOAT1
@@ -624,7 +624,7 @@ uniform int EFX_Framework_CA <
     ui_type = "combo";
     ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0";
     ui_tooltip =
-        "Global chromatic-aberration style, applied across the frame.\\nThe selector is ordered from simpler channel displacement to\\nspectral sampling: None, RGB Shift, Radial Zoom, Lens Profile,\\nSpectral Dispersion, and Spectral Fringe. Per-effect overrides\\nuse the same ordering and shared implementation mapping.\n";
+        "Global chromatic-aberration style, applied across the frame.\nThe selector is ordered from simpler channel displacement to\nspectral sampling: None, RGB Shift, Radial Zoom, Lens Profile,\nSpectral Dispersion, and Spectral Fringe. Per-effect overrides\nuse the same ordering and shared implementation mapping.\n";
  ui_category_closed = 1;> = 0;
 uniform float EFX_Framework_CAStrength <
     __UNIFORM_SLIDER_FLOAT1
