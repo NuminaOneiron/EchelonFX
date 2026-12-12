@@ -2825,7 +2825,9 @@ def validate(root: Path) -> dict[str, Any]:
             header_pos = _uniform_decl_pos(src, "int", header_name)
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
-            header_title = ("Global Illumination : Camera Projection"\n                            if eid == "EchelonFX_GlobalIllumination"\n                            else "Virtual Lights : Camera Projection")
+            header_title = ("Global Illumination : Camera Projection"
+                            if eid == "EchelonFX_GlobalIllumination"
+                            else "Virtual Lights : Camera Projection")
             check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos
                   and all(position > header_pos for position in projection_positions)
                   and projection_positions == sorted(projection_positions),
