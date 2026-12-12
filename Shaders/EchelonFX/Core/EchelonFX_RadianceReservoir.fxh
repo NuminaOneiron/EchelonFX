@@ -19,14 +19,14 @@ a complete material buffer, or off-screen scene geometry.
 #include "EchelonFX_Motion.fxh"
 
 // ---------------------------------------------------------------------------
-// Shared persistent resources.
-// Resolved: current-frame GI output, RGB radiance and A effective sample mass.
-// History: previous-frame RGB reservoir estimate and A represented mass.
-// HistoryMeta: X receiver depth, Y frame tag, Z frame epoch, W valid flag.
-// These resources must remain non-pooled because their contents survive across
-// frames and are read by consumers independently of the Framework controls.
+// Shared reservoir resources.
+// Resolved is a full-resolution per-frame scratch target (pooled); RGB carries
+// radiance and A carries effective sample mass. History stores the previous
+// frame's RGB reservoir estimate and A represented mass. HistoryMeta stores
+// receiver depth, frame tag, frame epoch and the history interface version.
+// Only History and HistoryMeta persist across frames and must never be pooled.
 // ---------------------------------------------------------------------------
-texture2D EchelonFX_USRR_Resolved < pooled = false; >
+texture2D EchelonFX_USRR_Resolved < pooled = true; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
@@ -66,6 +66,8 @@ sampler2D EFX_USRR_HistoryMetaPoint
 };
 
 static const float EFX_USRR_MAX_RESERVOIR_MASS = 8.0;
+// Increment when the history channel layout or interpretation changes.
+static const float EFX_USRR_HISTORY_INTERFACE_VERSION = 1.0;
 
 // Relative linearized-depth compatibility. The near-depth floor prevents
 // the tolerance from collapsing to zero at the camera plane. A smooth falloff
@@ -143,7 +145,7 @@ float4 EFX_USRR_Resolve(float4 current, float2 uv, int frameCount, float centerD
                     abs(meta.y - EFX_FrameTag(previousFrame)) < 0.25
                     && abs(meta.z - EFX_FrameEpoch(previousFrame)) < 0.25;
 
-                if (meta.w > 0.5 && frameMatches)
+                if (abs(meta.w - EFX_USRR_HISTORY_INTERFACE_VERSION) < 0.05 && frameMatches)
                 {
                     const float depthCompatibility = EFX_USRR_DepthCompatibility(
                         centerDepth, meta.x, relativeDepthThreshold);

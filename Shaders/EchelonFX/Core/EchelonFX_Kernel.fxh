@@ -249,12 +249,10 @@ in opt-in modules imported only by their measured consumer sets.
 // textures into one storage, which is exactly how the framework publishes its
 // globals. Do not declare it anywhere else and never write to it from an
 // effect other than the framework.
-// Texel 12 remains the freshness record (frame tag + epoch written every frame the
-// framework runs): EFX_Kernel_FrameworkActive validates it so disabling the
-// framework in the ReShade panel deactivates every framework-driven consumer
-// path on the next frame (the control texels themselves keep their last
-// written values while the technique is off, so the magic in texel 0.a alone
-// cannot distinguish "running" from "stopped this session").
+// Texel 12 remains the freshness record (frame tag + epoch written every frame
+// the framework runs): EFX_Kernel_FrameworkActive validates it so disabling
+// the framework deactivates every framework-driven consumer. Texels 13-14
+// append the Framework-managed USRR settings; slots 0-12 retain their meanings.
 // ---------------------------------------------------------------------------
 texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; };
 sampler2D EFX_FrameworkControlsSampler { Texture = EchelonFX_FrameworkControls; };

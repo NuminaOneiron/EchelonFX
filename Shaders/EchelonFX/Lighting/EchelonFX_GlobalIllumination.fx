@@ -1862,54 +1862,62 @@ float4 EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
         return float4(current.rgb, current.a > 0.0 ? 1.0 : 0.0);
 
     const float4 settings1 = EFX_Kernel_Texel(14);
+    if (settings0.y <= 0.0 && settings0.z <= 0.0)
+        return float4(current.rgb, 1.0);
+
     const float centerDepth = EFX_SampleDepth(uv);
     if (centerDepth >= 0.99999)
         return float4(current.rgb, 1.0);
 
     // Four cardinal proposals use the same pixel-space radius. Out-of-frame
-    // proposals are rejected rather than clamped, avoiding duplicate border
-    // samples that would otherwise bias the reservoir toward edge texels.
-    const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
-    const float2 halfTexel = ReShade::PixelSize * 0.5;
-    float4 leftSample = 0.0.xxxx;
-    float4 rightSample = 0.0.xxxx;
-    float4 upSample = 0.0.xxxx;
-    float4 downSample = 0.0.xxxx;
-    float leftDepth = 1.0;
-    float rightDepth = 1.0;
-    float upDepth = 1.0;
-    float downDepth = 1.0;
-
-    const float2 leftUV = uv - float2(radiusUV.x, 0.0);
-    if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y
-        && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
+    // Skip all cardinal neighbor color/depth reads in temporal-only mode.
+    if (settings0.z > 0.0)
     {
-        leftSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(leftUV, 0.0, 0.0));
-        if (leftSample.a > 0.0) leftDepth = EFX_SampleDepth(leftUV);
-    }
+        // proposals are rejected rather than clamped, avoiding duplicate border
+        // samples that would otherwise bias the reservoir toward edge texels.
+        const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
+        const float2 halfTexel = ReShade::PixelSize * 0.5;
+        float4 leftSample = 0.0.xxxx;
+        float4 rightSample = 0.0.xxxx;
+        float4 upSample = 0.0.xxxx;
+        float4 downSample = 0.0.xxxx;
+        float leftDepth = 1.0;
+        float rightDepth = 1.0;
+        float upDepth = 1.0;
+        float downDepth = 1.0;
 
-    const float2 rightUV = uv + float2(radiusUV.x, 0.0);
-    if (rightUV.x >= halfTexel.x && rightUV.y >= halfTexel.y
-        && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
-    {
-        rightSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(rightUV, 0.0, 0.0));
-        if (rightSample.a > 0.0) rightDepth = EFX_SampleDepth(rightUV);
-    }
+        const float2 leftUV = uv - float2(radiusUV.x, 0.0);
+        if (leftUV.x >= halfTexel.x && leftUV.y >= halfTexel.y
+            && leftUV.x <= 1.0 - halfTexel.x && leftUV.y <= 1.0 - halfTexel.y)
+        {
+            leftSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(leftUV, 0.0, 0.0));
+            if (leftSample.a > 0.0) leftDepth = EFX_SampleDepth(leftUV);
+        }
 
-    const float2 upUV = uv - float2(0.0, radiusUV.y);
-    if (upUV.x >= halfTexel.x && upUV.y >= halfTexel.y
-        && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
-    {
-        upSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(upUV, 0.0, 0.0));
-        if (upSample.a > 0.0) upDepth = EFX_SampleDepth(upUV);
-    }
+        const float2 rightUV = uv + float2(radiusUV.x, 0.0);
+        if (rightUV.x >= halfTexel.x && rightUV.y >= halfTexel.y
+            && rightUV.x <= 1.0 - halfTexel.x && rightUV.y <= 1.0 - halfTexel.y)
+        {
+            rightSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(rightUV, 0.0, 0.0));
+            if (rightSample.a > 0.0) rightDepth = EFX_SampleDepth(rightUV);
+        }
 
-    const float2 downUV = uv + float2(0.0, radiusUV.y);
-    if (downUV.x >= halfTexel.x && downUV.y >= halfTexel.y
-        && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
-    {
-        downSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(downUV, 0.0, 0.0));
-        if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
+        const float2 upUV = uv - float2(0.0, radiusUV.y);
+        if (upUV.x >= halfTexel.x && upUV.y >= halfTexel.y
+            && upUV.x <= 1.0 - halfTexel.x && upUV.y <= 1.0 - halfTexel.y)
+        {
+            upSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(upUV, 0.0, 0.0));
+            if (upSample.a > 0.0) upDepth = EFX_SampleDepth(upUV);
+        }
+
+        const float2 downUV = uv + float2(0.0, radiusUV.y);
+        if (downUV.x >= halfTexel.x && downUV.y >= halfTexel.y
+            && downUV.x <= 1.0 - halfTexel.x && downUV.y <= 1.0 - halfTexel.y)
+        {
+            downSample = tex2Dlod(EFX_SSGI_TemporalPoint, float4(downUV, 0.0, 0.0));
+            if (downSample.a > 0.0) downDepth = EFX_SampleDepth(downUV);
+        }
+
     }
 
     return EFX_USRR_Resolve(current, uv, EFX_SSGI_FrameCount, centerDepth,
@@ -1933,8 +1941,11 @@ float4 EFX_SSGI_USRRStoreHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOOR
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
     const float4 settings0 = EFX_Kernel_Texel(13);
+    if (settings0.x <= 0.5 || debugMode == 6 || debugMode == 11)
+        return 0.0.xxxx;
+
     const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    if (settings0.x <= 0.5 || current.a <= 0.0 || debugMode == 6 || debugMode == 11)
+    if (current.a <= 0.0)
         return 0.0.xxxx;
     return tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
 }
@@ -1967,7 +1978,7 @@ float4 EFX_SSGI_USRRStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) 
     if (depth >= 0.99999)
         return float4(0.0, invalidTag, epoch, 0.0);
 
-    return float4(depth, tag, epoch, 1.0);
+    return float4(depth, tag, epoch, EFX_USRR_HISTORY_INTERFACE_VERSION);
 }
 
 // ---------------------------------------------------------------------------
@@ -2032,7 +2043,6 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // executes per path, now written once). debugMode already carries the
     // screenshot-collapsed view.
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    float4 usrrResolved = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6)
         return float4(stored.rgb, 1.0);
     if (debugMode == 7)
@@ -2068,10 +2078,17 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     {
         // Effective reservoir mass: 1 is the current estimate only; values
         // approaching the shared cap indicate stronger accepted reuse.
-        float support = saturate(usrrResolved.a / EFX_USRR_MAX_RESERVOIR_MASS);
+        const float4 diagnosticReservoir = tex2Dlod(
+            EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        float support = saturate(diagnosticReservoir.a / EFX_USRR_MAX_RESERVOIR_MASS);
         return float4(support, support, support, 1.0);
     }
-    float3 payload = usrrResolved.rgb;
+
+    // With the master toggle off, retain the original GI payload and avoid the
+    // additional full-resolution reservoir texture read.
+    float3 payload = stored.rgb;
+    if (EFX_FWActive && EFX_Kernel_Texel(13).x > 0.5)
+        payload = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
     // The region factor the estimate pass resolved (depth range x presence x
     // the uniform-coherent Intensity/Debug activity) - applied exactly once,
     // here, through the shared compositor. Extracted before the spatial filter

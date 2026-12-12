@@ -778,6 +778,36 @@
           "firstPass": 2,
           "lastPass": 5,
           "purpose": "Per-frame temporal handoff of the Temporal Diffuse Rays implementation: RGB = accumulated raw indirect radiance, A = resolved region factor (or the effect-diagnostic intermediates on diagnostic frames). Written by the estimate pass, read by the composite pass."
+        },
+        {
+          "name": "EchelonFX_USRR_Resolved",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 5,
+          "purpose": "Per-frame diffuse-GI reservoir resolve scratch: RGB is the depth-validated spatiotemporal radiance estimate and A is bounded effective sample mass. Fully rewritten after the raw GI estimate; safe for pooling."
+        },
+        {
+          "name": "EchelonFX_USRR_History",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 3,
+          "lastPass": 5,
+          "purpose": "Persistent diffuse-GI reservoir history: RGB is the previous frame's resolved radiance estimate and A is bounded represented sample mass. Read by resolve before being overwritten by the post-composite store. Never pooled."
+        },
+        {
+          "name": "EchelonFX_USRR_HistoryMeta",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 3,
+          "lastPass": 6,
+          "purpose": "Persistent diffuse-GI receiver metadata: X linearized depth, Y frame tag, Z frame epoch and W history-interface version. Rejects disocclusion, stale frames and incompatible metadata after shader updates. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -810,14 +840,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a persistent full-resolution R16F offset-response history and a compact RG16F receiver-depth/frame-tag metadata history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and initially consumed only by diffuse GI. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (radiance/mass and receiver depth/frame/epoch/interface-version metadata); budgets include these declared buffers without assuming pooling savings.",
       "budgetMiBByResolution": {
-        "640x480": 10,
-        "1280x720": 28,
-        "1920x1080": 56,
-        "2560x1440": 103,
-        "3840x2160": 224,
-        "7681x4321": 767
+        "640x480": 18,
+        "1280x720": 50,
+        "1920x1080": 110,
+        "2560x1440": 195,
+        "3840x2160": 430,
+        "7681x4321": 1600
       }
     },
     {
@@ -1396,7 +1426,7 @@
         {
           "name": "EchelonFX_FrameworkControls",
           "dimensionType": "fixed2d",
-          "width": 7,
+          "width": 15,
           "height": 1,
           "format": "RGBA16F",
           "pooled": false,
@@ -1526,7 +1556,7 @@
           "notes": "Framework-shared original high-pass-ranked dither tile (blue-noise-inspired, not a copied or spectrally certified STBP set); declared once in Core/EchelonFX_Common.fxh and consumed by the shared dithering stage of the Debanding & Dithering."
         }
       ],
-      "notes": "Publishes the shared 13x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here.",
+      "notes": "Publishes the shared 15x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata, and USRR controls in texels 13-14), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here.",
       "defaultBudgetMiB": 60,
       "budgetMiBByResolution": {
         "640x480": 9,

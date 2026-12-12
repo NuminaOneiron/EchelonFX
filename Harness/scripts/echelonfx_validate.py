@@ -272,7 +272,7 @@ DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Diff
 # category declaration order, not the EchelonFX ui_category_order annotation,
 # determines the actual UI order. Keep the annotation as a checked mirror for
 # project tooling. The Framework and individual effects enforce their respective group-order contracts.
-FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Radiance Reservoir", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
 EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
 EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
 # Shared Debanding & Dithering catalogs (framework group nine).
@@ -1198,19 +1198,21 @@ def validate(root: Path) -> dict[str, Any]:
     framework_policy = next((entry for entry in resources
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_policy_notes = framework_policy.get("notes", "") if isinstance(framework_policy, dict) else ""
-    check("shared 13x1 RGBA16F control texture" in framework_policy_notes
+    check("shared 15x1 RGBA16F control texture" in framework_policy_notes
+          and "shared 13x1 RGBA16F control texture" not in framework_policy_notes
           and "shared 10x1 RGBA16F control texture" not in framework_policy_notes
           and "shared 12x1 RGBA16F control texture" not in framework_policy_notes,
-          "Framework resource-policy notes must describe the current 13x1 control texture, not obsolete 10x1 or 12x1 layouts")
+          "Framework resource-policy notes must describe the current 15x1 control texture, not an obsolete layout")
     framework_effect = next((entry for entry in effects
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_effect_notes = framework_effect.get("notes", "") if isinstance(framework_effect, dict) else ""
     motion_group_contract = catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("motionVectorsGroup", {})
-    check("13x1 RGBA16F control texture" in framework_effect_notes
+    check("15x1 RGBA16F control texture" in framework_effect_notes
+          and "13x1 RGBA16F control texture" not in framework_effect_notes
           and "12x1 RGBA16F control texture" not in framework_effect_notes
-          and "twelve pixels" not in framework_effect_notes.lower()
-          and "13x1 control layout is unchanged" in motion_group_contract.get("controlTexel", ""),
-          "effect-catalog Framework notes and Motion Vectors group metadata must use the live 13x1 control layout")
+          and "thirteen pixels" not in framework_effect_notes.lower()
+          and "15x1 control layout is unchanged" in motion_group_contract.get("controlTexel", ""),
+          "effect-catalog Framework notes and Motion Vectors group metadata must use the live 15x1 control layout")
     dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
     blue_noise_semantics = dither_contract.get("Blue Noise", "")
     check("blue-noise-inspired" in blue_noise_semantics
@@ -2642,8 +2644,9 @@ def validate(root: Path) -> dict[str, Any]:
     kernel_path = group / "Core" / "EchelonFX_Kernel.fxh"
     kernel_source = kernel_path.read_text(encoding="utf-8") if kernel_path.is_file() else ""
     check(kernel_path.is_file(), "shared EchelonFX framework control contract header must exist")
-    # The control texture grew to 12 texels: texels 10-11 carry the shared Film Grain globals.
-    check("texture EchelonFX_FrameworkControls < pooled = false; > { Width = 13; Height = 1; Format = RGBA16F; }" in kernel_source, "shared 13x1 RGBA16F framework control texture declaration missing from the kernel header (texels 7-8 carry the shared Ray Tracing globals, texels 10-11 the Film Grain globals, texel 12 the freshness record)")
+    # Texel 12 remains the frame-freshness record; USRR appends its controls
+    # in texels 13-14 without changing the established slots 0-12.
+    check("texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; }" in kernel_source, "shared 15x1 RGBA16F framework control texture declaration missing from the kernel header (texel 12 is freshness; texels 13-14 publish Framework-managed USRR settings)")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
@@ -2803,7 +2806,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(debug_contract.get("splitScreen", {}).get("chainSafe") is True, "catalog debug contract must record the split-screen view as chain-safe")
     split_side = debug_contract.get("splitScreen", {}).get("sideSelector", {})
     check(split_side.get("setting") == "EFX_Framework_DebugSplit" and split_side.get("default") == "Right" and split_side.get("position") == "first setting of the global Debug group" and split_side.get("scope") == "framework-only, no per-effect counterpart", "catalog must record the framework-only Split Screen A/B side selector (default Right, first setting of the global Debug group)")
-    check(framework_contract.get("controlTexture", {}).get("width") == 13 and all(t in framework_contract.get("texelLayout", {}) for t in ("texel3", "texel4", "texel5", "texel6", "texel7", "texel8", "texel9", "texel10", "texel11", "texel12")), "catalog must record the full 13-texel control layout (the texture is Width = 13 - texel 12 carries the framework freshness record) with texel 3 carrying the split-side selector, texels 4-5 the Debanding & Dithering globals, texel 6 the depth-buffer baseline + Adaptive Sampling globals, texels 7-8 the shared Ray Tracing globals, texel 9 the CA spread + Adaptive Sampling defaults + screenshot guard texels 10-11 the Film Grain globals and texel 12 the freshness record")
+    check(framework_contract.get("controlTexture", {}).get("width") == 15 and all(t in framework_contract.get("texelLayout", {}) for t in ("texel3", "texel4", "texel5", "texel6", "texel7", "texel8", "texel9", "texel10", "texel11", "texel12", "texel13", "texel14")), "catalog must record the full 15-texel control layout (texel 12 remains freshness; texels 13-14 publish Framework-managed USRR settings)")
     check(debug_contract.get("screenshotGuard", {}).get("mechanism", "").startswith("the framework's hidden EFX_Framework_ScreenshotActive uniform"), "catalog debug contract must record the screenshot guard mechanism (texel 9.w, the 'screenshot' special uniform)")
     capture_contract = framework_contract.get("originalCaptureTexture", {})
     check(capture_contract.get("name") == "EchelonFX_FrameworkOriginal" and capture_contract.get("format") == "RGBA8", "catalog must record the shared pristine-frame capture texture")
@@ -3795,6 +3798,20 @@ def validate(root: Path) -> dict[str, Any]:
             check(0 <= depth_cull_pos < dd_mode_pos < dd_sampling_pos < dither_mode_pos < bit_depth_pos < debug_split_pos, f"{eid}: the Debanding & Dithering globals must be declared as one contiguous group between Depth Buffer and Debug ('Debanding system' first, 'Output bit depth' last)")
             check("float(EFX_Framework_DebandMode)" in src and "float(EFX_Framework_DebandSampling)" in src, f"{eid}: the debanding globals must be published into texel 4")
             check("float(EFX_Framework_DitherMode)" in src and "float(EFX_Framework_OutputBitDepth)" in src, f"{eid}: the dithering globals must be published into texel 5")
+            usrr_controls = ["EFX_Framework_USRREnable", "EFX_Framework_USRRTemporalReuse",
+                             "EFX_Framework_USRRSpatialReuse", "EFX_Framework_USRRRadius",
+                             "EFX_Framework_USRRDepthThreshold", "EFX_Framework_USRRMotionConfidence"]
+            usrr_positions = [_uniform_decl_pos(src, "bool" if name.endswith("USRREnable") else "float", name)
+                              for name in usrr_controls]
+            check(all(p >= 0 for p in usrr_positions) and usrr_positions == sorted(usrr_positions),
+                  f"{eid}: Radiance Reservoir must declare its master toggle followed by temporal, spatial, radius, depth and motion-confidence controls")
+            check(re.search(r"uniform\s+bool\s+EFX_Framework_USRREnable\s*<[^>]*>\s*=\s*false\s*;", src, re.S) is not None,
+                  f"{eid}: USRR must default off so the original GI output remains the default")
+            check("slot == 13" in src and "slot 14:" in src
+                  and "EFX_Framework_USRREnable ? 1.0 : 0.0" in src
+                  and "EFX_Framework_USRRDepthThreshold" in src
+                  and "EFX_Framework_USRRMotionConfidence" in src,
+                  f"{eid}: Framework must publish USRR settings only in appended control texels 13-14")
             check("tex2D(" not in src, f"{eid}: framework sampling must obey the shared no-implicit-derivative policy")
             tech = effect.get("technique")
             check(isinstance(tech, str) and re.search(r"\btechnique\s+" + re.escape(str(tech)) + r"\b", src) is not None, f"{eid}: declared technique does not match catalog")
@@ -4085,6 +4102,30 @@ def validate(root: Path) -> dict[str, Any]:
                 check(src.find('#include "../Core/EchelonFX_RayTracingHiZ.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingAO.fxh"'),
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             if isinstance(src, str) and eid == "EchelonFX_GlobalIllumination":
+                usrr_header_path = group / "Core" / "EchelonFX_RadianceReservoir.fxh"
+                usrr_header_source = usrr_header_path.read_text(encoding="utf-8") if usrr_header_path.is_file() else ""
+                check(usrr_header_path.is_file()
+                      and '#include "../Core/EchelonFX_RadianceReservoir.fxh"' in src
+                      and "float4 EFX_USRR_Resolve(" in usrr_header_source,
+                      "Global Illumination: the shared USRR Core contract must be imported from EchelonFX_RadianceReservoir.fxh")
+                usrr_pass_order = [src.find("pass SSGIEstimate"),
+                                   src.find("pass SSGIUSRRResolve"),
+                                   src.find("pass SSGIComposite"),
+                                   src.find("pass SSGIUSRRStoreHistory"),
+                                   src.find("pass SSGIUSRRStoreMeta"),
+                                   src.find("pass SSGIStoreHistory")]
+                check(all(p >= 0 for p in usrr_pass_order) and usrr_pass_order == sorted(usrr_pass_order),
+                      "Global Illumination: USRR must resolve after its raw estimate, feed the composite, and store history after compositing")
+                check("texture2D EchelonFX_USRR_Resolved < pooled = true; >" in usrr_header_source
+                      and "texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source
+                      and "texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >" in usrr_header_source
+                      and "EFX_USRR_HISTORY_INTERFACE_VERSION" in usrr_header_source,
+                      "USRR Core: resolved output must be pooled scratch, histories persistent, and metadata versioned")
+                check("EFX_Motion_Published(frameCount)" in usrr_header_source
+                      and "EFX_Motion_ReprojectionInFrame" in usrr_header_source
+                      and "EFX_USRR_DepthCompatibility" in usrr_header_source,
+                      "USRR Core: temporal reuse must require fresh shared motion, in-frame reprojection and receiver-depth compatibility")
+
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingGI.fxh"'),
                       "Global Illumination: AO and scene bus resources must be declared before their reader helpers")
