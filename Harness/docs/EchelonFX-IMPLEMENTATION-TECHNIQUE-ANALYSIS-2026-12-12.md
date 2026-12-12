@@ -956,7 +956,7 @@ The most expensive configurations are not necessarily the ones with the largest 
 - AO Hi-Z pyramid generation and its consumer gating;
 - multi-pass HDR exposure/normalization state;
 - Adaptive Lens's 38-pass optical chain;
-- persistent temporal history textures and F9 reseed behavior;
+- persistent temporal history textures and their invalidation requirements;
 - ray-march sample budgets and adaptive policies;
 - volumetric multiple-scattering secondary sample limits;
 - SSR's RTF prepass and full-resolution intermediate data.
