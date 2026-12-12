@@ -41,7 +41,7 @@ implementation consumes.
  * Bus textures and bus readers are
  * isolated in their corresponding optional resource headers.
  *
- * Contract (enforced by the source-contract validator):
+ * Shared behavior:
  *  - The per-effect "Enable Ray Tracing" toggle and its "Implementation"
  *    combo live in each effect's own "Ray Tracing" settings group; this
  *    header carries the shared MATH and the documented per-effect mappings,
@@ -83,15 +83,10 @@ implementation consumes.
  * payload semantics, its history textures and its History Weight control;
  * this header owns the shared math.
  *
- * Spatial denoise: the two roadmap helpers (EFX_RT_SpatialDenoise,
- * EFX_RT_ATrousFilter) were REMOVED after the full-suite audit confirmed zero
- * call sites across the suite - dead shared code the dead-export audit kept
- * flagging. The shipping temporal implementations now carry a lightweight
- * depth-aware spatial stage (EFX_RT_SpatialFilter, below) applied to the
- * temporally-resolved payload in the composite stage; for heavier a-trous or
- * separable spatial denoising, the standalone EchelonFX_AtrousDenoiser and
- * EchelonFX_SpatialDenoiser effects provide both filter forms as real,
- * dispatched implementations.
+ * Spatial denoising: temporal ray-tracing consumers use
+ * EFX_RT_SpatialFilter for lightweight depth-aware filtering. The standalone
+ * EchelonFX reconstruction denoisers provide heavier a-trous and separable
+ * spatial filtering options.
  */
 
 #pragma once
@@ -314,7 +309,7 @@ float3 EFX_RT_NormalFromPositions(float3 posC, float3 posL, float3 posR,
 }
 
 
-// Round 33 shared quality helpers (the safe-high-impact research items).
+// Shared quality helpers for AO and GI.
 // Each is self-contained (no engine data, no compute shaders) and documented
 // with its reference lineage. Used by the SSGI/AO effects through opt-in
 // sliders (default 0 = bit-identical) or as unconditional numerical guards.
