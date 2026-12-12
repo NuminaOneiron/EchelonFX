@@ -4518,9 +4518,9 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
-                  f"{eid}: the Global Illumination group must be one contiguous block (selectors first, Gather & Response controls, then rejection controls) that precedes the shared-system groups")
+                  f"{eid}: the Global Illumination group must keep primary controls, Sampling Space & Camera Projection, Gather Geometry & Radiance Response, Depth & Edge Protection, and Scene Adaptation & Protection in order before shared-system groups")
             check(src.count('ui_category = "Global Illumination"') == 27,
-                  f"{eid}: the Global Illumination parent category must contain its 26 current declarations")
+                  f"{eid}: the Global Illumination parent category must contain its 27 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
