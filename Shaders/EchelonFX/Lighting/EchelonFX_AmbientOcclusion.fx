@@ -128,7 +128,7 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 // radius: min(0.06 / 0.5, 0.12) * 0.15 = 0.018 screen units at depth 0.5.
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
-uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Multi-Radius SSAO\0Depth-Bilateral AO\0Short-Range Contact AO\0Ground-Truth GTAO\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0HBAO+\0"; ui_tooltip =
+uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Short-Range Contact AO\0Depth-Bilateral AO\0Multi-Radius SSAO\0Ground-Truth GTAO\0HBAO+\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0"; ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
         "*                        EchelonFX | Ambient Occlusion                        *\n"
@@ -140,25 +140,51 @@ uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label 
         "  estimators.\n"
         "\n"
         "Implementations:\n"
-        "  1. Compact SSAO: Uses a compact screen-space sampling kernel.\n"
-        "  2. Horizon-Weighted SSAO: Weights occlusion using sampled depth horizons.\n"
-        "  3. Multi-Radius SSAO: Samples several radii for contact and broader\n"
-        "      occlusion.\n"
-        "  4. Depth-Bilateral AO: Uses depth-aware sampling to preserve boundaries.\n"
-        "  5. Short-Range Contact AO: Targets small-scale contact occlusion.\n"
-        "  6. Ground-Truth GTAO: Estimates occlusion from screen-space depth\n"
-        "      horizons.\n"
-        "  7. Thickness-Aware Bitmask GTAO: Includes depth thickness in bitmask\n"
-        "      horizon tests.\n"
-        "  8. Solid-Angle GTAO: Weights blockers by their projected solid angle.\n"
-        "  9. Multi-Layer GTAO: Evaluates multiple depth layers for broader\n"
-        "      occlusion.\n"
-        "  10. HBAO+: Uses horizon-based ambient-occlusion sampling.\n"
-        "\n"
+        "* 1. Compact SSAO: Uses a compact screen-space sampling  *\n"
+        "* kernel.                                                *\n"
+        "* 2. Horizon-Weighted SSAO: Weights occlusion using      *\n"
+        "* sampled depth horizons.                                *\n"
+        "* 3. Short-Range Contact AO: Targets small-scale contact *\n"
+        "* occlusion.                                             *\n"
+        "* 4. Depth-Bilateral AO: Uses depth-aware weighting to   *\n"
+        "* preserve boundaries.                                   *\n"
+        "* 5. Multi-Radius SSAO: Samples several radii for        *\n"
+        "* contact and broader occlusion.                         *\n"
+        "* 6. Ground-Truth GTAO: Estimates occlusion from         *\n"
+        "* screen-space depth horizons.                           *\n"
+        "* 7. HBAO+: Uses a horizon-based occlusion model.        *\n"
+        "* 8. Thickness-Aware Bitmask GTAO: Adds thickness-aware  *\n"
+        "* bitmask visibility reasoning.                          *\n"
+        "* 9. Solid-Angle GTAO: Uses a solid-angle-oriented       *\n"
+        "* integration approach.                                  *\n"
+        "* 10. Multi-Layer GTAO: Composes contact and             *\n"
+        "* broad-radius horizon estimates.                        *\n"
         "Usage:\n"
         "  Requires usable game depth for screen-space occlusion. Ray-traced\n"
         "  estimators also use the shared Ray Tracing settings.\n"
-        "*******************************************************************************";  ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n";  ui_category_closed = 1;> = 0;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_AO_Implementation_Stable()
+{
+    const int selected = EFX_AO_Implementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 4;
+        case 3: return 3;
+        case 4: return 2;
+        case 5: return 5;
+        case 6: return 9;
+        case 7: return 6;
+        case 8: return 7;
+        case 9: return 8;
+        default: return selected;
+    }
+}
+#define EFX_AO_Implementation EFX_AO_Implementation_Stable()
+
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -432,7 +458,7 @@ uniform bool EFX_AO_OverrideGrain < ui_category = "Film Grain"; ui_category_togg
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
         "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
         "match the Framework grain system."; > = 0;
@@ -486,13 +512,27 @@ uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle
         "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
         "override IS the enable - there is no separate local Enable\n"
         "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
-uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Temporal Contact Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
-        "Selects the stochastic visibility estimator: contact rays\n"
-        "focus on nearby blockers, long-range and exponential\n"
-        "marches extend reach, temporal variants accumulate through\n"
-        "shared motion vectors, Hi-Z uses conservative min-depth\n"
-        "stepping, and hemisphere multi-bounce adds a secondary\n"
-        "ray."; > = 0;
+uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Contact Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
+        "Selects the stochastic AO visibility estimator from simpler\\nto more advanced: contact rays, extended-range and exponential\\nmarching, hierarchical Hi-Z traversal, secondary hemisphere\\nvisibility, then temporal contact and temporal Hi-Z estimates.\n"; > = 0;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_AO_RTImplementation_Stable()
+{
+    const int selected = EFX_AO_RTImplementation;
+    switch (selected)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 3;
+        case 3: return 4;
+        case 4: return 5;
+        case 5: return 2;
+        case 6: return 6;
+        default: return selected;
+    }
+}
+#define EFX_AO_RTImplementation EFX_AO_RTImplementation_Stable()
+
 uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
@@ -2744,23 +2784,21 @@ technique EchelonFX_AmbientOcclusion <
         "* deterministic screen-space and optional stochastic   *\n"
         "* ray-traced estimators.                               *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Screen-Space AO: Offers Compact SSAO,             *\n"
-        "*    Horizon-Weighted SSAO, Multi-Radius SSAO,         *\n"
-        "*    Depth-Bilateral AO, Short-Range Contact AO,       *\n"
-        "*    Ground-Truth GTAO, Thickness-Aware Bitmask GTAO,  *\n"
-        "*    Solid-Angle GTAO, Multi-Layer GTAO, and HBAO+.    *\n"
-        "*                                                      *\n"
-        "* 2. Ray-Traced AO: Offers Contact Rays, Long-Range    *\n"
-        "*    Visibility, Temporal Contact Rays,                *\n"
-        "*    Exponential-March Contact Rays, Hi-Z Visibility,  *\n"
-        "*    Hemisphere Multi-Bounce, and Temporal Hi-Z        *\n"
-        "*    Visibility.                                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Screen-Space AO: Compact SSAO, Horizon-Weighted     *\n"
+        "* SSAO, Short-Range Contact AO, Depth-Bilateral AO,      *\n"
+        "* Multi-Radius SSAO, Ground-Truth GTAO, HBAO+,           *\n"
+        "* Thickness-Aware Bitmask GTAO, Solid-Angle GTAO, and    *\n"
+        "* Multi-Layer GTAO.                                      *\n"
+        "* 2. Ray-Traced AO: Stochastic Contact Rays, Long-Range  *\n"
+        "* Visibility Rays, Exponential-March Contact Rays, Hi-Z  *\n"
+        "* Visibility Rays, Hemisphere Multi-Bounce Rays,         *\n"
+        "* Temporal Contact Rays, and Temporal Hi-Z Visibility    *\n"
+        "* Rays.                                                  *\n"
+        "Usage:                                               *\n"
         "* Requires usable depth. Ray tracing and temporal      *\n"
         "* estimators require the corresponding Framework       *\n"
-        "* settings; temporal modes use motion data and         *\n"
+        "\n"; temporal modes use motion data and         *\n"
         "* history.                                             *\n"
         "*                                                      *\n"
         "********************************************************";
