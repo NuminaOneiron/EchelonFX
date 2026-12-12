@@ -30,6 +30,38 @@ a complete material buffer, or off-screen scene geometry.
 // Each consumer owns its persistent history. The pooled Resolved and Weights
 // scratch targets are shared because ReShade executes effect techniques serially.
 // ---------------------------------------------------------------------------
+// Shared current-contribution handoff. Each consumer writes this texture,
+// resolves immediately, composites, and only then does the next effect run.
+// Consumer histories remain isolated; only this per-frame scratch is shared.
+texture2D EchelonFX_USRR_Current < pooled = true; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RGBA16F;
+};
+sampler2D EFX_USRR_CurrentPoint
+{
+    Texture = EchelonFX_USRR_Current;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+// Shared octahedral receiver-normal scratch for surface-bound consumers that
+// reconstruct normals during a prepass/estimate pass (currently GI and
+// Virtual Lights). It is overwritten by each consumer before its resolve.
+texture2D EchelonFX_USRR_NormalCurrent < pooled = true; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_USRR_NormalCurrentPoint
+{
+    Texture = EchelonFX_USRR_NormalCurrent;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
 texture2D EchelonFX_USRR_Resolved < pooled = true; >
 {
     Width = BUFFER_WIDTH;
