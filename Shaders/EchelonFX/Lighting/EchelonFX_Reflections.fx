@@ -3560,8 +3560,8 @@ technique EchelonFX_Reflections <
         "* Usage:                                                 *\n"
         "* Requires usable scene depth. Quality controls march  *\n"
         "\n"
-        "\n"; temporal support uses    *\n"
-        "* shared motion data.                                  *\n"
+        "* Temporal support uses shared motion data.            *\n"
+        "* Reprojection validates history before it is reused.   *\n"
         "*                                                      *\n"
         "********************************************************";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";

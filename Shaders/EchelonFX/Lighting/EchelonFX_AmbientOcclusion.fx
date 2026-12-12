@@ -3058,7 +3058,7 @@ technique EchelonFX_AmbientOcclusion <
         "* Requires usable depth. Ray tracing and temporal      *\n"
         "* estimators require the corresponding Framework       *\n"
         "\n"
-        "\n"; temporal modes use motion data and         *\n"
+        "* Temporal modes use shared motion data and           *\n"
         "* history.                                             *\n"
         "*                                                      *\n"
         "********************************************************";

@@ -62,13 +62,8 @@ uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label 
         "scope: Off bypasses tone mapping, grading, and LUT sampling;\n"
         "LUT-Only applies only the selected 3D LUT; Custom Pipeline\n"
         "runs the configured tone mapper, color grading, and LUT stages.\n"
-        "LUT paths add texture fetches; Quality changes LUT resolution\n"
-        "and interpolation, not the analytic stages.\n"
-        "\n"; Custom Pipeline\n"
-        "applies the configured operators and grading; LUT-Only\n"
-        "applies only the selected LUT. LUT paths add texture\n"
-        "fetches; Quality changes LUT resolution and interpolation,\n"
-        "not analytic stages.";  ui_category_closed = 1;> = 2;
+        "LUT paths add texture fetches. Quality changes LUT resolution\n"
+        "and interpolation, not the analytic stages.";  ui_category_closed = 1;> = 2;
 
 // Translate the ranked UI selection to the pre-existing shader implementation ID.
 int EFX_ColorTone_Implementation_Stable()

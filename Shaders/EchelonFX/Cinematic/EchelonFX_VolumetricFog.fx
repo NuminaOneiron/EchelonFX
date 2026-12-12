@@ -526,9 +526,8 @@ uniform int EFX_Fog_RTImplementation < ui_category = "Ray Tracing"; ui_label = "
         "advanced: uniform screen-space marching, exponential-step\n"
         "marching, long-range scatter, hybrid analytic single\n"
         "scattering, then secondary-scattering volumetric path tracing.\n"
-        "\n";
- Quality\n"
-        "scales the bounded ray and step budgets."; > = 0;
+        "\n"
+        "Quality scales the bounded ray and step budgets."; > = 0;
 
 // Preserve original shader implementation IDs after UI ranking.
 int EFX_Fog_RTImplementation_Stable()

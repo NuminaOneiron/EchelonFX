@@ -720,9 +720,8 @@ uniform int EFX_Dust_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "advanced: uniform screen-space marching, exponential-step\n"
         "marching, long-range scatter, hybrid analytic single\n"
         "scattering, then secondary-scattering volumetric path tracing.\n"
-        "\n";
- Quality\n"
-        "scales the bounded ray and step budgets."; > = 0;
+        "\n"
+        "Quality scales the bounded ray and step budgets."; > = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 // This keeps the algorithm associated with each label unchanged after reordering.

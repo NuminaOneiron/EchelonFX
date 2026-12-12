@@ -1284,7 +1284,7 @@ technique EchelonFX_Sharpening <
         "* local-Laplacian detail remapping.                      *\n"
         "* Usage:                                                 *\n"
         "\n"
-        "\n"; it does not     *\n"
+        "* It sharpens visible detail only; it does not        *\n"
         "* reconstruct missing image information.               *\n"
         "*                                                      *\n"
         "********************************************************";

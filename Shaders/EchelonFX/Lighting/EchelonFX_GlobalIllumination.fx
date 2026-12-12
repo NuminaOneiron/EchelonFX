@@ -2477,7 +2477,7 @@ technique EchelonFX_GlobalIllumination <
     pass SSGIComposite { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_CompositePS; }
     pass SSGIUSRRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreHistoryPS; RenderTarget = EchelonFX_USRR_History; }
     pass SSGIUSRRStoreMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreMetaPS; RenderTarget = EchelonFX_USRR_HistoryMeta; }
-    pass SSGIUSRRStoreNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreNormalPS; RenderTarget = EFX_SSGI_USRR_HistoryNormal; }
+    pass SSGIUSRRStoreNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreNormalPS; RenderTarget = EchelonFX_SSGI_USRR_HistoryNormal; }
     pass SSGIStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StorePS; RenderTarget = EFX_SSGI_History; }
     pass SSGIStoreGatherOffsetMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StoreGatherOffsetMetaPS; RenderTarget = EFX_SSGI_GatherOffsetMetaHistory; }
 }

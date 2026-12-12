@@ -293,6 +293,24 @@ float2 EFX_RT_ViewToUV(float3 pos, float tanV, float tanH)
 // silhouettes (the exponential-stride reference side-selection trick). For a camera-facing
 // surface the cross product points back toward the camera (-z); callers
 // that need the outward geometry hemisphere already hold this convention.
+float3 EFX_RT_NormalFromPositions(float3 centerPos,
+                                  float3 leftPos, float3 rightPos,
+                                  float3 upPos, float3 downPos)
+{
+    // Choose the one-sided difference with the smaller depth change on each
+    // axis. This avoids crossing a depth discontinuity when the opposite
+    // neighbor belongs to a foreground/background surface.
+    const float3 horizontal = (abs(rightPos.z - centerPos.z)
+                               <= abs(centerPos.z - leftPos.z))
+        ? rightPos - centerPos : centerPos - leftPos;
+    const float3 vertical = (abs(downPos.z - centerPos.z)
+                             <= abs(centerPos.z - upPos.z))
+        ? downPos - centerPos : centerPos - upPos;
+
+    // UV Y increases downward while view-space Y increases upward, so this
+    // winding produces the documented camera-facing (-Z) normal.
+    return EFX_SafeNormalize(cross(horizontal, vertical));
+}
 
 
 // Round 33 shared quality helpers (the safe-high-impact research items).
