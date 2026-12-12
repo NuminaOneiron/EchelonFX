@@ -58,8 +58,7 @@ uniform bool  EFX_ColorTone_DepthAvailable < source = "bufready_depth"; hidden =
 // shared framework quality level).
 // ---------------------------------------------------------------------------
 uniform int EFX_ColorTone_Implementation < ui_category = "Color Tone"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Off\0LUT-Only\0Custom Pipeline\0"; ui_tooltip =
-        "Selects the color-processing path. Off bypasses tone\n"
-        "mapping, grading, and LUT sampling; Custom Pipeline\n"
+        "Selects the color-processing path in increasing processing\\nscope: Off bypasses tone mapping, grading, and LUT sampling;\\nLUT-Only applies only the selected 3D LUT; Custom Pipeline\\nruns the configured tone mapper, color grading, and LUT stages.\\nLUT paths add texture fetches; Quality changes LUT resolution\\nand interpolation, not the analytic stages.\n"; Custom Pipeline\n"
         "applies the configured operators and grading; LUT-Only\n"
         "applies only the selected LUT. LUT paths add texture\n"
         "fetches; Quality changes LUT resolution and interpolation,\n"
@@ -1583,15 +1582,15 @@ technique EchelonFX_ColorTone <
         "* analytic grading stages.                               *\n"
         "* 3. Custom Pipeline: Runs the configured tone-mapping,  *\n"
         "* grading, and LUT stages.                               *\n"
-        "* 4. Tone-Mapping Operators: Reinhard, Extended          *\n"
+        "* 4. Tone-Mapping Operators: Off, Reinhard, Extended     *\n"
         "* Reinhard, Filmic Shoulder, ACES-Fit Approximation,     *\n"
-        "* Parametric Filmic, AgX (Base), and Piecewise Filmic,   *\n"
-        "* after Off.                                             *\n"
+        "* Parametric Filmic, AgX (Base), and Piecewise Filmic.   *\n"
         "Usage:                                               *\n"
         "* Custom Pipeline applies grading and the selected     *\n"
         "* tone mapper. LUT-Only bypasses the analytic stages.  *\n"
         "*                                                      *\n"
-        "********************************************************\n";
+        "********************************************************\n"
+        "\n";
     ui_category_order = "Color Tone\0LUTs\0Tone Mapping\0Color Grading\0Blending\0Film Grain\0Depth Buffer\0Debanding & Dithering\0Debug\0";
 >
 {
