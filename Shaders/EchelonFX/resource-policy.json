@@ -1067,7 +1067,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 4,
+          "lastPass": 3,
           "notes": "Persistent per-frame history; must not be pooled."
         },
         {
@@ -1077,7 +1077,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 4,
+          "lastPass": 3,
           "notes": "Persistent linear-depth and epoch-tag history; depth values are optional when buffer unavailable."
         },
         {
@@ -1087,7 +1087,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 4,
+          "lastPass": 3,
           "notes": "Full-resolution temporal resolve intermediate."
         }
       ],
@@ -1272,8 +1272,8 @@
           "heightScale": 0.125,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 81,
-          "lastPass": 81,
+          "firstPass": 35,
+          "lastPass": 36,
           "purpose": "Vignette motion-response history (1/8 res RG16F: R = last frame's motion metric, G = the frame before's): persistent cross-frame state the motion detector compares against - the VignetteMotionHistory pass writes it after VignetteMotionResponse reads it. Unpooled: deliberately reused across frames."
         },
         {
@@ -1282,8 +1282,8 @@
           "height": 1,
           "format": "R16F",
           "pooled": false,
-          "firstPass": 80,
-          "lastPass": 80,
+          "firstPass": 35,
+          "lastPass": 37,
           "purpose": "1x1 vignette motion metric (the 9x16 grid scan's mean/peak motion reduction, plus the frame-to-frame delta against the previous metric): the tracker-chain keep-alive gate and the response smoothing read it. Unpooled: rewritten every frame before any read (pooled scratch semantics at 1x1).",
           "dimensionType": "fixed2d",
           "depth": 1
