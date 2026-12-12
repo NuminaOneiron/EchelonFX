@@ -184,15 +184,10 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "occlusion."; > = 1.0;
 
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
-
         "Section label, not a functional control: the settings\n"
-
         "below govern depth-aware occluder rejection, self-\n"
-
         "occlusion tolerance, edge-preserving normal reconstruction\n"
-
         "and optional scene-enclosure adaptation. This header is\n"
-
         "inert and has no effect on the image."; > = 0;
 
 uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Falloff"; ui_min = 0.01; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
@@ -221,12 +216,10 @@ uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Am
         "normal)."; > = 0.0;
 
 uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
-
-
+        "Adapts Depth Falloff and Depth Bias to scene enclosure,\n"
+        "and attenuates ray-traced occlusion and directional\n"
+        "shadows in open outdoor areas. 0 disables the adaptation\n"
+        "and its classifier/probe work (identity response)."; > = 0.0;
 
 uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
         "Section label, not a functional control: the settings\n"

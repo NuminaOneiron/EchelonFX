@@ -291,11 +291,11 @@ uniform float EFX_SSGI_EdgeProtection < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "light from crossing strong radiance edges."; > = 2.5;
 
 uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
-
+        "Adapts depth rejection to scene enclosure: indoor areas\n"
+        "use tighter Depth Falloff, while open outdoor areas use a\n"
+        "looser falloff and additional Depth Bias tolerance. The\n"
+        "classifier also attenuates ray-traced and indirect\n"
+        "contributions in open areas. 0 disables adaptation."; > = 0.0;
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
