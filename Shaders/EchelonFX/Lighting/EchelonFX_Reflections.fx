@@ -129,7 +129,7 @@ sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV =
 
 uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "Stochastic SSR\0Adaptive Thickness SSR\0Linear Trace SSR\0Exponential Trace SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
+    ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
         "*******************************************************************************\n"
         "*                                                                             *\n"
@@ -142,21 +142,40 @@ uniform int EFX_SSR_Implementation <
         "  hit-resolution methods.\n"
         "\n"
         "Implementations:\n"
-        "  1. Stochastic SSR: Uses jittered sampling to vary reflection-ray steps.\n"
-        "  2. Adaptive Thickness SSR: Adapts the accepted hit thickness during the\n"
-        "      depth march.\n"
-        "  3. Linear Trace SSR: Advances reflection rays with linear depth steps.\n"
-        "  4. Exponential Trace SSR: Increases ray step spacing through the march.\n"
-        "  5. Glossy Blend SSR: Blends reflection hits according to surface\n"
-        "      roughness.\n"
-        "  6. Hi-Z Conservative SSR: Uses hierarchical depth tests for conservative\n"
-        "      hit detection.\n"
-        "\n"
+        "* 1. Linear Trace SSR: Uses a linear depth traversal.    *\n"
+        "* 2. Exponential Trace SSR: Uses a progressively         *\n"
+        "* increasing march stride.                               *\n"
+        "* 3. Stochastic SSR: Adds stochastic phase to            *\n"
+        "* screen-space reflection marching.                      *\n"
+        "* 4. Adaptive Thickness SSR: Adapts hit thickness to the *\n"
+        "* surface and ray.                                       *\n"
+        "* 5. Glossy Blend SSR: Blends reflection samples for     *\n"
+        "* rough surfaces.                                        *\n"
+        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth, DDA *\n"
+        "* traversal, and conservative hit acceptance.            *\n"
         "Usage:\n"
         "  Requires usable scene depth and color. Screen-space reflections cannot\n"
         "  show geometry outside the captured frame.\n"
-        "*******************************************************************************";
- ui_category_closed = 1;> = 0;
+        "*******************************************************************************\n";
+ ui_category_closed = 1;> = 2;
+
+// Translate the ranked UI selection to the original shader implementation ID.
+int EFX_SSR_Implementation_Stable()
+{
+    const int selected = EFX_SSR_Implementation;
+    switch (selected)
+    {
+        case 0: return 2;
+        case 1: return 3;
+        case 2: return 0;
+        case 3: return 1;
+        case 4: return 4;
+        case 5: return 5;
+        default: return selected;
+    }
+}
+#define EFX_SSR_Implementation EFX_SSR_Implementation_Stable()
+
 
 uniform int EFX_SSR_Quality <
     ui_category = "Reflections"; ui_label = "Quality"; ui_type = "combo";
@@ -559,7 +578,7 @@ uniform int EFX_SSR_Grain <
     ui_category = "Film Grain";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0";
+    ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0";
     ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
@@ -3293,27 +3312,21 @@ technique EchelonFX_Reflections <
         "* Renders screen-space reflections using selectable    *\n"
         "* depth-march strategies.                              *\n"
         "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Stochastic SSR: Uses a jittered screen-space      *\n"
-        "*    march.                                            *\n"
-        "*                                                      *\n"
-        "* 2. Adaptive Thickness SSR: Adapts hit thickness to   *\n"
-        "*    the surface and ray.                              *\n"
-        "*                                                      *\n"
-        "* 3. Linear Trace SSR: Uses a linear depth traversal.  *\n"
-        "*                                                      *\n"
-        "* 4. Exponential Trace SSR: Increases stride through   *\n"
-        "*    the depth march.                                  *\n"
-        "*                                                      *\n"
-        "* 5. Glossy Blend SSR: Blends reflection samples for   *\n"
-        "*    rough surfaces.                                   *\n"
-        "*                                                      *\n"
-        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth    *\n"
-        "*    for conservative traversal.                       *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
+        "* Implementations:\n"
+        "* 1. Linear Trace SSR: Uses a linear depth traversal.    *\n"
+        "* 2. Exponential Trace SSR: Uses a progressively         *\n"
+        "* increasing march stride.                               *\n"
+        "* 3. Stochastic SSR: Adds stochastic phase to            *\n"
+        "* screen-space reflection marching.                      *\n"
+        "* 4. Adaptive Thickness SSR: Adapts hit thickness to the *\n"
+        "* surface and ray.                                       *\n"
+        "* 5. Glossy Blend SSR: Blends reflection samples for     *\n"
+        "* rough surfaces.                                        *\n"
+        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth, DDA *\n"
+        "* traversal, and conservative hit acceptance.            *\n"
+        "Usage:                                               *\n"
         "* Requires usable scene depth. Quality controls march  *\n"
-        "* and hit-refinement budgets; temporal support uses    *\n"
+        "\n"; temporal support uses    *\n"
         "* shared motion data.                                  *\n"
         "*                                                      *\n"
         "********************************************************";
