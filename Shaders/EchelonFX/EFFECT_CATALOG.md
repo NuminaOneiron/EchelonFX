@@ -34,7 +34,7 @@ All four publish the identical versioned vector/confidence/validity contract; th
 ### Film Grain
 
 - **`EFX_Framework_GrainEnable`** *(bool)* — **Enable Film Grain**: Master switch of the shared film-grain system. When enabled, the selected grain implementation is synthesized and applied globally across the entire screen by the framework's own full-screen grain pass — the last pass of this technique, so the motion estimator and its frame history stay grain-free while every downstream effect consumes the grainy frame. An Implementation of None and a Film Grain Amount of 0 each bypass before any noise evaluation (bit-identical at zero cost). When disabled, no global grain is applied and only effects with their own Override Film Grain toggle enabled contribute grain inside their affected regions.
-- **`EFX_Framework_GrainImplementation`** *(int/combo)* — **Implementation**: Grain synthesis method of the shared film-grain system; every implementation consumes the same six shared controls below. Items: None / Emulsion (the suite's pinned core: a temporally stable bilinear value-noise cell field) / Digital Sensor (Box-Muller gaussian sensor noise inside a quasi-HDR round trip) / Energy Conservative (gamma-shaped zero-mean white noise) / Rotated Perlin (three independently rotated 3D Perlin fields with a slow continuous drift — the family's only temporal signature) / Gaussian Multiplicative (multiplicative gaussian gain around 1.0) / Density Perlin (z-layered Perlin with density shaping and the highlight negative-noise trick) / Quantized Halide (stochastic quantization grain) / Simplex Gradient (simplex gradient noise through the per-channel anti-clip guard).
+- **`EFX_Framework_GrainImplementation`** *(int/combo)* — **Implementation**: Shared film-grain synthesis method; all implementations consume the same common controls. Items: None / Emulsion (temporally stable bilinear value-noise cell field) / Energy Conservative (gamma-shaped zero-mean white noise) / Digital Sensor (Box-Muller gaussian sensor noise in a quasi-HDR round trip) / Gaussian Multiplicative (multiplicative gaussian gain around 1.0) / Rotated Perlin (three independently rotated 3D Perlin fields with slow continuous drift) / Density Perlin (z-layered Perlin with density shaping) / Simplex Gradient (simplex gradient noise with an anti-clip guard) / Quantized Halide (stochastic quantization grain) / Correlated Grain (normalized spatial mix using a shared monochrome core and correlated RGB dye offsets).
 - **`EFX_Framework_GrainAmount`** *(float/slider)* — **Film Grain Amount**: Strength of the synthesized grain, normalized across all implementations (0 bypasses before any hash evaluation — bit-identical at zero cost). Range 0–1.
 - **`EFX_Framework_GrainSize`** *(float/slider)* — **Film Grain Size**: Grain cell size in pixels; small values give fine-grained emulsions, large values the coarse grain of high-ISO film stocks. Range 0.25–4.
 - **`EFX_Framework_GrainAnchor`** *(float/slider)* — **Grain Anchor**: The luminance the grain response is centered on (grain strongest here, the film's exposure middle-gray anchor); shared by every implementation. Range 0–1, default 0.18.
@@ -1014,13 +1014,12 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 *EchelonFX HDR (HDR-style dynamic-range reconstruction).*
 
 **Implementation selector** — `EFX_HDR_Implementation` — *Implementation*:
-0. None — bypasses the HDR implementation stage entirely.
-1. Guided Range Recovery — reconstructs dynamic range from an edge-aware guided base/detail split with SRS-style highlight reflectance recovery and shadow-weighted virtual-exposure lifting.
-2. Highlight Expansion — inverse-tonemaps clipped highlights into real headroom for a downstream tone operator to map back (pair it with the Color Tone effect's Tone-Mapping operator; without one expanded values clip at white).
-3. Adaptive Normalization — measures per-channel scene bounds over time and stretches the image toward the full display range with highlight/shadow respect mixes.
+0. Highlight Expansion — expands highlight headroom for a downstream display-range tone operator.
+1. Adaptive Normalization — measures per-channel scene bounds over time and stretches the image toward the available display range while respecting highlights and shadows.
+2. Guided Range Recovery — reconstructs tonal detail using an edge-aware guided base/detail split, highlight reflectance recovery and shadow-weighted virtual-exposure lifting.
 
 ### HDR
-- **`EFX_HDR_Implementation`** *(int)* — **Implementation**: Active HDR implementation; None bypasses the stage entirely; no implementation applies a hidden tone curve, grading, exposure or LUT.
+- **`EFX_HDR_Implementation`** *(int/combo)* — **Implementation**: selects Highlight Expansion, Adaptive Normalization or Guided Range Recovery. There is no None selector; Strength 0 leaves the reconstruction contribution neutral, while the Exposure group is controlled independently.
 - **`EFX_HDR_Quality`** *(int)* — **Quality**: Sampling fidelity of quality-scalable stages: metering grid (8/10/12/14 samples per side), guided-recovery ring ladder (2/3/4/5 rings), expansion peak-protection ladder (0/4/8/12 taps), normalization cell taps (1/4/9/16); Global follows framework.
 - **`EFX_HDR_Strength`** *(float)* — **Strength**: Master mix of the active HDR implementation's reconstructed result against the exposure-expanded input; 0 neutral (identical to None), 1 full reconstruction.
 - **`EFX_HDR_Intensity`** *(float)* — **Intensity**: Drive of the reconstruction itself: guided log-detail gain (Guided), expansion push above neighborhood headroom (Expansion), measured-stretch correction mix (Adaptive).
@@ -1448,16 +1447,17 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 
 AmbientOcclusion exposes two implementation selectors. The deterministic selector in the primary group chooses the screen-space occlusion variant; the Ray Tracing selector (gated by *Enable Ray Tracing*) chooses the ray-marched visibility estimator.
 
-**Deterministic Implementation selector** — `EFX_AO_Implementation` — *Implementation* (9 variants):
+**Deterministic Implementation selector** — `EFX_AO_Implementation` — *Implementation* (10 variants):
 0. Compact SSAO
 1. Horizon-Weighted SSAO
-2. Multi-Radius SSAO
+2. Short-Range Contact AO
 3. Depth-Bilateral AO
-4. Short-Range Contact AO
+4. Multi-Radius SSAO
 5. Ground-Truth GTAO (the GTAO slice estimator)
-6. Thickness-Aware Bitmask GTAO (the bitmask-GTAO lineage)
-7. Solid-Angle GTAO (the multi-contact AO AO_TYPE=1 lineage): integrates the horizon angle subtended directly as (h1 - h0)/PI instead of the cosine-weighted arc form; smoother, less contrasty AO that is also faster in the integration step.
-8. Multi-Layer GTAO (the two-layer composition lineage): two shared-core GTAO estimates at two radii - the Occlusion Radius for the broad ambient layer and the radius scaled by the Contact Radius Scale control for the near-field contact layer - composed as 1 - (1 - coarse) x (1 - contact), so broad ambient shadowing and tight contact darkening compose instead of a single radius compromising between them.
+6. HBAO+ (horizon-based occlusion with per-slice view bias)
+7. Thickness-Aware Bitmask GTAO (the bitmask-GTAO lineage)
+8. Solid-Angle GTAO (integrates the subtended horizon angle directly as (h1 - h0)/PI rather than the cosine-weighted arc form; smoother, less contrasty occlusion)
+9. Multi-Layer GTAO (composes broad-radius ambient and scaled near-field contact estimates as 1 - (1 - coarse) x (1 - contact)).
 
 **Ray Tracing Implementation selector** — `EFX_AO_RTImplementation` — *Implementation* (7 RT estimators):
 0. Stochastic Contact Rays — the ray reach matches the Occlusion Radius footprint, with a linear stride; tight contact occlusion in the ray-traced-AO lineage.
@@ -1469,7 +1469,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 6. Temporal Hi-Z Visibility Rays — runs the Hi-Z Visibility Rays estimator and accumulates it over frames through the shared motion-vector provider of the Framework.
 
 ### Ambient Occlusion
-- **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: Occlusion variant (see the deterministic list above).
+- **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: the ten deterministic screen-space occlusion variants listed above; source selector index maps through EFX_AO_Implementation_Stable to the intended internal estimator identifier.
 - **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Directional depth taps before adaptive reduction: 4/6/8/12 at Performance through Ultra; GTAO maps the ladder onto its slices × steps grid.
 - **`EFX_AO_Radius`** *(float/slider)* — **Occlusion Radius**: View-relative occlusion radius; the screen-space kernel is derived as radius / pixel depth (capped near the camera).
 - **`EFX_AO_DepthFalloff`** *(float/slider)* — **Depth Falloff**: Soft depth window for occluders, scaled by the receiver's own depth; samples beyond it fade out.
@@ -1803,75 +1803,80 @@ One complete parent group per light slot: the `Enable Virtual Light N` toggle op
 
 *EchelonFX screen-space reflections. This is depth-guided screen-space ray marching, not hardware ray tracing.*
 
-Complete rewrite hosting **six implementations** behind one shared settings contract, each adapting its reference march core into the EchelonFX pass convention (the Hi-Z Conservative core's RTF thickness/roughness prepass, then Estimate → Composite → Store) with the Framework's motion vectors replacing each reference's private flow/confidence textures and the shared `EFX_RT_TemporalHistory` replacing each reference's inline temporal blend. Full-resolution targets throughout (the prior half-res trace target was the prime suspect for the previous port's runtime defect and is removed). The Reflections group keeps the primary sequence Implementation → Quality → Strength → Intensity, with the general settings directly in the group and the implementation-specific machinery filed under the radio sub-category headers (Surface Detail, Trace March, Hit Response, Material Response, Advanced). The technique ships `enabled = false`.
+Complete rewrite hosting **six implementations** behind one shared settings contract. Each implementation adapts its own march core into the ReShade pass convention (the Hi-Z Conservative core's RTF thickness/roughness prepass, then Estimate → Composite → Store), uses Framework motion publication for validated temporal consumers, and shares the frame-tagged reflection history. Full-resolution targets are used throughout. The Reflections primary group contains Implementation, Quality, Strength and Intensity; the remaining settings are filed under the six radio subgroups below. The technique ships `enabled = false`.
 
 **Implementation selector** — `EFX_SSR_Implementation` — *Implementation*:
-0. **Stochastic SSR** — jittered view-space mirror march, two-band dynamic thickness, bisection refinement, distance + edge fade, F0 = 1.0 (mirror; used).
-1. **Adaptive Thickness SSR** — adaptive thickness (grazing-compensated + ray-step + ray-depth), Surface Target gating, unclamped 4.0 reach span (the in-loop screen break is the only frustum bound), 2-iteration UV-space bisection, Stride-Jitter-routed K-space start phase, composite Schlick with F0 = 0.5 (the reference's shipped dielectric reflectance; used).
-2. **Linear Trace SSR** — minimal linear mirror march (perspective-scaled, stride-consistent thickness band), first-hit-wins, no Fresnel (blends by the distance alpha; `coreOwnsFalloff`), Quality/Ultra tiers add a 4-iteration crossing bisection.
-3. **Exponential Trace SSR** — exponential stride with the reference's Bayer term fused with the shared stratified phase, loop-reset refinement, the reference's graze fade `1 − NdotV` (the old sign-corrected form had deleted it) and its distance fade `saturate(1 − d/0.8)`, Schlick Fresnel (F0 = 0.04; used).
-4. **Glossy Blend SSR** — the reference's mirror/hemisphere roughness blend restored verbatim: a three-channel decorrelated hemisphere draw (not a screen-plane ring), the un-renormalized lerped direction (shortened mid-blend strides are part of the methodology), an independent stride-noise channel, and the tier's own RayInc preset {2.0, 1.14, 1.045, 1.02} frozen before adaptive budget reduction; Schlick Fresnel with F0 = 0.05 and the reference's roughness-lerped exponent `lerp(4, 0, roughness)`.
-5. **Hi-Z Conservative SSR** — a standalone direct-depth DDA, REWRITTEN COMPLETE in the uber-RT reference's own pixel-scaled world (y-down, z in far-plane units, FOV-corrected so the space is exact metric view space — the previous port's bare y-flip and normalized z were the two root causes of the reflections appearing in unnatural positions): 0.1 lift, unconditional first-sample bounce, snapped cell-crossing DDA strides, the verbatim three-window hit test fed by the RG8 RTF prepass (a frame-stable thickness-continuity walk + color-gradient roughness), the thin-surface pre-gate, before-behind restoration, the `drtf.y ≥ 0.1` roughness promotion, the unconditional still-going-into-the-scene fallback, the normal-disagreement gate, and the reference's additive merging coefficients (brightness dimming, roughness damping, orientation bias). Reads the depth buffer directly (no Hi-Z pyramid dependency), so it runs without requiring the Ambient Occlusion effect — the long-distance-reflection implementation.
+0. **Stochastic SSR** — jittered view-space mirror march, dynamic thickness, bisection refinement and distance/edge fade.
+1. **Adaptive Thickness SSR** — adaptive hit thickness with grazing compensation and surface-target gating.
+2. **Linear Trace SSR** — minimal linear mirror march with a stride-consistent thickness band and first-hit-wins behavior.
+3. **Exponential Trace SSR** — exponential stride, Bayer/stratified phase fusion, refinement and grazing/distance fades.
+4. **Glossy Blend SSR** — roughness-driven mirror/hemisphere direction blending with decorrelated sampling.
+5. **Hi-Z Conservative SSR** — pixel-scaled direct-depth DDA with a thickness/roughness prepass and conservative hit validation.
 
-**Quality** — `EFX_SSR_Quality`: Performance / Balanced / Quality / Ultra / Global. Maps per-implementation to **Ray Resolution** (march steps) and **Hit Refinement** (bisection iterations): Stochastic SSR 16/32/48/64 + 2/4/4/4; Adaptive Thickness 12/32/64/128 + 2 (the reference's own tiers are 12/32/128 — Performance is its Normal default, Balanced its High tier); Linear Trace 16/32/32/32 + 0/0/4/4 (a constant-stride mirror march; Quality and Ultra add the crossing bisection); Exponential Trace 12/20/28/36 + 2/3/4/4; Glossy Blend 17/65/161/321 + 0 (the glossy-blend lineage's own RayInc preset ladder; stride growth decreases per tier: 2.0/1.14/1.045/1.02); Hi-Z Conservative 128/256/384/512 + 0 (the reference's own 256-stride budget is the Balanced tier). Global resolves to the Framework's centralized quality level.
+**Quality** — `EFX_SSR_Quality`: Performance / Balanced / Quality / Ultra / Global. Maps per implementation to its march-step and refinement budget. Global follows the Framework quality level.
 
 ### Reflections
 - **`EFX_SSR_Implementation`** *(int/combo)* — **Implementation**: the six selectors above, in source order.
-- **`EFX_SSR_Quality`** *(int/combo)* — **Quality**: the tier ladder documented above.
-- **`EFX_SSR_Strength`** *(float/slider)* — **Strength**: reflection blend strength (the composite opacity on the reflection layer); 0 = neutral (skips all work), 1 = reference, range expanded to 2 for more pronounced reflections.
-- **`EFX_SSR_Intensity`** *(float/slider)* — **Intensity**: reflection brightness multiplier on the hit color (composite pass); 1 = natural, range expanded to 4 for HDR-strength reflections.
-- **`EFX_SSR_RayLength`** *(float/slider)* — **Ray Length**: march reach scale (0.001–0.2, default 0.02); maps to each implementation's native reach law (Stochastic length scale, Adaptive Thickness's unclamped 4.0 span, Linear Trace step size, the Exponential/Glossy stride bases, Conservative DDA's screen-diagonal march cap).
-- **`EFX_SSR_FieldOfView`** *(float/slider)* — **Camera Field Of View**: the game's FoV in the axis selected below (30–120°, default 75 — aligned with the suite-wide 75° the GI/AO/Virtual Lights cameras and the framework global use; the former 70 default reconstructed a different world than the sibling effects whenever both ran); drives the view-space reconstruction for all implementations and the Conservative core's pixel-view FOV correction. Match the game for correct geometry.
-- **`EFX_SSR_FieldOfViewAxis`** *(int/combo)* — **Field Of View Axis**: Vertical (default — the stochastic, adaptive-thickness, exponential-stride and glossy-blend lineages) or Horizontal (the linear-trace lineage — what most games advertise).
-- **`EFX_SSR_Roughness`** *(float/slider)* — **Roughness**: ray-direction scatter, per-lineage interpreted. The Stochastic core consumes the shared value directly (0.1 is its own reference default); the four mirror-only lineages (Adaptive Thickness, Linear Trace, Exponential, Conservative DDA) compensate the shared 0.1 default so the shipped state is each reference's pure mirror, and raising Roughness above 0.1 scatters them exactly as the slider promises; Glossy Blend drives the mirror/hemisphere blend exponent.
-- **`EFX_SSR_ReflectionSource`** *(int/combo)* — **Reflection Source**: Current Frame (every reference's choice) or Pristine Frame (pre-effect capture, inspection only).
-- **`EFX_SSR_EnvironmentColor`** *(float3/color)* — **Environment Color**: fill for rays that neither hit geometry nor take the sky fallback; the miss composites this color through the same shaping as a hit, bounded by the conservation composite. Default black (no fill, bit-identical).
-- **`EFX_SSR_SkyFallback`** *(bool/toggle)* — **Sky Fallback**: the adaptive-thickness reference's EnableRayFallback promoted to all six (default off; the reference's mask now includes its fresnelFade grazing term).
-- **`EFX_SSR_SurfaceTarget`** *(int/combo)* — **Surface Target Mode**: All / Floors / Walls / Ceilings / Floors + Ceilings receiver-orientation gating by `normal.y`. Applied across all six implementations.
-- **`EFX_SSR_SurfaceAngle`** *(float/slider)* — **Surface Angle Threshold**: the `|normal.y|` band separating floors/walls/ceilings for the Surface Target Mode (0–1, default 0.5 = the reference threshold).
-- **`EFX_SSR_FilterRadius`** *(float/slider)* — **Filter Radius**: the roughness-driven spatial filter's tap spacing in pixels; 0 = no filter (the exponential-stride reference's early-out).
-- **`EFX_SSR_NormalAwareFilter`** *(float/slider)* — **Normal-Aware Filter**: adds a normal-agreement edge stop to the composite's spatial filter (fed by the estimate pass's stored trace normals, decoded through the shared unbiased `EFX_RT_OctDecode`). Default 0.
+- **`EFX_SSR_Quality`** *(int/combo)* — **Quality**: per-implementation march-step and hit-refinement budget; Global follows Framework Quality.
+- **`EFX_SSR_Strength`** *(float/slider)* — **Strength**: reflection blend strength; 0 is neutral and skips reflection work, 1 is the reference mix. Range extends to 2.
+- **`EFX_SSR_Intensity`** *(float/slider)* — **Intensity**: brightness multiplier on reflected hit color; 1 is natural, higher values strengthen the reflection contribution.
 
-### Reflections: Surface Detail
-- **`EFX_SSR_Detail`** *(float/slider)* — **Detail**: bump micro-normal perturbation scale; backbuffer-luma-gradient normal perturbation, 0 = geometric normal only.
-- **`EFX_SSR_DetailRadius`** *(float/slider)* — **Detail Radius**: the luma-gradient tap spacing (1 = the reference's one-pixel gradient).
-- **`EFX_SSR_NormalRadius`** *(float/slider)* — **Normal Sample Radius**: spacing of the depth differences the traced normal is reconstructed from (1.0 = one-pixel reconstruction; higher widens the baseline for grazing-surface stability).
-- **`EFX_SSR_BentNormalBias`** *(float/slider)* — **Bent Normal Guidance** (renamed from "Bent Normal Bias" to match the Global Illumination consumer's naming for the same shared bent-normal bus): reorients rough reflection lobes toward the shared bent-normal bus (the AO effect's GTAO bent normals), roughness-scaled so mirrors keep exact geometry. Default 0 (bit-identical).
+### Reflections : Surface Eligibility & Source
+- **`EFX_SSR_SurfaceTarget`** *(int/combo)* — **Surface Target Mode**: receiver orientation filter: All / Floors / Walls / Ceilings / Floors + Ceilings.
+- **`EFX_SSR_SurfaceAngle`** *(float/slider)* — **Surface Angle Threshold**: `|normal.y|` boundary used to classify floors, walls and ceilings.
+- **`EFX_SSR_ReflectionSource`** *(int/combo)* — **Reflection Source**: Current Frame or Pristine Frame capture.
+- **`EFX_SSR_EnvironmentColor`** *(float3/color)* — **Environment Color**: fallback fill for rays without a geometry hit or sky fallback; black is neutral.
+- **`EFX_SSR_SkyFallback`** *(bool/toggle)* — **Sky Fallback**: enables the sky-color fallback for misses.
+- **`EFX_SSR_SourceClamp`** *(float/slider)* — **Source Brightness Limit**: bounds reflected sample luminance relative to receiver luminance; 0 disables the clamp.
+- **`EFX_SSR_ReflectionThreshold`** *(float/slider)* — **Reflection Brightness Threshold**: attenuates reflected sources below the selected luminance threshold; 0 is neutral.
 
-### Reflections: Trace March
-- **`EFX_SSR_JitterPattern`** *(int/combo)* — **Jitter Pattern**: the per-pixel phase source — Interleaved Gradient (default) or Blue Noise; consumed by all six implementations (and the Conservative core's RTF walk direction).
-- **`EFX_SSR_StrideJitter`** *(float/slider)* — **Stride Jitter**: the march-phase jitter amplitude — the Stochastic core's start/advance phase (while accumulating) and the Adaptive Thickness core's K-space start phase (frame-stable, its reference's EnableRayJitter). 1 = the reference's ON default; 0 = the deterministic midpoint.
-- **`EFX_SSR_ThicknessScale`** *(float/slider)* — **Thickness Scale**: multiplier on every implementation's own acceptance band (the stochastic dynamic thickness, the adaptive THICKNESS_THRESHOLD, the linear DepthThickness, the exponential SSR_ACCEPT_RANGE, the glossy RAYDEPTH, the conservative prepass-fed window). 1 = the reference value.
+### Reflections : Camera Projection
+- **`EFX_SSR_FOVSource`** *(int/combo)* — **Camera Field of View Source**: Framework vertical FOV or the local custom camera projection.
+- **`EFX_SSR_FieldOfView`** *(float/slider)* — **Camera Field of View**: local camera FOV in the selected axis; range 30–120 degrees, default 75.
+- **`EFX_SSR_FieldOfViewAxis`** *(int/combo)* — **Field of View Axis**: Vertical or Horizontal convention for the local FOV.
 
-### Reflections: Hit Response
-- **`EFX_SSR_SourceClamp`** *(float/slider)* — **Source Brightness Limit**: bounds the reflected sample's luminance to a multiple of the receiver's own (0 = off, the reference behaviour).
-- **`EFX_SSR_ReflectionThreshold`** *(float/slider)* — **Reflection Brightness Threshold**: dims sub-threshold source pixels toward zero; through the conservation composite a dimmed hit also loses blend weight, so dark sources fade out gracefully. Default 0 (bit-identical).
-- **`EFX_SSR_ConfidenceThreshold`** *(float/slider)* — **Confidence Threshold**: discards hits whose per-implementation confidence is below the value (0 keeps every reference hit).
-- **`EFX_SSR_GeometryEdgeMask`** *(float/slider)* — **Geometry Edge Masking**: fades reflections around silhouettes via neighbor-normal disagreement (the adaptive-thickness reference's geoMask; its EDGE_MASK_THRESHOLD ships 1.0).
-- **`EFX_SSR_ConeTracing`** *(bool/toggle)* — **Roughness Cone Tracing**: the ONLY mip path — sample the shared scene mip pyramid at the roughness-cone LOD (requires Global Illumination enabled; stale pyramid falls back). Default off (every reference fetches full resolution; the previous unconditional hit-distance LOD — the primary dark-patch cause — is removed).
+### Reflections : Ray Geometry & Sampling
+- **`EFX_SSR_RayLength`** *(float/slider)* — **Ray Length**: march reach scale (0.001–0.2, default 0.02), mapped to each implementation's native reach law.
+- **`EFX_SSR_ThicknessScale`** *(float/slider)* — **Thickness Scale**: multiplier on each implementation's hit-acceptance band; 1 retains its calibrated reference threshold.
+- **`EFX_SSR_Roughness`** *(float/slider)* — **Roughness**: controls reflection direction spread or the glossy mirror/hemisphere mixture according to the selected implementation.
+- **`EFX_SSR_LobeRoughness`** *(float/slider)* — **Lobe Roughness**: roughness control used by the glossy reflection lobe.
+- **`EFX_SSR_JitterPattern`** *(int/combo)* — **Jitter Pattern**: Interleaved Gradient or Blue Noise phase source.
+- **`EFX_SSR_StrideJitter`** *(float/slider)* — **Stride Jitter**: amplitude of per-pixel march-phase jitter; 0 is deterministic midpoint placement.
 
-### Reflections: Material Response
-- **`EFX_SSR_FresnelExponent`** *(float/slider)* — **Reflection Exponent**: the Schlick angle-falloff power (5 = physical default). Glossy Blend uses its reference's roughness-lerped exponent `lerp(4, 0, roughness)` instead.
-- **`EFX_SSR_F0`** *(float/slider)* — **Base Reflectivity (F0)**: the normal-incidence reflectivity of the Schlick term every implementation now shares (the former 'Override Base Reflectivity' toggle was removed and this single always-active control replaced the per-implementation reference values — 0.04 is the dielectric default; set 1.0 to reproduce the Stochastic mirror default, 0.5 the Adaptive Thickness reference, 0.05 the Glossy Blend reference).
+### Reflections : Surface Reconstruction & Filtering
+- **`EFX_SSR_Detail`** *(float/slider)* — **Detail**: backbuffer-luminance-gradient perturbation of the geometric surface normal.
+- **`EFX_SSR_DetailFrameSource`** *(int/combo)* — **Detail Frame Source**: chooses which frame color contributes to the detail-gradient reconstruction.
+- **`EFX_SSR_DetailRadius`** *(float/slider)* — **Detail Radius**: luminance-gradient tap spacing.
+- **`EFX_SSR_NormalRadius`** *(float/slider)* — **Normal Sample Radius**: spacing of the depth differences used to reconstruct the trace normal.
+- **`EFX_SSR_NormalAwareFilter`** *(float/slider)* — **Normal-Aware Filter**: weights spatial filtering by normal agreement to preserve geometry boundaries.
+- **`EFX_SSR_FilterRadius`** *(float/slider)* — **Filter Radius**: roughness-driven spatial-filter tap spacing; 0 disables the filter.
+- **`EFX_SSR_ConeTracing`** *(bool/toggle)* — **Roughness Cone Tracing**: samples the shared scene mip pyramid at a roughness-cone LOD; requires the Global Illumination scene-pyramid producer, with freshness-gated full-resolution fallback.
+- **`EFX_SSR_SurfaceRoughness`** *(float/slider)* — **Surface Roughness**: grazing-angle roughness modulation that softens reflections on shallow-angle surfaces.
+- **`EFX_SSR_BentNormalBias`** *(float/slider)* — **Bent Normal Guidance**: roughness-scaled guidance toward the shared AO bent-normal bus; 0 is neutral.
 
-### Reflections: Advanced
-- **`EFX_SSR_MotionFade`** *(float/slider)* — **Reflection Motion Fade**: motion-weighted attenuation of the temporal history blend (0 = fully responsive).
-- **`EFX_SSR_SurfaceRoughness`** *(float/slider)* — **Surface Roughness**: grazing-angle roughness modulation (blurs reflections at grazing normals while camera-facing reflections stay sharp). Default 0.
+### Reflections : Hit Confidence & Edge Validation
+- **`EFX_SSR_ConfidenceThreshold`** *(float/slider)* — **Confidence Threshold**: rejects hits whose per-implementation confidence is below the selected value; 0 retains reference hits.
+- **`EFX_SSR_GeometryEdgeMask`** *(float/slider)* — **Geometry Edge Masking**: fades reflection confidence near geometry silhouettes using neighboring-normal disagreement.
+- **`EFX_SSR_MotionFade`** *(float/slider)* — **Reflection Motion Fade**: motion-weighted attenuation of temporal history.
+
+### Reflections : Fresnel & Composite Response
+- **`EFX_SSR_FresnelExponent`** *(float/slider)* — **Reflection Exponent**: Schlick angle-falloff exponent; 5 is the physical default (Glossy Blend retains its own roughness-lerped exponent).
+- **`EFX_SSR_F0`** *(float/slider)* — **Base Reflectivity (F0)**: normal-incidence reflectivity for the shared Schlick response; 0.04 is dielectric, 1.0 reproduces the Stochastic mirror setting.
 
 ### Adaptive Sampling / Blending / Film Grain / Depth Buffer / Motion Vectors
-Standard shared-contract groups (Override toggles first). The Motion Vectors group carries the full temporal-consumer contract (Motion Confidence, History Weight, History Clamp, Adaptive Feedback, Motion Decay, Catmull-Rom History, Oklab Temporal Blend) consumed by the shared `EFX_RT_TemporalHistory` resolve; the history-weight ceiling additionally scales DOWN with receiver depth (far receivers carry the largest reprojection error).
+Standard shared-contract groups (Override toggles first). The Motion Vectors group carries the temporal-consumer contract (Motion Confidence, History Weight, History Clamp, Adaptive Feedback, Motion Decay, Catmull-Rom History and Oklab Temporal Blend) consumed by the shared temporal-history resolve.
 
 ### Chromatic Aberration
-- **`EFX_SSR_OverrideCA`** *(bool)* — **Override Chromatic Aberration**: When enabled, this effect applies its own chromatic aberration (the settings below) restricted to the areas or regions where the reflections are active, layered on top of the framework's global full-screen CA pass; disabled by default — no local fringe is applied here and the frame inherits the framework's global Chromatic Aberration settings.
-- **`EFX_SSR_CA`** *(int/combo)* — **Implementation**: LOCAL lens-fringe style, only active when Override Chromatic Aberration is enabled — the same shared `EFX_CA_Fringe` family the framework's Chromatic Aberration Implementation routes to (RGB Shift translates the red/blue channels radially, Radial Zoom scales them about the screen center, Spectral Dispersion sweeps a 7-wavelength prism-style dispersion, Spectral Fringe sweeps an 8-tap wavelength spread along the radial direction, Lens Profile applies the physical radial model). Items: None / RGB Shift / Radial Zoom / Spectral Dispersion / Spectral Fringe / Lens Profile. None costs nothing: the fringe signal short-circuits to exactly zero before any chromatic-aberration sampling happens. The fringe applies only where the reflections actually contribute (the composite's reflection-weight gate).
-- **`EFX_SSR_CAStrength`** *(float/slider)* — **CA Strength**: LOCAL override of the framework's CA Strength — displacement magnitude of the selected chromatic-aberration style; 0 disables the fringing entirely. Range 0–1, step 0.01.
-- **`EFX_SSR_CASpread`** *(float/slider)* — **CA Spread**: LOCAL override for the framework's CA Spread (the spatial spread of the chromatic-aberration fringe) — 1.0 (the default) keeps each style's calibrated displacement, higher values widen the fringe area, lower values tighten it. Applies only while Override Chromatic Aberration is enabled; otherwise the framework global on control texel 9 is inherited. Range 0–2, step 0.01.
+- **`EFX_SSR_OverrideCA`** *(bool)* — **Override Chromatic Aberration**: when enabled, this effect applies its own lens fringe inside the reflection contribution region; otherwise it inherits the Framework's full-screen fringe.
+- **`EFX_SSR_CA`** *(int/combo)* — **Implementation**: local lens-fringe style, only active when Override Chromatic Aberration is enabled. Items: None / RGB Shift / Radial Zoom / Spectral Dispersion / Spectral Fringe / Lens Profile.
+- **`EFX_SSR_CAStrength`** *(float/slider)* — **CA Strength**: local displacement magnitude; 0 disables fringing.
+- **`EFX_SSR_CASpread`** *(float/slider)* — **CA Spread**: local spatial spread of the fringe; 1.0 keeps calibrated displacement.
 
 ### Debanding & Dithering / Debug
-Standard shared-contract groups (Override toggles first). Debug view 6 = Reflection radiance (R) / hit confidence (G) / state code (B).
+Standard shared-contract groups (Override toggles first). Debug view 6 = reflection radiance (R), hit confidence (G) and state code (B).
 
 ### Private resources
-`EFX_SSR_Temporal` (full-res RGBA16F, the Estimate output — RGB = reflection radiance, A = resolved region factor), `EFX_SSR_HitNormals` (full-res RG16F, octahedral trace normals for the normal-aware filter), `EFX_SSR_RTF` (full-res RG8, the Conservative core's thickness/roughness prepass — R = the frame-stable thickness-continuity walk, G = the color-gradient roughness), and `EchelonFX_ReflectionHistory` (full-res RGBA16F frame-tagged shared bus history, declared once in `EchelonFX_RayTracing.fxh`). The 4-pass chain: SSRThickness (the RTF prepass, early-outing for the other five implementations) → SSREstimate (march + temporal resolve) → SSRComposite (per-implementation Fresnel + the conservation identity `lerp(src, spec/c, c)` via `EFX_CompositeMasked`) → SSRStoreHistory (frame tag).
+`EFX_SSR_Temporal` (full-resolution RGBA16F estimate output), `EFX_SSR_HitNormals` (full-resolution RG16F octahedral trace normals), `EFX_SSR_RTF` (full-resolution RG8 conservative thickness/roughness prepass), and `EchelonFX_ReflectionHistory` (full-resolution RGBA16F frame-tagged shared history). The four-pass chain is SSRThickness → SSREstimate → SSRComposite → SSRStoreHistory.
 
 ### Composite model
-The conservation identity is completed for all six implementations: the blend weight carries the layer's own magnitude (c = saturate(peak(spec))) and the replacement layer is the peak-normalized color, so `blended = src·(1−w·c) + spec·w` — energy-conserving, HDR-safe, and structurally incapable of darkening the receiver (a dark hit tints, a miss leaves the source bit-identical). Per-implementation depth fades follow each reference's own law (the stochastic late ramp, the exponential `saturate(1 − d/0.8)` from depth 0, the glossy `1 − pow(d, ITM(0.8))`, the conservative linear back-to-source past 0.9; the adaptive and linear references have no composite-side fade). Receiver boundaries are per-implementation too (0.85 stochastic, 0.8 exponential, 0.99 glossy, 0.999 adaptive/linear/conservative). The spatial filter's taps are coverage-weighted (a miss contributes nothing to either sum, the premultiplied-blur principle).
+The composite uses coverage-weighted reflection contribution and preserves the source at zero reflection weight. Depth fades, receiver boundaries and spatial-filter coverage follow the selected implementation's specific acceptance model.

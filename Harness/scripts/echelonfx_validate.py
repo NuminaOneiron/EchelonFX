@@ -1424,6 +1424,84 @@ def validate(root: Path) -> dict[str, Any]:
                     color_tone_source_for_selectors) is not None,
           "EFX_ColorTone_LUTProfile must bind to EFX_CATALOG_LUT_ITEMS")
 
+    ao_source_for_selectors = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
+    framework_source_for_selectors = (group / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
+    hdr_source_for_selectors = (group / "Color" / "EchelonFX_HDR.fx").read_text(encoding="utf-8")
+    effect_catalog_doc = (group / "EFFECT_CATALOG.md").read_text(encoding="utf-8")
+
+    ao_items = [
+        "Compact SSAO", "Horizon-Weighted SSAO", "Short-Range Contact AO",
+        "Depth-Bilateral AO", "Multi-Radius SSAO", "Ground-Truth GTAO",
+        "HBAO+", "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO", "Multi-Layer GTAO",
+    ]
+    grain_items = [
+        "None", "Emulsion", "Energy Conservative", "Digital Sensor",
+        "Gaussian Multiplicative", "Rotated Perlin", "Density Perlin",
+        "Simplex Gradient", "Quantized Halide", "Correlated Grain",
+    ]
+    hdr_items = ["Highlight Expansion", "Adaptive Normalization", "Guided Range Recovery"]
+    check(selector_items(ao_source_for_selectors, "EFX_AO_Implementation") == ao_items,
+          "Ambient Occlusion selector must retain the ten source-ordered deterministic implementation choices")
+    check(selector_items(framework_source_for_selectors, "EFX_Framework_GrainImplementation") == grain_items,
+          "Framework Film Grain selector must retain the ten source-ordered statistical models")
+    check(selector_items(hdr_source_for_selectors, "EFX_HDR_Implementation") == hdr_items,
+          "HDR selector must retain its three live implementation choices; None is not a selector entry")
+
+    def stable_mapping(source: str, function_name: str) -> dict[int, int]:
+        body = source.split("int " + function_name + "()", 1)[-1].split("\n}", 1)[0]
+        return {int(k): int(v) for k, v in re.findall(r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body)}
+
+    check(stable_mapping(ao_source_for_selectors, "EFX_AO_Implementation_Stable") ==
+          {0: 0, 1: 1, 2: 4, 3: 3, 4: 2, 5: 5, 6: 9, 7: 6, 8: 7, 9: 8},
+          "Ambient Occlusion's ranked UI choices must map to the intended stable internal estimator identifiers")
+    check(stable_mapping(hdr_source_for_selectors, "EFX_HDR_Implementation_Stable") ==
+          {0: 1, 1: 2, 2: 0},
+          "HDR's three live UI choices must map to the intended stable internal implementation identifiers")
+
+    ao_doc = effect_catalog_doc.split("## EchelonFX_AmbientOcclusion", 1)[-1].split("\n## ", 1)[0]
+    hdr_doc = effect_catalog_doc.split("## EchelonFX_HDR", 1)[-1].split("\n## ", 1)[0]
+    grain_doc = effect_catalog_doc.split("## EchelonFX_Framework", 1)[-1].split("\n## ", 1)[0]
+
+    def numbered_names(block: str, marker: str, stop: str) -> list[str]:
+        segment = block.split(marker, 1)[-1].split(stop, 1)[0]
+        names = []
+        for line in segment.splitlines():
+            match = re.match(r"^\s*\d+\.\s+(.*)$", line)
+            if match:
+                name = match.group(1).strip()
+                if name.startswith("**") and "**" in name[2:]:
+                    name = name.split("**", 2)[1]
+                else:
+                    name = re.split(r"\s*\(|\s+—\s+|:\s+", name, maxsplit=1)[0]
+                names.append(name.strip())
+        return names
+
+    check(numbered_names(ao_doc, "**Deterministic Implementation selector**", "**Ray Tracing Implementation selector**") == ao_items,
+          "EFFECT_CATALOG.md Ambient Occlusion deterministic option list must match the live selector order")
+    check(numbered_names(hdr_doc, "**Implementation selector**", "### HDR") == hdr_items,
+          "EFFECT_CATALOG.md HDR implementation list must match the live selector order")
+    grain_description = next((line for line in grain_doc.splitlines()
+                               if line.startswith("- **") and "EFX_Framework_GrainImplementation" in line), "")
+    grain_positions = [grain_description.find(name) for name in grain_items]
+    check(all(position >= 0 for position in grain_positions)
+          and grain_positions == sorted(grain_positions),
+          "EFFECT_CATALOG.md Framework Film Grain option list must match the live selector order")
+
+    reflection_headers = [
+        "Reflections : Surface Eligibility & Source",
+        "Reflections : Camera Projection",
+        "Reflections : Ray Geometry & Sampling",
+        "Reflections : Surface Reconstruction & Filtering",
+        "Reflections : Hit Confidence & Edge Validation",
+        "Reflections : Fresnel & Composite Response",
+    ]
+    reflection_source = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
+    reflection_actual = re.findall(r'ui_text\s*=\s*"\\n([^"]+)"', reflection_source)
+    reflection_doc = effect_catalog_doc.split("## EchelonFX_Reflections", 1)[-1]
+    check(all(name in reflection_actual and "### " + name in reflection_doc for name in reflection_headers),
+          "EFFECT_CATALOG.md Reflections subgroup headings must match all six live source subgroup labels")
+
+
     check("PNG tier family merges to one profile with detected tiers in ascending order" in catalog_source,
           "native catalog self-test must validate PNG-only LUT tier-family grouping")
     check("PNG tier family increments profile count once, not once per quality tier" in catalog_source,
