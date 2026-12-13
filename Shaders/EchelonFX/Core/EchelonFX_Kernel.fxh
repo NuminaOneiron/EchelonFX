@@ -281,12 +281,12 @@ static const float EFX_KERNEL_DEPTH_CULL  = 0.02;
 static const float EFX_KERNEL_DEPTH_BASELINE = 0.0; // standard whole-depth behavior (no UI exclusion)
 static const int   EFX_KERNEL_CA_MODE     = 0; // None
 static const float EFX_KERNEL_CA_STRENGTH = 0.1;
-static const float3 EFX_KERNEL_CA_LENS    = float3(1.0, 1.0, 2.0); // Lens Profile stub sentinel: red amplitude, blue amplitude, radial power. The lens shape is now hardcoded (the slider trio was retired); this constant is the framework's published stub and the framework-off fallback, kept verbatim for backward compatibility.
+static const float3 EFX_KERNEL_CA_LENS    = float3(1.0, 1.0, 2.0); // Lens Profile fallback: red amplitude, blue amplitude, radial power.
 static const int   EFX_KERNEL_BLEND_MODE  = 0; // Normal (effect's own regional composition)
 static const float EFX_KERNEL_OPACITY     = 1.0;
 // Compile-time fallback used when a local quality selector is set to Global
-// and the Framework quality provider is inactive. Keep Balanced as the
-// default; the harness compiles the concrete 0..3 tiers independently.
+// and the Framework quality provider is inactive. Balanced is the fallback
+// quality tier.
 #ifndef EFX_KERNEL_QUALITY
     #define EFX_KERNEL_QUALITY 1 // Balanced
 #endif
@@ -585,7 +585,7 @@ float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depth
     // The baseline mask dims the region below the depth-buffer baseline so
     // the excluded UI strip is always visible. At baseline 0 the band mask
     // returns 1 everywhere (nearBound <= 0 skips the near ramp), so the
-    // standard whole-depth view is bit-identical to the former form.
+    // the whole-depth range selects the complete depth interval.
     float baselineMask = EFX_DepthBandMask(d, depthBaseline, 1.0, depthCull);
     // For the named presets (Foreground/Midground/Background) the canonical
     // third is always highlighted and the baselineMask dims the excluded
