@@ -4631,9 +4631,9 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: each Ray Tracing : Advanced control must have at least one shader read site")
             check(all(consumer in src for consumer in advanced_consumers),
                   f"{eid}: Advanced controls must remain wired to their shared or implementation-specific consumers")
-        # Lighting-family overrides share one state contract. Turning a local
-        # override off resolves through the Framework; local image processing
-        # is then restricted to the effect's resolved depth/contribution region.
+        # Lighting-family overrides share one state contract. Effects that
+        # expose the global Ray Tracing override resolve it through RTState;
+        # screen-space Reflections instead use their own SSR traversal controls.
         lighting_override_contracts = {
             "EchelonFX_GlobalIllumination": (
                 "EFX_SSGI_",
@@ -4660,30 +4660,48 @@ def validate(root: Path) -> dict[str, Any]:
                 "!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence",
             ),
         }
-        if eid in lighting_override_contracts:
-            prefix, region_gate, scoped_dd_mask, motion_gate = lighting_override_contracts[eid]
+        for lighting_id, (prefix, region_gate, scoped_dd_mask, motion_gate) in lighting_override_contracts.items():
+            if eid != lighting_id:
+                continue
             normalized_source = re.sub(r"\s+", " ", src)
             check(
-                f"EFX_Kernel_DepthState({prefix}OverrideDepth" in normalized_source
-                and f"EFX_Kernel_PickI({prefix}OverrideBlend, {prefix}Blend" in normalized_source
-                and f"EFX_Kernel_PickF({prefix}OverrideBlend, {prefix}Opacity" in normalized_source,
+                re.search(r"EFX_Kernel_DepthState\s*\(\s*" + re.escape(prefix) + r"OverrideDepth", normalized_source) is not None
+                and re.search(r"EFX_Kernel_PickI\s*\(\s*" + re.escape(prefix) + r"OverrideBlend\s*,\s*" + re.escape(prefix) + r"Blend", normalized_source) is not None
+                and re.search(r"EFX_Kernel_PickF\s*\(\s*" + re.escape(prefix) + r"OverrideBlend\s*,\s*" + re.escape(prefix) + r"Opacity", normalized_source) is not None,
                 f"{eid}: Depth Buffer and Blending overrides must resolve through shared local-or-Framework state",
             )
             check(
-                f"EFX_Kernel_RTState({prefix}OverrideRT" in normalized_source
-                and f"EFX_Kernel_AdaptiveSamplingState({prefix}OverrideAS" in normalized_source,
-                f"{eid}: Ray Tracing and Adaptive Sampling must resolve through the shared local-or-Framework state",
+                re.search(r"EFX_Kernel_AdaptiveSamplingState\s*\(\s*" + re.escape(prefix) + r"OverrideAS", normalized_source) is not None,
+                f"{eid}: Adaptive Sampling must resolve through the shared local-or-Framework state",
+            )
+            if eid != "EchelonFX_Reflections":
+                check(
+                    re.search(r"EFX_Kernel_RTState\s*\(\s*" + re.escape(prefix) + r"OverrideRT", normalized_source) is not None,
+                    f"{eid}: Ray Tracing override must resolve through the shared Framework/local state",
+                )
+            else:
+                check(
+                    "EFX_SSR_ResolveQuality(quality, EFX_SSR_Implementation" in normalized_source
+                    and "EFX_SSR_RayLength" in normalized_source
+                    and "EFX_SSR_CameraTangentPair" in normalized_source,
+                    f"{eid}: SSR must retain its dedicated traversal quality, ray-length and camera-projection controls",
+                )
+            composite_contract = (
+                ("EFX_CompositeMasked(" in normalized_source
+                 and "compositeWeight" in normalized_source
+                 and "effectiveOpacity" in normalized_source)
+                if eid == "EchelonFX_Reflections"
+                else ("EFX_CompositeScoping(" in normalized_source and "EFX_CompositeMasked(" in normalized_source)
             )
             check(
                 region_gate in normalized_source
-                and f"EFX_Kernel_GrainState({prefix}OverrideGrain" in normalized_source
-                and f"EFX_Kernel_FilmGrainDelta({prefix}OverrideGrain" in normalized_source
-                and "EFX_CompositeScoping(" in normalized_source
-                and "EFX_CompositeMasked(" in normalized_source,
+                and re.search(r"EFX_Kernel_GrainState\s*\(\s*" + re.escape(prefix) + r"OverrideGrain", normalized_source) is not None
+                and re.search(r"EFX_Kernel_FilmGrainDelta\s*\(\s*" + re.escape(prefix) + r"OverrideGrain", normalized_source) is not None
+                and composite_contract,
                 f"{eid}: the depth/contribution region must scope lighting and local Film Grain output",
             )
             check(
-                f"EFX_Kernel_DebandDitherState({prefix}OverrideDD" in normalized_source
+                re.search(r"EFX_Kernel_DebandDitherState\s*\(\s*" + re.escape(prefix) + r"OverrideDD", normalized_source) is not None
                 and "EFX_Kernel_DebandDitherScoped(" in normalized_source
                 and scoped_dd_mask in normalized_source
                 and motion_gate in normalized_source,
@@ -4693,7 +4711,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel_source
                 and "s.enabled = overrideRT || (frameworkActive && texel7.x > 0.5);" in ray_tracing_state_source
                 and "s.rayLength = (frameworkActive && !overrideRT) ? texel7.y : localRayLength;" in ray_tracing_state_source
-                and "state.policy = overrideAdaptive ? clamp(localPolicy, 0, 3)" in adaptive_sampling_source
+                and re.search(r"state\.policy\s*=\s*overrideAdaptive\s*\?\s*clamp\(localPolicy,\s*0,\s*3\)", adaptive_sampling_source) is not None
                 and "if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in film_grain_source
                 and "float scope = saturate(activeRegion);" in kernel_source
                 and "if (scope > 0.0)" in kernel_source,
