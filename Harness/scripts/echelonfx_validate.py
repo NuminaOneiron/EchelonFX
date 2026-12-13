@@ -3387,14 +3387,20 @@ def validate(root: Path) -> dict[str, Any]:
                         projection_core = (group / "Core" / "EchelonFX_CameraProjection.fxh").read_text(encoding="utf-8")
                         ao_source_for_footprint = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
                         reflection_source_for_footprint = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
-                        check("float EFX_CameraProjection_TangentFootprintScale(" in projection_core
-                              and "normalLengthSquared <= 1.0e-8" in projection_core
-                              and "directionLengthSquared <= 1.0e-8" in projection_core
-                              and "0.0625" in projection_core
+                        footprint_helper = (
+                            projection_core.split("float EFX_CameraProjection_TangentFootprintScale(", 1)[1]
+                            .split("\\n}", 1)[0]
+                            if "float EFX_CameraProjection_TangentFootprintScale(" in projection_core else ""
+                        )
+                        check("max(dot(receiverNormal, receiverNormal), 1.0e-8)" in footprint_helper
+                              and "max(dot(sampleDirection, sampleDirection), 1.0e-20)" in footprint_helper
+                              and "rsqrt(max(normalScreenLengthSquared, 1.0e-20))" in footprint_helper
+                              and "0.0625" in footprint_helper
+                              and "if (" not in footprint_helper
                               and "EFX_CameraProjection_TangentFootprintScale" in src
                               and "EFX_CameraProjection_TangentFootprintScale" in ao_source_for_footprint
                               and "EFX_CameraProjection_TangentFootprintScale" in reflection_source_for_footprint,
-                              f"{eid}: GI, AO and Reflections must share the guarded receiver-tangent projection helper")
+                              f"{eid}: GI, AO and Reflections must share the finite, branchless receiver-tangent projection helper")
                         check("positionSpace == 1" in src and "positionSpace == 1" in ao_source_for_footprint
                               and "EFX_SSR_PositioningSpace == 1" in reflection_source_for_footprint,
                               f"{eid}: Receiver-Tangent must be opt-in; View Space remains the default mode")
