@@ -733,10 +733,11 @@ float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSp
     const float centerLogDepth = log2(safeCenterDepth);
 
     // The center sample is deliberately weighted four times as strongly as
-    // one neighbor. Neighbor weights are continuous and edge-aware, so the
-    // radius remains local to the current receiver near disocclusions.
-    float weightedLogScale = -centerLogDepth * 4.0;
-    float weightSum = 4.0;
+    // one neighbor. In a locally continuous surface, the four neighbors can
+    // therefore contribute up to half of the filtered radius; their weights
+    // fade continuously at depth discontinuities.
+    float weightedLogScale = -centerLogDepth * 2.0;
+    float weightSum = 2.0;
     const float2 pixel = ReShade::PixelSize;
 
     float leftDepth = EFX_SampleDepth(uv - float2(pixel.x, 0.0));
