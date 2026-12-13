@@ -770,26 +770,6 @@
           "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
         },
         {
-          "name": "EFX_SSGI_GatherOffsetHistory",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "R16F",
-          "pooled": false,
-          "firstPass": 1,
-          "lastPass": 9,
-          "purpose": "Per-frame R16F handoff of the temporally resolved deterministic-gather radius. Written by the Gather Offset Response pass, read by the estimator before generating gather taps, and copied into the persistent previous-frame metadata after estimation."
-        },
-        {
-          "name": "EFX_SSGI_GatherOffsetMetaHistory",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "RG16F",
-          "pooled": false,
-          "firstPass": 1,
-          "lastPass": 10,
-          "purpose": "Persistent previous-frame receiver metadata for the deterministic gather offset: R stores the previous receiver's normalized linearized depth and G stores its resolved depth-scaled radius. A separate fixed 1x1 RG16F resource stores the frame tag and epoch, avoiding a full-resolution tag channel. Never pooled."
-        },
-        {
           "name": "EFX_SSGI_History",
           "widthScale": 1,
           "heightScale": 1,
@@ -878,17 +858,6 @@
           "firstPass": 2,
           "lastPass": 5,
           "purpose": "Shared pooled full-resolution signed-contribution handoff. Each compatible effect writes its current contribution before its resolve/composite; the next effect overwrites it. It is accounted once here and is not persistent history."
-        },
-        {
-          "name": "EFX_SSGI_GatherOffsetFrameMeta",
-          "dimensionType": "fixed2d",
-          "width": 1,
-          "height": 1,
-          "format": "RG16F",
-          "pooled": false,
-          "firstPass": 1,
-          "lastPass": 10,
-          "purpose": "Fixed 1x1 persistent frame/epoch freshness record for the deterministic gather offset history. The response pass accepts previous-frame depth/radius samples only when both values match the immediately preceding frame; negative values invalidate history across ray-traced or diagnostic frames. Never pooled."
         }
       ],
       "qualityProfiles": {
@@ -921,7 +890,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather uses a full-resolution R16F current-frame offset handoff, a persistent full-resolution RG16F previous receiver-depth/radius history, and a fixed 1x1 RG16F frame/epoch freshness record. View/World offsets reproject the previous radius with Framework motion vectors and validate stored previous receiver depth per tap; Screen Space uses display-fixed history. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and consumed by diffuse GI, reflections, ambient occlusion, virtual lights, volumetric fog and volumetric dust. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (selected radiance/weight and receiver depth/frame/epoch/interface-version/mass metadata), plus a persistent RG16F octahedral receiver-normal history; budgets include the three declared full-resolution RGBA16F planes plus the GI current and persistent RG16F normal planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings. The shared USRR core owns four pooled full-resolution scratch targets: signed contribution (RGBA16F), selected candidate/represented-mass state (RGBA16F), accumulated candidate weight (R16F), and octahedral receiver normal (RG16F). They are reused serially by consumers and accounted once here rather than multiplied per effect. Persistent history stores selected radiance X and accumulated weight W; represented mass M is packed with the interface version in the separate RGBA16F metadata plane. GI additionally stores octahedral receiver-normal history for surface compatibility. This is a screen-space radiance reservoir, not path-level unbiased ReSTIR.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather computes its projected radius directly from the current receiver depth and uses a fixed quality loop bound. The 12-tap ring is ordered as six adjacent antipodal pairs, brightness/edge/frame-budget adaptation continuously fades outer pairs, and depth rejection uses a soft confidence ramp rather than a hard cutoff. The emitter gather uses deterministic paired annulus radii without per-pixel IGN jitter. View/World positioning also uses the shared RGBA16F GI radiance History for motion reprojection; Screen Space skips reprojection. Ray-traced temporal implementations continue to use that radiance history. The Light-Source Emitter Gather gathers absolute emitter radiance with a golden-ratio radial disc distribution. Framework-managed USRR is opt-in and consumed by diffuse GI, reflections, ambient occlusion, virtual lights, volumetric fog and volumetric dust. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (selected radiance/weight and receiver depth/frame/epoch/interface-version/mass metadata), plus a persistent RG16F octahedral receiver-normal history; budgets include the three declared full-resolution RGBA16F planes plus the GI current and persistent RG16F normal planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings. The shared USRR core owns four pooled full-resolution scratch targets: signed contribution (RGBA16F), selected candidate/represented-mass state (RGBA16F), accumulated candidate weight (R16F), and octahedral receiver normal (RG16F). They are reused serially by consumers and accounted once here rather than multiplied per effect. Persistent history stores selected radiance X and accumulated weight W; represented mass M is packed with the interface version in the separate RGBA16F metadata plane. GI additionally stores octahedral receiver-normal history for surface compatibility. This is a screen-space radiance reservoir, not path-level unbiased ReSTIR.",
       "budgetMiBByResolution": {
         "640x480": 24,
         "1280x720": 67,
