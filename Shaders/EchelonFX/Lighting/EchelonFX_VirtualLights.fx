@@ -237,7 +237,7 @@ uniform int EFX_VL_Light1PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses the base X/Y position in the aspect-corrected\n"
         "camera frustum at the selected normalized depth, so the light\n"
         "moves with the camera. Motion-Anchored uses that same base\n"
@@ -250,7 +250,7 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Mode; animation\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
         "offsets this base position."; > = float3(0.0, 0.0, 0.5);
 
 uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -606,7 +606,7 @@ uniform int EFX_VL_Light2PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses the base X/Y position in the aspect-corrected\n"
         "camera frustum at the selected normalized depth, so the light\n"
         "moves with the camera. Motion-Anchored uses that same base\n"
@@ -619,7 +619,7 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Mode; animation\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
         "offsets this base position."; > = float3(-0.4, 0.3, 0.6);
 
 uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -979,7 +979,7 @@ uniform int EFX_VL_Light3PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses the base X/Y position in the aspect-corrected\n"
         "camera frustum at the selected normalized depth, so the light\n"
         "moves with the camera. Motion-Anchored uses that same base\n"
@@ -992,7 +992,7 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Mode; animation\n"
+        "coordinate meaning depends on Positioning Space; animation\n"
         "offsets this base position."; > = float3(0.4, -0.3, 0.4);
 
 uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
