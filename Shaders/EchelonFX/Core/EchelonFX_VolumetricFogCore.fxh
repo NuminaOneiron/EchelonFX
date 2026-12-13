@@ -36,15 +36,10 @@ helpers. These implementations are parsed only by Volumetric Fog.
 //
 // SUPERSEDED: the world-anchored camera-motion compensation moved into the
 // centralized Positioning Space subsystem (the EFX_Spatial_ family in
-// Core/EchelonFX_RayTracing.fxh, built directly on the view-space
-// reconstruction contract that lives in the same header). The former
-// EFX_VCore_WorldSpaceOffset - the plain motion-vector compensation the
-// Volumetric Dust effect consumed - is retired: its canonical replacement is
-// EFX_Spatial_WorldOffset, which carries the same view-space compensation
-// contract plus the centralized positioning semantics (the three-space
-// selector, the frame-tag/epoch publication freshness, the sub-pixel ease-in
-// over pixel-quantized motion and the far-field parallax damping) and the
-// bounded anchor-integration step for texture-integrated World Space
+// EchelonFX_RayTracing.fxh). EFX_Spatial_WorldOffset supplies view-space
+// motion compensation together with the shared three-space selector,
+// frame-tag/epoch freshness checks, sub-pixel easing, far-field parallax
+// damping, and bounded anchor integration.ture-integrated World Space
 // anchors (EFX_Spatial_IntegrateAnchor, the Virtual Lights pattern). See
 // the Positioning Space subsystem header in EchelonFX_RayTracing.fxh for the
 // full contract (spaces, units, safe degradation, temporal stability).
