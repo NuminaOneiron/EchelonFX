@@ -158,7 +158,7 @@ jobs:
           failures=0
 
           run_audit() {
-            printf '\\n== %s ==\\n' "$*"
+            printf '\n== %s ==\n' "$*"
             "$@"
             status=$?
             if [[ "$status" -ne 0 ]]; then
