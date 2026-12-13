@@ -25,6 +25,9 @@ EchelonFX | Volumetric Noise and Ambient Sampling
 Hashing, value noise, and the 9-tap ambient scene estimate shared by
 Volumetric Dust and Virtual Lights.
 
+
+Include this header after EchelonFX_VolumetricCore.fxh.
+
 ===============================================================================*/
 
 
