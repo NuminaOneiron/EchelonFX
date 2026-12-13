@@ -3058,11 +3058,23 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
         if eid == "EchelonFX_Reflections":
             reflection_source = src.casefold()
+            ssr_annotations = {
+                name: annotation
+                for _uniform_type, name, annotation, _default in _scan_uniforms(src)
+            }
+
+            def normalized_ssr_tooltip(uniform_name: str) -> str:
+                annotation = ssr_annotations.get(uniform_name, "")
+                pieces = re.findall(r'"((?:\\.|[^"\\])*)"', annotation)
+                return re.sub(r"\\s+", " ", "".join(piece.replace(r"\\n", " ") for piece in pieces)).strip().casefold()
+
+            source_tooltip = normalized_ssr_tooltip("EFX_SSR_FOVSource")
+            fov_tooltip = normalized_ssr_tooltip("EFX_SSR_FieldOfView")
             check(selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"]
-                  and 'ui_tooltip = "Selects the camera field-of-view source.' in src
-                  and "camera field of view source is custom" in reflection_source
-                  and "camera field of view source is enabled" not in reflection_source,
-                  f"{eid}: camera FOV source must be a Framework/Custom selector with matching local-control tooltips")
+                  and "selects the camera field-of-view source" in source_tooltip
+                  and "camera field of view source is custom" in fov_tooltip
+                  and "camera field of view source is enabled" not in fov_tooltip,
+                  f"{eid}: Framework/Custom FOV tooltips must describe the local fallback accurately across wrapped UI lines")
         # Shared camera-projection radio subgroup contract. GI places its
         # camera projection after Gather & Response; the other lighting and
         # volumetric effects retain their reviewed post-response placement.
@@ -3234,7 +3246,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(src.count('ui_label = "Positioning Space"') == 3
                   and 'ui_label = "Position Space"' not in src
                   and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
-                  and "EFX_Spatial_IntegrateAnchor" in src,
+                  and "EFX_Spatial_IntegrateMotionAnchor" in src,
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
             check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
                   f"{eid}: Motion Vectors and Chromatic Aberration must follow Adaptive Sampling in that order")
@@ -3325,11 +3337,21 @@ def validate(root: Path) -> dict[str, Any]:
                         check(f"{impl_prefix}_CameraTangentPair(" in src,
                               f"{eid}: the resolved camera projection must feed the common ray path before implementation dispatch")
                     elif eid == "EchelonFX_AmbientOcclusion":
-                        check("EFX_AO_CameraTangentPair(" in src
-                              and "EFX_AO_FOVSource == 0" in src
-                              and "EFX_AO_FieldOfViewAxis == 1" in src
-                              and "rtState.cameraFov" not in src,
-                              f"{eid}: the AO-wide projection resolver must feed deterministic and ray-traced view-space reconstruction without a duplicate Ray Tracing FOV")
+                        ao_projection = src.split("void EFX_AO_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_AO_CameraTangentPair(" in src else ""
+                        check("EFX_CameraProjection_TangentPair(" in ao_projection
+                              and "EFX_AO_FOVSource, EFX_AO_FieldOfView" in ao_projection
+                              and "EFX_AO_FieldOfViewAxis" in ao_projection
+                              and src.count("EFX_AO_CameraTangentPair(") >= 3
+                              and "EFX_AO_RTRayFOV" not in src,
+                              f"{eid}: the shared Framework/Custom camera projection resolver must feed deterministic and ray-traced reconstruction without a duplicate RT-local FOV")
+                    elif eid == "EchelonFX_GlobalIllumination":
+                        gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
+                        check("EFX_CameraProjection_TangentPair(" in gi_projection
+                              and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
+                              and "EFX_SSGI_FieldOfViewAxis" in gi_projection
+                              and "EFX_SSGI_CameraTangentPair(" in src
+                              and "EFX_SSGI_RTCameraFOV" not in src,
+                              f"{eid}: the resolved Framework/Custom projection must feed every deterministic and ray-traced GI view-space reconstruction")
                     else:
                         check("rtState.cameraFov" in src,
                               f"{eid}: the resolved camera FOV must feed view-space reconstruction for every technique")
@@ -3349,8 +3371,8 @@ def validate(root: Path) -> dict[str, Any]:
             check(selector_items(src, "EFX_SSR_SurfaceTarget") == reflection_modes,
                   f"{eid}: Surface Target Mode must expose the six surface classes and both requested pair combinations")
             check(selector_items(src, "EFX_SSR_Implementation") == [
-                "Stochastic SSR", "Adaptive Thickness SSR", "Linear Trace SSR",
-                "Exponential Trace SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+                "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
+                "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
             ], f"{eid}: Surface Target Mode must be shared by all six reflection implementations")
             surface_gate = re.search(
                 r"float\s+EFX_SSR_SurfaceTargetGate\s*\(float3\s+normal\)\s*\{(?P<body>.*?)\n\}",
@@ -3507,9 +3529,9 @@ def validate(root: Path) -> dict[str, Any]:
                 check(primary == [f"Enable Virtual Light {slot}"],
                       f"{eid}: {category} must have only its enable toggle as a direct primary control")
                 light_response = next((controls for title, controls in sections
-                                       if title == f"{category} : Light Response"), [])
+                                       if title == f"{category} : Lighting"), [])
                 check(light_response == expected_light_response,
-                      f"{eid}: {category} Light Response controls must follow the specified visual-impact order")
+                      f"{eid}: {category} Lighting controls must follow the specified visual-impact order")
                 check(all(len(controls) >= 2 for _title, controls in sections),
                       f"{eid}: {category} must not contain a single-control subgroup")
 
@@ -4368,7 +4390,7 @@ def validate(root: Path) -> dict[str, Any]:
                           f"{eid}: volumetric resolver must disable surface-normal validation")
 
                 if eid == "EchelonFX_Reflections":
-                    check("float2 EFX_SSR_USRRNormalAt(" in src
+                    check("float3 EFX_SSR_USRRNormalAt(" in src
                           and "RenderTarget1 = EFX_SSR_HitNormals" in src,
                           "Reflections: reservoir compatibility must use the trace's receiver-normal MRT")
                 if eid == "EchelonFX_AmbientOcclusion":
@@ -4740,7 +4762,7 @@ def validate(root: Path) -> dict[str, Any]:
                       < _uniform_decl_pos(src, "int", "EFX_SSR_FOVSource")
                       < _uniform_decl_pos(src, "float", "EFX_SSR_FieldOfView")
                       < _uniform_decl_pos(src, "int", "EFX_SSR_FieldOfViewAxis")
-                      < _uniform_decl_pos(src, "int", "EFX_SSR_RayMarchingHeader")
+                      < _uniform_decl_pos(src, "int", "EFX_SSR_RTAdvancedHeader")
                       < _uniform_decl_pos(src, "float", "EFX_SSR_RayLength"),
                   f"{eid}: FOV source, FOV and axis must be in Camera Projection before ray geometry")
             # Hi-Z Conservative rewrite (D10): the reference's own pixel-scaled
@@ -4928,17 +4950,20 @@ def validate(root: Path) -> dict[str, Any]:
                   and "if (depthWeight < depthRejectResolved) continue;" not in src
                   and "const float depthRejectResolved = adaptiveState.skipLowDepthWeightThreshold;" in src,
                   f"{eid}: low-contribution depth samples must be rejectable before color sampling through a positive if-guard (never a dynamic continue - the suite's loop-shape discipline), with the threshold routed through the centralized Adaptive Sampling state (OFF -> framework global texel 9.z, ON -> the local slider)")
+            gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
             check("EFX_SSGI_RTCameraFOV" not in src
                   and "EFX_SSGI_CameraProjectionHeader" in src
                   and "EFX_SSGI_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, giTanV, giTanH)" in src
-                  and "EFX_SSGI_FOVSource == 0" in src
-                  and "EFX_SSGI_FieldOfViewAxis == 1" in src,
-                  f"{eid}: deterministic and ray-traced GI must share the restored camera-projection resolver")
+                  and "EFX_CameraProjection_TangentPair(" in gi_projection
+                  and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
+                  and "EFX_SSGI_FieldOfViewAxis" in gi_projection,
+                  f"{eid}: deterministic gather, SSIL normals and ray tracing must share the Framework/Custom camera-projection resolver")
             check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
                   and "EFX_RT_TemporalHistory(" in src
                   and "positionSpace != 2" in src
                   and "EFX_SSGI_CameraResponse" in src
-                  and "EFX_SSGI_HistoryPoint, gatherMotion" in src,
+                  and "EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint" in src
+                  and "motion, (float)EFX_SSGI_FrameCount" in src,
                   f"{eid}: View Space and its legacy preset alias must use validated motion reprojection")
             check("texture2D EFX_SSGI_GatherDepthHistory < pooled = false; >" in src
                   and "Format = R16F;" in src
@@ -4987,7 +5012,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(ssgi_categorized[:2] == ["EFX_SSGI_Implementation", "EFX_SSGI_Quality"], f"{eid}: 'Implementation' must be the first and 'Quality' the second categorized setting")
             check("Global Illumination : Gather & Response" in src
                   and "Global Illumination : Camera Projection" in src
-                  and "Global Illumination : Depth & Edge Rejection" in src
+                  and "Global Illumination : Depth & Edge Protection" in src
                   and "Global Illumination : Scene Adaptation & Protection" in src,
                   f"{eid}: the four primary UI section labels must describe response, camera projection, rejection, and scene adaptation")
             gi_positions = [_uniform_decl_pos(src, gi_type, gi_name) for gi_type, gi_name in (
@@ -5011,7 +5036,7 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality, Gather & Response, Camera Projection, Depth & Edge Rejection, and Scene Adaptation & Protection in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 27,
+            check(src.count('ui_category = "Global Illumination"') == 28,
                   f"{eid}: the Global Illumination parent category must contain its 27 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
