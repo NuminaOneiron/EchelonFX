@@ -420,7 +420,6 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
     if (sharpening > 0.0)
     {
         float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
-        float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
         // The unit-interval layout keeps its saturate so the Laplacian
         // overshoot can never leave the [0,1] occlusion domain; the
         // radiance/contrast layouts keep their documented extended/signed
