@@ -2659,9 +2659,11 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
                                                             EFX_AO_GrainAnchor, EFX_AO_GrainShadowReach, EFX_AO_GrainHighlightReach,
                                                             EFX_AO_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
     if (!depthState.usable)
+    {
         compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
         return;
+    }
     // The effect-specific diagnostic handoff: view 6 renders the estimator
     // intermediates the estimate pass stored in the payload slots. The
     // payload fetch is hoisted above the diagnostic branch so both forms
@@ -2670,8 +2672,10 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // executes per path, now written once).
     float4 stored4 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6)
+    {
         compositeOut = float4(stored4.rgb, 1.0);
         return;
+    }
     if (debugMode == 7)
     {
         // Indoor/Outdoor classifier diagnostic: visualizes the shared
