@@ -263,7 +263,7 @@ uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Response"; ui_tooltip =
+uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting Response"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -520,7 +520,7 @@ uniform float  EFX_VL_Light1CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "same per-feature CA Visibility pattern as the Adaptive\n"
         "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
-uniform int EFX_VL_Light1AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animation"; ui_tooltip =
+uniform int EFX_VL_Light1AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Animations"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure animation."; > = 0;
 
@@ -628,7 +628,7 @@ uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Response"; ui_tooltip =
+uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting Response"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -885,7 +885,7 @@ uniform float  EFX_VL_Light2CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "same per-feature CA Visibility pattern as the Adaptive\n"
         "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
-uniform int EFX_VL_Light2AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animation"; ui_tooltip =
+uniform int EFX_VL_Light2AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Animations"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure animation."; > = 0;
 
@@ -997,7 +997,7 @@ uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Response"; ui_tooltip =
+uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting Response"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -1254,7 +1254,7 @@ uniform float  EFX_VL_Light3CAVisibility < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "same per-feature CA Visibility pattern as the Adaptive\n"
         "Lens Sprite / Anamorphic / Vignette sliders)."; > = 0.0;
 
-uniform int EFX_VL_Light3AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animation"; ui_tooltip =
+uniform int EFX_VL_Light3AnimHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Animations"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure animation."; > = 0;
 
