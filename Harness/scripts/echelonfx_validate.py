@@ -2521,7 +2521,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "struct EFX_RT_VolumetricPT" not in rt_core,
           "base Ray-Tracing core must not retain the opt-in volumetric implementation bodies")
     spatial_api = (
-        "float3 EFX_Spatial_WorldOffset(float2 motionUV, bool motionValid,",
+        "float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,",
         "float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,",
         "float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)",
         "float2 EFX_Spatial_IntegrateAnchor(float2 accumulated, float2 motionUV,",
@@ -3126,8 +3126,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"]
                   and (eid not in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion")
                        or selector_items(src, projection_prefix + "PositioningSpace") ==
-                          ["View Space (Camera-Relative)", "World Space (Motion-Anchored)", "Screen Space (Display-Fixed)"]),
-                  f"{eid}: camera FOV and positioning selectors must retain the Framework/Custom, Vertical/Horizontal and View/World/Screen contracts")
+                          ["View Space (Camera-Relative)", "Legacy Preset (same as View Space)", "Screen Space (Display-Fixed)"]),
+                  f"{eid}: camera FOV and sampling-footprint selectors must retain Framework/Custom, Vertical/Horizontal and View/Legacy-alias/Screen choices")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
                 'ui_label = "Camera Field of View"',
