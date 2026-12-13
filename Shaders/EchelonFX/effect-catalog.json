@@ -92,8 +92,9 @@
     "renderingPerformance": {
       "adaptiveSamplingImplemented": [
         "EchelonFX_AmbientOcclusion",
-        "EchelonFX_Reflections",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_Reflections",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
       ],
@@ -119,8 +120,7 @@
         "DRR",
         "game geometry occlusion culling"
       ],
-      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution.",
-      "adaptiveSamplingRemovedNote": "The volumetric rebuild reinstated VolumetricFog's Adaptive Sampling group (the shared Override-first contract) and added VolumetricDust's; both scale their scattered-spiral and path-march budgets through the shared EFX_AdaptiveSampleCount helper."
+      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution."
     },
     "depthBufferControl": {
       "presets": [

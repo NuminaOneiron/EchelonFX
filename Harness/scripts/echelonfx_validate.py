@@ -2875,12 +2875,16 @@ def validate(root: Path) -> dict[str, Any]:
     eligibility = framework_contract.get("chromaticAberrationEligibility", {})
     check(set(eligibility.get("capable", [])) == {e.get("id") for e in effects if isinstance(e, dict) and e.get("chromaticAberrationCapable") is True}, "catalog chromatic-aberration eligibility list must match the per-effect capability flags")
     performance_contract = catalog.get("sharedContracts", {}).get("renderingPerformance", {})
-    # The adaptive-sampling roster: every effect that resolves a sampling
-    # policy through EFX_AdaptiveSampleCount (the fog rebuild and the dust
-    # path-traced layer rejoined the roster with their own local Adaptive
-    # Sampling groups; the former Round-8 removal was superseded by the
-    # volumetric rebuild).
-    expected_adaptive_effects = ["EchelonFX_AmbientOcclusion", "EchelonFX_Reflections", "EchelonFX_GlobalIllumination", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"]
+    # The adaptive-sampling roster: every effect that resolves its local or
+    # inherited policy through the shared bounded sample-count contract.
+    expected_adaptive_effects = [
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_Reflections",
+        "EchelonFX_VirtualLights",
+        "EchelonFX_VolumetricDust",
+        "EchelonFX_VolumetricFog",
+    ]
     check(performance_contract.get("adaptiveSamplingImplemented") == expected_adaptive_effects, "catalog must list exactly the effects that implement adaptive sample policies")
     check(performance_contract.get("defaultSamplingPolicy") == "Fixed Quality", "catalog must record Fixed Quality as the compatibility default")
     frame_contract = performance_contract.get("frameTimeSource", {})

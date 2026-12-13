@@ -767,7 +767,8 @@
           "pooled": false,
           "firstPass": 0,
           "lastPass": 2,
-          "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
+          "purpose": "Shared Lighting-family scene mip pyramid declared in Core/EchelonFX_RayTracingSceneBus.fxh and written by GI's SSGISceneCopy pass. It is half-resolution RGBA16F with six generated mip levels; Reflections can consume it later in the effect chain when the frame-tag freshness check succeeds.",
+          "mipChainFactor": 1.3330078125
         },
         {
           "name": "EFX_SSGI_History",
@@ -776,8 +777,8 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 4,
-          "purpose": "Persistent GI radiance history used only by the stochastic ray-traced temporal implementations (Temporal Diffuse Rays and Glossy VNDF Rays). RGB stores indirect radiance and A stores the positive frame tag when one of those temporal paths is active; inactive, diagnostic and invalid frames write a negative tag. Deterministic screen-space gather does not read or write this radiance history. Never pooled."
+          "lastPass": 3,
+          "purpose": "Persistent RGBA16F history for Temporal Diffuse Rays and Glossy VNDF Rays. SSGIEstimate reads the previous frame and SSGIStoreHistory writes the current result. RGB stores indirect radiance; A stores the frame tag. Never pooled."
         },
         {
           "name": "EFX_SSGI_Temporal",
@@ -785,9 +786,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 2,
-          "lastPass": 5,
-          "purpose": "Per-frame temporal handoff of the Temporal Diffuse Rays implementation: RGB = accumulated raw indirect radiance, A = resolved region factor (or the effect-diagnostic intermediates on diagnostic frames). Written by the estimate pass, read by the composite pass."
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Per-frame RGBA16F handoff written by SSGIEstimate and consumed by SSGIComposite. RGB stores the current or temporally resolved GI radiance; A carries the contribution-region factor and diagnostic payload. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_Resolved",
@@ -795,29 +796,7 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 3,
-          "lastPass": 4,
           "purpose": "Per-frame diffuse-GI reservoir resolve scratch: RGB is the depth-validated spatiotemporal radiance estimate and A is bounded effective sample mass. Fully rewritten after the raw GI estimate; safe for pooling."
-        },
-        {
-          "name": "EchelonFX_USRR_History",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "RGBA16F",
-          "pooled": false,
-          "firstPass": 3,
-          "lastPass": 5,
-          "purpose": "Persistent diffuse-GI reservoir history: RGB stores the selected radiance candidate X and A stores accumulated candidate weight W. Represented sample mass M is packed with the history-interface version in the separate metadata plane. Read by resolve before it is overwritten after compositing. Never pooled."
-        },
-        {
-          "name": "EchelonFX_USRR_HistoryMeta",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "RGBA16F",
-          "pooled": false,
-          "firstPass": 3,
-          "lastPass": 6,
-          "purpose": "Persistent diffuse-GI receiver metadata: X = linearized receiver depth, Y = frame tag, Z = frame epoch, W = packed history-interface version plus represented sample mass M. Rejects disocclusion, stale frames, incompatible metadata and unsupported history. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_Weights",
@@ -825,8 +804,6 @@
           "heightScale": 1,
           "format": "R16F",
           "pooled": true,
-          "firstPass": 3,
-          "lastPass": 4,
           "purpose": "Per-frame weighted-reservoir candidate weight sum W, paired via MRT with selected radiance/represented mass. Used to reconstruct GI and copied into persistent history after compositing. Safe for pooling."
         },
         {
@@ -835,19 +812,7 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": true,
-          "firstPass": 2,
-          "lastPass": 3,
           "purpose": "Shared pooled octahedral receiver-normal scratch written by GI and Virtual Lights before their reservoir resolves. It is overwritten per consumer; persistent normal history remains effect-specific."
-        },
-        {
-          "name": "EchelonFX_SSGI_USRR_HistoryNormal",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "RG16F",
-          "pooled": false,
-          "firstPass": 3,
-          "lastPass": 7,
-          "purpose": "Persistent octahedral receiver-normal history, reprojected with the GI reservoir. Rejects temporal candidates whose surface orientation is incompatible. Never pooled."
         },
         {
           "name": "EchelonFX_USRR_Current",
@@ -855,53 +820,59 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 2,
-          "lastPass": 5,
           "purpose": "Shared pooled full-resolution signed-contribution handoff. Each compatible effect writes its current contribution before its resolve/composite; the next effect overwrites it. It is accounted once here and is not persistent history."
         },
         {
-          "name": "EchelonFX_SSGI_GatherHistory",
-          "dimensionType": "scaled2d",
+          "name": "EFX_SSGI_GatherDepthHistory",
           "widthScale": 1,
           "heightScale": 1,
-          "format": "RGBA16F",
+          "format": "R16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 9,
-          "notes": "Persistent deterministic-gather radiance history. RGB stores the motion-reprojectable temporally resolved gather payload; A stores the exact writing-frame tag. Never pooled."
+          "lastPass": 4,
+          "purpose": "Persistent full-resolution previous-frame receiver-depth history for deterministic View/World gather radius stabilization. Read by SSGIEstimate and written by SSGIStoreGatherDepth. The matching frame, epoch and positioning-space contract is stored in the 1x1 GatherFrameMeta record. Never pooled."
         },
         {
-          "name": "EchelonFX_SSGI_GatherHistoryMeta",
-          "dimensionType": "scaled2d",
-          "widthScale": 1,
-          "heightScale": 1,
+          "name": "EFX_SSGI_GatherFrameMeta",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 9,
-          "notes": "Persistent deterministic-gather receiver metadata paired with GatherHistory: R linear depth, G frame tag, B frame epoch, A metadata interface version. Used for per-tap depth rejection and stale-history prevention. Never pooled."
+          "lastPass": 5,
+          "purpose": "Persistent 1x1 RGBA16F metadata record for GatherDepthHistory: frame tag, epoch, Positioning Space and a valid-history flag. Read by SSGIEstimate and written by SSGIStoreGatherFrameMeta. Never pooled."
         }
       ],
       "qualityProfiles": {
         "Performance": {
           "samples": 4,
           "rtRays": 1,
-          "rtSteps": 8
+          "rtSteps": 8,
+          "ssilRays": 4,
+          "ssilSteps": 6
         },
         "Balanced": {
           "samples": 6,
           "rtRays": 2,
-          "rtSteps": 10
+          "rtSteps": 12,
+          "ssilRays": 8,
+          "ssilSteps": 10
         },
         "Quality": {
           "samples": 8,
-          "rtRays": 3,
-          "rtSteps": 12
+          "rtRays": 4,
+          "rtSteps": 16,
+          "ssilRays": 12,
+          "ssilSteps": 14
         },
         "Ultra": {
           "samples": 12,
-          "rtRays": 4,
-          "rtSteps": 16
+          "rtRays": 8,
+          "rtSteps": 24,
+          "ssilRays": 16,
+          "ssilSteps": 20
         }
       },
       "assets": [],
@@ -912,7 +883,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder. Ray-traced Temporal Diffuse Rays uses the two full-resolution RGBA16F stores (per-frame handoff + frame-tagged radiance history); deterministic gather computes its depth-projected radius within the estimator using a fixed five-tap, one-pixel, edge-aware spatial blend in log-radius space. The spatial radius filter uses current-frame depth; temporal stabilization is provided separately by the dedicated gather radiance history and motion-vector reprojection. View/World positioning applies inverse-depth projection; Screen Space uses Gather Radius directly. Only stochastic ray-traced temporal implementations use the shared RGBA16F GI radiance History for motion reprojection. The Light-Source Emitter Gather retains its original golden-ratio radial disc distribution. Framework-managed USRR is opt-in and consumed by diffuse GI, reflections, ambient occlusion, virtual lights, volumetric fog and volumetric dust. Its pooled full-resolution RGBA16F resolve scratch is accompanied by two persistent full-resolution RGBA16F history planes (selected radiance/weight and receiver depth/frame/epoch/interface-version/mass metadata), plus a persistent RG16F octahedral receiver-normal history; budgets include the three declared full-resolution RGBA16F planes plus the GI current and persistent RG16F normal planes, add the pre-USRR baseline to their exact declared footprint, and retain a small headroom margin without assuming pooling savings. The shared USRR core owns four pooled full-resolution scratch targets: signed contribution (RGBA16F), selected candidate/represented-mass state (RGBA16F), accumulated candidate weight (R16F), and octahedral receiver normal (RG16F). They are reused serially by consumers and accounted once here rather than multiplied per effect. Persistent history stores selected radiance X and accumulated weight W; represented mass M is packed with the interface version in the separate RGBA16F metadata plane. GI additionally stores octahedral receiver-normal history for surface compatibility. This is a screen-space radiance reservoir, not path-level unbiased ReSTIR. Deterministic gather shadowing keeps the original depth falloff and adaptive acceptance threshold but replaces the binary per-tap depth gate with a smoothstep feather controlled by Gather Shadow Feather; Gather Shadow Influence scales the strength of that depth-derived attenuation. The controls change only sample contribution, not Gather Radius, sample positions, sample count, or texture allocation. Deterministic gather optionally accumulates motion-reprojected radiance through a dedicated RGBA16F history plus RGBA16F receiver-depth/frame/epoch metadata texture; it is isolated from the stochastic RT history and controlled by Gather Temporal Stability, Gather Motion Decay and Gather History Depth Tolerance. Gather Shadow Feather and Gather Shadow Influence are grouped under Gather Geometry & Radiance Response.",
+      "notes": "Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F temporal surfaces (the RT radiance history and per-frame estimate/composite handoff), a full-resolution R16F previous-frame gather-depth surface, and a 1x1 RGBA16F gather frame/epoch/positioning metadata record. These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The four shared radiance-reservoir scratch surfaces (Current, NormalCurrent, Resolved and Weights) are accounted once in this group-level policy and reused by compatible AO, Reflections, Virtual Lights, Fog and Dust techniques; those consumers keep their own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR.",
       "budgetMiBByResolution": {
         "640x480": 24,
         "1280x720": 67,
@@ -1904,8 +1875,10 @@
     "adaptiveSampling": {
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
-        "EchelonFX_Reflections",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_Reflections",
+        "EchelonFX_VirtualLights",
+        "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
       ],
       "default": "Fixed Quality",
@@ -1914,7 +1887,7 @@
       "frameTimeGpuOnly": false,
       "changesBackbufferResolution": false,
       "dynamicVrs": false,
-      "notes": "Sample-count controls reduce optional per-effect work only; no driver/game/display controls. Quality/resource estimates are static and must be profiled on hardware."
+      "notes": "The six effects listed in implementedEffects route sample and march budgets through the shared bounded adaptive-sampling contract. The Framework master switch and policy are inherited unless the effect's local Override Adaptive Sampling is enabled. Fixed Quality remains the default. Frame-time adaptation uses ReShade frametime in milliseconds and does not measure GPU time or allocate private intermediate textures."
     },
     "effectLocalMultiResolution": {
       "examples": [

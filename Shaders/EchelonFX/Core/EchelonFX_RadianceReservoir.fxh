@@ -44,12 +44,10 @@ a complete material buffer, or off-screen scene geometry.
 // in A; NormalCurrent (RG16F) carries octahedral receiver normals for surface
 // consumers; Resolved (RGBA16F) carries selected candidate X and represented
 // sample mass M in A; Weights (R16F) carries accumulated candidate weight W.
-// Persistent History (RGBA16F, unpooled): RGB = selected candidate X, A = W.
-// Persistent HistoryMeta (RGBA16F, unpooled): X = receiver depth, Y = frame
-// tag, Z = frame epoch, W = packed interface version + represented mass M.
-// GI uses the core-owned persistent history; every other consumer owns an
-// effect-prefixed history. Scratch is shared because ReShade executes effect
-// techniques serially, and each consumer resolves before the next overwrites it.
+// Persistent radiance, weight, receiver-depth and normal histories are
+// effect-owned and use effect-prefixed resource names. The shared core declares
+// only per-frame scratch surfaces; ReShade executes effect techniques serially,
+// so each consumer resolves before the next technique overwrites them.
 // ---------------------------------------------------------------------------
 // Shared current-contribution handoff. Each consumer writes this texture,
 // resolves immediately, composites, and only then does the next effect run.
@@ -68,8 +66,8 @@ sampler2D EFX_USRR_CurrentPoint
 };
 
 // Shared octahedral receiver-normal scratch for surface-bound consumers that
-// reconstruct normals during a prepass/estimate pass (currently GI and
-// Virtual Lights). It is overwritten by each consumer before its resolve.
+// reconstruct normals during a prepass/estimate pass (currently Virtual
+// Lights). It is overwritten by each consumer before its resolve.
 texture2D EchelonFX_USRR_NormalCurrent < pooled = true; >
 {
     Width = BUFFER_WIDTH;
@@ -111,31 +109,7 @@ sampler2D EFX_USRR_WeightsPoint
 
 
 
-texture2D EchelonFX_USRR_History < pooled = false; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RGBA16F;
-};
-sampler2D EFX_USRR_HistoryPoint
-{
-    Texture = EchelonFX_USRR_History;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
 
-texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >
-{
-    Width = BUFFER_WIDTH;
-    Height = BUFFER_HEIGHT;
-    Format = RGBA16F;
-};
-sampler2D EFX_USRR_HistoryMetaPoint
-{
-    Texture = EchelonFX_USRR_HistoryMeta;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
 
 static const float EFX_USRR_MAX_RESERVOIR_MASS = 8.0;
 // Increment when the history channel layout or interpretation changes.
