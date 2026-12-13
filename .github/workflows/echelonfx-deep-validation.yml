@@ -159,8 +159,11 @@ jobs:
 
           run_audit() {
             printf '\n== %s ==\n' "$*"
-            "$@"
-            status=$?
+            if "$@"; then
+              status=0
+            else
+              status=$?
+            fi
             if [[ "$status" -ne 0 ]]; then
               echo "::error::Audit failed (exit $status): $*"
               failures=$((failures + 1))
@@ -186,8 +189,11 @@ jobs:
             echo "::error::Could not create the Harness report directory"
             failures=$((failures + 1))
           else
-            bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json
-            status=$?
+            if bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json; then
+              status=0
+            else
+              status=$?
+            fi
             if [[ "$status" -ne 0 ]]; then
               echo "::error::Register-pressure report generation failed (exit $status)"
               failures=$((failures + 1))

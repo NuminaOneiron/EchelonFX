@@ -1489,7 +1489,7 @@ def validate(root: Path) -> dict[str, Any]:
         body = source.split("int " + function_name + "()", 1)[-1].split("\n}", 1)[0]
         return {int(k): int(v) for k, v in re.findall(r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body)}
     
-    def tooltip_text(source: str, uniform_name: str) -> str:
+    def get_uniform_tooltip_text(source: str, uniform_name: str) -> str:
         annotation = next((annotation for _type, name, annotation, _default in _scan_uniforms(source)
                            if name == uniform_name), "")
         match = re.search(r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);', annotation, re.S)
@@ -1504,7 +1504,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(stable_mapping(ao_source_for_selectors, "EFX_AO_RTImplementation_Stable") ==
           {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
           "Ambient Occlusion's ranked ray-tracing choices must map to the intended stable internal estimator identifiers")
-    ao_tooltip = tooltip_text(ao_source_for_selectors, "EFX_AO_Implementation")
+    ao_tooltip = get_uniform_tooltip_text(ao_source_for_selectors, "EFX_AO_Implementation")
     check(len(ao_tooltip.splitlines()) <= 4 and "********" not in ao_tooltip and "EchelonFX | Ambient Occlusion" not in ao_tooltip,
           "Ambient Occlusion Implementation tooltip must be concise and describe only the selector")
     check(stable_mapping(hdr_source_for_selectors, "EFX_HDR_Implementation_Stable") ==
@@ -2064,7 +2064,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));" in virtual_lights_source
           and "EFX_AdaptiveSampleCount(baseSteps, 3, samplingPolicyResolved" in virtual_lights_source,
           "Virtual Lights Quality must map Performance/Balanced/Quality/Ultra to 4/6/8/12 march steps before adaptive budgeting")
-    vl_enable_tooltip = tooltip_text(virtual_lights_source, "EFX_VL_Enable")
+    vl_enable_tooltip = get_uniform_tooltip_text(virtual_lights_source, "EFX_VL_Enable")
     check(len(vl_enable_tooltip.splitlines()) <= 4 and "********" not in vl_enable_tooltip and "EchelonFX | Virtual Lights" not in vl_enable_tooltip,
           "Virtual Lights master-enable tooltip must be concise and describe the effect rather than use a banner")
     check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            selectedEnable,") == 1
@@ -4720,7 +4720,7 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_VirtualLights":
             vl_body = _function_body_text(src, "EFX_VL_CompositeBody") or ""
             position_space_tooltips = [
-                tooltip_text(src, f"EFX_VL_Light{slot}Space") for slot in (1, 2, 3)
+                get_uniform_tooltip_text(src, f"EFX_VL_Light{slot}Space") for slot in (1, 2, 3)
             ]
             check(all(value and len(value.splitlines()) <= 6 for value in position_space_tooltips)
                   and len(set(position_space_tooltips)) == 1
