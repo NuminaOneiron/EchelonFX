@@ -84,9 +84,9 @@ sampler2D EFX_VL_USRR_HistoryNormalPoint
 
 
 // ===========================================================================
-// World-anchor integration textures: 3x1 RGBA16F, one texel per light.
-// Texel N.xy accumulates the motion-compensated screen offset (UV units)
-// for light N+1 while it is world-anchored; non-world anchors snap to 0.
+// Motion-anchor integration textures: 3x1 RGBA16F, one texel per light.
+// Texel N.xy accumulates the 2D motion-compensated screen offset (UV units)
+// for light N+1 while it is Motion-Anchored; View/Screen anchors snap to 0.
 // The pre-pass reads the history, writes the current state and a save pass
 // copies it back (the suite's pivot-tracker ping-pong - a pass never samples
 // its own render target).
@@ -227,7 +227,7 @@ uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_la
         "Toggle the first virtual light source on or off. When off,\n"
         "the light's positioning, animation, illumination and\n"
         "occlusion march are all bypassed for this slot (no shader\n"
-        "cost beyond the enable check), and its world-anchor\n"
+        "cost beyond the enable check), and its motion-anchor\n"
         "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light1PositioningHeader <
@@ -237,12 +237,16 @@ uniform int EFX_VL_Light1PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space of the light's Position. View Space\n"
-        "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
-        "view frustum and Z is the normalized depth plane, so the\n"
-        "light moves with the camera."; > = 0;
+uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space uses the base X/Y position in the aspect-corrected\n"
+        "camera frustum at the selected normalized depth, so the light\n"
+        "moves with the camera. Motion-Anchored uses that same base\n"
+        "view-space position plus a persistent 2D screen-UV motion\n"
+        "offset from the Framework provider. This can reduce visible\n"
+        "drift, but it is only an optical-flow approximation, not an\n"
+        "absolute 3D World Space position. Invalid or stale vectors\n"
+        "fall back to the View Space anchor. Screen Space maps X/Y\n"
+        "directly to display coordinates and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -257,11 +261,11 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable Virtual Lights on, this light enabled with\n"
-        "nonzero Intensity, Positioning Space = World Space, and\n"
-        "the Framework's Motion Vectors provider enabled and\n"
-        "publishing valid current-frame vectors."; > = 1.0;
+        "Scales this light's persistent 2D motion-anchor offset. It is\n"
+        "used only in Motion-Anchored mode and requires this light to\n"
+        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
+        "Motion Vectors. This reduces screen drift; it does not create\n"
+        "a true 3D World Space position."; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -592,7 +596,7 @@ uniform bool  EFX_VL_Light2Enable       < ui_category = "Virtual Light 2"; ui_la
         "Toggle the second virtual light source on or off. When\n"
         "off, the light's positioning, animation, illumination and\n"
         "occlusion march are all bypassed for this slot (no shader\n"
-        "cost beyond the enable check), and its world-anchor\n"
+        "cost beyond the enable check), and its motion-anchor\n"
         "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light2PositioningHeader <
@@ -602,12 +606,16 @@ uniform int EFX_VL_Light2PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space of the light's Position. View Space\n"
-        "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
-        "view frustum and Z is the normalized depth plane, so the\n"
-        "light moves with the camera."; > = 0;
+uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space uses the base X/Y position in the aspect-corrected\n"
+        "camera frustum at the selected normalized depth, so the light\n"
+        "moves with the camera. Motion-Anchored uses that same base\n"
+        "view-space position plus a persistent 2D screen-UV motion\n"
+        "offset from the Framework provider. This can reduce visible\n"
+        "drift, but it is only an optical-flow approximation, not an\n"
+        "absolute 3D World Space position. Invalid or stale vectors\n"
+        "fall back to the View Space anchor. Screen Space maps X/Y\n"
+        "directly to display coordinates and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -622,11 +630,11 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable Virtual Lights on, this light enabled with\n"
-        "nonzero Intensity, Positioning Space = World Space, and\n"
-        "the Framework's Motion Vectors provider enabled and\n"
-        "publishing valid current-frame vectors."; > = 1.0;
+        "Scales this light's persistent 2D motion-anchor offset. It is\n"
+        "used only in Motion-Anchored mode and requires this light to\n"
+        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
+        "Motion Vectors. This reduces screen drift; it does not create\n"
+        "a true 3D World Space position."; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -961,7 +969,7 @@ uniform bool  EFX_VL_Light3Enable       < ui_category = "Virtual Light 3"; ui_la
         "Toggle the third virtual light source on or off. When off,\n"
         "the light's positioning, animation, illumination and\n"
         "occlusion march are all bypassed for this slot (no shader\n"
-        "cost beyond the enable check), and its world-anchor\n"
+        "cost beyond the enable check), and its motion-anchor\n"
         "accumulator snaps to zero.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Light3PositioningHeader <
@@ -971,12 +979,16 @@ uniform int EFX_VL_Light3PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space of the light's Position. View Space\n"
-        "(Camera-Relative): the default behavior - X/Y are NDC-like\n"
-        "(-1 = left/bottom, +1 = right/top) in the aspect-corrected\n"
-        "view frustum and Z is the normalized depth plane, so the\n"
-        "light moves with the camera."; > = 0;
+uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space uses the base X/Y position in the aspect-corrected\n"
+        "camera frustum at the selected normalized depth, so the light\n"
+        "moves with the camera. Motion-Anchored uses that same base\n"
+        "view-space position plus a persistent 2D screen-UV motion\n"
+        "offset from the Framework provider. This can reduce visible\n"
+        "drift, but it is only an optical-flow approximation, not an\n"
+        "absolute 3D World Space position. Invalid or stale vectors\n"
+        "fall back to the View Space anchor. Screen Space maps X/Y\n"
+        "directly to display coordinates and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -991,11 +1003,11 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's World Space anchor compensation.\n"
-        "Requires Enable Virtual Lights on, this light enabled with\n"
-        "nonzero Intensity, Positioning Space = World Space, and\n"
-        "the Framework's Motion Vectors provider enabled and\n"
-        "publishing valid current-frame vectors."; > = 1.0;
+        "Scales this light's persistent 2D motion-anchor offset. It is\n"
+        "used only in Motion-Anchored mode and requires this light to\n"
+        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
+        "Motion Vectors. This reduces screen drift; it does not create\n"
+        "a true 3D World Space position."; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1500,7 +1512,7 @@ uniform float EFX_VL_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "this slider is inert."; > = 0.5;
 
 // ===========================================================================
-// 13. Motion Vectors (consumer-side acceptance for world-space anchor motion)
+// 13. Motion Vectors (consumer-side acceptance for motion-anchor offset updates)
 // ===========================================================================
 uniform bool EFX_VL_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect applies its local confidence\n"
@@ -1511,7 +1523,7 @@ uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "M
         "Consumer-side acceptance threshold on the published\n"
         "vectors' confidence, applied while 'Override Motion\n"
         "Vectors' is enabled. Higher values reject uncertain\n"
-        "world-anchor updates more strongly, reducing accumulated\n"
+        "motion-anchor updates more strongly, reducing accumulated\n"
         "drift at the cost of fewer motion-assisted updates."; > = 0.5;
 
 // ===========================================================================
@@ -1674,16 +1686,16 @@ void EFX_VL_AnimateLight(
 // (the three-space mapping routes through the suite's centralized Positioning
 // Space component - EFX_Spatial_ScreenAnchor in Core/EchelonFX_RayTracing.fxh
 // owns the View/World/Screen semantics every discrete positioner in the suite
-// publishes; the world-anchored offset rides additively on the shared
-// mapping, exactly like the accumulated EFX_Spatial_IntegrateAnchor state
+// publishes; the motion-anchored offset rides additively on the shared
+// mapping, exactly like the accumulated EFX_Spatial_IntegrateMotionAnchor state
 // the anchor pre-pass integrates below)
 // ===========================================================================
 float2 EFX_VL_LightAnchor(int space, float3 basePos, float2 anchorOffset,
                           float tanV, float tanH)
 {
     // The centralized three-space mapping (Screen Space maps X/Y directly
-    // onto the display; View/World Space reconstructs through the
-    // aspect-corrected view frustum), with the light's own world-anchor
+    // onto the display; View Space and Motion-Anchored reconstruct the same base point through through the
+    // aspect-corrected view frustum), with the light's own motion-anchor
     // offset riding additively (0 for the non-world spaces - the caller
     // gates the offset - so the mapping stays bit-identical in every space).
     return EFX_Spatial_ScreenAnchor(space, basePos, tanV, tanH) + anchorOffset;
@@ -1814,8 +1826,8 @@ void EFX_VL_EvaluateLight(
     [branch] if (animInt <= 0.0)
         return;
 
-    // The screen anchor (the world-anchor offset only shifts the anchor while
-    // the light is world-anchored; the offset already carries the response
+    // The screen anchor (the motion-anchor offset only shifts the anchor while
+    // the light is motion-anchored; the offset already carries the response
     // scaling from the integration pass, so it is consumed unscaled here -
     // scaling it again would square the response and make the slider jump
     // the light whenever it changes).
@@ -2026,7 +2038,7 @@ void EFX_VL_EvaluateLight(
 }
 
 // ===========================================================================
-// World-anchor integration pre-pass (one texel per light)
+// Motion-anchor integration pre-pass (one texel per light)
 // ===========================================================================
 // Resolve one aspect-correct camera projection for positioning and ray reconstruction.
 // The Framework publishes a vertical FOV; the local axis selector is used
@@ -2051,7 +2063,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     if (idx == 0) { enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space; basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse; }
     else if (idx == 1) { enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space; basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse; }
     else { enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space; basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse; }
-    // Non-world anchors (and disabled lights) snap to zero: the accumulator
+    // Non-motion-anchored modes (and disabled lights) snap to zero: the accumulator
     // never carries stale offsets across space switches.
     if (!EFX_VL_Enable || !enabled || space != 1)
         return float4(0.0, 0.0, 0.0, 1.0);
@@ -2072,10 +2084,10 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float2 anchorUV = EFX_ClampUV(EFX_RT_ViewToUV(baseView, tanV, tanH) + old.xy);
     // Integrate the published camera-motion field (motion.rg points to the
     // previous-frame source location, so the content's per-frame shift is
-    // -rg; the world-anchored light follows it, scaled by the response).
+    // -rg; the motion-anchored light follows it, scaled by the response).
     // The bounded accumulator step routes through the suite's centralized
-    // EFX_Spatial_IntegrateAnchor component in Core/EchelonFX_RayTracing.fxh
-    // (the same bounded step every texture-integrated World Space anchor in
+    // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracing.fxh
+    // (the same bounded step every texture-integrated Motion-Anchored screen anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
     // applied once at integration time, the +-2 clamp - bit-identical to the
 
@@ -2088,7 +2100,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
         && EFX_Motion_IsValid(motion)
         && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
-    const float2 acc = EFX_Spatial_IntegrateAnchor(old.xy, motion.rg,
+    const float2 acc = EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg,
                                                    motionTrusted,
                                                    response);
     return float4(acc, 0.0, 1.0);
@@ -2313,7 +2325,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     const float jitterPhase = rtState.temporalJitter
         ? EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern)
         : 0.0;
-    // The world-anchor offsets: fetched only while any light is world-anchored
+    // The motion-anchor offsets: fetched only while any light is motion-anchored
     // (a uniform-coherent branch - the three fetches never execute otherwise).
     const bool anyWorld = (EFX_VL_Light1Enable && EFX_VL_Light1Space == 1)
                        || (EFX_VL_Light2Enable && EFX_VL_Light2Space == 1)
