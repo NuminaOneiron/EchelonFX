@@ -3202,7 +3202,6 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     const float opacity = EFX_Kernel_PickF(EFX_SSR_OverrideBlend, EFX_SSR_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int debugModeRaw = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
     // Collapse diagnostics during screenshot capture before resolving any
-    // Collapse diagnostics during screenshot capture before resolving any
     // optional diagnostic-only control state.
     int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;
     // The framework grain pair is never consumed here: local grain uses
