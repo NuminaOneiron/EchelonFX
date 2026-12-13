@@ -211,11 +211,11 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "always vertical."; > = 0;
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
-        "configure the gather footprint and its fixed spatial depth\n"
-        "smoothing, gathered-radiance saturation, and bright-emitter\n"
-        "selection threshold. Primary Strength and Intensity remain\n"
-        "above this subgroup. This header is inert and has no effect\n"
-        "on the image."; > = 0;
+        "configure the gather footprint, shadow-transition feathering,\n"
+        "depth-based shadow influence, gathered-radiance saturation,\n"
+        "and bright-emitter selection threshold. Primary Strength and\n"
+        "Intensity remain above this subgroup. This header is inert\n"
+        "and has no effect on the image."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Base gather radius in normalized screen units, calibrated\n"
@@ -244,6 +244,27 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "(softer, washy); higher values restrict the gather to\n"
         "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
+
+uniform int EFX_SSGI_ShadowHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Shadow Transition"; ui_tooltip =
+        "Controls how depth-based occlusion fades between gathered\n"
+        "surfaces. Feather widens the transition around the existing\n"
+        "depth-acceptance threshold; Influence controls how strongly\n"
+        "that depth-based shadowing attenuates the gathered sample.\n"
+        "These controls do not change Gather Radius or sample count."; > = 0;
+
+uniform float EFX_SSGI_GatherShadowFeather < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Shadow Feather"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
+        "Width of the smooth transition around the gather's existing\n"
+        "depth-acceptance threshold, measured in depth-weight units.\n"
+        "Higher values fade shadowed samples in more gradually as\n"
+        "the camera moves; lower values retain sharper contact edges.\n"
+        "Does not alter Gather Radius or the underlying depth falloff."; > = 0.06;
+
+uniform float EFX_SSGI_GatherShadowInfluence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Shadow Influence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Strength of depth-based shadow attenuation in the deterministic\n"
+        "gather. 1 preserves the full depth-based occlusion with the\n"
+        "configured feather; lower values let more neighboring radiance\n"
+        "bleed through shadow transitions. 0 disables this gather\n"
+        "shadow attenuation without changing the sample positions."; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -764,6 +785,25 @@ float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSp
     // Averaging in log space preserves proportional perspective scaling.
     const float smoothedDepthScale = exp2(weightedLogScale / max(weightSum, EFX_EPSILON));
     return baseRadius * smoothedDepthScale;
+}
+
+// Convert the gather's depth similarity into a smoothly fading shadow
+// contribution. The original depth falloff and adaptive acceptance threshold
+// remain authoritative; this only feathers the threshold and exposes how much
+// the depth-derived shadow term influences the final sample weight.
+float EFX_SSGI_GatherShadowWeight(float depthWeight, float rejectThreshold)
+{
+    const float threshold = saturate(rejectThreshold);
+    const float feather = clamp(EFX_SSGI_GatherShadowFeather, 0.005, 0.25);
+    const float lower = max(threshold - feather, 0.0);
+    const float upper = min(threshold + feather, 1.0);
+    const float transition = smoothstep(lower, max(upper, lower + 1.0e-4), saturate(depthWeight));
+    const float depthShadowWeight = saturate(depthWeight) * transition;
+
+    // At 1, preserve full depth-based shadowing with the feathered boundary.
+    // Lower values progressively soften that attenuation and admit more
+    // neighboring radiance, without changing where the gather samples.
+    return lerp(1.0, depthShadowWeight, saturate(EFX_SSGI_GatherShadowInfluence));
 }
 
 // Estimate pass: computes the current-frame indirect estimate (deterministic
@@ -1490,7 +1530,9 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                 // AO gather's early-reject and every march form the same shape; some
                 // drivers reject dynamic continues at runtime even when the offline
                 // compile passes). Bit-identical: the guarded body is the same code.
-                if (depthWeight >= depthRejectResolved)
+                const float gatherShadowWeight = EFX_SSGI_GatherShadowWeight(
+                    depthWeight, depthRejectResolved);
+                if (gatherShadowWeight > EFX_EPSILON)
                 {
                     float emitterScreenDist = length(emitterUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                     float emitterLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
@@ -1503,7 +1545,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                     // ternary only reads it under view 6).
                     if (debugMode == 6)
                     {
-                    diagnosticWeightSum += depthWeight;
+                    diagnosticWeightSum += gatherShadowWeight;
                     diagnosticTaps += 1;
                     }
                     // The emitter gate: only neighbors brighter than the
@@ -1513,7 +1555,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                     // Radial falloff across the disc (the reference's
                     // 1 - smoothstep(0, radius, dist) form; edges 0 < 1 legal).
                     float radialFalloff = 1.0 - smoothstep(0.0, 1.0, radial);
-                    float attenuation = depthWeight * radialFalloff * emitterGate * giEmitterNDotD;
+                    float attenuation = gatherShadowWeight * radialFalloff * emitterGate * giEmitterNDotD;
                     // Color Bleed (the shared saturation blend, the same lerp from
                     // luma to full color the shared gather and the ray-traced hit
                     // path apply): 0 renders the emitter light achromatic, 1 keeps
@@ -1572,7 +1614,9 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             // march form the same shape; some drivers reject dynamic continues at
             // runtime even when the offline compile passes). Bit-identical: the
             // guarded body is the same code.
-            if (depthWeight >= depthRejectResolved)
+            const float gatherShadowWeight = EFX_SSGI_GatherShadowWeight(
+                depthWeight, depthRejectResolved);
+            if (gatherShadowWeight > EFX_EPSILON)
             {
                 float sampleScreenDist = length(sampleUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                 float sampleLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
@@ -1585,11 +1629,11 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                 // gate as above).
                 if (debugMode == 6)
                 {
-                diagnosticWeightSum += depthWeight;
+                diagnosticWeightSum += gatherShadowWeight;
                 diagnosticEdgeSum += lumaEdgeWeight;
                 diagnosticTaps += 1;
                 }
-                float weight = depthWeight * giNDotD * giDistFalloff / (1.0 + (float)i * 0.08);
+                float weight = gatherShadowWeight * giNDotD * giDistFalloff / (1.0 + (float)i * 0.08);
                 weight *= lerp(1.0, lumaEdgeWeight, max(edgeAware, 0.5));
                 // Gather absolute neighbor radiance (brightness-weighted, the
                 // reference SSIL/SSGI lineage): allows color bleed between
