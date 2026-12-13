@@ -1428,11 +1428,6 @@ uniform int EFX_VL_RTImplementation < ui_category = "Ray Tracing"; ui_label = "I
         "in-scattered scene light along the ray. The volumetric\n"
         "mode performs additional sampling, and all ray/step\n"
         "budgets scale with Quality."; > = 0;
-uniform int EFX_VL_RTGeometryHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
-        "Section label, not a functional control. The controls\n"
-        "below configure ray reach and sampling phase.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
 uniform float EFX_VL_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "The occlusion march reach toward each light, as a\n"
         "multiplier of the pixel-to-light distance: 1.0 (the\n"
