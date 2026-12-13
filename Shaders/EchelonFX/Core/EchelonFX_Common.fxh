@@ -365,24 +365,7 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
     return nearMask * farMask;
 }
 
-// Region factor in [0,1] selecting where the effect's depth range applies. The
-// default Full Screen mode returns exactly 1.0 without touching the depth
-// buffer, so depth-incapable configurations keep their original cost.
-// Name-labeled presets use their third of the scene; Custom Range uses the
-// (order-normalized) near/far sliders, all through the corrected band mask.
-// NOTE: this is the standalone region-only helper for non-composite consumers
-// that gate in-chain (inside a multi-pass chain rather than at the composite
-// stage). It does NOT apply the depth-buffer baseline floor — callers that
-// need the baseline should use EFX_Kernel_DepthGate / EFX_Kernel_DepthGateD
-// (the composite-stage gates) instead. Composite stages use the kernel
-// gates; this helper returns immediately for Full Screen mode before
-// sampling depth.
-float EFX_DepthRegion(float2 uv, int mode, float customNear, float customFar, float cullWidth)
-{
-    if (mode <= 0) return 1.0;
-    float2 range = EFX_DepthLayerRange(mode, customNear, customFar);
-    return EFX_DepthBandMask(EFX_SampleDepth(uv), range.x, range.y, cullWidth);
-}
+
 
 // ---------------------------------------------------------------------------
 // Shared Debanding & Dithering (framework group).

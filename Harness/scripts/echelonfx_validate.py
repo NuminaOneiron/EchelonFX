@@ -2711,8 +2711,8 @@ def validate(root: Path) -> dict[str, Any]:
     check("(nearBound <= 0.0) ? 1.0" in core_source and "(farBound >= 1.0) ? 1.0" in core_source, "depth band mask must skip the boundary ramps at the near/far plane edges so Foreground fully covers the near plane and Background the sky")
     check("min(max(transition, 1.0e-4), width * 0.5)" in core_source, "depth band transition width must clamp to half the band width so the interior always reaches full strength")
     check("if (width <= EFX_EPSILON) return 0.0;" in core_source, "a degenerate zero-width depth band must select nothing")
-    _region_fn = re.search(r"float EFX_DepthRegion\(float2 uv, int mode, float customNear, float customFar, float cullWidth\)\s*\{(?P<body>.*?)\n\}", core_source, re.S)
-    check(_region_fn is not None and _region_fn.group("body").find("if (mode <= 0) return 1.0;") >= 0 and _region_fn.group("body").find("if (mode <= 0) return 1.0;") < _region_fn.group("body").find("EFX_SampleDepth"), "Full Screen must return before any depth sampling in the shared depth-region gate")
+    check("float EFX_DepthRegion(" not in core_source,
+          "obsolete standalone depth-region helper must remain removed; compositing uses the centralized kernel depth gates")
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
     check("if (r <= 0.0) return sourceColor;" in core_source, "an empty resolved region must return the untouched source before expensive artistic blend equations or fringe composition are evaluated")
     check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in detail_analysis_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
