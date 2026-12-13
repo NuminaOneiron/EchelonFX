@@ -2007,14 +2007,38 @@ def validate(root: Path) -> dict[str, Any]:
     # Compile-time call-site contracts for four measured slow effects.
     virtual_lights_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
     virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
-    check(virtual_lights_source.count("= EFX_VL_EvaluateLight(") == 1
+    check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            selectedEnable,") == 1
+          and "void EFX_VL_EvaluateLight(" in virtual_lights_source
+          and "out float3 fieldOut, out float presenceOut," in virtual_lights_source
+          and "out float visibilityOut, out float3 glowOut)" in virtual_lights_source
+          and all(name in virtual_lights_source for name in ("fieldOut = 0.0.xxx;", "presenceOut = 0.0;", "visibilityOut = 1.0;", "glowOut = 0.0.xxx;"))
           and "[loop]\n    for (int lightIndex = 0; lightIndex < 3; ++lightIndex)" in virtual_lights_source
           and all(name in virtual_lights_source for name in ("light1Presence", "light2Presence", "light3Presence", "debugOcclusionSelected"))
           and "float3 lightField = lightFieldAccum + light1Glow + light2Glow + light3Glow;" in virtual_lights_source
           and "float totalPresence = saturate(totalPresenceAccum);" in virtual_lights_source
           and "lightField *= sceneLumaAdapt;" in virtual_lights_source
           and "totalPresence = saturate(totalPresence * sceneLumaAdapt);" in virtual_lights_source,
-          "Virtual Lights must evaluate all three lights through one rolled helper call site and preserve per-light composite/debug state")
+          "Virtual Lights must write initialized per-light outputs through one rolled helper call site and preserve per-light composite/debug state")
+
+    ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
+    ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
+    ao_composite_body = _function_body_text(ao_source, "EFX_AO_CompositeBody")
+    check("void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)" in ao_source
+          and ao_composite_body is not None
+          and "compositeOut = src;" in ao_composite_body
+          and "compositeOut = EFX_DebugOutput(" in ao_composite_body
+          and re.search(r"\\breturn\\s+[^;]+;", ao_composite_body) is None
+          and "EFX_AO_CompositeBody(pos, uv, finalEffect);" in ao_source,
+          "Ambient Occlusion composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
+
+    vl_composite_body = _function_body_text(virtual_lights_source, "EFX_VL_CompositeBody")
+    check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)" in virtual_lights_source
+          and vl_composite_body is not None
+          and "compositeOut = src;" in vl_composite_body
+          and "compositeOut = EFX_DebugOutput(" in vl_composite_body
+          and re.search(r"\\breturn\\s+[^;]+;", vl_composite_body) is None
+          and "EFX_VL_CompositeBody(pos, uv, finalEffect);" in virtual_lights_source,
+          "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
     diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
     diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
