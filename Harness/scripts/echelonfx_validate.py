@@ -3193,7 +3193,6 @@ def validate(root: Path) -> dict[str, Any]:
                 check(max(projection_positions) < light1_pos,
                       f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
-            check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src        if eid == "EchelonFX_VolumetricFog":
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
                   and "EFX_Spatial_WorldOffset" in src
                   and "positionSpace == 1" in src
