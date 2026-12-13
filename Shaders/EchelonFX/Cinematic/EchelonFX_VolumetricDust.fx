@@ -1452,7 +1452,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     const float maxDistance = max(hazeMaxDistance, moteMaxDistance);
     const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
 
-    // Positioning Space resolution (the centralized EFX_Spatial_ contract,
+    // Positioning Mode resolution (the centralized EFX_Spatial_ contract,
     // Core/EchelonFX_RayTracing.fxh): one tangent pair for every consumer
     // (the element march's haze and mote sample positions AND the path-
     // traced layer's rays all reconstruct through the same aspect-corrected
@@ -1668,16 +1668,16 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
         // the depth-based responses read the ray).
         float3 hazeMotionOffset = 0.0.xxx;
         float3 moteMotionOffset = 0.0.xxx;
-        // Uniform-coherent guard (the resolved Positioning Space is a
-        // per-draw constant): a real branch skips the World Space
+        // Uniform-coherent guard (the resolved Positioning Mode is a
+        // per-draw constant): a real branch skips the Motion-Anchored
         // compensation pair entirely in View Space (the default) and
         // Screen Space instead of predicating the two
         // EFX_Spatial_MotionAnchorOffset calls on every iteration.
         if (positionSpace == 1)
         {
-            // World Space (Motion-Anchored): compensate the noise sample
+            // Motion-Anchored (2D Approximation): compensate the noise sample
             // positions for camera motion so the dust pattern appears
-            // world-anchored, each element scaled by its Camera Movement
+            // motion-anchored approximately, each element scaled by its Camera Movement
             // Response (the centralized EFX_Spatial_MotionAnchorOffset carries
             // the sub-pixel ease-in and the far-field damping).
             hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
@@ -1692,7 +1692,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
                                                    tanV, tanH);
         // Uniform-coherent dedup (the resolved Positioning Space is a
         // per-draw constant): the shared EFX_Spatial_MarchPosition reads its
-        // motionOffset argument ONLY in World Space (space 1) - in View Space
+        // motionOffset argument ONLY in Motion-Anchored mode (space 1) - in View Space
         // (the default) and Screen Space both elements' offsets are provably
         // zero and both calls return the identical reconstruction, so the
         // mote position reuses the haze position there instead of repeating
