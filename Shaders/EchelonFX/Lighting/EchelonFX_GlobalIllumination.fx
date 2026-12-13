@@ -1150,6 +1150,17 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
     // Temporal resample support for the diagnostic (the history validity the
     // resolve actually applied).
     float temporalSupport = 0.0;
+    // The mousedelta source is a screen-pixel hint, not a camera-angle
+    // measurement. Keep it at estimate-function scope because both the
+    // deterministic gather and its later radiance resolve consume the value.
+    // The opt-in guard leaves the default path free of input-dependent work.
+    float mouseMotionActivity = 0.0;
+    if (EFX_SSGI_GatherMouseResponse > 0.0)
+    {
+        const float mouseReferencePixels = max((float)BUFFER_HEIGHT * 0.02, 2.0);
+        mouseMotionActivity = saturate(length(EFX_SSGI_MouseDelta)
+            / mouseReferencePixels) * saturate(EFX_SSGI_GatherMouseResponse);
+    }
     if (giActive)
     {
         // The backbuffer sample rides inside the active gate so inactive
@@ -1159,16 +1170,6 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         // only inside this branch, at the BrightnessAdaptive scaling and the
         // deterministic gather's centerLuma).
         float4 src = EFX_SampleColor(uv);
-        // The mousedelta source is a screen-pixel hint, not a camera-angle
-        // measurement. It is uniform across the draw and opt-in, so the
-        // default path avoids the input-dependent arithmetic altogether.
-        float mouseMotionActivity = 0.0;
-        if (EFX_SSGI_GatherMouseResponse > 0.0)
-        {
-            const float mouseReferencePixels = max((float)BUFFER_HEIGHT * 0.02, 2.0);
-            mouseMotionActivity = saturate(length(EFX_SSGI_MouseDelta)
-                / mouseReferencePixels) * saturate(EFX_SSGI_GatherMouseResponse);
-        }
         // ---------------------------------------------------------------
         // Shared estimator geometry (hoisted): the ray-traced branch, the
         // deterministic gather and the SSIL sub-stage all reconstruct the
