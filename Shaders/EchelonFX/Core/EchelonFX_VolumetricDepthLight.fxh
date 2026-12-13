@@ -25,6 +25,9 @@ EchelonFX | Volumetric Depth and Light Response
 Depth-anchored phase and per-system light response shared by Volumetric Dust
 and Volumetric Fog.
 
+
+Include this header after EchelonFX_VolumetricCore.fxh.
+
 ===============================================================================*/
 
 
