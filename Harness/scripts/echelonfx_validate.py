@@ -2020,6 +2020,16 @@ def validate(root: Path) -> dict[str, Any]:
           and "totalPresence = saturate(totalPresence * sceneLumaAdapt);" in virtual_lights_source,
           "Virtual Lights must write initialized per-light outputs through one rolled helper call site and preserve per-light composite/debug state")
 
+    vl_evaluate_body = _function_body_text(virtual_lights_source, "EFX_VL_EvaluateLight")
+    check(vl_evaluate_body is not None
+          and all(statement in vl_evaluate_body for statement in (
+              "fieldOut = 0.0.xxx;", "presenceOut = 0.0;",
+              "visibilityOut = 1.0;", "glowOut = 0.0.xxx;",
+          ))
+          and re.search(r"(?m)^\\s*return\\s+[^;]+;", vl_evaluate_body) is None
+          and "evaluatedField, evaluatedPresence, evaluatedVisibility, evaluatedGlow" in virtual_lights_source,
+          "Virtual Lights evaluator must initialize every output before early returns (FXC X4000 regression)")
+
     ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
     ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
     ao_composite_body = _function_body_text(ao_source, "EFX_AO_CompositeBody")
