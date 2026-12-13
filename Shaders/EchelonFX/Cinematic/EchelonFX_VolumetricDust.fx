@@ -1453,7 +1453,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     const float marchDistance = min(saturate(dustDepth) * maxDistance, maxDistance);
 
     // Positioning Mode resolution (the centralized EFX_Spatial_ contract,
-    // Core/EchelonFX_RayTracing.fxh): one tangent pair for every consumer
+    // Core/EchelonFX_RayTracingSpatial.fxh): one tangent pair for every consumer
     // (the element march's haze and mote sample positions AND the path-
     // traced layer's rays all reconstruct through the same aspect-corrected
     // pair). The Camera Field of View resolves through the shared Ray
@@ -1470,7 +1470,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
 
     // Motion-Anchored (2D Approximation) motion input: sample the framework's
     // published motion vector at this pixel ONLY while the centralized
-    // Positioning Mode is Motion-Anchored - View Space (the default)
+    // Positioning Mode is Motion-Anchored - only View Space (the default)
     // and Screen Space need no motion data, so their fetch is skipped
     // entirely (the old grounding sampled it in every mode). The trust
     // verdict composes the canonical motion contract's explicit validity
@@ -1478,7 +1478,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // stable check: the frame tag alone re-matches every 2047 frames, the
     // epoch term invalidates a publication left behind when the provider
     // stopped). When either check fails, the approximate compensation collapses to zero
-    // (the safe degradation - pure view-space behavior, never corruption);
+    // (the safe degradation is pure view-space behavior, never corruption);
     // the per-element Camera Movement Response scaling rides inside
     // EFX_Spatial_MotionAnchorOffset below.
     float4 motionSample = 0.0;
@@ -1660,7 +1660,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     {
         float stepT = ((float)i + marchJitter) / float(stepCount);
         float stepDepth = stepT * marchDistance;
-        // Positioning Space (the centralized EFX_Spatial_ contract): the
+        // Positioning Mode (the centralized EFX_Spatial_ contract): the
         // per-element noise sample positions resolve through the shared
         // EFX_Spatial_MarchPosition component. The depth stays at
         // stepDepth for the depth-based fade in every space (the
@@ -1676,8 +1676,8 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
         if (positionSpace == 1)
         {
             // Motion-Anchored (2D Approximation): compensate the noise sample
-            // positions for camera motion so the dust pattern appears
-            // motion-anchored approximately, each element scaled by its Camera Movement
+            // positions for camera motion so the dust pattern is partially stabilized against screen motion,
+            // with each element scaled by its Camera Movement
             // Response (the centralized EFX_Spatial_MotionAnchorOffset carries
             // the sub-pixel ease-in and the far-field damping).
             hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
@@ -1692,7 +1692,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
                                                    tanV, tanH);
         // Uniform-coherent dedup (the resolved Positioning Space is a
         // per-draw constant): the shared EFX_Spatial_MarchPosition reads its
-        // motionOffset argument ONLY in Motion-Anchored mode (space 1) - in View Space
+        // motionOffset argument only in Motion-Anchored mode (space 1) - in View Space
         // (the default) and Screen Space both elements' offsets are provably
         // zero and both calls return the identical reconstruction, so the
         // mote position reuses the haze position there instead of repeating
