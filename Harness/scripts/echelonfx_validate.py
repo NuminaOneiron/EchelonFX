@@ -3031,19 +3031,28 @@ def validate(root: Path) -> dict[str, Any]:
                 ("Intensity", "0.0", "Overall brightness of this light. 0 disables the light and skips its occlusion march; higher values increase its emitted contribution."),
                 ("Scattering", "0.0", "Strength of this light's scattered halo and volumetric in-scattering. 0 disables scattered radiance; higher values increase the glow. The source core is unaffected."),
             ):
+                uniform_entries = {
+                    name: (annotation, default)
+                    for _type, name, annotation, default in _scan_uniforms(src)
+                }
                 declarations = [
-                    next((line for line in src.splitlines()
-                          if f"uniform float  EFX_VL_Light{slot}{control}" in line), "")
+                    uniform_entries.get(f"EFX_VL_Light{slot}{control}", ("", ""))
                     for slot in (1, 2, 3)
                 ]
-                tooltip_values = [
-                    (re.search(r'ui_tooltip\s*=\s*"([^"]*)"', line) or [None, ""])[1]
-                    for line in declarations
-                ]
-                defaults = [
-                    (re.search(r">\s*=\s*([^;]+);", line) or [None, ""])[1].strip()
-                    for line in declarations
-                ]
+
+                def normalize_tooltip(annotation: str) -> str:
+                    match = re.search(
+                        r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
+                        annotation,
+                        re.S,
+                    )
+                    if not match:
+                        return ""
+                    pieces = re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
+                    return re.sub(r"\s+", " ", "".join(piece.replace(r"\n", " ") for piece in pieces)).strip()
+
+                tooltip_values = [normalize_tooltip(annotation) for annotation, _default in declarations]
+                defaults = [default.strip() for _annotation, default in declarations]
                 check(all(declarations) and tooltip_values == [expected_tooltip] * 3
                       and defaults == [expected_default] * 3,
                       f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
