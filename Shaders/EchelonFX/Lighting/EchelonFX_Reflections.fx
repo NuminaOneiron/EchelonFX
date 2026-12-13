@@ -379,13 +379,13 @@ uniform int EFX_SSR_FieldOfViewAxis <
 
 
 
-uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
+uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure ray geometry & sampling.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
+    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip =
         "Scales the ray reach for each reflection implementation.\n"
         "Higher values extend the search but may increase\n"
@@ -394,7 +394,7 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
 > = 0.02;
 
 uniform int EFX_SSR_JitterPattern <
-    ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo";
+    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
     ui_items = "Interleaved Gradient\0Blue Noise\0";
     ui_tooltip =
         "The stochastic per-pixel phase source. Interleaved\n"
@@ -406,7 +406,7 @@ uniform int EFX_SSR_JitterPattern <
         "";
 > = 0;
 
-uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
+uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "tune implementation-specific ray traversal, roughness and\n"
         "hit acceptance. Reflections is intrinsically ray-traced, so\n"
@@ -416,7 +416,7 @@ uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tra
 
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
+    ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
     ui_tooltip =
         "Multiplier on EVERY implementation's own acceptance band:\n"
         "Stochastic's dynamic thickness, Adaptive Thickness'\n"
@@ -427,7 +427,7 @@ uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
 > = 1.0;
 
 uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_category = "Reflections"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "Ray-direction scatter, consumed by every implementation\n"
         "through its own mechanism: Stochastic and Adaptive\n"
@@ -440,7 +440,7 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
 > = 0.1;
 
 uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_category = "Reflections"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "Lobe roughness for Glossy Blend SSR (impl 4). At 0 the\n"
         "shared Roughness slider defines the lobe; above 0 this\n"
@@ -450,7 +450,7 @@ uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
 > = 0.0;
 
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Amplitude of the per-pixel march-phase jitter, as a\n"
         "fraction of each implementation's own amplitude. 1\n"
@@ -3631,7 +3631,7 @@ technique EchelonFX_Reflections <
         "Requires scene color and usable depth. Reflections cannot show"
         "hidden or off-screen geometry; temporal reuse needs fresh"
         "Framework motion vectors.";
-    ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }
