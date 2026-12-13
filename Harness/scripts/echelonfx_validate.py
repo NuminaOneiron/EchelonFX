@@ -3279,6 +3279,10 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
             check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
                   f"{eid}: Motion Vectors and Chromatic Aberration must follow Adaptive Sampling in that order")
+            check(selector_items(src, "EFX_VL_CA") == [
+                      "None", "RGB Shift", "Radial Zoom",
+                      "Spectral Dispersion", "Spectral Fringe", "Lens Profile"],
+                  f"{eid}: local CA styles must follow the shared Framework implementation order")
             motion_override_pos = _uniform_decl_pos(src, "bool", "EFX_VL_OverrideMotion")
             motion_confidence_pos = _uniform_decl_pos(src, "float", "EFX_VL_MotionConfidence")
             depth_cull_pos = _uniform_decl_pos(src, "float", "EFX_VL_DepthCull")
@@ -3431,6 +3435,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and src.find("float targetGate = EFX_SSR_SurfaceTargetGate(normal);") < src.find("EFX_SSR_ResolveQuality(quality, EFX_SSR_Implementation"),
                   f"{eid}: surface gating must resolve once before all six implementation dispatches")
         if eid == "EchelonFX_AdaptiveLens":
+            check(selector_items(src, "EFX_AL_CA") == [
+                      "None", "RGB Shift", "Radial Zoom",
+                      "Spectral Dispersion", "Spectral Fringe", "Lens Profile"],
+                  f"{eid}: local CA styles must follow the shared Framework implementation order")
             check("run the efx_catalog tool" not in src
                   and "EchelonFX lens-dirt assets" in src,
                   f"{eid}: dirt texture tooltips must describe available EchelonFX assets without workflow/tool instructions")
