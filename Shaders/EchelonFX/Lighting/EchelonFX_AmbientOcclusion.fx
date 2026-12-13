@@ -2630,9 +2630,10 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // blending / Debanding & Dithering contracts, and
 // renders the shared and effect-specific debug views.
 // ---------------------------------------------------------------------------
-float4 EFX_AO_CompositeBody(float4 pos, float2 uv)
+void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
 {
     float4 src = EFX_SampleColor(uv);
+    compositeOut = src;
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
@@ -2658,8 +2659,9 @@ float4 EFX_AO_CompositeBody(float4 pos, float2 uv)
                                                             EFX_AO_GrainAnchor, EFX_AO_GrainShadowReach, EFX_AO_GrainHighlightReach,
                                                             EFX_AO_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
     if (!depthState.usable)
-        return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+        compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
+        return;
     // The effect-specific diagnostic handoff: view 6 renders the estimator
     // intermediates the estimate pass stored in the payload slots. The
     // payload fetch is hoisted above the diagnostic branch so both forms
@@ -2668,7 +2670,8 @@ float4 EFX_AO_CompositeBody(float4 pos, float2 uv)
     // executes per path, now written once).
     float4 stored4 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6)
-        return float4(stored4.rgb, 1.0);
+        compositeOut = float4(stored4.rgb, 1.0);
+        return;
     if (debugMode == 7)
     {
         // Indoor/Outdoor classifier diagnostic: visualizes the shared
@@ -2696,7 +2699,8 @@ float4 EFX_AO_CompositeBody(float4 pos, float2 uv)
         float openness = EFX_EnvironmentOpenness(uv, dbgDepth);
         indoor *= (1.0 - openness);
         float3 dbg = float3(0.0, indoor * 0.85, (1.0 - indoor) * 0.85) + src.rgb * 0.15;
-        return float4(dbg, 1.0);
+        compositeOut = float4(dbg, 1.0);
+        return;
     }
     float2 stored = stored4.rg;
     float payload = stored.r;
@@ -2822,9 +2826,10 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
         // Override OFF, normal output: inherits the framework's full-screen
         // debanding & dithering application (no per-effect re-application).
     }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    compositeOut = EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);
+    return;
 }
 
 // ---------------------------------------------------------------------------
@@ -2903,7 +2908,8 @@ float3 EFX_AO_USRRNormalAt(float2 uv)
 
 float4 EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    const float4 finalEffect = EFX_AO_CompositeBody(pos, uv);
+    float4 finalEffect;
+    EFX_AO_CompositeBody(pos, uv, finalEffect);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
