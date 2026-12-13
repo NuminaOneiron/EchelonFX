@@ -129,8 +129,6 @@ void EFX_VCore_ComputeWind(
         }
         density *= lerp(1.0, 0.35 + 1.3 * motion, motionStrength) * gustMod;
         windOffset = float3(motion * motionStrength * 2.0, -motion * motionStrength, 0.0);
-        // (The former animDebug/noiseDebug out-parameters had zero consumers
-        // suite-wide - the dead stores and their saturate math are removed.)
     }
 }
 
