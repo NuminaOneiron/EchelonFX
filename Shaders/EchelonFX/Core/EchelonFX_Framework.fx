@@ -1047,28 +1047,14 @@ float4 EFX_Framework_OriginalPixel(float4 pos : SV_Position, float2 uv : TEXCOOR
     return tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv), 0.0, 0.0));
 }
 
-// Full-screen chromatic-aberration pass. The framework is the CA publisher
-// (EFX_Framework_Pixel writes the resolved CA mode/strength/spread into the
-// control texture every effect consumes), but publication alone does not paint
-
-// effect's affected region (the local EFX_CA_Fringe call in each effect's
-// composite), so when OverrideCA was OFF the fringe appeared only where the
-// effect happened to render (e.g. the DoF circle of confusion) and the rest of
-// the frame stayed clean. This pass closes that gap by applying the framework's
-// own resolved CA style across the entire frame directly to the back buffer.
-// It runs AFTER FrameworkOriginalCapture (so the pristine pre-CA frame is
-// preserved for the Split Screen A/B diagnostic and the motion estimator's
-// current-frame source) and BEFORE the motion estimation passes (so the
-// estimator's current-vs-previous color delta stays a pure motion signal, not a
-// CA-modified one). The CA mode/strength/spread are read from this effect's
-// own globals directly - no control-texel fetch is needed (we ARE the
-// publisher). The lens shape is the hardcoded shared sentinel (1.0, 1.0, 2.0);
-// EFX_CA_Source ignores the lens parameter for every mode that does not read
-// it (modes 1-4 after the reorder) and consumes the hardcoded radial-power
-// form for Lens Profile (mode 5), so the literal float3(1.0, 1.0, 2.0) is the
-// same value the framework publishes into control texel 3 .yzw. When the
-// resolved Implementation is None (mode 0) or Strength is <= 0, the pass
-// returns the untouched source (bit-identical, no extra sampling).
+// Full-screen chromatic-aberration pass. The Framework applies its resolved
+// style to the entire back buffer after preserving the pristine capture and
+// before motion estimation. Local effect overrides are composited separately
+// inside each effect's active contribution region. The pass reads the
+// Framework's own mode, strength and spread values directly because it is
+// also the publisher. Lens-profile parameters use the shared default sentinel.
+// When the mode is None or strength is zero, the pass returns the source
+// unchanged without evaluating displaced color samples.
 float4 EFX_Framework_CAPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -1123,25 +1109,15 @@ float4 EFX_Framework_GrainPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
 // framework frame and the dithering signal is the last operation before the
 // quantizing back-buffer write, and before every other EchelonFX effect, so
 // the debanded and dithered frame is what each downstream effect consumes.
-// This closes the coverage gap of the per-effect kernel stage: the shared
-// kernel stage (EFX_Kernel_DebandDither) applies only while an effect's
-// Override Debanding & Dithering is enabled (region-restricted to the
-// effect's active areas), so with the override off the global systems were
-
-// was debanded and dithered once per chained effect and not at all when no
-// effect was enabled. This pass makes the global systems framework-native:
-// exactly one full-screen application regardless of which (or how many)
-// effects are active, and every effect with its override off passes its
-// composite through untouched instead of re-applying the shared settings.
-// The values are read from this effect's own globals directly - no
-// control-texel fetch is needed (we ARE the publisher). The stage delegates
-// to the exact shared helpers the per-effect kernel stage uses
-// (EFX_Deband_Apply, EFX_Dither_Pattern), so the global pass and every
-// effect's local application run the identical implementation family. When
-// both systems are Off the pass returns the untouched source (bit-identical,
-// no extra sampling). The Sampling quality selector carries its trailing
-// Global entry and resolves through the same EFX_Kernel_Quality mechanism
-// every quality selector uses.
+// The Framework applies its global Debanding and Dithering settings once to
+// the full-screen frame. When an effect's local override is enabled, its
+// contribution-scoped kernel may apply the local configuration only within
+// that effect's active region. With the override disabled, the effect does
+// not apply a second local filter and inherits the Framework-processed input.
+// The global and local stages share the same debanding and dithering helpers.
+// If both global systems are Off, this pass returns the source unchanged.
+// The Sampling Quality selector's Global option resolves through the shared
+// EFX_Kernel_Quality function.
 float4 EFX_Framework_DebandDitherPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
