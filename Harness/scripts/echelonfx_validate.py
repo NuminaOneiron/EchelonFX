@@ -3194,11 +3194,12 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
-                  and "EFX_Spatial_WorldOffset" in src
+                  and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
+                  and "Motion-Anchored (2D Approximation)" in src
                   and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
                   and "EFX_Fog_BoundaryIrregularity" in src,
-                  f"{eid}: Camera Movement Response must consume only fresh, trusted Framework motion while Positioning Space is World Space and a motion consumer is active")
+                  f"{eid}: Motion-Anchored fog must use fresh, trusted Framework motion only while a consuming system is active and identify the 2D approximation accurately")
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src
                   and "rtLightingStrength > 0.0 || debugMode == 13" in src
@@ -3210,9 +3211,10 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: path-traced light must use its independent output gain and retain all three shared estimator families without feeding back into base fog scattering")
         if eid == "EchelonFX_VolumetricDust":
             check("EFX_Motion_Published(EFX_Dust_FrameCount)" in src
-                  and "EFX_Spatial_WorldOffset" in src
-                  and "positionSpace == 1" in src,
-                  f"{eid}: Camera Movement Response must consume only fresh, trusted Framework motion while Positioning Space is World Space")
+                  and "EFX_Spatial_MotionAnchorOffset" in src
+                  and "positionSpace == 1" in src
+                  and "Motion-Anchored (2D Approximation)" in src,
+                  f"{eid}: Motion-Anchored dust must use fresh, trusted Framework motion and identify the 2D approximation accurately")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
                                     if title == "Dust Haze : Structure"), [])
