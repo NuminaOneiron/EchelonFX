@@ -105,9 +105,9 @@ positioning-space controls.
 // ===========================================================================
 
 // Far-field damping of the motion-anchor approximation, per unit
-// of sample depth. The compensation magnitude is depth-proportional as a visual heuristic
-// (not a physically reconstructed world-space displacement), but the motion vector was
-// measured at the receiver's surface, not at each march depth: at far depths
+// of sample depth. The compensation magnitude is depth-proportional as a visual heuristic,
+// not as a physically reconstructed world-space parallax solution. The motion
+// vector was measured at the receiver's surface, not at each march depth: at far depths
 // the amplification magnifies the estimation error, where it reads as smear
 // through the volume. The damping attenuates the far field gently toward
 // the view-space behavior (at 0.02/unit: -2% at depth 1, -17% at 10, -39% at
@@ -129,11 +129,10 @@ static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX = 1.0;
 // The motion-anchored camera-motion approximation for continuous per-pixel
 // fields (volumetric noise, EFX_Spatial_MarchPosition's Motion-Anchored term).
 //
-// The published motion vector (EchelonFX_Motion.fxh) tells how much the
-// camera moved in screen space at this pixel this frame; scaling by the
-// tangent pair and the sample depth gives the view-space equivalent of that
-// displacement estimate, and the NEGATIVE sign counter-shifts the noise sample
-// position to partially counter the observed screen motion. The y sign flips
+// The published motion vector (EchelonFX_Motion.fxh) maps the current pixel
+// to its previous-frame source in screen UV. Scaling by the tangent pair and
+// sample depth estimates a view-space offset; the NEGATIVE sign counter-shifts
+// the noise sample to partially counter the observed screen motion. The y sign flips
 // because uv.y grows downward while view-space +y grows upward.
 //
 // motionUV:     the published current-to-previous UV displacement (0 when
