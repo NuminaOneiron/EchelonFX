@@ -824,12 +824,11 @@ uniform float EFX_SSR_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Mot
         "RGB, eliminating the hue-popping artifact during temporal\n"
         "convergence. 0 (the default) keeps the linear blend.\n"
         ""; > = 0.0;
-uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Sharpened history resample (Catmull-Rom, applied as a\n"
-        "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
-        "bilinear resample): reduces the temporal blur cascade on\n"
-        "high-feedback configurations. 0 (the default) keeps the\n"
-        "bilinear resample.\n"
+uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Sharpening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Applies a zero-extra-fetch Laplacian sharpen to the\n"
+        "validated four-tap, depth-rejected bilinear history.\n"
+        "0 preserves the bilinear result; higher values reduce\n"
+        "temporal softening. This is not Catmull-Rom filtering.\n"
         ""; > = 0.0;
 
 // ===========================================================================
@@ -3210,22 +3209,21 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     // bit-identical and saves two control-texture fetches per pixel in the
 
     // form paid them in every configuration).
+    // Collapse diagnostics during screenshot capture before resolving any
+    // optional diagnostic-only control state.
+    int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;
+    // The framework grain pair is never consumed here: local grain uses
+    // local controls, and override-off processing is already full-screen.
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
-    float4 EFX_FW4 = EFX_Kernel_Texel(4);
-    float4 EFX_FW5 = EFX_Kernel_Texel(5);
+    const bool ddNeedsFramework = !EFX_SSR_OverrideDD
+        && (debugMode >= 7 && debugMode <= 9);
+    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_SSR_OverrideGrain, EFX_SSR_Grain, EFX_SSR_GrainAmount, EFX_SSR_GrainSize,
                                                             EFX_SSR_GrainAnchor, EFX_SSR_GrainShadowReach, EFX_SSR_GrainHighlightReach,
                                                             EFX_SSR_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSR_OverrideDD, EFX_SSR_DebandMode, EFX_SSR_DebandStrength, EFX_SSR_DebandThreshold, EFX_SSR_DebandSampling, EFX_SSR_DitherMode, EFX_SSR_DitherStrength, EFX_SSR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Screenshot guard (the suite contract Virtual Lights implements locally):
-    // while ReShade captures a screenshot, every diagnostic view (2 and above)
-    // collapses to Normal for this frame, so no diagnostic can leak into a
-    // screenshot through this pass's own early returns (view 6 below) - the
-    // shared EFX_DebugOutput guard at the composite cannot see those returns.
-    // The fetch runs only while a diagnostic view is selected (the composite
-    // path pays nothing); with the framework inactive the guard is inert.
-    int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;
     float4 stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6) return float4(stored.rgb, 1.0);
 
@@ -3615,35 +3613,11 @@ technique EchelonFX_Reflections <
     enabled = false;
     ui_label = "EchelonFX | Reflections";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*               EchelonFX | Reflections                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Renders screen-space reflections using selectable    *\n"
-        "* depth traversal and hit-resolution methods.          *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Linear Trace SSR: Uses a linear depth traversal.  *\n"
-        "* 2. Exponential Trace SSR: Increases the march stride *\n"
-        "*    along the ray.                                    *\n"
-        "* 3. Stochastic SSR: Adds a stochastic phase to        *\n"
-        "*    reflection marching.                              *\n"
-        "* 4. Adaptive Thickness SSR: Adapts the hit threshold  *\n"
-        "*    to the surface and ray.                           *\n"
-        "* 5. Glossy Blend SSR: Blends reflection samples for   *\n"
-        "*    rough surfaces.                                   *\n"
-        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth,   *\n"
-        "*    DDA traversal, and conservative hit acceptance.   *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable scene depth and color. Screen-space  *\n"
-        "* reflections cannot show off-screen geometry;         *\n"
-        "* temporal reuse also requires valid Framework motion  *\n"
-        "* data.                                                *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Screen-space reflections with six depth-traversal methods, from"
+        "linear marching to conservative direct-depth DDA."
+        "Requires scene color and usable depth. Reflections cannot show"
+        "hidden or off-screen geometry; temporal reuse needs fresh"
+        "Framework motion vectors.";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

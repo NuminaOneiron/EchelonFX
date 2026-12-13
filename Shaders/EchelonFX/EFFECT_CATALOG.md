@@ -1483,7 +1483,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 
 ### Ambient Occlusion
 - **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: the ten deterministic screen-space occlusion variants listed above; source selector index maps through EFX_AO_Implementation_Stable to the intended internal estimator identifier.
-- **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Directional depth taps before adaptive reduction: 4/6/8/12 at Performance through Ultra; GTAO maps the ladder onto its slices × steps grid.
+- **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Deterministic gather taps are 4/8/12/16 from Performance through Ultra. GTAO uses 2×2, 3×3, 9×3 and 9×9 slice/step grids; ray-marched, Hi-Z, HBAO and shadow estimators use their own tier budgets. Global follows Framework Quality, with the Balanced fallback when Framework is inactive.
 - **`EFX_AO_Radius`** *(float/slider)* — **Occlusion Radius**: View-relative occlusion radius; the screen-space kernel is derived as radius / pixel depth (capped near the camera).
 - **`EFX_AO_DepthFalloff`** *(float/slider)* — **Depth Falloff**: Soft depth window for occluders, scaled by the receiver's own depth; samples beyond it fade out.
 - **`EFX_AO_Strength`** *(float/slider)* — **Strength**: Maximum ambient occlusion darkening applied through the composite; 0 renders the effect fully neutral in every blend mode.
@@ -1552,7 +1552,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_HistoryClamp`** *(int/combo)* — **History Clamp**: Store-time ghost clamp shape: Padded Range (classic [min,max] +25%) or Variance Moments (mean ± 1.25 std dev).
 - **`EFX_AO_AdaptiveFeedback`** *(float/slider)* — **Adaptive Feedback**: Divergence-driven reduction of the history blend toward 80% of History Weight; 0 keeps fixed EMA.
 - **`EFX_AO_MotionDecay`** *(float/slider)* — **Motion Decay**: Reprojections moving far across the frame (256px+) receive no history, cutting smear trails on fast pans.
-- **`EFX_AO_CatmullRomHistory`** *(float/slider)* — **Catmull-Rom History**: Sharpened history resample (Laplacian sharpen on the 4-tap bilinear); 0 keeps bilinear (bit-identical).
+- **`EFX_AO_CatmullRomHistory`** *(float/slider)* — **History Sharpening**: Zero-extra-fetch Laplacian sharpening of the validated four-tap, depth-rejected bilinear history resample; 0 keeps the bilinear result unchanged.
 
 ### Debanding & Dithering
 - **`EFX_AO_OverrideDD`** *(bool)* — **Override Debanding & Dithering**: When enabled, uses this effect's own Debanding & Dithering values instead of the framework globals.
@@ -1875,19 +1875,13 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_F0`** *(float/slider)* — **Base Reflectivity (F0)**: normal-incidence reflectivity for the shared Schlick response; 0.04 is dielectric, 1.0 reproduces the Stochastic mirror setting.
 
 ### Adaptive Sampling / Blending / Film Grain / Depth Buffer / Motion Vectors
-Standard shared-contract groups (Override toggles first). The Motion Vectors group carries the temporal-consumer contract (Motion Confidence, History Weight, History Clamp, Adaptive Feedback, Motion Decay, Catmull-Rom History and Oklab Temporal Blend) consumed by the shared temporal-history resolve.
-
-### Chromatic Aberration
-- **`EFX_SSR_OverrideCA`** *(bool)* — **Override Chromatic Aberration**: when enabled, this effect applies its own lens fringe inside the reflection contribution region; otherwise it inherits the Framework's full-screen fringe.
-- **`EFX_SSR_CA`** *(int/combo)* — **Implementation**: local lens-fringe style, only active when Override Chromatic Aberration is enabled. Items: None / RGB Shift / Radial Zoom / Spectral Dispersion / Spectral Fringe / Lens Profile.
-- **`EFX_SSR_CAStrength`** *(float/slider)* — **CA Strength**: local displacement magnitude; 0 disables fringing.
-- **`EFX_SSR_CASpread`** *(float/slider)* — **CA Spread**: local spatial spread of the fringe; 1.0 keeps calibrated displacement.
+Standard shared-contract groups (Override toggles first). The Motion Vectors group carries the temporal-consumer contract (Motion Confidence, History Weight, History Clamp, Adaptive Feedback, Motion Decay, History Sharpening and Oklab Temporal Blend) consumed by the shared temporal-history resolve.
 
 ### Debanding & Dithering / Debug
 Standard shared-contract groups (Override toggles first). Debug view 6 = reflection radiance (R), hit confidence (G) and state code (B).
 
 ### Private resources
-`EFX_SSR_Temporal` (full-resolution RGBA16F estimate output), `EFX_SSR_HitNormals` (full-resolution RG16F octahedral trace normals), `EFX_SSR_RTF` (full-resolution RG8 conservative thickness/roughness prepass), and `EchelonFX_ReflectionHistory` (full-resolution RGBA16F frame-tagged shared history). The four-pass chain is SSRThickness → SSREstimate → SSRComposite → SSRStoreHistory.
+`EFX_SSR_Temporal` (full-resolution RGBA16F estimate output), `EFX_SSR_HitNormals` (full-resolution RG16F octahedral trace normals), `EFX_SSR_RTF` (full-resolution RG8 conservative thickness/roughness prepass), and `EchelonFX_ReflectionHistory` (full-resolution RGBA16F frame-tagged shared history). The seven-pass chain is SSRThickness → SSREstimate → SSRUSRRLayer → SSRStoreHistory → SSRUSRRResolve → SSRUSRRComposite → SSRUSRRStore.
 
 ### Composite model
 The composite uses coverage-weighted reflection contribution and preserves the source at zero reflection weight. Depth fades, receiver boundaries and spatial-filter coverage follow the selected implementation's specific acceptance model.

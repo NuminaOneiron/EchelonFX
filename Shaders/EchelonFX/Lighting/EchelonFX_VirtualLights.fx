@@ -2139,20 +2139,21 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     if (debugMode >= 2 && EFX_FWActive && fw9.w > 0.5)
         debugMode = 0;
 
-    // Pooled control-texel fetches: texels 4/5 (the global Debanding &
-    // Dithering pair) and texels 10/11 (the global Film Grain pair) are
-    // consumed only by their override paths - EFX_Kernel_FilmGrainDelta
-    // returns exactly 0.0.xxx while Override Film Grain is off (or a
-    // diagnostic view is selected) and the DD stage only runs while Override
-    // DD is enabled or a shared DD diagnostic view is selected - so their
-    // fetches fold into those conditions (bit-identical: the states the
-    // skipped fetches would have resolved are never consumed).
-    const bool ddNeeded = EFX_VL_OverrideDD || (debugMode >= 10 && debugMode <= 12);
-    const bool grainNeeded = EFX_VL_OverrideGrain && debugMode < 6;
-    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW10 = grainNeeded ? EFX_Kernel_Texel(10) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
+    // Resolve activity before optional effect-local controls. Inactive lights
+    // cannot consume local grain, DD or lens-profile state outside diagnostics.
+    const bool effectActive = EFX_VL_Enable
+        && (EFX_VL_Light1Enable || EFX_VL_Light2Enable || EFX_VL_Light3Enable);
+    // Only override-off diagnostic previews need the Framework DD control pair.
+    // Local override mode reads local sliders; normal override-off output has
+    // already inherited the Framework's full-screen processing.
+    const bool ddNeedsFramework = !EFX_VL_OverrideDD
+        && (debugMode >= 10 && debugMode <= 12);
+    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
+    // FilmGrainDelta is an exact zero with Override Film Grain off. With the
+    // override on, GrainState is resolved entirely from local controls.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_VL_OverrideGrain, EFX_VL_Grain, EFX_VL_GrainAmount, EFX_VL_GrainSize,
                                                             EFX_VL_GrainAnchor, EFX_VL_GrainShadowReach, EFX_VL_GrainHighlightReach,
                                                             EFX_VL_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -2168,16 +2169,14 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // control-texel fetches ever run while the override is off.
     const int   caMode      = EFX_VL_OverrideCA ? EFX_VL_CA : 0;
     const float caStrength  = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;
-    const float3 caLens     = (caMode == 5 && EFX_FWActive) ? EFX_Kernel_Texel(3).yzw : EFX_KERNEL_CA_LENS;
+    const float3 caLens     = (effectActive && depthState.usable && caMode == 5 && EFX_FWActive)
+        ? EFX_Kernel_Texel(3).yzw : EFX_KERNEL_CA_LENS;
     const float caSpread    = saturate(EFX_VL_CASpread);
     // (There is no global CA Visibility gate anymore - replaced it
     // with the per-light CA Visibility controls in the Color subgroups, applied
     // as an ADDITIVE enhancement tier in the fringe computation below. The
     // sole master gate for the whole effect is EFX_VL_Enable (combined with
     // any-light-enabled).)
-    const bool effectActive = EFX_VL_Enable
-        && (EFX_VL_Light1Enable || EFX_VL_Light2Enable || EFX_VL_Light3Enable);
-
     if (!effectActive)
     {
         if (debugMode >= 6 && debugMode <= 9)
@@ -2191,15 +2190,11 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         // blend mode the full EFX_Blend - including the expensive W3C
         // non-separable modes - would otherwise be evaluated and discarded).
         float4 finalOff = src;
-        // Inactive-effect bypass: with Override Debanding & Dithering enabled
-        // the local systems apply across this effect's (pass-through) output;
-        // with the override OFF the effect inherits the framework's full-screen
-        // DebandDither pass - it has already covered the frame exactly once
-        // before any EchelonFX effect runs, so the composite passes through
-        // untouched here and only the shared diagnostic views 10-12 keep their
-        // on-demand preview (the shared settings are never applied a second time).
-        if (EFX_VL_OverrideDD || (debugMode >= 10 && debugMode <= 12))
-            finalOff = EFX_Kernel_DebandDitherScoped(finalOff, uv, pos.xy, ddState, debugMode, 10, 1.0);
+        // No light contributes here, so a local DD override must not process
+        // the pass-through image. Explicit diagnostic views remain available;
+        // normal output already inherits the Framework's full-screen DD pass.
+        if (debugMode >= 10 && debugMode <= 12)
+            finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
         compositeOut = EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
@@ -2860,29 +2855,11 @@ technique EchelonFX_VirtualLights <
     enabled = false;
     ui_label = "EchelonFX | Virtual Lights";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Virtual Lights              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds up to three configurable screen-space lights    *\n"
-        "* with independent color, position, animation, and     *\n"
-        "* visibility controls.                                 *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Binary Occlusion Rays: Uses a low-cost hard       *\n"
-        "*    visibility test.                                  *\n"
-        "* 2. Standard Ray Tracing: Estimates partial           *\n"
-        "*    visibility behind thin or shallow blockers.       *\n"
-        "* 3. Volumetric Raymarching: Gathers in-scattered      *\n"
-        "*    scene light along the visibility ray.             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Depth-based visibility requires usable game depth.   *\n"
-        "* Volumetric Raymarching uses additional samples.      *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Up to three independently configured screen-space lights with"
+        "depth-based visibility, optional volumetric in-scattering, and"
+        "motion-aware world-space anchors."
+        "Requires usable game depth. Local post-process overrides apply"
+        "only where an enabled light contributes.";
     ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

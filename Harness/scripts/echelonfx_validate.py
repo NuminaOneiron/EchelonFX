@@ -2971,7 +2971,6 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         neutral_dd_passthroughs = {
             "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
-            "EchelonFX_VirtualLights": "debugMode, 10, 1.0)",
             "EchelonFX_Bloom": "debugMode, 9, 1.0)",
             "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
         }
@@ -2981,8 +2980,13 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override")
         if eid == "EchelonFX_VirtualLights":
             check("EFX_Kernel_DebandDitherScoped(" in src
-                  and "debugMode, 10, 1.0)" in src,
-                  f"{eid}: the no-lights pass-through retains its documented full-screen local DD override")
+                  and "debugMode, 10, saturate(region * lightPresence))" in src,
+                  f"{eid}: local DD must be scoped to active light contribution")
+            check("debugMode, 10, 1.0)" not in src,
+                  f"{eid}: inactive-light pass-through must not run a full-screen local DD override")
+            check("if (debugMode >= 10 && debugMode <= 12)" in src
+                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in src,
+                  f"{eid}: inactive-light output may retain explicit DD diagnostic previews only")
         if eid == "EchelonFX_HDR":
             check("saturate(region * hdrPresence)" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,

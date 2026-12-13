@@ -741,12 +741,11 @@ uniform float EFX_AO_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion
         "keeps the fixed EMA (default). Applies to all RT\n"
         "implementations.\n"
         ""; > = 0.0;
-uniform float EFX_AO_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Sharpened history resample (Catmull-Rom, applied as a\n"
-        "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
-        "bilinear resample): reduces the temporal blur cascade on\n"
-        "high-feedback configurations. 0 (the default) keeps the\n"
-        "bilinear resample; 1 applies the full sharpening.\n"
+uniform float EFX_AO_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Sharpening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Applies a zero-extra-fetch Laplacian sharpen to the\n"
+        "validated four-tap, depth-rejected bilinear history.\n"
+        "0 preserves the bilinear result; higher values reduce\n"
+        "temporal softening. This is not Catmull-Rom filtering.\n"
         ""; > = 0.0;
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
@@ -2650,11 +2649,18 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     const int blendMode = EFX_Kernel_PickI(EFX_AO_OverrideBlend, EFX_AO_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_AO_OverrideBlend, EFX_AO_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    float4 EFX_FW4 = EFX_Kernel_Texel(4);
-    float4 EFX_FW5 = EFX_Kernel_Texel(5);
+    // Framework DD controls are needed only for shared diagnostic previews.
+    // A local override resolves from local sliders; normal override-off output
+    // already inherits the Framework's full-screen DD pass.
+    const bool ddNeedsFramework = !EFX_AO_OverrideDD
+        && (debugMode >= 8 && debugMode <= 10);
+    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AO_OverrideDD, EFX_AO_DebandMode, EFX_AO_DebandStrength, EFX_AO_DebandThreshold, EFX_AO_DebandSampling, EFX_AO_DitherMode, EFX_AO_DitherStrength, EFX_AO_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    float4 EFX_FW10 = EFX_Kernel_Texel(10);
-    float4 EFX_FW11 = EFX_Kernel_Texel(11);
+    // FilmGrainDelta is an exact zero when the local override is off; when
+    // enabled, GrainState is resolved entirely from the effect-local sliders.
+    float4 EFX_FW10 = 0.0.xxxx;
+    float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_AO_OverrideGrain, EFX_AO_Grain, EFX_AO_GrainAmount, EFX_AO_GrainSize,
                                                             EFX_AO_GrainAnchor, EFX_AO_GrainShadowReach, EFX_AO_GrainHighlightReach,
                                                             EFX_AO_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
@@ -3115,33 +3121,11 @@ technique EchelonFX_AmbientOcclusion <
     enabled = false;
     ui_label = "EchelonFX | Ambient Occlusion";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*            EchelonFX | Ambient Occlusion             *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds depth-aware ambient occlusion using             *\n"
-        "* screen-space and optional ray-traced estimators.     *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Screen-Space AO: Includes Compact SSAO,           *\n"
-        "*    Horizon-Weighted SSAO, Short-Range Contact AO,    *\n"
-        "*    Depth-Bilateral AO, Multi-Radius SSAO, Ground-Tru *\n"
-        "*    GTAO, HBAO+, Thickness-Aware Bitmask GTAO,        *\n"
-        "*    Solid-Angle GTAO, and Multi-Layer GTAO.           *\n"
-        "* 2. Ray-Traced AO: Includes Stochastic Contact Rays,  *\n"
-        "*    Long-Range Visibility Rays, Exponential-March     *\n"
-        "*    Contact Rays, Hi-Z Visibility Rays, Hemisphere    *\n"
-        "*    Multi-Bounce Rays, Temporal Contact Rays, and     *\n"
-        "*    Temporal Hi-Z Visibility Rays.                    *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable game depth. Ray-traced modes use the *\n"
-        "* shared Ray Tracing settings; temporal modes also     *\n"
-        "* require valid Framework motion data.                 *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Depth-aware ambient occlusion with ten deterministic screen-space"
+        "estimators and optional depth-buffer ray-marched visibility."
+        "Requires usable game depth. Temporal ray-marched modes also need"
+        "fresh Framework motion vectors. Screen-space methods cannot see"
+        "hidden or off-screen geometry.";
     ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

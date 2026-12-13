@@ -555,8 +555,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 1,
+          "firstPass": 6,
+          "lastPass": 8,
           "purpose": "Per-frame temporal handoff of the Temporal Contact Rays implementation: R = accumulated physical occlusion (pre-Strength), G = resolved region factor. Written by the estimate pass, read by the composite pass; also carries the effect-diagnostic intermediates on diagnostic frames."
         },
         {
@@ -566,7 +566,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 9,
+          "lastPass": 11,
           "purpose": "Edge-preserving smoothed-normal prepass target: written by the mip-0 depth prepass as its MRT second target whenever Normal Smoothing is enabled (four cross-section normals blended weighted by depth agreement - the prefiltered-depth lineage), read by the estimate pass's GTAO and ray-traced estimators behind the same slider. The prepass work is skipped entirely at the default 0 (the target then carries the no-data sentinel and no estimator reads it)."
         },
         {
@@ -575,8 +575,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 2,
+          "firstPass": 6,
+          "lastPass": 8,
           "purpose": "Persistent frame-tagged history of the temporal implementation, shared Lighting-family cross-effect bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's store pass is the writer): R = accumulated occlusion, G = exact frame tag of the writing frame. The every-frame store tag doubles as the AO-technique-ran-this-frame freshness probe (EFX_RT_AOBusFresh) validating the Hi-Z pyramid and the bent-normal bus for the Reflections and Global Illumination consumers. Read by the next frame's estimate pass; never pooled (contents deliberately reused across frames)."
         },
         {
@@ -586,7 +586,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 0,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 0 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). Full-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -596,7 +596,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 1,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 1 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 2x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -606,7 +606,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 2,
-          "lastPass": 2,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 2 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 4x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -616,7 +616,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 3,
-          "lastPass": 3,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 3 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 8x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -626,7 +626,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 4,
-          "lastPass": 4,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 4 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 16x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -636,7 +636,7 @@
           "format": "R16F",
           "pooled": false,
           "firstPass": 5,
-          "lastPass": 5,
+          "lastPass": 6,
           "purpose": "Hi-Z min-depth pyramid level 5 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 32x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT impls 4/6) and the Reflections effect's Hi-Z Conservative SSR implementation (freshness-gated through EFX_RT_AOBusFresh). Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -682,32 +682,56 @@
       ],
       "qualityProfiles": {
         "Performance": {
-          "depthSamples": 4,
+          "gatherSamples": 4,
           "rtRays": 1,
           "rtSteps": 8,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 12,
+          "hiZRtSteps": 4,
           "gtaoSlices": 2,
-          "gtaoSteps": 2
+          "gtaoSteps": 2,
+          "hbaoSlices": 1,
+          "shadowSamples": 4,
+          "radiusScale": 0.75
         },
         "Balanced": {
-          "depthSamples": 6,
+          "gatherSamples": 8,
           "rtRays": 2,
-          "rtSteps": 10,
+          "rtSteps": 12,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 14,
+          "hiZRtSteps": 8,
           "gtaoSlices": 3,
-          "gtaoSteps": 3
+          "gtaoSteps": 3,
+          "hbaoSlices": 2,
+          "shadowSamples": 8,
+          "radiusScale": 1
         },
         "Quality": {
-          "depthSamples": 8,
-          "rtRays": 3,
-          "rtSteps": 12,
-          "gtaoSlices": 9,
-          "gtaoSteps": 3
-        },
-        "Ultra": {
-          "depthSamples": 12,
+          "gatherSamples": 12,
           "rtRays": 4,
           "rtSteps": 16,
+          "longRangeRtRays": 2,
+          "longRangeRtSteps": 18,
+          "hiZRtSteps": 16,
           "gtaoSlices": 9,
-          "gtaoSteps": 9
+          "gtaoSteps": 3,
+          "hbaoSlices": 3,
+          "shadowSamples": 12,
+          "radiusScale": 1.25
+        },
+        "Ultra": {
+          "gatherSamples": 16,
+          "rtRays": 8,
+          "rtSteps": 24,
+          "longRangeRtRays": 4,
+          "longRangeRtSteps": 22,
+          "hiZRtSteps": 32,
+          "gtaoSlices": 9,
+          "gtaoSteps": 9,
+          "hbaoSlices": 4,
+          "shadowSamples": 16,
+          "radiusScale": 1.5
         }
       },
       "assets": [],
@@ -717,7 +741,7 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries). USRR adds the shared per-frame signed-contribution handoff and effect-specific persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. AO's smoothed receiver normals are used for USRR compatibility when Normal Smoothing is enabled; at its zero default the prepass's no-data sentinel is preserved, and USRR falls back to depth-only compatibility without sampling or validating an invalid normal. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination.",
+      "notes": "The four quality tiers mirror the shader's independent estimator budgets: deterministic gather taps, standard and Long-Range ray counts/steps, Hi-Z march steps, GTAO slices/steps, HBAO slices, directional-shadow samples and radius scale. Adaptive Sampling can reduce applicable tap or step budgets; it does not alter the ray-count ladder. Global follows Framework Quality, with the Balanced kernel tier used when Framework is inactive. The six-level min-depth pyramid feeds AO's Hi-Z visibility estimators and optional GTAO far-field sampling. The AO temporal handoff, frame-tagged history and bent-normal output are written by the estimate/history passes. The final passes capture the contribution layer, resolve/composite the shared reservoir and store persistent reservoir history. Shared USRR scratch is accounted once at group level; persistent histories are never pooled. All ray-marched estimators remain screen-space approximations and cannot recover hidden or off-screen geometry.",
       "budgetMiBByResolution": {
         "640x480": 14,
         "1280x720": 36,
@@ -725,7 +749,8 @@
         "2560x1440": 141,
         "3840x2160": 319,
         "7681x4321": 1274
-      }
+      },
+      "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
     {
       "id": "EchelonFX_SpatialDenoiser",
@@ -1671,7 +1696,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 4,
+          "lastPass": 6,
           "purpose": "The estimate pass's MRT second target: octahedral-encoded (possibly bent-biased, bump-perturbed) trace normals - the normal-aware spatial filter's edge stop (EFX_RT_SpatialFilterNormalAware), which catches creases and corners where depth is continuous but orientation changes. Read only while Normal-Aware Filter is above 0 (the default keeps the plain depth+color bilateral, bit-identical)."
         },
         {
@@ -1717,24 +1742,112 @@
       ],
       "qualityProfiles": {
         "Performance": {
-          "samples": 4,
-          "rtRays": 1,
-          "rtSteps": 8
+          "linearTrace": {
+            "maxSteps": 16,
+            "binarySteps": 0
+          },
+          "exponentialTrace": {
+            "maxSteps": 12,
+            "binarySteps": 2
+          },
+          "stochastic": {
+            "maxSteps": 16,
+            "binarySteps": 2
+          },
+          "adaptiveThickness": {
+            "maxSteps": 12,
+            "binarySteps": 2
+          },
+          "glossyBlend": {
+            "maxSteps": 17,
+            "binarySteps": 0,
+            "rayInc": 2
+          },
+          "hiZConservative": {
+            "maxSteps": 128,
+            "binarySteps": 0
+          }
         },
         "Balanced": {
-          "samples": 6,
-          "rtRays": 2,
-          "rtSteps": 10
+          "linearTrace": {
+            "maxSteps": 32,
+            "binarySteps": 0
+          },
+          "exponentialTrace": {
+            "maxSteps": 20,
+            "binarySteps": 3
+          },
+          "stochastic": {
+            "maxSteps": 32,
+            "binarySteps": 4
+          },
+          "adaptiveThickness": {
+            "maxSteps": 32,
+            "binarySteps": 2
+          },
+          "glossyBlend": {
+            "maxSteps": 65,
+            "binarySteps": 0,
+            "rayInc": 1.14
+          },
+          "hiZConservative": {
+            "maxSteps": 256,
+            "binarySteps": 0
+          }
         },
         "Quality": {
-          "samples": 8,
-          "rtRays": 3,
-          "rtSteps": 12
+          "linearTrace": {
+            "maxSteps": 32,
+            "binarySteps": 4
+          },
+          "exponentialTrace": {
+            "maxSteps": 28,
+            "binarySteps": 4
+          },
+          "stochastic": {
+            "maxSteps": 48,
+            "binarySteps": 4
+          },
+          "adaptiveThickness": {
+            "maxSteps": 64,
+            "binarySteps": 2
+          },
+          "glossyBlend": {
+            "maxSteps": 161,
+            "binarySteps": 0,
+            "rayInc": 1.045
+          },
+          "hiZConservative": {
+            "maxSteps": 384,
+            "binarySteps": 0
+          }
         },
         "Ultra": {
-          "samples": 12,
-          "rtRays": 4,
-          "rtSteps": 16
+          "linearTrace": {
+            "maxSteps": 32,
+            "binarySteps": 4
+          },
+          "exponentialTrace": {
+            "maxSteps": 36,
+            "binarySteps": 4
+          },
+          "stochastic": {
+            "maxSteps": 64,
+            "binarySteps": 4
+          },
+          "adaptiveThickness": {
+            "maxSteps": 128,
+            "binarySteps": 2
+          },
+          "glossyBlend": {
+            "maxSteps": 321,
+            "binarySteps": 0,
+            "rayInc": 1.02
+          },
+          "hiZConservative": {
+            "maxSteps": 512,
+            "binarySteps": 0
+          }
         }
       },
       "assets": [],
@@ -1745,7 +1858,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset. USRR adds the shared per-frame signed-contribution handoff and effect-specific persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination; SSR reuses those textures after the GI technique completes.",
+      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The seven-pass chain runs the conservative thickness/roughness prepass, estimate, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite and persistent reservoir store. Hi-Z Conservative is its own direct-depth DDA and does not consume AO's min-depth pyramid. Persistent effect-specific histories remain unpooled; shared USRR scratch is accounted once at group level.",
       "budgetMiBByResolution": {
         "640x480": 14,
         "1280x720": 42,
@@ -1753,13 +1866,36 @@
         "2560x1440": 159,
         "3840x2160": 351,
         "7681x4321": 1354
-      }
+      },
+      "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
     {
       "id": "EchelonFX_VirtualLights",
       "file": "Lighting/EchelonFX_VirtualLights.fx",
       "defaultBudgetMiB": 1,
       "textures": [
+        {
+          "name": "EFX_VL_AnchorTex",
+          "dimensionType": "fixed2d",
+          "width": 3,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 3,
+          "purpose": "Per-frame virtual-light anchor records: one RGBA16F texel per light. Written by the anchor update pass, then consumed by anchor-history publication and the lighting composite."
+        },
+        {
+          "name": "EFX_VL_AnchorHistTex",
+          "dimensionType": "fixed2d",
+          "width": 3,
+          "height": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "purpose": "Persistent three-light world-anchor history. The anchor update reads the previous frame and the anchor-save pass writes the next state. Never pooled."
+        },
         {
           "name": "EchelonFX_VL_USRR_History",
           "widthScale": 1,
@@ -1799,7 +1935,29 @@
         "3840x2160": 163,
         "7681x4321": 638
       },
-      "notes": " USRR adds the shared per-frame signed-contribution and receiver-normal scratch (the normal prepass) and isolated persistent radiance/weight, receiver depth/frame/epoch/interface-version/mass and octahedral normal histories. The shared pooled USRR resolve and weight scratch are accounted once under Global Illumination."
+      "notes": "Virtual Lights uses two fixed 3x1 RGBA16F anchor textures for per-light motion-aware world-space positions, plus three persistent effect-specific reservoir histories. Performance, Balanced, Quality and Ultra set each enabled light's base visibility-march budget to 4, 6, 8 or 12 steps. Adaptive Sampling may reduce this budget to a minimum of three steps; it does not change light count or emitted intensity. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The seven-pass technique updates anchors, prepares receiver normals, captures the contribution layer, resolves/composites the shared reservoir and stores persistent history. Local grain, chromatic aberration and debanding/dithering are scoped to active light contribution; override-off paths inherit the corresponding Framework full-screen systems. Anchor and reservoir histories are never pooled; shared USRR scratch is accounted once at group level.",
+      "qualityProfiles": {
+        "Performance": {
+          "perLightMarchSteps": 4
+        },
+        "Balanced": {
+          "perLightMarchSteps": 6
+        },
+        "Quality": {
+          "perLightMarchSteps": 8
+        },
+        "Ultra": {
+          "perLightMarchSteps": 12
+        }
+      },
+      "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive.",
+      "adaptiveSampling": {
+        "default": "Fixed Quality",
+        "qualityBudget": "perLightMarchSteps",
+        "minimumSteps": 3,
+        "frameTimeSource": "frametime",
+        "notes": "Adaptive Sampling scales each enabled light's march-step budget; it does not change light count or emitted intensity."
+      }
     },
     {
       "id": "EchelonFX_VolumetricDust",
