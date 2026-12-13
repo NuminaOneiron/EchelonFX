@@ -1507,7 +1507,7 @@ def validate(root: Path) -> dict[str, Any]:
     reflection_headers = [
         "Reflections : Surface Eligibility & Source",
         "Reflections : Camera Projection",
-        "Reflections : Ray Geometry & Sampling",
+        "Ray Tracing : Advanced",
         "Reflections : Surface Reconstruction & Filtering",
         "Reflections : Hit Confidence & Edge Validation",
         "Reflections : Fresnel & Composite Response",
@@ -1538,9 +1538,10 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_SSR_ReflectionThreshold",
         ],
         "Reflections : Camera Projection": [
-            "EFX_SSR_FOVSource", "EFX_SSR_FieldOfView", "EFX_SSR_FieldOfViewAxis",
+            "EFX_SSR_PositioningSpace", "EFX_SSR_FOVSource",
+            "EFX_SSR_FieldOfView", "EFX_SSR_FieldOfViewAxis",
         ],
-        "Reflections : Ray Geometry & Sampling": [
+        "Ray Tracing : Advanced": [
             "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
             "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
         ],
@@ -3072,9 +3073,14 @@ def validate(root: Path) -> dict[str, Any]:
                       and defaults == [expected_default] * 3,
                       f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
         if eid == "EchelonFX_Reflections":
+            quality_function = re.search(
+                r"void\s+EFX_SSR_ResolveQuality\s*\([^)]*\)\s*\{(?P<body>.*?)^\}",
+                src, re.S | re.M,
+            )
             linear_quality = re.search(
                 r"else if \(impl == 2\)\s*\{(?P<body>.*?)\n\s*\}",
-                src, re.S,
+                quality_function.group("body") if quality_function is not None else "",
+                re.S,
             )
             check(linear_quality is not None
                   and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality.group("body")
@@ -3140,7 +3146,7 @@ def validate(root: Path) -> dict[str, Any]:
             header_title = (
                 "Global Illumination : Camera Projection"
                 if eid == "EchelonFX_GlobalIllumination"
-                else "Ambient Occlusion : Sampling Footprint & Camera Projection"
+                else "Ambient Occlusion : Camera Projection"
                 if eid == "EchelonFX_AmbientOcclusion"
                 else "Volumetric Dust : Camera Projection"
                 if eid == "EchelonFX_VolumetricDust"
@@ -3170,7 +3176,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"]
                   and (eid not in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion")
                        or selector_items(src, projection_prefix + "PositioningSpace") ==
-                          ["View Space (Camera-Relative)", "Legacy Preset (same as View Space)", "Screen Space (Display-Fixed)"]),
+                          ["View Space (Camera-Relative)", "Receiver-Tangent (Normal-Adaptive)", "Screen Space (Display-Fixed)"]),
                   f"{eid}: camera FOV and sampling-footprint selectors must retain Framework/Custom, Vertical/Horizontal and View/Legacy-alias/Screen choices")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
@@ -3368,7 +3374,21 @@ def validate(root: Path) -> dict[str, Any]:
                               and "EFX_AO_RTRayFOV" not in src,
                               f"{eid}: the shared Framework/Custom camera projection resolver must feed deterministic and ray-traced reconstruction without a duplicate RT-local FOV")
                     elif eid == "EchelonFX_GlobalIllumination":
-                        gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
+                        projection_core = (group / "Core" / "EchelonFX_CameraProjection.fxh").read_text(encoding="utf-8")
+            ao_source_for_footprint = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
+            reflection_source_for_footprint = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
+            check("float EFX_CameraProjection_TangentFootprintScale(" in projection_core
+                  and "normalLengthSquared <= 1.0e-8" in projection_core
+                  and "directionLengthSquared <= 1.0e-8" in projection_core
+                  and "0.0625" in projection_core
+                  and "EFX_CameraProjection_TangentFootprintScale" in src
+                  and "EFX_CameraProjection_TangentFootprintScale" in ao_source_for_footprint
+                  and "EFX_CameraProjection_TangentFootprintScale" in reflection_source_for_footprint,
+                  f"{eid}: GI, AO and Reflections must share the guarded receiver-tangent projection helper")
+            check("positionSpace == 1" in src and "positionSpace == 1" in ao_source_for_footprint
+                  and "EFX_SSR_PositioningSpace == 1" in reflection_source_for_footprint,
+                  f"{eid}: Receiver-Tangent must be opt-in; View Space remains the default mode")
+            gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
                         check("EFX_CameraProjection_TangentPair(" in gi_projection
                               and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
                               and "EFX_SSGI_FieldOfViewAxis" in gi_projection
@@ -3458,7 +3478,7 @@ def validate(root: Path) -> dict[str, Any]:
                 check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check([title for title, _controls in sections] ==
-                      ["Ambient Occlusion : Sampling Footprint & Camera Projection",
+                      ["Ambient Occlusion : Camera Projection",
                        "Ambient Occlusion : Depth & Edge Protection",
                        "Ambient Occlusion : Radius & Kernel Geometry",
                        "Ambient Occlusion : Composite Response Shaping"],
@@ -3499,7 +3519,7 @@ def validate(root: Path) -> dict[str, Any]:
             reflection_titles = [
                 "Reflections : Surface Eligibility & Source",
                 "Reflections : Camera Projection",
-                "Reflections : Ray Geometry & Sampling",
+                "Ray Tracing : Advanced",
                 "Reflections : Surface Reconstruction & Filtering",
                 "Reflections : Hit Confidence & Edge Validation",
                 "Reflections : Fresnel & Composite Response",
@@ -3515,10 +3535,11 @@ def validate(root: Path) -> dict[str, Any]:
                       "Reflection Brightness Threshold"],
                   f"{eid}: source subgroup must also contain source brightness conditioning")
             check(reflection_map.get("Reflections : Camera Projection") == [
-                      "Camera Field of View Source", "Camera Field of View", "Field of View Axis"]
+                      "Sampling Footprint", "Camera Field of View Source",
+                      "Camera Field of View", "Field of View Axis"]
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
-            check(reflection_map.get("Reflections : Ray Geometry & Sampling") == [
+            check(reflection_map.get("Ray Tracing : Advanced") == [
                       "Ray Length", "Thickness Scale", "Roughness", "Lobe Roughness",
                       "Jitter Pattern", "Stride Jitter"],
                   f"{eid}: ray geometry/sampling must contain only ray construction and march-sampling controls")
@@ -4772,16 +4793,21 @@ def validate(root: Path) -> dict[str, Any]:
             for header_text in (
                     "Reflections : Surface Eligibility & Source",
                     "Reflections : Camera Projection",
-                    "Reflections : Ray Geometry & Sampling",
+                    "Ray Tracing : Advanced",
                     "Reflections : Surface Reconstruction & Filtering",
                     "Reflections : Hit Confidence & Edge Validation",
                     "Reflections : Fresnel & Composite Response"):
                 check(f'ui_text = "\\n{header_text}"' in src,
                       f"{eid}: the subgroup header '{header_text}' must exist")
+            check(selector_items(src, "EFX_SSR_PositioningSpace") == [
+                      "View Space (Perspective)", "Receiver-Tangent (Normal-Adaptive)",
+                      "Screen Space (Display-Fixed)"],
+                  f"{eid}: reflection Sampling Footprint must be first in Camera Projection")
             check('ui_label = "Camera Field of View Source"' in src
                   and 'ui_items = "Framework\\0Custom\\0"' in src
                   and "EFX_SSR_OverrideFOV" not in src
                   and _uniform_decl_pos(src, "int", "EFX_SSR_CameraProjectionHeader")
+                      < _uniform_decl_pos(src, "int", "EFX_SSR_PositioningSpace")
                       < _uniform_decl_pos(src, "int", "EFX_SSR_FOVSource")
                       < _uniform_decl_pos(src, "float", "EFX_SSR_FieldOfView")
                       < _uniform_decl_pos(src, "int", "EFX_SSR_FieldOfViewAxis")
@@ -4987,7 +5013,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_CameraResponse" in src
                   and "EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint" in src
                   and "motion, (float)EFX_SSGI_FrameCount" in src,
-                  f"{eid}: View Space and its legacy preset alias must use validated motion reprojection")
+                  f"{eid}: View Space and Receiver-Tangent must use validated motion reprojection")
             check("texture2D EFX_SSGI_GatherDepthHistory < pooled = false; >" in src
                   and "Format = R16F;" in src
                   and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src

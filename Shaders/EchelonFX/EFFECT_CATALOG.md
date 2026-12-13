@@ -1841,11 +1841,12 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_ReflectionThreshold`** *(float/slider)* — **Reflection Brightness Threshold**: attenuates reflected sources below the selected luminance threshold; 0 is neutral.
 
 ### Reflections : Camera Projection
+- **`EFX_SSR_PositioningSpace`** *(int/combo)* — **Sampling Footprint**: View Space retains hit-distance cone scaling; Receiver-Tangent adapts the projected roughness cone to the receiver normal; Screen Space uses a fixed two-pixel reference footprint. Applies when Roughness Cone Tracing is enabled.
 - **`EFX_SSR_FOVSource`** *(int/combo)* — **Camera Field of View Source**: Framework vertical FOV or the local custom camera projection.
 - **`EFX_SSR_FieldOfView`** *(float/slider)* — **Camera Field of View**: local camera FOV in the selected axis; range 30–120 degrees, default 75.
 - **`EFX_SSR_FieldOfViewAxis`** *(int/combo)* — **Field of View Axis**: Vertical or Horizontal convention for the local FOV.
 
-### Reflections : Ray Geometry & Sampling
+### Ray Tracing : Advanced
 - **`EFX_SSR_RayLength`** *(float/slider)* — **Ray Length**: march reach scale (0.001–0.2, default 0.02), mapped to each implementation's native reach law.
 - **`EFX_SSR_ThicknessScale`** *(float/slider)* — **Thickness Scale**: multiplier on each implementation's hit-acceptance band; 1 retains its calibrated reference threshold.
 - **`EFX_SSR_Roughness`** *(float/slider)* — **Roughness**: controls reflection direction spread or the glossy mirror/hemisphere mixture according to the selected implementation.
