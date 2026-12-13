@@ -4719,6 +4719,13 @@ def validate(root: Path) -> dict[str, Any]:
             )
         if eid == "EchelonFX_VirtualLights":
             vl_body = _function_body_text(src, "EFX_VL_CompositeBody") or ""
+            position_space_tooltips = [
+                tooltip_text(src, f"EFX_VL_Light{slot}Space") for slot in (1, 2, 3)
+            ]
+            check(all(value and len(value.splitlines()) <= 6 for value in position_space_tooltips)
+                  and len(set(position_space_tooltips)) == 1
+                  and "not true 3D" in position_space_tooltips[0],
+                  f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the 2D motion-anchor limitation")
             region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")

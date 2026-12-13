@@ -219,15 +219,12 @@ uniform int EFX_VL_Light1PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space uses the base X/Y position in the aspect-corrected\n"
-        "camera frustum at the selected normalized depth, so the light\n"
-        "moves with the camera. Motion-Anchored uses that same base\n"
-        "view-space position plus a persistent 2D screen-UV motion\n"
-        "offset from the Framework provider. This can reduce visible\n"
-        "drift, but it is only an optical-flow approximation, not an\n"
-        "absolute 3D World Space position. Invalid or stale vectors\n"
-        "fall back to the View Space anchor. Screen Space maps X/Y\n"
-        "directly to display coordinates and ignores camera motion."; > = 0;
+        "View Space places the light in the camera frustum at its\n"
+        "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
+        "space motion offset; it reduces drift but is not true 3D\n"
+        "world positioning. Invalid or stale vectors fall back to\n"
+        "View Space. Screen Space maps X/Y to display coordinates\n"
+        "and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -588,15 +585,12 @@ uniform int EFX_VL_Light2PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space uses the base X/Y position in the aspect-corrected\n"
-        "camera frustum at the selected normalized depth, so the light\n"
-        "moves with the camera. Motion-Anchored uses that same base\n"
-        "view-space position plus a persistent 2D screen-UV motion\n"
-        "offset from the Framework provider. This can reduce visible\n"
-        "drift, but it is only an optical-flow approximation, not an\n"
-        "absolute 3D World Space position. Invalid or stale vectors\n"
-        "fall back to the View Space anchor. Screen Space maps X/Y\n"
-        "directly to display coordinates and ignores camera motion."; > = 0;
+        "View Space places the light in the camera frustum at its\n"
+        "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
+        "space motion offset; it reduces drift but is not true 3D\n"
+        "world positioning. Invalid or stale vectors fall back to\n"
+        "View Space. Screen Space maps X/Y to display coordinates\n"
+        "and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -961,15 +955,12 @@ uniform int EFX_VL_Light3PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space uses the base X/Y position in the aspect-corrected\n"
-        "camera frustum at the selected normalized depth, so the light\n"
-        "moves with the camera. Motion-Anchored uses that same base\n"
-        "view-space position plus a persistent 2D screen-UV motion\n"
-        "offset from the Framework provider. This can reduce visible\n"
-        "drift, but it is only an optical-flow approximation, not an\n"
-        "absolute 3D World Space position. Invalid or stale vectors\n"
-        "fall back to the View Space anchor. Screen Space maps X/Y\n"
-        "directly to display coordinates and ignores camera motion."; > = 0;
+        "View Space places the light in the camera frustum at its\n"
+        "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
+        "space motion offset; it reduces drift but is not true 3D\n"
+        "world positioning. Invalid or stale vectors fall back to\n"
+        "View Space. Screen Space maps X/Y to display coordinates\n"
+        "and ignores camera motion."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
