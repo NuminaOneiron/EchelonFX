@@ -319,18 +319,13 @@ uniform float EFX_AO_NormalSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Am
         "normal).\n"
         ""; > = 0.0;
 
-uniform int EFX_AO_IndoorOutdoorHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Indoor/Outdoor Response"; ui_tooltip =
-        "Section label, not a functional control. The control\n"
-        "below adapts this effect to depth enclosure and screen-level\n"
-        "environment openness.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
 uniform float EFX_AO_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adapts Depth Falloff and Depth Bias to scene enclosure,\n"
         "and attenuates ray-traced occlusion and directional\n"
         "shadows in open outdoor areas. 0 disables the adaptation\n"
         "and its classifier/probe work (identity response).\n"
         ""; > = 0.0;
+
 
 uniform int EFX_AO_KernelHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Radius & Kernel Geometry"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -632,11 +627,6 @@ int EFX_AO_RTImplementation_Stable()
 }
 #define EFX_AO_RTImplementation EFX_AO_RTImplementation_Stable()
 
-uniform int EFX_AO_RTGeometryHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
-        "Section label, not a functional control. The controls\n"
-        "below configure ray reach and sampling phase.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
 uniform float EFX_AO_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
