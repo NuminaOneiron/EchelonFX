@@ -1091,14 +1091,14 @@
       "algorithms": [
         "Compact SSAO",
         "Horizon-Weighted SSAO",
-        "Multi-Radius SSAO",
-        "Depth-Bilateral AO",
         "Short-Range Contact AO",
+        "Depth-Bilateral AO",
+        "Multi-Radius SSAO",
         "Ground-Truth GTAO",
+        "HBAO+",
         "Thickness-Aware Bitmask GTAO",
         "Solid-Angle GTAO",
-        "Multi-Layer GTAO",
-        "HBAO+"
+        "Multi-Layer GTAO"
       ],
       "diagnostic": "AO / shadow (the RG16F temporal handoff carries exactly these two diagnostic slots; ray tracing and the temporal implementations route the same two)",
       "privateTextures": [
@@ -1151,10 +1151,10 @@
         "implementations": [
           "Stochastic Contact Rays",
           "Long-Range Visibility Rays",
-          "Temporal Contact Rays",
           "Exponential-March Contact Rays",
           "Hi-Z Visibility Rays",
           "Hemisphere Multi-Bounce Rays",
+          "Temporal Contact Rays",
           "Temporal Hi-Z Visibility Rays"
         ],
         "cameraModel": "Ray-Tracing Camera Field Of View (the Ground-Truth GTAO implementation, the ring-based deterministic estimators' geometric-horizon weighting and the ray-traced estimators reconstruct view space)",
@@ -1624,10 +1624,10 @@
       "technique": "EchelonFX_Reflections",
       "requiresDepth": true,
       "algorithms": [
-        "Stochastic SSR",
-        "Adaptive Thickness SSR",
         "Linear Trace SSR",
         "Exponential Trace SSR",
+        "Stochastic SSR",
+        "Adaptive Thickness SSR",
         "Glossy Blend SSR",
         "Hi-Z Conservative SSR"
       ],
@@ -1673,10 +1673,10 @@
         "contractHeader": "Core/EchelonFX_RayTracing.fxh",
         "enable": "none - the trace pass always runs while the technique is enabled (Strength 0 short-circuits the composite; there is no separate RT-enable toggle)",
         "implementations": [
-          "Stochastic SSR",
-          "Adaptive Thickness SSR",
           "Linear Trace SSR",
           "Exponential Trace SSR",
+          "Stochastic SSR",
+          "Adaptive Thickness SSR",
           "Glossy Blend SSR",
           "Hi-Z Conservative SSR"
         ],
