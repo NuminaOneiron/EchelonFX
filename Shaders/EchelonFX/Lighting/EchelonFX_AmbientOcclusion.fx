@@ -246,12 +246,12 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
 
 uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
-        "below define the AO sampling space, the camera projection\n"
+        "below define the AO sampling footprint, the camera projection\n"
         "shared by deterministic and ray-traced reconstruction, and\n"
         "the response of motion-reprojected ray-traced history.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy World Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses a receiver-depth-scaled, camera-relative\n"
         "radius and allows validated motion-reprojected RT history.\n"
         "The middle entry is a legacy preset value retained for\n"
