@@ -4305,6 +4305,16 @@ def validate(root: Path) -> dict[str, Any]:
                 check(src.find('#include "../Core/EchelonFX_RayTracingHiZ.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingAO.fxh"'),
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             usrr_specs = {
+                "EchelonFX_GlobalIllumination": {
+                    "passes": ("SSGIEstimate", "SSGIUSRRNormal", "SSGIUSRRLayer",
+                               "SSGIUSRRResolve", "SSGIUSRRComposite", "SSGIUSRRStore"),
+                    "history": "EchelonFX_SSGI_USRR_History",
+                    "history_meta": "EchelonFX_SSGI_USRR_HistoryMeta",
+                    "normal_history": "EchelonFX_SSGI_USRR_HistoryNormal",
+                    "normal_mode": "normal_prepass",
+                    "normal_validation": True,
+                    "signed": True,
+                },
                 "EchelonFX_Reflections": {
                     "passes": ("SSREstimate", "SSRUSRRLayer", "SSRUSRRResolve",
                                "SSRUSRRComposite", "SSRUSRRStore"),
@@ -4396,6 +4406,15 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_USRR_ResolvedPoint" in src
                       and "EFX_USRR_WeightsPoint" in src,
                       f"{eid}: consumer must use the shared contribution, resolve and weight resources")
+                check("const float4 settings0 = EFX_Kernel_Texel(13);" in src
+                      and "const float4 settings1 = EFX_Kernel_Texel(14);" in src
+                      and "settings0.x <= 0.5" in src
+                      and "settings0.y > 0.0" in src
+                      and "settings0.z > 0.0" in src
+                      and "max(settings0.w, 1.0)" in src
+                      and "settings1.x" in src
+                      and "settings1.y" in src,
+                      f"{eid}: USRR consumer must read the Framework master, temporal/spatial reuse, radius, depth and motion-confidence controls from texels 13-14")
                 check(re.search(r"out\s+float4\s+reservoirState\s*:\s*SV_Target0", src) is not None
                       and re.search(r"out\s+float\s+weightSum\s*:\s*SV_Target1", src) is not None
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
