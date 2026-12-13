@@ -3096,7 +3096,7 @@ def validate(root: Path) -> dict[str, Any]:
             header_title = (
                 "Global Illumination : Camera Projection"
                 if eid == "EchelonFX_GlobalIllumination"
-                else "Ambient Occlusion : Sampling Space & Camera Projection"
+                else "Ambient Occlusion : Sampling Footprint & Camera Projection"
                 if eid == "EchelonFX_AmbientOcclusion"
                 else "Volumetric Dust : Camera Projection"
                 if eid == "EchelonFX_VolumetricDust"
@@ -3175,10 +3175,10 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);" in src,
                       f"{eid}: AO camera tangents must resolve lazily at actual view-space consumers and be reused, avoiding tangent work on RT sky and screen-space HBAO+ paths")
                 camera_fov_decl = re.search(
-                    r"uniform\\s+float\\s+EFX_AO_FieldOfView\\s*<(?P<meta>[^>]+)>\\s*=\\s*75\\.0\\s*;",
+                    r"uniform\s+float\s+EFX_AO_FieldOfView\s*<(?P<meta>[^>]+)>\s*=\s*75\.0\s*;",
                     src, re.S)
                 camera_response_decl = re.search(
-                    r"uniform\\s+float\\s+EFX_AO_CameraResponse\\s*<(?P<meta>[^>]+)>\\s*=\\s*1\\.0\\s*;",
+                    r"uniform\s+float\s+EFX_AO_CameraResponse\s*<(?P<meta>[^>]+)>\s*=\s*1\.0\s*;",
                     src, re.S)
                 check(camera_fov_decl is not None
                       and all(token in camera_fov_decl.group("meta") for token in
@@ -3253,8 +3253,8 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_VolumetricFog": ("EFX_Fog_RTJitterPattern", "EFX_Fog", 1),
             "EchelonFX_VolumetricDust": ("EFX_Dust_RTJitterPattern", "EFX_Dust", 1),
             "EchelonFX_VirtualLights": ("EFX_VL_RTJitterPattern", "EFX_VL", 1),
-            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 3),
-            "EchelonFX_AmbientOcclusion": ("EFX_AO_RTJitterPattern", "EFX_AO", 4),
+            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 4),
+            "EchelonFX_AmbientOcclusion": ("EFX_AO_RTJitterPattern", "EFX_AO", 3),
         }
         if eid in jitter_contracts:
             jitter_selector, jitter_prefix, expected_rt_calls = jitter_contracts[eid]
@@ -3305,7 +3305,7 @@ def validate(root: Path) -> dict[str, Any]:
                     "EchelonFX_VolumetricDust": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
                     "EchelonFX_VirtualLights": ["Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)", "Volumetric Raymarching"],
                     "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
-                    "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Temporal Contact Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Hi-Z Visibility Rays"],
+                    "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays", "Temporal Hi-Z Visibility Rays"],
                 }
                 if eid in rt_technique_contracts:
                     impl_prefix = jitter_prefix
@@ -3404,7 +3404,7 @@ def validate(root: Path) -> dict[str, Any]:
                 check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check([title for title, _controls in sections] ==
-                      ["Ambient Occlusion : Sampling Space & Camera Projection",
+                      ["Ambient Occlusion : Sampling Footprint & Camera Projection",
                        "Ambient Occlusion : Depth & Edge Protection",
                        "Ambient Occlusion : Radius & Kernel Geometry",
                        "Ambient Occlusion : Composite Response Shaping"],
@@ -4126,10 +4126,12 @@ def validate(root: Path) -> dict[str, Any]:
                               "EFX_RT_ViewPos", "EFX_RT_ViewToUV"):
                 check(rt_symbol in rt_src, f"EchelonFX_RayTracing.fxh: base ray-tracing symbol {rt_symbol} missing")
             for estimator_symbol in ("EFX_RT_CosineDirection", "EFX_RT_BNRankOffset",
-                                     "EFX_RT_NormalFromPositions", "EFX_RT_MarchResult",
-                                     "EFX_RT_MarchView", "EFX_IndoorFactor", "EFX_EnvironmentOpenness"):
+                                     "EFX_RT_MarchResult", "EFX_RT_MarchView",
+                                     "EFX_IndoorFactor", "EFX_EnvironmentOpenness"):
                 check(estimator_symbol in rt_estimators_source,
                       f"EchelonFX_RayTracingEstimators.fxh: AO/GI estimator symbol {estimator_symbol} missing")
+            check("float3 EFX_RT_NormalFromPositions(" in rt_src,
+                  "EchelonFX_RayTracing.fxh: shared normal reconstruction helper must remain in the base geometry contract")
             check("EFX_RT_MarchResult EFX_RT_MarchView(" not in rt_src
                   and "EFX_RT_MarchResult EFX_RT_MarchView(" in rt_estimators_source
                   and "float EFX_RT_SpecularOcclusion(" not in rt_src
@@ -4180,8 +4182,10 @@ def validate(root: Path) -> dict[str, Any]:
             check("history = max(history, EFX_EPSILON.xxx);" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must floor the history (the lumenite_QuantAO lineage: data-valid guard against the degenerate zero-history case)")
             check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_temporal_src
-                  and "catmullStrength * (history - cornerAvg)" in rt_temporal_src,
-                  "EchelonFX_RayTracingTemporal.fxh: the temporal resolve must carry the opt-in Catmull-Rom sharpening (the BaBa lineages: 0-extra-fetch Laplacian sharpen on the existing 4-tap resample)")
+                  and "const float sharpening = saturate(historySharpening);" in rt_temporal_src
+                  and "history + sharpening * (history - cornerAvg)" in rt_temporal_src
+                  and "This is a sharpening approximation, not a Catmull-Rom" in rt_temporal_src,
+                  "EchelonFX_RayTracingTemporal.fxh: optional history sharpen must use existing corner taps without extra fetches and remain documented as Laplacian, not Catmull-Rom")
             check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_estimators_source,
                   "EchelonFX_RayTracingEstimators.fxh: far-plane/sky samples must be explicit ray escapes, never band hits")
             check(re.search(r"for\s*\(int\s+i\s*=\s*1;\s*i\s*<=\s*steps;", rt_estimators_source) is not None,
@@ -4464,7 +4468,7 @@ def validate(root: Path) -> dict[str, Any]:
             # through EFX_Kernel_RTState. Camera projection is a separate
             # shared spatial contract where an effect exposes FOV source/axis controls.
             "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
-            "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Temporal Contact Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Hi-Z Visibility Rays"],
+            "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays", "Temporal Hi-Z Visibility Rays"],
         }
         if eid in rt_contracts and isinstance(src, str):
             rt_impl_items = rt_contracts[eid]
@@ -4926,7 +4930,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "positionSpace != 2" in src
                   and "EFX_SSGI_CameraResponse" in src
                   and "EFX_SSGI_HistoryPoint, gatherMotion" in src,
-                  f"{eid}: View/World deterministic gather must use validated motion reprojection")
+                  f"{eid}: View Space and its legacy preset alias must use validated motion reprojection")
             check("texture2D EFX_SSGI_GatherDepthHistory < pooled = false; >" in src
                   and "Format = R16F;" in src
                   and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src
