@@ -1023,7 +1023,7 @@ static const float SSR_LINEAR_DEPTH_MIN            = 0.001;  // sampleDepth > 0.
 static const float SSR_LINEAR_DEPTH_MAX            = 0.999;  // sampleDepth < 0.999
 static const float SSR_LINEAR_STEP_COUNT           = 32.0;   // the reference's 32-step march
 static const float SSR_LINEAR_JITTER_SCALE         = 0.1;    // shared-Roughness approximation
-static const float SSR_LINEAR_BAND_STRIDE_SCALE    = 1.5;    // documented D5 band floor
+static const float SSR_LINEAR_BAND_STRIDE_SCALE    = 1.5;    // minimum stride-consistent band width
 // ---- Exponential Trace SSR (the exponential-stride lineage) ---------------
 static const float SSR_EXPONENTIAL_RAY_INC               = 1.6;    // SSR_RAY_INC
 static const float SSR_EXPONENTIAL_ACCEPT_RANGE          = 2.5;    // SSR_ACCEPT_RANGE
