@@ -172,36 +172,13 @@ uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*               EchelonFX | Reflections                *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Renders screen-space reflections using selectable    *\n"
-        "* depth traversal and hit-resolution methods.          *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Linear Trace SSR: Uses a linear depth traversal.  *\n"
-        "* 2. Exponential Trace SSR: Increases the march stride *\n"
-        "*    along the ray.                                    *\n"
-        "* 3. Stochastic SSR: Adds a stochastic phase to        *\n"
-        "*    reflection marching.                              *\n"
-        "* 4. Adaptive Thickness SSR: Adapts the hit threshold  *\n"
-        "*    to the surface and ray.                           *\n"
-        "* 5. Glossy Blend SSR: Blends reflection samples for   *\n"
-        "*    rough surfaces.                                   *\n"
-        "* 6. Hi-Z Conservative SSR: Uses hierarchical depth,   *\n"
-        "*    DDA traversal, and conservative hit acceptance.   *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable scene depth and color. Screen-space  *\n"
-        "* reflections cannot show off-screen geometry;         *\n"
-        "* temporal reuse also requires valid Framework motion  *\n"
-        "* data.                                                *\n"
-        "*                                                      *\n"
-        "********************************************************";
- ui_category_closed = 1;> = 2;
+        "Selects the screen-space reflection traversal method.\n"
+        "Linear and Exponential use deterministic depth marches;\n"
+        "Stochastic and Adaptive Thickness vary the hit search;\n"
+        "Glossy Blend supports rough reflections; Hi-Z Conservative\n"
+        "uses hierarchical depth traversal. Off-screen geometry is\n"
+        "unavailable, and temporal reuse requires valid motion data.\n"
+        ""; ui_category_closed = 1;> = 2;
 
 
 
