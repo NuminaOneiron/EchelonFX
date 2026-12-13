@@ -92,14 +92,15 @@ sampler2D EFX_SSGI_HistoryPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
-// Persistent previous-frame offset history. R = filtered depth-scaled radius;
-// G = positive frame tag. RG16F keeps this per-pixel history compact; the
-// shared temporal helper validates the reprojected receiver depth at read time.
+// Persistent previous-frame offset history. R = receiver depth, G = filtered
+// depth-scaled radius, B = reserved, A = positive frame tag. Depth is stored
+// with the radius so reprojection validates the PREVIOUS receiver, not an
+// unrelated surface in the current depth buffer at the previous screen UV.
 texture2D EFX_SSGI_GatherOffsetMetaHistory < pooled = false; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
-    Format = RG16F;
+    Format = RGBA16F;
 };
 sampler2D EFX_SSGI_GatherOffsetMetaHistoryPoint
 {
@@ -267,16 +268,28 @@ uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Il
         "reach at the receiver's depth, scaled by its Ray Length\n"
         "setting."; > = 0.02;
 
-// Temporal response for the deterministic gather's per-receiver offset.
-// The previous radius is reprojected with Framework motion vectors when
-// available, then depth-validated by the shared temporal-history resolver.
+// Temporal response rate for deterministic gather offsets. Lower values
+// retain more of the motion-reprojected previous radius; 1.0 is immediate.
 uniform float EFX_SSGI_GatherOffsetResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset Response Speed"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls how quickly depth-scaled sample offsets follow\n"
-        "changes in Gather Radius and receiver depth. In View/World\n"
-        "Space, previous offsets are reprojected using fresh Framework\n"
-        "motion vectors and rejected at disocclusions. Screen Space uses\n"
-        "a display-fixed response. Lower values ease over more frames;\n"
-        "1.0 is immediate. The response is frame-time normalized."; > = 0.65;
+        "Controls how quickly the filtered gather radius approaches\n"
+        "the current radius. Lower values retain more previous-frame\n"
+        "offset history; 1.0 follows the current radius immediately.\n"
+        "The response is normalized by frame time and is used only\n"
+        "by the deterministic gather implementations."; > = 0.25;
+
+uniform float EFX_SSGI_GatherOffsetHistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset History Weight"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Scales the contribution of validated, motion-reprojected\n"
+        "gather-offset history independently of Response Speed.\n"
+        "0 disables temporal offset smoothing; 1 applies the full\n"
+        "history contribution allowed by Response Speed and depth\n"
+        "validation."; > = 1.0;
+
+uniform float EFX_SSGI_GatherOffsetDepthRejection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset Depth Rejection"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Controls how strictly reprojected offset history must match\n"
+        "the current receiver depth. Higher values reject history\n"
+        "more aggressively at disocclusions and depth edges; lower\n"
+        "values retain more history across gradual depth changes.\n"
+        "1.0 is the baseline rejection strength."; > = 1.0;
 
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -765,12 +778,11 @@ void EFX_SSGI_CameraTangentPair(bool frameworkActive, float frameworkFov,
     }
 }
 
-// Gather Offset Response pass: temporally smooth the per-receiver, depth-scaled
-// radius before the deterministic gather evaluates its sample positions. In
-// View/World Space the shared temporal resolver reprojects the previous radius
-// with Framework motion vectors, then rejects unsupported or disoccluded taps.
-// The response output is a current-frame handoff; StoreGatherOffsetMetaPS saves
-// the consumed result into the separate RG16F history target after estimation.
+// Gather Offset Response pass: resolve the previous receiver's radius at its
+// motion-reprojected location, then blend it toward the current depth-scaled
+// radius. Previous receiver depth is read from GatherOffsetMetaHistory itself;
+// this is essential because the live depth buffer at previousUV belongs to the
+// current frame and may now contain an entirely different surface.
 float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     // Override Ray Tracing is the local enable. Otherwise inherit the
@@ -784,15 +796,13 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     const float centerDepth = EFX_SampleDepth(uv);
-    // Screen Space does not depend on receiver depth, so it must keep updating
-    // the fixed footprint on sky pixels too. View/World Space has no receiver
-    // there and should not publish a depth-scaled offset.
+    // Screen Space is display-fixed and valid over sky. View/World Space need
+    // a real receiver because their footprint is depth-scaled.
     if (positionSpace != 2 && centerDepth >= 0.99999)
         return 0.0.xxxx;
 
-    // Preserve the original footprint semantics: View/World Space use inverse
-    // receiver depth, Screen Space stays display-fixed, Spread widens the
-    // reach, and Diffuse Color Bleed keeps its tuned radius multiplier.
+    // Keep Gather Radius as the sole distance control. The Spread and
+    // Diffuse Color Bleed scale factors preserve their existing semantics.
     const float depthScale = (positionSpace == 2)
         ? 1.0 : rcp(max(centerDepth, 0.02));
     float currentDepthRadius = EFX_SSGI_Radius
@@ -801,44 +811,107 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         currentDepthRadius *= 1.15;
 
     const float responseSpeed = clamp(EFX_SSGI_GatherOffsetResponseSpeed, 0.05, 1.0);
-    if (responseSpeed < 1.0 && EFX_SSGI_FrameCount > 0)
+    const float historyWeight = saturate(EFX_SSGI_GatherOffsetHistoryWeight);
+    if (responseSpeed < 1.0 && historyWeight > 0.0 && EFX_SSGI_FrameCount > 0)
     {
         const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
             ? EFX_SSGI_FrameTimeMs : 16.6667;
         const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+        // Exponential response is frame-rate normalized: speed 1 is immediate,
+        // while lower values retain a progressively larger previous-frame share.
         const float responseAlpha = 1.0 - pow(1.0 - responseSpeed, frameScale);
+        const float expectedTag = EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount));
 
         if (positionSpace == 2)
         {
-            // Display-fixed offsets need neither motion reprojection nor depth
-            // rejection; the frame tag alone prevents stale history reuse.
+            // A display-fixed radius is independent of surface motion and depth.
+            // One point fetch is sufficient because every valid screen-space
+            // history texel carries the same current radius and frame tag.
             const float4 previousMeta = tex2Dlod(
                 EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-            const float expectedTag =
-                EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount));
-            if (abs(previousMeta.g - expectedTag) < 0.25)
-                currentDepthRadius = lerp(previousMeta.r, currentDepthRadius, responseAlpha);
+            if (abs(previousMeta.a - expectedTag) < 0.25)
+            {
+                const float historyBlend = (1.0 - responseAlpha) * historyWeight;
+                currentDepthRadius = lerp(currentDepthRadius, previousMeta.g, historyBlend);
+            }
         }
         else
         {
-            // With no fresh provider publication, use a valid zero-motion
-            // fallback. Its history still passes the shared current-depth
-            // rejection; a published but invalid vector is rejected outright.
-            float4 motion = float4(0.0, 0.0, 1.0, 1.0);
+            // Follow the same receiver using the Framework's current-to-previous
+            // motion vector when it is fresh and trusted. If motion is unavailable
+            // or invalid, the same-pixel fallback is still protected by the
+            // previous-depth comparison below; an out-of-bounds vector is rejected.
+            float2 previousUV = uv;
+            bool previousUVValid = true;
             if (EFX_Motion_Published(EFX_SSGI_FrameCount))
-                motion = EFX_Motion_Sample(uv);
-            const float confidenceThreshold = EFX_SSGI_OverrideMotion
-                ? EFX_SSGI_MotionConfidence : -1.0;
-            const float4 previousHistory = EFX_RT_TemporalHistory(
-                uv, centerDepth, EFX_SSGI_GatherOffsetMetaHistoryPoint,
-                motion, (float)EFX_SSGI_FrameCount, confidenceThreshold,
-                true, false, currentDepthRadius.xxx, 1.0, 0.0, 0.0, 0.0);
-            if (previousHistory.a > 0.0)
             {
-                // The helper's alpha is accepted bilinear support. It scales
-                // feedback down at partially occluded reprojections.
-                const float historyResponse = responseAlpha * previousHistory.a;
-                currentDepthRadius = lerp(previousHistory.r, currentDepthRadius, historyResponse);
+                const float4 motion = EFX_Motion_Sample(uv);
+                const float confidenceThreshold = EFX_SSGI_OverrideMotion
+                    ? EFX_SSGI_MotionConfidence : -1.0;
+                if (EFX_Motion_IsValid(motion)
+                    && (confidenceThreshold < 0.0
+                        || EFX_Motion_Confidence(motion) >= confidenceThreshold))
+                {
+                    previousUV = EFX_Motion_PreviousUV(uv, motion);
+                    const float2 halfTexel = ReShade::PixelSize * 0.5;
+                    previousUVValid = previousUV.x >= halfTexel.x
+                        && previousUV.y >= halfTexel.y
+                        && previousUV.x <= 1.0 - halfTexel.x
+                        && previousUV.y <= 1.0 - halfTexel.y;
+                }
+            }
+
+            if (previousUVValid)
+            {
+                // Manual bilinear resampling keeps depth rejection per tap.
+                // The metadata contains previous-frame depth, unlike sampling
+                // the current depth buffer at previousUV.
+                const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+                const float2 texelUV = previousUV * frameSize - 0.5;
+                const float2 lowerTexel = (floor(texelUV) + 0.5) / frameSize;
+                const float2 fracPart = frac(texelUV);
+                const float2 texelStep = ReShade::PixelSize;
+                const float2 uv00 = EFX_ClampUV(lowerTexel);
+                const float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+                const float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+                const float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
+
+                const float4 meta00 = tex2Dlod(EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(uv00, 0.0, 0.0));
+                const float4 meta10 = tex2Dlod(EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(uv10, 0.0, 0.0));
+                const float4 meta01 = tex2Dlod(EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(uv01, 0.0, 0.0));
+                const float4 meta11 = tex2Dlod(EFX_SSGI_GatherOffsetMetaHistoryPoint, float4(uv11, 0.0, 0.0));
+                const float4 tagDelta = abs(float4(meta00.a, meta10.a, meta01.a, meta11.a) - expectedTag);
+
+                float4 weights = float4(
+                    (1.0 - fracPart.x) * (1.0 - fracPart.y),
+                    fracPart.x * (1.0 - fracPart.y),
+                    (1.0 - fracPart.x) * fracPart.y,
+                    fracPart.x * fracPart.y);
+                weights *= 1.0 - step(0.25, tagDelta);
+
+                // Reprojection correspondence compares the stored PREVIOUS
+                // receiver depth against this frame's center depth. The slider
+                // controls rejection strength without changing gather distance.
+                const float4 previousDepths = float4(meta00.r, meta10.r, meta01.r, meta11.r);
+                const float depthScaleForReject = max(centerDepth, 0.02);
+                const float depthReject = EFX_RT_TEMPORAL_DEPTH_REJECTION
+                    * max(EFX_SSGI_GatherOffsetDepthRejection, 0.25);
+                weights *= exp2(-abs(previousDepths - centerDepth)
+                    / depthScaleForReject * depthReject);
+
+                const float weightSum = dot(weights, 1.0);
+                if (weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)
+                {
+                    const float4 previousRadii = float4(meta00.g, meta10.g, meta01.g, meta11.g);
+                    const float previousRadius = dot(previousRadii, weights)
+                        / max(weightSum, EFX_EPSILON);
+                    // Partial bilinear/depth support naturally fades history
+                    // near disocclusions instead of applying an all-or-nothing
+                    // temporal reset.
+                    const float historyBlend = (1.0 - responseAlpha)
+                        * historyWeight * saturate(weightSum);
+                    currentDepthRadius = lerp(currentDepthRadius, previousRadius, historyBlend);
+                }
             }
         }
     }
@@ -2347,10 +2420,9 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     return float4(storedPayload, historyValid ? tag : -(tag + 1.0));
 }
 
-// Store the response pass's resolved radius and a positive frame tag after
-// the estimator has consumed the current-frame GatherOffsetHistory target.
-// RG16F stores the radius in R and the tag in G, matching the shared temporal
-// resolver's tagInGreen contract without allocating a second depth history.
+// Store previous-frame receiver depth, the temporally resolved radius and
+// its frame tag AFTER the estimator has consumed GatherOffsetHistory. This
+// keeps previous-frame source data separate from the current-frame handoff.
 float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
@@ -2359,7 +2431,7 @@ float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TE
     // Local ray tracing override and frame-start states cannot publish
     // deterministic gather-offset metadata.
     [branch] if (EFX_SSGI_OverrideRT || EFX_SSGI_FrameCount <= 0)
-        return float4(0.0, invalidTag, 0.0, 1.0);
+        return float4(0.0, 0.0, 0.0, invalidTag);
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSGI_FrameCount);
@@ -2367,23 +2439,23 @@ float4 EFX_SSGI_StoreGatherOffsetMetaPS(float4 pos : SV_Position, float2 uv : TE
     // Match GatherOffsetPS: a Framework ray-traced frame invalidates the
     // deterministic offset history before the next screen-space gather.
     [branch] if (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5)
-        return float4(0.0, invalidTag, 0.0, 1.0);
+        return float4(0.0, 0.0, 0.0, invalidTag);
 
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
     [branch] if (debugMode == 6)
-        return float4(0.0, invalidTag, 0.0, 1.0);
+        return float4(0.0, 0.0, 0.0, invalidTag);
 
-    const float currentRadius = tex2Dlod(
-        EFX_SSGI_GatherOffsetHistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     const float currentDepth = EFX_SampleDepth(uv);
+    const float currentRadius = tex2Dlod(
+        EFX_SSGI_GatherOffsetHistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     const bool metadataValid = positionSpace == 2 || currentDepth < 0.99999;
 
-    // Screen Space is receiver-independent and valid across sky pixels.
-    // View/World history is published only for pixels with a valid receiver;
-    // the shared temporal resolver rejects disocclusions at the next frame.
-    return float4(currentRadius, metadataValid ? tag : invalidTag, 0.0, 1.0);
+    // Screen Space history is receiver-independent; View/World history is
+    // published only for actual receivers. Both preserve the current filtered
+    // radius and exact positive frame tag in the documented RGBA channels.
+    return float4(currentDepth, currentRadius, 0.0, metadataValid ? tag : invalidTag);
 }
 
 // Scene copy pass: copies the backbuffer into the mip pyramid. The
