@@ -41,9 +41,9 @@ a complete material buffer, or off-screen scene geometry.
 // Shared reservoir resources.
 // Shared full-resolution per-frame scratch targets (all pooled):
 // Current (RGBA16F) carries the signed RGB contribution and a validity mask
-// in A; NormalCurrent (RG16F) carries octahedral receiver normals for surface
-// consumers; Resolved (RGBA16F) carries selected candidate X and represented
-// sample mass M in A; Weights (R16F) carries accumulated candidate weight W.
+// in A; NormalCurrent (RG16F) carries octahedral receiver normals for the
+// Virtual Lights prepass; Resolved (RGBA16F) carries selected candidate X and
+// represented sample mass M in A; Weights (R16F) carries candidate weight W.
 // Persistent radiance, weight, receiver-depth and normal histories are
 // effect-owned and use effect-prefixed resource names. The shared core declares
 // only per-frame scratch surfaces; ReShade executes effect techniques serially,
@@ -65,9 +65,9 @@ sampler2D EFX_USRR_CurrentPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
-// Shared octahedral receiver-normal scratch for surface-bound consumers that
-// reconstruct normals during a prepass/estimate pass (currently Virtual
-// Lights). It is overwritten by each consumer before its resolve.
+// Octahedral receiver-normal scratch for Virtual Lights' dedicated normal
+// prepass. Other surface consumers publish their receiver normals through
+// effect-local MRT textures; volumetric consumers do not validate normals.
 texture2D EchelonFX_USRR_NormalCurrent < pooled = true; >
 {
     Width = BUFFER_WIDTH;
