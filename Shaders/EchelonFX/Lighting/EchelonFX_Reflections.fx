@@ -3201,14 +3201,7 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     const int blendMode = EFX_Kernel_PickI(EFX_SSR_OverrideBlend, EFX_SSR_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_SSR_OverrideBlend, EFX_SSR_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int debugModeRaw = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Lazy grain texels: provably dead in BOTH override states - with
-    // Override Film Grain ON, EFX_Kernel_GrainState resolves every field
-    // from the local sliders; with the override OFF, EFX_Kernel_FilmGrainDelta
-    // returns the zero delta before reading the state (and the state is this
-    // effect's only consumer of the texels). Passing zeros unconditionally is
-    // bit-identical and saves two control-texture fetches per pixel in the
-
-    // form paid them in every configuration).
+    // Collapse diagnostics during screenshot capture before resolving any
     // Collapse diagnostics during screenshot capture before resolving any
     // optional diagnostic-only control state.
     int debugMode = (debugModeRaw >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5) ? 0 : debugModeRaw;

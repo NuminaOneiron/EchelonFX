@@ -2652,7 +2652,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // Framework DD controls are needed only for shared diagnostic previews.
     // A local override resolves from local sliders; normal override-off output
     // already inherits the Framework's full-screen DD pass.
-    const bool ddNeedsFramework = !EFX_AO_OverrideDD
+    const bool ddNeedsFramework = !EFX_AO_OverrideDD && depthState.usable
         && (debugMode >= 8 && debugMode <= 10);
     float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;

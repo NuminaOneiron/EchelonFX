@@ -2147,7 +2147,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // Local override mode reads local sliders; normal override-off output has
     // already inherited the Framework's full-screen processing.
     const bool ddNeedsFramework = !EFX_VL_OverrideDD
-        && (debugMode >= 10 && debugMode <= 12);
+        && (debugMode >= 10 && debugMode <= 12)
+        && (!effectActive || depthState.usable);
     float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     // FilmGrainDelta is an exact zero with Override Film Grain off. With the
