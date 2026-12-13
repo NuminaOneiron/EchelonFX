@@ -63,9 +63,9 @@ sampler2D EFX_SSGI_USRR_HistoryNormalPoint
 // resolved region factor). EFX_SSGI_History stores frame-tagged GI radiance
 // for the deterministic camera-reprojected gather and ray-traced temporal
 // implementations. EFX_SSGI_GatherOffsetMetaHistory stores the previous
-// filtered offset radius and frame tag. The shared temporal helper validates
-// the reprojected receiver depth before reusing that radius. These resources
-// are never pooled.
+// receiver depth and filtered offset radius. A separate 1x1 frame/epoch record
+// validates temporal continuity, allowing reprojected depth validation to use
+// actual previous-frame receiver data. These resources are never pooled.
 // ---------------------------------------------------------------------------
 texture2D EFX_SSGI_Temporal < pooled = false; >
 {
@@ -263,10 +263,10 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
-        "configure the gather footprint, the temporal response of\n"
-        "sample offsets, the saturation of gathered indirect\n"
-        "radiance,\n"
-        "and the bright-emitter selection threshold. Primary Strength\n"
+        "configure the gather footprint, its temporal response, the\n"
+        "history influence and depth rejection for sample offsets,\n"
+        "the saturation of gathered indirect radiance, and the\n"
+        "bright-emitter selection threshold. Primary Strength\n"
         "and Intensity remain above this subgroup. This header is\n"
         "inert and has no effect on the image."; > = 0;
 
