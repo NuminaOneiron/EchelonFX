@@ -34,6 +34,7 @@ estimators.
 #include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RayTracingAOBus.fxh"
 #include "../Core/EchelonFX_RayTracingHiZ.fxh"
 #include "../Core/EchelonFX_RayTracingEstimators.fxh"
@@ -243,7 +244,7 @@ uniform float EFX_AO_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient 
         "occlusion.\n"
         ""; > = 1.0;
 
-uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Sampling Space & Camera Projection"; ui_tooltip =
+uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Camera Projection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below define the AO sampling space, the camera projection\n"
         "shared by deterministic and ray-traced reconstruction, and\n"
@@ -886,15 +887,10 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
                               out float tanV, out float tanH)
 {
-    const bool inheritFrameworkFov = frameworkActive && (EFX_AO_FOVSource == 0);
-    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_AO_FieldOfView;
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
-    if (!inheritFrameworkFov && EFX_AO_FieldOfViewAxis == 1)
-    {
-        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-        tanH = tan(radians(clamp(EFX_AO_FieldOfView, 30.0, 120.0)) * 0.5);
-        tanV = tanH * rcp(aspect);
-    }
+    EFX_CameraProjection_TangentPair(
+        frameworkActive, frameworkFov,
+        EFX_AO_FOVSource, EFX_AO_FieldOfView,
+        EFX_AO_FieldOfViewAxis, tanV, tanH);
 }
 
 // View/World retain the depth-relative footprint. Screen Space removes the
