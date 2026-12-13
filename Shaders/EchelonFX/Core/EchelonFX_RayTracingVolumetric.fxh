@@ -379,10 +379,7 @@ EFX_RT_VolumetricPT EFX_RT_VolumetricPathTraceRay(float2 receiverUV, float recei
                 // optical depth - dense steps scatter more): at most the
                 // bounded bounce budget of secondary segments per ray. The
                 // unbiased continuation divides the contribution by the event
-                // probability (the Russian-roulette compensation - the former
-                // form counted the albedo twice, in the event probability AND
-                // the weight, with no compensation, biasing the ladder low by
-                // an albedo-squared factor).
+                // probability, which keeps the secondary-scattering estimate unbiased.
                 // [branch], not [flatten]: both nested bodies carry texture
                 // fetches (the event's direction march); predication executed
                 // them for every step even at the default albedo 0 (bouncesLeft
