@@ -2268,22 +2268,33 @@ def validate(root: Path) -> dict[str, Any]:
         ("EFX_VL_Light2HighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
         ("EFX_VL_Light3HighlightThreshold", "0.0", "0.0", "0.95", "0.01"),
     )
-    source_by_control = {}
+    source_by_control: dict[str, list[tuple[str, str, str]]] = {}
+    # Use the same annotation-aware FX parser as the rest of this audit.
+    # UI metadata and defaults commonly span multiple lines; a line-local
+    # regex silently rejects valid wrapped declarations.
+    expected_controls = {item[0] for item in control_contracts}
     for effect_path in fx_files:
         effect_text = effect_path.read_text(encoding="utf-8")
-        for control, _default, _minimum, _maximum, _step in control_contracts:
-            if re.search(r"\buniform\s+\w+\s+" + re.escape(control) + r"\b", effect_text):
-                source_by_control.setdefault(control, []).append(effect_text)
+        for uniform_type, control_name, annotation, default_value in _scan_uniforms(effect_text):
+            if control_name in expected_controls:
+                source_by_control.setdefault(control_name, []).append(
+                    (uniform_type, annotation, default_value.strip())
+                )
     for control, default, minimum, maximum, step in control_contracts:
         declarations = source_by_control.get(control, [])
-        check(len(declarations) == 1
-              and re.search(r"uniform\s+float\s+" + re.escape(control)
-                  + r"\b[^\n]*ui_min\s*=\s*" + re.escape(minimum)
-                  + r"\s*;[^\n]*ui_max\s*=\s*" + re.escape(maximum)
-                  + r"\s*;[^\n]*ui_step\s*=\s*" + re.escape(step)
-                  + r"\s*;[^\n]*>\s*=\s*" + re.escape(default) + r";",
-                  declarations[0]) is not None,
-              f"{control}: expected one slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
+        valid = False
+        if len(declarations) == 1:
+            uniform_type, annotation, actual_default = declarations[0]
+            valid = (
+                uniform_type == "float"
+                and "__UNIFORM_SLIDER_FLOAT1" in annotation
+                and re.search(r"ui_min\\s*=\\s*" + re.escape(minimum) + r"\\s*;", annotation) is not None
+                and re.search(r"ui_max\\s*=\\s*" + re.escape(maximum) + r"\\s*;", annotation) is not None
+                and re.search(r"ui_step\\s*=\\s*" + re.escape(step) + r"\\s*;", annotation) is not None
+                and actual_default == default
+            )
+        check(valid,
+              f"{control}: expected exactly one float slider with neutral default {default} and range {minimum}..{maximum} / step {step}")
     # Central color-preset IDs intentionally match the six visible choices,
     # in the same order across every consumer. Texture is a local Adaptive Lens
     # option at index 0; its following choices map to shared IDs 0..5.
@@ -4713,8 +4724,8 @@ def validate(root: Path) -> dict[str, Any]:
                                      if isinstance(item, dict) and item.get("id") == eid), None)
             ray_contract = reflection_entry.get("rayTracing") if isinstance(reflection_entry, dict) else None
             expected_impls = [
-                "Stochastic SSR", "Adaptive Thickness SSR", "Linear Trace SSR",
-                "Exponential Trace SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+                "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
+                "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
             ]
             catalog_impls = ray_contract.get("implementations") if isinstance(ray_contract, dict) else None
             check(catalog_impls == expected_impls,
