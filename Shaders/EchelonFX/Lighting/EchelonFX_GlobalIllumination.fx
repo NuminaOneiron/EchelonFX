@@ -757,8 +757,19 @@ void EFX_SSGI_CameraTangentPair(bool frameworkActive, float frameworkFov,
 // smooth across the perspective depth range.
 float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                                     float currentRadius, int positionSpace,
-                                    float depthGradient)
+                                    float depthGradient,
+                                    out float2 previousUVOut,
+                                    out float4 historyWeightsOut,
+                                    out float feedbackCeilingOut,
+                                    out float historyValidOut)
 {
+    // Initialize all outputs so every early exit safely becomes a current-frame
+    // fallback for both the radius and the later radiance resolve.
+    previousUVOut = uv;
+    historyWeightsOut = 0.0.xxxx;
+    feedbackCeilingOut = 0.0;
+    historyValidOut = 0.0;
+
     if (positionSpace >= 2
         || EFX_SSGI_FrameCount <= 0
         || EFX_SSGI_CameraResponse <= 0.0
@@ -853,20 +864,99 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
         * clamp(EFX_SSGI_GatherResponseSpeed, 0.25, 4.0);
     const float historyWeight = min(
         pow(saturate(EFX_SSGI_HistoryWeight), responseExponent), 0.95);
-    float feedback = historyWeight * saturate(EFX_SSGI_CameraResponse)
-        * saturate(support);
+    float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
     if (EFX_SSGI_OverrideMotion)
-        feedback *= confidence;
+        feedbackCeiling *= confidence;
     if (EFX_SSGI_MotionDecay > 0.0)
-        feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
+        feedbackCeiling *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
             * EFX_SSGI_MotionDecay;
 
-    const float easedFeedback = lerp(
-        feedback, smoothstep(0.0, 1.0, feedback),
+    previousUVOut = previousUV;
+    historyWeightsOut = historyWeights;
+    feedbackCeilingOut = saturate(feedbackCeiling);
+    historyValidOut = 1.0;
+
+    const float linearRadiusFeedback = feedbackCeiling * saturate(support);
+    const float easedRadiusFeedback = lerp(
+        linearRadiusFeedback,
+        smoothstep(0.0, 1.0, linearRadiusFeedback),
         saturate(EFX_SSGI_GatherTransitionSmoothness));
     return exp2(lerp(log2(max(currentRadius, EFX_EPSILON)),
                      log2(max(previousRadius, EFX_EPSILON)),
-                     min(easedFeedback, 0.95)));
+                     min(easedRadiusFeedback, 0.95)));
+}
+
+// Resolve gathered radiance using the exact same reprojected previous-depth
+// taps used by the radius filter. Each radiance texel must carry the previous
+// frame tag independently; a missing/depth-rejected tap reduces support rather
+// than invalidating the other three. This avoids comparing a reprojected
+// previous receiver against depth sampled at that coordinate in the CURRENT
+// frame, which is not the same surface after camera motion.
+float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
+                                     float4 previousDepthWeights,
+                                     float3 currentRadiance,
+                                     float feedbackCeiling)
+{
+    const float4 rejected = float4(currentRadiance, 0.0);
+    if (feedbackCeiling <= 0.0)
+        return rejected;
+
+    const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+    const float2 texelPosition = previousUV * frameSize - 0.5;
+    const float2 lowerTexel = (floor(texelPosition) + 0.5) / frameSize;
+    const float2 texelStep = ReShade::PixelSize;
+    const float2 uv00 = EFX_ClampUV(lowerTexel);
+    const float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+    const float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+    const float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
+
+    const float4 history00 = tex2Dlod(EFX_SSGI_HistoryPoint, float4(uv00, 0.0, 0.0));
+    const float4 history10 = tex2Dlod(EFX_SSGI_HistoryPoint, float4(uv10, 0.0, 0.0));
+    const float4 history01 = tex2Dlod(EFX_SSGI_HistoryPoint, float4(uv01, 0.0, 0.0));
+    const float4 history11 = tex2Dlod(EFX_SSGI_HistoryPoint, float4(uv11, 0.0, 0.0));
+
+    const float expectedTag = EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount));
+    const float4 tapTags = float4(history00.a, history10.a, history01.a, history11.a);
+    const float4 validTags = float4(
+        abs(tapTags.x - expectedTag) < 0.25 ? 1.0 : 0.0,
+        abs(tapTags.y - expectedTag) < 0.25 ? 1.0 : 0.0,
+        abs(tapTags.z - expectedTag) < 0.25 ? 1.0 : 0.0,
+        abs(tapTags.w - expectedTag) < 0.25 ? 1.0 : 0.0);
+    const float4 weights = previousDepthWeights * validTags;
+    const float support = dot(weights, float4(1.0, 1.0, 1.0, 1.0));
+    if (!(support >= EFX_RT_TEMPORAL_MIN_SUPPORT))
+        return rejected;
+
+    float3 history = (history00.rgb * weights.x + history10.rgb * weights.y
+                    + history01.rgb * weights.z + history11.rgb * weights.w)
+                    / max(support, EFX_EPSILON);
+
+    // The optional zero-extra-fetch Laplacian sharpening only uses the four
+    // corners when every depth and frame-tag tap was accepted.
+    if (EFX_SSGI_CatmullRomHistory > 0.0
+        && all(validTags > 0.5)
+        && all(previousDepthWeights > 0.0))
+    {
+        const float3 cornerAverage = (history00.rgb + history10.rgb
+                                    + history01.rgb + history11.rgb) * 0.25;
+        history += EFX_SSGI_CatmullRomHistory * (history - cornerAverage);
+    }
+
+    float feedback = feedbackCeiling * saturate(support);
+    if (EFX_SSGI_AdaptiveFeedback > 0.0)
+    {
+        const float divergence = max(abs(history.r - currentRadiance.r),
+            max(abs(history.g - currentRadiance.g), abs(history.b - currentRadiance.b)));
+        feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0,
+            saturate(1.0 - divergence * EFX_RT_TEMPORAL_ADAPT_GAIN
+                     * EFX_SSGI_AdaptiveFeedback));
+    }
+
+    const float linearFeedback = saturate(feedback);
+    const float easedFeedback = lerp(
+        linearFeedback, smoothstep(0.0, 1.0, linearFeedback),
+        saturate(EFX_SSGI_GatherTransitionSmoothness));
+    return float4(history, min(easedFeedback, 0.95));
 }
 
 // Estimate pass: computes the current-frame indirect estimate (deterministic
@@ -991,6 +1081,12 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // only inside this branch, at the BrightnessAdaptive scaling and the
         // deterministic gather's centerLuma).
         float4 src = EFX_SampleColor(uv);
+        // Temporal gather state is computed once before the sample footprint is
+        // built, then reused by the post-gather radiance resolve.
+        float2 gatherHistoryPreviousUV = uv;
+        float4 gatherHistoryDepthWeights = 0.0.xxxx;
+        float gatherHistoryFeedbackCeiling = 0.0;
+        float gatherHistoryValid = 0.0;
         // ---------------------------------------------------------------
         // Shared estimator geometry (hoisted): the ray-traced branch, the
         // deterministic gather and the SSIL sub-stage all reconstruct the
@@ -1508,7 +1604,9 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                                     max(abs(centerDepth - giDu),
                                                         abs(centerDepth - giDd)));
             depthRadius = EFX_SSGI_TemporalGatherRadius(
-                uv, centerDepth, depthRadius, positionSpace, gatherDepthGradient);
+                uv, centerDepth, depthRadius, positionSpace, gatherDepthGradient,
+                gatherHistoryPreviousUV, gatherHistoryDepthWeights,
+                gatherHistoryFeedbackCeiling, gatherHistoryValid);
         }
         // View-space normal reconstruction and the hemisphere projection run
         // on the shared estimator geometry hoisted above (the
@@ -1750,45 +1848,16 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         }
         indirect = accum / max(weightSum, EFX_EPSILON);
         }
-        // Motion-reproject the deterministic gather in View and World Space.
-        // The previous estimate is fetched at the receiver's previous-frame
-        // location, then validated by the shared frame-tag, vector-confidence,
-        // bounds and per-tap depth-rejection contract. Screen Space remains
-        // display-fixed and deliberately skips this surface reprojection.
-        // Response Speed retimes the 60 FPS reference History Weight using
-        // current frame time; Transition Smoothness eases the feedback curve
-        // to soften history entry/exit without altering the motion vector.
-        // Missing/invalid motion safely falls back to the current estimate.
-        if (!rtEnableResolved && positionSpace != 2
-            && EFX_SSGI_CameraResponse > 0.0
-            && EFX_SSGI_HistoryWeight > 0.0
-            && EFX_Motion_Published(EFX_SSGI_FrameCount))
+        // Reuse the previous-frame depth footprint resolved before sampling.
+        // Per-radiance-tap frame tags further reduce support at disocclusions;
+        // response speed and transition smoothness are shared with the radius.
+        if (!rtEnableResolved && positionSpace != 2 && gatherHistoryValid > 0.5)
         {
-            const float4 gatherMotion = EFX_Motion_Sample(uv);
-            const float gatherConfidence = EFX_SSGI_OverrideMotion
-                ? EFX_SSGI_MotionConfidence : -1.0;
-            const float gatherFrameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-                ? EFX_SSGI_FrameTimeMs : 16.6667;
-            const float gatherFrameScale = clamp(gatherFrameTimeMs / 16.6667, 0.25, 4.0);
-            const float gatherResponseExponent = gatherFrameScale
-                * clamp(EFX_SSGI_GatherResponseSpeed, 0.25, 4.0);
-            const float gatherHistoryWeight = min(
-                pow(saturate(EFX_SSGI_HistoryWeight), gatherResponseExponent), 0.95);
-            const float4 gatherHistory = EFX_RT_TemporalHistory(
-                uv, centerDepth, EFX_SSGI_HistoryPoint, gatherMotion,
-                (float)EFX_SSGI_FrameCount, gatherConfidence,
-                false, false, indirect,
-                gatherHistoryWeight * saturate(EFX_SSGI_CameraResponse),
-                EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay,
-                EFX_SSGI_CatmullRomHistory);
-            const float linearHistoryFeedback = gatherHistory.a;
-            const float smoothedHistoryFeedback = smoothstep(
-                0.0, 1.0, linearHistoryFeedback);
-            const float easedHistoryFeedback = min(
-                lerp(linearHistoryFeedback, smoothedHistoryFeedback,
-                     saturate(EFX_SSGI_GatherTransitionSmoothness)), 0.95);
-            temporalSupport = easedHistoryFeedback;
-            indirect = lerp(indirect, gatherHistory.rgb, easedHistoryFeedback);
+            const float4 gatherHistory = EFX_SSGI_ResolveGatherRadiance(
+                gatherHistoryPreviousUV, gatherHistoryDepthWeights,
+                indirect, gatherHistoryFeedbackCeiling);
+            temporalSupport = gatherHistory.a;
+            indirect = lerp(indirect, gatherHistory.rgb, gatherHistory.a);
         }
         }
     // Screen-Space Indirect Lighting (the SSIL lineage): a hemisphere ray
