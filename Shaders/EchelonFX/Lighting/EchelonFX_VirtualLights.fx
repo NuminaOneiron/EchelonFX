@@ -1779,7 +1779,7 @@ struct EFX_VL_LightResult
     float3 glow;       // the volumetric in-scatter term (implementation 2)
 };
 
-EFX_VL_LightResult EFX_VL_EvaluateLight(
+void EFX_VL_EvaluateLight(
     bool enable, int space, float3 basePos, float2 anchorOffset,
     float3 color, float intensity, float size, float bloom, float scale,
     float softness, float luminescence, float attenuation,
@@ -1799,22 +1799,23 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     float atmosphericTint, float saturation, float surfaceResponse,
     float3 sceneColor, float3 dominantChroma,
     float3 envChroma, float envLuma, bool envValid,
-    bool occlusionDebugKeepAlive)
+    bool occlusionDebugKeepAlive,
+    out float3 fieldOut, out float presenceOut,
+    out float visibilityOut, out float3 glowOut)
 {
-    EFX_VL_LightResult r;
-    r.field = 0.0.xxx;
-    r.presence = 0.0;
-    r.visibility = 1.0;
-    r.glow = 0.0.xxx;
+    fieldOut = 0.0.xxx;
+    presenceOut = 0.0;
+    visibilityOut = 1.0;
+    glowOut = 0.0.xxx;
     [branch] if (!enable || intensity <= 0.0)
-        return r;
+        return;
 
     // Animation (orbit / drift / pulse / turbulence / gusts).
     float3 animPos; float animInt;
     EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePos, intensity,
                         timeSeconds, turbulence, gusts, seed, animPos, animInt);
     [branch] if (animInt <= 0.0)
-        return r;
+        return;
 
     // The screen anchor (the world-anchor offset only shifts the anchor while
     // the light is world-anchored; the offset already carries the response
@@ -1900,7 +1901,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
         occ = EFX_VL_OcclusionMarch(pixelPos, lightPos, rayLength, tanV, tanH,
                                     impl, steps, stepScale, jitterPhase, thickness,
                                     opticalDepth, marchGlow);
-    r.visibility = occ;
+    visibilityOut = occ;
 
     // Scene Response" section dissolved into the per-light Lighting
     // configurations): the brightness gate, the ambient-lift boost and the
@@ -1918,7 +1919,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
 
     const float weight = saturate(animInt * spatial * occ * lumResponse * ambientBoost * falloff * depthBand * atmosFade);
-    r.presence = weight;
+    presenceOut = weight;
     // The halo carries the in-scattered glow energy: Scattering Intensity
     // (the atmospheric medium's response, which also scales the volumetric
     // in-scatter below) times the light's independent Glow multiplier (the
@@ -1927,12 +1928,12 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // bit-identically (the product collapses to exactly Scattering). The
     // Light Size core is unaffected - it models the source disc.
     const float spatialGlow = max(coreMask, haloSoft * max(scattering, 0.0) * max(glow, 0.0));
-    r.field = color * weight * spatialGlow * rcp(max(spatial, EFX_EPSILON));
+    fieldOut = color * weight * spatialGlow * rcp(max(spatial, EFX_EPSILON));
     // The volumetric implementation's collected scene light (the in-scatter
     // along the receiver-to-light path), scaled by the light's own presence
     // and its own scattering intensity.
     [branch] if (impl == 2)
-        r.glow = marchGlow * weight * max(scattering, 0.0) * 0.5;
+        glowOut = marchGlow * weight * max(scattering, 0.0) * 0.5;
 
     // --- Per-light Shaft Highlights (the consolidated shared core; refined
     //     with the independent Thickness / Occlusion / Gloss / Bloom / Blur
@@ -1952,7 +1953,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // light's total emission (field + volumetric in-scatter); at Highlights 0
     // (the default) the shared factor returns exactly 1.0 and the depth fetch
     // folds into this uniform-coherent gate (zero cost).
-    if (highlights > 0.0 && r.presence > 0.0)
+    if (highlights > 0.0 && presenceOut > 0.0)
     {
         // Blur (the band's spatial diffusion) and Bloom (the far-ring probe
         // for the secondary glow lobe) ride their own per-light controls;
@@ -1962,13 +1963,13 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
             EFX_Highlight_SampleEdge(uv, pixelDepth, highlightSpread, highlightThickness,
                                      highlightBlur, highlightBloom);
         const float highlightBoost = EFX_Highlight_BoostFactor(
-            highlightEdge.magnitude, EFX_Luma(r.field + r.glow), highlights,
+            highlightEdge.magnitude, EFX_Luma(fieldOut + glowOut), highlights,
             highlightScattering, highlightDepthBias, highlightFalloff,
             pixelDepth, saturate(lumResponse), 1.0,
             highlightEdge.occluderSide, highlightOcclusion, highlightGloss,
             highlightEdge.bloomMagnitude, highlightBloom, highlightThreshold);
-        r.field *= highlightBoost;
-        r.glow  *= highlightBoost;
+        fieldOut *= highlightBoost;
+        glowOut  *= highlightBoost;
     }
 
     // --- THIS light's atmospheric coloring (the Volumetric Fog / Dust
@@ -1989,7 +1990,7 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
     // Adaptation 0, Ambient Color Response 0, Color Scattering 0.5,
     // Saturation 1.0, Surface Response 0) only the tint stage applies, as
     // the shared chain does at its defaults (bit-identical).
-    float3 emission = r.field + r.glow;
+    float3 emission = fieldOut + glowOut;
     [branch] if (colorAdaptation > 0.0)
     {
         // The chroma adaptation (the shared EFX_VCore_ColorAdaptation law:
@@ -2022,9 +2023,9 @@ EFX_VL_LightResult EFX_VL_EvaluateLight(
         // light illuminates the scene's palette instead of painting over it.
         emission = EFX_VCore_SurfaceTint(emission, sceneColor, surfaceResponse);
     }
-    r.field = emission;
-    r.glow = 0.0.xxx;
-    return r;
+    fieldOut = emission;
+    glowOut = 0.0.xxx;
+    return;
 }
 
 // ===========================================================================
@@ -2390,7 +2391,11 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         const float selectedIntensity = (lightIndex == 0) ? EFX_VL_Light1Intensity
                                        : (lightIndex == 1) ? EFX_VL_Light2Intensity
                                                            : EFX_VL_Light3Intensity;
-        const EFX_VL_LightResult light = EFX_VL_EvaluateLight(
+        float3 evaluatedField = 0.0.xxx;
+        float evaluatedPresence = 0.0;
+        float evaluatedVisibility = 1.0;
+        float3 evaluatedGlow = 0.0.xxx;
+        EFX_VL_EvaluateLight(
             selectedEnable,
             (lightIndex == 0 ? EFX_VL_Light1Space : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)),
             (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
@@ -2454,28 +2459,29 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
             envChroma,
             envLuma,
             anyAmbientColor,
-            debugMode == 9
+            debugMode == 9,
+            evaluatedField, evaluatedPresence, evaluatedVisibility, evaluatedGlow
         );
-        lightFieldAccum += light.field;
-        totalPresenceAccum += light.presence;
+        lightFieldAccum += evaluatedField;
+        totalPresenceAccum += evaluatedPresence;
         if (lightIndex == 0)
         {
-            light1Presence = light.presence;
-            light1Glow = light.glow;
+            light1Presence = evaluatedPresence;
+            light1Glow = evaluatedGlow;
         }
         else if (lightIndex == 1)
         {
-            light2Presence = light.presence;
-            light2Glow = light.glow;
+            light2Presence = evaluatedPresence;
+            light2Glow = evaluatedGlow;
         }
         else
         {
-            light3Presence = light.presence;
-            light3Glow = light.glow;
+            light3Presence = evaluatedPresence;
+            light3Glow = evaluatedGlow;
         }
         if (!debugOcclusionSelected && selectedEnable && selectedIntensity > 0.0)
         {
-            debugOcclusion = light.visibility;
+            debugOcclusion = evaluatedVisibility;
             debugOcclusionSelected = true;
         }
     }
