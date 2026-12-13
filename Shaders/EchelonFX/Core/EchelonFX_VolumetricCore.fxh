@@ -35,14 +35,11 @@ in optional headers.
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_SceneColor.fxh"
 
-// Volumetric particle subsystems (folded here from the former standalone
-// EchelonFX_VolumetricCore.fxh).
+// Shared volumetric particle subsystems.
 //
-// These are the reusable depth, scene-lighting, luminance and color
-// primitives consumed by more than one effect. They are intentionally
-// stateless: every helper is a pure function of its inputs, so effect files
-// retain their UI uniforms and per-effect tuning while common mathematics
-// stays in one place. Dust-specific particle and wind code, Fog-specific
+// These stateless helpers provide reusable depth, scene-lighting, luminance,
+// and color calculations. Effects retain their own controls and tuning while
+// common volumetric mathematics stays centralized. Dust-specific particle and wind code, Fog-specific
 // extinction and layered ambient code, and the Virtual Lights surface-response
 // helper are imported from their focused optional headers.
 //
