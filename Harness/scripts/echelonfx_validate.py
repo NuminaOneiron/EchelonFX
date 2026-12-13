@@ -2102,12 +2102,12 @@ def validate(root: Path) -> dict[str, Any]:
           "Ambient Occlusion composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
     vl_composite_body = _function_body_text(virtual_lights_source, "EFX_VL_CompositeBody")
-    check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)" in virtual_lights_source
+    check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth)" in virtual_lights_source
           and vl_composite_body is not None
           and "compositeOut = src;" in vl_composite_body
           and "compositeOut = EFX_DebugOutput(" in vl_composite_body
           and re.search(r"(?m)^\s*return\s+[^;]+;", vl_composite_body) is None
-          and "EFX_VL_CompositeBody(pos, uv, finalEffect);" in virtual_lights_source,
+          and "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);" in virtual_lights_source,
           "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
     diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"

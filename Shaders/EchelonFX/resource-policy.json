@@ -1882,7 +1882,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 3,
+          "lastPass": 2,
           "purpose": "Per-frame virtual-light anchor records: one RGBA16F texel per light. Written by the anchor update pass, then consumed by anchor-history publication and the lighting composite."
         },
         {
@@ -1902,8 +1902,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 4,
-          "lastPass": 6,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent virtual-light reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
         },
         {
@@ -1912,8 +1912,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 4,
-          "lastPass": 6,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
         },
         {
@@ -1922,8 +1922,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 4,
-          "lastPass": 6,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
         }
       ],
