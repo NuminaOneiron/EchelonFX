@@ -552,6 +552,12 @@ uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tr
         "for the selected effect path. Unused controls are ignored.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
+uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Strength of the depth-aware bilateral spatial filter\n"
+        "applied to the temporally-resolved payload in the\n"
+        "composite stage (after temporal accumulation). Reduces the\n"
+        "per-pixel stochastic noise that causes jittering and\n"
+        "flickering when ray tracing is enabled."; > = 0.0;
 uniform float EFX_SSGI_RTRoughness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Glossy Roughness"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Perceptual roughness of the glossy indirect lobe the\n"
         "Glossy VNDF Rays implementation traces. 0.05 keeps a\n"
@@ -574,12 +580,7 @@ uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Includes accumulated reflection radiance at ray-hit pixels\n"
         "when estimating indirect bounce. Requires Reflections to\n"
         "publish its history."; > = 0.0;
-uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the depth-aware bilateral spatial filter\n"
-        "applied to the temporally-resolved payload in the\n"
-        "composite stage (after temporal accumulation). Reduces the\n"
-        "per-pixel stochastic noise that causes jittering and\n"
-        "flickering when ray tracing is enabled."; > = 0.0;
+
 uniform float EFX_SSGI_OklabDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Oklab Distance Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual distance falloff: replaces the linear RGB\n"
         "distance falloff with an Oklab lightness-channel division\n"
