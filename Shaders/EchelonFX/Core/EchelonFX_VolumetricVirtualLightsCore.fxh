@@ -25,6 +25,9 @@ EchelonFX | Volumetric Virtual Lights Core
 Virtual Lights-only surface-response helper. It modulates light emission by
 the receiving surface reflectance and is parsed only by Virtual Lights.
 
+
+Include this header after EchelonFX_VolumetricCore.fxh.
+
 ===============================================================================*/
 
 
