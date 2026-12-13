@@ -151,23 +151,56 @@ jobs:
         id: source_audit
         shell: bash
         run: |
-          python Harness/scripts/echelonfx_validate.py .
-          python Harness/scripts/echelonfx_validate.py --self-test
-          python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
-          python Harness/scripts/audit-adaptive-sampling-contract.py
-          bun Harness/scripts/audit-include-hygiene.ts --self-test
-          bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
-          bun Harness/scripts/audit-shader-dead-functions.ts --self-test
-          bun Harness/scripts/audit-shader-dead-functions.ts --group EchelonFX
-          bun Harness/scripts/audit-ui-annotations.ts --self-test
-          bun Harness/scripts/audit-ui-annotations.ts --group EchelonFX
-          bun Harness/scripts/audit-duplicate-code.ts --self-test
-          bun Harness/scripts/audit-duplicate-code.ts --group EchelonFX
-          bun Harness/scripts/audit-unused-assets.ts --group EchelonFX
-          bun Harness/scripts/register-pressure.ts --self-test
-          mkdir -p Harness/reports/latest
-          bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json
-          bun Harness/scripts/echelonfx-architecture-report.ts
+          # Run every deterministic audit even when an earlier source-contract
+          # gate fails. The step remains a hard gate: any non-zero command marks
+          # the aggregate result failed after all reports have been produced.
+          set -uo pipefail
+          failures=0
+
+          run_audit() {
+            printf '\\n== %s ==\\n' "$*"
+            "$@"
+            status=$?
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::Audit failed (exit $status): $*"
+              failures=$((failures + 1))
+            fi
+          }
+
+          run_audit python Harness/scripts/echelonfx_validate.py .
+          run_audit python Harness/scripts/echelonfx_validate.py --self-test
+          run_audit python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
+          run_audit python Harness/scripts/audit-adaptive-sampling-contract.py
+          run_audit bun Harness/scripts/audit-include-hygiene.ts --self-test
+          run_audit bun Harness/scripts/audit-include-hygiene.ts --group EchelonFX
+          run_audit bun Harness/scripts/audit-shader-dead-functions.ts --self-test
+          run_audit bun Harness/scripts/audit-shader-dead-functions.ts --group EchelonFX
+          run_audit bun Harness/scripts/audit-ui-annotations.ts --self-test
+          run_audit bun Harness/scripts/audit-ui-annotations.ts --group EchelonFX
+          run_audit bun Harness/scripts/audit-duplicate-code.ts --self-test
+          run_audit bun Harness/scripts/audit-duplicate-code.ts --group EchelonFX
+          run_audit bun Harness/scripts/audit-unused-assets.ts --group EchelonFX
+          run_audit bun Harness/scripts/register-pressure.ts --self-test
+
+          if ! mkdir -p Harness/reports/latest; then
+            echo "::error::Could not create the Harness report directory"
+            failures=$((failures + 1))
+          else
+            bun Harness/scripts/register-pressure.ts --group EchelonFX --json > Harness/reports/latest/EchelonFX-register-pressure.json
+            status=$?
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::Register-pressure report generation failed (exit $status)"
+              failures=$((failures + 1))
+            fi
+          fi
+
+          run_audit bun Harness/scripts/echelonfx-architecture-report.ts
+
+          if [[ "$failures" -ne 0 ]]; then
+            echo "::error::Source audit inventory completed with $failures failing command(s)"
+            exit 1
+          fi
+          echo "All EchelonFX source, UI, hygiene and architecture audits passed."
 
       # This one-time opt-in is used only to refresh the checked-in golden
       # after a complete successful EchelonFX run demonstrates that the ONLY
