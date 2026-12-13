@@ -252,25 +252,7 @@ uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 1.0;
 
-uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
-    ui_tooltip =
-        "Scales the ray reach for each reflection implementation.\n"
-        "Higher values extend the search but may increase\n"
-        "screen-edge misses or false hits.\n"
-        "";
-> = 0.02;
 
-uniform int EFX_SSR_JitterPattern <
-    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
-    ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip =
-        "Off disables temporal phase rotation and keeps the phase\n"
-        "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase; Blue Noise selects the Framework blue-noise tile.\n"
-        "Both active patterns rotate over time when valid motion\n"
-        "is published.";
-> = 1;
 
 uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
@@ -397,6 +379,25 @@ uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflect
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
 
+uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
+    ui_tooltip =
+        "Scales the ray reach for each reflection implementation.\n"
+        "Higher values extend the search but may increase\n"
+        "screen-edge misses or false hits.\n"
+        "";
+> = 0.02;
+
+uniform int EFX_SSR_JitterPattern <
+    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
+    ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
+    ui_tooltip =
+        "Off disables temporal phase rotation and keeps the phase\n"
+        "frame-stable. Interleaved Gradient selects the procedural\n"
+        "IGN phase; Blue Noise selects the Framework blue-noise tile.\n"
+        "Both active patterns rotate over time when valid motion\n"
+        "is published.";
+> = 1;
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
