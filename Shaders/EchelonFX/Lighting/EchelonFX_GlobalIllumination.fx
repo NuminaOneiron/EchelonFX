@@ -1394,6 +1394,10 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             effectiveSamples = lerp(effectiveSamples, floorSamples, framePressure);
         }
         effectiveSamples = clamp(effectiveSamples, minimumSamples, (float)maximumSamples);
+        // Round the active work bound up to a complete opposing pair. A newly
+        // activated pair begins with pairWeight = 0 and fades in continuously.
+        const int activeSamples = clamp(
+            (int)(ceil(effectiveSamples * 0.5) * 2.0), 4, maximumSamples);
         if (EFX_SSGI_Implementation == 5)
         {
             // -------------------------------------------------------------
@@ -1423,7 +1427,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             // annulus radius. Removing the screen-anchored random phase keeps
             // the emitter footprint from swimming across scene detail.
             const float pairCount = max((float)maximumSamples * 0.5, 1.0);
-            [loop] for (int i = 0; i < maximumSamples; ++i)
+            [loop] for (int i = 0; i < activeSamples; ++i)
             {
                 const float pairIndex = floor((float)i * 0.5);
                 const float pairWeight = saturate((effectiveSamples - pairIndex * 2.0) * 0.5);
