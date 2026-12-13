@@ -8,7 +8,7 @@
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "7cdf1e6bdf55174e3a641a72118c879ac7b4f9f44cee6955b33130f7aad05cab",
+      "sha256": "29837a51914abba94db97ac6e051b672fca43f462a343f9f67ea397999d29196",
       "binaryToolVersion": 18,
       "rebuildRequired": false
     },
@@ -16,7 +16,7 @@
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "c58a150aaee91ee8f5e047ec2861da6ecfd13fd4543122090f3985cc35fe20dc",
+      "sha256": "806ec8927e9908fc15d940aeef873ba553c7601f0680903419c1b1bbf4efab18",
       "binaryToolVersion": 3,
       "rebuildRequired": false
     },
@@ -1091,14 +1091,14 @@
       "algorithms": [
         "Compact SSAO",
         "Horizon-Weighted SSAO",
-        "Short-Range Contact AO",
-        "Depth-Bilateral AO",
         "Multi-Radius SSAO",
+        "Depth-Bilateral AO",
+        "Short-Range Contact AO",
         "Ground-Truth GTAO",
-        "HBAO+",
         "Thickness-Aware Bitmask GTAO",
         "Solid-Angle GTAO",
-        "Multi-Layer GTAO"
+        "Multi-Layer GTAO",
+        "HBAO+"
       ],
       "diagnostic": "AO / shadow (the RG16F temporal handoff carries exactly these two diagnostic slots; ray tracing and the temporal implementations route the same two)",
       "privateTextures": [
@@ -1151,10 +1151,10 @@
         "implementations": [
           "Stochastic Contact Rays",
           "Long-Range Visibility Rays",
+          "Temporal Contact Rays",
           "Exponential-March Contact Rays",
           "Hi-Z Visibility Rays",
           "Hemisphere Multi-Bounce Rays",
-          "Temporal Contact Rays",
           "Temporal Hi-Z Visibility Rays"
         ],
         "cameraModel": "Ray-Tracing Camera Field Of View (the Ground-Truth GTAO implementation, the ring-based deterministic estimators' geometric-horizon weighting and the ray-traced estimators reconstruct view space)",
@@ -1624,10 +1624,10 @@
       "technique": "EchelonFX_Reflections",
       "requiresDepth": true,
       "algorithms": [
-        "Linear Trace SSR",
-        "Exponential Trace SSR",
         "Stochastic SSR",
         "Adaptive Thickness SSR",
+        "Linear Trace SSR",
+        "Exponential Trace SSR",
         "Glossy Blend SSR",
         "Hi-Z Conservative SSR"
       ],
@@ -1673,10 +1673,10 @@
         "contractHeader": "Core/EchelonFX_RayTracing.fxh",
         "enable": "none - the trace pass always runs while the technique is enabled (Strength 0 short-circuits the composite; there is no separate RT-enable toggle)",
         "implementations": [
-          "Linear Trace SSR",
-          "Exponential Trace SSR",
           "Stochastic SSR",
           "Adaptive Thickness SSR",
+          "Linear Trace SSR",
+          "Exponential Trace SSR",
           "Glossy Blend SSR",
           "Hi-Z Conservative SSR"
         ],
