@@ -380,8 +380,9 @@ uniform int EFX_SSR_FieldOfViewAxis <
 
 
 uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure ray geometry & sampling.\n"
+        "Section label, not a functional control. The controls\n"
+        "below configure ray reach and sampling phase.\n"
+        "This header is inert and has no effect on the image.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
@@ -395,22 +396,19 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
 
 uniform int EFX_SSR_JitterPattern <
     ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
-    ui_items = "Interleaved Gradient\0Blue Noise\0";
+    ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
     ui_tooltip =
-        "The stochastic per-pixel phase source. Interleaved\n"
-        "Gradient is a procedural hash (zero texture fetches). Blue\n"
-        "Noise sources the phase from the framework's shared\n"
-        "blue-noise dither tile: the residual sampling error\n"
-        "concentrates at high spatial frequencies, where the\n"
-        "temporal resolve averages it out fastest.\n"
-        "";
-> = 0;
+        "Off disables temporal phase rotation and keeps the phase\n"
+        "frame-stable. Interleaved Gradient selects the procedural\n"
+        "IGN phase; Blue Noise selects the Framework blue-noise tile.\n"
+        "Both active patterns rotate over time when valid motion\n"
+        "is published.";
+> = 1;
 
 uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control. The settings below\n"
-        "tune implementation-specific ray traversal, roughness and\n"
-        "hit acceptance. Reflections is intrinsically ray-traced, so\n"
-        "this group does not expose a separate enable switch.\n"
+        "Section label, not a functional control. The controls\n"
+        "below are implementation-specific ray-tracing parameters\n"
+        "for the selected effect path. Unused controls are ignored.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
 
@@ -2398,7 +2396,7 @@ float4 EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // REFERENCE (thicknessPass): walk up to 4 pixels along a hashed direction,
     // both ways, counting how far the surface stays continuous (per-step depth
     // rise <= refDepth * 0.015); the result is normalized to [0,1].
-    float phase = EFX_RT_JitterEx(pos.xy, false, EFX_SSR_JitterPattern);
+    float phase = EFX_RT_JitterFromSelection(pos.xy, false, EFX_SSR_JitterPattern);
     float2 orientVec = EFX_RT_SampleXi(phase, 3) - 0.5;
     float2 orientation = orientVec * rsqrt(max(dot(orientVec, orientVec), EFX_EPSILON));
     float2 thickness = 0.0;
@@ -2934,7 +2932,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (ssrMotionPublished) ssrMotion = EFX_Motion_Sample(uv);
         }
         bool temporalPhase = ssrMotionPublished && EFX_Motion_IsValid(ssrMotion);
-        float jitter = EFX_RT_JitterEx(pos.xy, temporalPhase, EFX_SSR_JitterPattern);
+        float jitter = EFX_RT_JitterFromSelection(pos.xy, temporalPhase, EFX_SSR_JitterPattern);
         float2 noise = EFX_RT_SampleXi(jitter, 0);
         // The Glossy core draws its hemisphere direction from THREE
         // decorrelated channels (the reference's float3 draw) and its stride
