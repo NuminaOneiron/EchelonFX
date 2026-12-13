@@ -343,17 +343,19 @@ uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "R
         ""; > = 0;
 
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework\n"
-        "inherits the shared vertical field of view; Custom uses\n"
-        "the local Camera Field of View and Field of View Axis\n"
-        "controls.\n"
+        "Framework inherits the shared vertical field of view.\n"
+        "Custom uses the local Camera Field of View and Field of\n"
+        "View Axis controls. If the Framework is inactive, the\n"
+        "local values are used as the fallback.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
     ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View Source is Custom, or when the Framework is\n"
+        "Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; otherwise the Framework vertical\n"
+        "field of view is inherited.\n"
         "inactive; otherwise the Framework vertical field of view\n"
         "is inherited.\n"
         "";
