@@ -255,11 +255,11 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales motion-reprojected history for the deterministic\n"
-        "gather in View Space and World Space. 1 uses the selected\n"
-        "History Weight; 0 uses only the current-frame estimate.\n"
-        "Requires valid, current-frame Framework Motion Vectors and\n"
-        "History Weight above 0. Has no effect in Screen Space."; > = 1.0;
+        "Scales previous-frame history for the deterministic gather\n"
+        "in View Space and World Space. Valid Framework Motion Vectors\n"
+        "provide precise reprojection; when unavailable, a conservative\n"
+        "same-screen fallback is depth-validated and softly faded.\n"
+        "0 uses only the current-frame estimate."; > = 1.0;
 
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
@@ -289,18 +289,18 @@ uniform float EFX_SSGI_GatherOffsetResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_ca
         "immediately. Frame-time normalized."; > = 0.25;
 
 uniform float EFX_SSGI_GatherOffsetHistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset History Weight"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Scales validated, motion-reprojected history for both the\n"
-        "filtered gather radius and gathered lighting. 0 disables\n"
-        "this temporal smoothing; 1 allows the full history share\n"
-        "set by Response Speed, Camera Movement Response and depth\n"
-        "validation."; > = 1.0;
+        "Scales validated previous-frame history for both the filtered\n"
+        "gather radius and gathered lighting. Precise motion reprojection\n"
+        "is used when available; otherwise conservative same-screen\n"
+        "history is softly attenuated by previous-depth agreement. 0\n"
+        "disables smoothing; 1 allows the full response-speed share."; > = 1.0;
 
 uniform float EFX_SSGI_GatherOffsetDepthRejection < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Offset Depth Rejection"; ui_min = 0.25; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
-        "Controls how strictly reprojected gather history must match\n"
-        "the current receiver's PREVIOUS-frame depth. Higher values\n"
-        "reject lighting and offset history more aggressively at\n"
-        "disocclusions and depth edges; lower values retain more\n"
-        "history across gradual depth changes."; > = 1.0;
+        "Controls how strongly previous-depth disagreement attenuates\n"
+        "reprojected or same-screen gather history. Higher values\n"
+        "fade history faster at disocclusions and depth edges; lower\n"
+        "values retain more history across gradual depth changes.\n"
+        "Support fades continuously rather than using a hard cutoff."; > = 1.0;
 
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -824,20 +824,39 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     const float responseSpeed = clamp(EFX_SSGI_GatherOffsetResponseSpeed, 0.05, 1.0);
     if (EFX_SSGI_FrameCount <= 0 || responseSpeed >= 1.0)
         return rejected;
-    if (!EFX_Motion_IsValid(motion))
-        return rejected;
+    // The Framework motion provider is optional and disabled by default.
+    // Prefer its current-to-previous vector when it is valid and trusted. If
+    // no vector is available, use a conservative same-screen correspondence;
+    // previous-depth validation below then continuously fades history where
+    // camera movement has exposed a different surface.
+    float2 previousUV = uv;
+    float motionTrust = 0.35;
+    float motionDepthScale = 1.0;
+    float motionPixels = 0.0;
+    bool motionReprojected = false;
+    if (EFX_Motion_Published(EFX_SSGI_FrameCount))
+    {
+        const float4 motion = EFX_Motion_Sample(uv);
+        const float confidenceThreshold = EFX_SSGI_OverrideMotion
+            ? EFX_SSGI_MotionConfidence : -1.0;
+        const float confidence = EFX_Motion_Confidence(motion);
+        if (EFX_Motion_IsValid(motion) && confidence > 0.0
+            && (confidenceThreshold < 0.0 || confidence >= confidenceThreshold))
+        {
+            const float2 candidateUV = EFX_Motion_PreviousUV(uv, motion);
+            const float2 halfTexel = ReShade::PixelSize * 0.5;
+            if (candidateUV.x < halfTexel.x || candidateUV.y < halfTexel.y
+                || candidateUV.x > 1.0 - halfTexel.x
+                || candidateUV.y > 1.0 - halfTexel.y)
+                return rejected;
 
-    const float confidenceThreshold = EFX_SSGI_OverrideMotion
-        ? EFX_SSGI_MotionConfidence : -1.0;
-    if (confidenceThreshold >= 0.0
-        && EFX_Motion_Confidence(motion) < confidenceThreshold)
-        return rejected;
-
-    const float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
-    const float2 halfTexel = ReShade::PixelSize * 0.5;
-    if (previousUV.x < halfTexel.x || previousUV.y < halfTexel.y
-        || previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
-        return rejected;
+            previousUV = candidateUV;
+            motionTrust = confidence;
+            motionDepthScale = EFX_SSGI_GatherDepthMotionScale(motion);
+            motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+            motionReprojected = true;
+        }
+    }
 
     // Both records are written by this effect's end-of-frame store passes.
     // Check the global frame AND epoch before reading any per-pixel history.
@@ -888,13 +907,11 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     const float depthScale = max(receiverDepth, 0.02);
     const float depthReject = EFX_RT_TEMPORAL_DEPTH_REJECTION
         * max(EFX_SSGI_GatherOffsetDepthRejection, 0.25);
-    const float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-    const float motionDepthScale = EFX_SSGI_GatherDepthMotionScale(motion);
     weights *= tapValid * exp2(-abs(previousDepths - receiverDepth)
         / depthScale * depthReject / motionDepthScale);
 
     const float weightSum = dot(weights, float4(1.0, 1.0, 1.0, 1.0));
-    if (!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT))
+    if (!(weightSum > EFX_EPSILON))
         return rejected;
 
     float3 history = (history00.rgb * weights.x + history10.rgb * weights.y
@@ -919,7 +936,8 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
         saturate(EFX_SSGI_GatherOffsetHistoryWeight));
     const float responseCeiling = 1.0 - responseAlpha;
     float feedback = min(historyCeiling, responseCeiling)
-        * saturate(EFX_SSGI_CameraResponse) * saturate(weightSum);
+        * saturate(EFX_SSGI_CameraResponse)
+        * saturate(weightSum) * saturate(motionTrust);
 
     // Preserve the existing adaptive-feedback behavior: large radiance
     // changes reduce history influence so genuine lighting changes reconverge.
@@ -933,7 +951,7 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     }
 
     // Preserve optional motion-distance decay for large or uncertain pans.
-    if (EFX_SSGI_MotionDecay > 0.0)
+    if (motionReprojected && EFX_SSGI_MotionDecay > 0.0)
     {
         feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
             * EFX_SSGI_MotionDecay;
@@ -1003,24 +1021,26 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         }
         else if (previousFrameValid)
         {
-            // Follow the same receiver only through a fresh, valid Framework
-            // current-to-previous motion vector. Never reinterpret an invalid
-            // vector as zero motion: same-pixel history is not a reliable
-            // correspondence while the camera is moving.
+            // Prefer a fresh, trusted Framework vector. When the optional
+            // provider is disabled or a vector is invalid, use same-screen
+            // history conservatively; the stored previous depth smoothly
+            // attenuates it across newly exposed surfaces.
             float2 previousUV = uv;
-            bool previousUVValid = false;
+            bool previousUVValid = true;
             float motionDepthScale = 1.0;
+            float motionTrust = 0.35;
             if (EFX_Motion_Published(EFX_SSGI_FrameCount))
             {
                 const float4 motion = EFX_Motion_Sample(uv);
                 const float confidenceThreshold = EFX_SSGI_OverrideMotion
                     ? EFX_SSGI_MotionConfidence : -1.0;
-                if (EFX_Motion_IsValid(motion)
-                    && (confidenceThreshold < 0.0
-                        || EFX_Motion_Confidence(motion) >= confidenceThreshold))
+                const float confidence = EFX_Motion_Confidence(motion);
+                if (EFX_Motion_IsValid(motion) && confidence > 0.0
+                    && (confidenceThreshold < 0.0 || confidence >= confidenceThreshold))
                 {
                     previousUV = EFX_Motion_PreviousUV(uv, motion);
                     motionDepthScale = EFX_SSGI_GatherDepthMotionScale(motion);
+                    motionTrust = confidence;
                     const float2 halfTexel = ReShade::PixelSize * 0.5;
                     previousUVValid = previousUV.x >= halfTexel.x
                         && previousUV.y >= halfTexel.y
@@ -1070,17 +1090,17 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
                 weights *= validDepths * exp2(-abs(previousDepths - centerDepth)
                     / depthScaleForReject * depthReject / motionDepthScale);
 
-                const float weightSum = dot(weights, 1.0);
-                if (weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)
+                const float weightSum = dot(weights, float4(1.0, 1.0, 1.0, 1.0));
+                if (weightSum > EFX_EPSILON)
                 {
                     const float4 previousRadii = float4(meta00.g, meta10.g, meta01.g, meta11.g);
                     const float previousRadius = dot(previousRadii, weights)
                         / max(weightSum, EFX_EPSILON);
-                    // Partial bilinear/depth support naturally fades history
-                    // near disocclusions instead of applying an all-or-nothing
-                    // temporal reset.
+                    // Partial bilinear/depth support and correspondence trust
+                    // continuously fade history instead of switching it on
+                    // and off at a fixed support threshold.
                     const float historyBlend = (1.0 - responseAlpha)
-                        * historyWeight * saturate(weightSum);
+                        * historyWeight * saturate(weightSum) * saturate(motionTrust);
                     currentDepthRadius = lerp(currentDepthRadius, previousRadius, historyBlend);
                 }
             }
@@ -1956,7 +1976,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             && EFX_SSGI_GatherOffsetHistoryWeight > 0.0
             && EFX_SSGI_CameraResponse > 0.0
             && EFX_SSGI_HistoryWeight > 0.0
-            && EFX_Motion_Published(EFX_SSGI_FrameCount))
+            && EFX_SSGI_FrameCount > 0)
         {
             const float4 gatherMotion = EFX_Motion_Sample(uv);
             const float4 gatherHistory = EFX_SSGI_GatherTemporalHistory(
