@@ -4954,9 +4954,13 @@ def validate(root: Path) -> dict[str, Any]:
                   and "!rtState.enabled" in meta_store_body,
                   f"{eid}: the 1x1 gather metadata writer must publish frame/epoch/positioning-space and invalidate history outside deterministic View/World operation")
             depth_store_body = src.split("float4 EFX_SSGI_GatherDepthStorePS(", 1)[1].split("\n}", 1)[0]
-            check("current.a > 0.0 && depth < 0.99999" in depth_store_body
+            depth_store_gate = depth_store_body.find("[branch] if (!(current.a > 0.0))")
+            depth_store_sample = depth_store_body.find("EFX_SampleDepth(uv)")
+            check(depth_store_gate >= 0 and depth_store_sample > depth_store_gate
+                  and "return float4(1.0, 0.0, 0.0, 0.0);" in depth_store_body
+                  and "const float storedDepth = (depth < 0.99999) ? depth : 1.0;" in depth_store_body
                   and "return float4(storedDepth, 0.0, 0.0, 0.0);" in depth_store_body,
-                  f"{eid}: gather-depth history must store only active non-sky receivers and write far-depth sentinels elsewhere")
+                  f"{eid}: gather-depth history must skip scene-depth sampling for zero-region pixels and preserve the far-depth sentinel for inactive/sky receivers")
             check("GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
                   f"{eid}: obsolete GatherOffset resource and control identifiers must not remain")
             # Settings-group contract: primary controls first, then response,

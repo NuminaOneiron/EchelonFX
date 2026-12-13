@@ -2244,8 +2244,14 @@ float4 EFX_SSGI_GatherDepthStorePS(float4 pos : SV_Position, float2 uv : TEXCOOR
 {
     const float4 current = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    // The depth history is a far-depth sentinel wherever the estimate did not
+    // contribute. Skip the depth-buffer fetch for those pixels; the early
+    // return writes the exact value the former conditional expression did.
+    [branch] if (!(current.a > 0.0))
+        return float4(1.0, 0.0, 0.0, 0.0);
+
     const float depth = EFX_SampleDepth(uv);
-    const float storedDepth = (current.a > 0.0 && depth < 0.99999) ? depth : 1.0;
+    const float storedDepth = (depth < 0.99999) ? depth : 1.0;
     return float4(storedDepth, 0.0, 0.0, 0.0);
 }
 
