@@ -4169,7 +4169,7 @@ def validate(root: Path) -> dict[str, Any]:
             # are retired with it.
             # Albedo modulation regression pins: the 5 safe-high-impact research items.
             # Each helper must be present + the temporal resolve must carry the
-            # history flooring + Catmull-Rom sharpening.
+            # history flooring + the documented four-tap Laplacian sharpening.
             check("float EFX_AlbedoConfidence(float3 centerColor, float2 uv)" in rt_gi_source
                   and "sqrt(variance) / (M1 + M0 + 0.05)" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the Albedont albedo-confidence helper must be present (the Zenteon TurboGI lineage: 5-tap cross moment statistic, variance = M1 - M0^2)")
