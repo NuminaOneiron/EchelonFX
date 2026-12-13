@@ -2630,7 +2630,7 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
 }
 
 // ===========================================================================
-// Technique
+// Reservoir receiver-normal sampling and reconstruction
 // ===========================================================================
 
 float3 EFX_VL_USRRNormalAt(float2 uv)
@@ -2680,9 +2680,8 @@ void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     contributionOut = float4(contribution, valid);
 
-    // A zero contribution cannot enter the reservoir, so publishing its
-    // normal is wasted work. Preserve the sentinel used by the old prepass
-    // everywhere else and reconstruct normals only for eligible contributors.
+    // A zero contribution cannot enter the reservoir, so its normal does not
+    // need reconstruction. Keep the neutral sentinel for ineligible pixels.
     normalOut = float2(2.0, 2.0);
     if (valid > 0.0 && frameworkActive && centerDepth < 0.99999)
     {
