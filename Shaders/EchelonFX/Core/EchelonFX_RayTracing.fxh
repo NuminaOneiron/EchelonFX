@@ -204,6 +204,18 @@ float EFX_RT_JitterEx(float2 pixelPos, bool temporal, int pattern)
     return frac(phaseBase + EFX_RT_GOLDEN_RATIO * phase);
 }
 
+// Resolve the public lighting-family selector:
+// 0 = Off (stable phase), 1 = Interleaved Gradient, 2 = Blue Noise.
+// EFX_RT_JitterEx uses an internal phase source where 0 = IGN and 1 = Blue
+// Noise. Off preserves the spatial base phase but suppresses temporal rotation.
+float EFX_RT_JitterFromSelection(float2 pixelPos, bool temporalRequested, int selection)
+{
+    const int resolvedSelection = clamp(selection, 0, 2);
+    const int phasePattern = (resolvedSelection == 2) ? 1 : 0;
+    const bool useTemporalRotation = temporalRequested && (resolvedSelection > 0);
+    return EFX_RT_JitterEx(pixelPos, useTemporalRotation, phasePattern);
+}
+
 // Per-ray 2D sample coordinate for ray rayIndex: a rank-1 (R2) lattice
 // anchored at the per-pixel jitter phase. Consecutive rays decorrelate by
 // the plastic-constant increments, so a 1-4 ray kernel stays stratified
