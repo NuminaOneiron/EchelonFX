@@ -319,6 +319,19 @@ float3 EFX_Blend(float3 baseColor, float3 effectColor, int mode)
     return effectColor; // 0: Normal - the effect's own regional composition (see EFX_CompositeMasked)
 }
 
+// Shared depth-range resolver used by the Framework depth diagnostic.
+// mode: 0 Full Screen, 1 Foreground, 2 Midground, 3 Background,
+// 4 Midground + Background, 5 Custom Range.
+float2 EFX_DepthLayerRange(int mode, float customNear, float customFar)
+{
+    return (mode == 1) ? float2(0.0, 1.0 / 3.0)
+         : (mode == 2) ? float2(1.0 / 3.0, 2.0 / 3.0)
+         : (mode == 3) ? float2(2.0 / 3.0, 1.0)
+         : (mode == 4) ? float2(1.0 / 3.0, 1.0)
+         : (mode == 5) ? float2(min(customNear, customFar), max(customNear, customFar))
+         : float2(0.0, 1.0);
+}
+
 // Corrected shared depth-band mask — the core of the Depth Range system.
 // d is a ReShade-normalized linearized depth sample in [0,1] (0 = near plane,
 // 1 = far plane; EFX_SampleDepth already absorbs reversed/upside-down/
