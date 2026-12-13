@@ -3389,7 +3389,7 @@ def validate(root: Path) -> dict[str, Any]:
                         reflection_source_for_footprint = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
                         footprint_helper = (
                             projection_core.split("float EFX_CameraProjection_TangentFootprintScale(", 1)[1]
-                            .split("\\n}", 1)[0]
+                            .split("\n}", 1)[0]
                             if "float EFX_CameraProjection_TangentFootprintScale(" in projection_core else ""
                         )
                         check("max(dot(receiverNormal, receiverNormal), 1.0e-8)" in footprint_helper
