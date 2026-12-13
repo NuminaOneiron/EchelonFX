@@ -2163,8 +2163,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // control-texel fetches ever run while the override is off.
     const int   caMode      = EFX_VL_OverrideCA ? EFX_VL_CA : 0;
     const float caStrength  = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;
-    const float3 caLens     = (effectActive && depthState.usable && caMode == 5 && EFX_FWActive)
-        ? EFX_Kernel_Texel(3).yzw : EFX_KERNEL_CA_LENS;
     const float caSpread    = saturate(EFX_VL_CASpread);
     // (There is no global CA Visibility gate anymore - replaced it
     // with the per-light CA Visibility controls in the Color subgroups, applied
@@ -2213,7 +2211,27 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
         return;
-}
+    }
+
+    // Resolve the active depth region before per-light work. Reuse this factor
+    // in the final composite so pixels outside the selected range do not run
+    // ray marching, adaptive sampling, color gathers or local post-processing.
+    // Diagnostic views remain full-screen for inspection.
+    float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+    if (!(region > 0.0) && debugMode < 2)
+    {
+        compositeOut = EFX_DebugOutput(src, src, src, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                                       depthState.layer, depthState.nearBound, depthState.farBound,
+                                       depthState.cull, depthState.usable);
+        return;
+    }
+
+    // Fetch the optional lens profile only after the region bypass. Override
+    // off never reads it, and out-of-range pixels in normal output never pay
+    // the control-texture fetch.
+    const float3 caLens     = (effectActive && depthState.usable && caMode == 5 && EFX_FWActive)
+        ? EFX_Kernel_Texel(3).yzw : EFX_KERNEL_CA_LENS;
+
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
     // and the framework's global Enable Ray Tracing master switch governs the
@@ -2569,7 +2587,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     }
 
     float4 raw = float4(rawRGB, src.a);
-    float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
     // Light presence drives the per-pixel region mask and must NOT be gated
     // by any CA visibility (the lights illuminate regardless of the CA fringe
     // tiers).
