@@ -915,10 +915,11 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     // time. Existing motion, camera-response and history controls remain
     // independent upper bounds on that feedback.
     const float responseAlpha = EFX_SSGI_GatherResponseAlpha();
-    float feedback = EFX_SSGI_HistoryWeight
-        * saturate(EFX_SSGI_CameraResponse)
-        * saturate(EFX_SSGI_GatherOffsetHistoryWeight)
-        * (1.0 - responseAlpha) * saturate(weightSum);
+    const float historyCeiling = min(saturate(EFX_SSGI_HistoryWeight),
+        saturate(EFX_SSGI_GatherOffsetHistoryWeight));
+    const float responseCeiling = 1.0 - responseAlpha;
+    float feedback = min(historyCeiling, responseCeiling)
+        * saturate(EFX_SSGI_CameraResponse) * saturate(weightSum);
 
     // Preserve the existing adaptive-feedback behavior: large radiance
     // changes reduce history influence so genuine lighting changes reconverge.
