@@ -650,8 +650,8 @@ uniform bool EFX_Framework_USRREnable <
     ui_label = "Enable Unified Spatiotemporal Radiance Reservoir";
     ui_tooltip =
         "Enables shared screen-space radiance-reservoir reuse for\n"
-        "compatible lighting estimators. Global Illumination is the\n"
-        "first consumer. The current estimate remains the fallback\n"
+        "compatible lighting estimators in GI, AO, Reflections and\n"
+        "Virtual Lights. The current estimate remains the fallback\n"
         "when depth, history or motion validation fails. Temporal\n"
         "reuse requires the Framework Motion Vectors provider to be\n"
         "enabled and publishing valid vectors.\n"
