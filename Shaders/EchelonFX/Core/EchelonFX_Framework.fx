@@ -640,10 +640,11 @@ uniform int EFX_Motion_InvalidMode <
 
 // ---------------------------------------------------------------------------
 // 8. Global Radiance Reservoir. Framework-managed configuration for the
-//    Unified Spatiotemporal Radiance Reservoir (USRR). Consumers import the
-//    Core module and read texels 13-14; the initial consumer is Global
-//    Illumination. Temporal reuse additionally requires fresh, valid motion
-//    vectors from the shared provider. SIX SETTINGS (master + five controls).
+//    Unified Spatiotemporal Radiance Reservoir (USRR). GI, AO, Reflections
+//    and Virtual Lights import the Core module and read texels 13-14. Each
+//    consumer owns isolated history while sharing per-frame resolve surfaces.
+//    Temporal reuse additionally requires fresh, valid motion vectors from
+//    the shared provider. SIX SETTINGS (master + five controls).
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_USRREnable <
     ui_category = "Radiance Reservoir";
