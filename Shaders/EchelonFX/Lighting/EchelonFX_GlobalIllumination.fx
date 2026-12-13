@@ -801,6 +801,17 @@ float EFX_SSGI_GatherResponseAlpha()
     return saturate(1.0 - pow(1.0 - responseSpeed, frameScale));
 }
 
+// Motion-adaptive depth tolerance: a confident long reprojection can represent
+// the same world receiver at a meaningfully different view depth after camera
+// rotation. Widen the depth-comparison scale only in proportion to valid flow
+// and confidence; at zero motion or uncertain flow, retain the strict baseline.
+float EFX_SSGI_GatherDepthMotionScale(float4 motion)
+{
+    const float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+    const float confidence = EFX_Motion_Confidence(motion);
+    return 1.0 + min(motionPixels * 0.025, 3.0) * confidence;
+}
+
 // Deterministic gather temporal resolve. Unlike the generic RT helper, this
 // validates each reprojected history tap against the PREVIOUS frame's stored
 // receiver depth in GatherOffsetMetaHistory. Sampling current depth at the
@@ -877,8 +888,10 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     const float depthScale = max(receiverDepth, 0.02);
     const float depthReject = EFX_RT_TEMPORAL_DEPTH_REJECTION
         * max(EFX_SSGI_GatherOffsetDepthRejection, 0.25);
+    const float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+    const float motionDepthScale = EFX_SSGI_GatherDepthMotionScale(motion);
     weights *= tapValid * exp2(-abs(previousDepths - receiverDepth)
-        / depthScale * depthReject);
+        / depthScale * depthReject / motionDepthScale);
 
     const float weightSum = dot(weights, float4(1.0, 1.0, 1.0, 1.0));
     if (!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT))
@@ -921,7 +934,6 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     // Preserve optional motion-distance decay for large or uncertain pans.
     if (EFX_SSGI_MotionDecay > 0.0)
     {
-        const float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
         feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
             * EFX_SSGI_MotionDecay;
     }
@@ -990,12 +1002,13 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         }
         else if (previousFrameValid)
         {
-            // Follow the same receiver using the Framework's current-to-previous
-            // motion vector when it is fresh and trusted. If motion is unavailable
-            // or invalid, the same-pixel fallback is still protected by the
-            // previous-depth comparison below; an out-of-bounds vector is rejected.
+            // Follow the same receiver only through a fresh, valid Framework
+            // current-to-previous motion vector. Never reinterpret an invalid
+            // vector as zero motion: same-pixel history is not a reliable
+            // correspondence while the camera is moving.
             float2 previousUV = uv;
-            bool previousUVValid = true;
+            bool previousUVValid = false;
+            float motionDepthScale = 1.0;
             if (EFX_Motion_Published(EFX_SSGI_FrameCount))
             {
                 const float4 motion = EFX_Motion_Sample(uv);
@@ -1006,6 +1019,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
                         || EFX_Motion_Confidence(motion) >= confidenceThreshold))
                 {
                     previousUV = EFX_Motion_PreviousUV(uv, motion);
+                    motionDepthScale = EFX_SSGI_GatherDepthMotionScale(motion);
                     const float2 halfTexel = ReShade::PixelSize * 0.5;
                     previousUVValid = previousUV.x >= halfTexel.x
                         && previousUV.y >= halfTexel.y
@@ -1044,11 +1058,16 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
                 // receiver depth against this frame's center depth. The slider
                 // controls rejection strength without changing gather distance.
                 const float4 previousDepths = float4(meta00.r, meta10.r, meta01.r, meta11.r);
+                const float4 validDepths = float4(
+                    (meta00.r >= 0.0 && meta00.r < 0.99999) ? 1.0 : 0.0,
+                    (meta10.r >= 0.0 && meta10.r < 0.99999) ? 1.0 : 0.0,
+                    (meta01.r >= 0.0 && meta01.r < 0.99999) ? 1.0 : 0.0,
+                    (meta11.r >= 0.0 && meta11.r < 0.99999) ? 1.0 : 0.0);
                 const float depthScaleForReject = max(centerDepth, 0.02);
                 const float depthReject = EFX_RT_TEMPORAL_DEPTH_REJECTION
                     * max(EFX_SSGI_GatherOffsetDepthRejection, 0.25);
-                weights *= exp2(-abs(previousDepths - centerDepth)
-                    / depthScaleForReject * depthReject);
+                weights *= validDepths * exp2(-abs(previousDepths - centerDepth)
+                    / depthScaleForReject * depthReject / motionDepthScale);
 
                 const float weightSum = dot(weights, 1.0);
                 if (weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)
