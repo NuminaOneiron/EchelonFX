@@ -3339,17 +3339,14 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     }
     float4 raw = float4(rawColor, src.a);
 
-    // Override presence-scaling (): compositeWeight is
-    // already the reflection presence, so it passes as the composite's REGION
-    // argument below and the local Override systems scope to it exactly once.
-
+    // compositeWeight is the final reflection contribution mask: it combines
+    // the receiver-depth region, trace coverage, Fresnel response and reflected
+    // radiance magnitude. It is passed to the composite exactly once and also
+    // scopes local post-processing to pixels where reflections contribute.
     float effectiveOpacity = saturate(opacity * EFX_SSR_Strength);
-    // Grain presence: applied exactly once. compositeWeight is BOTH the
-
-    // (passing compositeWeight as the delta's presence scale as well) faded
-    // the grain quadratically at partial coverage; the ternary keeps the
-    // lazy skip (no synthesis where nothing reflects) while the region term
-    // carries the presence exactly once.
+    // Keep grain synthesis lazy on misses. The composite's contribution mask
+    // applies the spatial fade once, so the delta receives only a binary
+    // active-pixel gate rather than a second proportional scale.
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_SSR_OverrideGrain, grainState, pos.xy, raw.rgb,
                                                    compositeWeight > 0.0 ? 1.0 : 0.0, EFX_SSR_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, compositeWeight, grainDelta);
@@ -3358,13 +3355,11 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     {
         if (EFX_SSR_OverrideDD)
         {
-            // The shared stage is restricted to the areas or regions
-            // where the reflections are active - outside the composite region it
-
-            // form, whose proportional fade leaked a residual dither/deband floor
-            // into inactive pixels).
-            float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
-            finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, saturate(compositeWeight)), finalColor.a);
+            // The shared scoped kernel exits before neighborhood sampling when
+            // the reflection contribution is zero, and blends the local result
+            // only within the contribution mask.
+            finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
+                                                        debugMode, 7, saturate(compositeWeight));
         }
         else if (debugMode >= 7 && debugMode <= 9)
         {
