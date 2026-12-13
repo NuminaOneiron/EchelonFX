@@ -1533,11 +1533,11 @@ uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_c
         "When enabled, this effect uses its local\n"
         "chromatic-aberration settings within its active region.\n"
         "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
-uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0"; ui_tooltip =
+uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
         "Selects the chromatic-aberration style for this effect.\n"
         "The order progresses from channel offsets and radial\n"
-        "scaling through the lens-profile model to multi-sample\n"
-        "spectral dispersion and fringe reconstruction."; > = 0;
+        "scaling to spectral dispersion and fringe reconstruction,\n"
+        "with the lens-profile model as the most advanced option."; > = 0;
 uniform float EFX_VL_CAStrength     < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Displacement magnitude of the selected\n"
         "chromatic-aberration style. 0 disables the fringing\n"
