@@ -1029,7 +1029,7 @@ float4 EFX_SSGI_GatherOffsetPS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             float2 previousUV = uv;
             bool previousUVValid = true;
             float motionDepthScale = 1.0;
-            float motionTrust = 0.35;
+            float motionTrust = 0.5;
             if (EFX_Motion_Published(EFX_SSGI_FrameCount))
             {
                 const float4 motion = EFX_Motion_Sample(uv);
