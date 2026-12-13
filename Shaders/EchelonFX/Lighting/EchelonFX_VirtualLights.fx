@@ -2113,9 +2113,10 @@ float4 EFX_VL_AnchorSavePS(float4 pos : SV_Position) : SV_Target
 // ===========================================================================
 // Main pixel shader
 // ===========================================================================
-float4 EFX_VL_CompositeBody(float4 pos, float2 uv)
+void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
 {
     float4 src = EFX_SampleColor(uv);
+    compositeOut = src;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -2187,7 +2188,8 @@ float4 EFX_VL_CompositeBody(float4 pos, float2 uv)
     if (!effectActive)
     {
         if (debugMode >= 6 && debugMode <= 9)
-            return float4(0.0.xxx, 1.0);
+            compositeOut = float4(0.0.xxx, 1.0);
+            return;
         // Inactive-effect bypass: the composite of the source with itself at
         // region 0 is exactly the source (bit-identical), so the pass-through
         // skips the blend evaluation entirely (with a non-Normal framework
@@ -2203,9 +2205,10 @@ float4 EFX_VL_CompositeBody(float4 pos, float2 uv)
         // on-demand preview (the shared settings are never applied a second time).
         if (EFX_VL_OverrideDD || (debugMode >= 10 && debugMode <= 12))
             finalOff = EFX_Kernel_DebandDitherScoped(finalOff, uv, pos.xy, ddState, debugMode, 10, 1.0);
-        return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        compositeOut = EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
+        return;
     }
 
     const float depth = EFX_SampleDepth(uv);
@@ -2218,10 +2221,12 @@ float4 EFX_VL_CompositeBody(float4 pos, float2 uv)
     if (!depthState.usable)
     {
         if (debugMode >= 6 && debugMode <= 9)
-            return float4(0.0.xxx, 1.0);
-        return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+            compositeOut = float4(0.0.xxx, 1.0);
+            return;
+        compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
+        return;
 }
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
@@ -2567,7 +2572,8 @@ float4 EFX_VL_CompositeBody(float4 pos, float2 uv)
         diagnostic = debugOcclusion.xxx;
     }
     if (debugMode >= 6 && debugMode <= 9)
-        return float4(diagnostic, 1.0);
+        compositeOut = float4(diagnostic, 1.0);
+        return;
 
     float4 raw = float4(rawRGB, src.a);
     float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
@@ -2614,9 +2620,10 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
     }
     // Override OFF, normal output: inherits the framework's full-screen
     // debanding & dithering application (no per-effect re-application).
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    compositeOut = EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
                            depthState.cull, depthState.usable);
+    return;
 }
 
 // ===========================================================================
@@ -2664,7 +2671,8 @@ float2 EFX_VL_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 
 float4 EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    const float4 finalEffect = EFX_VL_CompositeBody(pos, uv);
+    float4 finalEffect;
+    EFX_VL_CompositeBody(pos, uv, finalEffect);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
