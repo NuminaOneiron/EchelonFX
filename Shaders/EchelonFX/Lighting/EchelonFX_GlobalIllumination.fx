@@ -818,7 +818,7 @@ float EFX_SSGI_GatherDepthMotionScale(float4 motion)
 // previous-frame UV is incorrect during camera motion: that UV refers to a
 // different current-frame surface and can cause history to pop in and out.
 float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
-                                     float3 currentRadiance, float4 motion)
+                                     float3 currentRadiance)
 {
     const float4 rejected = float4(currentRadiance, 0.0);
     const float responseSpeed = clamp(EFX_SSGI_GatherOffsetResponseSpeed, 0.05, 1.0);
@@ -1978,9 +1978,8 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             && EFX_SSGI_HistoryWeight > 0.0
             && EFX_SSGI_FrameCount > 0)
         {
-            const float4 gatherMotion = EFX_Motion_Sample(uv);
             const float4 gatherHistory = EFX_SSGI_GatherTemporalHistory(
-                uv, centerDepth, indirect, gatherMotion);
+                uv, centerDepth, indirect);
             temporalSupport = gatherHistory.a;
             indirect = lerp(indirect, gatherHistory.rgb, gatherHistory.a);
         }
