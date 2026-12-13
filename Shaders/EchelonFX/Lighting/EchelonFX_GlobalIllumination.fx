@@ -331,8 +331,7 @@ uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global
         "below adapt the GI to the scene content -\n"
         "albedo-confidence modulation, vegetation protection,\n"
         "brightness protection, the pre-gather HDR lightmap\n"
-        "conditioning, the brightness-adaptive sample budget and the\n"
-        "indoor/outdoor response.\n"
+        "conditioning and the brightness-adaptive sample budget.\n"
         "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_AlbedoExtraction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Albedo Extraction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Albedo-modulated GI: estimates the surface albedo from a\n"
@@ -382,6 +381,12 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
 
+uniform int EFX_SSGI_IndoorOutdoorHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Indoor/Outdoor Response"; ui_tooltip =
+        "Section label, not a functional control. The control\n"
+        "below adapts this effect to depth enclosure and screen-level\n"
+        "environment openness.\n"
+        "This header is inert and has no effect on the image.\n"
+        ""; > = 0;
 uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
         "predominantly near depth (foreground surfaces, nearby\n"
@@ -466,7 +471,7 @@ uniform bool EFX_SSGI_OverrideGrain < ui_category = "Film Grain"; ui_category_to
         "When enabled, this effect uses its local Film Grain\n"
         "settings within its active region. Otherwise, it follows\n"
         "the Framework grain settings.";  ui_category_closed = 1;> = false;
-uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Digital Sensor\0Energy Conservative\0Rotated Perlin\0Gaussian Multiplicative\0Density Perlin\0Quantized Halide\0Simplex Gradient\0Correlated Grain\0"; ui_tooltip =
+uniform int EFX_SSGI_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
         "match the Framework grain system."; > = 0;
@@ -524,6 +529,11 @@ uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "Diffuse and Glossy VNDF use validated Framework motion\n"
         "history when it is published; otherwise they fall back to\n"
         "the current-frame estimate."; > = 0;
+uniform int EFX_SSGI_RTGeometryHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
+        "Section label, not a functional control. The controls\n"
+        "below configure ray reach and sampling phase.\n"
+        "This header is inert and has no effect on the image.\n"
+        ""; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
@@ -537,10 +547,11 @@ uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "
         "rotation. Blue Noise selects the shared blue-noise phase\n"
         "and enables the same rotation."; > = 0;
 uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control: the settings\n"
-        "below are implementation-specific advanced parameters that\n"
-        "apply only to selected ray-tracing implementations above.\n"
-        "This header is inert and has no effect on the image."; > = 0;
+        "Section label, not a functional control. The controls\n"
+        "below are implementation-specific ray-tracing parameters\n"
+        "for the selected effect path. Unused controls are ignored.\n"
+        "This header is inert and has no effect on the image.\n"
+        ""; > = 0;
 uniform float EFX_SSGI_RTRoughness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Glossy Roughness"; ui_min = 0.05; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Perceptual roughness of the glossy indirect lobe the\n"
         "Glossy VNDF Rays implementation traces. 0.05 keeps a\n"
