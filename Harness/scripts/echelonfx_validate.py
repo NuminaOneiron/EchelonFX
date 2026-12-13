@@ -3177,7 +3177,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and (eid not in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion")
                        or selector_items(src, projection_prefix + "PositioningSpace") ==
                           ["View Space (Camera-Relative)", "Receiver-Tangent (Normal-Adaptive)", "Screen Space (Display-Fixed)"]),
-                  f"{eid}: camera FOV and sampling-footprint selectors must retain Framework/Custom, Vertical/Horizontal and View/Legacy-alias/Screen choices")
+                  f"{eid}: camera FOV and sampling-footprint selectors must retain Framework/Custom, Vertical/Horizontal and View/Receiver-Tangent/Screen choices")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
                 'ui_label = "Camera Field of View"',
@@ -3375,20 +3375,20 @@ def validate(root: Path) -> dict[str, Any]:
                               f"{eid}: the shared Framework/Custom camera projection resolver must feed deterministic and ray-traced reconstruction without a duplicate RT-local FOV")
                     elif eid == "EchelonFX_GlobalIllumination":
                         projection_core = (group / "Core" / "EchelonFX_CameraProjection.fxh").read_text(encoding="utf-8")
-            ao_source_for_footprint = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
-            reflection_source_for_footprint = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
-            check("float EFX_CameraProjection_TangentFootprintScale(" in projection_core
-                  and "normalLengthSquared <= 1.0e-8" in projection_core
-                  and "directionLengthSquared <= 1.0e-8" in projection_core
-                  and "0.0625" in projection_core
-                  and "EFX_CameraProjection_TangentFootprintScale" in src
-                  and "EFX_CameraProjection_TangentFootprintScale" in ao_source_for_footprint
-                  and "EFX_CameraProjection_TangentFootprintScale" in reflection_source_for_footprint,
-                  f"{eid}: GI, AO and Reflections must share the guarded receiver-tangent projection helper")
-            check("positionSpace == 1" in src and "positionSpace == 1" in ao_source_for_footprint
-                  and "EFX_SSR_PositioningSpace == 1" in reflection_source_for_footprint,
-                  f"{eid}: Receiver-Tangent must be opt-in; View Space remains the default mode")
-            gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
+                        ao_source_for_footprint = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
+                        reflection_source_for_footprint = (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8")
+                        check("float EFX_CameraProjection_TangentFootprintScale(" in projection_core
+                              and "normalLengthSquared <= 1.0e-8" in projection_core
+                              and "directionLengthSquared <= 1.0e-8" in projection_core
+                              and "0.0625" in projection_core
+                              and "EFX_CameraProjection_TangentFootprintScale" in src
+                              and "EFX_CameraProjection_TangentFootprintScale" in ao_source_for_footprint
+                              and "EFX_CameraProjection_TangentFootprintScale" in reflection_source_for_footprint,
+                              f"{eid}: GI, AO and Reflections must share the guarded receiver-tangent projection helper")
+                        check("positionSpace == 1" in src and "positionSpace == 1" in ao_source_for_footprint
+                              and "EFX_SSR_PositioningSpace == 1" in reflection_source_for_footprint,
+                              f"{eid}: Receiver-Tangent must be opt-in; View Space remains the default mode")
+                        gi_projection = src.split("void EFX_SSGI_CameraTangentPair(", 1)[1].split("\n}", 1)[0] if "void EFX_SSGI_CameraTangentPair(" in src else ""
                         check("EFX_CameraProjection_TangentPair(" in gi_projection
                               and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
                               and "EFX_SSGI_FieldOfViewAxis" in gi_projection
