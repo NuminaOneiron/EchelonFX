@@ -402,9 +402,10 @@ uniform int EFX_Framework_JitterPattern <
 //    adaptive policies (Depth/Edge Adaptive, Frame-Time Guard and Hybrid
 //    Adaptive) in the six consumers: Global Illumination, Ambient Occlusion,
 //    Reflections, Virtual Lights, Volumetric Dust and Volumetric Fog. The
-//    toggle is published into control texel 6.y. When OFF, every consumer's
-//    policy resolves to Fixed Quality; when ON, it uses the policy selected
-//    by the effect unless its local override is enabled.
+//    toggle is published into control texel 6.y. When OFF, consumers without
+//    a local override resolve to Fixed Quality; when ON, they inherit this
+//    Framework group's Sampling Policy. A local Override Adaptive Sampling
+//    toggle routes that effect to its own policy and budget controls.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_AdaptiveSamplingEnable <
     ui_category = "Adaptive Sampling";
@@ -413,8 +414,10 @@ uniform bool EFX_Framework_AdaptiveSamplingEnable <
         "Global master for adaptive sampling in Global Illumination,\n"
         "Ambient Occlusion, Reflections, Virtual Lights, Volumetric\n"
         "Dust and Volumetric Fog. When off, effects without a local\n"
-        "override use Fixed Quality; when on, they use their local\n"
-        "Sampling Policy. Local overrides take precedence.\n"
+        "override use Fixed Quality; when on, they inherit this\n"
+        "Framework group's Sampling Policy and frame-time budget.\n"
+        "A local Override Adaptive Sampling toggle selects that\n"
+        "effect's own Sampling Policy and budget controls.\n"
         "";
  ui_category_closed = 1;> = false;
 
