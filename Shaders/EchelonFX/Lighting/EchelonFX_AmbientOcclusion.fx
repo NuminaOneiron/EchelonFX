@@ -162,9 +162,9 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 };
 
 // Tuning factor of the AO radius mapping applied in the estimate pass:
-// View Space and its Receiver-Tangent share a receiver-depth-scaled footprint; Screen Space keeps the
-// radius fixed in display UV units. Both paths use the same conservative cap
-// and scale factor to prevent near-field kernel inflation.
+// View Space and Receiver-Tangent share a receiver-depth-scaled base radius;
+// tangent mode projects each tap along the receiver plane. Screen Space keeps
+// a display-fixed radius. All modes retain the conservative near-field cap.
 
 // radius: min(0.06 / 0.5, 0.12) * 0.15 = 0.018 screen units at depth 0.5.
 static const float EFX_AO_RadiusScaleFactor = 0.15;
@@ -284,7 +284,7 @@ uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Amb
         "spatial world-coordinate transform. 1 preserves the full\n"
         "History Weight; 0 uses only the current-frame estimate and\n"
         "skips motion-history sampling. Applies in View Space and\n"
-        "the Receiver-Tangent, not Screen Space. Deterministic AO\n"
+        "Receiver-Tangent, not Screen Space. Deterministic AO\n"
         "remains current-frame only.\n"
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
@@ -899,8 +899,9 @@ void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_AO_FieldOfViewAxis, tanV, tanH);
 }
 
-// View Space and its legacy alias retain the same depth-relative footprint. Screen Space removes the
-// receiver-depth scale while preserving the same conservative radius cap.
+// View Space and Receiver-Tangent retain the depth-relative base radius;
+// the latter then applies receiver-normal projection to each screen-space tap.
+// Screen Space removes the receiver-depth scale but keeps the conservative cap.
 float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
 {
     if (positionSpace == 2)
