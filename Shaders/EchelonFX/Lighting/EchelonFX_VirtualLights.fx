@@ -2090,10 +2090,11 @@ float4 EFX_VL_AnchorSavePS(float4 pos : SV_Position) : SV_Target
 // ===========================================================================
 // Main pixel shader
 // ===========================================================================
-void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
+void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth)
 {
     float4 src = EFX_SampleColor(uv);
     compositeOut = src;
+    compositeDepth = 1.0;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -2185,6 +2186,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     }
 
     const float depth = EFX_SampleDepth(uv);
+    compositeDepth = depth;
     // Unusable-depth early-out (the shared suite convention): with a
     // degenerate/constant depth plane the occlusion march's binary test
     // collapses (lights would flicker or vanish) while the full march cost is
@@ -2638,21 +2640,11 @@ float3 EFX_VL_USRRNormalAt(float2 uv)
     return EFX_USRR_DecodeNormal(encoded);
 }
 
-float2 EFX_VL_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float2 EFX_VL_USRRNormalFromDepth(float2 uv, float centerDepth, bool frameworkActive)
 {
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
-    if (!frameworkActive)
-        return float2(2.0, 2.0);
-
-    const float4 settings0 = EFX_Kernel_Texel(13);
-    if (settings0.x <= 0.5 || (settings0.y <= 0.0 && settings0.z <= 0.0))
-        return float2(2.0, 2.0);
-
-    const float centerDepth = EFX_SampleDepth(uv);
-    if (centerDepth >= 0.99999)
-        return float2(2.0, 2.0);
-
+    // The caller supplies the center depth already sampled by the contribution
+    // pass. Four neighbor depths reconstruct the receiver normal only when
+    // this pixel has a valid lighting contribution and reservoir reuse is on.
     const float4 fw7 = EFX_Kernel_Texel(7);
     float tanV, tanH;
     EFX_VL_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
@@ -2670,10 +2662,13 @@ float2 EFX_VL_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     return EFX_USRR_EncodeNormal(EFX_RT_NormalFromPositions(centerPos, posL, posR, posU, posD));
 }
 
-float4 EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                          out float4 contributionOut : SV_Target0,
+                          out float2 normalOut : SV_Target1)
 {
     float4 finalEffect;
-    EFX_VL_CompositeBody(pos, uv, finalEffect);
+    float centerDepth;
+    EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);
     const float4 source = EFX_SampleColor(uv);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -2683,7 +2678,18 @@ float4 EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     const bool localPostProcess = EFX_VL_OverrideGrain || EFX_VL_OverrideDD;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
-    return float4(contribution, valid);
+    contributionOut = float4(contribution, valid);
+
+    // A zero contribution cannot enter the reservoir, so publishing its
+    // normal is wasted work. Preserve the sentinel used by the old prepass
+    // everywhere else and reconstruct normals only for eligible contributors.
+    normalOut = float2(2.0, 2.0);
+    if (valid > 0.0 && frameworkActive && centerDepth < 0.99999)
+    {
+        const float4 settings0 = EFX_Kernel_Texel(13);
+        if (settings0.x > 0.5 && (settings0.y > 0.0 || settings0.z > 0.0))
+            normalOut = EFX_VL_USRRNormalFromDepth(uv, centerDepth, frameworkActive);
+    }
 }
 
 void EFX_VL_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -2867,8 +2873,13 @@ technique EchelonFX_VirtualLights <
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }
     pass VirtualLightsAnchorSave { RenderTarget = EFX_VL_AnchorHistTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorSavePS; }
-    pass VLUSRRNormal { VertexShader = PostProcessVS; PixelShader = EFX_VL_USRRNormalPS; RenderTarget = EchelonFX_USRR_NormalCurrent; }
-    pass VLUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_VL_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
+    pass VLUSRRLayer
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_VL_USRRLayerPS;
+        RenderTarget0 = EchelonFX_USRR_Current;
+        RenderTarget1 = EchelonFX_USRR_NormalCurrent;
+    }
 
     pass VLUSRRResolve
     {

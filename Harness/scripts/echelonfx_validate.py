@@ -4410,12 +4410,12 @@ def validate(root: Path) -> dict[str, Any]:
                     "signed": True,
                 },
                 "EchelonFX_VirtualLights": {
-                    "passes": ("VLUSRRNormal", "VLUSRRLayer", "VLUSRRResolve",
+                    "passes": ("VLUSRRLayer", "VLUSRRResolve",
                                "VLUSRRComposite", "VLUSRRStore"),
                     "history": "EchelonFX_VL_USRR_History",
                     "history_meta": "EchelonFX_VL_USRR_HistoryMeta",
                     "normal_history": "EchelonFX_VL_USRR_HistoryNormal",
-                    "normal_mode": "normal_prepass",
+                    "normal_mode": "estimate_mrt",
                     "normal_validation": True,
                     "signed": True,
                 },
@@ -4552,9 +4552,17 @@ def validate(root: Path) -> dict[str, Any]:
                           and "RenderTarget1 = EFX_AO_SmoothedNormals" in src,
                           "Ambient Occlusion: reservoir compatibility must use the shared smoothed receiver-normal field")
                 if eid == "EchelonFX_VirtualLights":
-                    check("RenderTarget = EchelonFX_USRR_NormalCurrent" in src
-                          and "EFX_RT_NormalFromPositions(" in src,
-                          "Virtual Lights: normal prepass must derive receiver normals from reconstructed positions")
+                    layer_start = src.find("void EFX_VL_USRRLayerPS(")
+                    layer_body = _function_body_text(src, "EFX_VL_USRRLayerPS") or ""
+                    normal_publish = layer_body.find("normalOut = EFX_VL_USRRNormalFromDepth(")
+                    check("RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src
+                          and "EFX_RT_NormalFromPositions(" in src
+                          and normal_publish > layer_body.find("if (valid > 0.0")
+                          and "normalOut = float2(2.0, 2.0);" in layer_body
+                          and layer_start >= 0
+                          and "pass VLUSRRNormal" not in src
+                          and "float2 EFX_VL_USRRNormalPS(" not in src,
+                          "Virtual Lights: publish contribution and receiver normals in one MRT pass; reconstruct normals only for valid reservoir contributors")
             if isinstance(src, str) and eid == "EchelonFX_Reflections":
                 check(src.find('#include "../Core/EchelonFX_RayTracingAOBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"')
                       and src.find('#include "../Core/EchelonFX_RayTracingSceneBus.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingReflections.fxh"'),
