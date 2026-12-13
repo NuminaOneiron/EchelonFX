@@ -105,8 +105,8 @@ positioning-space controls.
 // ===========================================================================
 
 // Far-field damping of the motion-anchor approximation, per unit
-// of sample depth. The compensation magnitude is depth-proportional (the
-// correct parallax for a world-anchored pattern), but the motion vector was
+// of sample depth. The compensation magnitude is depth-proportional as a visual heuristic
+// (not a physically reconstructed world-space displacement), but the motion vector was
 // measured at the receiver's surface, not at each march depth: at far depths
 // the amplification magnifies the estimation error, where it reads as smear
 // through the volume. The damping attenuates the far field gently toward
@@ -127,13 +127,13 @@ static const float EFX_SPATIAL_FAR_PARALLAX_DAMP = 0.02;
 static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX = 1.0;
 
 // The motion-anchored camera-motion approximation for continuous per-pixel
-// fields (volumetric noise, EFX_Spatial_MarchPosition's World Space term).
+// fields (volumetric noise, EFX_Spatial_MarchPosition's Motion-Anchored term).
 //
 // The published motion vector (EchelonFX_Motion.fxh) tells how much the
 // camera moved in screen space at this pixel this frame; scaling by the
 // tangent pair and the sample depth gives the view-space equivalent of that
-// displacement, and the NEGATIVE sign counter-shifts the noise sample
-// position so the pattern appears anchored to the world. The y sign flips
+// displacement estimate, and the NEGATIVE sign counter-shifts the noise sample
+// position to partially counter the observed screen motion. The y sign flips
 // because uv.y grows downward while view-space +y grows upward.
 //
 // motionUV:     the published current-to-previous UV displacement (0 when
@@ -141,11 +141,11 @@ static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX = 1.0;
 // motionValid:  the composed trust verdict (see the subsystem header:
 //               EFX_Motion_IsValid && EFX_Motion_Published(frameCount)).
 // stepDepth:    the view-space depth of the sample position (the
-//               compensation scales with it - the parallax of a world-fixed
-//               point at that depth).
+//               this is only a depth heuristic; the flow is not a recovered
+//               3D camera displacement or world-fixed point transform).
 // tanV, tanH:   the shared FOV tangent pair (EFX_RT_TangentPair).
 // response:     the consumer's Camera Movement Response control in [0,1]
-//               (1 = full anchoring, 0 = pure view space; the per-element
+//               (1 = full estimated compensation, 0 = pure view space; the per-element
 //               or per-anchor scaling rides here, applied once).
 float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,
                                float stepDepth, float tanV, float tanH,
@@ -179,7 +179,7 @@ float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,
 //               never corrupt).
 // uv:           the pixel's UV (the reconstruction origin).
 // stepDepth:    the march step's depth (drives the z axis in every space
-//               and the lateral axes in View/World).
+//               and the lateral axes in View Space and Motion-Anchored).
 // marchDistance: the march's reach - the fixed lateral depth of the Screen
 //               Space mapping (the field's lateral span matches the
 //               View Space pattern at the march's end, but stays constant
@@ -213,7 +213,8 @@ float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,
 // light anchors): resolves a base position (NDC-like X/Y, Z the normalized
 // depth plane) to its screen UV under the space selector. Screen Space maps
 // X/Y directly onto the display (Y TOP TO BOTTOM, +1 = the BOTTOM edge);
-// View Space and Motion-Anchored both reconstruct through the aspect-corrected view frustum at
+// View Space and Motion-Anchored both reconstruct through the aspect-corrected
+// view frustum at
 // the position's own depth (the Motion-Anchored mode's 2D offset is applied
 // by the caller as a separate additive UV offset, backed by the
 // EFX_Spatial_IntegrateMotionAnchor state).
@@ -228,7 +229,8 @@ float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)
     return EFX_RT_ViewToUV(viewPos, tanV, tanH);
 }
 
-// The bounded accumulator step for texture-integrated Motion-Anchored screen positions
+// The bounded accumulator step for texture-integrated Motion-Anchored
+// screen positions
 // (the Virtual Lights 3x1 ping-pong pattern): counter-shifts the accumulated
 // anchor offset by the sampled motion vector, scaled by the anchor's Camera
 // Movement Response, and clamps the accumulation so a pathological motion
