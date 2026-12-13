@@ -3078,7 +3078,7 @@ def validate(root: Path) -> dict[str, Any]:
                 src, re.S | re.M,
             )
             linear_quality = re.search(
-                r"else if \(impl == 2\)\s*\{(?P<body>.*?)\n\s*\}",
+                r"else if \(impl == 2\)[^\n]*\n\s*\{(?P<body>.*?)\n\s*\}",
                 quality_function.group("body") if quality_function is not None else "",
                 re.S,
             )
