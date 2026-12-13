@@ -1500,7 +1500,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         else
         {
         float centerLuma = EFX_Luma(src.rgb);
-        [loop] for (int i = 0; i < maximumSamples; ++i)
+        [loop] for (int i = 0; i < activeSamples; ++i)
         {
             const float pairIndex = floor((float)i * 0.5);
             const float pairWeight = saturate((effectiveSamples - pairIndex * 2.0) * 0.5);
