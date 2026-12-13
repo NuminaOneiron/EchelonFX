@@ -447,6 +447,28 @@ uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
+uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Reorients rough reflection lobes toward the least-occluded\n"
+        "direction (the shared Lighting-family bent-normal bus,\n"
+        "published by the Ambient Occlusion effect's GTAO\n"
+        "implementations): the trace normal blends toward the bent\n"
+        "normal proportionally to roughness, so rough lobes sample\n"
+        "unoccluded space instead of tracing rays their own\n"
+        "geometry blocks.\n"
+        "";
+> = 0.0;
+
+uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Reduces reflected hit radiance where the shared\n"
+        "bent-normal data indicates occlusion. Requires Ambient\n"
+        "Occlusion to publish bent normals.\n"
+        "";
+> = 0.0;
+
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
@@ -459,7 +481,7 @@ uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
 uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Reconstruction & Filtering"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "configure detail and normal reconstruction, spatial and\n"
-        "roughness-dependent filtering, and surface guidance.\n"
+        "roughness-dependent filtering.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
@@ -547,27 +569,9 @@ uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Reorients rough reflection lobes toward the least-occluded\n"
-        "direction (the shared Lighting-family bent-normal bus,\n"
-        "published by the Ambient Occlusion effect's GTAO\n"
-        "implementations): the trace normal blends toward the bent\n"
-        "normal proportionally to roughness, so rough lobes sample\n"
-        "unoccluded space instead of tracing rays their own\n"
-        "geometry blocks.\n"
-        "";
-> = 0.0;
 
-uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Reduces reflected hit radiance where the shared\n"
-        "bent-normal data indicates occlusion. Requires Ambient\n"
-        "Occlusion to publish bent normals.\n"
-        "";
-> = 0.0;
+
+
 
 uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Hit Confidence & Edge Validation"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
