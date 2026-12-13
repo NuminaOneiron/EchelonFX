@@ -291,12 +291,12 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "Framework Motion Vectors and History Weight above 0. Has no\n"
         "effect in Screen Space."; > = 1.0;
 
-uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Rejection"; ui_tooltip =
+uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
-        "below govern which gathered neighbors are accepted - the\n"
-        "depth-rejection rate, the depth tolerance, the\n"
-        "luminance-edge weighting and the per-sample contribution\n"
-        "clamp. This header is inert and has no effect on the\n"
+        "below govern depth-aware sample rejection and edge\n"
+        "protection: depth falloff, depth tolerance, luminance-edge\n"
+        "weighting, contribution clamping and indoor/outdoor\n"
+        "adaptation. This header is inert and has no effect on the\n"
         "image."; > = 0;
 uniform float EFX_SSGI_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Relative depth-rejection rate around each implementation's\n"
@@ -325,6 +325,12 @@ uniform float EFX_SSGI_ContributionLimit < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "(the gather clamps against the neighbor's luminance, the\n"
         "ray-traced estimator against the hit pixel's, the\n"
         "Light-Source Emitter Gather against the emitter's)."; > = 0.0;
+
+uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
+        "predominantly near depth (foreground surfaces, nearby\n"
+        "geometry) and outdoor scenes have extended/far depth\n"
+        "(distant terrain, horizon, sky)."; > = 0.0;
 
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -381,17 +387,6 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
 
-uniform int EFX_SSGI_IndoorOutdoorHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Indoor/Outdoor Response"; ui_tooltip =
-        "Section label, not a functional control. The control\n"
-        "below adapts this effect to depth enclosure and screen-level\n"
-        "environment openness.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
-uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
 // color gather that estimates one-bounce indirect light from nearby surfaces.
@@ -529,11 +524,6 @@ uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = 
         "Diffuse and Glossy VNDF use validated Framework motion\n"
         "history when it is published; otherwise they fall back to\n"
         "the current-frame estimate."; > = 0;
-uniform int EFX_SSGI_RTGeometryHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
-        "Section label, not a functional control. The controls\n"
-        "below configure ray reach and sampling phase.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
