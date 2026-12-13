@@ -1966,12 +1966,13 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         }
         indirect = accum / max(weightSum, EFX_EPSILON);
         }
-        // Motion-reproject the deterministic gather in View and World
-        // Space. The previous estimate is fetched at the receiver's previous
-        // frame location, then validated by the shared frame-tag,
-        // vector-confidence, bounds and per-tap depth-rejection contract.
-        // Screen Space stays display-fixed and skips surface reprojection.
-        // Missing or invalid motion safely falls back to this frame's estimate.
+        // Temporal stabilization of deterministic gather radiance. View and
+        // World Space use a valid Framework motion vector to fetch the same
+        // receiver from the previous frame. If that optional provider is
+        // disabled or a vector is untrusted, the resolver falls back to a
+        // conservative same-screen sample. Screen Space always uses that
+        // display-fixed correspondence. All paths validate stored previous
+        // receiver depth per tap and fade history continuously with support.
         if (!rtEnableResolved
             && EFX_SSGI_GatherOffsetResponseSpeed < 1.0
             && EFX_SSGI_GatherOffsetHistoryWeight > 0.0
@@ -2587,9 +2588,10 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
 
-    // Deterministic camera history is enabled only for View/World positioning
-    // with a positive response and history weight. Ray-traced temporal modes
-    // continue to share the same radiance history and temporal store clamp.
+    // Deterministic gather history is enabled for all positioning modes:
+    // View/World use motion reprojection when available (or a conservative
+    // same-screen fallback), while Screen Space always remains display-fixed.
+    // Ray-traced temporal modes continue to share the radiance history store.
     const bool deterministicGatherHistory = !rtEnableResolved
         && (positionSpace == 2 || EFX_SSGI_CameraResponse > 0.0)
         && EFX_SSGI_HistoryWeight > 0.0
