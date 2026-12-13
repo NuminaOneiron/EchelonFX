@@ -185,12 +185,18 @@ jobs:
           $catalog = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_catalog.exe"
           $resizer = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_texresize.exe"
           if (-not (Test-Path $catalog) -or -not (Test-Path $resizer)) { throw "Portable EchelonFX tool pair is incomplete." }
-          $catalogVersionText = (& $catalog --version | Out-String).Trim()
-          if ($LASTEXITCODE -ne 0 -or $catalogVersionText -ne "efx_catalog 17") { throw "Unexpected portable catalog version: $catalogVersionText" }
-          $resizerVersionText = (& $resizer --version | Out-String).Trim()
-          if ($LASTEXITCODE -ne 0 -or $resizerVersionText -ne "efx_texresize 3") { throw "Unexpected portable resizer version: $resizerVersionText" }
           $manifestPath = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json"
           $manifest = Get-Content $manifestPath -Raw
+          # Use the manifest's catalogTool version as the single source of truth.
+          $catalogManifest = $manifest | ConvertFrom-Json -ErrorAction Stop
+          $catalogToolVersion = [int]$catalogManifest.catalogTool.toolVersion
+          if ($catalogToolVersion -le 0) { throw "Invalid catalogTool.toolVersion in effect-catalog.json." }
+          $catalogVersionText = (& $catalog --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $catalogVersionText -ne "efx_catalog $catalogToolVersion") {
+            throw "Unexpected portable catalog version: $catalogVersionText (expected efx_catalog $catalogToolVersion)"
+          }
+          $resizerVersionText = (& $resizer --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $resizerVersionText -ne "efx_texresize 3") { throw "Unexpected portable resizer version: $resizerVersionText" }
           $catalogHash = (Get-FileHash $catalog -Algorithm SHA256).Hash.ToLowerInvariant()
           $resizerHash = (Get-FileHash $resizer -Algorithm SHA256).Hash.ToLowerInvariant()
 
@@ -224,7 +230,7 @@ jobs:
           if ($catalogVersionCount -eq 0) {
             if ($catalogObjectPattern.Matches($manifest).Count -ne 1) { throw "Portable catalog metadata object is missing or duplicated." }
             $manifest = $catalogObjectPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
-              param($match) return $match.Groups[1].Value + [Environment]::NewLine + '        "binaryToolVersion": 17,'
+              param($match) return $match.Groups[1].Value + [Environment]::NewLine + '        "binaryToolVersion": ' + $catalogToolVersion + ','
             }, 1)
           }
           if ($resizerVersionCount -eq 0) {
@@ -246,7 +252,7 @@ jobs:
             param($match) return $match.Groups[1].Value + $resizerHash + $match.Groups[2].Value
           }, 1)
           $manifest = $catalogVersionPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
-            param($match) return $match.Groups[1].Value + "17"
+            param($match) return $match.Groups[1].Value + [string]$catalogToolVersion
           }, 1)
           $manifest = $resizerVersionPattern.Replace($manifest, [System.Text.RegularExpressions.MatchEvaluator]{
             param($match) return $match.Groups[1].Value + "3"
