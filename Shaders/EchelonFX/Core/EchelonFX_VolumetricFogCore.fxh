@@ -25,6 +25,9 @@ EchelonFX | Volumetric Fog Core
 Fog-only closed-form Beer-Lambert extinction and layered ambient-light gather
 helpers. These implementations are parsed only by Volumetric Fog.
 
+
+Include this header after EchelonFX_VolumetricCore.fxh.
+
 ===============================================================================*/
 
 
