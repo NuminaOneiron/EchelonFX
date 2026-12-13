@@ -263,11 +263,10 @@ uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "
 uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses a depth-proportional, camera-relative gather\n"
         "footprint and can use depth-validated motion-reprojected\n"
-        "history and Screen Space are distinct projection modes. The\n"
-        "Receiver-Tangent mode contracts the sampling disc along the\n"
-        "receiver normal projected into screen space at grazing angles.\n"
-        "Space keeps the gather footprint fixed in display UV units\n"
-        "and skips deterministic gather motion reprojection."; > = 0;
+        "history. Receiver-Tangent projects the gather disc onto the\n"
+        "receiver plane, contracting taps along the screen-space normal\n"
+        "at grazing angles. Screen Space keeps the footprint fixed in\n"
+        "display UV units and skips deterministic gather reprojection."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
@@ -290,8 +289,8 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "spatial coordinate transform. 1 uses the selected History\n"
         "Weight and Gather Response Speed; 0 uses only the current-\n"
         "frame estimate. Requires fresh, valid Framework Motion\n"
-        "Vectors and History Weight above 0. The Receiver-Tangent selector\n"
-        "value behaves exactly like View Space; Screen Space bypasses\n"
+        "Vectors and History Weight above 0. View Space and Receiver-\n"
+        "Tangent use validated motion reprojection; Screen Space bypasses\n"
         "deterministic gather motion reprojection."; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
