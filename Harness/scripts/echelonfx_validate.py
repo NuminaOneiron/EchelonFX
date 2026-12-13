@@ -4631,6 +4631,88 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: each Ray Tracing : Advanced control must have at least one shader read site")
             check(all(consumer in src for consumer in advanced_consumers),
                   f"{eid}: Advanced controls must remain wired to their shared or implementation-specific consumers")
+        # Lighting-family overrides share one state contract. Turning a local
+        # override off resolves through the Framework; local image processing
+        # is then restricted to the effect's resolved depth/contribution region.
+        lighting_override_contracts = {
+            "EchelonFX_GlobalIllumination": (
+                "EFX_SSGI_",
+                "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf)",
+                "saturate(region * giPresence)",
+                "confidenceThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0",
+            ),
+            "EchelonFX_AmbientOcclusion": (
+                "EFX_AO_",
+                "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0))",
+                "saturate(region * aoPresence)",
+                "confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0",
+            ),
+            "EchelonFX_Reflections": (
+                "EFX_SSR_",
+                "EFX_Kernel_DepthGateD(centerDepth, gateState, geoPresence * ssrUniformActive)",
+                "saturate(compositeWeight)",
+                "confidenceThreshold = EFX_SSR_OverrideMotion ? EFX_SSR_MotionConfidence : -1.0",
+            ),
+            "EchelonFX_VirtualLights": (
+                "EFX_VL_",
+                "EFX_Kernel_DepthGateD(depth, depthState, 1.0)",
+                "saturate(region * lightPresence)",
+                "!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence",
+            ),
+        }
+        if eid in lighting_override_contracts:
+            prefix, region_gate, scoped_dd_mask, motion_gate = lighting_override_contracts[eid]
+            normalized_source = re.sub(r"\s+", " ", src)
+            check(
+                f"EFX_Kernel_DepthState({prefix}OverrideDepth" in normalized_source
+                and f"EFX_Kernel_PickI({prefix}OverrideBlend, {prefix}Blend" in normalized_source
+                and f"EFX_Kernel_PickF({prefix}OverrideBlend, {prefix}Opacity" in normalized_source,
+                f"{eid}: Depth Buffer and Blending overrides must resolve through shared local-or-Framework state",
+            )
+            check(
+                f"EFX_Kernel_RTState({prefix}OverrideRT" in normalized_source
+                and f"EFX_Kernel_AdaptiveSamplingState({prefix}OverrideAS" in normalized_source,
+                f"{eid}: Ray Tracing and Adaptive Sampling must resolve through the shared local-or-Framework state",
+            )
+            check(
+                region_gate in normalized_source
+                and f"EFX_Kernel_GrainState({prefix}OverrideGrain" in normalized_source
+                and f"EFX_Kernel_FilmGrainDelta({prefix}OverrideGrain" in normalized_source
+                and "EFX_CompositeScoping(" in normalized_source
+                and "EFX_CompositeMasked(" in normalized_source,
+                f"{eid}: the depth/contribution region must scope lighting and local Film Grain output",
+            )
+            check(
+                f"EFX_Kernel_DebandDitherState({prefix}OverrideDD" in normalized_source
+                and "EFX_Kernel_DebandDitherScoped(" in normalized_source
+                and scoped_dd_mask in normalized_source
+                and motion_gate in normalized_source,
+                f"{eid}: local DD must be region-scoped and Motion Vector overrides must affect consumer acceptance",
+            )
+            check(
+                "return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel_source
+                and "s.enabled = overrideRT || (frameworkActive && texel7.x > 0.5);" in ray_tracing_state_source
+                and "s.rayLength = (frameworkActive && !overrideRT) ? texel7.y : localRayLength;" in ray_tracing_state_source
+                and "state.policy = overrideAdaptive ? clamp(localPolicy, 0, 3)" in adaptive_sampling_source
+                and "if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in film_grain_source
+                and "float scope = saturate(activeRegion);" in kernel_source
+                and "if (scope > 0.0)" in kernel_source,
+                f"{eid}: override-off state must inherit Framework values; local grain/DD must bypass when disabled or out of region",
+            )
+        if eid == "EchelonFX_VirtualLights":
+            vl_body = _function_body_text(src, "EFX_VL_CompositeBody") or ""
+            region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+            bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
+            rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
+            adaptive_pos = vl_body.find("EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS")
+            ca_lens_pos = vl_body.find("EFX_Kernel_Texel(3).yzw")
+            light_eval_pos = vl_body.find("EFX_VL_EvaluateLight(")
+            check(
+                region_pos >= 0 and region_pos < bypass_pos < rt_pos < adaptive_pos < light_eval_pos
+                and ca_lens_pos > bypass_pos
+                and vl_body.count("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);") == 1,
+                f"{eid}: depth-region bypass must precede ray/adaptive/light evaluation and local CA sampling, with one reused region factor",
+            )
         if eid == "EchelonFX_VolumetricFog":
             check("if (EFX_Fog_RTImplementation == 3)" in src and "if (EFX_Fog_RTImplementation == 4)" in src,
                   f"{eid}: Scattering Albedo and Hybrid Weight must be routed to their corresponding selected implementations")
