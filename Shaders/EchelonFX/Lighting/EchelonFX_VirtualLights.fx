@@ -250,7 +250,7 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Space; animation\n"
+        "coordinate meaning depends on Positioning Mode; animation\n"
         "offsets this base position."; > = float3(0.0, 0.0, 0.5);
 
 uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -619,7 +619,7 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Space; animation\n"
+        "coordinate meaning depends on Positioning Mode; animation\n"
         "offsets this base position."; > = float3(-0.4, 0.3, 0.6);
 
 uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -992,7 +992,7 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
-        "coordinate meaning depends on Positioning Space; animation\n"
+        "coordinate meaning depends on Positioning Mode; animation\n"
         "offsets this base position."; > = float3(0.4, -0.3, 0.4);
 
 uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -1683,10 +1683,10 @@ void EFX_VL_AnimateLight(
 
 // ===========================================================================
 // Helper: resolve a light's screen anchor from its position space
-// (the three-space mapping routes through the suite's centralized Positioning
-// Space component - EFX_Spatial_ScreenAnchor in Core/EchelonFX_RayTracing.fxh
-// owns the View/World/Screen semantics every discrete positioner in the suite
-// publishes; the motion-anchored offset rides additively on the shared
+// (the three-mode mapping routes through the suite's centralized Positioning
+// Mode component - EFX_Spatial_ScreenAnchor in Core/EchelonFX_RayTracingSpatial.fxh
+// owns the View/Motion-Anchored/Screen semantics every discrete positioner
+// uses; the motion-anchor offset rides additively on the shared
 // mapping, exactly like the accumulated EFX_Spatial_IntegrateMotionAnchor state
 // the anchor pre-pass integrates below)
 // ===========================================================================
@@ -1694,9 +1694,9 @@ float2 EFX_VL_LightAnchor(int space, float3 basePos, float2 anchorOffset,
                           float tanV, float tanH)
 {
     // The centralized three-space mapping (Screen Space maps X/Y directly
-    // onto the display; View Space and Motion-Anchored reconstruct the same base point through through the
+    // onto the display; View Space and Motion-Anchored reconstruct the same base point through the
     // aspect-corrected view frustum), with the light's own motion-anchor
-    // offset riding additively (0 for the non-world spaces - the caller
+    // offset riding additively (0 for the View/Screen modes - the caller
     // gates the offset - so the mapping stays bit-identical in every space).
     return EFX_Spatial_ScreenAnchor(space, basePos, tanV, tanH) + anchorOffset;
 }
@@ -2086,7 +2086,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // previous-frame source location, so the content's per-frame shift is
     // -rg; the motion-anchored light follows it, scaled by the response).
     // The bounded accumulator step routes through the suite's centralized
-    // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracing.fxh
+    // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracingSpatial.fxh
     // (the same bounded step every texture-integrated Motion-Anchored screen anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
     // applied once at integration time, the +-2 clamp - bit-identical to the
