@@ -2524,7 +2524,7 @@ def validate(root: Path) -> dict[str, Any]:
         "float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,",
         "float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,",
         "float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)",
-        "float2 EFX_Spatial_IntegrateAnchor(float2 accumulated, float2 motionUV,",
+        "float2 EFX_Spatial_IntegrateMotionAnchor(float2 accumulated, float2 motionUV,",
     )
     check(all(name in rt_spatial_source for name in spatial_api)
           and all(name not in rt_core for name in spatial_api)
@@ -2709,7 +2709,7 @@ def validate(root: Path) -> dict[str, Any]:
           "the shared kernel must expose the region-scoped Debanding & Dithering application")
     check("if (debugMode >= debugBase && debugMode <= debugBase + 2)" in kernel_source
           and "float scope = saturate(activeRegion);" in kernel_source
-          and "if (scope <= 0.0)" in kernel_source
+          and "if (scope > 0.0)" in kernel_source
           and "float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);" in kernel_source
           and "lerp(composite.rgb, processed.rgb, scope)" in kernel_source,
           "the scoped Debanding & Dithering helper must preserve full diagnostic previews, bypass zero-contribution pixels before sampling and blend partial contributions only inside the active region")
@@ -2760,7 +2760,7 @@ def validate(root: Path) -> dict[str, Any]:
     check("EFX_Kernel_Quality(localSampling, frameworkActive" not in kernel_source, "the unguarded effect-local Sampling form must not return (it let a preset-stored non-Global tier override the framework selector with the Override toggle off, contradicting every shipped tooltip)")
     check(re.search(r"state\.sampling\s*=\s*EFX_Kernel_Quality\(overrideDD \? localSampling : EFX_QUALITY_GLOBAL,\s*frameworkActive, frameworkSampling, EFX_KERNEL_DEBAND_SAMPLING\);", kernel_source) is not None, "the effect-local Sampling Global entry must resolve against the framework Sampling level (two-hop chain, override-routed)")
     check("EFX_Kernel_Quality(localSampling, frameworkActive, frameworkQuality, EFX_KERNEL_DEBAND_SAMPLING)" not in kernel_source, "the one-hop Sampling resolution (local Global straight to framework Quality) must stay banned - it leaves the framework 'Sampling quality' control dead")
-    check("if (view == 1)\n        return float4(0.5.xxx, composite.a);" in kernel_source, "the both-off Debanding Contribution view must render the documented mid-gray zero-contribution form (consistent with the enabled path at zero contribution)")
+    check("else if (view == 1)\n        result = float4(0.5.xxx, composite.a);" in kernel_source, "the both-off Debanding Contribution view must render the documented mid-gray zero-contribution form (consistent with the enabled path at zero contribution)")
     check("float4 EFX_Kernel_DebandDither(float4 composite, float2 uv, float2 pixelPos," in kernel_source, "the single shared debanding/dithering application point missing from the kernel header")
     check("float4 EFX_Kernel_DebandDitherDebug(float4 composite, float2 uv, float2 pixelPos," in kernel_source, "the shared Debanding & Dithering diagnostic renderer missing from the kernel header")
     check("if (state.debandMode <= 0 && state.ditherMode <= 0)" in kernel_source, "the shared stage must early-out before any sampling when both systems are Off (pre-feature cost)")
@@ -5302,7 +5302,37 @@ def validate(root: Path) -> dict[str, Any]:
         actual_algorithms = selector_items(src, implementation_uniform.group(1)) if implementation_uniform else []
         catalog_algorithms = effect.get("algorithms", [])
         if effect.get("motionVectorConsumer") is not True and effect.get("toggleLedFeatureGroups") is not True:
-            check(actual_algorithms == catalog_algorithms, f"{eid}: selector labels {actual_algorithms!r} do not match catalog {catalog_algorithms!r}")
+            # Some effects deliberately rank their visible dropdown independently
+            # of the long-lived implementation IDs used by the shader body and
+            # catalog. Compare catalog order after applying the explicit stable
+            # ID map; keep the visible order intact for UI/technique-path checks.
+            catalog_ordered_algorithms = actual_algorithms
+            stable_map_name = implementation_uniform.group(1) + "_Stable" if implementation_uniform else ""
+            stable_map_match = re.search(
+                r"int\\s+" + re.escape(stable_map_name) + r"\\s*\\(\\s*\\)\\s*\\{(?P<body>.*?)\\n\\}",
+                src, re.S,
+            ) if stable_map_name else None
+            if stable_map_match is not None:
+                stable_map = {
+                    int(ui_index): int(stable_index)
+                    for ui_index, stable_index in re.findall(
+                        r"case\\s+(\\d+)\\s*:\\s*return\\s+(\\d+)\\s*;",
+                        stable_map_match.group("body"),
+                    )
+                }
+                if stable_map:
+                    expected_indices = set(range(len(actual_algorithms)))
+                    check(set(stable_map) == expected_indices
+                          and set(stable_map.values()) == expected_indices,
+                          f"{eid}: stable implementation mapping must be a complete one-to-one permutation of the dropdown indices")
+                    if (set(stable_map) == expected_indices
+                            and set(stable_map.values()) == expected_indices):
+                        reordered = [None] * len(actual_algorithms)
+                        for ui_index, label in enumerate(actual_algorithms):
+                            reordered[stable_map[ui_index]] = label
+                        catalog_ordered_algorithms = reordered
+            check(catalog_ordered_algorithms == catalog_algorithms,
+                  f"{eid}: stable implementation order {catalog_ordered_algorithms!r} does not match catalog {catalog_algorithms!r} (visible selector order: {actual_algorithms!r})")
         # Intermediate combo values cannot simply fall through to the final
         # implementation. Index 0 may be the default path and the final index
         # may intentionally be the fallback branch, so validate 1..N-2.
