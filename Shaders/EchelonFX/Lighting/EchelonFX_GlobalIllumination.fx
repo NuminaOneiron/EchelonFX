@@ -1833,7 +1833,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
     // This path is separate from the stochastic RT history and leaves the
     // gather radius, sample locations and per-frame gather kernel untouched.
     if (!rtEnableResolved && EFX_SSGI_GatherTemporalWeight > 0.0
-        && EFX_SSGI_FrameCount > 0 && debugMode != 6
+        && EFX_SSGI_FrameCount > 1 && debugMode != 6
         && EFX_Motion_Published(EFX_SSGI_FrameCount))
     {
         const float4 gatherMotion = EFX_Motion_Sample(uv);
