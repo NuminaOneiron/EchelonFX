@@ -337,14 +337,14 @@ export async function runSelfTests(cfg: ResolvedConfig, logger: Logger, filter?:
     const lutHeader = fs.readFileSync(lutHeaderPath, 'utf8');
     const adaptiveLens = fs.readFileSync(adaptiveLensPath, 'utf8');
     const colorTone = fs.readFileSync(colorTonePath, 'utf8');
-    assert(dirtHeader.startsWith('/*=============================================================================') &&
-      dirtHeader.includes('EchelonFX | Adaptive Lens | Dirt Texture Catalog') &&
-      dirtHeader.includes('This file is open-source and provided to the community'),
-      'generated dirt catalog uses the standard EchelonFX header template');
-    assert(lutHeader.startsWith('/*=============================================================================') &&
-      lutHeader.includes('EchelonFX | Color Tone | LUT Catalog') &&
-      lutHeader.includes('This file is open-source and provided to the community'),
-      'generated LUT catalog uses the standard EchelonFX header template');
+    assert(dirtHeader.startsWith('/*===============================================================================') &&
+      dirtHeader.includes('MIT License') &&
+      dirtHeader.includes('EchelonFX | Adaptive Lens | Dirt Texture Catalog'),
+      'generated dirt catalog uses the standard licensed EchelonFX header template');
+    assert(lutHeader.startsWith('/*===============================================================================') &&
+      lutHeader.includes('MIT License') &&
+      lutHeader.includes('EchelonFX | Color Tone | LUT Catalog'),
+      'generated LUT catalog uses the standard licensed EchelonFX header template');
 
     const directPngs = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
@@ -2103,8 +2103,8 @@ technique T { pass { VertexShader = PostProcessVS; PixelShader = PS; } }
       const hits = findings.filter((f) => f.rule === 'FXC-UNROLL-CASCADE-RISK' || f.rule === 'FXC-UNROLL-CASCADE-FAILURE');
       assert(hits.length === 0, '8-tap idiomatic loop below every budget', JSON.stringify(findings.map((f) => f.rule)));
     }
-    // Regression guard for the production DoF fix: only the costly four-ring
-    // loop stays dynamic; the small fixed vertex sweep remains unrolled.
+    // Guard against FXC loop expansion: both variable-work polygon loops stay
+    // rolled, and the tap loop uses a fixed ceiling plus its runtime tap bound.
     {
       const dofPath = path.join(cfg.shadersRoot, 'EchelonFX', 'Cinematic', 'EchelonFX_DepthOfField.fx');
       assert(isFile(dofPath), 'Depth of Field shader is present for the X3511 regression guard');
@@ -2114,9 +2114,10 @@ technique T { pass { VertexShader = PostProcessVS; PixelShader = PS; } }
         const polygonEnd = polygonStart >= 0 ? source.indexOf('\n}', polygonStart) : -1;
         const polygon = polygonStart >= 0 && polygonEnd > polygonStart ? source.slice(polygonStart, polygonEnd) : '';
         assert(/\[loop\]\s*for\s*\(int ring = 0; ring < 4; \+\+ring\)/.test(polygon),
-          'DoF polygon ring loop remains dynamic to avoid X3511 expansion');
-        assert(/\[unroll\]\s*for\s*\(int v = 0; v < 8; \+\+v\)/.test(polygon),
-          'DoF polygon vertex loop retains its small fixed unroll');
+          'DoF polygon ring loop remains rolled to avoid X3511 expansion');
+        assert(/\[loop\]\s*for\s*\(int tap = 0; tap < 16; \+\+tap\)/.test(polygon) &&
+          /if\s*\(tap < tapCount\)/.test(polygon),
+          'DoF polygon tap loop remains bounded and rolled to avoid X3511 expansion');
       }
     }
   });
