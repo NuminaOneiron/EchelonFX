@@ -300,13 +300,6 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
 
-uniform float EFX_SSGI_GatherShadowFeather < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Shadow Feather"; ui_min = 0.005; ui_max = 0.25; ui_step = 0.005; ui_tooltip =
-        "Width of the smooth transition around the gather's existing\n"
-        "depth-acceptance threshold, measured in depth-weight units.\n"
-        "Higher values fade shadowed samples in more gradually as\n"
-        "the camera moves; lower values retain sharper contact edges.\n"
-        "Does not alter Gather Radius or the underlying depth falloff."; > = 0.06;
-
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below govern depth-aware neighbor acceptance and edge\n"
@@ -1887,10 +1880,26 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                     const float4 meta11 = tex2Dlod(EFX_SSGI_GatherHistoryMetaPoint, float4(historyUV11, 0.0, 0.0));
                     const float depthScale = max(EFX_SSGI_GatherHistoryDepthTolerance, 0.001);
                     const float receiverScale = max(centerDepth, 0.001);
-                    const float depthWeight00 = exp2(-abs(meta00.r - centerDepth) / receiverScale / depthScale);
-                    const float depthWeight10 = exp2(-abs(meta10.r - centerDepth) / receiverScale / depthScale);
-                    const float depthWeight01 = exp2(-abs(meta01.r - centerDepth) / receiverScale / depthScale);
-                    const float depthWeight11 = exp2(-abs(meta11.r - centerDepth) / receiverScale / depthScale);
+                    const bool tap00Valid = abs(history00.a - expectedTag) < 0.25
+                        && abs(meta00.g - expectedTag) < 0.25
+                        && abs(meta00.b - expectedEpoch) < 0.25 && abs(meta00.a - 1.0) < 0.05;
+                    const bool tap10Valid = abs(history10.a - expectedTag) < 0.25
+                        && abs(meta10.g - expectedTag) < 0.25
+                        && abs(meta10.b - expectedEpoch) < 0.25 && abs(meta10.a - 1.0) < 0.05;
+                    const bool tap01Valid = abs(history01.a - expectedTag) < 0.25
+                        && abs(meta01.g - expectedTag) < 0.25
+                        && abs(meta01.b - expectedEpoch) < 0.25 && abs(meta01.a - 1.0) < 0.05;
+                    const bool tap11Valid = abs(history11.a - expectedTag) < 0.25
+                        && abs(meta11.g - expectedTag) < 0.25
+                        && abs(meta11.b - expectedEpoch) < 0.25 && abs(meta11.a - 1.0) < 0.05;
+                    const float depthWeight00 = tap00Valid
+                        ? exp2(-abs(meta00.r - centerDepth) / receiverScale / depthScale) : 0.0;
+                    const float depthWeight10 = tap10Valid
+                        ? exp2(-abs(meta10.r - centerDepth) / receiverScale / depthScale) : 0.0;
+                    const float depthWeight01 = tap01Valid
+                        ? exp2(-abs(meta01.r - centerDepth) / receiverScale / depthScale) : 0.0;
+                    const float depthWeight11 = tap11Valid
+                        ? exp2(-abs(meta11.r - centerDepth) / receiverScale / depthScale) : 0.0;
                     const float4 bilinearWeights = float4(
                         (1.0 - fraction.x) * (1.0 - fraction.y),
                         fraction.x * (1.0 - fraction.y),
@@ -2450,12 +2459,14 @@ float4 EFX_SSGI_GatherStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD
     const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
     const float invalidTag = -(tag + 1.0);
+    const float receiverDepth = EFX_SampleDepth(uv);
     const bool valid = !rtState.enabled && EFX_SSGI_GatherTemporalWeight > 0.0
-        && EFX_SSGI_FrameCount > 0 && debugMode != 6 && current.a > 0.0;
+        && EFX_SSGI_FrameCount > 0 && debugMode != 6 && current.a > 0.0
+        && receiverDepth < 0.99999;
     if (!valid)
         return float4(0.0, invalidTag, EFX_FrameEpoch(EFX_SSGI_FrameCount), 0.0);
 
-    return float4(EFX_SampleDepth(uv), tag,
+    return float4(receiverDepth, tag,
                   EFX_FrameEpoch(EFX_SSGI_FrameCount), 1.0);
 }
 
