@@ -371,11 +371,11 @@ uniform int EFX_SSR_FieldOfViewAxis <
 > = 0;
 
 
-uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Configuration & Surface Guidance"; ui_tooltip =
+uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
-        "below configure reflection ray acceptance, direction, and\n"
-        "surface-aware guidance. Controls unused by the selected\n"
-        "implementation are ignored.\n"
+        "below configure ray reach, thickness, roughness and march\n"
+        "sampling. Controls unused by the selected implementation\n"
+        "are ignored.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
 
@@ -388,16 +388,7 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.02;
 
-uniform int EFX_SSR_JitterPattern <
-    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
-    ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip =
-        "Off disables temporal phase rotation and keeps the phase\n"
-        "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase; Blue Noise selects the Framework blue-noise tile.\n"
-        "Both active patterns rotate over time when valid motion\n"
-        "is published.";
-> = 1;
+
 
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
@@ -433,27 +424,20 @@ uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+uniform int EFX_SSR_JitterPattern <
+    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
+    ui_items = "Off\0Interleaved Gradient\0Blue Noise\0";
     ui_tooltip =
-        "Reorients rough reflection lobes toward the least-occluded\n"
-        "direction (the shared Lighting-family bent-normal bus,\n"
-        "published by the Ambient Occlusion effect's GTAO\n"
-        "implementations): the trace normal blends toward the bent\n"
-        "normal proportionally to roughness, so rough lobes sample\n"
-        "unoccluded space instead of tracing rays their own\n"
-        "geometry blocks.\n"
-        "";
-> = 0.0;
+        "Off disables temporal phase rotation and keeps the phase\n"
+        "frame-stable. Interleaved Gradient selects the procedural\n"
+        "IGN phase; Blue Noise selects the Framework blue-noise tile.\n"
+        "Both active patterns rotate over time when valid motion\n"
+        "is published.";
+> = 1;
 
-uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
-    ui_tooltip =
-        "Reduces reflected hit radiance where the shared\n"
-        "bent-normal data indicates occlusion. Requires Ambient\n"
-        "Occlusion to publish bent normals.\n"
-        "";
-> = 0.0;
+
+
+
 
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
@@ -552,6 +536,28 @@ uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
         "sharp reflections on smooth surfaces (camera-facing\n"
         "normals) and blurred light-bounce on rough surfaces\n"
         "(grazing-angle normals).\n"
+        "";
+> = 0.0;
+
+uniform float EFX_SSR_BentNormalBias < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Bent Normal Guidance"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Reorients rough reflection lobes toward the least-occluded\n"
+        "direction (the shared Lighting-family bent-normal bus,\n"
+        "published by the Ambient Occlusion effect's GTAO\n"
+        "implementations): the trace normal blends toward the bent\n"
+        "normal proportionally to roughness, so rough lobes sample\n"
+        "unoccluded space instead of tracing rays their own\n"
+        "geometry blocks.\n"
+        "";
+> = 0.0;
+
+uniform float EFX_SSR_SpecularOcclusion < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Specular Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_tooltip =
+        "Reduces reflected hit radiance where the shared\n"
+        "bent-normal data indicates occlusion. Requires Ambient\n"
+        "Occlusion to publish bent normals.\n"
         "";
 > = 0.0;
 
