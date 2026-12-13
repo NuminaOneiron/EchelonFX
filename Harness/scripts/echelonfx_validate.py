@@ -4732,12 +4732,12 @@ def validate(root: Path) -> dict[str, Any]:
                                      if isinstance(item, dict) and item.get("id") == eid), None)
             ray_contract = reflection_entry.get("rayTracing") if isinstance(reflection_entry, dict) else None
             expected_impls = [
-                "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
-                "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+                "Stochastic SSR", "Adaptive Thickness SSR", "Linear Trace SSR",
+                "Exponential Trace SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
             ]
             catalog_impls = ray_contract.get("implementations") if isinstance(ray_contract, dict) else None
             check(catalog_impls == expected_impls,
-                  f"{eid}: catalog rayTracing.implementations must list all six selectors in source order")
+                  f"{eid}: catalog rayTracing.implementations must list all six stable implementation IDs in their original order")
             catalog_text = json.dumps(ray_contract, sort_keys=True) if isinstance(ray_contract, dict) else ""
             top_notes = reflection_entry.get("notes", "") if isinstance(reflection_entry, dict) else ""
             direct_dda = re.compile(r"direct[- ]depth[^.;\n]{0,40}\bdda\b", re.IGNORECASE)
@@ -5321,12 +5321,16 @@ def validate(root: Path) -> dict[str, Any]:
         actual_algorithms = selector_items(src, implementation_uniform.group(1)) if implementation_uniform else []
         catalog_algorithms = effect.get("algorithms", [])
         if effect.get("motionVectorConsumer") is not True and effect.get("toggleLedFeatureGroups") is not True:
-            # Some effects deliberately rank their visible dropdown independently
-            # of the long-lived implementation IDs used by the shader body and
-            # catalog. Compare catalog order after applying the explicit stable
-            # ID map; keep the visible order intact for UI/technique-path checks.
+            # Ambient Occlusion and Reflections deliberately rank their visible
+            # dropdowns independently of the stable implementation IDs used by
+            # the shader bodies and catalog. Other effects have no such contract
+            # and retain direct selector-to-catalog order validation.
             catalog_ordered_algorithms = actual_algorithms
-            stable_map_name = implementation_uniform.group(1) + "_Stable" if implementation_uniform else ""
+            stable_map_name = (
+                implementation_uniform.group(1) + "_Stable"
+                if implementation_uniform and eid in {"EchelonFX_AmbientOcclusion", "EchelonFX_Reflections"}
+                else ""
+            )
             stable_map_match = re.search(
                 r"int\\s+" + re.escape(stable_map_name) + r"\\s*\\(\\s*\\)\\s*\\{(?P<body>.*?)\\n\\}",
                 src, re.S,
