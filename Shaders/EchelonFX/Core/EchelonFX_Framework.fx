@@ -337,28 +337,23 @@ uniform float EFX_Framework_DepthCull <
 
 
 // ---------------------------------------------------------------------------
-// 5. Global Ray Tracing. FIFTH group. The global master switch for every ray-tracing / ray-marching
-//    estimator in the suite (Global Illumination, Ambient Occlusion,
-//    Volumetric Fog and Volumetric Dust - the four effects with local Ray
-//    Tracing groups and ray-traced implementations; Reflections always
-//    ray-marches through its six ported reference cores and is configured by
-//    its own settings). The toggle is
-//    published into control texel 5.w so consumers can inherit it without
-//    enabling their own 'Override Ray Tracing' toggle. When OFF, every
-//    consumer falls back to its deterministic (non-stochastic) estimator;
-//    when ON, each effect runs its own ray-traced implementation as
-//    configured in its local 'Ray Tracing' group.
+// 5. Global Ray Tracing. FIFTH group. The global master switch for the five
+//    effects that expose a local ray-traced estimator: Global Illumination,
+//    Ambient Occlusion, Virtual Lights, Volumetric Fog and Volumetric Dust.
+//    Reflections always runs its own screen-space ray marcher and is governed
+//    by its dedicated settings. The toggle is published into control texel
+//    5.w so consumers can inherit it without enabling their own 'Override Ray
+//    Tracing' toggle. When OFF, the five consumers use their deterministic
+//    estimator; when ON, each uses its locally selected ray-traced estimator.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_RayTracingEnable <
     ui_category = "Ray Tracing";
     ui_label = "Enable Ray Tracing";
     ui_tooltip =
-        "Global master switch for every ray-tracing and\n"
-        "ray-marching estimator (Global Illumination, Ambient\n"
-        "Occlusion, Volumetric Fog and Volumetric Dust - the four\n"
-        "effects with local Ray Tracing groups and ray-traced\n"
-        "implementations; Reflections always ray-marches and is\n"
-        "configured by its own settings).\n"
+        "Global master for the ray-traced estimators in Global\n"
+        "Illumination, Ambient Occlusion, Virtual Lights,\n"
+        "Volumetric Fog and Volumetric Dust. Reflections always\n"
+        "uses its own screen-space ray marcher and settings.\n"
         "";
  ui_category_closed = 1;> = false;
 
@@ -403,25 +398,23 @@ uniform int EFX_Framework_JitterPattern <
 > = 0;
 
 // ---------------------------------------------------------------------------
-// 6. Global Adaptive Sampling. SIXTH group. The global master switch for the adaptive sampling
-//    policies (Depth/Edge Adaptive, Frame-Time Guard, Hybrid Adaptive) in
-//    every consumer effect (Global Illumination, Ambient Occlusion,
-//    Reflections, Volumetric Dust and Volumetric Fog). The toggle is
-//    published into control texel 6.y. When OFF, every consumer's sampling
-//    policy resolves to Fixed Quality (the quality ladder only); when ON,
-//    each effect uses its own Sampling Policy selection.
+// 6. Global Adaptive Sampling. SIXTH group. The global master switch for
+//    adaptive policies (Depth/Edge Adaptive, Frame-Time Guard and Hybrid
+//    Adaptive) in the six consumers: Global Illumination, Ambient Occlusion,
+//    Reflections, Virtual Lights, Volumetric Dust and Volumetric Fog. The
+//    toggle is published into control texel 6.y. When OFF, every consumer's
+//    policy resolves to Fixed Quality; when ON, it uses the policy selected
+//    by the effect unless its local override is enabled.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Framework_AdaptiveSamplingEnable <
     ui_category = "Adaptive Sampling";
     ui_label = "Enable Adaptive Sampling";
     ui_tooltip =
-        "Global master switch for the adaptive sampling policies in\n"
-        "every consumer effect (Global Illumination, Ambient\n"
-        "Occlusion, Reflections, Volumetric Dust and Volumetric\n"
-        "Fog). When off, every effect that has not enabled\n"
-        "'Override Adaptive Sampling' resolves its sampling policy\n"
-        "to Fixed Quality - only the quality ladder scales the\n"
-        "sample budgets.\n"
+        "Global master for adaptive sampling in Global Illumination,\n"
+        "Ambient Occlusion, Reflections, Virtual Lights, Volumetric\n"
+        "Dust and Volumetric Fog. When off, effects without a local\n"
+        "override use Fixed Quality; when on, they use their local\n"
+        "Sampling Policy. Local overrides take precedence.\n"
         "";
  ui_category_closed = 1;> = false;
 

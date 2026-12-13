@@ -50,6 +50,19 @@ All four publish the identical versioned vector/confidence/validity contract; th
 - **`EFX_Framework_DepthFar`** *(float/slider)* — **Far Depth Layer**: Global far culling point for Custom Range (1 = far plane/sky); ignored by other presets. Range 0–1.
 - **`EFX_Framework_DepthCull`** *(float/slider)* — **Culling Softness**: Global width of smooth transition at both culling points; 0 = hard step. Range 0–0.25.
 
+### Ray Tracing
+- **`EFX_Framework_RayTracingEnable`** *(bool)* — **Enable Ray Tracing**: Global master switch for the ray-traced estimators in Global Illumination, Ambient Occlusion, Virtual Lights, Volumetric Fog and Volumetric Dust. Reflections always uses its own screen-space ray marcher and settings.
+- **`EFX_Framework_RayLength`** *(float/slider)* — **Ray Length**: Shared multiplier for each consuming effect's ray reach, scaled by that effect's radius or footprint and receiver depth. Range 0.25–4.
+- **`EFX_Framework_CameraFOV`** *(float/slider)* — **Camera Field of View**: Shared approximate vertical camera field of view used for view-space reconstruction. Match the game's FOV. Range 30–120 degrees.
+- **`EFX_Framework_JitterPattern`** *(int/combo)* — **Jitter Pattern**: Shared phase source. Off keeps a frame-stable phase; Interleaved Gradient and Blue Noise enable frame-to-frame decorrelation.
+
+### Adaptive Sampling
+- **`EFX_Framework_AdaptiveSamplingEnable`** *(bool)* — **Enable Adaptive Sampling**: Global master switch for Global Illumination, Ambient Occlusion, Reflections, Virtual Lights, Volumetric Dust and Volumetric Fog. When disabled, consumers resolve to Fixed Quality unless locally overridden.
+- **`EFX_Framework_SamplingPolicy`** *(int/combo)* — **Sampling Policy**: Global adaptive policy inherited by consumers whose local Override Adaptive Sampling is disabled. Items: Fixed Quality / Depth/Edge Adaptive / Frame-Time Guard / Hybrid Adaptive.
+- **`EFX_Framework_TargetFrameTimeMs`** *(float/slider)* — **Target Frame Time (Ms)**: Frame-time target used by Frame-Time Guard and Hybrid Adaptive. Range 8–50 ms.
+- **`EFX_Framework_MinimumBudgetRatio`** *(float/slider)* — **Minimum Sample Budget Ratio**: Minimum fraction of the requested sample or march budget retained under frame-time pressure. Range 0.25–1.
+- **`EFX_Framework_SkipLowDepthWeightColor`** *(float/slider)* — **Skip Low Depth-Weight Color**: Global threshold for skipping color samples with negligible depth-bilateral weight; 0 disables this early rejection. Range 0–0.25.
+
 ### Motion Vectors
 - **`EFX_Motion_Implementation`** *(int/combo)* — **Implementation**: Active motion-vector estimation algorithm of the shared provider (see the implementation list above).
 - **`EFX_Motion_Quality`** *(int/combo)* — **Quality**: Estimation quality tier of the shared provider. Items: Performance / Balanced / Quality / Ultra / Global.
@@ -1592,6 +1605,7 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 - **EFX_SSGI_ContributionLimit** *(float/slider)* — **Contribution Limit**: Optional per-sample radiance clamp bounded against source luminance.
 - **EFX_SSGI_AlbedoExtraction** and **EFX_SSGI_VegetationProtection** — **Surface Protection**: Reduce contribution on albedo- or depth-noise-classified regions; extra evaluation is gated to the active effect region.
 - **EFX_SSGI_BrightnessProtection**, **EFX_SSGI_HDRLightmap** and **EFX_SSGI_Spread** — **Scene Adaptation**: Control highlight protection, inverse-tonemapped source radiance and dark-region spread.
+- **EFX_SSGI_BrightnessAdaptive** *(float/slider)* — **Brightness Adaptive**: Allocates more deterministic gather taps to darker receivers and fewer to brighter receivers; 0 keeps the selected fixed tap budget. It has no effect at the Performance tier, which already uses the four-tap minimum.
 - **EFX_SSGI_IndoorOutdoor** *(float/slider)* — **Indoor/Outdoor Adaptation**: Uses the shared depth classifier to adapt RT/SSIL emphasis and deterministic gather depth rejection.
 - **EFX_SSGI_EmitterThreshold** *(float/slider)* — **Emitter Threshold**: Minimum neighbor luminance required for a sample to emit light in implementation 5.
 
@@ -1626,11 +1640,22 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 ### Blending and Film Grain
 
 - **EFX_SSGI_OverrideBlend**, **EFX_SSGI_Blend** and **EFX_SSGI_Opacity** — **Blending**: Local blend mode/opacity are used when overridden; otherwise Framework globals are inherited. Compositing is masked to the GI active region.
-- **EFX_SSGI_OverrideGrain** and the EFX_SSGI_Grain* controls — **Film Grain**: Local grain settings are applied only inside the active GI region when overridden; otherwise the Framework full-screen grain pass remains responsible.
+- **EFX_SSGI_OverrideGrain** *(bool)* — **Override Film Grain**: Enables this effect's local grain controls inside the active GI contribution region; otherwise the Framework full-screen grain pass supplies the grain.
+- **EFX_SSGI_Grain** *(int/combo)* — **Implementation**: Selects None, Emulsion, Digital Sensor, Energy Conservative, Rotated Perlin, Gaussian Multiplicative, Density Perlin, Quantized Halide, Simplex Gradient or Correlated Grain.
+- **EFX_SSGI_GrainAmount** *(float/slider)* — **Film Grain Amount**: Local grain amplitude. 0 skips grain synthesis.
+- **EFX_SSGI_GrainSize** *(float/slider)* — **Film Grain Size**: Local grain-cell scale in pixels.
+- **EFX_SSGI_GrainAnchor** *(float/slider)* — **Grain Anchor**: Luminance around which the grain response is centered.
+- **EFX_SSGI_GrainShadowReach** *(float/slider)* — **Grain Shadow Reach**: Range below the anchor over which grain fades toward the shadow floor.
+- **EFX_SSGI_GrainHighlightReach** *(float/slider)* — **Grain Highlight Reach**: Range above the anchor over which grain fades toward the highlight floor.
+- **EFX_SSGI_GrainDecorrelation** *(float/slider)* — **Grain Color Decorrelation**: Mix between correlated monochrome grain and independently varying color-channel grain.
 
 ### Depth Buffer
 
-- **EFX_SSGI_OverrideDepth** and **EFX_SSGI_DepthLayer / DepthNear / DepthFar / DepthCull** — **Depth Buffer**: Local range and culling are used when overridden; otherwise Framework values are inherited. The Framework's global Depth Buffer Baseline remains a shared near-depth floor in both cases.
+- **EFX_SSGI_OverrideDepth** *(bool)* — **Override Depth Buffer**: Uses the local depth range and culling controls below when enabled; otherwise Framework values are inherited.
+- **EFX_SSGI_DepthLayer** *(int/combo)* — **Depth Range**: Selects Full Screen, Foreground, Midground, Background, Midground + Background or Custom Range.
+- **EFX_SSGI_DepthNear** *(float/slider)* — **Near Depth Layer**: Near boundary for Custom Range.
+- **EFX_SSGI_DepthFar** *(float/slider)* — **Far Depth Layer**: Far boundary for Custom Range.
+- **EFX_SSGI_DepthCull** *(float/slider)* — **Culling Softness**: Transition width at the near and far depth boundaries. The Framework's global Depth Buffer Baseline remains a shared near-depth floor in both override states.
 
 ### Motion Vectors and Temporal History
 
@@ -1647,6 +1672,10 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 - **EFX_SSGI_OverrideDD** *(bool)* — **Override Debanding & Dithering**: Applies local controls only inside the GI active region; otherwise the Framework full-screen pass applies.
 - **EFX_SSGI_DebandMode**, **EFX_SSGI_DebandStrength**, **EFX_SSGI_DebandThreshold** and **EFX_SSGI_DebandSampling** — **Debanding**: Select the debanding kernel, strength, threshold and sampling tier.
 - **EFX_SSGI_DitherMode**, **EFX_SSGI_DitherStrength** and **EFX_SSGI_OutputBitDepth** — **Dithering**: Select the dither pattern, strength and output precision.
+
+### UI Section Labels
+
+- **EFX_SSGI_ResponseHeader**, **EFX_SSGI_CameraProjectionHeader**, **EFX_SSGI_RejectionHeader**, **EFX_SSGI_AdaptationHeader** and **EFX_SSGI_RTAdvancedHeader** are inert radio-style headings used to organize the UI; they do not change shader output.
 
 ### Debug
 

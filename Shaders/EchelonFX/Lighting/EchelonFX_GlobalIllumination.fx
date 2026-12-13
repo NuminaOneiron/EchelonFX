@@ -490,11 +490,11 @@ uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_togg
         "disabled, the Framework controls ray tracing and supplies\n"
         "those shared parameters.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0"; ui_tooltip =
-        "Selects the stochastic indirect-light estimator. Diffuse\n"
-        "Rays are the base path; Hit Bounce adds a bounded\n"
-        "second-bounce neighborhood gather; Temporal Diffuse and\n"
-        "Glossy VNDF paths accumulate through shared motion vectors\n"
-        "and require the framework motion provider."; > = 0;
+        "Selects the stochastic indirect-light estimator. Hit Bounce\n"
+        "adds a bounded second-bounce neighborhood gather. Temporal\n"
+        "Diffuse and Glossy VNDF use validated Framework motion\n"
+        "history when it is published; otherwise they fall back to\n"
+        "the current-frame estimate."; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
@@ -923,14 +923,16 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
                     / max(support, EFX_EPSILON);
 
     // The optional zero-extra-fetch Laplacian sharpening only uses the four
-    // corners when every depth and frame-tag tap was accepted.
-    if (EFX_SSGI_CatmullRomHistory > 0.0
+    // corners when every depth and frame-tag tap was accepted. Clamp the
+    // preset value to the documented 0-1 range before applying the boost.
+    const float historySharpening = saturate(EFX_SSGI_CatmullRomHistory);
+    if (historySharpening > 0.0
         && all(validTags > 0.5)
         && all(previousDepthWeights > 0.0))
     {
         const float3 cornerAverage = (history00.rgb + history10.rgb
                                     + history01.rgb + history11.rgb) * 0.25;
-        history += EFX_SSGI_CatmullRomHistory * (history - cornerAverage);
+        history += historySharpening * (history - cornerAverage);
     }
 
     float feedback = feedbackCeiling * saturate(support);

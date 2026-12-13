@@ -71,8 +71,10 @@ int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
     return clamp((int)floor(count + 0.5), minimum, requested);
 }
 
-// Framework/local adaptive-sampling state. Only Fog and Dust consume this
-// resolver; the other adaptive-sampling users need only the bounded policy.
+// Framework/local adaptive-sampling state shared by all six consumers:
+// Global Illumination, Ambient Occlusion, Reflections, Virtual Lights,
+// Volumetric Fog and Volumetric Dust. The bounded policy helper above is
+// used by their estimator paths to scale sample or march budgets.
 struct EFX_AdaptiveSamplingState
 {
     bool enabled;
