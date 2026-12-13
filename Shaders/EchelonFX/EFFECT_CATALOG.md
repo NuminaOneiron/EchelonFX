@@ -425,7 +425,7 @@ Pattern is shared by the combined Ghost + Chapman field and rotates with the Spr
 
 All three consume the same Radius/Softness/Shape controls and the same Strength master.
 
-**Blend Mode** (23 modes: Normal / Add / Screen / Multiply / Overlay / Soft Light / Hard Light / Difference / Lighten / Darken / Color Dodge / Color Burn / Exclusion / Hue / Saturation / Color / Luminosity / Linear Burn / Linear Dodge / Vivid Light / Linear Light / Pin Light / Hard Mix). **Chromatic Aberration** (None / RGB Shift / Radial Zoom / Spectral Fringe / Lens Profile / Spectral Dispersion). **Depth Range** (Full Screen / Foreground / Midground / Background / Midground + Background / Custom Range). **Debanding System / Sampling Quality / Dithering System / Output Bit Depth / Debug View** mirror the framework contract (see the Framework entry for item lists).
+**Blend Mode** (23 modes: Normal / Add / Screen / Multiply / Overlay / Soft Light / Hard Light / Difference / Lighten / Darken / Color Dodge / Color Burn / Exclusion / Hue / Saturation / Color / Luminosity / Linear Burn / Linear Dodge / Vivid Light / Linear Light / Pin Light / Hard Mix). **Chromatic Aberration** (None / RGB Shift / Radial Zoom / Spectral Dispersion / Spectral Fringe / Lens Profile). **Depth Range** (Full Screen / Foreground / Midground / Background / Midground + Background / Custom Range). **Debanding System / Sampling Quality / Dithering System / Output Bit Depth / Debug View** mirror the framework contract (see the Framework entry for item lists).
 
 ### Adaptive Lens
 - **`EFX_AL_Enable`** *(bool)* — **Enable Adaptive Lens**: Master switch; off bypasses all optical features + shared CA (composite degrades to source), Debanding still runs via its own Override; on enables per-feature Use toggles for any layered combination.
@@ -558,7 +558,7 @@ All three consume the same Radius/Softness/Shape controls and the same Strength 
 
 ### Chromatic Aberration
 - **`EFX_AL_OverrideCA`** *(bool)* — **Override Chromatic Aberration**: When enabled, use this effect's own CA values instead of framework globals; feature groups carry no dispersion except Chapman chain's own.
-- **`EFX_AL_CA`** *(int/combo)* — **Chromatic Aberration**: Centralized EchelonFX CA style (None / RGB Shift / Radial Zoom / Spectral Fringe / Lens Profile / Spectral Dispersion); the fringe applies only where the lens effects actually contribute (the optical layer's presence gate).
+- **`EFX_AL_CA`** *(int/combo)* — **Chromatic Aberration**: Centralized EchelonFX CA style (None / RGB Shift / Radial Zoom / Spectral Dispersion / Spectral Fringe / Lens Profile); the fringe applies only where the lens effects actually contribute (the optical layer's presence gate).
 - **`EFX_AL_CAStrength`** *(float/slider)* — **CA Strength**: Centralized EchelonFX chromatic-aberration strength.
 
 ### Film Grain
