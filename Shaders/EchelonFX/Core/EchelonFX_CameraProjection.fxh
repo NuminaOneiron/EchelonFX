@@ -32,22 +32,18 @@ void EFX_CameraProjection_TangentPair(
 
 
 // Project a circular receiver-tangent sampling disc into screen space.
-// The footprint contracts only along the receiver normal's screen projection;
-// a front-facing receiver remains unchanged. The 0.25 floor prevents the
+// The unit receiver normal is supplied by the shared position reconstruction;
+// only the per-tap direction needs normalization. The 0.25 floor prevents the
 // footprint from collapsing at grazing angles and keeps tap positions stable.
 float EFX_CameraProjection_TangentFootprintScale(float3 receiverNormal, float2 sampleDirection)
 {
-    // Clamp squared lengths before rsqrt so degenerate vectors resolve to a
-    // finite zero direction/normal without per-sample control-flow branches.
-    const float normalLengthSquared = max(dot(receiverNormal, receiverNormal), 1.0e-8);
+    // Clamp the squared direction length before rsqrt. A degenerate direction
+    // becomes zero and therefore produces the neutral scale without a branch.
     const float directionLengthSquared = max(dot(sampleDirection, sampleDirection), 1.0e-20);
-    const float3 normal = receiverNormal * rsqrt(normalLengthSquared);
     const float2 direction = sampleDirection * rsqrt(directionLengthSquared);
-    const float normalScreenLengthSquared = dot(normal.xy, normal.xy);
-    const float2 projectedNormal = normal.xy * rsqrt(max(normalScreenLengthSquared, 1.0e-20));
-    const float alignment = dot(direction, projectedNormal);
-    const float projectedWidthSquared = max(
-        1.0 - normalScreenLengthSquared * alignment * alignment,
-        0.0625);
+    // Since receiverNormal is unit length, the projection-width term reduces
+    // to 1 - dot(normal.xy, direction)^2; this avoids two per-tap rsqrt calls.
+    const float alignment = dot(receiverNormal.xy, direction);
+    const float projectedWidthSquared = max(1.0 - alignment * alignment, 0.0625);
     return sqrt(projectedWidthSquared);
 }
