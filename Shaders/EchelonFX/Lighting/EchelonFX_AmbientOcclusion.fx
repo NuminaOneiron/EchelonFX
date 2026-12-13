@@ -1301,7 +1301,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
             float lowHorizonCos1 = cos(n - 1.57079632679);
             float horizonCos0 = lowHorizonCos0;
             float horizonCos1 = lowHorizonCos1;
-            [loop] for (int stepG = 0; stepG < gtaoSteps; ++stepG)
+            for (int stepG = 0; stepG < gtaoSteps; ++stepG)
             {
                 float stepBaseNoise = (float)(slice + stepG * gtaoSteps) * 0.6180339887;
                 float stepNoise = frac(noise2G.y + stepBaseNoise);
