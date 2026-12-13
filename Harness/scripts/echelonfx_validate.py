@@ -2388,25 +2388,32 @@ def validate(root: Path) -> dict[str, Any]:
         "EFX_VL_Light2ColorPreset": expected_preset_items,
         "EFX_VL_Light3ColorPreset": expected_preset_items,
     }
+    unique_effect_sources = list(dict.fromkeys(effect_sources.values()))
     for selector, expected_items in preset_selector_names.items():
-        selector_sources = [
-            source for source in effect_sources.values()
-            if re.search(r"\buniform\s+int\s+" + re.escape(selector) + r"\b", source)
+        selector_entries = [
+            entry
+            for effect_source in unique_effect_sources
+            for entry in _scan_uniforms(effect_source)
+            if entry[1] == selector
         ]
-        selector_match = re.search(
-            r"uniform\s+int\s+" + re.escape(selector)
-            + r"\b[^\n]*ui_items\s*=\s*\"([^\"]*)\"[^\n]*>\s*=\s*(-?\d+)\s*;",
-            selector_sources[0]) if len(selector_sources) == 1 else None
-        actual_items = selector_match.group(1).split(r"\0") if selector_match else []
-        default_index = int(selector_match.group(2)) if selector_match else None
-        check(actual_items == expected_items,
+        selector_entry = selector_entries[0] if len(selector_entries) == 1 else None
+        selector_attrs = _annotation_attrs(selector_entry[2]) if selector_entry else {}
+        raw_items = selector_attrs.get("ui_items", "")
+        actual_items = raw_items.split(r"\0") if raw_items else []
+        if actual_items and actual_items[-1] == "":
+            actual_items.pop()
+        try:
+            default_index = int(selector_entry[3]) if selector_entry else None
+        except ValueError:
+            default_index = None
+        check(len(selector_entries) == 1 and actual_items == expected_items,
               f"{selector}: visible options must follow the centralized Natural/Chroma/Chromaticity Luma/Luminance Hue/Source/Custom order")
         check(default_index == 0,
               f"{selector}: first option must be the default (Texture for dirt modes, Natural for all others)")
 
-    # Each picker Color control begins at the same RGB value that its resolver
-    # supplies as the consumer-specific Natural palette. This also protects
-    # the local Texture-first dirt mapping, which shares one tuned tint value.
+    # Picker defaults must match their consumer's Natural palette. Reuse the
+    # string-aware uniform scanner so multiline ReShade annotations are parsed
+    # consistently with the selector checks above.
     natural_color_contracts = (
         ("EFX_DOF_BokehTint", "EchelonFX_DepthOfField.fx", r"EFX_DOF_BokehTintMode"),
         ("EFX_AL_AmbientDirtTint", "EchelonFX_AdaptiveLens.fx", r"colorMode\s*-\s*1"),
@@ -2421,16 +2428,22 @@ def validate(root: Path) -> dict[str, Any]:
         ("EFX_VL_Light3Color", "EchelonFX_VirtualLights.fx", r"EFX_VL_Light3ColorPreset"),
     )
     for control, filename, resolver_selector in natural_color_contracts:
-        source = effect_sources.get(filename, "")
-        control_match = re.search(
-            r"uniform\s+float3\s+" + re.escape(control)
-            + r"\b[^\n]*>\s*=\s*float3\(([^)]*)\)\s*;", source)
+        effect_source = effect_sources.get(filename, "")
+        control_entries = [entry for entry in _scan_uniforms(effect_source) if entry[1] == control]
+        control_default = control_entries[0][3] if len(control_entries) == 1 else ""
+        control_components = _annotation_default_components(control_default)
         natural_match = re.search(
             r"EFX_ResolveColorPreset\s*\(\s*" + resolver_selector
-            + r"\s*,\s*float3\(([^)]*)\)", source)
-        normalize_rgb = lambda value: re.sub(r"\s+", "", value)
-        check(control_match is not None and natural_match is not None
-              and normalize_rgb(control_match.group(1)) == normalize_rgb(natural_match.group(1)),
+            + r"\s*,\s*float3\(([^)]*)\)", effect_source)
+        natural_components = (
+            _annotation_default_components("float3(" + natural_match.group(1) + ")")
+            if natural_match else None
+        )
+        check(len(control_entries) == 1
+              and control_components is not None
+              and natural_components is not None
+              and len(control_components) == len(natural_components) == 3
+              and all(abs(a - b) <= 1.0e-7 for a, b in zip(control_components, natural_components)),
               f"{control}: default Color must equal the consumer's Natural preset RGB")
 
     check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in adaptive_sampling_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
