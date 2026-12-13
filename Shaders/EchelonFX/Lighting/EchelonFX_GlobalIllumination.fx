@@ -1581,13 +1581,14 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             rtMeanHitT = hitTAccum / max(hitCount, 1.0);
             if (rtTemporalActive)
             {
-                // Temporal Diffuse Rays and Glossy VNDF Rays: resolve the validated history
-                // through the shared motion-vector contract and blend it
-                // under the History Weight. A rejected or expired history
-                // (no publication, invalid vector, failed confidence,
-                // out-of-bounds reprojection, stale frame tag, disocclusion)
-                // degrades to the current-frame estimate - the noise floor
-                // of the base estimator, never a ghost. The helper returns
+                // Resolve validated history through the shared motion-vector
+                // contract and blend it under History Weight. This includes
+                // Diffuse Rays and Hit Bounce when Temporal Denoising is on;
+                // Temporal Diffuse and Glossy VNDF always use this path. A
+                // rejected or expired history (no publication, invalid vector,
+                // failed confidence, out-of-bounds reprojection, stale frame
+                // tag or disocclusion) degrades to the current-frame estimate,
+                // never an unvalidated ghost. The helper returns
                 // the final feedback factor (History Weight scaled by the
                 // resample support and, when enabled, the adaptive-feedback
                 // and motion-decay modulations).
@@ -2641,8 +2642,9 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float tag = EFX_FrameTag(EFX_SSGI_FrameCount);
 
-    // Stochastic RT modes and the deterministic gather use separate temporal
-    // histories; gather accumulation is motion-reprojected and independently gated.
+    // Ray-traced stochastic modes use this frame-tagged history; the
+    // deterministic gather uses its separate receiver-depth/radius histories.
+    // Both accumulation paths validate motion and frame identity independently.
     const bool temporalHistoryActive = rtEnableResolved
         && (EFX_SSGI_RTTemporalDenoising
             || EFX_SSGI_RTImplementation == 2
