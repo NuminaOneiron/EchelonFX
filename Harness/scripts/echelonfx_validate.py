@@ -2027,7 +2027,7 @@ def validate(root: Path) -> dict[str, Any]:
           and ao_composite_body is not None
           and "compositeOut = src;" in ao_composite_body
           and "compositeOut = EFX_DebugOutput(" in ao_composite_body
-          and re.search(r"\\breturn\\s+[^;]+;", ao_composite_body) is None
+          and re.search(r"\breturn\s+[^;]+;", ao_composite_body) is None
           and "EFX_AO_CompositeBody(pos, uv, finalEffect);" in ao_source,
           "Ambient Occlusion composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
@@ -2036,7 +2036,7 @@ def validate(root: Path) -> dict[str, Any]:
           and vl_composite_body is not None
           and "compositeOut = src;" in vl_composite_body
           and "compositeOut = EFX_DebugOutput(" in vl_composite_body
-          and re.search(r"\\breturn\\s+[^;]+;", vl_composite_body) is None
+          and re.search(r"\breturn\s+[^;]+;", vl_composite_body) is None
           and "EFX_VL_CompositeBody(pos, uv, finalEffect);" in virtual_lights_source,
           "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
