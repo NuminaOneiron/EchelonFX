@@ -331,7 +331,8 @@ uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global
         "below adapt the GI to the scene content -\n"
         "albedo-confidence modulation, vegetation protection,\n"
         "brightness protection, the pre-gather HDR lightmap\n"
-        "conditioning and the brightness-adaptive sample budget.\n"
+        "conditioning, the brightness-adaptive sample budget and the\n"
+        "indoor/outdoor response.\n"
         "This header is inert and has no effect on the image."; > = 0;
 uniform float EFX_SSGI_AlbedoExtraction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Albedo Extraction"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Albedo-modulated GI: estimates the surface albedo from a\n"
@@ -381,6 +382,12 @@ uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "genuinely bright sources (crisper spill, quieter\n"
         "estimate)."; > = 0.3;
 
+uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
+        "predominantly near depth (foreground surfaces, nearby\n"
+        "geometry) and outdoor scenes have extended/far depth\n"
+        "(distant terrain, horizon, sky)."; > = 0.0;
+
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
 // color gather that estimates one-bounce indirect light from nearby surfaces.
 // Positioned directly below the Global Illumination group the
@@ -423,11 +430,7 @@ uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect 
         "highlights, light sources or already-lit surfaces (luma >\n"
         "0.6)."; > = 0.0;
 
-uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect Lighting"; ui_label = "Indoor/Outdoor Adaptation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-aware indoor/outdoor classifier: indoor scenes have\n"
-        "predominantly near depth (foreground surfaces, nearby\n"
-        "geometry) and outdoor scenes have extended/far depth\n"
-        "(distant terrain, horizon, sky)."; > = 0.0;
+
 
 // ===========================================================================
 // Hidden source uniforms
