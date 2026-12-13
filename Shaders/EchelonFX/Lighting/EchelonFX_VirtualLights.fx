@@ -38,6 +38,7 @@ controls.
 #include "../Core/EchelonFX_VolumetricNoiseColor.fxh"
 #include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RayTracingSpatial.fxh"
 
 #include "../Core/EchelonFX_Motion.fxh"
@@ -2027,17 +2028,12 @@ void EFX_VL_EvaluateLight(
 // The Framework publishes a vertical FOV; the local axis selector is used
 // only for Custom or when the Framework is inactive.
 void EFX_VL_CameraTangentPair(bool frameworkActive, float frameworkFov,
-                            out float tanV, out float tanH)
+                              out float tanV, out float tanH)
 {
-    const bool inheritFrameworkFov = frameworkActive && (EFX_VL_FOVSource == 0);
-    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_VL_FieldOfView;
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
-    if (!inheritFrameworkFov && EFX_VL_FieldOfViewAxis == 1)
-    {
-        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-        tanH = tan(radians(clamp(EFX_VL_FieldOfView, 30.0, 120.0)) * 0.5);
-        tanV = tanH * rcp(aspect);
-    }
+    EFX_CameraProjection_TangentPair(
+        frameworkActive, frameworkFov,
+        EFX_VL_FOVSource, EFX_VL_FieldOfView,
+        EFX_VL_FieldOfViewAxis, tanV, tanH);
 }
 
 float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
