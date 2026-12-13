@@ -2271,12 +2271,13 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
 // resolve. Invalid/sky/out-of-region pixels are explicitly written as far depth;
 // the 1x1 frame record below determines whether this full-resolution field may
 // be consumed on the next frame.
-float EFX_SSGI_GatherDepthStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_SSGI_GatherDepthStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 current = tex2Dlod(
         EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float depth = EFX_SampleDepth(uv);
-    return (current.a > 0.0 && depth < 0.99999) ? depth : 1.0;
+    const float storedDepth = (current.a > 0.0 && depth < 0.99999) ? depth : 1.0;
+    return float4(storedDepth, 0.0, 0.0, 0.0);
 }
 
 // Publish frame, epoch and gather-mode metadata after the per-pixel depth
