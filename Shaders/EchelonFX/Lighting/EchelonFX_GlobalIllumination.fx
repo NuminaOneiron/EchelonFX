@@ -43,19 +43,13 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 #include "../Core/EchelonFX_RayTracingSpatialFilter.fxh"
 
 // ---------------------------------------------------------------------------
-// Temporal accumulation storage. EFX_SSGI_Temporal is the per-frame handoff
-// between the estimate and composite passes (RGB = accumulated indirect
-// radiance, A = resolved region factor); EFX_SSGI_History is the persistent
-// previous-frame store (RGB = accumulated radiance, A = exact frame tag of
-// the writing frame). Ray-traced temporal implementations and the optional
-// deterministic World Space gather consume this pair. Neither
-// may be pooled: their contents are deliberately reused across passes and
-// frames (the explicit pooled = false annotations pin that contract - the
-
-// correctness one, not a hint). Both exist whenever the effect is installed;
-// ReShade allocates effect textures per effect, so the two fullscreen RGBA16F
-// targets are the cost of hosting a temporal implementation at all (the same
-// class of cost the dedicated Temporal Stabilization effect documents).
+// Temporal storage shared by the estimate, composite and history passes.
+// The RGBA16F pair stores current radiance/region and previous radiance/frame
+// tag. Deterministic View/World gather stabilization additionally uses the
+// full-resolution R16F depth history and a 1x1 RGBA16F frame/epoch record.
+// These persistent targets remain allocated while the technique is active;
+// together they use 18 bytes per full-resolution pixel, plus the 1x1 record.
+// They must remain unpooled because their contents survive across frames.
 // ---------------------------------------------------------------------------
 texture2D EFX_SSGI_Temporal < pooled = false; >
 {
@@ -132,14 +126,10 @@ static const float2 EFX_SSGI_Dirs[12] = {
     float2(0.9239,0.3827), float2(0.3827,0.9239), float2(-0.9239,-0.3827), float2(-0.3827,-0.9239)
 };
 
-// Global Illumination group. Always visible as the technique's primary group
-// (: the settings are filed under the radio sub-category headers,
-// the established preset-section convention - never standalone categories).
-// Implementation and Quality keep their primary positions; the remaining
-// settings are filed under the functional sub-category headers (Gather &
-// Response, Depth & Edge Rejection, Scene Adaptation & Protection, Light-
-// Source Emitter Gather), and the Indirect Lighting group follows directly
-// Below as part of the same indirect pipeline.
+// Global Illumination is the primary group. Implementation and Quality come
+// first; the remaining controls are organized beneath functional subsection
+// headers so related gather, rejection and scene-adaptation settings stay
+// together. Indirect Lighting follows as a separate optional estimator.
 // ===========================================================================
 
 uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Neighborhood\0Depth-Weighted Gather\0Diffuse Color Bleed\0Edge-Aware Clamped Gather\0Multi-Scale Edge-Aware Indirect\0Light-Source Emitter Gather\0"; ui_tooltip =
@@ -479,9 +469,10 @@ uniform float EFX_SSGI_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category 
 
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
-        "When enabled, this effect uses its local Depth Range\n"
-        "settings. Otherwise, it follows the Framework depth\n"
-        "settings.";  ui_category_closed = 1;> = false;
+        "When enabled, GI uses its local depth range and culling\n"
+        "settings. The Framework's global Depth Buffer Baseline\n"
+        "still applies as a shared near-depth floor. Otherwise,\n"
+        "the Framework depth range and culling settings are used.";  ui_category_closed = 1;> = false;
 uniform int   EFX_SSGI_DepthLayer < ui_category = "Depth Buffer"; ui_label = "Depth Range"; ui_type = "combo"; ui_items = "Full Screen\0Foreground\0Midground\0Background\0Midground + Background\0Custom Range\0"; ui_tooltip =
         "Limits where the effect renders, in ReShade normalized\n"
         "linearized depth."; > = 0;
@@ -493,11 +484,11 @@ uniform float EFX_SSGI_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth 
         "Width of the smooth transition at both culling points."; > = 0.02;
 
 uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
-        "When enabled, this effect runs its own ray-traced GI\n"
-        "implementation (selected below) regardless of the global\n"
-        "Enable Ray Tracing toggle in 'EchelonFX | Framework'. The\n"
-        "override IS the enable - there is no separate local Enable\n"
-        "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
+        "When enabled, this effect's ray-marched GI runs regardless\n"
+        "of the Framework's global Enable Ray Tracing switch, and\n"
+        "its local Ray Length and Jitter Pattern are used. When\n"
+        "disabled, the Framework controls ray tracing and supplies\n"
+        "those shared parameters.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0"; ui_tooltip =
         "Selects the stochastic indirect-light estimator. Diffuse\n"
         "Rays are the base path; Hit Bounce adds a bounded\n"
@@ -606,9 +597,11 @@ uniform float EFX_SSGI_DepthRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_categor
 // the canonical EchelonFX_Motion.fxh contract - no local re-estimation, and
 // no local override of the provider's Implementation or Quality).
 uniform bool EFX_SSGI_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
-        "When enabled, this effect uses its own Motion Vectors\n"
-        "settings (below) instead of the global settings published\n"
-        "by the Framework.";  ui_category_closed = 1;> = false;
+        "When enabled, GI applies its local Confidence Threshold\n"
+        "to the vectors published by the Framework. When disabled,\n"
+        "the Framework provider's validity and confidence gate\n"
+        "decides which vectors GI accepts. The shared estimator\n"
+        "and its quality settings remain controlled by Framework.";  ui_category_closed = 1;> = false;
 uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
         "vectors' confidence, applied while 'Override Motion\n"
@@ -644,18 +637,16 @@ uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Moti
         "keeps the fixed EMA (default). Applies to temporal ray\n"
         "tracing and deterministic View/World Space gather history."; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Perceptual temporal blending: interpolates the\n"
-        "current-frame GI estimate with the reprojected history in\n"
-        "Oklab perceptual color space instead of linear RGB,\n"
-        "eliminating the hue-popping artifact during temporal\n"
-        "convergence. 0 (the default) keeps the linear lerp; 1\n"
-        "applies the full Oklab interpolation."; > = 0.0;
-uniform float EFX_SSGI_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Catmull-Rom History"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Sharpened history resample (Catmull-Rom, applied as a\n"
-        "0-extra-fetch Laplacian sharpen on the existing 4-tap\n"
-        "bilinear resample): reduces the temporal blur cascade on\n"
-        "high-feedback configurations. 0 (the default) keeps the\n"
-        "bilinear resample; 1 applies the full sharpening."; > = 0.0;
+        "Blends validated temporal history in Oklab instead of\n"
+        "linear RGB for deterministic View/World gathers and the\n"
+        "Temporal Diffuse Rays and Glossy VNDF estimators. 0 keeps\n"
+        "linear blending; 1 uses full Oklab interpolation. It has\n"
+        "no effect when History Weight is 0 or history is rejected."; > = 0.0;
+uniform float EFX_SSGI_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Sharpening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Adds a zero-extra-fetch Laplacian detail boost to the\n"
+        "validated four-tap history resample. Higher values restore\n"
+        "local detail but can amplify temporal noise. 0 keeps the\n"
+        "depth-weighted bilinear history unchanged."; > = 0.0;
 
 // Debanding & Dithering group (Override toggle first; while OFF the framework's full-screen pass applies and the composite passes through untouched).
 uniform bool EFX_SSGI_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
@@ -1299,7 +1290,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 float strideZ = abs(rayDir.z) * rayLen / (float)rtSteps;
                 float thicknessZ = max(strideZ * 1.25, 1.0e-3);
                 EFX_RT_MarchResult march = EFX_RT_MarchView(giPosC, rayDir, rayLen, rtSteps, thicknessZ,
-                    giTanV, giTanH, 2, (quality == 0) ? 1 : 0, 1); // refineSteps=2 (bisection on the crossing interval — was 0, leaving hit UVs at coarse stride precision and forcing the LOD up)
+                    giTanV, giTanH, 2, (quality == 0) ? 1 : 0, 1); // Two bisection steps refine the hit interval before color sampling.
                 if (march.hit && !march.sky)
                 {
                     float hitScreenDist = length(march.uv - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
@@ -1426,13 +1417,8 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     }
                     else
                         radiance = hitColor * (1.0 - march.t);
-                    // Color Bleed saturation control (matching the gather
-                    // form, applied to the ray-traced hit radiance so the
-                    // control is meaningful in RT mode too): 0 = achromatic
-
-                    // form was too subtle (hitChroma ~1 for most colors, so
-
-                    // RT-neutral form left the slider dead in RT mode.
+                    // Blend from achromatic luminance to colored hit
+                    // radiance so the control remains meaningful in RT mode.
                     float hitLuma = EFX_Luma(hitColor);
                     radiance = lerp(hitLuma.xxx, radiance, saturate(EFX_SSGI_ColorBleed));
                     // Opt-in firefly clamp against the hit pixel's luminance
@@ -1508,16 +1494,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 // the final feedback factor (History Weight scaled by the
                 // resample support and, when enabled, the adaptive-feedback
                 // and motion-decay modulations).
-                // Neutral bypass (the shared AO/SSR pattern): the chain's
-                // feedback is the History Weight scaled by only-decreasing
-                // modulations, so at History Weight 0 with Oklab Temporal off
-                // the blend is the identity and every fetch/validation below
-                // is dead work (the documented "0 keeps only the current
-                // frame"; the diagnostic's temporalSupport reads 0 either
-                // way). The Oklab path is exempt from the bypass: its
-                // encode/decode round trip is not bit-exact, so it must keep
-                // running even at zero feedback.
-                if ((EFX_SSGI_HistoryWeight > 0.0 || EFX_SSGI_OklabTemporal > 0.0)
+                // History Weight is the only input that can make previous-
+                // frame data contribute. At zero, the temporal result is the
+                // current estimate regardless of blend color space, so skip
+                // motion sampling and history validation entirely.
+                if (EFX_SSGI_HistoryWeight > 0.0
                     && EFX_Motion_Published(EFX_SSGI_FrameCount))
                 {
                     float4 motion = EFX_Motion_Sample(uv);
@@ -1531,16 +1512,13 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         false, false, indirect, EFX_SSGI_HistoryWeight,
                         EFX_SSGI_AdaptiveFeedback, EFX_SSGI_MotionDecay, EFX_SSGI_CatmullRomHistory);
                     temporalSupport = history.a;
-                    // Oklab temporal blend (the uber-RT Oklab-blend lineage): at 0 the
-                    // blend is the shipped linear lerp (bit-identical); at 1
-                    // the full Oklab perceptual interpolation replaces it. The
-                    // uniform-coherent branch skips the perceptual conversion
-                    // when disabled, matching the SSR pattern — the RT path is
-                    // gated to temporal impls only, but the neutral OklabTemporal
-                    // = 0 configuration must still skip the work.
-                    float3 linearBlend = lerp(indirect, history.rgb, history.a);
-                    if (EFX_SSGI_OklabTemporal > 0.0)
-                        indirect = lerp(linearBlend, EFX_OklabLerp(indirect, history.rgb, history.a), EFX_SSGI_OklabTemporal);
+                    // Oklab affects only a validated, nonzero history blend.
+                    // Saturation also keeps out-of-range preset values bounded.
+                    const float3 linearBlend = lerp(indirect, history.rgb, history.a);
+                    const float oklabBlend = saturate(EFX_SSGI_OklabTemporal);
+                    if (oklabBlend > 0.0 && history.a > 0.0)
+                        indirect = lerp(linearBlend,
+                            EFX_OklabLerp(indirect, history.rgb, history.a), oklabBlend);
                     else
                         indirect = linearBlend;
                 }
@@ -1570,9 +1548,8 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         float depthFalloff = ((EFX_SSGI_Implementation == 1 || EFX_SSGI_Implementation == 3 || EFX_SSGI_Implementation == 4) ? 65.0 : 18.0)
             * exp2((EFX_SSGI_DepthFalloff - 0.5) * 2.0);
 
-        // too subtle - the chromaticRatio has magnitude ~1, so the lerp barely
-        // changed anything - and it was 0 for the default impl, so Color Bleed
-        // had no effect at all there).
+        // The luma-to-color blend gives Color Bleed a consistent meaning
+        // across all deterministic gather variants.
         float edgeAware = (EFX_SSGI_Implementation == 3 || EFX_SSGI_Implementation == 4) ? 1.0 : 0.0;
         // Depth-proportional radius: scale the screen-space radius by 1/depth
         // so the view-space gather reach is consistent at all depths (matching
@@ -1608,14 +1585,9 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 gatherHistoryPreviousUV, gatherHistoryDepthWeights,
                 gatherHistoryFeedbackCeiling, gatherHistoryValid);
         }
-        // View-space normal reconstruction and the hemisphere projection run
-        // on the shared estimator geometry hoisted above (the
-        // HBAO/GTAO/SSIL lineage): the receiver normal projects samples onto
-        // the upper hemisphere, so samples above the surface contribute more
-        // than grazing-angle samples. This closes the quality gap identified
-
-        // “bilateral weight already approximates this” tradeoff was wrong for
-        // edge-aware and multi-scale implementations).
+        // View-space normal reconstruction adds a hemisphere constraint to
+        // the depth bilateral weight, suppressing samples behind the receiver
+        // surface and weighting front-facing contributions more strongly.
         // Indoor/outdoor Depth Falloff adaptation: the shared giIndoor factor
         // (already folded with the openness probe) adapts the rejection rate
         // to the depth environment - tighter contact indoors (x1.4, sharper
@@ -1742,13 +1714,8 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                     // 1 - smoothstep(0, radius, dist) form; edges 0 < 1 legal).
                     float radialFalloff = 1.0 - smoothstep(0.0, 1.0, radial);
                     float attenuation = depthWeight * radialFalloff * emitterGate * giEmitterNDotD;
-                    // Color Bleed (the shared saturation blend, the same lerp from
-                    // luma to full color the shared gather and the ray-traced hit
-                    // path apply): 0 renders the emitter light achromatic, 1 keeps
-                    // the emitter's full color - the control now holds its documented
-                    // meaning in this implementation too (it was silently always
-                    // full color here, more saturated than every other implementation
-                    // at the same setting).
+                    // Match the other estimators: 0 renders achromatic light;
+                    // 1 preserves the emitter's full radiance color.
                     float3 fullColor = neighbor * neighborLuma;
                     float3 radiance = lerp(neighborLuma.xxx, fullColor, saturate(EFX_SSGI_ColorBleed));
                     // The shared firefly clamp against the emitter's luminance.
@@ -1857,7 +1824,15 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                 gatherHistoryPreviousUV, gatherHistoryDepthWeights,
                 indirect, gatherHistoryFeedbackCeiling);
             temporalSupport = gatherHistory.a;
-            indirect = lerp(indirect, gatherHistory.rgb, gatherHistory.a);
+            const float3 linearGatherBlend = lerp(
+                indirect, gatherHistory.rgb, gatherHistory.a);
+            const float gatherOklabBlend = saturate(EFX_SSGI_OklabTemporal);
+            if (gatherOklabBlend > 0.0 && gatherHistory.a > 0.0)
+                indirect = lerp(linearGatherBlend,
+                    EFX_OklabLerp(indirect, gatherHistory.rgb, gatherHistory.a),
+                    gatherOklabBlend);
+            else
+                indirect = linearGatherBlend;
         }
         }
     // Screen-Space Indirect Lighting (the SSIL lineage): a hemisphere ray
@@ -1919,7 +1894,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             float2 xi = EFX_RT_SampleXi(ssilJitter, r);
             float3 rayDir = EFX_RT_CosineDirection(xi, giNormal, ssilTangent, ssilBitangent);
             EFX_RT_MarchResult march = EFX_RT_MarchView(giPosC, rayDir, ssilRayLen, ssilSteps, ssilThicknessZ,
-                giTanV, giTanH, 2, 0, 1); // refineSteps=2 (the variance-moments GI lineage: bisection on the crossing interval — was 0)
+                giTanV, giTanH, 2, 0, 1); // Two bisection steps refine the hit interval before color sampling.
             if (march.hit && !march.sky)
             {
                 float ssilHitScreenDist = length(march.uv - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
@@ -2054,13 +2029,8 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     if (!depthState.usable)
         return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
-    // The effect-specific diagnostic handoff: view 6 renders the estimator
-    // intermediates the estimate pass stored in the payload slots. The
-    // payload fetch is hoisted above the diagnostic branch so both forms
-
-    // sampler, same coordinate - was bit-identical: exactly one fetch
-    // executes per path, now written once). debugMode already carries the
-    // screenshot-collapsed view.
+    // Read the estimate payload once; the effect-specific diagnostic views
+    // and the normal composite path share this sample.
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6)
         return float4(stored.rgb, 1.0);
@@ -2126,11 +2096,8 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     float albedoConf = 1.0;
     if (EFX_SSGI_AlbedoExtraction > 0.0 && region > 0.0)
         albedoConf = lerp(1.0, EFX_AlbedoConfidence(src.rgb, uv), EFX_SSGI_AlbedoExtraction);
-    // Hoisted scene luminance (bit-identical value): the Brightness
-    // Protection gate and the Spread & Scattering boost both consume the
-    // receiver's own luminance - the second dot product was a duplicate
-    // recomputation of the same expression on the same input (the AO
-    // composite already hoists its single lumaC this way).
+    // Reuse the receiver luminance for both brightness protection and
+    // Spread & Scattering rather than recomputing it.
     const float srcLuma = EFX_Luma(src.rgb);
     // Brightness protection (the uber-RT brightness-scatter lineage): prevents
     // the GI from brightening already-bright areas, so lit surfaces don't

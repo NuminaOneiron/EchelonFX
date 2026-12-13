@@ -346,7 +346,7 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
                               float historyWeight,
                               float adaptGain,
                               float motionDecayGain,
-                              float catmullStrength)
+                              float historySharpening)
 {
     float4 result = float4(0.0, 0.0, 0.0, 0.0);
     if (frameCount <= 0)
@@ -413,23 +413,21 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
     // bounce would flatten toward black history).
     if (unitIntervalPayload)
         history = max(history, EFX_EPSILON.xxx);
-    // Catmull-Rom history sharpening (the adaptive-thickness lineages' Catmull-Rom history
-    // sampling, applied as a 0-extra-fetch Laplacian sharpen on the existing
-    // 4-tap bilinear resample): sharpens the reprojected history toward the
-    // weighted center and away from the unweighted corner average, reducing
-    // the temporal blur cascade on high-feedback configurations. The 4 corner
-    // samples are already fetched and depth-rejected above, so this adds zero
-    // extra texture fetches. 0 (the default) is bit-identical to bilinear.
-    if (catmullStrength > 0.0)
+    // Apply a zero-extra-fetch Laplacian sharpening term to the validated
+    // four-tap history. This is a sharpening approximation, not a Catmull-Rom
+    // reconstruction; the four corner samples are already available.
+    const float sharpening = saturate(historySharpening);
+    if (sharpening > 0.0)
     {
+        float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
         float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
         // The unit-interval layout keeps its saturate so the Laplacian
         // overshoot can never leave the [0,1] occlusion domain; the
         // radiance/contrast layouts keep their documented extended/signed
         // domains (their own documented clamps govern, not this stage).
         history = unitIntervalPayload
-            ? saturate(history + catmullStrength * (history - cornerAvg))
-            : history + catmullStrength * (history - cornerAvg);
+            ? saturate(history + sharpening * (history - cornerAvg))
+            : history + sharpening * (history - cornerAvg);
     }
     // Feedback model: the caller's History Weight is the ceiling; every
     // modulation below only ever decreases the blend (never amplifies past

@@ -1558,120 +1558,101 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 
 ## EchelonFX_GlobalIllumination
 
-*EchelonFX screen-space indirect-light approximation.*
+*EchelonFX screen-space indirect-light approximation with deterministic gathers and optional depth-buffer ray marching.*
 
-Global Illumination exposes two implementation selectors. The deterministic selector in the primary group chooses the gather variant; the Ray Tracing selector (gated by *Enable Ray Tracing*) chooses the ray-marched indirect estimator.
+The effect provides two distinct estimator families. Ray-traced options are screen-space depth-buffer marches; they cannot recover off-screen or hidden geometry that is absent from the current frame's depth and color buffers.
 
-**Deterministic Implementation selector** — `EFX_SSGI_Implementation` — *Implementation* (6 variants):
-0. Fast Neighborhood — base ring, soft rejection, achromatic.
-1. Depth-Weighted Gather — +1.75× ring, sharp rejection.
-2. Diffuse Color Bleed — neighbor-chroma tint with a 1.15× wider gather reach.
-3. Edge-Aware Clamped Gather — +luminance-edge weighting + 1.25×-neighbor clamp.
-4. Multi-Scale Edge-Aware Indirect — three radial bands 0.75×/1.65×/2.5×.
-5. Light-Source Emitter Gather — the emitter-gather SSGI lineage; neighbors above Emitter Threshold radiate absolute radiance.
+**Deterministic Implementation selector** — EFX_SSGI_Implementation — *Implementation* (6 variants):
+0. Fast Neighborhood — compact radial gather with soft depth rejection.
+1. Depth-Weighted Gather — wider gather reach with stronger depth rejection.
+2. Diffuse Color Bleed — 1.15× gather reach with luminance-to-color radiance blending.
+3. Edge-Aware Clamped Gather — luminance-edge weighting and a tighter neighbor contribution bound.
+4. Multi-Scale Edge-Aware Indirect — three radial bands at 0.75×, 1.65× and 2.5×.
+5. Light-Source Emitter Gather — neighbors above Emitter Threshold contribute as emitters; non-emitter taps contribute zero.
 
-**Ray Tracing Implementation selector** — `EFX_SSGI_RTImplementation` — *Implementation* (4 RT estimators):
-0. Diffuse Rays — each validated hit contributes the hit pixel's radiance with a distance falloff.
-1. Diffuse Rays + Hit Bounce — additionally gathers a small 4-tap brightness-weighted absolute-radiance neighborhood around each hit and adds half of its mean as an approximate second transport bounce (bounded, quality-independent).
-2. Temporal Diffuse Rays — runs the Diffuse Rays estimator and accumulates it over frames through the shared motion-vector provider of the Framework; the stochastic noise resolves over frames instead of standing still.
-3. Glossy VNDF Rays — (the variance-moments GI lineage) samples the reflected half vector from the GGX visible-normal distribution (Heitz 2018, the shared EFX_RT_VNDFNormal), so the glossy indirect lobe keeps its grazing-angle energy where a cosine hemisphere would wash it out.
+**Ray Tracing Implementation selector** — EFX_SSGI_RTImplementation — *Implementation* (4 estimators):
+0. Diffuse Rays — cosine-hemisphere rays contribute validated hit radiance with distance falloff.
+1. Diffuse Rays + Hit Bounce — adds a bounded four-tap neighborhood estimate around each ray hit.
+2. Temporal Diffuse Rays — reprojects and accumulates validated ray estimates through the Framework motion-vector provider.
+3. Glossy VNDF Rays — samples the GGX visible-normal distribution for a roughness-shaped glossy indirect lobe.
 
 ### Global Illumination
-- **`EFX_SSGI_Implementation`** *(int/combo)* — **Implementation**: Gather variant (see the deterministic list above).
-- **`EFX_SSGI_Quality`** *(int/combo)* — **Quality**: Gather taps before adaptive reduction: 4/6/8/12 at Performance through Ultra; ray-traced estimator scales 1–4 rays and 8–16 steps.
-- **`EFX_SSGI_Strength`** *(float/slider)* — **Strength**: Blend strength of the indirect lighting layer (composite opacity multiplier); 0 renders the effect neutral. Composes with Opacity (effective opacity = Opacity × Strength) and Intensity (radiance brightness). Default 1.0 (bit-identical).
-- **`EFX_SSGI_Intensity`** *(float/slider)* — **Intensity**: Multiplier on accumulated indirect radiance; 0 renders the effect neutral in every blend mode.
-- **`EFX_SSGI_Radius`** *(float/slider)* — **Gather Radius**: Gather radius in normalized screen units; ray-traced estimator converts this footprint to a view-space ray reach.
-- **`EFX_SSGI_AlbedoExtraction`** *(float/slider)* — **Albedo Extraction**: Albedo-modulated GI (the albedo-modulation lineage); 0 keeps full GI everywhere (bit-identical), 1 applies full albedo-confidence modulation. The five-tap confidence fetch runs only inside the live region (bit-identical: the stored payload is exactly zero outside it).
-- **`EFX_SSGI_VegetationProtection`** *(float/slider)* — **Vegetation Protection**: Depth-noise gate detects foliage/alpha-tested surfaces and suppresses GI there; uses only ddx/ddy of depth.
-- **`EFX_SSGI_ColorBleed`** *(float/slider)* — **Color Bleed**: How much neighbor chroma tints the indirect light (saturation control); 0 = achromatic.
-- **`EFX_SSGI_DepthFalloff`** *(float/slider)* — **Depth Falloff**: Relative depth-rejection rate around each implementation's tuned base; higher tightens contact lighting.
-- **`EFX_SSGI_DepthBias`** *(float/slider)* — **Depth Bias**: Depth tolerance subtracted from neighbor depth differences before the bilateral weight; neutral for the ray-traced estimator.
-- **`EFX_SSGI_EdgeProtection`** *(float/slider)* — **Edge Protection**: Strength of luminance-edge weighting; applied to every implementation (the edge-aware variants at full strength, the others at half); 0 disables.
-- **`EFX_SSGI_ContributionLimit`** *(float/slider)* — **Contribution Limit**: Opt-in firefly clamp bounding each sample's indirect radiance to this multiple of source luminance; 0 disables.
-- **`EFX_SSGI_EmitterHeader`** *(int/radio)* — *(inert section label "Global Illumination: Light-Source Emitter Gather")*: the Emitter Threshold below applies to the Light-Source Emitter Gather implementation only.
-- **`EFX_SSGI_EmitterThreshold`** *(float/slider)* — **Emitter Threshold**: Minimum neighbor luminance to act as a light emitter in Light-Source Emitter Gather; neutral for every other implementation.
-- **`EFX_SSGI_BrightnessProtection`** *(float/slider)* — **Brightness Protection**: Prevents the GI from brightening already-bright areas; lit surfaces above ~50% luminance receive progressively less GI; 0 (default) applies the full GI (bit-identical).
-- **`EFX_SSGI_HDRLightmap`** *(float/slider)* — **HDR Lightmap**: Tonemap-inverse lightmap recovering HDR-ish radiance from the display-encoded backbuffer before gathering, so bright sources contribute proportionally more; 0 (default) uses the raw backbuffer (bit-identical). Pair with Brightness Protection.
-- **`EFX_SSGI_BrightnessAdaptive`** *(float/slider)* — **Brightness Adaptive**: Inverse-brightness sample scaling — darker receiver pixels get more gather samples (lowest SNR benefits most); 0 (default) = fixed count (bit-identical). No effect at the Performance tier (already at the 4-tap floor).
+
+- **EFX_SSGI_Implementation** *(int/combo)* — **Implementation**: Selects one of the six deterministic gather variants above. The separate RT Implementation selector is used when ray tracing is active.
+- **EFX_SSGI_Quality** *(int/combo)* — **Quality**: Performance / Balanced / Quality / Ultra select 4 / 6 / 8 / 12 deterministic gather taps; 1 / 2 / 4 / 8 RT rays with 8 / 12 / 16 / 24 march steps; and, when SSIL is enabled, 4 / 8 / 12 / 16 rays with 6 / 10 / 14 / 20 steps. Adaptive Sampling can reduce gather taps and march steps but does not change the ray-count ladder. Global follows Framework Quality.
+- **EFX_SSGI_Strength** *(float/slider)* — **Strength**: Composite opacity multiplier for the indirect layer. 0 bypasses the contribution.
+- **EFX_SSGI_Intensity** *(float/slider)* — **Intensity**: Radiance multiplier for the estimated indirect light.
+- **EFX_SSGI_Radius** *(float/slider)* — **Gather Radius**: Screen-space gather footprint; View/World positioning converts it to a depth-scaled view-space reach.
+- **EFX_SSGI_PositioningSpace** *(int/combo)* — **Positioning Space**: View/World use depth-scaled gather geometry and deterministic temporal stabilization; Screen Space keeps a display-space footprint and bypasses deterministic gather history.
+- **EFX_SSGI_FOVSource**, **EFX_SSGI_FieldOfView** and **EFX_SSGI_FieldOfViewAxis** — **Camera Projection**: Select the Framework camera field of view or a local value and axis for view-space reconstruction used by the gather, ray march and SSIL stage.
+- **EFX_SSGI_CameraResponse**, **EFX_SSGI_GatherResponseSpeed** and **EFX_SSGI_GatherTransitionSmoothness** — **Gather Response**: Control camera-motion response, frame-time-normalized history response and the smooth transition between current and reprojected gather radii.
+- **EFX_SSGI_ColorBleed** *(float/slider)* — **Color Bleed**: Blends gathered radiance from achromatic luminance to full neighbor color; applies to deterministic gathers and ray-traced hit radiance.
+- **EFX_SSGI_DepthFalloff** and **EFX_SSGI_DepthBias** — **Depth Rejection**: Control deterministic gather and SSIL bilateral rejection; Depth Bias does not alter the primary RT ray-march hit test.
+- **EFX_SSGI_EdgeProtection** *(float/slider)* — **Edge Protection**: Controls luminance-edge weighting in deterministic gathers; edge-aware variants apply the full response and other gather variants apply a reduced response.
+- **EFX_SSGI_ContributionLimit** *(float/slider)* — **Contribution Limit**: Optional per-sample radiance clamp bounded against source luminance.
+- **EFX_SSGI_AlbedoExtraction** and **EFX_SSGI_VegetationProtection** — **Surface Protection**: Reduce contribution on albedo- or depth-noise-classified regions; extra evaluation is gated to the active effect region.
+- **EFX_SSGI_BrightnessProtection**, **EFX_SSGI_HDRLightmap** and **EFX_SSGI_Spread** — **Scene Adaptation**: Control highlight protection, inverse-tonemapped source radiance and dark-region spread.
+- **EFX_SSGI_IndoorOutdoor** *(float/slider)* — **Indoor/Outdoor Adaptation**: Uses the shared depth classifier to adapt RT/SSIL emphasis and deterministic gather depth rejection.
+- **EFX_SSGI_EmitterThreshold** *(float/slider)* — **Emitter Threshold**: Minimum neighbor luminance required for a sample to emit light in implementation 5.
 
 ### Indirect Lighting
-- **`EFX_SSGI_UseIndirectLighting`** *(bool)* — **Enable Screen-Space Indirect Lighting**: Toggle the SSIL sub-stage (the SSIL lineage): a depth-aware hemisphere ray march that estimates one-bounce indirect light from nearby surfaces and adds it to the indirect layer alongside the main SSGI. Each validated hit contributes its brightness-weighted radiance through a smoothstep distance attenuation (the lineage's `1 − smoothstep(0, 1, step/16)`) and a normal-agreement bilateral weight (`max(0, dot(receiverNormal, hitNormal))²` — reconstructed via the validated 5-tap `EFX_RT_NormalFromPositions`, gated at Balanced+ to keep the Performance tier at the contact-ray floor). Off by default.
-- **`EFX_SSGI_IndirectIntensity`** *(float/slider)* — **Indirect Intensity**: Strength of the SSIL contribution; 1.0 = neutral, 0 = none.
-- **`EFX_SSGI_IndirectRadius`** *(float/slider)* — **Indirect Radius**: Gather radius for the SSIL hemisphere march in normalized screen units.
-- **`EFX_SSGI_IndirectColorBleed`** *(float/slider)* — **Color Bleeding**: How much neighboring surface color tints the bounced light; 0 = achromatic (white bounce), 1 = full color bleeding.
-- **`EFX_SSGI_Spread`** *(float/slider)* — **Spread & Scattering**: Pushes GI into dark regions so light penetrates shadows and unlit corners. The boost is gated by receiver luminance (smoothstep 0.2→0.6) so only genuinely dark areas are lifted — midtones, highlights, light sources and already-lit surfaces are never overexposed. Composes with the Brightness Protection gate. 0 = bit-identical.
-- **`EFX_SSGI_IndoorOutdoor`** *(float/slider)* — **Indoor/Outdoor Adaptation**: Depth-buffer classifier (shared `EFX_IndoorFactor` helper in `EchelonFX_RayTracing.fxh`, reuses the four cardinal axial depths every estimator already samples — zero extra fetches) that emphasizes ray-traced GI and the SSIL sub-stage in enclosed spaces and restricts them in open areas where rays escape to sky and produce streak/band artifacts across vast depth ranges. Also adapts the Depth Bias (extra outdoor tolerance) and Depth Falloff (tighter indoors ×1.4, looser outdoors ×0.6). 0 = disabled (bit-identical); 0.5 = reference strength; 1.0 = maximum indoor emphasis / outdoor restriction.
+
+- **EFX_SSGI_UseIndirectLighting** *(bool)* — **Enable Screen-Space Indirect Lighting**: Enables an additional depth-aware hemisphere ray-march contribution alongside the primary GI estimator.
+- **EFX_SSGI_IndirectIntensity** and **EFX_SSGI_IndirectRadius** — **Indirect Contribution**: Scale the additional SSIL contribution and its screen-space reach.
+- **EFX_SSGI_IndirectColorBleed** *(float/slider)* — **Color Bleeding**: Blends SSIL radiance from achromatic luminance to full hit color.
 
 ### Ray Tracing
-- **`EFX_SSGI_RTEnable`** *(bool)* — **Enable Ray Tracing**: Replaces the deterministic gather with the shared ray-traced estimator: quality-scaled stochastic rays marched through the depth buffer.
-- **`EFX_SSGI_RTImplementation`** *(int/combo)* — **Implementation**: The ray-traced indirect estimator (see the RT list above).
-- **`EFX_SSGI_RTFov`** *(float/slider)* — **Camera Field Of View**: Approximate vertical FoV (aspect-corrected) used to reconstruct view-space positions, the surface normal and the ray lobe; consumed by every GI estimator (the RT march, the gather's normal/hemisphere projection and the SSIL sub-stage).
-- **`EFX_SSGI_RTRayLength`** *(float/slider)* — **Ray Length**: Multiplier on the ray-traced estimator's reach, as multiples of the Radius footprint converted to view units.
-- **`EFX_SSGI_RTTemporalJitter`** *(bool)* — **Temporal Jitter**: Off = frame-stable fixed dither; On = golden-ratio phase decorrelates every frame (recommended for Temporal Diffuse Rays and Glossy VNDF Rays).
-- **`EFX_SSGI_RTRoughness`** *(float/slider)* — **Glossy Roughness**: Perceptual roughness of the glossy indirect lobe the Glossy VNDF Rays implementation traces; 0.05 = near-mirror, 1.0 = whole hemisphere.
-- **`EFX_SSGI_JitterPattern`** *(int/combo)* — **Jitter Pattern**: the stochastic per-pixel phase source - the validated interleaved-gradient hash (default) or the framework's shared blue-noise tile (faster temporal convergence). Default Interleaved Gradient (bit-identical).
-- **`EFX_SSGI_BentNormalGuidance`** *(float/slider)* — **Bent Normal Guidance**: recenters the diffuse hemisphere on the shared bent-normal bus (the AO effect's GTAO bent normals), agreement-scaled so the hemisphere never reorients below its own surface. Default 0 (bit-identical).
-- **`EFX_SSGI_CrossEffectBounce`** *(float/slider)* — **Cross-Effect Bounce**: extends Multi-Bounce with the shared reflection-radiance bus (the Reflections effect's accumulated history at each hit pixel). Default 0 (bit-identical).
-- **`EFX_SSGI_RTSpatialFilter`** *(float/slider)* — **Spatial Filter**: Strength of the depth-aware bilateral spatial filter applied to the temporally-resolved payload in the composite stage; 0 (default) = unfiltered, 1 = full smoothing, silhouette edges preserved.
-- **`EFX_SSGI_OklabDistance`** *(float/slider)* — **Oklab Distance Attenuation**: Replaces the linear RGB hit-distance falloff with an Oklab lightness-channel division that darkens distant hits in line with human brightness perception; 0 (default) = linear RGB falloff (bit-identical). Applies to the ray-traced estimator's hit radiance.
-- **`EFX_SSGI_SkyColor`** *(color)* — **Sky Ambient Color**: Sky-ambient fill color for sky-escape rays (scaled by the cosine falloff and march distance); black (default) produces zero contribution (bit-identical to the former sky-exclusion behavior).
-- **`EFX_SSGI_MultiBounce`** *(float/slider)* — **Multi-Bounce**: Multi-bounce indirect lighting via history feedback — the hit color is brightened by the GI accumulated at the hit pixel in previous frames; 0 (default) = single-bounce (bit-identical). Requires ray tracing.
+
+- **EFX_SSGI_OverrideRT** *(bool)* — **Override Ray Tracing**: When enabled, forces this effect's ray-marched GI on and uses its local Ray Length and Jitter Pattern. When disabled, the Framework global enable and shared ray parameters are used.
+- **EFX_SSGI_RTImplementation** *(int/combo)* — **Implementation**: Selects this effect's RT estimator whenever ray tracing is active; the Framework does not provide a global GI estimator selector.
+- **EFX_SSGI_RTRayLength** *(float/slider)* — **Ray Length**: Local override for the Framework's shared ray-reach multiplier; used when Override Ray Tracing is enabled.
+- **EFX_SSGI_RTJitterPattern** *(int/combo)* — **Jitter Pattern**: Local override for the Framework's jitter source; used when Override Ray Tracing is enabled.
+- **EFX_SSGI_RTRoughness** *(float/slider)* — **Glossy Roughness**: Perceptual roughness of the Glossy VNDF Rays lobe.
+- **EFX_SSGI_BentNormalGuidance** *(float/slider)* — **Bent Normal Guidance**: Uses fresh shared AO bent-normal data to guide the RT hemisphere; 0 disables the bus read.
+- **EFX_SSGI_SpecularOcclusion** *(float/slider)* — **Specular Occlusion**: Modulates Glossy VNDF Rays with the shared bent-normal visibility estimate.
+- **EFX_SSGI_BNStratification** *(bool)* — **Rank/Offset Stratification**: Selects the blue-noise rank/offset sequence instead of the default R2 sample lattice.
+- **EFX_SSGI_CrossEffectBounce** and **EFX_SSGI_MultiBounce** — **Multi-Bounce**: Add bounded feedback from GI history and, optionally, fresh reflection-history data at ray-hit locations.
+- **EFX_SSGI_RTSpatialFilter** *(float/slider)* — **Spatial Filter**: Applies depth-aware filtering to the RT payload in the composite stage.
+- **EFX_SSGI_OklabDistance** *(float/slider)* — **Oklab Distance Attenuation**: Replaces linear RGB distance falloff with an Oklab lightness response for RT hit radiance.
+- **EFX_SSGI_SkyColor** *(color)* — **Sky Ambient Color**: Adds a bounded color contribution for rays that escape to sky; black disables sky fill.
 
 ### Adaptive Sampling
-- **`EFX_SSGI_SamplingPolicy`** *(int/combo)* — **Sampling Policy**: Opt-in adaptive gather budget scaling gather taps and the estimator's step budget (ray count follows Quality); Fixed Quality / Depth-Edge Adaptive / Frame-Time Guard / Hybrid Adaptive.
-- **`EFX_SSGI_TargetFrameTimeMs`** *(float/slider)* — **Target Frame Time (Ms)**: Frame budget at which the frame-time guard starts reducing samples.
-- **`EFX_SSGI_MinimumBudgetRatio`** *(float/slider)* — **Minimum Sample Budget Ratio**: Lower bound on the gather budget under frame-time pressure (0.25–1.0).
-- **`EFX_SSGI_DepthRejectThreshold`** *(float/slider)* — **Skip Low Depth-Weight Color Taps**: Skips the color lookup when the depth bilateral weight is negligible; 0 disables early rejection. With Override Adaptive Sampling off the framework's global Skip Low Depth-Weight Color threshold applies; with it on this local slider applies.
 
-### Blending
-- **`EFX_SSGI_OverrideBlend`** *(bool)* — **Override Blending Mode**: When enabled, uses this effect's own Blend/Opacity instead of the framework globals.
-- **`EFX_SSGI_Blend`** *(int/combo)* — **Blend Mode**: Composite method for the indirect layer (Normal through Hard Mix, incl. W3C non-separable modes).
-- **`EFX_SSGI_Opacity`** *(float/slider)* — **Opacity**: Final mix between the game image and the indirect-lit result.
+- **EFX_SSGI_OverrideAS** *(bool)* — **Override Adaptive Sampling**: Uses this effect's policy and budget settings; otherwise the Framework adaptive-sampling master switch and published policy govern the effect.
+- **EFX_SSGI_SamplingPolicy** *(int/combo)* — **Sampling Policy**: Fixed Quality, Depth/Edge Adaptive, Frame-Time Guard or Hybrid Adaptive. The policy scales gather taps and ray-march steps, not RT/SSIL ray counts.
+- **EFX_SSGI_TargetFrameTimeMs** and **EFX_SSGI_MinimumBudgetRatio** — **Frame-Time Budget**: Set the frame-time target and minimum fraction of the requested budget.
+- **EFX_SSGI_DepthRejectThreshold** *(float/slider)* — **Skip Low Depth-Weight Color Taps**: Skips color fetches whose depth-bilateral weight falls below the local threshold when Override Adaptive Sampling is enabled; otherwise the Framework threshold is used.
 
-### Film Grain
+### Blending and Film Grain
 
-- **`EFX_SSGI_OverrideGrain`** *(bool)* — **Override Film Grain**: When enabled, this effect applies its own film grain (the settings below) restricted to the areas or regions where this effect is active, layered on top of the framework's global full-screen grain pass; off (default) inherits the framework's global Film Grain settings.
-- **`EFX_SSGI_Grain`** *(int/combo)* — **Implementation**: LOCAL grain synthesis method, only active when Override Film Grain is enabled — the same shared `EFX_Grain_Apply` family the framework's Film Grain Implementation routes to. Items: None / Emulsion / Digital Sensor / Energy Conservative / Rotated Perlin / Gaussian Multiplicative / Density Perlin / Quantized Halide / Simplex Gradient.
-- **`EFX_SSGI_GrainAmount`** *(float/slider)* — **Film Grain Amount**: LOCAL override of the framework's Film Grain Amount — strength of the grain (0 bypasses before any noise evaluation). Range 0–1.
-- **`EFX_SSGI_GrainSize`** *(float/slider)* — **Film Grain Size**: LOCAL override of the framework's Film Grain Size — grain cell size in pixels. Range 0.25–4.
-- **`EFX_SSGI_GrainAnchor`** *(float/slider)* — **Grain Anchor**: LOCAL override of the framework's Grain Anchor — the luminance the grain response is centered on. Range 0–1.
-- **`EFX_SSGI_GrainShadowReach`** *(float/slider)* — **Grain Shadow Reach**: LOCAL override of the framework's Grain Shadow Reach — how far below the anchor the grain response fades out. Range 0–1.
-- **`EFX_SSGI_GrainHighlightReach`** *(float/slider)* — **Grain Highlight Reach**: LOCAL override of the framework's Grain Highlight Reach — how far above the anchor the grain response fades out. Range 0–1.
-- **`EFX_SSGI_GrainDecorrelation`** *(float/slider)* — **Grain Color Decorrelation**: LOCAL override of the framework's Grain Color Decorrelation — mix between monochrome grain and independent per-channel dye-layer grain. Range 0–1, step 0.05.
+- **EFX_SSGI_OverrideBlend**, **EFX_SSGI_Blend** and **EFX_SSGI_Opacity** — **Blending**: Local blend mode/opacity are used when overridden; otherwise Framework globals are inherited. Compositing is masked to the GI active region.
+- **EFX_SSGI_OverrideGrain** and the EFX_SSGI_Grain* controls — **Film Grain**: Local grain settings are applied only inside the active GI region when overridden; otherwise the Framework full-screen grain pass remains responsible.
 
 ### Depth Buffer
-- **`EFX_SSGI_OverrideDepth`** *(bool)* — **Override Depth Buffer**: When enabled, uses this effect's own Depth Buffer values instead of the framework globals.
-- **`EFX_SSGI_DepthLayer`** *(int/combo)* — **Depth Range**: Limits where the effect renders (Full Screen / Foreground / Midground / Background / Midground+Background / Custom Range).
-- **`EFX_SSGI_DepthNear`** *(float/slider)* — **Near Depth Layer**: Near culling point for Custom Range (0 = near plane).
-- **`EFX_SSGI_DepthFar`** *(float/slider)* — **Far Depth Layer**: Far culling point for Custom Range (1 = far plane/sky).
-- **`EFX_SSGI_DepthCull`** *(float/slider)* — **Culling Softness**: Width of the smooth transition at both culling points; 0 = hard step.
 
-### Motion Vectors
-- **`EFX_SSGI_OverrideMotion`** *(bool)* — **Override Motion Vectors**: When enabled, temporal accumulation additionally requires published vectors to meet this effect's own Motion Confidence Threshold.
-- **`EFX_SSGI_MotionConfidence`** *(float/slider)* — **Motion Confidence Threshold**: Consumer-side acceptance threshold on published vectors' confidence; higher rejects uncertain reprojections harder.
-- **`EFX_SSGI_HistoryWeight`** *(float/slider)* — **History Weight**: How much validated previous-frame estimate the temporal implementations (Temporal Diffuse Rays and Glossy VNDF Rays) carry forward; trails changing light ~1/(1−weight) frames.
-- **`EFX_SSGI_HistoryClamp`** *(int/combo)* — **History Clamp**: Store-time ghost clamp shape: Padded Range ([min,max]+25%) or Variance Moments (mean ± 1.25 std dev).
-- **`EFX_SSGI_AdaptiveFeedback`** *(float/slider)* — **Adaptive Feedback**: Divergence-driven reduction of the history blend toward 80% of History Weight; 0 keeps fixed EMA.
-- **`EFX_SSGI_MotionDecay`** *(float/slider)* — **Motion Decay**: Reprojections moving far across the frame (256px+) receive no history, cutting smear trails on fast pans.
-- **`EFX_SSGI_OklabTemporal`** *(float/slider)* — **Oklab Temporal Blend**: Interpolates current-frame estimate with reprojected history in Oklab perceptual space (eliminates hue-popping); 0 keeps linear lerp.
-- **`EFX_SSGI_CatmullRomHistory`** *(float/slider)* — **Catmull-Rom History**: Sharpened history resample (Laplacian on the 4-tap bilinear); 0 keeps bilinear (bit-identical).
+- **EFX_SSGI_OverrideDepth** and **EFX_SSGI_DepthLayer / DepthNear / DepthFar / DepthCull** — **Depth Buffer**: Local range and culling are used when overridden; otherwise Framework values are inherited. The Framework's global Depth Buffer Baseline remains a shared near-depth floor in both cases.
+
+### Motion Vectors and Temporal History
+
+- **EFX_SSGI_OverrideMotion** *(bool)* — **Override Motion Vectors**: Changes only GI's consumer-side confidence threshold; the shared Framework motion estimator and its quality remain centralized.
+- **EFX_SSGI_MotionConfidence** *(float/slider)* — **Confidence Threshold**: Additional acceptance threshold applied to published vectors when Override Motion Vectors is enabled.
+- **EFX_SSGI_HistoryWeight** *(float/slider)* — **History Weight**: Controls previous-frame feedback for deterministic View/World gathers and RT implementations 2 and 3.
+- **EFX_SSGI_HistoryClamp** *(int/combo)* — **History Clamp**: Store-time clamp mode: Padded Range, Variance Moments or YCoCg Variance.
+- **EFX_SSGI_AdaptiveFeedback** and **EFX_SSGI_MotionDecay** — **Temporal Response**: Reduce history feedback when radiance diverges or reprojection distance becomes large.
+- **EFX_SSGI_OklabTemporal** *(float/slider)* — **Oklab Temporal Blend**: Mixes linear-RGB and Oklab history interpolation for deterministic gather and temporal RT paths. No effect when history weight is zero or history is rejected.
+- **EFX_SSGI_CatmullRomHistory** *(float/slider)* — **History Sharpening**: Legacy uniform identifier; performs a zero-extra-fetch Laplacian boost on validated four-tap history, not a Catmull-Rom reconstruction.
 
 ### Debanding & Dithering
-- **`EFX_SSGI_OverrideDD`** *(bool)* — **Override Debanding & Dithering**: When enabled, uses this effect's own Debanding & Dithering values instead of the framework globals.
-- **`EFX_SSGI_DebandMode`** *(int/combo)* — **Debanding System**: Off / Standard (one pass) / Advanced (two passes, second at doubled radius).
-- **`EFX_SSGI_DebandStrength`** *(float/slider)* — **Debanding Strength**: How far threshold-accepted neighborhood evidence may pull output toward the local average.
-- **`EFX_SSGI_DebandThreshold`** *(float/slider)* — **Banding Detection Threshold**: LSB units of resolved output bit depth.
-- **`EFX_SSGI_DebandSampling`** *(int/combo)* — **Sampling Quality**: Performance/Balanced (4 taps) / Quality/Ultra (8 taps); Global follows framework.
-- **`EFX_SSGI_DitherMode`** *(int/combo)* — **Dithering System**: Off / Ordered (8×8 Bayer) / Blue Noise; both bounded to half an LSB.
-- **`EFX_SSGI_DitherStrength`** *(float/slider)* — **Dithering Strength**: 1.0 = classic full-scale dither (±0.5 LSB).
-- **`EFX_SSGI_OutputBitDepth`** *(int/combo)* — **Output Bit Depth**: Auto (runtime macros) / 6-bit / 8-bit / 10-bit / 16-bit.
+
+- **EFX_SSGI_OverrideDD** *(bool)* — **Override Debanding & Dithering**: Applies local controls only inside the GI active region; otherwise the Framework full-screen pass applies.
+- **EFX_SSGI_DebandMode**, **EFX_SSGI_DebandStrength**, **EFX_SSGI_DebandThreshold** and **EFX_SSGI_DebandSampling** — **Debanding**: Select the debanding kernel, strength, threshold and sampling tier.
+- **EFX_SSGI_DitherMode**, **EFX_SSGI_DitherStrength** and **EFX_SSGI_OutputBitDepth** — **Dithering**: Select the dither pattern, strength and output precision.
 
 ### Debug
-- **`EFX_SSGI_Debug`** *(int/combo)* — **Debug View**: 0–5 shared contract; 6 = active estimator intermediates (R = indirect radiance; G/B = history support and History Weight-scaled support under the temporal implementations, ray hit fraction and mean hit distance under non-temporal ray tracing, mean depth and edge weights under the gather); 7 = indoor/outdoor classifier (green = enclosed, blue = open, over a dimmed source); 8–10 debanding/dithering diagnostics.
+
+- **EFX_SSGI_Debug** *(int/combo)* — **Debug View**: 0–5 shared contract; 6 reports indirect radiance plus gather weights or RT hit/temporal support; 7 visualizes the indoor/outdoor classifier; 8–10 show debanding/dithering diagnostics.
 
 ---
-
 ## EchelonFX_VirtualLights
 
 *EchelonFX | Virtual Lights — three independent virtual light sources positioned in 3D view space, each with dedicated controls for position, color, intensity, bloom, softness, luminescence and depth-based raytraced occlusion; the lights react dynamically to the scene's ambient brightness (modeled after the Ambient Dirt system in EchelonFX_AdaptiveLens.fx) and the chromatic fringe is integrated into the Chromatic Aberration framework. Positions are specified in normalized view-space coordinates (X/Y NDC-like, Z normalized depth) and converted internally to true view space via the Camera FOV tangent pair. Ships `enabled = false`.*
