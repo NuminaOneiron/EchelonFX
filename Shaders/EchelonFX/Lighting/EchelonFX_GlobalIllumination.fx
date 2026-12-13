@@ -257,10 +257,10 @@ uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_c
 // reprojection of the deterministic gather through the framework motion bus.
 uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
-        "resolve the gather's positioning space and the camera\n"
+        "resolve the gather's sampling footprint and the camera\n"
         "projection shared by the deterministic and ray-traced\n"
         "estimators."; > = 0;
-uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy World Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses a depth-proportional, camera-relative gather\n"
         "footprint and can use depth-validated motion-reprojected\n"
         "history. The middle entry is a legacy preset value retained\n"
@@ -669,7 +669,7 @@ uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Moti
         "or more at full gain) receives no history at all, cutting\n"
         "the smear trails a noisy vector leaves on fast pans. 0\n"
         "keeps the fixed EMA (default). Applies to temporal ray\n"
-        "tracing and deterministic View Space gather history (including the legacy preset alias)." ; > = 0.0;
+        "tracing and deterministic View Space gather history (including the legacy preset alias)."; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends validated temporal history in Oklab instead of\n"
         "linear RGB for deterministic view-space gathers (including the legacy preset alias) and the\n"
