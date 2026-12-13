@@ -62,7 +62,7 @@ methods.
 // Reflections : Camera Projection: Sampling Footprint, Camera Field of View
 // Source, Camera Field of View and Field of View Axis.
 //
-// Ray Tracing : Advanced: Ray Length, Thickness Scale,
+// Reflections : Ray Tracing: Ray Length, Thickness Scale,
 // Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
 //
 // Reflections : Surface Reconstruction & Filtering: Detail, Detail Frame
@@ -355,7 +355,7 @@ uniform int EFX_SSR_FieldOfViewAxis <
 > = 0;
 
 
-uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
+uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Tracing"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below configure ray reach, thickness, roughness and march\n"
         "sampling. Controls unused by the selected implementation\n"

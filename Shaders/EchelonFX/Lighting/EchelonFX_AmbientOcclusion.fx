@@ -170,33 +170,10 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
 uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Short-Range Contact AO\0Depth-Bilateral AO\0Multi-Radius SSAO\0Ground-Truth GTAO\0HBAO+\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*            EchelonFX | Ambient Occlusion             *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds depth-aware ambient occlusion using             *\n"
-        "* screen-space and optional ray-traced estimators.     *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Screen-Space AO: Includes Compact SSAO,           *\n"
-        "*    Horizon-Weighted SSAO, Short-Range Contact AO,    *\n"
-        "*    Depth-Bilateral AO, Multi-Radius SSAO, Ground-Tru *\n"
-        "*    GTAO, HBAO+, Thickness-Aware Bitmask GTAO,        *\n"
-        "*    Solid-Angle GTAO, and Multi-Layer GTAO.           *\n"
-        "* 2. Ray-Traced AO: Includes Stochastic Contact Rays,  *\n"
-        "*    Long-Range Visibility Rays, Exponential-March     *\n"
-        "*    Contact Rays, Hi-Z Visibility Rays, Hemisphere    *\n"
-        "*    Multi-Bounce Rays, Temporal Contact Rays, and     *\n"
-        "*    Temporal Hi-Z Visibility Rays.                    *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable game depth. Ray-traced modes use the *\n"
-        "* shared Ray Tracing settings; temporal modes also     *\n"
-        "* require valid Framework motion data.                 *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Selects the screen-space ambient-occlusion estimator.\n"
+        "Options progress from compact SSAO to horizon-based,\n"
+        "thickness-aware, solid-angle and multi-layer GTAO methods.\n"
+        "Ray-traced estimators are selected in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
 int EFX_AO_Implementation_Stable()

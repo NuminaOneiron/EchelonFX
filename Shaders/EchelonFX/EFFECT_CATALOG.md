@@ -1846,7 +1846,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 - **`EFX_SSR_FieldOfView`** *(float/slider)* — **Camera Field of View**: local camera FOV in the selected axis; range 30–120 degrees, default 75.
 - **`EFX_SSR_FieldOfViewAxis`** *(int/combo)* — **Field of View Axis**: Vertical or Horizontal convention for the local FOV.
 
-### Ray Tracing : Advanced
+### Reflections : Ray Tracing
 - **`EFX_SSR_RayLength`** *(float/slider)* — **Ray Length**: march reach scale (0.001–0.2, default 0.02), mapped to each implementation's native reach law.
 - **`EFX_SSR_ThicknessScale`** *(float/slider)* — **Thickness Scale**: multiplier on each implementation's hit-acceptance band; 1 retains its calibrated reference threshold.
 - **`EFX_SSR_Roughness`** *(float/slider)* — **Roughness**: controls reflection direction spread or the glossy mirror/hemisphere mixture according to the selected implementation.

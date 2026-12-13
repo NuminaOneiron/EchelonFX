@@ -1442,10 +1442,18 @@ def validate(root: Path) -> dict[str, Any]:
           "EFX_ColorTone_LUTProfile must bind to EFX_CATALOG_LUT_ITEMS")
 
     ao_source_for_selectors = (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8")
+    gi_source_for_selectors = (group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8")
     framework_source_for_selectors = (group / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
     hdr_source_for_selectors = (group / "Color" / "EchelonFX_HDR.fx").read_text(encoding="utf-8")
     effect_catalog_doc = (group / "EFFECT_CATALOG.md").read_text(encoding="utf-8")
 
+    quality_items = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
+    gi_items = [
+        "Fast Neighborhood", "Depth-Weighted Gather", "Diffuse Color Bleed",
+        "Edge-Aware Clamped Gather", "Multi-Scale Edge-Aware Indirect",
+        "Light-Source Emitter Gather",
+    ]
+    gi_rt_items = ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"]
     ao_items = [
         "Compact SSAO", "Horizon-Weighted SSAO", "Short-Range Contact AO",
         "Depth-Bilateral AO", "Multi-Radius SSAO", "Ground-Truth GTAO",
@@ -1457,8 +1465,21 @@ def validate(root: Path) -> dict[str, Any]:
         "Simplex Gradient", "Quantized Halide", "Correlated Grain",
     ]
     hdr_items = ["Highlight Expansion", "Adaptive Normalization", "Guided Range Recovery"]
+    check(selector_items(gi_source_for_selectors, "EFX_SSGI_Implementation") == gi_items,
+          "Global Illumination implementations must progress from the compact neighborhood baseline to the emitter gather")
+    check(selector_items(gi_source_for_selectors, "EFX_SSGI_RTImplementation") == gi_rt_items,
+          "Global Illumination ray estimators must retain their documented increasing-complexity order")
+    check(selector_items(gi_source_for_selectors, "EFX_SSGI_Quality") == quality_items,
+          "Global Illumination Quality must retain Performance/Balanced/Quality/Ultra/Global tiers")
     check(selector_items(ao_source_for_selectors, "EFX_AO_Implementation") == ao_items,
           "Ambient Occlusion selector must retain the ten source-ordered deterministic implementation choices")
+    check(selector_items(ao_source_for_selectors, "EFX_AO_RTImplementation") == [
+              "Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays",
+              "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays",
+              "Temporal Hi-Z Visibility Rays"],
+          "Ambient Occlusion ray estimators must progress from local contact tests to temporal Hi-Z visibility")
+    check(selector_items(ao_source_for_selectors, "EFX_AO_Quality") == quality_items,
+          "Ambient Occlusion Quality must retain Performance/Balanced/Quality/Ultra/Global tiers")
     check(selector_items(framework_source_for_selectors, "EFX_Framework_GrainImplementation") == grain_items,
           "Framework Film Grain selector must retain the ten source-ordered statistical models")
     check(selector_items(hdr_source_for_selectors, "EFX_HDR_Implementation") == hdr_items,
@@ -1467,10 +1488,25 @@ def validate(root: Path) -> dict[str, Any]:
     def stable_mapping(source: str, function_name: str) -> dict[int, int]:
         body = source.split("int " + function_name + "()", 1)[-1].split("\n}", 1)[0]
         return {int(k): int(v) for k, v in re.findall(r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body)}
+    
+    def tooltip_text(source: str, uniform_name: str) -> str:
+        annotation = next((annotation for _type, name, annotation, _default in _scan_uniforms(source)
+                           if name == uniform_name), "")
+        match = re.search(r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);', annotation, re.S)
+        if not match:
+            return ""
+        pieces = re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
+        return "".join(piece.replace(r"\n", "\n") for piece in pieces)
 
     check(stable_mapping(ao_source_for_selectors, "EFX_AO_Implementation_Stable") ==
           {0: 0, 1: 1, 2: 4, 3: 3, 4: 2, 5: 5, 6: 9, 7: 6, 8: 7, 9: 8},
           "Ambient Occlusion's ranked UI choices must map to the intended stable internal estimator identifiers")
+    check(stable_mapping(ao_source_for_selectors, "EFX_AO_RTImplementation_Stable") ==
+          {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
+          "Ambient Occlusion's ranked ray-tracing choices must map to the intended stable internal estimator identifiers")
+    ao_tooltip = tooltip_text(ao_source_for_selectors, "EFX_AO_Implementation")
+    check(len(ao_tooltip.splitlines()) <= 4 and "********" not in ao_tooltip and "EchelonFX | Ambient Occlusion" not in ao_tooltip,
+          "Ambient Occlusion Implementation tooltip must be concise and describe only the selector")
     check(stable_mapping(hdr_source_for_selectors, "EFX_HDR_Implementation_Stable") ==
           {0: 1, 1: 2, 2: 0},
           "HDR's three live UI choices must map to the intended stable internal implementation identifiers")
@@ -1507,7 +1543,7 @@ def validate(root: Path) -> dict[str, Any]:
     reflection_headers = [
         "Reflections : Surface Eligibility & Source",
         "Reflections : Camera Projection",
-        "Ray Tracing : Advanced",
+        "Reflections : Ray Tracing",
         "Reflections : Surface Reconstruction & Filtering",
         "Reflections : Hit Confidence & Edge Validation",
         "Reflections : Fresnel & Composite Response",
@@ -1541,7 +1577,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EFX_SSR_PositioningSpace", "EFX_SSR_FOVSource",
             "EFX_SSR_FieldOfView", "EFX_SSR_FieldOfViewAxis",
         ],
-        "Ray Tracing : Advanced": [
+        "Reflections : Ray Tracing": [
             "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
             "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
         ],
@@ -2021,6 +2057,16 @@ def validate(root: Path) -> dict[str, Any]:
     # Compile-time call-site contracts for four measured slow effects.
     virtual_lights_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
     virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
+    check(selector_items(virtual_lights_source, "EFX_VL_RTImplementation") == [
+              "Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)", "Volumetric Raymarching"],
+          "Virtual Lights ray implementations must progress from binary visibility to partial and volumetric scattering")
+    check(selector_items(virtual_lights_source, "EFX_VL_Quality") == quality_items
+          and "const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));" in virtual_lights_source
+          and "EFX_AdaptiveSampleCount(baseSteps, 3, samplingPolicyResolved" in virtual_lights_source,
+          "Virtual Lights Quality must map Performance/Balanced/Quality/Ultra to 4/6/8/12 march steps before adaptive budgeting")
+    vl_enable_tooltip = tooltip_text(virtual_lights_source, "EFX_VL_Enable")
+    check(len(vl_enable_tooltip.splitlines()) <= 4 and "********" not in vl_enable_tooltip and "EchelonFX | Virtual Lights" not in vl_enable_tooltip,
+          "Virtual Lights master-enable tooltip must be concise and describe the effect rather than use a banner")
     check(virtual_lights_source.count("        EFX_VL_EvaluateLight(\n            selectedEnable,") == 1
           and "void EFX_VL_EvaluateLight(" in virtual_lights_source
           and "out float3 fieldOut, out float presenceOut," in virtual_lights_source
@@ -3088,6 +3134,16 @@ def validate(root: Path) -> dict[str, Any]:
                 quality_body[linear_start:linear_start + 1 + next_implementation.start()]
                 if linear_start >= 0 and next_implementation is not None else ""
             )
+            tier_contracts = (
+                "maxSteps = (quality == 0) ? 16 : ((quality == 1) ? 32 : ((quality == 2) ? 48 : 64));",
+                "maxSteps = (quality == 0) ? 12 : ((quality == 1) ? 32 : ((quality == 2) ? 64 : 128));",
+                "maxSteps = (quality == 0) ? 16 : 32;",
+                "maxSteps = (quality == 0) ? 12 : ((quality == 1) ? 20 : ((quality == 2) ? 28 : 36));",
+                "maxSteps = (quality == 0) ? 17 : ((quality == 1) ? 65 : ((quality == 2) ? 161 : 321));",
+                "maxSteps = (quality == 0) ? 128 : ((quality == 1) ? 256 : ((quality == 2) ? 384 : 512));",
+            )
+            check(all(step_ladder in quality_body for step_ladder in tier_contracts),
+                  f"{eid}: all six screen-space reflection implementations must define Performance/Balanced/Quality/Ultra traversal budgets")
             check(bool(linear_quality)
                   and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality
                   and "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));" in linear_quality,
@@ -3538,7 +3594,7 @@ def validate(root: Path) -> dict[str, Any]:
             reflection_titles = [
                 "Reflections : Surface Eligibility & Source",
                 "Reflections : Camera Projection",
-                "Ray Tracing : Advanced",
+                "Reflections : Ray Tracing",
                 "Reflections : Surface Reconstruction & Filtering",
                 "Reflections : Hit Confidence & Edge Validation",
                 "Reflections : Fresnel & Composite Response",
@@ -3558,10 +3614,10 @@ def validate(root: Path) -> dict[str, Any]:
                       "Camera Field of View", "Field of View Axis"]
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
-            check(reflection_map.get("Ray Tracing : Advanced") == [
+            check(reflection_map.get("Reflections : Ray Tracing") == [
                       "Ray Length", "Thickness Scale", "Roughness", "Lobe Roughness",
                       "Jitter Pattern", "Stride Jitter"],
-                  f"{eid}: ray geometry/sampling must contain only ray construction and march-sampling controls")
+                  f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
                       "Detail", "Detail Frame Source", "Detail Radius", "Normal Sample Radius",
                       "Normal-Aware Filter", "Filter Radius", "Roughness Cone Tracing",
@@ -4833,7 +4889,7 @@ def validate(root: Path) -> dict[str, Any]:
             for header_text in (
                     "Reflections : Surface Eligibility & Source",
                     "Reflections : Camera Projection",
-                    "Ray Tracing : Advanced",
+                    "Reflections : Ray Tracing",
                     "Reflections : Surface Reconstruction & Filtering",
                     "Reflections : Hit Confidence & Edge Validation",
                     "Reflections : Fresnel & Composite Response"):
@@ -5099,6 +5155,13 @@ def validate(root: Path) -> dict[str, Any]:
             # camera projection, rejection and scene adaptation.
             ssgi_categorized = re.findall(r"uniform\s+\w+\s+(\w+)\s*<[^>]*ui_category\s*=", src)
             check(ssgi_categorized[:2] == ["EFX_SSGI_Implementation", "EFX_SSGI_Quality"], f"{eid}: 'Implementation' must be the first and 'Quality' the second categorized setting")
+            check(selector_items(src, "EFX_SSGI_Implementation") == [
+                      "Fast Neighborhood", "Depth-Weighted Gather", "Diffuse Color Bleed",
+                      "Edge-Aware Clamped Gather", "Multi-Scale Edge-Aware Indirect", "Light-Source Emitter Gather"],
+                  f"{eid}: deterministic Implementation choices must remain ordered from the simplest gather to the emitter estimator")
+            check("int requestedSamples = (quality == 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));" in src
+                  and "EFX_AdaptiveSampleCount(requestedSamples, min(4, requestedSamples)," in src,
+                  f"{eid}: Performance/Balanced/Quality/Ultra must resolve to 4/6/8/12 deterministic gather samples before adaptive budgeting")
             check("Global Illumination : Gather & Response" in src
                   and "Global Illumination : Camera Projection" in src
                   and "Global Illumination : Depth & Edge Protection" in src

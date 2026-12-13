@@ -116,29 +116,10 @@ uniform bool EFX_VL_Enable <
     ui_category = "Virtual Lights";
     ui_label = "Enable Virtual Lights";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Virtual Lights              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds up to three configurable screen-space lights    *\n"
-        "* with independent color, position, animation, and     *\n"
-        "* visibility controls.                                 *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Binary Occlusion Rays: Uses a low-cost hard       *\n"
-        "*    visibility test.                                  *\n"
-        "* 2. Standard Ray Tracing: Estimates partial           *\n"
-        "*    visibility behind thin or shallow blockers.       *\n"
-        "* 3. Volumetric Raymarching: Gathers in-scattered      *\n"
-        "*    scene light along the visibility ray.             *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Depth-based visibility requires usable game depth.   *\n"
-        "* Volumetric Raymarching uses additional samples.      *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Enables up to three independently configured screen-space\n"
+        "lights with per-light position, intensity, color and animation.\n"
+        "Depth-based visibility requires usable game depth; volumetric\n"
+        "raymarching also gathers in-scattered scene light.";
  ui_category_closed = 1;> = false;
 
 uniform int EFX_VL_Quality <
