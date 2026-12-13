@@ -3077,14 +3077,20 @@ def validate(root: Path) -> dict[str, Any]:
                 r"void\s+EFX_SSR_ResolveQuality\s*\([^)]*\)\s*\{(?P<body>.*?)^\}",
                 src, re.S | re.M,
             )
-            linear_quality = re.search(
-                r"else if \(impl == 2\)[^\n]*\n\s*\{(?P<body>.*?)\n\s*\}",
-                quality_function.group("body") if quality_function is not None else "",
-                re.S,
+            quality_body = quality_function.group("body") if quality_function is not None else ""
+            linear_start = quality_body.find("else if (impl == 2)")
+            next_implementation = re.search(
+                r"^\s*else if\s*\(\s*impl\s*==\s*3\s*\)",
+                quality_body[linear_start + 1:] if linear_start >= 0 else "",
+                re.M,
             )
-            check(linear_quality is not None
-                  and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality.group("body")
-                  and "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));" in linear_quality.group("body"),
+            linear_quality = (
+                quality_body[linear_start:linear_start + 1 + next_implementation.start()]
+                if linear_start >= 0 and next_implementation is not None else ""
+            )
+            check(bool(linear_quality)
+                  and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality
+                  and "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));" in linear_quality,
                   f"{eid}: Linear Trace Performance/Balanced/Quality/Ultra tiers must have distinct 16 / 32 / 32+2 / 32+4 workloads within the four-iteration bisection bound")
             reflection_source = src.casefold()
             ssr_annotations = {
