@@ -657,13 +657,6 @@ uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Trac
         "for the selected effect path. Unused controls are ignored.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform float EFX_AO_HiZThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hi-Z Thickness Window"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Depth-thickness window of the Hi-Z Visibility Rays\n"
-        "implementation, as a fraction of the current position's\n"
-        "view depth: how far surfaces extend behind their visible\n"
-        "edge when testing the conservative-leap and hit\n"
-        "conditions.\n"
-        ""; > = 0.6;
 uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Strength of the depth-aware bilateral spatial filter\n"
         "applied to the temporally-resolved payload in the\n"
@@ -671,6 +664,14 @@ uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ra
         "per-pixel stochastic noise that causes jittering and\n"
         "flickering when ray tracing is enabled.\n"
         ""; > = 0.0;
+uniform float EFX_AO_HiZThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Hi-Z Thickness Window"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Depth-thickness window of the Hi-Z Visibility Rays\n"
+        "implementation, as a fraction of the current position's\n"
+        "view depth: how far surfaces extend behind their visible\n"
+        "edge when testing the conservative-leap and hit\n"
+        "conditions.\n"
+        ""; > = 0.6;
+
 
 uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_toggle = 1; ui_label = "Override Adaptive Sampling"; ui_tooltip =
         "When enabled, this effect uses its own Sampling Policy\n"
