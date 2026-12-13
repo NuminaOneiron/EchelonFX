@@ -2181,8 +2181,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     if (!effectActive)
     {
         if (debugMode >= 6 && debugMode <= 9)
+        {
             compositeOut = float4(0.0.xxx, 1.0);
             return;
+        }
         // Inactive-effect bypass: the composite of the source with itself at
         // region 0 is exactly the source (bit-identical), so the pass-through
         // skips the blend evaluation entirely (with a non-Normal framework
@@ -2214,8 +2216,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     if (!depthState.usable)
     {
         if (debugMode >= 6 && debugMode <= 9)
+        {
             compositeOut = float4(0.0.xxx, 1.0);
             return;
+        }
         compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
@@ -2570,8 +2574,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         diagnostic = debugOcclusion.xxx;
     }
     if (debugMode >= 6 && debugMode <= 9)
+    {
         compositeOut = float4(diagnostic, 1.0);
         return;
+    }
 
     float4 raw = float4(rawRGB, src.a);
     float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
