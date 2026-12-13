@@ -3050,9 +3050,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "camera field of view source is custom" in reflection_source
                   and "camera field of view source is enabled" not in reflection_source,
                   f"{eid}: camera FOV source must be a Framework/Custom selector with matching local-control tooltips")
-        # Shared camera-projection radio subgroup contract. Fog and Dust
-        # include Positioning Space and their camera-motion response; Virtual
-        # Lights uses the shared FOV controls after Scene Luminance Adaptation.
+        # Shared camera-projection radio subgroup contract. GI places its
+        # camera projection after Gather & Response; the other lighting and
+        # volumetric effects retain their reviewed post-response placement.
         camera_projection_contracts = {
             "EchelonFX_VolumetricFog": (
                 "EFX_Fog_", "EFX_Fog_SceneLuminanceAdaptation",
@@ -3069,7 +3069,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_VL_CameraProjectionHeader",
                 ["EFX_VL_FOVSource", "EFX_VL_FieldOfView", "EFX_VL_FieldOfViewAxis"]),
             "EchelonFX_GlobalIllumination": (
-                "EFX_SSGI_", "EFX_SSGI_ColorBleed",
+                "EFX_SSGI_", "EFX_SSGI_GatherTransitionSmoothness",
                 "EFX_SSGI_CameraProjectionHeader",
                 ["EFX_SSGI_PositioningSpace", "EFX_SSGI_FOVSource",
                  "EFX_SSGI_FieldOfView", "EFX_SSGI_FieldOfViewAxis"]),
@@ -3080,12 +3080,12 @@ def validate(root: Path) -> dict[str, Any]:
                  "EFX_AO_FieldOfView", "EFX_AO_FieldOfViewAxis"]),
         }
         if eid in camera_projection_contracts:
-            projection_prefix, scene_adaptation_name, header_name, projection_names = camera_projection_contracts[eid]
+            projection_prefix, preceding_group_last_control, header_name, projection_names = camera_projection_contracts[eid]
             projection_positions = [
                 _uniform_decl_pos(src, "float" if name.endswith("FieldOfView") else "int", name)
                 for name in projection_names
             ]
-            scene_adaptation_pos = _uniform_decl_pos(src, "float", scene_adaptation_name)
+            preceding_group_last_pos = _uniform_decl_pos(src, "float", preceding_group_last_control)
             header_pos = _uniform_decl_pos(src, "int", header_name)
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
@@ -3103,10 +3103,17 @@ def validate(root: Path) -> dict[str, Any]:
             projection_ordered = (all(position > header_pos for position in projection_positions)
                                   and projection_positions == sorted(projection_positions))
             if eid == "EchelonFX_GlobalIllumination":
-                check(scene_adaptation_pos >= 0 and header_pos < scene_adaptation_pos and projection_ordered,
-                      f"{eid}: Sampling Space & Camera Projection must precede Gather Geometry & Radiance Response and retain its control order")
+                response_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
+                strength_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Strength")
+                intensity_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Intensity")
+                check(strength_pos >= 0 and intensity_pos > strength_pos
+                      and response_header_pos > intensity_pos
+                      and response_header_pos < preceding_group_last_pos
+                      and preceding_group_last_pos < header_pos
+                      and projection_ordered,
+                      f"{eid}: Gather & Response must follow Strength/Intensity and finish before Camera Projection; projection controls must remain ordered")
             else:
-                check(scene_adaptation_pos >= 0 and header_pos > scene_adaptation_pos and projection_ordered,
+                check(preceding_group_last_pos >= 0 and header_pos > preceding_group_last_pos and projection_ordered,
                       f"{eid}: Camera Projection must retain its reviewed position and control order")
             check('ui_type = "radio"' in header_text
                   and f'ui_text = "\\n{header_title}"' in header_text,
@@ -3141,10 +3148,15 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: Camera Movement Response must remain inside the Camera Projection subgroup after Field of View Axis")
             if eid == "EchelonFX_GlobalIllumination":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_CameraResponse")
+                response_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
+                radius_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Radius")
+                transition_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherTransitionSmoothness")
                 check(response_pos > max(projection_positions)
-                      and header_pos < _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
-                      and _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader") < _uniform_decl_pos(src, "float", "EFX_SSGI_ColorBleed"),
-                      f"{eid}: Sampling Space & Camera Projection must precede Gather Geometry & Radiance Response, and Camera Movement Response must follow Field of View Axis")
+                      and response_header_pos > _uniform_decl_pos(src, "float", "EFX_SSGI_Intensity")
+                      and radius_pos > response_header_pos
+                      and transition_pos > radius_pos
+                      and header_pos > transition_pos,
+                      f"{eid}: Gather & Response must precede Camera Projection, and Camera Movement Response must follow Field of View Axis")
             if eid == "EchelonFX_AmbientOcclusion":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_AO_CameraResponse")
                 check(response_pos > max(projection_positions)
@@ -4976,7 +4988,7 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
-                  f"{eid}: the Global Illumination group must keep primary controls, Sampling Space & Camera Projection, Gather Geometry & Radiance Response, Depth & Edge Protection, and Scene Adaptation & Protection in order before shared-system groups")
+                  f"{eid}: the Global Illumination group must keep Implementation/Quality, Gather & Response, Camera Projection, Depth & Edge Rejection, and Scene Adaptation & Protection in order before shared-system groups")
             check(src.count('ui_category = "Global Illumination"') == 27,
                   f"{eid}: the Global Illumination parent category must contain its 27 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
