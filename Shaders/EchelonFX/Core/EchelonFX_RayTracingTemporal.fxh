@@ -428,26 +428,14 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
             ? saturate(history + sharpening * (history - cornerAvg))
             : history + sharpening * (history - cornerAvg);
     }
-    // Feedback model: the caller's History Weight is the ceiling; every
-    // modulation below only ever decreases the blend (never amplifies past
-    // the user's ghosting bound):
-    //   - the resample support (the depth-rejected weight sum) scales the
-    //     ceiling exactly as the round-2 contract did;
-    //   - adaptive feedback (the variance-moments GI lineage): the max-component
-    //     divergence between the validated history and the in-register
-    //     current-frame estimate drops the feedback toward 80% of the
-    //     ceiling, so a genuinely changing payload re-converges faster
-    //     without giving up the noise resolution of the ceiling. The
-    //     divergence is a zero-fetch signal (the estimate is already in
-    //     register); the scalar RG16F layout compares the payload channel
-    //     only, because its green channel carries the frame tag rather
-    //     than payload data;
-    //   - motion-distance decay (the uber-RT lineage): a reprojection
-    //     that moves the fetch far across the frame decays the feedback to
-    //     zero, cutting the smear a noisy vector leaves on fast pans.
-    // With adaptGain == 0 and motionDecayGain == 0 the product reduces to
-    // the exact round-2 form HistoryWeight * saturate(weightSum) - the
-    // shipped default is bit-identical to that baseline.
+    // History Weight bounds temporal feedback. Accepted resample support,
+    // payload divergence and reprojection distance can only reduce that
+    // ceiling:
+    //   - support accounts for depth-consistent history taps;
+    //   - divergence reduces feedback when the current payload changes;
+    //   - motion decay attenuates long reprojections that are prone to smear.
+    // With both optional gains at zero, feedback is exactly
+    // HistoryWeight * saturate(weightSum).
     float feedback = historyWeight * saturate(weightSum);
     if (adaptGain > 0.0)
     {
