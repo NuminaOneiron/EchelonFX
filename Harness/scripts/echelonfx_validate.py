@@ -3066,7 +3066,7 @@ def validate(root: Path) -> dict[str, Any]:
             def normalized_ssr_tooltip(uniform_name: str) -> str:
                 annotation = ssr_annotations.get(uniform_name, "")
                 pieces = re.findall(r'"((?:\\.|[^"\\])*)"', annotation)
-                return re.sub(r"\\s+", " ", "".join(piece.replace(r"\\n", " ") for piece in pieces)).strip().casefold()
+                return re.sub(r"\s+", " ", "".join(piece.replace(r"\n", " ") for piece in pieces)).strip().casefold()
 
             source_tooltip = normalized_ssr_tooltip("EFX_SSR_FOVSource")
             fov_tooltip = normalized_ssr_tooltip("EFX_SSR_FieldOfView")
