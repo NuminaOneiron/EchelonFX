@@ -3090,7 +3090,7 @@ def validate(root: Path) -> dict[str, Any]:
             header_start = src.find("uniform int " + header_name)
             header_text = src[header_start:header_start + 700] if header_start >= 0 else ""
             header_title = (
-                "Global Illumination : Sampling Space & Camera Projection"
+                "Global Illumination : Camera Projection"
                 if eid == "EchelonFX_GlobalIllumination"
                 else "Ambient Occlusion : Sampling Space & Camera Projection"
                 if eid == "EchelonFX_AmbientOcclusion"
