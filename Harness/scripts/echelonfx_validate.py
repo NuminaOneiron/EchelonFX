@@ -4418,9 +4418,11 @@ def validate(root: Path) -> dict[str, Any]:
                       and "settings0.y > 0.0" in src
                       and "settings0.z > 0.0" in src
                       and "max(settings0.w, 1.0)" in src
-                      and "settings1.x" in src
-                      and "settings1.y" in src,
-                      f"{eid}: USRR consumer must read the Framework master, temporal/spatial reuse, radius, depth and motion-confidence controls from texels 13-14")
+                      and "EFX_Motion_Confidence(motion) >= settings1.y" in src
+                      and "settings0, settings1," in src
+                      and "settings1.x" in usrr_header_source
+                      and "settings1.y" in usrr_header_source,
+                      f"{eid}: USRR must consume Framework texel 13 reuse/radius settings, texel 14 depth/motion settings and the shared resolver's depth compatibility")
                 check(re.search(r"out\s+float4\s+reservoirState\s*:\s*SV_Target0", src) is not None
                       and re.search(r"out\s+float\s+weightSum\s*:\s*SV_Target1", src) is not None
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
