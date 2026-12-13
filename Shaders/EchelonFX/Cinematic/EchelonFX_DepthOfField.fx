@@ -969,7 +969,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
             {
                 if (tap < tapCount)
                 {
-                    const int vertex = circle ? tap : (tap / 2);
+                    const int vertex = circle ? tap : (tap >> 1);
                     const bool edgeMidpoint = !circle && ((tap & 1) != 0);
                     const float angle = rotation + TWO_PI * ((float)vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
                     float2 sampleUV;
