@@ -26,6 +26,9 @@ Dust-only noise, depth fade, wind, mote, Beer-Lambert step and color
 post-process helpers. These implementations are parsed only by Volumetric
 Dust.
 
+
+Include this header after EchelonFX_VolumetricCore.fxh.
+
 ===============================================================================*/
 
 
