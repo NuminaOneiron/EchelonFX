@@ -142,13 +142,15 @@ uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "V
         "and response to trusted camera motion.\n"
         ""; > = 0;
 
-uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space the fog's noise fields (the\n"
-        "atmospheric motion and the organic boundaries) are\n"
-        "positioned in. View Space (Camera-Relative): the default.\n"
-        "The noise keys on the scene depth, so fog at different\n"
-        "distances carries an independent motion phase (parallax\n"
-        "drift through the scene).\n"
+uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "The coordinate space used by the fog's noise fields and\n"
+        "organic boundaries. View Space (Camera-Relative) is the\n"
+        "default and remains depth-anchored to the current view.\n"
+        "Motion-Anchored adds trusted 2D screen-motion compensation\n"
+        "to that view-space field; it can reduce drift but is not\n"
+        "true 3D World Space. It requires fresh Framework Motion\n"
+        "Vectors and falls back to View Space when they are invalid.\n"
+        "Screen Space (Display-Fixed) keys the field to the display.\n"
         ""; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -173,13 +175,12 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         ""; > = 0;
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied\n"
-        "to the fog's noise fields. Requires Positioning Space =\n"
-        "World Space, the Framework's Motion Vectors provider\n"
-        "enabled and publishing valid current-frame vectors, and at\n"
-        "least one consuming subsystem active (Enable Fog Motion\n"
-        "with Motion Strength above 0, or Enable Organic\n"
-        "Boundaries).\n"
+        "Scales the 2D motion-vector compensation applied to the\n"
+        "fog's noise fields in Motion-Anchored mode. This is a\n"
+        "screen-flow approximation, not true 3D World Space\n"
+        "anchoring. It requires fresh, valid Framework Motion\n"
+        "Vectors and an active consumer: Fog Motion with Motion\n"
+        "Strength above 0, or Organic Boundaries.\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
@@ -1049,11 +1050,11 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
     [flatten] if (positionSpace == 2)
         noisePhaseBase = dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
-    // World Space (Motion-Anchored): the noise domain carries the pixel's
+    // Motion-Anchored (2D Approximation): the noise domain carries the pixel's
     // motion-compensated lateral position. The lateral term reconstructs
     // the view-space position at the pixel's fog depth (through the shared
     // tangent pair) and the compensation counter-shifts it by the published
-    // camera motion (EFX_Spatial_WorldOffset, scaled by the Camera Movement
+    // camera motion (EFX_Spatial_MotionAnchorOffset, scaled by the Camera Movement
     // Response control - the same instantaneous compensation the Volumetric
     // Dust's continuous noise fields consume; the sub-pixel ease-in and the
     // far-field damping ride inside the shared component). While the
@@ -1070,9 +1071,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
                                  && EFX_Motion_Published(EFX_Fog_FrameCount);
         const float2 motionUV = motionValid ? motionSample.rg : 0.0;
         const float3 viewPosN = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
-        noiseLateral = viewPosN.xy + EFX_Spatial_WorldOffset(motionUV, motionValid,
-                                                              fogDepth, tanV, tanH,
-                                                              EFX_Fog_CameraResponse).xy;
+        noiseLateral = viewPosN.xy + EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
+                                                                     fogDepth, tanV, tanH,
+                                                                     EFX_Fog_CameraResponse).xy;
     }
 
     // -------------------------------------------------------------------------
@@ -1103,7 +1104,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     // (boundary breathing with decorrelated octaves) and Fog Curve
     // (response warping). The noise domain anchors through the centralized
     // Positioning Space selection resolved above (the depth-anchored phase
-    // in View Space, the motion-compensated lateral domain in World Space,
+    // in View Space, the motion-compensated lateral domain in Motion-Anchored,
     // the display-keyed phase in Screen Space). The Wind Direction control
     // system.
     if (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
@@ -1112,8 +1113,8 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
         const float t = EFX_Fog_Timer * 0.001 * (0.05 + EFX_Fog_WindSpeed * 0.30);
         // Drift: a slow temporal + depth noise domain. The phase base is the
         // Positioning Space anchor (resolved above: the depth-anchored phase
-        // in View/World Space, the display-keyed phase in Screen Space) and
-        // the World Space lateral term rides through noiseLateral (scaled by
+        // in View Space or Motion-Anchored, the display-keyed phase in Screen Space) and
+        // the Motion-Anchored lateral term rides through noiseLateral (scaled by
         // the same 5.0 phase-per-unit contract as the depth anchor, so the
         // lateral structure matches the depth structure's spatial
         // frequency).
@@ -1158,7 +1159,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     {
         // The boundary noise phase under the Positioning Space selection:
         // View Space keys it on the scene depth (the boundary stays fixed to
-        // The fog at each depth - the grounding), World Space adds
+        // The fog at each depth - the grounding), Motion-Anchored adds
         // the motion-compensated lateral term (the same noiseLateral the
         // wind domain consumes, scaled by the boundary's own noise scale so
         // the lateral frequency matches the boundary's depth frequency),
