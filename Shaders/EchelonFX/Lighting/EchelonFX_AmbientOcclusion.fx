@@ -162,7 +162,7 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 };
 
 // Tuning factor of the AO radius mapping applied in the estimate pass:
-// View/World use a receiver-depth-scaled footprint; Screen Space keeps the
+// View Space and its legacy preset alias share a receiver-depth-scaled footprint; Screen Space keeps the
 // radius fixed in display UV units. Both paths use the same conservative cap
 // and scale factor to prevent near-field kernel inflation.
 
@@ -251,12 +251,14 @@ uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Am
         "the response of motion-reprojected ray-traced history.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "Selects the AO sampling footprint. View Space and World\n"
-        "Space use a receiver-depth-scaled radius; Screen Space\n"
-        "keeps the radius fixed in display UV units. View/World\n"
-        "allow validated motion-reprojected RT history; Screen\n"
-        "Space uses the current-frame RT estimate.\n"
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy World Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space uses a receiver-depth-scaled, camera-relative\n"
+        "radius and allows validated motion-reprojected RT history.\n"
+        "The middle entry is a legacy preset value retained for\n"
+        "compatibility; its radius and history path are identical\n"
+        "to View Space and it does NOT reconstruct 3D World Space.\n"
+        "Screen Space keeps the radius fixed in display UV units and\n"
+        "uses the current-frame RT estimate.\n"
         ""; > = 0;
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Framework inherits the shared vertical FOV, independent\n"
@@ -278,10 +280,12 @@ uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label
         ""; > = 0;
 uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the motion-reprojected history contribution used\n"
-        "by ray-traced AO. 1 preserves the full History Weight; 0\n"
-        "uses only the current-frame estimate and skips motion\n"
-        "history sampling. Applies in View/World Space, not Screen\n"
-        "Space. Deterministic AO remains current-frame only.\n"
+        "by ray-traced AO. This is temporal stabilization, not a\n"
+        "spatial world-coordinate transform. 1 preserves the full\n"
+        "History Weight; 0 uses only the current-frame estimate and\n"
+        "skips motion-history sampling. Applies in View Space and\n"
+        "the legacy preset alias, not Screen Space. Deterministic AO\n"
+        "remains current-frame only.\n"
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -895,7 +899,7 @@ void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_AO_FieldOfViewAxis, tanV, tanH);
 }
 
-// View/World retain the depth-relative footprint. Screen Space removes the
+// View Space and its legacy alias retain the same depth-relative footprint. Screen Space removes the
 // receiver-depth scale while preserving the same conservative radius cap.
 float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
 {
