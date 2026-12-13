@@ -263,7 +263,7 @@ uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting Response"; ui_tooltip =
+uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -456,7 +456,7 @@ uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
 
-uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color Response"; ui_tooltip =
+uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure color response."; > = 0;
 
@@ -628,7 +628,7 @@ uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting Response"; ui_tooltip =
+uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -821,7 +821,7 @@ uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
 
-uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color Response"; ui_tooltip =
+uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure color response."; > = 0;
 
@@ -997,7 +997,7 @@ uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "the Framework's Motion Vectors provider enabled and\n"
         "publishing valid current-frame vectors."; > = 1.0;
 
-uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting Response"; ui_tooltip =
+uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure light response."; > = 0;
 
@@ -1190,7 +1190,7 @@ uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
 
-uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color Response"; ui_tooltip =
+uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure color response."; > = 0;
 
