@@ -138,12 +138,15 @@ uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "used by both volumetric dust elements.\n"
         ""; > = 0;
 
-uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space the dust's noise fields are\n"
-        "positioned in. Both elements follow this selection; each\n"
-        "element scales the World Space anchoring through its own\n"
-        "Camera Movement Response (in the Dust Haze / Dust Mote\n"
-        "groups). View Space (Camera-Relative): the default.\n"
+uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space reconstructs the dust field in the current\n"
+        "camera-relative frustum, so it follows camera motion.\n"
+        "Motion-Anchored adds a 2D screen-motion compensation\n"
+        "estimate to that same view-space reconstruction; it can\n"
+        "reduce drift but is not a true 3D world coordinate. It\n"
+        "requires fresh, valid Framework Motion Vectors and falls\n"
+        "back to View Space when they are unavailable. Screen Space\n"
+        "keeps the field fixed to display coordinates.\n"
         ""; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -212,11 +215,11 @@ uniform float EFX_Dust_Haze_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied\n"
-        "to the haze noise field. Requires Positioning Space =\n"
-        "World Space and the Framework's Motion Vectors provider\n"
-        "enabled and publishing valid current-frame vectors; the\n"
-        "haze Wind system must also be active.\n"
+        "Scales the 2D motion-vector compensation applied to the haze\n"
+        "noise field in Motion-Anchored mode. This is a screen-flow\n"
+        "approximation, not true 3D World Space anchoring. It requires\n"
+        "fresh, valid Framework Motion Vectors; otherwise the field\n"
+        "falls back to its current-frame View Space reconstruction.\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -398,17 +401,16 @@ uniform float EFX_Dust_Haze_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 // ===========================================================================
 uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Spatial Response"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below shape the motes' spatial response (how strongly the\n"
-        "element follows the World Space anchoring of the\n"
-        "Positioning Space selector) and their free-space motion.\n"
+        "below shape the motes' response to the optional 2D\n"
+        "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the World Space camera-motion compensation applied\n"
-        "to the mote cell field. Requires Positioning Space = World\n"
-        "Space and the Framework's Motion Vectors provider enabled\n"
-        "and publishing valid current-frame vectors. 1 applies full\n"
-        "compensation; 0 leaves the field in view space. It has no\n"
-        "effect in View Space or Screen Space.\n"
+        "Scales the 2D screen-motion compensation applied to the mote\n"
+        "cell field in Motion-Anchored mode. This is an approximation,\n"
+        "not true 3D World Space positioning. 1 applies the full\n"
+        "estimated offset; 0 leaves the field in View Space. It has no\n"
+        "effect in View Space or Screen Space, and requires fresh,\n"
+        "valid Framework Motion Vectors.\n"
         ""; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"
@@ -1466,19 +1468,19 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
 
-    // World Space (Motion-Anchored) motion input: sample the framework's
+    // Motion-Anchored (2D Approximation) motion input: sample the framework's
     // published motion vector at this pixel ONLY while the centralized
-    // Positioning Space selection is World Space - View Space (the default)
+    // Positioning Mode is Motion-Anchored - View Space (the default)
     // and Screen Space need no motion data, so their fetch is skipped
     // entirely (the old grounding sampled it in every mode). The trust
     // verdict composes the canonical motion contract's explicit validity
     // flag with the frame-tag/epoch publication freshness (the temporally
     // stable check: the frame tag alone re-matches every 2047 frames, the
     // epoch term invalidates a publication left behind when the provider
-    // stopped). When either check fails, the compensation collapses to zero
+    // stopped). When either check fails, the approximate compensation collapses to zero
     // (the safe degradation - pure view-space behavior, never corruption);
     // the per-element Camera Movement Response scaling rides inside
-    // EFX_Spatial_WorldOffset below.
+    // EFX_Spatial_MotionAnchorOffset below.
     float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
@@ -1664,33 +1666,33 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
         // stepDepth for the depth-based fade in every space (the
         // positioning affects WHERE the noise field is sampled, not how
         // the depth-based responses read the ray).
-        float3 hazeWorldOffset = 0.0.xxx;
-        float3 moteWorldOffset = 0.0.xxx;
+        float3 hazeMotionOffset = 0.0.xxx;
+        float3 moteMotionOffset = 0.0.xxx;
         // Uniform-coherent guard (the resolved Positioning Space is a
         // per-draw constant): a real branch skips the World Space
         // compensation pair entirely in View Space (the default) and
         // Screen Space instead of predicating the two
-        // EFX_Spatial_WorldOffset calls on every iteration.
+        // EFX_Spatial_MotionAnchorOffset calls on every iteration.
         if (positionSpace == 1)
         {
             // World Space (Motion-Anchored): compensate the noise sample
             // positions for camera motion so the dust pattern appears
             // world-anchored, each element scaled by its Camera Movement
-            // Response (the centralized EFX_Spatial_WorldOffset carries
+            // Response (the centralized EFX_Spatial_MotionAnchorOffset carries
             // the sub-pixel ease-in and the far-field damping).
-            hazeWorldOffset = EFX_Spatial_WorldOffset(motionUV, motionValid,
+            hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Haze_CameraResponse);
-            moteWorldOffset = EFX_Spatial_WorldOffset(motionUV, motionValid,
+            moteMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Mote_CameraResponse);
         }
         float3 hazePos = EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                                   marchDistance, hazeWorldOffset,
+                                                   marchDistance, hazeMotionOffset,
                                                    tanV, tanH);
         // Uniform-coherent dedup (the resolved Positioning Space is a
         // per-draw constant): the shared EFX_Spatial_MarchPosition reads its
-        // worldOffset argument ONLY in World Space (space 1) - in View Space
+        // motionOffset argument ONLY in World Space (space 1) - in View Space
         // (the default) and Screen Space both elements' offsets are provably
         // zero and both calls return the identical reconstruction, so the
         // mote position reuses the haze position there instead of repeating
@@ -1698,7 +1700,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
         // pixel, every frame the effect is on; bit-identical everywhere).
         float3 motePos = (positionSpace == 1)
             ? EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                        marchDistance, moteWorldOffset,
+                                        marchDistance, moteMotionOffset,
                                         tanV, tanH) + moteAdvect
             : hazePos + moteAdvect;
 
