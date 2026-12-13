@@ -121,6 +121,33 @@ sampler2D EFX_SSGI_GatherHistoryMetaPoint
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
+texture2D EchelonFX_SSGI_GatherRadiusHistory < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_SSGI_GatherRadiusHistoryPoint
+{
+    Texture = EchelonFX_SSGI_GatherRadiusHistory;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+
+// Per-frame radius emitted by the estimate MRT and copied into persistent
+// history after compositing. R = resolved radius, G = positioning-space id.
+texture2D EchelonFX_SSGI_GatherRadiusCurrent < pooled = true; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F;
+};
+sampler2D EFX_SSGI_GatherRadiusCurrentPoint
+{
+    Texture = EchelonFX_SSGI_GatherRadiusCurrent;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
 
 // Scene mip pyramid (the depth-damped RT / uber-RT lineage): the shared
 // EchelonFX_SceneMips texture declared once in EchelonFX_RayTracingSceneBus.fxh -
@@ -765,13 +792,11 @@ void EFX_SSGI_CameraTangentPair(bool frameworkActive, float frameworkFov,
     }
 }
 
-// Spatially stabilize the projected gather footprint without temporal
-// radius history. The center receiver has the strongest contribution; four
-// one-pixel neighbors contribute through a continuous bilateral weight in
-// log-depth space. This smooths small per-frame depth/offset changes while
-// strongly attenuating cross-surface mixing at real depth discontinuities.
-// Because the filter uses current-frame depth only, it cannot trail, ghost or
-// jump when a same-screen history sample no longer represents the receiver.
+// Spatially stabilize the projected gather footprint first, then apply a
+// motion-reprojected temporal response below. The center receiver has the
+// strongest contribution; four one-pixel neighbors contribute through a
+// continuous bilateral weight in log-depth space. This limits local depth
+// noise before temporal history tracks the same receiver across frames.
 float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSpace)
 {
     float baseRadius = EFX_SSGI_Radius * (1.0 + EFX_SSGI_Spread * 0.5);
@@ -819,6 +844,133 @@ float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSp
     return baseRadius * smoothedDepthScale;
 }
 
+
+// Motion-reproject the depth-projected gather radius. The radius history is
+// sampled at the previous receiver UV, never at the same display pixel. The
+// paired GatherHistoryMeta records validate previous receiver depth, frame tag,
+// epoch and metadata version; the radius texture's G channel rejects history
+// across Positioning Space changes. Missing/invalid motion falls back to the
+// current spatially-smoothed radius without temporal lag.
+float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
+                                    float currentRadius, int positionSpace)
+{
+    if (positionSpace == 2 || EFX_SSGI_CameraResponse <= 0.0
+        || EFX_SSGI_GatherResponseSpeed >= 1.0
+        || EFX_SSGI_FrameCount <= 1
+        || !EFX_Motion_Published(EFX_SSGI_FrameCount))
+        return currentRadius;
+
+    const float4 motion = EFX_Motion_Sample(uv);
+    const float confidenceThreshold = EFX_SSGI_OverrideMotion
+        ? EFX_SSGI_MotionConfidence : 0.05;
+    if (!EFX_Motion_IsValid(motion)
+        || EFX_Motion_Confidence(motion) < confidenceThreshold)
+        return currentRadius;
+
+    float2 previousUV = uv;
+    if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+        return currentRadius;
+
+    const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+    const float2 texelPosition = previousUV * frameSize - 0.5;
+    const float2 lowerTexel = (floor(texelPosition) + 0.5) / frameSize;
+    const float2 fraction = frac(texelPosition);
+    const float2 texelStep = ReShade::PixelSize;
+    const float2 uv00 = EFX_ClampUV(lowerTexel);
+    const float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+    const float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+    const float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
+
+    const float2 radius00 = tex2Dlod(EFX_SSGI_GatherRadiusHistoryPoint, float4(uv00, 0.0, 0.0)).rg;
+    const float2 radius10 = tex2Dlod(EFX_SSGI_GatherRadiusHistoryPoint, float4(uv10, 0.0, 0.0)).rg;
+    const float2 radius01 = tex2Dlod(EFX_SSGI_GatherRadiusHistoryPoint, float4(uv01, 0.0, 0.0)).rg;
+    const float2 radius11 = tex2Dlod(EFX_SSGI_GatherRadiusHistoryPoint, float4(uv11, 0.0, 0.0)).rg;
+    const float4 meta00 = tex2Dlod(EFX_SSGI_GatherHistoryMetaPoint, float4(uv00, 0.0, 0.0));
+    const float4 meta10 = tex2Dlod(EFX_SSGI_GatherHistoryMetaPoint, float4(uv10, 0.0, 0.0));
+    const float4 meta01 = tex2Dlod(EFX_SSGI_GatherHistoryMetaPoint, float4(uv01, 0.0, 0.0));
+    const float4 meta11 = tex2Dlod(EFX_SSGI_GatherHistoryMetaPoint, float4(uv11, 0.0, 0.0));
+
+    const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
+    const float expectedTag = EFX_FrameTag(previousFrame);
+    const float expectedEpoch = EFX_FrameEpoch(previousFrame);
+    const bool tap00Valid = abs(radius00.g - (float)positionSpace) < 0.25
+        && abs(meta00.g - expectedTag) < 0.25
+        && abs(meta00.b - expectedEpoch) < 0.25
+        && abs(meta00.a - 1.0) < 0.05
+        && meta00.r >= 0.0 && meta00.r < 0.99999;
+    const bool tap10Valid = abs(radius10.g - (float)positionSpace) < 0.25
+        && abs(meta10.g - expectedTag) < 0.25
+        && abs(meta10.b - expectedEpoch) < 0.25
+        && abs(meta10.a - 1.0) < 0.05
+        && meta10.r >= 0.0 && meta10.r < 0.99999;
+    const bool tap01Valid = abs(radius01.g - (float)positionSpace) < 0.25
+        && abs(meta01.g - expectedTag) < 0.25
+        && abs(meta01.b - expectedEpoch) < 0.25
+        && abs(meta01.a - 1.0) < 0.05
+        && meta01.r >= 0.0 && meta01.r < 0.99999;
+    const bool tap11Valid = abs(radius11.g - (float)positionSpace) < 0.25
+        && abs(meta11.g - expectedTag) < 0.25
+        && abs(meta11.b - expectedEpoch) < 0.25
+        && abs(meta11.a - 1.0) < 0.05
+        && meta11.r >= 0.0 && meta11.r < 0.99999;
+
+    // Motion widens the relative-depth envelope from 2.5% at rest to 10%
+    // during a fast pan. This remains a continuous per-tap rejection weight.
+    const float motionPixels = EFX_Motion_VelocityPixels(motion);
+    const float depthTolerance = lerp(0.025, 0.10,
+        saturate(motionPixels / 48.0));
+    const float receiverScale = max(receiverDepth, 0.02);
+    const float relativeDepth00 = abs(meta00.r - receiverDepth)
+        / max(receiverScale, max(meta00.r, 0.02));
+    const float relativeDepth10 = abs(meta10.r - receiverDepth)
+        / max(receiverScale, max(meta10.r, 0.02));
+    const float relativeDepth01 = abs(meta01.r - receiverDepth)
+        / max(receiverScale, max(meta01.r, 0.02));
+    const float relativeDepth11 = abs(meta11.r - receiverDepth)
+        / max(receiverScale, max(meta11.r, 0.02));
+    const float4 depthWeights = float4(
+        tap00Valid ? exp2(-relativeDepth00 / depthTolerance) : 0.0,
+        tap10Valid ? exp2(-relativeDepth10 / depthTolerance) : 0.0,
+        tap01Valid ? exp2(-relativeDepth01 / depthTolerance) : 0.0,
+        tap11Valid ? exp2(-relativeDepth11 / depthTolerance) : 0.0);
+    const float4 bilinearWeights = float4(
+        (1.0 - fraction.x) * (1.0 - fraction.y),
+        fraction.x * (1.0 - fraction.y),
+        (1.0 - fraction.x) * fraction.y,
+        fraction.x * fraction.y);
+    const float4 historyWeights = bilinearWeights * depthWeights;
+    const float support = dot(historyWeights, float4(1.0, 1.0, 1.0, 1.0));
+    if (support < 0.20)
+        return currentRadius;
+
+    const float previousRadius = (
+        radius00.r * historyWeights.x
+        + radius10.r * historyWeights.y
+        + radius01.r * historyWeights.z
+        + radius11.r * historyWeights.w) / max(support, EFX_EPSILON);
+
+    const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
+        ? EFX_SSGI_FrameTimeMs : 16.6667;
+    const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+    const float responseSpeed = clamp(EFX_SSGI_GatherResponseSpeed, 0.05, 1.0);
+    const float responseAlpha = saturate(1.0 - pow(1.0 - responseSpeed, frameScale));
+    const float confidenceRetention = smoothstep(
+        confidenceThreshold, min(confidenceThreshold + 0.4, 1.0),
+        EFX_Motion_Confidence(motion));
+    const float radiusFeedback = saturate(
+        (1.0 - responseAlpha)
+        * saturate(EFX_SSGI_CameraResponse)
+        * saturate(support)
+        * confidenceRetention);
+
+    // Log-space interpolation makes proportional radius changes transition
+    // smoothly as the receiver moves through the camera's perspective field.
+    return exp2(lerp(
+        log2(max(currentRadius, EFX_EPSILON)),
+        log2(max(previousRadius, EFX_EPSILON)),
+        radiusFeedback));
+}
+
 // Apply a fixed smooth transition around the shared depth-acceptance threshold.
 // The former per-effect shadow feather/influence sliders duplicated the shared
 // depth-rejection control and made the gather response harder to tune.
@@ -840,8 +992,11 @@ float EFX_SSGI_GatherDepthWeight(float depthWeight, float rejectThreshold)
 // 6 hands its intermediates through the same payload slots, and the composite
 // pass renders them directly.
 // ---------------------------------------------------------------------------
-void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out float4 payloadOut : SV_Target0, out float2 normalOut : SV_Target1)
+void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out float4 payloadOut : SV_Target0, out float2 normalOut : SV_Target1, out float2 radiusOut : SV_Target2)
 {
+    // Invalid by default. The deterministic gather publishes its resolved
+    // radius and positioning-space id after the current-frame radius is computed.
+    radiusOut = float2(0.0, -1.0);
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
     // values published by the "EchelonFX | Framework" effect apply. When the
@@ -1447,6 +1602,9 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         // a fixed, edge-aware spatial blend. The original gather directions,
         // quality-selected tap count and radiance weights remain unchanged.
         float depthRadius = EFX_SSGI_SmoothedGatherRadius(uv, centerDepth, positionSpace);
+        if (!rtEnableResolved)
+            depthRadius = EFX_SSGI_TemporalGatherRadius(uv, centerDepth, depthRadius, positionSpace);
+        radiusOut = float2(depthRadius, (float)positionSpace);
         // View-space normal reconstruction and the hemisphere projection run
         // on the shared estimator geometry hoisted above (the
         // HBAO/GTAO/SSIL lineage): the receiver normal projects samples onto
@@ -2469,6 +2627,32 @@ float4 EFX_SSGI_GatherStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 
 // Store the receiver depth and frame identity paired with the radiance history.
 // The epoch prevents a wrapped frame tag from accepting stale history.
+// Persist the exact radius used by the estimate pass. This pass reads the
+// transient MRT and writes a distinct history texture, avoiding read/write
+// feedback on the persistent radius history sampled by the next frame.
+float4 EFX_SSGI_GatherRadiusStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(
+        EFX_SSGI_OverrideRT, frameworkActive, EFX_Kernel_Texel(7), EFX_Kernel_Texel(8),
+        EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    const float4 current = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float2 radius = tex2Dlod(EFX_SSGI_GatherRadiusCurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
+
+    const bool valid = !rtState.enabled && EFX_SSGI_CameraResponse > 0.0
+        && EFX_SSGI_GatherResponseSpeed < 1.0
+        && EFX_SSGI_FrameCount > 0 && debugMode != 6
+        && current.a > 0.0 && radius.r > 0.0
+        && radius.g >= 0.0 && radius.g <= 2.0;
+    if (!valid)
+        return float4(0.0, -1.0, 0.0, 0.0);
+
+    return float4(radius, 0.0, 1.0);
+}
+
 float4 EFX_SSGI_GatherStoreMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -2568,7 +2752,7 @@ technique EchelonFX_GlobalIllumination <
 >
 {
     pass SSGISceneCopy { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; GenerateMipMaps = true; }
-    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget0 = EFX_SSGI_Temporal; RenderTarget1 = EchelonFX_USRR_NormalCurrent; }
+    pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget0 = EFX_SSGI_Temporal; RenderTarget1 = EchelonFX_USRR_NormalCurrent; RenderTarget2 = EchelonFX_SSGI_GatherRadiusCurrent; }
     pass SSGIUSRRResolve
     {
         VertexShader = PostProcessVS;
@@ -2582,5 +2766,6 @@ technique EchelonFX_GlobalIllumination <
     pass SSGIUSRRStoreNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreNormalPS; RenderTarget = EchelonFX_SSGI_USRR_HistoryNormal; }
     pass SSGIStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StorePS; RenderTarget = EFX_SSGI_History; }
     pass SSGIGatherStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherStorePS; RenderTarget = EchelonFX_SSGI_GatherHistory; }
+    pass SSGIGatherStoreRadius { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherRadiusStorePS; RenderTarget = EFX_SSGI_GatherRadiusHistory; }
     pass SSGIGatherStoreMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherStoreMetaPS; RenderTarget = EchelonFX_SSGI_GatherHistoryMeta; }
 }
