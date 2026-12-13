@@ -2766,6 +2766,6 @@ technique EchelonFX_GlobalIllumination <
     pass SSGIUSRRStoreNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRStoreNormalPS; RenderTarget = EchelonFX_SSGI_USRR_HistoryNormal; }
     pass SSGIStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_StorePS; RenderTarget = EFX_SSGI_History; }
     pass SSGIGatherStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherStorePS; RenderTarget = EchelonFX_SSGI_GatherHistory; }
-    pass SSGIGatherStoreRadius { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherRadiusStorePS; RenderTarget = EFX_SSGI_GatherRadiusHistory; }
+    pass SSGIGatherStoreRadius { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherRadiusStorePS; RenderTarget = EchelonFX_SSGI_GatherRadiusHistory; }
     pass SSGIGatherStoreMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_GatherStoreMetaPS; RenderTarget = EchelonFX_SSGI_GatherHistoryMeta; }
 }
