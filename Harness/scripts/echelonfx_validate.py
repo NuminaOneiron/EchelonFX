@@ -3069,7 +3069,7 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
         if eid == "EchelonFX_Reflections":
             linear_quality = re.search(
-                r"else if \\(impl == 2\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}",
+                r"else if \(impl == 2\)\s*\{(?P<body>.*?)\n\s*\}",
                 src, re.S,
             )
             check(linear_quality is not None
@@ -5332,14 +5332,14 @@ def validate(root: Path) -> dict[str, Any]:
                 else ""
             )
             stable_map_match = re.search(
-                r"int\\s+" + re.escape(stable_map_name) + r"\\s*\\(\\s*\\)\\s*\\{(?P<body>.*?)\\n\\}",
+                r"int\s+" + re.escape(stable_map_name) + r"\s*\(\s*\)\s*\{(?P<body>.*?)\n\}",
                 src, re.S,
             ) if stable_map_name else None
             if stable_map_match is not None:
                 stable_map = {
                     int(ui_index): int(stable_index)
                     for ui_index, stable_index in re.findall(
-                        r"case\\s+(\\d+)\\s*:\\s*return\\s+(\\d+)\\s*;",
+                        r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;",
                         stable_map_match.group("body"),
                     )
                 }
