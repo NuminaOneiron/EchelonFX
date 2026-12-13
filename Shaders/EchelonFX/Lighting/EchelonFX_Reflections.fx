@@ -1157,7 +1157,7 @@ float2 EFX_SSR_ViewSpaceToUV(float3 view_pos, float tanHalfFOVY, float tanHalfFO
 // DOWN the screen and z in FAR-PLANE UNITS - every one of its constants (the
 // 0.1 lift, the 1-unit DDA cells, the x320 thickness window, the +50
 // behind-clause, the screen-diagonal march cap, the 16-unit normal retry) is
-// written in those units. Keeping z in normalized depth rather than far-plane units, which divided
+// written in those units. Keeping z normalized instead of converting it to far-plane units would scale
 // every z magnitude by FAR (~1000x) and degenerated the hit windows: the x320
 // window grew past the entire depth range at depth > ~0.2, so window 3 always
 // passed and the mixed-unit distances admitted anything.
@@ -1688,7 +1688,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     // because the region factor scales the whole composite layer.
     if (s.surfaceGate <= 0.0) return result;
     // REFERENCE: dynamicRayLengthNormalized = min(RAY_LENGTH_SCALE * depth, 1.0 - depth).
-    // The shared slider is the SCALE , so the shipped default reproduces
+    // The shared slider supplies the reach scale, so the shipped default reproduces
     // RAY_LENGTH_SCALE = 9 exactly.
     float dynamicRayLengthNormalized = min(SSR_STOCHASTIC_RAY_LENGTH_SCALE * s.rayLengthScale * s.centerDepth,
                                            1.0 - s.centerDepth);
@@ -2026,7 +2026,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
     float hitAlpha = 0.0;
     float2 hitUV = s.uv;
     float hitDistance = 0.0;
-    // The stride's own z travel is the reference band's floor .
+    // The stride's own z travel sets the reference band's minimum thickness.
     float strideZ = abs(stepBase * reflectDir.z);
 
     [loop] for (int i = 0; i < s.maxSteps; i++)
@@ -2041,7 +2041,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
             {
                 float sampleDepth = EFX_SSR_DepthToSpace(sampleDepthRaw, s.nearRatio, s.diffRatio);
                 float diffFromBand = rayPos.z - sampleDepth;
-                // REFERENCE: DepthThickness * rayPos.z, floored by the stride .
+                // REFERENCE: DepthThickness * rayPos.z, with the stride as its minimum.
                 float thickness = max(SSR_LINEAR_DEPTH_THICKNESS * rayPos.z, strideZ * SSR_LINEAR_BAND_STRIDE_SCALE) * s.thicknessScale;
                 if (diffFromBand > 0.0 && diffFromBand < thickness)
                 {
@@ -2112,7 +2112,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
     // keeping the control functional for this core without shifting the
     // reference default.
     float jitterAmt = SSR_EXPONENTIAL_JITTER_BASE + max(s.roughness - SSR_EXPONENTIAL_JITTER_NEUTRAL, 0.0) * SSR_EXPONENTIAL_JITTER_ROUGHNESS;
-    // // The shared temporal phase combines the reference's per-pixel phase is a frame-stable Bayer value
+    // The shared temporal phase retains the reference's frame-stable per-pixel Bayer phase
     // (`jitter = bayer(vpos, 3) - 0.5`); the shared stratified phase replaces
     // the decorrelation source while the Bayer term keeps modulating the
     // stride. The fused term averages the two sources, keeping the reference's
@@ -2279,7 +2279,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
     // REFERENCE: bias = -position.z * rcp(FAR_PLANE) - a normalized-depth form,
     // compared against a METRIC Check. Converting the whole band to normalized
     // units (bias and floor alike) preserves the same physical window. The
-    // reach scale multiplies the STRIDE only (the shared reach contract) - scaling the
+    // The reach scale multiplies the STRIDE only; scaling the
     // acceptance bias would silently couple the hit band to Ray Length.
     float oneMeter = EFX_SSR_OneMeterNormalized();
     float bias = -s.startPos.z * oneMeter;
@@ -2350,7 +2350,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
 // conservative DDA - no pyramid, no AO dependency), implemented
 // inside the reference's own pixel-scaled world (EFX_SSR_UVToPixelView /
 // EFX_SSR_PixelViewToScreen: y-down, z in far-plane units, FOV-corrected so
-// the space is exact metric view space). The earlier implementation marched a direction
+// the space is exact metric view space). The march direction
 // imported from the canonical space with only its y flipped - dropping the
 // Jacobian's ~1000x lateral scale - and kept z normalized, degenerating every
 // z-calibrated constant; together those two defects collapsed every ray's
@@ -2485,7 +2485,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     // REFERENCE: lightVector = normalize(reflect(targetWp, targetNormal)) - the
     // camera->receiver POSITION vector mirrored about the pixel-view normal.
     // Building the direction HERE (not importing it from the canonical space)
-    // is the core of the coordinate conversion: the two spaces share metric x/z but not
+    // is the core of the coordinate conversion: the two spaces share metric x/z but differ in
     // their y orientation or their lateral scale, and a bare
     // y-flip was the ~1000x error that collapsed every reflection toward the
     // screen centre.
@@ -2610,7 +2610,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
 
     // ---- The still-going-into-the-scene fallback ----------------------------
     // REFERENCE: `if (incrementVector.z > 0 && inScreen(...)) accept` -
-    // UNCONDITIONAL on any crossing (the earlier implementation's bisection gate was a
+    // UNCONDITIONAL on any crossing; a bisection gate
     // deviation that emptied the screen edges). A ray that leaves the screen
     // while still travelling into the scene reflects the exit region instead
     // of nothing, which is what makes the reference's edges read complete.
@@ -3137,7 +3137,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // implementation, including the ones whose reference expresses roughness through
 // its filter rather than through ray jitter.
 //
-// Coverage-weighted taps ( the reference family's principle: coverage lives in the
+// Coverage-weighted taps follow the reference family's principle: coverage lives in the
 // WEIGHT, never in the COLOR). A miss tap publishes radiance 0 with coverage 0;
 // the previous depth+color bilateral gave such taps their full depth weight, so
 // they dragged the neighborhood average toward black exactly where hits are
