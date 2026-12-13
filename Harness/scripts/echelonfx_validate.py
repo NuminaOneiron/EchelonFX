@@ -4151,7 +4151,7 @@ def validate(root: Path) -> dict[str, Any]:
             # consecutiveMisses, jittered-start, and K-interval bisection
             # checks below validated the now-removed EFX_RT_MarchScreen and
             # are retired with it.
-            # Round 33 regression pins: the 5 safe-high-impact research items.
+            # Albedo modulation regression pins: the 5 safe-high-impact research items.
             # Each helper must be present + the temporal resolve must carry the
             # history flooring + Catmull-Rom sharpening.
             check("float EFX_AlbedoConfidence(float3 centerColor, float2 uv)" in rt_gi_source
@@ -4381,17 +4381,17 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_RayTracingTemporal.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
             check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and "return clamp(payload, clampLo, clampHi);" in rt_temporal_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
-            # Round-3 temporal refinement contract: the moments mode and the
+            # Temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
             check("sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0))" in rt_temporal_src and "EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the variance-moments clamp mode must be the guarded mean -/+ gamma*sigma box (the fp-negative moment residual is clamped before the sqrt, the BaBa_GI firefly cure)")
             check("float feedback = historyWeight * saturate(weightSum);" in rt_temporal_src and "feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0," in rt_temporal_src and "feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;" in rt_temporal_src,
-                  "EchelonFX_RayTracing.fxh: the temporal feedback must be the caller's History Weight ceiling scaled by the resample support and the optional adaptive-feedback / motion-decay modulations (defaults reduce to the round-2 EMA form bit-identically)")
+                  "EchelonFX_RayTracingTemporal.fxh: the caller's History Weight bounds feedback, scaled by accepted resample support and optional adaptive-feedback / motion-decay factors")
             check("abs(history.r - currentPayload.r)" in rt_temporal_src and "? abs(history.r - currentPayload.r)" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the divergence signal must compare the payload channel only for the RG16F layout (its green channel carries the frame tag, not payload data)")
             check("length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT))" in rt_temporal_src,
                   "EchelonFX_RayTracing.fxh: the motion-decay distance must be measured in pixels through the canonical PreviousUV delta convention (uv + motion.rg), scaled inside the length so the result stays scalar")
-            # GGX VNDF helper (the round-3 SSR glossy port): the simplified
+            # GGX VNDF helper (the shared SSR glossy-sampling helper): the simplified
             # destination-domain construction lives here exactly once.
             check("float3 EFX_RT_VNDFNormal(float2 xi, float3 viewTowardCamera, float3 normal, float alpha)" in rt_gi_source and "float3 t2 = cross(vh, t1);" in rt_gi_source and "(1.0 - s) * sqrt(max(0.0, 1.0 - t1c * t1c)) + s * t2s" in rt_gi_source,
                   "EchelonFX_RayTracing.fxh: the VNDF sample must be the shared simplified destination-domain Heitz construction (all-float, SM3-safe, built on the shared tangent frame)")
@@ -4571,7 +4571,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(p >= 0 for p in mv_positions) and mv_positions == sorted(mv_positions),
                   f"{eid}: the Motion Vectors group must sit between Depth Buffer and Debanding & Dithering")
             check(src.count('ui_category = "Motion Vectors"') >= 6,
-                  f"{eid}: the Motion Vectors group must carry at least its six consumer-side settings (Override Motion Vectors, Motion Confidence Threshold, History Weight, History Clamp, Adaptive Feedback, Motion Decay - the round-3 temporal refinement controls; the Round 33 opt-in temporal quality sliders - Oklab Temporal Blend, Catmull-Rom History - are additional members of this group)")
+                  f"{eid}: the Motion Vectors group must carry its six consumer-side controls: Override Motion Vectors, Motion Confidence Threshold, History Weight, History Clamp, Adaptive Feedback and Motion Decay; Oklab Temporal Blend and History Sharpening are additional quality controls")
             check(re.search(r"uniform\s+bool\s+" + pfx + r"OverrideMotion\s*<[^>]*ui_label = \"Override Motion Vectors\"[^>]*>\s*=\s*false\s*;", src, re.S) is not None,
                   f"{eid}: Override Motion Vectors must default to off (inherit the provider's published validity and publish-side confidence gate)")
             check(re.search(r"uniform\s+float\s+" + pfx + r"MotionConfidence\s*<[^>]*ui_min\s*=\s*0\.0;[^>]*ui_max\s*=\s*1\.0;[^>]*>\s*=\s*0\.5\s*;", src, re.S) is not None,
@@ -4593,14 +4593,14 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the consumer confidence threshold must apply only while Override Motion Vectors is enabled (the -1 sentinel selects the contract default)")
             check(re.search(r"lerp\([^,]+,\s*history\.(?:rgb|r),\s*history\.a\)", src) is not None,
                   f"{eid}: the temporal blend must use the shared resolve's final feedback factor (History Weight scaled by the resample support and the optional adaptive/motion modulations inside the shared helper - a rejected history degrades to the current-frame estimate)")
-            # Round-3 temporal refinement controls (per-effect, neutral by
-            # default: the shipped defaults reduce to the round-2 EMA form).
+            # Temporal refinement controls (per-effect, neutral by
+            # default: the shipped defaults reduce to the base history blend).
             check(re.search(r"uniform\s+int\s+" + pfx + r"HistoryClamp\s*<[^>]*ui_items\s*=\s*\"" + re.escape(clamp_items) + r"\"[^>]*>\s*=\s*0\s*;", src, re.S) is not None,
                   f"{eid}: the History Clamp selector must carry exactly its documented box modes ({clamp_items!r}) and default to Padded Range (the validated baseline; the YCoCg mode is meaningful for RGB radiance payloads only - the scalar AO occlusion keeps the two-box contract)")
             check(re.search(r"uniform\s+float\s+" + pfx + r"AdaptiveFeedback\s*<[^>]*ui_min\s*=\s*0\.0;[^>]*ui_max\s*=\s*1\.0;[^>]*>\s*=\s*0\.0\s*;", src, re.S) is not None,
-                  f"{eid}: the Adaptive Feedback gain must span 0-1 and default to 0 (the fixed round-2 EMA)")
+                  f"{eid}: the Adaptive Feedback gain must span 0-1 and default to 0 (the fixed base history blend)")
             check(re.search(r"uniform\s+float\s+" + pfx + r"MotionDecay\s*<[^>]*ui_min\s*=\s*0\.0;[^>]*ui_max\s*=\s*1\.0;[^>]*>\s*=\s*0\.0\s*;", src, re.S) is not None,
-                  f"{eid}: the Motion Decay gain must span 0-1 and default to 0 (the fixed round-2 EMA)")
+                  f"{eid}: the Motion Decay gain must span 0-1 and default to 0 (the fixed base history blend)")
             check(re.search(re.escape(pfx) + r"HistoryClamp\)", src) is not None,
                   f"{eid}: the store clamp must route the History Clamp selector's full mode value into the shared clamp (the int mode parameter - Padded Range 0 / Variance Moments 1 / YCoCg Variance 2 where exposed)")
             # Store-pass tag contract: frame-tagged history; diagnostic frames
@@ -4847,7 +4847,7 @@ def validate(root: Path) -> dict[str, Any]:
             # the catalog category must mirror it.
             check(src.count('ui_category = "Ambient Occlusion"') == 25,
                   f"{eid}: the Ambient Occlusion parent category must contain the 25 current declarations: four primary controls, six Camera Projection declarations, five Depth & Edge Protection declarations, seven Radius & Kernel Geometry declarations and three Composite Response declarations")
-            # Round 33 regression pin: the Luminance Protection slider (the
+            # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
             # term in extreme-luminance regions (lumExtreme = luma^2 + (1-luma)^2,
@@ -5012,7 +5012,7 @@ def validate(root: Path) -> dict[str, Any]:
             bypass_pos = src.find("const bool giActive = region > 0.0;")
             check(gate_pos >= 0 and bypass_pos > gate_pos, f"{eid}: the region gate must resolve before the estimator through the pre-sampled-depth form (bit-identical, no duplicated depth fetch), with the uniform-coherent Intensity/Debug activity folded into the presence factor so the stored region is zero wherever the effect cannot contribute")
             check(bypass_pos >= 0, f"{eid}: the estimator must be gated by the resolved region (uniform-coherent Intensity half + dynamic depth-range/sky halves) while the effect-specific diagnostic (6) keeps the full path inside the live region")
-            # Round 33: the composite now carries the opt-in albedo modulation
+            # Albedo modulation: the composite now carries the opt-in albedo modulation
             # (the Zenteon TurboGI Albedont lineage): the GI payload is scaled
             # by the albedo confidence before the Intensity multiply. At
             # AlbedoExtraction=0 (the default) albedoConf=1 (bit-identical to
