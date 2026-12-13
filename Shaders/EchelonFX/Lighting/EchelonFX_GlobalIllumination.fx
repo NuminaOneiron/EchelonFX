@@ -270,16 +270,16 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
 
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls how strongly motion-reprojected gather history\n"
-        "stabilizes the indirect lighting during camera or scene\n"
-        "movement. 0 uses only the current-frame estimate; higher\n"
-        "values retain more validated history for smoother motion.\n"
+        "stabilizes indirect lighting during camera pans, camera\n"
+        "rotation and moving-object motion. 0 uses the current-frame\n"
+        "estimate; higher values retain more validated history.\n"
         "Requires fresh Framework motion vectors."; > = 0.85;
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather Geometry & Radiance Response"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
-        "configure the gather footprint, temporal response speed,\n"
-        "adaptive scene-change rejection, gathered-radiance saturation\n"
-        "and emitter selection. Primary Strength and Intensity remain\n"
-        "above this subgroup."; > = 0;
+        "configure the gather footprint, temporal response speed and\n"
+        "frequency, motion and optional mouse-input adaptation, scene-\n"
+        "change rejection, gathered-radiance saturation and emitters.\n"
+        "Primary Strength and Intensity remain above this subgroup."; > = 0;
 
 uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
         "Base gather radius in normalized screen units, calibrated\n"
@@ -305,6 +305,25 @@ uniform float EFX_SSGI_GatherChangeSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "radiance changes. Higher values react faster to new lighting,\n"
         "disocclusions and scene changes, reducing trails; lower values\n"
         "favor longer, smoother transitions on stable surfaces."; > = 0.65;
+
+// Temporal response-rate multiplier. The estimate still runs every frame;
+// this changes the convergence rate relative to elapsed frame time.
+uniform float EFX_SSGI_GatherUpdateFrequency < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Update Frequency"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.25; ui_tooltip =
+        "Scales the frame-time-normalized gather response rate. 0.25x\n"
+        "smooths transitions more slowly; 4.0x follows new estimates\n"
+        "more quickly. The shader continues updating every frame; this\n"
+        "controls temporal convergence frequency, not frame skipping."; > = 1.0;
+uniform float EFX_SSGI_GatherMotionSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Motion Sensitivity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Controls how strongly screen-space motion-vector velocity\n"
+        "widens the gather history's depth acceptance during camera\n"
+        "rotation, pans and moving-object motion. Higher values react\n"
+        "to smaller screen-space displacements."; > = 0.6;
+uniform float EFX_SSGI_GatherMouseResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Mouse Input Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Optional mouse-delta hint for games where mouse movement drives\n"
+        "the camera. It supplements, but does not replace, Framework\n"
+        "motion vectors. 0 ignores cursor movement; higher values make\n"
+        "the gather more tolerant of rapid input-driven screen motion."; > = 0.0;
+uniform float2 EFX_SSGI_MouseDelta < source = "mousedelta"; hidden = true; >;
 
 uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Saturation of the indirect light: 0 = achromatic\n"
@@ -542,10 +561,10 @@ uniform bool EFX_SSGI_OverrideRT < ui_category = "Ray Tracing"; ui_category_togg
         "Ray Tracing toggle.";  ui_category_closed = 1;> = false;
 uniform int EFX_SSGI_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Diffuse Rays\0Diffuse Rays + Hit Bounce\0Temporal Diffuse Rays\0Glossy VNDF Rays\0"; ui_tooltip =
         "Selects the stochastic indirect-light estimator. Diffuse\n"
-        "Rays are the base path; Hit Bounce adds a bounded\n"
-        "second-bounce neighborhood gather; Temporal Diffuse and\n"
-        "Glossy VNDF paths accumulate through shared motion vectors\n"
-        "and require the framework motion provider."; > = 0;
+        "Rays are the base path; Hit Bounce adds a bounded second\n"
+        "bounce; Temporal Diffuse and Glossy VNDF retain their\n"
+        "built-in history path. Temporal Denoising can extend the\n"
+        "same validated history to the first two implementations."; > = 0;
 uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Local override for the shared Ray Tracing ray march reach\n"
         "multiplier. Applies only while 'Override Ray Tracing' is\n"
@@ -556,9 +575,9 @@ uniform float EFX_SSGI_RTRayLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray 
 uniform int EFX_SSGI_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo"; ui_items = "Off\0Interleaved Gradient\0Blue Noise\0"; ui_tooltip =
         "Off disables temporal decorrelation and keeps the phase\n"
         "frame-stable. Interleaved Gradient selects the procedural\n"
-        "IGN phase and enables frame-to-frame golden-ratio\n"
-        "rotation. Blue Noise selects the shared blue-noise phase\n"
-        "and enables the same rotation."; > = 0;
+        "IGN phase; Blue Noise selects the shared high-pass-ranked\n"
+        "blue-noise phase. Both non-Off patterns rotate each frame\n"
+        "and are recommended with temporal denoising."; > = 2;
 uniform int EFX_SSGI_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below are implementation-specific advanced parameters that\n"
@@ -587,11 +606,15 @@ uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "when estimating indirect bounce. Requires Reflections to\n"
         "publish its history."; > = 0.0;
 uniform float EFX_SSGI_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Strength of the depth-aware bilateral spatial filter\n"
-        "applied to the temporally-resolved payload in the\n"
-        "composite stage (after temporal accumulation). Reduces the\n"
-        "per-pixel stochastic noise that causes jittering and\n"
-        "flickering when ray tracing is enabled."; > = 0.0;
+        "Strength of the depth-aware 3x3 bilateral filter applied\n"
+        "after temporal accumulation. It reduces residual ray noise\n"
+        "while rejecting taps across depth and radiance edges. 0\n"
+        "disables spatial filtering; the default is a light cleanup."; > = 0.35;
+uniform bool EFX_SSGI_RTTemporalDenoising < ui_category = "Ray Tracing"; ui_label = "Temporal Denoising"; ui_tooltip =
+        "Extends validated motion-reprojected history accumulation to\n"
+        "Diffuse Rays and Diffuse Rays + Hit Bounce. Temporal Diffuse\n"
+        "and Glossy VNDF retain their built-in history path. Uses the\n"
+        "History Weight and requires fresh Framework motion vectors."; > = true;
 uniform float EFX_SSGI_OklabDistance < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Oklab Distance Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual distance falloff: replaces the linear RGB\n"
         "distance falloff with an Oklab lightness-channel division\n"
@@ -643,11 +666,10 @@ uniform float EFX_SSGI_DepthRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "Low Depth-Weight Color threshold applies; with it on this\n"
         "local slider applies."; > = 0.02;
 
-// Motion Vectors group (consumer side of the shared framework provider; the
-// temporal implementations (Temporal Diffuse Rays, Glossy VNDF Rays) consume
-// the published vectors through
-// the canonical EchelonFX_Motion.fxh contract - no local re-estimation, and
-// no local override of the provider's Implementation or Quality).
+// Motion Vectors group (consumer side of the shared framework provider;
+// every temporal GI path consumes the published vectors through the
+// canonical EchelonFX_Motion.fxh contract - no local re-estimation, and no
+// local override of the provider's Implementation or Quality).
 uniform bool EFX_SSGI_OverrideMotion < ui_category = "Motion Vectors"; ui_category_toggle = 1; ui_label = "Override Motion Vectors"; ui_tooltip =
         "When enabled, this effect uses its own Motion Vectors\n"
         "settings (below) instead of the global settings published\n"
@@ -661,13 +683,12 @@ uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "estimate (which reads as more visible stochastic noise\n"
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
-        "How much of the previous-frame estimate the temporal\n"
-        "implementations (Temporal Diffuse Rays and Glossy VNDF\n"
-        "Rays) carry forward (the exponential-moving-average\n"
-        "history weight ceiling). Higher values resolve the\n"
-        "stochastic noise faster and further but trail genuine\n"
-        "lighting changes for roughly 1/(1 - weight) frames; 0\n"
-        "keeps only the current frame."; > = 0.85;
+        "How much validated previous-frame ray-traced radiance is\n"
+        "retained. Applies to all four RT implementations when\n"
+        "Temporal Denoising is enabled (the Temporal Diffuse and\n"
+        "Glossy VNDF modes always use history). Higher values reduce\n"
+        "stochastic noise but can trail real lighting changes; 0\n"
+        "uses only the current-frame ray estimate."; > = 0.85;
 uniform int EFX_SSGI_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
@@ -685,8 +706,8 @@ uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Moti
         "that moves the history fetch far across the frame (256 px\n"
         "or more at full gain) receives no history at all, cutting\n"
         "the smear trails a noisy vector leaves on fast pans. 0\n"
-        "keeps the fixed EMA (default). Applies to the temporal\n"
-        "implementations only."; > = 0.0;
+        "keeps the fixed EMA (default). Applies to every RT mode\n"
+        "that has temporal denoising active."; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Perceptual temporal blending: interpolates the\n"
         "current-frame GI estimate with the reprojected history in\n"
@@ -845,6 +866,29 @@ float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSp
 }
 
 
+// Resolve motion activity from the framework's screen-space flow plus an
+// optional ReShade mouse-delta hint. Motion vectors remain authoritative;
+// mouse input only widens the tolerance when the game camera is mouse-driven.
+float EFX_SSGI_GatherMotionActivity(float motionPixels, float mouseActivity)
+{
+    const float motionThreshold = lerp(96.0, 16.0,
+        saturate(EFX_SSGI_GatherMotionSensitivity));
+    const float vectorActivity = saturate(motionPixels / max(motionThreshold, 1.0));
+    return max(vectorActivity, saturate(mouseActivity));
+}
+
+// Frame-time-normalized temporal response. The frequency control scales the
+// convergence rate without skipping estimate passes or introducing frame
+// cadence changes.
+float EFX_SSGI_GatherResponseFrameScale()
+{
+    const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
+        ? EFX_SSGI_FrameTimeMs : 16.6667;
+    const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+    return clamp(frameScale
+        * clamp(EFX_SSGI_GatherUpdateFrequency, 0.25, 4.0), 0.25, 4.0);
+}
+
 // Motion-reproject the depth-projected gather radius. The radius history is
 // sampled at the previous receiver UV, never at the same display pixel. The
 // paired GatherHistoryMeta records validate previous receiver depth, frame tag,
@@ -852,7 +896,8 @@ float EFX_SSGI_SmoothedGatherRadius(float2 uv, float centerDepth, int positionSp
 // across Positioning Space changes. Missing/invalid motion falls back to the
 // current spatially-smoothed radius without temporal lag.
 float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
-                                    float currentRadius, int positionSpace)
+                                    float currentRadius, int positionSpace,
+                                    float mouseMotionActivity)
 {
     if (positionSpace == 2 || EFX_SSGI_CameraResponse <= 0.0
         || EFX_SSGI_GatherResponseSpeed >= 1.0
@@ -915,10 +960,12 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
         && meta11.r >= 0.0 && meta11.r < 0.99999;
 
     // Motion widens the relative-depth envelope from 2.5% at rest to 10%
-    // during a fast pan. This remains a continuous per-tap rejection weight.
+    // during rapid screen motion. Sensitivity and optional mouse input tune
+    // when that widening engages; per-tap rejection still protects edges.
     const float motionPixels = EFX_Motion_VelocityPixels(motion);
-    const float depthTolerance = lerp(0.025, 0.10,
-        saturate(motionPixels / 48.0));
+    const float motionActivity = EFX_SSGI_GatherMotionActivity(
+        motionPixels, mouseMotionActivity);
+    const float depthTolerance = lerp(0.025, 0.10, motionActivity);
     const float receiverScale = max(receiverDepth, 0.02);
     const float relativeDepth00 = abs(meta00.r - receiverDepth)
         / max(receiverScale, max(meta00.r, 0.02));
@@ -949,9 +996,7 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
         + radius01.r * historyWeights.z
         + radius11.r * historyWeights.w) / max(support, EFX_EPSILON);
 
-    const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-        ? EFX_SSGI_FrameTimeMs : 16.6667;
-    const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+    const float frameScale = EFX_SSGI_GatherResponseFrameScale();
     const float responseSpeed = clamp(EFX_SSGI_GatherResponseSpeed, 0.05, 1.0);
     const float responseAlpha = saturate(1.0 - pow(1.0 - responseSpeed, frameScale));
     const float confidenceRetention = smoothstep(
@@ -1014,6 +1059,10 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
     float4 EFX_FW8RT = EFX_Kernel_Texel(8);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
+    const bool rtTemporalActive = rtEnableResolved
+        && (EFX_SSGI_RTTemporalDenoising
+            || EFX_SSGI_RTImplementation == 2
+            || EFX_SSGI_RTImplementation == 3);
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
@@ -1110,6 +1159,16 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         // only inside this branch, at the BrightnessAdaptive scaling and the
         // deterministic gather's centerLuma).
         float4 src = EFX_SampleColor(uv);
+        // The mousedelta source is a screen-pixel hint, not a camera-angle
+        // measurement. It is uniform across the draw and opt-in, so the
+        // default path avoids the input-dependent arithmetic altogether.
+        float mouseMotionActivity = 0.0;
+        if (EFX_SSGI_GatherMouseResponse > 0.0)
+        {
+            const float mouseReferencePixels = max((float)BUFFER_HEIGHT * 0.02, 2.0);
+            mouseMotionActivity = saturate(length(EFX_SSGI_MouseDelta)
+                / mouseReferencePixels) * saturate(EFX_SSGI_GatherMouseResponse);
+        }
         // ---------------------------------------------------------------
         // Shared estimator geometry (hoisted): the ray-traced branch, the
         // deterministic gather and the SSIL sub-stage all reconstruct the
@@ -1520,7 +1579,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             }
             rtHitFraction = hitCount / max((float)rtRays, 1.0);
             rtMeanHitT = hitTAccum / max(hitCount, 1.0);
-            if (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
+            if (rtTemporalActive)
             {
                 // Temporal Diffuse Rays and Glossy VNDF Rays: resolve the validated history
                 // through the shared motion-vector contract and blend it
@@ -1603,7 +1662,8 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         // quality-selected tap count and radiance weights remain unchanged.
         float depthRadius = EFX_SSGI_SmoothedGatherRadius(uv, centerDepth, positionSpace);
         if (!rtEnableResolved)
-            depthRadius = EFX_SSGI_TemporalGatherRadius(uv, centerDepth, depthRadius, positionSpace);
+            depthRadius = EFX_SSGI_TemporalGatherRadius(
+                uv, centerDepth, depthRadius, positionSpace, mouseMotionActivity);
         radiusOut = float2(depthRadius, (float)positionSpace);
         // View-space normal reconstruction and the hemisphere projection run
         // on the shared estimator geometry hoisted above (the
@@ -2044,8 +2104,9 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                 // to 10% during a fast pan. Per-tap weighting still fades
                 // mismatched receivers instead of accepting a binary surface test.
                 const float motionPixels = EFX_Motion_VelocityPixels(gatherMotion);
-                const float depthTolerance = lerp(0.025, 0.10,
-                    saturate(motionPixels / 48.0));
+                const float motionActivity = EFX_SSGI_GatherMotionActivity(
+                    motionPixels, mouseMotionActivity);
+                const float depthTolerance = lerp(0.025, 0.10, motionActivity);
                 const float receiverScale = max(centerDepth, 0.02);
                 const float relativeDepth00 = abs(meta00.r - centerDepth)
                     / max(receiverScale, max(meta00.r, 0.02));
@@ -2087,9 +2148,7 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                     const float changeExponent = lerp(2.0, 12.0,
                         saturate(EFX_SSGI_GatherChangeSensitivity));
                     const float changeRetention = exp2(-divergence * changeExponent);
-                    const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-                        ? EFX_SSGI_FrameTimeMs : 16.6667;
-                    const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+                    const float frameScale = EFX_SSGI_GatherResponseFrameScale();
                     const float responseSpeed = clamp(EFX_SSGI_GatherResponseSpeed, 0.05, 1.0);
                     const float responseAlpha = saturate(
                         1.0 - pow(1.0 - responseSpeed, frameScale));
@@ -2117,8 +2176,8 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
     float3 payload = (debugMode == 6)
         ? (rtEnableResolved
             ? float3(saturate(EFX_Luma(indirect) * 4.0),
-                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? temporalSupport : rtHitFraction,
-                     (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
+                     rtTemporalActive ? temporalSupport : rtHitFraction,
+                     rtTemporalActive ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
             : float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF))
         : indirect;
     payloadOut = float4(payload, region);
@@ -2585,7 +2644,11 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // Stochastic RT modes and the deterministic gather use separate temporal
     // histories; gather accumulation is motion-reprojected and independently gated.
     const bool temporalHistoryActive = rtEnableResolved
-        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3);
+        && (EFX_SSGI_RTTemporalDenoising
+            || EFX_SSGI_RTImplementation == 2
+            || EFX_SSGI_RTImplementation == 3)
+        && (EFX_SSGI_HistoryWeight > 0.0
+            || EFX_SSGI_OklabTemporal > 0.0);
     const bool historyValid = temporalHistoryActive
         && EFX_SSGI_FrameCount > 0 && debugMode != 6 && stored.a > 0.0;
     const float3 storedPayload = (historyValid)
