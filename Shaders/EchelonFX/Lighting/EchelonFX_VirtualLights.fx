@@ -1771,14 +1771,6 @@ float EFX_VL_OcclusionMarch(
 // Helper: one virtual light's contribution at a pixel (the shared
 // implementation consumed identically by all three lights)
 // ===========================================================================
-struct EFX_VL_LightResult
-{
-    float3 field;      // the colored illumination contribution
-    float  presence;   // the composite weight (fringe/grain/DD scoping)
-    float  visibility; // the occlusion resolution (debug view 9)
-    float3 glow;       // the volumetric in-scatter term (implementation 2)
-};
-
 void EFX_VL_EvaluateLight(
     bool enable, int space, float3 basePos, float2 anchorOffset,
     float3 color, float intensity, float size, float bloom, float scale,
