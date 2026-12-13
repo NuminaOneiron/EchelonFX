@@ -2997,7 +2997,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_Bloom", "EchelonFX_Diffusion", "EchelonFX_ColorTone",
             "EchelonFX_HDR",
             "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination",
-            "EchelonFX_VirtualLights", "EchelonFX_AtrousDenoiser",
+            "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_AtrousDenoiser",
             "EchelonFX_SpatialAA", "EchelonFX_SpatialDenoiser",
             "EchelonFX_TemporalStabilization",
         }
