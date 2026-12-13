@@ -3068,6 +3068,14 @@ def validate(root: Path) -> dict[str, Any]:
                       and defaults == [expected_default] * 3,
                       f"{eid}: {control} must have the same concise tooltip and zero default for all three lights")
         if eid == "EchelonFX_Reflections":
+            linear_quality = re.search(
+                r"else if \\(impl == 2\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}",
+                src, re.S,
+            )
+            check(linear_quality is not None
+                  and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality.group("body")
+                  and "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));" in linear_quality.group("body"),
+                  f"{eid}: Linear Trace Performance/Balanced/Quality/Ultra tiers must have distinct 16 / 32 / 32+2 / 32+4 workloads within the four-iteration bisection bound")
             reflection_source = src.casefold()
             ssr_annotations = {
                 name: annotation
