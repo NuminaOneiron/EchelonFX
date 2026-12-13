@@ -818,7 +818,7 @@ float EFX_SSGI_GatherDepthMotionScale(float4 motion)
 // previous-frame UV is incorrect during camera motion: that UV refers to a
 // different current-frame surface and can cause history to pop in and out.
 float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
-                                     float3 currentRadiance)
+                                     float3 currentRadiance, bool allowMotionReprojection)
 {
     const float4 rejected = float4(currentRadiance, 0.0);
     const float responseSpeed = clamp(EFX_SSGI_GatherOffsetResponseSpeed, 0.05, 1.0);
@@ -830,11 +830,11 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     // previous-depth validation below then continuously fades history where
     // camera movement has exposed a different surface.
     float2 previousUV = uv;
-    float motionTrust = 0.35;
+    float motionTrust = 0.5;
     float motionDepthScale = 1.0;
     float motionPixels = 0.0;
     bool motionReprojected = false;
-    if (EFX_Motion_Published(EFX_SSGI_FrameCount))
+    if (allowMotionReprojection && EFX_Motion_Published(EFX_SSGI_FrameCount))
     {
         const float4 motion = EFX_Motion_Sample(uv);
         const float confidenceThreshold = EFX_SSGI_OverrideMotion
@@ -935,9 +935,10 @@ float4 EFX_SSGI_GatherTemporalHistory(float2 uv, float receiverDepth,
     const float historyCeiling = min(saturate(EFX_SSGI_HistoryWeight),
         saturate(EFX_SSGI_GatherOffsetHistoryWeight));
     const float responseCeiling = 1.0 - responseAlpha;
+    const float cameraResponse = allowMotionReprojection
+        ? saturate(EFX_SSGI_CameraResponse) : 1.0;
     float feedback = min(historyCeiling, responseCeiling)
-        * saturate(EFX_SSGI_CameraResponse)
-        * saturate(weightSum) * saturate(motionTrust);
+        * cameraResponse * saturate(weightSum) * saturate(motionTrust);
 
     // Preserve the existing adaptive-feedback behavior: large radiance
     // changes reduce history influence so genuine lighting changes reconverge.
@@ -1971,15 +1972,18 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
         // vector-confidence, bounds and per-tap depth-rejection contract.
         // Screen Space stays display-fixed and skips surface reprojection.
         // Missing or invalid motion safely falls back to this frame's estimate.
-        if (!rtEnableResolved && positionSpace != 2
+        if (!rtEnableResolved
             && EFX_SSGI_GatherOffsetResponseSpeed < 1.0
             && EFX_SSGI_GatherOffsetHistoryWeight > 0.0
-            && EFX_SSGI_CameraResponse > 0.0
             && EFX_SSGI_HistoryWeight > 0.0
-            && EFX_SSGI_FrameCount > 0)
+            && EFX_SSGI_FrameCount > 0
+            && (positionSpace == 2 || EFX_SSGI_CameraResponse > 0.0))
         {
+            // Screen Space deliberately stays display-fixed and therefore
+            // uses same-screen temporal history. View/World Space allow the
+            // helper to reproject using valid Framework motion vectors.
             const float4 gatherHistory = EFX_SSGI_GatherTemporalHistory(
-                uv, centerDepth, indirect);
+                uv, centerDepth, indirect, positionSpace != 2);
             temporalSupport = gatherHistory.a;
             indirect = lerp(indirect, gatherHistory.rgb, gatherHistory.a);
         }
@@ -2587,7 +2591,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // with a positive response and history weight. Ray-traced temporal modes
     // continue to share the same radiance history and temporal store clamp.
     const bool deterministicGatherHistory = !rtEnableResolved
-        && positionSpace != 2 && EFX_SSGI_CameraResponse > 0.0
+        && (positionSpace == 2 || EFX_SSGI_CameraResponse > 0.0)
         && EFX_SSGI_HistoryWeight > 0.0
         && EFX_SSGI_GatherOffsetHistoryWeight > 0.0
         && EFX_SSGI_GatherOffsetResponseSpeed < 1.0;
