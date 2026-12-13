@@ -1295,8 +1295,12 @@ def validate(root: Path) -> dict[str, Any]:
     check(resizer_source_path.is_file(), "native efx_texresize source must exist")
     catalog_source = catalog_source_path.read_text(encoding="utf-8") if catalog_source_path.is_file() else ""
     resizer_source = resizer_source_path.read_text(encoding="utf-8") if resizer_source_path.is_file() else ""
-    check(re.search(r"(?m)^#define TOOL_VERSION\s+17\b", catalog_source) is not None,
-          "efx_catalog source version must be 17 for standard-header and atomic catalog generation")
+    catalog_source_version = re.search(r"(?m)^#define TOOL_VERSION\s+(\d+)\b", catalog_source)
+    check(catalog_source_version is not None
+          and isinstance(catalog_tool, dict)
+          and isinstance(catalog_tool.get("toolVersion"), int)
+          and int(catalog_source_version.group(1)) == catalog_tool["toolVersion"],
+          "efx_catalog source version must match catalogTool.toolVersion")
     check(re.search(r"(?m)^#define TOOL_VERSION\s+3\b", resizer_source) is not None,
           "efx_texresize source version must be 3 for general PNG optimization")
 
