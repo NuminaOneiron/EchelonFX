@@ -90,7 +90,7 @@ sampler2D EFX_SSGI_USRR_HistoryNormalPoint
 // ---------------------------------------------------------------------------
 // Temporal storage shared by the estimate, composite and history passes.
 // The RGBA16F pair stores current radiance/region and previous radiance/frame
-// tag. Deterministic View/World gather stabilization additionally uses the
+// tag. Deterministic view-space gather stabilization additionally uses the
 // full-resolution R16F depth history and a 1x1 RGBA16F frame/epoch record.
 // These persistent targets remain allocated while the technique is active;
 // together they use 18 bytes per full-resolution pixel, plus the 1x1 record.
@@ -253,20 +253,21 @@ uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_c
 
 // Camera projection is independent of the Ray Tracing enable switch: both the
 // deterministic gather and the optional ray-traced estimator share one
-// aspect-correct projection. World Space enables depth-validated temporal
+// aspect-correct projection. The View Space path can use depth-validated temporal
 // reprojection of the deterministic gather through the framework motion bus.
 uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "resolve the gather's positioning space and the camera\n"
         "projection shared by the deterministic and ray-traced\n"
         "estimators."; > = 0;
-uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0World Space (Motion-Anchored)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "Controls the deterministic gather footprint. View Space\n"
-        "and World Space use a depth-proportional footprint; both can\n"
-        "use fresh motion vectors to reproject and smooth gather\n"
-        "history. World Space is motion-anchored; View Space remains\n"
-        "camera-relative. Screen Space keeps the sample footprint\n"
-        "fixed on the display and skips motion reprojection."; > = 0;
+uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy World Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space uses a depth-proportional, camera-relative gather\n"
+        "footprint and can use depth-validated motion-reprojected\n"
+        "history. The middle entry is a legacy preset value retained\n"
+        "for compatibility; it is numerically identical to View Space\n"
+        "and does NOT reconstruct or anchor in 3D World Space. Screen\n"
+        "Space keeps the gather footprint fixed in display UV units\n"
+        "and skips deterministic gather motion reprojection."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
@@ -284,12 +285,14 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales motion-reprojected history for the deterministic\n"
-        "gather in View Space and World Space. 1 uses the selected\n"
-        "History Weight and Gather Response Speed; 0 uses only the\n"
-        "current-frame estimate. Requires valid, current-frame\n"
-        "Framework Motion Vectors and History Weight above 0. Has no\n"
-        "effect in Screen Space."; > = 1.0;
+        "Scales depth-validated motion-reprojected history for the\n"
+        "deterministic gather. This is temporal stabilization, not a\n"
+        "spatial coordinate transform. 1 uses the selected History\n"
+        "Weight and Gather Response Speed; 0 uses only the current-\n"
+        "frame estimate. Requires fresh, valid Framework Motion\n"
+        "Vectors and History Weight above 0. The legacy selector\n"
+        "value behaves exactly like View Space; Screen Space bypasses\n"
+        "deterministic gather motion reprojection."; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -623,7 +626,7 @@ uniform float EFX_SSGI_DepthRejectThreshold < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "local slider applies."; > = 0.02;
 
 // Motion Vectors group (consumer side of the shared framework provider; the
-// temporal RT implementations and deterministic gather in View/World Space
+// temporal RT implementations and deterministic view-space gather (including its legacy preset alias)
 // consume the published vectors through
 // the canonical EchelonFX_Motion.fxh contract - no local re-estimation, and
 // no local override of the provider's Implementation or Quality).
@@ -643,7 +646,7 @@ uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "Reference blend for the previous-frame estimate at 60 FPS.\n"
-        "The deterministic gather in View/World Space retimes this\n"
+        "The deterministic gather in View Space (including the legacy preset alias) retimes this\n"
         "weight with Gather Response Speed and current frame time;\n"
         "the temporal ray-tracing implementations use this value\n"
         "directly. Higher values resolve noise faster but can trail\n"
@@ -666,10 +669,10 @@ uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Moti
         "or more at full gain) receives no history at all, cutting\n"
         "the smear trails a noisy vector leaves on fast pans. 0\n"
         "keeps the fixed EMA (default). Applies to temporal ray\n"
-        "tracing and deterministic View/World Space gather history."; > = 0.0;
+        "tracing and deterministic View Space gather history (including the legacy preset alias)." ; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends validated temporal history in Oklab instead of\n"
-        "linear RGB for deterministic View/World gathers and the\n"
+        "linear RGB for deterministic view-space gathers (including the legacy preset alias) and the\n"
         "Temporal Diffuse Rays and Glossy VNDF estimators. 0 keeps\n"
         "linear blending; 1 uses full Oklab interpolation. It has\n"
         "no effect when History Weight is 0 or history is rejected."; > = 0.0;
@@ -1589,7 +1592,7 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // neighbor reach (1.5 full-scale -> 1.75x radius) without changing the
         // tap count or the Radius control's gather meaning. At Spread = 0 the
         // factor is 1.0 (bit-identical).
-        // View/World scale the radius by receiver depth to keep the
+        // View Space and the legacy preset slot share the same receiver-depth scale to keep the
         // reconstructed view-space reach consistent. Screen Space omits that
         // correction so the sampling footprint remains fixed on the display.
         float depthScale = (positionSpace == 2) ? 1.0 : rcp(max(centerDepth, 0.02));
@@ -2228,7 +2231,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): temporal
-    // ray-tracing implementations and deterministic View/World Space gather
+    // ray-tracing implementations and deterministic View Space gather (including its legacy preset alias)
     // read history back, so every other configuration stores the default
     // verbatim form and skips the clamp
     // neighborhood (uniform-coherent branch - no per-pixel divergence). The
