@@ -223,10 +223,9 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
 // beyond the CA sampling itself - the displaced-source modes reuse it for
 // their center (green) channel instead of re-fetching the same texel.
 // `spread` forwards to EFX_CA_Source (default 1.0 keeps the prior calibrated
-// displacement for existing callers). The `lens` and `scattering` parameters
-// are retained for backward compatibility but are DEPRECATED NO-OPS:
-// EFX_CA_Source ignores them; the lens shape is fixed and displaced samples
-// use direct back-buffer fetches.
+// displacement for existing callers). The `lens` and `scattering`
+// parameters remain in the function signature but are ignored. The lens
+// shape is fixed and displaced samples use direct back-buffer fetches.
 // Back-buffer wrapper of the shared CA source: the canonical form every
 // composite consumes (the displaced-source contract fetches the live back
 // buffer). EFX_CA_SourceEx is the identical implementation parameterized on
