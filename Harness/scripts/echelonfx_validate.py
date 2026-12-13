@@ -1956,6 +1956,15 @@ def validate(root: Path) -> dict[str, Any]:
           "AO Hi-Z and ray-march step arithmetic must use positive denominators (FXC X4008 regression)")
     check("int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples" in ao_source,
           "AO deterministic gather must keep an adaptive sample count of at least one")
+    check(ao_source.count("for (int stepG = 0; stepG < gtaoSteps; ++stepG)") == 2
+          and re.search(r"\\[\\s*loop\\s*\\]\\s*for\\s*\\(\\s*int\\s+stepG", ao_source) is None,
+          "GTAO adaptive step loops must not force FXC's loop attribute (X3557 regression)")
+
+    dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
+    dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
+    check("const int vertex = circle ? tap : (tap >> 1);" in dof_source
+          and "const int vertex = circle ? tap : (tap / 2);" not in dof_source,
+          "Polygonal Bokeh tap indexing must avoid runtime integer division (FXC X3556 regression)")
 
     temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
     temporal_source = temporal_path.read_text(encoding="utf-8") if temporal_path.is_file() else ""
