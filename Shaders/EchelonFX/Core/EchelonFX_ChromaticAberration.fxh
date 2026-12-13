@@ -61,9 +61,9 @@ int EFX_CA_ResolveImplementation(int selected)
         case 0: return 0; // None
         case 1: return 1; // RGB Shift
         case 2: return 2; // Radial Zoom
-        case 3: return 5; // Lens Profile
-        case 4: return 3; // Spectral Dispersion
-        case 5: return 4; // Spectral Fringe
+        case 3: return 3; // Spectral Dispersion
+        case 4: return 4; // Spectral Fringe
+        case 5: return 5; // Lens Profile
         default: return selected;
     }
 }

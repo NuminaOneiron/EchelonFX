@@ -29,3 +29,29 @@ void EFX_CameraProjection_TangentPair(
         tanV = tanH * rcp(aspect);
     }
 }
+
+
+// Project a circular receiver-tangent sampling disc into screen space.
+// The footprint contracts only along the receiver normal's screen projection;
+// a front-facing receiver remains unchanged. The 0.25 floor prevents the
+// footprint from collapsing at grazing angles and keeps tap positions stable.
+float EFX_CameraProjection_TangentFootprintScale(float3 receiverNormal, float2 sampleDirection)
+{
+    const float normalLengthSquared = dot(receiverNormal, receiverNormal);
+    const float directionLengthSquared = dot(sampleDirection, sampleDirection);
+    if (normalLengthSquared <= 1.0e-8 || directionLengthSquared <= 1.0e-8)
+        return 1.0;
+
+    const float3 normal = receiverNormal * rsqrt(normalLengthSquared);
+    const float2 direction = sampleDirection * rsqrt(directionLengthSquared);
+    const float normalScreenLengthSquared = dot(normal.xy, normal.xy);
+    if (normalScreenLengthSquared <= 1.0e-5)
+        return 1.0;
+
+    const float2 projectedNormal = normal.xy * rsqrt(normalScreenLengthSquared);
+    const float alignment = dot(direction, projectedNormal);
+    const float projectedWidthSquared = max(
+        1.0 - normalScreenLengthSquared * alignment * alignment,
+        0.0625);
+    return sqrt(projectedWidthSquared);
+}

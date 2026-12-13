@@ -162,7 +162,7 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 };
 
 // Tuning factor of the AO radius mapping applied in the estimate pass:
-// View Space and its legacy preset alias share a receiver-depth-scaled footprint; Screen Space keeps the
+// View Space and its Receiver-Tangent share a receiver-depth-scaled footprint; Screen Space keeps the
 // radius fixed in display UV units. Both paths use the same conservative cap
 // and scale factor to prevent near-field kernel inflation.
 
@@ -251,12 +251,12 @@ uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Am
         "the response of motion-reprojected ray-traced history.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Legacy Preset (same as View Space)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space uses a receiver-depth-scaled, camera-relative\n"
         "radius and allows validated motion-reprojected RT history.\n"
-        "The middle entry is a legacy preset value retained for\n"
-        "compatibility; its radius and history path are identical\n"
-        "to View Space and it does NOT reconstruct 3D World Space.\n"
+        "Receiver-Tangent projects the disc onto the receiver plane,\n"
+        "contracting taps along its screen-space normal at grazing\n"
+        "angles while preserving perspective-scaled radius.\n"
         "Screen Space keeps the radius fixed in display UV units and\n"
         "uses the current-frame RT estimate.\n"
         ""; > = 0;
@@ -284,7 +284,7 @@ uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Amb
         "spatial world-coordinate transform. 1 preserves the full\n"
         "History Weight; 0 uses only the current-frame estimate and\n"
         "skips motion-history sampling. Applies in View Space and\n"
-        "the legacy preset alias, not Screen Space. Deterministic AO\n"
+        "the Receiver-Tangent, not Screen Space. Deterministic AO\n"
         "remains current-frame only.\n"
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
@@ -1282,6 +1282,8 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
         float sinPhi = sin(phi);
         float cosPhi = cos(phi);
         float2 omega = float2(cosPhi, -sinPhi) * screenspaceRadius;
+        if (EFX_AO_PositioningSpace == 1)
+            omega *= EFX_CameraProjection_TangentFootprintScale(vsNormal, omega);
         float3 directionVec = float3(cosPhi, sinPhi, 0.0);
         float3 orthoDirectionVec = directionVec - (dot(directionVec, viewVecG) * viewVecG);
         float3 axisVec = EFX_SafeNormalize(cross(orthoDirectionVec, viewVecG));
@@ -1773,7 +1775,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // is active.
         float2 px = ReShade::PixelSize;
         float dl = 0.0, dr = 0.0, du = 0.0, dd = 0.0;
-        if (EFX_AO_IndoorOutdoor > 0.0 || rtEnableResolved
+        if (EFX_AO_IndoorOutdoor > 0.0 || rtEnableResolved || positionSpace == 1
             || (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8))
         {
             dl = EFX_SampleDepth(uv - float2(px.x, 0));
@@ -2227,6 +2229,23 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // Floored divisor hoisted out of the per-tap loops (bit-identical
             // value; the floor was re-derived for every HBAO+ tap).
             const float falloffWindowFloor = max(falloffWindow, EFX_EPSILON);
+            float3 aoFootprintNormal = float3(0.0, 0.0, 1.0);
+            if (positionSpace == 1 && !(EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8))
+            {
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
+                float3 footprintPosC = EFX_RT_ViewPos(uv, centerDepth, cameraTanV, cameraTanH);
+                float3 footprintPosL = EFX_RT_ViewPos(uv - float2(px.x, 0.0), dl, cameraTanV, cameraTanH);
+                float3 footprintPosR = EFX_RT_ViewPos(uv + float2(px.x, 0.0), dr, cameraTanV, cameraTanH);
+                float3 footprintPosU = EFX_RT_ViewPos(uv - float2(0.0, px.y), du, cameraTanV, cameraTanH);
+                float3 footprintPosD = EFX_RT_ViewPos(uv + float2(0.0, px.y), dd, cameraTanV, cameraTanH);
+                aoFootprintNormal = EFX_RT_NormalFromPositions(footprintPosC, footprintPosL, footprintPosR, footprintPosU, footprintPosD);
+                if (EFX_AO_NormalSmoothing > 0.0)
+                    aoFootprintNormal = EFX_SafeNormalize(lerp(aoFootprintNormal, EFX_AO_SmoothedNormalAt(uv), EFX_AO_NormalSmoothing));
+            }
             if (EFX_AO_Implementation == 5 || EFX_AO_Implementation == 6 || EFX_AO_Implementation == 7 || EFX_AO_Implementation == 8)
             {
                 // ---------------------------------------------------------
@@ -2371,6 +2390,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     {
                         float sliceAngle = ((float)s + hbaoNoise.x) * 3.14159265359 * hbaoSliceInv;
                         float2 sliceDir = float2(cos(sliceAngle), sin(sliceAngle));
+                        float sliceFootprintScale = (positionSpace == 1)
+                            ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, sliceDir) : 1.0;
                         // Multi-quad radial distribution: (t+0.5)/4
                         // places each tap at the midpoint of its
                         // quarter, so the four taps cover the full
@@ -2379,7 +2400,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         float maxHorizon = 0.0;
                         [loop] for (int t = 0; t < 4; ++t)
                         {
-                            float sampleRadius = ((float)t + 0.5) * 0.25 * radiusUV;
+                            float sampleRadius = ((float)t + 0.5) * 0.25 * radiusUV * sliceFootprintScale;
                             float2 sampleUV = uv + sliceDir * sampleRadius;
                             float sampleDepth = EFX_SampleDepth(sampleUV);
                             // Horizon angle from the depth difference
@@ -2419,11 +2440,15 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // Cache the cardinal depths because they are the first four AO taps anyway.
                 // Adaptive modes derive local geometric complexity from these same samples,
                 // so no additional depth reads are required for the decision.
+                float axisFootprintX = (positionSpace == 1)
+                    ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, float2(1.0, 0.0)) : 1.0;
+                float axisFootprintY = (positionSpace == 1)
+                    ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, float2(0.0, 1.0)) : 1.0;
                 float4 axisDepths = float4(
-                    EFX_SampleDepth(uv + float2(radiusUV, 0.0)),
-                    EFX_SampleDepth(uv - float2(radiusUV, 0.0)),
-                    EFX_SampleDepth(uv + float2(0.0, radiusUV)),
-                    EFX_SampleDepth(uv - float2(0.0, radiusUV)));
+                    EFX_SampleDepth(uv + float2(radiusUV * axisFootprintX, 0.0)),
+                    EFX_SampleDepth(uv - float2(radiusUV * axisFootprintX, 0.0)),
+                    EFX_SampleDepth(uv + float2(0.0, radiusUV * axisFootprintY)),
+                    EFX_SampleDepth(uv - float2(0.0, radiusUV * axisFootprintY)));
                 if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
                 {
                     float depthRange = max(max(abs(axisDepths.x - centerDepth), abs(axisDepths.y - centerDepth)),
@@ -2481,7 +2506,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     // the outer taps form a true second radial scale; the clamp keeps the
                     // discarded select operand in bounds for every i.
                     int dirIndex = (multiRadius > 0.5 && i >= 4) ? clamp(i - 4, 0, 11) : i;
-                    float2 sampleUV = uv + directions[dirIndex] * (radiusUV * radiusScale);
+                    float directionFootprint = (positionSpace == 1)
+                        ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, directions[dirIndex]) : 1.0;
+                    float2 sampleUV = uv + directions[dirIndex] * (radiusUV * radiusScale * directionFootprint);
                     float sampleDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i) : EFX_SampleDepth(sampleUV);
                     float3 samplePos = EFX_RT_ViewPos(sampleUV, sampleDepth, aoTanV, aoTanH);
                     float3 toSample = samplePos - aoPosC;

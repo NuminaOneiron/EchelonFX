@@ -502,16 +502,16 @@ uniform int EFX_Motion_Implementation <
     ui_category = "Motion Vectors";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "Same-Pixel Validation\0Quantized Quarter-Res\0Nine-Point Local Match\0Coarse-to-Fine Pyramid\0";
+    ui_items = "Same-Pixel Validation\0Nine-Point Local Match\0Coarse-to-Fine Pyramid\0Quantized Quarter-Res\0";
     ui_tooltip =
         "Active motion-vector estimator, ordered from simplest to\n"
         "most sophisticated: Same-Pixel Validation (no search),\n"
-        "Quantized Quarter-Res (reduced-resolution quantized flow),\n"
         "Nine-Point Local Match (bounded neighborhood with optional\n"
         "subpixel refinement), then Coarse-to-Fine Pyramid\n"
-        "(multi-resolution search and fine refinement).\n"
+        "(multi-resolution search and fine refinement), followed by\n"
+        "Quantized Quarter-Res (reduced-resolution quantized flow).\n"
         "";
-> = 2;
+> = 1;
 
 // Translate the ranked UI selection to its original motion-estimator ID.
 int EFX_Motion_ResolveImplementation()
@@ -520,9 +520,9 @@ int EFX_Motion_ResolveImplementation()
     switch (selected)
     {
         case 0: return 0;
-        case 1: return 3;
-        case 2: return 1;
-        case 3: return 2;
+        case 1: return 1;
+        case 2: return 2;
+        case 3: return 3;
         default: return selected;
     }
 }
@@ -744,13 +744,12 @@ uniform int EFX_Framework_CA <
     ui_category = "Chromatic Aberration";
     ui_label = "Implementation";
     ui_type = "combo";
-    ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0";
+    ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0";
     ui_tooltip =
         "Global chromatic-aberration style, applied across the frame.\n"
         "The selector is ordered from simpler channel displacement to\n"
-        "spectral sampling: None, RGB Shift, Radial Zoom, Lens\n"
-        "Profile,\n"
-        "Spectral Dispersion, and Spectral Fringe. Per-effect\n"
+        "spectral sampling: None, RGB Shift, Radial Zoom, Spectral\n"
+        "Dispersion, Spectral Fringe, then Lens Profile. Per-effect\n"
         "overrides\n"
         "use the same ordering and shared implementation mapping.\n"
         "";

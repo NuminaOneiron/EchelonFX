@@ -59,10 +59,10 @@ methods.
 // Angle Threshold, Reflection Source, Environment Color, Sky Fallback,
 // Source Brightness Limit and Reflection Brightness Threshold.
 //
-// Reflections : Camera Projection: Camera Field of View Source, Camera Field
-// of View and Field of View Axis.
+// Reflections : Camera Projection: Sampling Footprint, Camera Field of View
+// Source, Camera Field of View and Field of View Axis.
 //
-// Reflections : Ray Geometry & Sampling: Ray Length, Thickness Scale,
+// Ray Tracing : Advanced: Ray Length, Thickness Scale,
 // Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
 //
 // Reflections : Surface Reconstruction & Filtering: Detail, Detail Frame
@@ -342,6 +342,13 @@ uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "R
         "has no effect on the image.\n"
         ""; > = 0;
 
+uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space scales the roughness cone by the projected hit\n"
+        "distance. Receiver-Tangent contracts it along the receiver\n"
+        "normal projected into screen space. Screen Space uses a\n"
+        "fixed two-pixel reference footprint independent of hit\n"
+        "distance. This setting applies only when cone tracing is on."; > = 0;
+
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework uses\n"
         "the shared vertical field of view; Custom uses the local\n"
@@ -371,7 +378,7 @@ uniform int EFX_SSR_FieldOfViewAxis <
 > = 0;
 
 
-uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
+uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below configure ray reach, thickness, roughness and march\n"
         "sampling. Controls unused by the selected implementation\n"
@@ -1568,7 +1575,7 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
 // averaging would blur mirror reflections and alter radiance on distant hits;
 // roughness-cone sampling remains the explicit option for controlled blur.
 // ===========================================================================
-float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSource)
+float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSource, float3 receiverNormal)
 {
     float3 sceneColor = (pristineSource > 0.5)
         ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(hitUV), 0.0, 0.0)).rgb
@@ -1590,7 +1597,12 @@ float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSour
     float3 result = sceneColor;
     if (EFX_SSR_ConeTracing == 1 && EFX_RT_SceneMipsFresh((float)EFX_SSR_FrameCount))
     {
-        float hitScreenDist = length(hitUV - receiverUV) * max((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+        float2 hitDelta = hitUV - receiverUV;
+        float hitScreenDist = length(hitDelta) * max((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+        if (EFX_SSR_PositioningSpace == 1)
+            hitScreenDist *= EFX_CameraProjection_TangentFootprintScale(receiverNormal, hitDelta);
+        else if (EFX_SSR_PositioningSpace == 2)
+            hitScreenDist = 2.0;
         float rough2 = EFX_SSR_Roughness * EFX_SSR_Roughness;
         float coneLod = clamp(log2(max(hitScreenDist * rough2 * 4.0, 1.0)), 0.0, 5.0);
         if (coneLod > 0.0)
@@ -1789,7 +1801,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
 
     if (hitFound)
     {
-        float3 hitColor = EFX_SSR_FetchHitColor(finalUV, s.uv, s.pristineSource);
+        float3 hitColor = EFX_SSR_FetchHitColor(finalUV, s.uv, s.pristineSource, s.normal);
         float2 edgeFadeUV = abs(finalUV * 2.0 - 1.0);
         float edgeFade = saturate(1.0 - max(edgeFadeUV.x, edgeFadeUV.y));
         edgeFade = smoothstep(0.0, SSR_STOCHASTIC_EDGE_FADE_WIDTH, edgeFade);
@@ -1949,7 +1961,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
     float2 resultUV = hitUV;
     if (hitFound)
     {
-        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource);
+        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
         // REFERENCE: distFactor saturate(1 - length(hitPos - viewPos)/SSR_DIST_FADE)
         // with SSR_DIST_FADE = 10. The reference measures that length in its own
         // normalized-depth space, so the port uses the same space (no conversion).
@@ -2066,7 +2078,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
                             else prevPos = mid; // in front: advance the bracket
                         }
                     }
-                    hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource);
+                    hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
                     // REFERENCE: hitColor.a = 1 - (i / 32) - the distance proxy.
                     hitAlpha = 1.0 - (float(i) / SSR_LINEAR_STEP_COUNT);
                     hitDistance = length(rayPos - s.startPos);
@@ -2185,7 +2197,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
     float normalizedDistance = 0.0;
     if (hit)
     {
-        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource);
+        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
         // REFERENCE: fade = saturate(dot(scene.eyedir, ray.dir)) *
         //                    saturate(1 - dot(-scene.eyedir, scene.normal)).
         // Normal convention: the reference's
@@ -2322,7 +2334,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
     float mask = 0.0;
     if (hit)
     {
-        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource);
+        float3 hitColor = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
         // REFERENCE: FinalColor.a = a * FadeFac with
         // FadeFac = 1 - pow(depth, InvTonemapper(depthfade)). The composite owns
         // the shared depth fade, so the trace reports the hit itself; keeping the
@@ -2640,7 +2652,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     float hitDistance = 0.0;
     if (hitFound)
     {
-        spec = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource);
+        spec = EFX_SSR_FetchHitColor(hitUV, s.uv, s.pristineSource, s.normal);
         result.confidence = 1.0;
         hitDistance = length(hitWp - refWp);
     }
@@ -2696,7 +2708,7 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
     // audit surfaced; modes 2's constant fill never touches this fetch).
     float3 fallbackColor = (EFX_SSR_SkyFallback == 2)
         ? EFX_SSR_EnvironmentColor
-        : EFX_SSR_FetchHitColor(fallbackUV, s.uv, 1.0);
+        : EFX_SSR_FetchHitColor(fallbackUV, s.uv, 1.0, s.normal);
     result.radiance = fallbackColor;
     result.confidence = fallbackMask;
     result.hitUV = fallbackUV;
