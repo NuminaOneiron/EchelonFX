@@ -303,7 +303,7 @@ uniform int EFX_Dust_Haze_ColorHeader < ui_type = "radio"; ui_category = "Dust H
         "below resolve the haze palette, chroma adaptation and\n"
         "color response.\n"
         ""; > = 0;
-uniform int EFX_Dust_Haze_ColorPreset < ui_category = "Dust Haze"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_Dust_Haze_ColorPreset < ui_category = "Dust Haze"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use the\n"
         "haze Color control as the palette anchor.\n"
@@ -610,7 +610,7 @@ uniform int EFX_Dust_Mote_ColorHeader < ui_type = "radio"; ui_category = "Dust M
         "below resolve the particle palette, chroma adaptation and\n"
         "color response.\n"
         ""; > = 0;
-uniform int EFX_Dust_Mote_ColorPreset < ui_category = "Dust Mote"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_Dust_Mote_ColorPreset < ui_category = "Dust Mote"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use the\n"
         "mote Color control as the palette anchor.\n"

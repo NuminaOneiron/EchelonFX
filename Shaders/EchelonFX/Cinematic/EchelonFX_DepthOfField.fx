@@ -204,7 +204,7 @@ uniform float EFX_DOF_BokehScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth 
         "in both axes without changing the focus solve or the field\n"
         "classification."; > = 1.0;
 
-uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_DOF_BokehTintMode < ui_category = "Depth of Field"; ui_label = "Bokeh Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use Bokeh\n"
         "Tint as the palette anchor and affect only shaped\n"

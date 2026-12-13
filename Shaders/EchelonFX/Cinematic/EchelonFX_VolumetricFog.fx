@@ -336,7 +336,7 @@ uniform int EFX_Fog_ColorHeader < ui_type = "radio"; ui_category = "Volumetric F
         "below resolve the fog palette, chroma adaptation and color\n"
         "response.\n"
         ""; > = 0;
-uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_Fog_ColorPreset < ui_category = "Volumetric Fog"; ui_label = "Color Preset"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use the\n"
         "Fog Color control as the palette anchor.\n"

@@ -267,7 +267,7 @@ uniform float EFX_AL_AmbientDirtOverlay < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "driven by the light). Intermediate values blend the two\n"
         "paths."; > = 0.5;
 
-uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_AL_AmbientDirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Texture, Natural, Chroma, Chromaticity Luma, Luminance\n"
         "Hue, Source, Custom. Texture is the default. Chromaticity\n"
         "Luma uses source chromaticity at the Dirt Tint luma;\n"
@@ -384,7 +384,7 @@ uniform float EFX_AL_DirtShadowMode < __UNIFORM_SLIDER_FLOAT1 ui_category = "Len
         "sensor-dust shadow). Intermediate values (e.g. 0.5) mix\n"
         "both composite directions for a partial shadow response."; > = 0.0;
 
-uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_AL_DirtTintMode < ui_category = "Lens Dirt"; ui_label = "Color Tint Mode"; ui_type = "combo"; ui_items = "Texture\0Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Texture, Natural, Chroma, Chromaticity Luma, Luminance\n"
         "Hue, Source, Custom. Texture is the default. Chromaticity\n"
         "Luma uses source chromaticity at the Dirt Tint luma;\n"
@@ -456,7 +456,7 @@ uniform float EFX_AL_SpriteBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "L
         "sprite suppresses the flare field entirely; 2 = double\n"
         "brightness."; > = 1.0;
 
-uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_AL_SpriteTintMode < ui_category = "Lens Flare"; ui_label = "Sprite Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use\n"
         "Sprite Tint as the palette anchor."; > = 0;
@@ -837,7 +837,7 @@ uniform float EFX_AL_AnamorphicBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Le
         "and the individual shapes merge into one seamless,\n"
         "continuous streak."; > = 0.0;
 
-uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom"; ui_tooltip =
+uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
         "Custom. Natural is the default. The hybrid modes use\n"
         "Streak Tint as the palette anchor."; > = 0;
