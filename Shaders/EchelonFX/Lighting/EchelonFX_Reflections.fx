@@ -1537,10 +1537,11 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
     }
     else if (impl == 2) // Linear Trace: constant-stride mirror march (first hit wins; Quality and Ultra add the crossing bisection).
     {
-        // Every tier differs: 16 / 32 / 32+4 / 32+4. Performance and Balanced
-        // were identical (32 steps, no bisection at both) - a dead tier.
+        // Each tier has a distinct workload: Performance 16 steps, Balanced
+        // 32 steps, Quality 32 + 2 crossing refinements, Ultra 32 + 4.
+        // The refinement loop is statically bounded at four iterations.
         maxSteps = (quality == 0) ? 16 : 32;
-        binarySteps = (quality >= 2) ? 4 : 0;
+        binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));
     }
     else if (impl == 3) // Exponential: the exponential-stride reference's 20 steps / 3-4 refinements.
     {
