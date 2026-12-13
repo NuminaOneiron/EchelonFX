@@ -4195,17 +4195,6 @@ def validate(root: Path) -> dict[str, Any]:
                 check(src.find('#include "../Core/EchelonFX_RayTracingHiZ.fxh"') < src.find('#include "../Core/EchelonFX_RayTracingAO.fxh"'),
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             usrr_specs = {
-                "EchelonFX_GlobalIllumination": {
-                    "passes": ("SSGIEstimate", "SSGIUSRRResolve", "SSGIComposite",
-                               "SSGIUSRRStoreHistory", "SSGIUSRRStoreMeta",
-                               "SSGIUSRRStoreNormal"),
-                    "history": "EchelonFX_USRR_History",
-                    "history_meta": "EchelonFX_USRR_HistoryMeta",
-                    "normal_history": "EFX_SSGI_USRR_HistoryNormal",
-                    "normal_mode": "estimate_mrt",
-                    "normal_validation": True,
-                    "signed": False,
-                },
                 "EchelonFX_Reflections": {
                     "passes": ("SSREstimate", "SSRUSRRLayer", "SSRUSRRResolve",
                                "SSRUSRRComposite", "SSRUSRRStore"),
@@ -4286,7 +4275,7 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_USRR_DepthCompatibility(" in usrr_header_source,
                       "USRR Core: depth and optional receiver-normal validation must be centralized")
                 check("float4 EFX_USRR_Resolve(" not in usrr_header_source,
-                      "USRR Core: retired GI-only resolver must not coexist with the generic six-consumer resolver")
+                      "USRR Core: retired GI-only resolver must not coexist with the shared multi-consumer resolver")
 
                 pass_positions = [src.find("pass " + name) for name in spec["passes"]]
                 check(all(position >= 0 for position in pass_positions)
@@ -4302,8 +4291,7 @@ def validate(root: Path) -> dict[str, Any]:
                       and "RenderTarget0 = EchelonFX_USRR_Resolved" in src
                       and "RenderTarget1 = EchelonFX_USRR_Weights" in src,
                       f"{eid}: resolve must publish selected state and total weight through paired MRT outputs")
-                history_source = (usrr_header_source if eid == "EchelonFX_GlobalIllumination"
-                                  else src)
+                history_source = src
                 for history_name in (spec["history"], spec["history_meta"]):
                     check(re.search(r"texture2D\s+" + re.escape(history_name)
                                     + r"\s*<\s*pooled\s*=\s*false\s*;\s*>",
@@ -4349,18 +4337,6 @@ def validate(root: Path) -> dict[str, Any]:
                     check("0.0.xxx, motion, motionPublished" in src,
                           f"{eid}: volumetric resolver must disable surface-normal validation")
 
-                if eid == "EchelonFX_GlobalIllumination":
-                    check("texture2D EchelonFX_USRR_History < pooled = false; >" in usrr_header_source
-                          and "texture2D EchelonFX_USRR_HistoryMeta < pooled = false; >" in usrr_header_source,
-                          "Global Illumination: core persistent history and metadata must be explicitly non-pooled")
-                    check("reservoirState = EFX_USRR_ResolveCandidates(" in src
-                          and "float4 leftSample = 0.0.xxxx" in src
-                          and "float leftDepth = 1.0" in src,
-                          "Global Illumination: initialize optional spatial candidate state before its gather branch")
-                    check("SSGIEstimate" in src
-                          and "RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src
-                          and "SSGIUSRRStoreNormal" in src,
-                          "Global Illumination: the estimate MRT must publish current receiver normals and store their history")
                 if eid == "EchelonFX_Reflections":
                     check("float2 EFX_SSR_USRRNormalAt(" in src
                           and "RenderTarget1 = EFX_SSR_HitNormals" in src,
@@ -4934,62 +4910,69 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_CameraResponse" in src
                   and "EFX_SSGI_HistoryPoint, gatherMotion" in src,
                   f"{eid}: View/World deterministic gather must use validated motion reprojection")
-            check("EFX_SSGI_GatherOffsetMetaHistoryPoint" in src
-                  and "EFX_SSGI_StoreGatherOffsetMetaPS(" in src
-                  and "pass SSGIStoreGatherOffsetMeta" in src
-                  and "Format = RG16F" in src,
-                  f"{eid}: gather-offset receiver depth/tag metadata must be stored independently from radiance History")
-            meta_store_body = src.split("float4 EFX_SSGI_StoreGatherOffsetMetaPS(", 1)[-1].split("\n}", 1)[0]
-            meta_local_gate = meta_store_body.find("[branch] if (EFX_SSGI_OverrideRT || EFX_SSGI_FrameCount <= 0)")
-            meta_framework_read = meta_store_body.find("EFX_Kernel_Texel(0)")
-            meta_framework_rt_gate = meta_store_body.find("[branch] if (EFX_FWActive && EFX_Kernel_Texel(7).x > 0.5)")
-            meta_debug_read = meta_store_body.find("EFX_Kernel_Texel(2)")
-            meta_debug_gate = meta_store_body.find("[branch] if (debugMode == 6)")
-            meta_history_read = meta_store_body.find("tex2Dlod(")
-            meta_empty_guard = meta_store_body.find("[branch] if (!(stored.a > 0.0))")
-            meta_depth_sample = meta_store_body.find("EFX_SampleDepth(uv)")
-            check(meta_local_gate >= 0
-                  and meta_local_gate < meta_framework_read < meta_framework_rt_gate
-                  and meta_framework_rt_gate < meta_debug_read < meta_debug_gate
-                  and meta_debug_gate < meta_history_read < meta_empty_guard < meta_depth_sample
-                  and "const float invalidTag = -(tag + 1.0);" in meta_store_body
-                  and "return float4(0.0, invalidTag, 0.0, 1.0);" in meta_store_body,
-                  f"{eid}: gather-offset metadata must bypass Framework/debug/history/depth fetches in invalid states, and preserve the positive-payload test before depth sampling")
-            check("EFX_SSGI_GatherOffsetResponseSpeed" in src
-                  and "Format = R16F" in src
-                  and "float4 EFX_SSGI_GatherOffsetPS(" in src
-                  and "BlendEnable = true" in src
-                  and "SrcBlend = SRCALPHA" in src
-                  and "DestBlend = INVSRCALPHA" in src
-                  and "ClearRenderTargets = false" in src
-                  and "depthRadius = max(tex2Dlod(EFX_SSGI_GatherOffsetHistoryPoint" in src
-                  and "const float expectedTag =" in src
-                  and "EFX_FrameTag(EFX_PreviousFrameIndex(EFX_SSGI_FrameCount))" in src
-                  and "return float4(offsetDepth, metadataValid ? -tag : -(tag + 1.0), 0.0, 1.0);" in src,
-                  f"{eid}: deterministic gather must smooth its depth-scaled sample radius before any depth/color taps, with frame-time normalization and disocclusion reset")
-            # Settings-group contract: primary controls first, then camera
-            # projection, gather response, depth rejection and scene adaptation.
+            check("texture2D EFX_SSGI_GatherDepthHistory < pooled = false; >" in src
+                  and "Format = R16F;" in src
+                  and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src
+                  and "Width = 1;" in src and "Height = 1;" in src
+                  and "Format = RGBA16F;" in src,
+                  f"{eid}: deterministic gather must use an unpooled full-resolution R16F depth history and a 1x1 RGBA16F frame/epoch/position-space record")
+            check("float4 EFX_SSGI_GatherDepthStorePS(" in src
+                  and "pass SSGIStoreGatherDepth" in src
+                  and "RenderTarget = EFX_SSGI_GatherDepthHistory" in src
+                  and "float4 EFX_SSGI_GatherFrameMetaStorePS(" in src
+                  and "pass SSGIStoreGatherFrameMeta" in src
+                  and "RenderTarget = EFX_SSGI_GatherFrameMeta" in src,
+                  f"{eid}: the two persistent gather-history resources must each have a dedicated writer pass")
+            gather_radius_body = src.split("float EFX_SSGI_TemporalGatherRadius(", 1)[1].split("\n}", 1)[0]
+            check("EFX_SSGI_GatherFrameMetaPoint" in gather_radius_body
+                  and "EFX_SSGI_GatherDepthHistoryPoint" in gather_radius_body
+                  and "EFX_FrameTag(previousFrame)" in gather_radius_body
+                  and "EFX_FrameEpoch(previousFrame)" in gather_radius_body
+                  and "positionSpace" in gather_radius_body
+                  and "frameMeta.a < 0.5" in gather_radius_body
+                  and "EFX_Motion_ReprojectionInFrame" in gather_radius_body
+                  and "historyValidOut = 1.0;" in gather_radius_body,
+                  f"{eid}: gather-radius reprojection must validate current motion, frame tag, epoch, positioning space and per-tap receiver-depth support before reusing history")
+            meta_store_body = src.split("float4 EFX_SSGI_GatherFrameMetaStorePS(", 1)[1].split("\n}", 1)[0]
+            check("EFX_FrameTag(EFX_SSGI_FrameCount)" in meta_store_body
+                  and "EFX_FrameEpoch(EFX_SSGI_FrameCount)" in meta_store_body
+                  and "(float)positionSpace" in meta_store_body
+                  and "historyEnabled ? 1.0 : 0.0" in meta_store_body
+                  and "positionSpace < 2" in meta_store_body
+                  and "!rtState.enabled" in meta_store_body,
+                  f"{eid}: the 1x1 gather metadata writer must publish frame/epoch/positioning-space and invalidate history outside deterministic View/World operation")
+            depth_store_body = src.split("float4 EFX_SSGI_GatherDepthStorePS(", 1)[1].split("\n}", 1)[0]
+            check("current.a > 0.0 && depth < 0.99999" in depth_store_body
+                  and "return float4(storedDepth, 0.0, 0.0, 0.0);" in depth_store_body,
+                  f"{eid}: gather-depth history must store only active non-sky receivers and write far-depth sentinels elsewhere")
+            check("GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
+                  f"{eid}: obsolete GatherOffset resource and control identifiers must not remain")
+            # Settings-group contract: primary controls first, then response,
+            # camera projection, rejection and scene adaptation.
             ssgi_categorized = re.findall(r"uniform\s+\w+\s+(\w+)\s*<[^>]*ui_category\s*=", src)
             check(ssgi_categorized[:2] == ["EFX_SSGI_Implementation", "EFX_SSGI_Quality"], f"{eid}: 'Implementation' must be the first and 'Quality' the second categorized setting")
-            check('ui_text = "\\nGlobal Illumination : Gather Geometry & Radiance Response"' in src,
-                  f"{eid}: the gather subgroup must describe gather geometry and radiance response")
+            check("Global Illumination : Gather & Response" in src
+                  and "Global Illumination : Camera Projection" in src
+                  and "Global Illumination : Depth & Edge Rejection" in src
+                  and "Global Illumination : Scene Adaptation & Protection" in src,
+                  f"{eid}: the four primary UI section labels must describe response, camera projection, rejection, and scene adaptation")
             gi_positions = [_uniform_decl_pos(src, gi_type, gi_name) for gi_type, gi_name in (
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
                 ("float", "EFX_SSGI_Strength"), ("float", "EFX_SSGI_Intensity"),
+                ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
+                ("float", "EFX_SSGI_ColorBleed"), ("float", "EFX_SSGI_GatherResponseSpeed"),
+                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
                 ("int", "EFX_SSGI_PositioningSpace"), ("int", "EFX_SSGI_FOVSource"),
                 ("float", "EFX_SSGI_FieldOfView"), ("int", "EFX_SSGI_FieldOfViewAxis"),
                 ("float", "EFX_SSGI_CameraResponse"),
-                ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
-                ("float", "EFX_SSGI_GatherOffsetResponseSpeed"), ("float", "EFX_SSGI_ColorBleed"),
-                ("float", "EFX_SSGI_EmitterThreshold"),
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
-                ("float", "EFX_SSGI_IndoorOutdoor"),
+                ("float", "EFX_SSGI_ContributionLimit"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
                 ("float", "EFX_SSGI_HDRLightmap"), ("float", "EFX_SSGI_BrightnessAdaptive"),
-                ("float", "EFX_SSGI_ContributionLimit"))]
+                ("float", "EFX_SSGI_EmitterThreshold"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
