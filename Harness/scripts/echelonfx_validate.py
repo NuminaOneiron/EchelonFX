@@ -2288,9 +2288,9 @@ def validate(root: Path) -> dict[str, Any]:
             valid = (
                 uniform_type == "float"
                 and "__UNIFORM_SLIDER_FLOAT1" in annotation
-                and re.search(r"ui_min\\s*=\\s*" + re.escape(minimum) + r"\\s*;", annotation) is not None
-                and re.search(r"ui_max\\s*=\\s*" + re.escape(maximum) + r"\\s*;", annotation) is not None
-                and re.search(r"ui_step\\s*=\\s*" + re.escape(step) + r"\\s*;", annotation) is not None
+                and re.search(r"ui_min\s*=\s*" + re.escape(minimum) + r"\s*;", annotation) is not None
+                and re.search(r"ui_max\s*=\s*" + re.escape(maximum) + r"\s*;", annotation) is not None
+                and re.search(r"ui_step\s*=\s*" + re.escape(step) + r"\s*;", annotation) is not None
                 and actual_default == default
             )
         check(valid,
