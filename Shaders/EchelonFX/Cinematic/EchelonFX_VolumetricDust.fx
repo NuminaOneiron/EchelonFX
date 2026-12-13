@@ -138,7 +138,7 @@ uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "used by both volumetric dust elements.\n"
         ""; > = 0;
 
-uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Mode"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
         "View Space reconstructs the dust field in the current\n"
         "camera-relative frustum, so it follows camera motion.\n"
         "Motion-Anchored adds a 2D screen-motion compensation\n"
@@ -1470,7 +1470,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
 
     // Motion-Anchored (2D Approximation) motion input: sample the framework's
     // published motion vector at this pixel ONLY while the centralized
-    // Positioning Mode is Motion-Anchored - only View Space (the default)
+    // Positioning Space is Motion-Anchored - only View Space (the default)
     // and Screen Space need no motion data, so their fetch is skipped
     // entirely (the old grounding sampled it in every mode). The trust
     // verdict composes the canonical motion contract's explicit validity
