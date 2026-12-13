@@ -235,7 +235,7 @@ uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Globa
         "gives a moderate color tint."; > = 0.35;
 
 // The emitter threshold is implementation-specific, but remains with the
-// gather-response controls rather than creating a one-control subgroup.
+// gather-footprint controls rather than creating a one-control subgroup.
 uniform float EFX_SSGI_EmitterThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Emitter Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Minimum neighbor luminance for a sampled pixel to act as a\n"
         "light emitter in the Light-Source Emitter Gather: only\n"
@@ -1406,10 +1406,9 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             // the plain mean over the taps, so non-emitter taps contribute
             // exactly zero instead of re-normalizing the result.
             // Ported deviations, each deliberate and documented:
-            //   - the reference's random-angle/random-radius disc becomes
-            //     the shared 12-direction ring with a golden-ratio radial
-            //     distribution (bias-free first moment, deterministic,
-            //     bounded - no per-pixel rand() hash);
+            //   - the reference's random disc becomes a fixed 12-direction
+            //     antipodal ring with paired concentric annulus radii. Each
+            //     pair has zero first moment and no per-pixel random phase;
             //   - the reference's per-sample normal agreement is now provided
             //     via the shared receiver normal reconstruction (the giNormal
             //     computed above) projected onto each emitter direction — the
@@ -1444,16 +1443,12 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
                 // vast depth ranges. At IndoorOutdoor = 0 the extra is 0.
                 depthDifference = max(depthDifference - (1.0 - giIndoor) * 0.008 * EFX_SSGI_IndoorOutdoor, 0.0);
                 float depthWeight = exp2(-depthDifference * depthFalloff);
-                // Reject negligible bilateral weights before sampling color (the
-                // shared early-rejection policy), expressed as a positive if-guard
-                // instead of a dynamic continue: the suite's loop-shape discipline
-                // avoids runtime-guarded continue/break even inside [loop] bodies (the
-                // AO gather's early-reject and every march form the same shape; some
-                // drivers reject dynamic continues at runtime even when the offline
-                // compile passes). Bit-identical: the guarded body is the same code.
+                // Depth rejection is a soft transition band, not a hard
+                // threshold. Skip color fetches only after the continuous
+                // depth confidence and paired-tap weight both reach zero.
                 const float depthConfidence = smoothstep(depthRejectResolved,
                     min(depthRejectResolved + 0.15, 1.0), depthWeight);
-                if (depthConfidence > 0.0)
+                if (pairWeight > 0.0 && depthConfidence > 0.0)
                 {
                     float emitterScreenDist = length(emitterUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                     float emitterLod = clamp(log2(max(emitterScreenDist / 2.0, 1.0)), 0.0, 5.0);
@@ -1530,17 +1525,12 @@ void EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD, out flo
             // = 0 the extra is 0 (bit-identical).
             depthDifference = max(depthDifference - (1.0 - giIndoor) * 0.008 * EFX_SSGI_IndoorOutdoor, 0.0);
             float depthWeight = exp2(-depthDifference * depthFalloff);
-            // Reject negligible bilateral weights before sampling color. This saves a
-            // color read at disocclusions/depth edges with negligible lost contribution,
-            // expressed as a positive if-guard instead of a dynamic continue: the
-            // suite's loop-shape discipline avoids runtime-guarded continue/break
-            // even inside [loop] bodies (the AO gather's early-reject and every
-            // march form the same shape; some drivers reject dynamic continues at
-            // runtime even when the offline compile passes). Bit-identical: the
-            // guarded body is the same code.
+            // Depth rejection fades through a continuous transition band.
+            // Skip color fetches only after both pair support and depth
+            // confidence reach zero, so each contribution has already faded.
             const float depthConfidence = smoothstep(depthRejectResolved,
                 min(depthRejectResolved + 0.15, 1.0), depthWeight);
-            if (depthConfidence > 0.0)
+            if (pairWeight > 0.0 && depthConfidence > 0.0)
             {
                 float sampleScreenDist = length(sampleUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                 float sampleLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
