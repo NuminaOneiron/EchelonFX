@@ -87,6 +87,7 @@ methods.
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
+#include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RayTracingAOBus.fxh"
 #include "../Core/EchelonFX_RayTracingSceneBus.fxh"
 #include "../Core/EchelonFX_RayTracingOklab.fxh"
@@ -364,13 +365,27 @@ uniform int EFX_SSR_FieldOfViewAxis <
         "";
 > = 0;
 
-uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Geometry & Sampling"; ui_tooltip =
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+uniform int EFX_SSR_RayMarchingHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Geometry & Sampling"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure ray geometry & sampling.\n"
         ""; > = 0;
 
 uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
+    ui_category = "Ray Tracing"; ui_label = "Ray Length"; ui_min = 0.001; ui_max = 0.2; ui_step = 0.001;
     ui_tooltip =
         "Scales the ray reach for each reflection implementation.\n"
         "Higher values extend the search but may increase\n"
@@ -378,8 +393,30 @@ uniform float EFX_SSR_RayLength < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.02;
 
+uniform int EFX_SSR_JitterPattern <
+    ui_category = "Ray Tracing"; ui_label = "Jitter Pattern"; ui_type = "combo";
+    ui_items = "Interleaved Gradient\0Blue Noise\0";
+    ui_tooltip =
+        "The stochastic per-pixel phase source. Interleaved\n"
+        "Gradient is a procedural hash (zero texture fetches). Blue\n"
+        "Noise sources the phase from the framework's shared\n"
+        "blue-noise dither tile: the residual sampling error\n"
+        "concentrates at high spatial frequencies, where the\n"
+        "temporal resolve averages it out fastest.\n"
+        "";
+> = 0;
+
+uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
+        "Section label, not a functional control. The settings below\n"
+        "tune implementation-specific ray traversal, roughness and\n"
+        "hit acceptance. Reflections is intrinsically ray-traced, so\n"
+        "this group does not expose a separate enable switch.\n"
+        "This header is inert and has no effect on the image.\n"
+        ""; > = 0;
+
+
 uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
+    ui_category = "Ray Tracing"; ui_label = "Thickness Scale"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05;
     ui_tooltip =
         "Multiplier on EVERY implementation's own acceptance band:\n"
         "Stochastic's dynamic thickness, Adaptive Thickness'\n"
@@ -390,7 +427,7 @@ uniform float EFX_SSR_ThicknessScale < __UNIFORM_SLIDER_FLOAT1
 > = 1.0;
 
 uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_category = "Ray Tracing"; ui_label = "Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "Ray-direction scatter, consumed by every implementation\n"
         "through its own mechanism: Stochastic and Adaptive\n"
@@ -403,7 +440,7 @@ uniform float EFX_SSR_Roughness < __UNIFORM_SLIDER_FLOAT1
 > = 0.1;
 
 uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_category = "Ray Tracing"; ui_label = "Lobe Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "Lobe roughness for Glossy Blend SSR (impl 4). At 0 the\n"
         "shared Roughness slider defines the lobe; above 0 this\n"
@@ -412,21 +449,8 @@ uniform float EFX_SSR_LobeRoughness < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-uniform int EFX_SSR_JitterPattern <
-    ui_category = "Reflections"; ui_label = "Jitter Pattern"; ui_type = "combo";
-    ui_items = "Interleaved Gradient\0Blue Noise\0";
-    ui_tooltip =
-        "The stochastic per-pixel phase source. Interleaved\n"
-        "Gradient is a procedural hash (zero texture fetches). Blue\n"
-        "Noise sources the phase from the framework's shared\n"
-        "blue-noise dither tile: the residual sampling error\n"
-        "concentrates at high spatial frequencies, where the\n"
-        "temporal resolve averages it out fastest.\n"
-        "";
-> = 0;
-
 uniform float EFX_SSR_StrideJitter < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
+    ui_category = "Ray Tracing"; ui_label = "Stride Jitter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Amplitude of the per-pixel march-phase jitter, as a\n"
         "fraction of each implementation's own amplitude. 1\n"
@@ -770,14 +794,7 @@ uniform bool EFX_SSR_OverrideMotion < ui_category = "Motion Vectors"; ui_categor
         "settings (below) instead of the global settings published\n"
         "by the Framework.\n"
         "";  ui_category_closed = 1;> = false;
-uniform bool EFX_SSR_UseMotionHistory <
-    ui_category = "Motion Vectors"; ui_label = "Temporal Accumulation";
-    ui_tooltip =
-        "Reprojects the previous frame's reflection through the\n"
-        "framework's published motion vectors and blends it in\n"
-        "(History Weight below).\n"
-        "";
-> = false;
+
 
 uniform float EFX_SSR_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Consumer-side acceptance threshold on the published\n"
@@ -830,6 +847,15 @@ uniform float EFX_SSR_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "0 preserves the bilinear result; higher values reduce\n"
         "temporal softening. This is not Catmull-Rom filtering.\n"
         ""; > = 0.0;
+
+uniform bool EFX_SSR_UseMotionHistory <
+    ui_category = "Motion Vectors"; ui_label = "Temporal Accumulation";
+    ui_tooltip =
+        "Reprojects the previous frame's reflection through the\n"
+        "framework's published motion vectors and blends it in\n"
+        "(History Weight below).\n"
+        "";
+> = false;
 
 // ===========================================================================
 // Debanding & Dithering group.
@@ -2717,15 +2743,10 @@ float EFX_SSR_LocalDepthVariation(float2 uv, float centerDepth)
 // only when the local override is active (or the framework is inactive).
 void EFX_SSR_CameraTangentPair(bool frameworkActive, out float tanV, out float tanH)
 {
-    const bool inheritFrameworkFov = frameworkActive && (EFX_SSR_FOVSource == 0);
-    const float cameraFov = inheritFrameworkFov ? EFX_Kernel_Texel(7).z : EFX_SSR_FieldOfView;
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
-    if (!inheritFrameworkFov && EFX_SSR_FieldOfViewAxis == 1)
-    {
-        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-        tanH = tan(radians(clamp(EFX_SSR_FieldOfView, 30.0, 120.0)) * 0.5);
-        tanV = tanH * rcp(aspect);
-    }
+    EFX_CameraProjection_TangentPair(
+        frameworkActive, EFX_Kernel_Texel(7).z,
+        EFX_SSR_FOVSource, EFX_SSR_FieldOfView,
+        EFX_SSR_FieldOfViewAxis, tanV, tanH);
 }
 
 void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -3610,7 +3631,7 @@ technique EchelonFX_Reflections <
         "Requires scene color and usable depth. Reflections cannot show"
         "hidden or off-screen geometry; temporal reuse needs fresh"
         "Framework motion vectors.";
-    ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }
