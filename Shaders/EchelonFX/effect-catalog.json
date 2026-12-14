@@ -1147,7 +1147,7 @@
       "systemGroupOrder": "blending-filmgrain-first",
       "rayTracing": {
         "contractHeader": "Core/EchelonFX_RayTracing.fxh",
-        "enable": "EFX_AO_RTEnable",
+        "enable": "EFX_AO_OverrideRT",
         "implementations": [
           "Stochastic Contact Rays",
           "Long-Range Visibility Rays",
@@ -1228,7 +1228,7 @@
       "systemGroupOrder": "blending-filmgrain-first",
       "rayTracing": {
         "contractHeader": "Core/EchelonFX_RayTracing.fxh",
-        "enable": "EFX_SSGI_RTEnable",
+        "enable": "EFX_SSGI_OverrideRT",
         "implementations": [
           "Diffuse Rays",
           "Diffuse Rays + Hit Bounce",
