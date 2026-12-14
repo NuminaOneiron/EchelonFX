@@ -308,6 +308,21 @@ def _self_test() -> int:
           "temporal mode declares every manifest texture non-pooled (persistent histories are never pooled)")
     check(temporal["declaredBytes"] == temporal_bytes,
           "temporal resource estimate matches the manifest exactly (all resources full-resolution; the motion field is accounted under the shared Framework provider)")
+    virtual_lights = next(x for x in report["effects"] if x["id"] == "EchelonFX_VirtualLights")
+    virtual_lights_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_VirtualLights")
+    anchor_specs = virtual_lights_policy.get("textures", [])
+    check({t.get("name") for t in anchor_specs} == {"EFX_VL_AnchorTex", "EFX_VL_AnchorHistTex"},
+          "Virtual Lights resource policy must include both world-anchor ping-pong textures")
+    check(virtual_lights["textureCount"] == 2
+          and virtual_lights["declaredBytes"] == 2 * 3 * 1 * 8,
+          "Virtual Lights anchor state accounts for exactly two 3x1 RGBA16F textures (48 bytes)")
+    check(all(t.get("dimensionType") == "fixed2d" and t.get("width") == 3
+              and t.get("height") == 1 and t.get("format") == "RGBA16F"
+              and t.get("pooled") is False for t in anchor_specs),
+          "Virtual Lights anchor textures must remain fixed-size, RGBA16F and non-pooled")
+    check(virtual_lights["estimatedPeakLiveBytes"] == 2 * 3 * 1 * 8
+          and all(not t["pooledEligible"] for t in virtual_lights["textures"]),
+          "Virtual Lights persistent anchor buffers must both remain live and unpooled")
     for width, height in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):
         check(build_report(p, width, height, {})["totals"]["allWithinBudget"], f"declared budgets fit {width}x{height}")
     report4k = build_report(p, 3840, 2160, {})
