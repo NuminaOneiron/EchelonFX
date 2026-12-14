@@ -2177,7 +2177,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         // No light contributes here, so a local DD override must not process
         // the pass-through image. Explicit diagnostic views remain available;
         // normal output already inherits the Framework's full-screen DD pass.
-        if (debugMode >= 10 && debugMode <= 12)
+        if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)
             finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
         compositeOut = EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
