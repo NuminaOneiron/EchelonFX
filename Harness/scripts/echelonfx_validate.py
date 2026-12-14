@@ -3113,14 +3113,28 @@ def validate(root: Path) -> dict[str, Any]:
                    "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
         neutral_dd_passthroughs = {
-            "EchelonFX_AdaptiveLens": "debugMode, 11, 1.0)",
             "EchelonFX_Bloom": "debugMode, 9, 1.0)",
             "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
         }
-        if eid in {"EchelonFX_AdaptiveLens", "EchelonFX_Bloom", "EchelonFX_Diffusion"}:
-            check("EFX_Kernel_DebandDitherScoped(" in src
-                  and neutral_dd_passthroughs[eid] in src,
-                  f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override")
+        if eid == "EchelonFX_AdaptiveLens":
+            # A disabled lens has no active contribution region. Its output
+            # must remain the Framework-processed source; local DD is applied
+            # only by the active lens composite through the scoped wrapper.
+            check(
+                "EFX_Kernel_DebandDitherScoped(" in src
+                and "debugMode, 11, 1.0)" not in src
+                and re.search(
+                    r"if\\s*\\(\\s*!EFX_AL_Enable\\s*&&\\s*debugMode\\s*==\\s*0\\s*\\)\\s*return\\s+src\\s*;",
+                    src,
+                ) is not None,
+                f"{eid}: local DD must follow lens presence and the master-off path must return Framework-processed source unchanged",
+            )
+        elif eid in {"EchelonFX_Bloom", "EchelonFX_Diffusion"}:
+            check(
+                "EFX_Kernel_DebandDitherScoped(" in src
+                and neutral_dd_passthroughs[eid] in src,
+                f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override",
+            )
         if eid == "EchelonFX_VirtualLights":
             check("EFX_Kernel_DebandDitherScoped(" in src
                   and "debugMode, 10, saturate(region * lightPresence))" in src,
