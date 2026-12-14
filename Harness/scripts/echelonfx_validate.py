@@ -386,6 +386,88 @@ def annotation_findings() -> list[str]:
     for path in sorted(GROUP.rglob("EchelonFX_*.fx")) + sorted(GROUP.rglob("EchelonFX_*.fxh")):
         rel = path.relative_to(GROUP.parent)
         src = path.read_text(encoding="utf-8")
+        if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion",
+                   "EchelonFX_Reflections", "EchelonFX_VirtualLights"):
+            # The machine-readable texture inventory and quality profiles are
+            # source contracts, not advisory estimates. Keep their texture
+            # names aligned with the catalog and pin the shipped tier budgets
+            # against the algorithm-specific shader ladders.
+            policy_item = policy_by_id.get(eid, {})
+            catalog_textures = effect.get("privateTextures", [])
+            policy_textures = policy_item.get("textures", [])
+            catalog_texture_names = [t for t in catalog_textures if isinstance(t, str)]
+            policy_texture_names = [t.get("name") for t in policy_textures if isinstance(t, dict)]
+            check(len(catalog_texture_names) == len(set(catalog_texture_names))
+                  and len(policy_texture_names) == len(set(policy_texture_names))
+                  and set(catalog_texture_names) == set(policy_texture_names),
+                  f"{eid}: catalog privateTextures and resource-policy texture names must match exactly with no duplicates")
+            profiles = policy_item.get("qualityProfiles", {})
+            check(set(profiles) == {"Performance", "Balanced", "Quality", "Ultra"},
+                  f"{eid}: resource-policy qualityProfiles must cover Performance, Balanced, Quality and Ultra exactly")
+            if eid == "EchelonFX_GlobalIllumination":
+                expected_profiles = {
+                    "Performance": {"samples": 4, "rtRays": 1, "rtSteps": 8, "ssilRays": 4, "ssilSteps": 6},
+                    "Balanced": {"samples": 6, "rtRays": 2, "rtSteps": 12, "ssilRays": 8, "ssilSteps": 10},
+                    "Quality": {"samples": 8, "rtRays": 4, "rtSteps": 16, "ssilRays": 12, "ssilSteps": 14},
+                    "Ultra": {"samples": 12, "rtRays": 8, "rtSteps": 24, "ssilRays": 16, "ssilSteps": 20},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match gather, ray-count, ray-step and SSIL ladders in the shader")
+            elif eid == "EchelonFX_AmbientOcclusion":
+                expected_profiles = {
+                    "Performance": {"depthSamples": 4, "shadowSamples": 4, "rtRays": 1, "rtSteps": 8, "gtaoSlices": 2, "gtaoSteps": 2, "hbaoSlices": 1},
+                    "Balanced": {"depthSamples": 8, "shadowSamples": 8, "rtRays": 2, "rtSteps": 12, "gtaoSlices": 3, "gtaoSteps": 3, "hbaoSlices": 2},
+                    "Quality": {"depthSamples": 12, "shadowSamples": 12, "rtRays": 4, "rtSteps": 16, "gtaoSlices": 9, "gtaoSteps": 3, "hbaoSlices": 3},
+                    "Ultra": {"depthSamples": 16, "shadowSamples": 16, "rtRays": 8, "rtSteps": 24, "gtaoSlices": 9, "gtaoSteps": 9, "hbaoSlices": 4},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match the depth/shadow, RT, GTAO and HBAO+ shader ladders")
+            elif eid == "EchelonFX_Reflections":
+                expected_budgets = {
+                    "Stochastic SSR": [(16, 2), (32, 4), (48, 4), (64, 4)],
+                    "Adaptive Thickness SSR": [(12, 2), (32, 2), (64, 2), (128, 2)],
+                    "Linear Trace SSR": [(16, 0), (32, 0), (32, 2), (32, 4)],
+                    "Exponential Trace SSR": [(12, 2), (20, 3), (28, 4), (36, 4)],
+                    "Glossy Blend SSR": [(17, 0), (65, 0), (161, 0), (321, 0)],
+                    "Hi-Z Conservative SSR": [(128, 0), (256, 0), (384, 0), (512, 0)],
+                }
+                expected_profiles = {
+                    tier: {
+                        name: {"marchSteps": budget[i][0], "hitRefinementSteps": budget[i][1]}
+                        for name, budget in expected_budgets.items()
+                    }
+                    for i, tier in enumerate(("Performance", "Balanced", "Quality", "Ultra"))
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match all six implementation-specific march/refinement ladders")
+            else:
+                expected_profiles = {
+                    "Performance": {"occlusionMarchStepsPerLight": 4},
+                    "Balanced": {"occlusionMarchStepsPerLight": 6},
+                    "Quality": {"occlusionMarchStepsPerLight": 8},
+                    "Ultra": {"occlusionMarchStepsPerLight": 12},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match the per-light 4/6/8/12-step march ladder")
+                # The two world-anchor buffers are fixed-size persistent
+                # state, and must be included in resource accounting.
+                anchor_names = {"EFX_VL_AnchorTex", "EFX_VL_AnchorHistTex"}
+                declared_names = set(_declared_texture_names(src))
+                check(anchor_names.issubset(declared_names),
+                      f"{eid}: both 3x1 RGBA16F world-anchor textures must be declared by this effect")
+                anchor_specs = {t.get("name"): t for t in policy_textures if isinstance(t, dict)}
+                check(set(anchor_specs) == anchor_names
+                      and all(t.get("dimensionType") == "fixed2d"
+                              and t.get("width") == 3 and t.get("height") == 1
+                              and t.get("format") == "RGBA16F"
+                              and t.get("pooled") is False
+                              for t in anchor_specs.values()),
+                      f"{eid}: both world-anchor buffers must be accounted as unpooled fixed 3x1 RGBA16F textures")
+                check(anchor_specs.get("EFX_VL_AnchorTex", {}).get("firstPass") == 0
+                      and anchor_specs.get("EFX_VL_AnchorTex", {}).get("lastPass") == 2
+                      and anchor_specs.get("EFX_VL_AnchorHistTex", {}).get("firstPass") == 0
+                      and anchor_specs.get("EFX_VL_AnchorHistTex", {}).get("lastPass") == 1,
+                      f"{eid}: anchor texture lifetimes must cover the writer, save and consumer passes")
         for utype, uname, attr_block, udefault in _scan_uniforms(src):
             attrs = _annotation_attrs(attr_block)
             if 'hidden = true' in attr_block or 'source = "' in attr_block:
