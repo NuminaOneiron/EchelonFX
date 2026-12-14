@@ -428,6 +428,11 @@ def annotation_findings() -> list[str]:
                   and len(policy_texture_names) == len(set(policy_texture_names))
                   and set(catalog_texture_names) == set(policy_texture_names),
                   f"{eid}: catalog privateTextures and resource-policy texture names must match exactly with no duplicates")
+            if eid == "EchelonFX_GlobalIllumination":
+                scene_spec = next((t for t in policy_textures if isinstance(t, dict)
+                                   and t.get("name") == "EchelonFX_SceneMips"), {})
+                check(scene_spec.get("mipChainFactor") == 1.3330078125,
+                      f"{eid}: the half-resolution six-level SceneMips pyramid must include its exact 6-level mip-chain footprint factor")
             profiles = policy_item.get("qualityProfiles", {})
             check(set(profiles) == {"Performance", "Balanced", "Quality", "Ultra"},
                   f"{eid}: resource-policy qualityProfiles must cover Performance, Balanced, Quality and Ultra exactly")
