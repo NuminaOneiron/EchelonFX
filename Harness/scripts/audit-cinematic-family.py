@@ -785,6 +785,66 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Dust ambient color estimate must remain a center sample plus eight surrounding taps",
     )
 
+    flare_blur_start = lens.find("float4 EFX_AL_GaussBlur22(")
+    flare_blur_body = braced_body(lens, flare_blur_start) if flare_blur_start >= 0 else ""
+    # The original 21-tap Gaussian is preserved by pairing adjacent samples:
+    # one bilinear fetch at each pair's weighted centroid carries the sum of
+    # the two source weights. Validate the coefficients instead of relying on
+    # a fragile tap-count comment.
+    reference_blur_weights = [
+        0.082607, 0.080977, 0.076276, 0.069041, 0.060049, 0.050187,
+        0.040306, 0.031105, 0.023066, 0.016436, 0.011254,
+    ]
+    expected_blur_offsets = [0.0]
+    expected_blur_weights = [reference_blur_weights[0]]
+    for pair_start in range(1, 11, 2):
+        first_weight = reference_blur_weights[pair_start]
+        second_weight = reference_blur_weights[pair_start + 1]
+        pair_weight = first_weight + second_weight
+        expected_blur_weights.append(pair_weight)
+        expected_blur_offsets.append(
+            (pair_start * first_weight + (pair_start + 1) * second_weight)
+            / pair_weight
+        )
+
+    def float_array(body: str, name: str) -> list[float] | None:
+        match = re.search(
+            r"const\\s+float\\s+" + re.escape(name)
+            + r"\\[6\\]\\s*=\\s*\\{([^}]*)\\}",
+            body,
+            re.S,
+        )
+        if match is None:
+            return None
+        return [
+            float(value)
+            for value in re.findall(
+                r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?",
+                match.group(1),
+            )
+        ]
+
+    actual_blur_offsets = float_array(flare_blur_body, "blurOffsets")
+    actual_blur_weights = float_array(flare_blur_body, "blurWeights")
+    paired_kernel_matches = (
+        actual_blur_offsets is not None
+        and actual_blur_weights is not None
+        and len(actual_blur_offsets) == len(expected_blur_offsets)
+        and len(actual_blur_weights) == len(expected_blur_weights)
+        and all(abs(a - b) <= 2.0e-6 for a, b in zip(actual_blur_offsets, expected_blur_offsets))
+        and all(abs(a - b) <= 2.0e-6 for a, b in zip(actual_blur_weights, expected_blur_weights))
+    )
+    check(
+        flare_blur_start >= 0
+        and paired_kernel_matches
+        and "for (int i = 1; i < 6; ++i)" in flare_blur_body
+        and flare_blur_body.count("tex2Dlod(") == 3
+        and "MinFilter = LINEAR; MagFilter = LINEAR;" in lens
+        and "coord + offset" in flare_blur_body
+        and "coord - offset" in flare_blur_body,
+        "Adaptive Lens flare blur must preserve the 21-tap Gaussian with 11 linear-filtered reads per axis",
+    )
+
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
     check(
