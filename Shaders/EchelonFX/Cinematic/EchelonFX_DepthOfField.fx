@@ -1029,19 +1029,13 @@ float EFX_DOF_PolygonExpected(int quality)
     return e;
 }
 
-// Anamorphic true-ellipse ladder sweeps taps around a true
-// ellipse (cos(theta) * sx, sin(theta) * sy) per ring instead of reusing
-// the axial/diagonal EFX_DOF_Ladder. Each tap is placed at (cos(theta),
-// sin(theta)) * radius * px, where px already carries the area-preserving
-// anamorphic stretch (sx, sy) = (effectiveStretch, rsqrt(effectiveStretch))
-// and the optional radial alignment rotation baked in by the dispatch site.
-// The sweep distributes taps at evenly-spaced angles on every ring (vs the
-// axial/diagonal ladder's alternating 0/90/180/270 and 45/135/225/315
-// sets), so the ellipse perimeter is sampled uniformly at every quality
-// tier - the stretched smear's silhouette stays a true ellipse, not the
-// diamond-square of the axial/diagonal pattern. Tap counts, radii and
-// weights mirror EFX_DOF_Ladder exactly so the coverage normalizer
-// (EFX_DOF_LadderExpected) stays in sync and brightness is unchanged.
+// The anamorphic ladder distributes four angularly spaced taps over
+// each active ring. The caller passes the area-preserving per-axis stretch
+// in px and the radial-alignment rotation in rot; each unit-circle tap is
+// rotated before its pixel-scale transform is applied. Keeping rotation in
+// the tap sweep preserves the intended ellipse at every radial angle.
+// Ring radii and weights mirror EFX_DOF_Ladder, so
+// EFX_DOF_LadderExpected remains the coverage normalizer.
 void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
                                EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
