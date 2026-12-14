@@ -707,7 +707,7 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries). Quality profiles mirror the shader: 4/8/12/16 screen-space depth and shadow samples; 1/2/4/8 baseline RT rays with 8/12/16/24 steps; Long-Range uses 1/1/2/4 rays and 12/14/18/22 steps; Hi-Z uses 4/8/16/32 steps; GTAO uses 2x2, 3x3, 9x3 and 9x9 slice/step grids; HBAO+ uses 1/2/3/4 slices. Adaptive Sampling further modulates eligible march budgets.",
+      "notes": "The ten declared depth, temporal, smoothed-normal and bent-normal resources are the complete AO allocation set. Six explicit Hi-Z levels are reduced in dedicated passes; the temporal handoff/history pair and bent-normal/normal outputs are shared with the Lighting family. Quality tiers expose 4/8/12/16 screen-space and shadow taps, 1/2/4/8 base RT rays with 8/12/16/24 steps, Long-Range RT uses 1/1/2/4 rays with 12/14/18/22 steps, and Hi-Z uses 4/8/16/32 steps. GTAO maps tiers to 2x2, 3x3, 9x3 and 9x9 slice/step grids; HBAO+ uses 1/2/3/4 slices. Adaptive Sampling further scales eligible march budgets.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 18,
@@ -757,7 +757,8 @@
           "pooled": false,
           "firstPass": 0,
           "lastPass": 1,
-          "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
+          "purpose": "Shared Lighting-family scene mip pyramid (writer: this effect's scene-copy pass): half-resolution RGBA16F with six generated mip levels. Mip 0 alpha carries the frame tag used by Reflections freshness checks; cone tracing samples the RGB pyramid at matching LODs.",
+          "mipChainFactor": 1.3330078125
         },
         {
           "name": "EFX_SSGI_Temporal",
@@ -1728,7 +1729,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset.",
+      "notes": "Four declared resources cover the RGBA16F temporal payload, RG8 conservative-trace prepass, RG16F hit normals and persistent RGBA16F reflection history. The six implementation-specific march/refinement ladders are recorded per quality tier. The shared Adaptive Sampling policy may reduce ray budgets; temporal history and the reflection-radiance bus remain unpooled.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 24,
@@ -1783,7 +1784,8 @@
           "occlusionMarchStepsPerLight": 12
         }
       },
-      "qualityProfileNote": "The primary Quality selector controls the base occlusion/volumetric march budget per light (4/6/8/12). The shared Adaptive Sampling policy may further reduce the per-pixel step count; Global follows the Framework quality tier."
+      "qualityProfileNote": "The primary Quality selector controls the base occlusion/volumetric march budget per light (4/6/8/12). The shared Adaptive Sampling policy may further reduce the per-pixel step count; Global follows the Framework quality tier.",
+      "notes": "Two fixed 3x1 RGBA16F, non-pooled ping-pong buffers hold the three world-anchor offsets across frames. The Quality selector maps to 4/6/8/12 base occlusion steps per light; the Framework-aware Adaptive Sampling policy scales this step budget and the volumetric raymarch probe count. No resolution-scaled intermediate textures are declared."
     },
     {
       "id": "EchelonFX_VolumetricDust",
