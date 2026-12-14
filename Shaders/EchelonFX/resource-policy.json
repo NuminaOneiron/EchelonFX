@@ -793,7 +793,7 @@
           "firstPass": 0,
           "lastPass": 2,
           "purpose": "Shared Lighting-family scene mip pyramid declared in Core/EchelonFX_RayTracingSceneBus.fxh and written by GI's SSGISceneCopy pass. It is half-resolution RGBA16F with six generated mip levels; Reflections can consume it later in the effect chain when the frame-tag freshness check succeeds.",
-          "mipChainFactor": 1.3330078125
+          "mipLevels": 6
         },
         {
           "name": "EFX_SSGI_History",
@@ -1828,7 +1828,7 @@
         "Quality": {
           "linearTrace": {
             "maxSteps": 32,
-            "binarySteps": 4
+            "binarySteps": 2
           },
           "exponentialTrace": {
             "maxSteps": 28,
