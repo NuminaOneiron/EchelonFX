@@ -5589,11 +5589,12 @@ def validate(root: Path) -> dict[str, Any]:
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
             check("(EFX_DOF_BokehShape == 6) ? 8 : 6;" in src, f"{eid}: the bokeh shape vertex map must resolve Hexagon to 6 and Circle/Octagon to 8")
-            check("Fast Defocus, Foreground/Background Separated, Soft Circle of" in src
-                   and "Confusion, Anamorphic Bokeh, and Physically-based Bokeh with" in src
-                   and "Circle selected use 5/9/13/21 taps" in src
-                   and "Polygonal Bokeh uses 1/2/3/4 aperture rings plus the center" in src
-                   and "one matching edge-midpoint tap per vertex" in src
+            check("Performance/Balanced/Quality/Ultra use 5/9/13/21 taps" in src
+                   and "for Fast Defocus and Foreground/Background Separated" in src
+                   and "Soft Circle of Confusion and Anamorphic Bokeh use the same" in src
+                   and "Physically-based Bokeh with Circle selected does too" in src
+                   and "Polygonal Bokeh uses 1/2/3/4 aperture rings plus center" in src
+                   and "Non-Circle shapes add one half-weight midpoint per vertex" in src
                    and "Circle uses eight perimeter taps per ring" in src
                    and "Performance samples 5 taps" not in src,
                    f"{eid}: the Quality tooltip must distinguish smooth/anamorphic tap counts from shape-dependent polygonal aperture counts")

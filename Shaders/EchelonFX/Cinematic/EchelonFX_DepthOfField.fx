@@ -109,13 +109,14 @@ uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = 
         "********************************************************";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Sampling fidelity; blur radius stays constant across tiers.\n"
-        "Fast Defocus, Foreground/Background Separated, Soft Circle of\n"
-        "Confusion, Anamorphic Bokeh, and Physically-based Bokeh with\n"
-        "Circle selected use 5/9/13/21 taps, including the center.\n"
-        "Polygonal Bokeh uses 1/2/3/4 aperture rings plus the center;\n"
-        "non-Circle shapes add one matching edge-midpoint tap per vertex\n"
-        "at half weight. Circle uses eight perimeter taps per ring.\n"
+        "Blur radius stays fixed; quality changes tap density.\n"
+        "Performance/Balanced/Quality/Ultra use 5/9/13/21 taps\n"
+        "for Fast Defocus and Foreground/Background Separated.\n"
+        "Soft Circle of Confusion and Anamorphic Bokeh use the same\n"
+        "counts; Physically-based Bokeh with Circle selected does too.\n"
+        "Polygonal Bokeh uses 1/2/3/4 aperture rings plus center.\n"
+        "Non-Circle shapes add one half-weight midpoint per vertex.\n"
+        "Circle uses eight perimeter taps per ring.\n"
         "Global follows Framework Quality."; > = 1;
 
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
