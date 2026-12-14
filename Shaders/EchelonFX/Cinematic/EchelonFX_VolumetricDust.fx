@@ -319,7 +319,7 @@ uniform float EFX_Dust_Haze_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_categor
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Luminance-preserving scattering tint: drives the haze\n"
+        "Luminance-driven scattering tint: drives the haze\n"
         "color's brightness with the local haze light (the pixel's\n"
         "own luminance) while keeping its chroma offsets - bright\n"
         "sources genuinely tint the haze around them.\n"
@@ -626,7 +626,7 @@ uniform float EFX_Dust_Mote_ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_categor
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Luminance-preserving scattering tint: drives the mote\n"
+        "Luminance-driven scattering tint: drives the mote\n"
         "color's brightness with the local mote light (the pixel's\n"
         "own luminance) while keeping its chroma offsets - bright\n"
         "sources genuinely tint the motes around them.\n"

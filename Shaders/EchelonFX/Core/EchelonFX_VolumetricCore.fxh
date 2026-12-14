@@ -141,19 +141,18 @@ float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
 
 // --- Color subsystem ----------------------------------------------------------
 
-// Luminance-preserving scattering tint (the canonical shared form; the
-// Volumetric Dust color post-process chain and the Volumetric Fog color
-// assembly both route through it). Drives the color's brightness with the
-// local light scalar while keeping its chroma offsets: the color's per-
-// channel deviations from its own average are preserved verbatim, so bright
-// sources genuinely tint the medium around them without shifting its hue.
-// light: the local light luminance the medium's brightness follows.
-// response: the consumer's scattering-tint control in [0,1].
+// Luminance-driven scattering tint (the canonical shared form; Dust,
+// Fog and Virtual Lights route through it). Translates every RGB channel so
+// the unclamped Rec.709 luminance moves to the local light scalar while the
+// source color's channel offsets about its luminance are retained. The final
+// [0,1] clamp keeps the color bounded and can alter luminance near gamut edges.
+// light: the local scene-light luminance that drives the tint's brightness.
+// response: the consumer's scattering-tint blend in [0,1].
 float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)
 {
-    // Use the suite's Rec.709 luminance pivot, not the arithmetic RGB mean.
-    // Before the deliberate [0,1] clamp, adding a uniform channel offset
-    // from scene luminance preserves the perceived luminance of the tint.
+    // Translate the source channels around their Rec.709 luminance so
+    // the pre-clamp output luminance equals the local scene-light scalar.
+    // The explicit clamp below bounds the color and may clip gamut extremes.
     const float luminance = EFX_Luma(color);
     const float3 tinted = saturate(color - luminance.xxx + light.xxx);
     return lerp(color, tinted, saturate(response));
