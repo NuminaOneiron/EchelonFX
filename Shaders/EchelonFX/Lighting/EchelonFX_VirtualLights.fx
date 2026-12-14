@@ -2549,7 +2549,15 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
 
     float3 diagnostic = 0.0.xxx;
     if (debugMode == 6) diagnostic = min(1.0, lightField * 4.0);
-    else if (debugMode == 7) diagnostic = min(1.0, abs(fringeDelta) * 8.0);
+    else if (debugMode == 7)
+    {
+        // Show the CA signal after the same region and opacity factors used
+        // by EFX_CompositeMasked. This keeps the diagnostic invariant across
+        // Normal and artistic blend modes despite their different region
+        // presence contracts.
+        const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);
+        diagnostic = min(1.0, abs(fringeDelta * caCompositeRegion * saturate(opacity)) * 8.0);
+    }
     else if (debugMode == 8)
     {
         // Brightness Gate: the per-light scene-brightness response (each

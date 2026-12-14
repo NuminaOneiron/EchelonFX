@@ -446,8 +446,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "const float caScale = (blendMode == 0)" in code
                 and "? totalPresence + caVisibilityWeight" in code
                 and "1.0 + caVisibilityWeight / max(totalPresence, 1e-6)" in code
-                and "fringeDelta = baseFringe * caScale;" in code,
-                "Virtual Lights CA must compensate the artistic region's presence fold to prevent a squared contribution",
+                and "fringeDelta = baseFringe * caScale;" in code
+                and "const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);" in code
+                and "abs(fringeDelta * caCompositeRegion * saturate(opacity))" in code,
+                "Virtual Lights CA must compensate artistic-region presence and keep the diagnostic equal to the final scoped contribution",
             )
 
         if effect_id != "EchelonFX_Reflections":
@@ -651,10 +653,11 @@ def self_test() -> int:
     expect(uniform_tips == {"TEST_Amount": "First line\nSecond line"},
            "all-uniform tooltip extraction and decoding")
     for presence, visibility in ((0.2, 0.05), (0.65, 0.3), (1.0, 0.8)):
-        normal_ca_weight = presence + visibility
-        artistic_ca_weight = presence * (1.0 + visibility / max(presence, 1e-6))
+        region, opacity = 0.37, 0.82
+        normal_ca_weight = (presence + visibility) * region * opacity
+        artistic_ca_weight = (1.0 + visibility / max(presence, 1e-6)) * presence * region * opacity
         expect(abs(normal_ca_weight - artistic_ca_weight) < 1e-9,
-               "CA contribution weight is invariant to the blend-mode presence fold")
+               "final CA contribution and debug weighting are invariant to blend mode")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},
