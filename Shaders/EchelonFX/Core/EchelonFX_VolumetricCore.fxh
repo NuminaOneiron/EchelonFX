@@ -151,8 +151,11 @@ float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
 // response: the consumer's scattering-tint control in [0,1].
 float3 EFX_VCore_ScatteringTint(float3 color, float light, float response)
 {
-    float avg = dot(color, 0.333);
-    float3 tinted = saturate(color - avg.xxx + light.xxx);
+    // Use the suite's Rec.709 luminance pivot, not the arithmetic RGB mean.
+    // Before the deliberate [0,1] clamp, adding a uniform channel offset
+    // from scene luminance preserves the perceived luminance of the tint.
+    const float luminance = EFX_Luma(color);
+    const float3 tinted = saturate(color - luminance.xxx + light.xxx);
     return lerp(color, tinted, saturate(response));
 }
 

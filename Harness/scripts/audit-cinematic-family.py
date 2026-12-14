@@ -663,6 +663,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Henyey-Greenstein luminance proxy must retain signed cosine values for backward scattering",
     )
 
+    tint_start = volumetric_core.find("float3 EFX_VCore_ScatteringTint(")
+    tint_body = braced_body(volumetric_core, tint_start) if tint_start >= 0 else ""
+    check(
+        "const float luminance = EFX_Luma(color);" in tint_body
+        and "color - luminance.xxx + light.xxx" in tint_body,
+        "Shared scattering tint must use the Rec.709 luminance pivot rather than the arithmetic RGB mean",
+    )
+
     try:
         dust_core_source = (base / "Core" / "EchelonFX_VolumetricDustCore.fxh").read_text(encoding="utf-8")
         dust_core = strip_comments(dust_core_source)
