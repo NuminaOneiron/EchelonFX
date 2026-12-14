@@ -513,13 +513,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "for (int ring = 0; ring < ringCount; ++ring)" in ladder_body
                 and "if (ring < ringCount)" not in ladder_body
-                and "for (int ring = 0; ring < ringCount; ++ring)" in polygon_body
-                and "if (ring < ringCount)" not in polygon_body
-                and "for (int tap = 0; tap < tapCount; ++tap)" in polygon_body
-                and "if (tap < tapCount)" not in polygon_body
+                and "[loop]\\n    for (int ring = 0; ring < 4; ++ring)" in polygon_body
+                and "if (ring < ringCount)" in polygon_body
+                and "[loop]\\n            for (int tap = 0; tap < 16; ++tap)" in polygon_body
+                and "if (tap < tapCount)" in polygon_body
                 and "for (int ring = 0; ring < ringCount; ++ring)" in anamorphic_body
                 and "if (ring < ringCount)" not in anamorphic_body,
-                "Depth of Field gather loops must iterate only active quality rings and aperture taps",
+                "Depth of Field ladders must bound simple gathers by quality while retaining FXC-safe rolled polygon loops",
             )
 
         resource_entry = policies.get("EchelonFX_" + name)
