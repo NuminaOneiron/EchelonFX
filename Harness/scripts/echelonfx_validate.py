@@ -1931,6 +1931,12 @@ def validate(root: Path) -> dict[str, Any]:
           and "sampleWeight *= 0.5;" in dof_source
           and dof_source.count("EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);") == 1,
           "Depth of Field polygon sampling must preserve shape-specific tap counts, half-weight edge midpoints and one shared accumulator call site")
+    anamorphic_body = _function_body_text(dof_source, "EFX_DOF_AnamorphicLadder") or ""
+    check(
+        "px *= (quality >= 3) ? (1.0 / 3.677)" in anamorphic_body
+        and "(quality >= 2) ? (1.0 / 1.8) : 1.0" in anamorphic_body,
+        "Depth of Field Anamorphic Bokeh must preserve its maximum ellipse radius across quality tiers",
+    )
     check(_function_loop_annotation_count(
         dof_source, "EFX_DOF_AnamorphicLadder", "loop",
         r"int\s+i\s*=\s*0\s*;\s*i\s*<\s*4\s*;\s*\+\+i"
