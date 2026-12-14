@@ -160,3 +160,9 @@ This branch enables the repository existing Ubuntu/Windows GitHub Actions workfl
 - Wrap long tooltips and enforce line-length checks.
 - Add source/resource regression checks for region scoping, selector order, override mapping, quality profiles and resource footprints.
 - Enable the existing cross-platform shader Harness workflow.
+
+## CI follow-up
+
+The initial workflow attempt exposed an existing Harness setup defect before the EchelonFX source validator ran: the catalog self-test requires the companion `efx_texresize` process, but the local POSIX and Windows runners only ensured that `efx_catalog` was present. The runner now builds the resizer from its checked-in native source and stages it beside the catalog executable before self-test/regeneration. This makes sibling process lookup deterministic and avoids relying on PATH or a platform-specific shipped executable location.
+
+The initial failure was not a shader compile failure. Both native ReShade FX compiler builds succeeded, both Harness self-test suites passed, and the MinimalValid smoke effect compiled without warnings. The run stopped at catalog self-test due to the missing companion executable. The subsequent workflow run is the authoritative validation of the fixed runner and the Lighting source/resource checks.
