@@ -714,6 +714,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and virtual_lights_source.count("luminance-driven scattering tint") == 4,
         "Virtual Lights controls and color-chain documentation must describe the shared clamp-aware tint as luminance-driven",
     )
+    virtual_lights = strip_comments(virtual_lights_source)
+    check(
+        "const float3 combinedEnv = EFX_VCore_AmbientColorLayered(uv, src.rgb, ambScale);" in fog
+        and "const float3 envChroma = combinedEnv * rcp(max(envLuma, EFX_EPSILON));" in fog
+        and "const float3 ambientFog = saturate(fogColor * envChroma * saturate(0.5 + envLuma));" in fog
+        and "fogColor = lerp(fogColor, ambientFog, saturate(EFX_Fog_AmbientColorResponse));" in fog,
+        "Fog ambient response must preserve the fog palette and apply the shared chroma/luminance modulation",
+    )
+    check(
+        virtual_lights.count("EFX_VCore_AmbientColor(uv, src.rgb, 0.3 * (float)BUFFER_HEIGHT)") == 1
+        and "envChroma = env * rcp(max(envLuma, EFX_EPSILON));" in virtual_lights
+        and "const float3 ambientField = saturate(emission * envChroma * saturate(0.5 + envLuma));" in virtual_lights
+        and "emission = lerp(emission, ambientField, saturate(ambientColorResponse));" in virtual_lights,
+        "Virtual Lights must reuse one environment gather and modulate each light's own emission palette",
+    )
 
     try:
         dust_core_source = (base / "Core" / "EchelonFX_VolumetricDustCore.fxh").read_text(encoding="utf-8")
