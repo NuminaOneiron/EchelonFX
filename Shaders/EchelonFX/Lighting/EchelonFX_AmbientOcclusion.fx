@@ -1055,9 +1055,10 @@ void EFX_AO_GenerateHiZMip0PS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // smoothing branch returns before reading dC), so the fetch was a dead
     // full-screen depth read on every frame (bit-identical: the value is
     // never consumed there).
-    const bool mip0DepthNeeded = EFX_AO_PyramidConsumed() || EFX_AO_NormalSmoothing > 0.0;
+    const bool pyramidConsumed = EFX_AO_PyramidConsumed();
+    const bool mip0DepthNeeded = pyramidConsumed || EFX_AO_NormalSmoothing > 0.0;
     float centerDepthRaw = mip0DepthNeeded ? EFX_SampleDepth(uv) : 0.0;
-    depthOut = EFX_AO_PyramidConsumed() ? centerDepthRaw : 0.0;
+    depthOut = pyramidConsumed ? centerDepthRaw : 0.0;
     normalOut = float2(2.0, 2.0); // the octahedral no-data sentinel
     if (EFX_AO_NormalSmoothing <= 0.0) return;
     float2 px = ReShade::PixelSize;

@@ -1995,6 +1995,13 @@ def validate(root: Path) -> dict[str, Any]:
           and "hzT += 1.0 / hzStepCount;" in ao_source
           and "max((float)rtSteps, 1.0)" in ao_source,
           "AO Hi-Z and ray-march step arithmetic must use positive denominators (FXC X4008 regression)")
+    ao_mip0_body = _function_body_text(ao_source, "EFX_AO_GenerateHiZMip0PS")
+    check(ao_mip0_body is not None
+          and ao_mip0_body.count("EFX_AO_PyramidConsumed()") == 1
+          and "const bool pyramidConsumed = EFX_AO_PyramidConsumed();" in ao_mip0_body
+          and "const bool mip0DepthNeeded = pyramidConsumed || EFX_AO_NormalSmoothing > 0.0;" in ao_mip0_body
+          and "depthOut = pyramidConsumed ? centerDepthRaw : 0.0;" in ao_mip0_body,
+          "AO mip-0 must resolve the uniform Hi-Z consumer predicate once and reuse it for both conditional depth fetch and depth output")
     check("int sampleCount = max(EFX_AdaptiveSampleCount(requestedSamples" in ao_source,
           "AO deterministic gather must keep an adaptive sample count of at least one")
     check(ao_source.count("for (int stepG = 0; stepG < gtaoSteps; ++stepG)") == 2
@@ -2779,6 +2786,18 @@ def validate(root: Path) -> dict[str, Any]:
     # Texel 12 remains the frame-freshness record; USRR appends its controls
     # in texels 13-14 without changing the established slots 0-12.
     check("texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; }" in kernel_source, "shared 15x1 RGBA16F framework control texture declaration missing from the kernel header (texel 12 is freshness; texels 13-14 publish Framework-managed USRR settings)")
+    check("shared 15x1 control texture" in kernel_source
+          and "Texel layout (15x1 RGBA16F" in kernel_source
+          and "EFX_DepthRegion" not in kernel_source
+          and "13x1" not in kernel_source,
+          "Kernel documentation must match the live 15-texel control contract and must not reference the retired EFX_DepthRegion helper")
+    framework_path = group / "Core" / "EchelonFX_Framework.fx"
+    framework_source = framework_path.read_text(encoding="utf-8") if framework_path.is_file() else ""
+    check("one pass, fifteen output texels" in framework_source
+          and "other fourteen" in framework_source
+          and "11/12" not in framework_source
+          and "twelve slots" not in framework_source,
+          "Framework depth-probe comments must account for all fifteen publisher slots")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")

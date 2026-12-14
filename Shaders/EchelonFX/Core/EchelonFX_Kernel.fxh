@@ -22,7 +22,7 @@ SOFTWARE.
 
 EchelonFX | Kernel
 
-The framework control contract: declares the shared 13x1 control texture and
+The framework control contract: declares the shared 15x1 control texture and
 pristine full-resolution capture consumed by every EchelonFX effect. It owns
 the all-effect framework-active, quality, depth, blending, debug, film-grain,
 chromatic-aberration and debanding/dithering resolution contracts. Ray
@@ -138,27 +138,21 @@ in opt-in modules imported only by their measured consumer sets.
  *    applying only past the UI threshold. 0 (slider 0) keeps the standard
  *    whole-depth behavior. Depth gating is centralized here: composite-stage
  *    consumers resolve through EFX_Kernel_DepthGate / EFX_Kernel_DepthGateD,
- *    which resolve the layer range and apply the baseline floor; the
- *    region-only helper for in-chain consumers (EFX_DepthRegion, Common.fxh)
- *    deliberately does NOT apply the baseline floor. The resolver fetches
- *    texel 6
- *    internally (precedent: the debug compositor fetches texel 3 for the
- *    split-screen side), so effect call sites are unchanged.
- *  - Cost: up to twelve tex2Dlod fetches of the 13x1 texture (texels 0-2
- *    always; texel 6 while the framework is running, via the depth-state
- *    resolver; texel 3 in the Split Screen A/B debug view and CA-capable
- *    effects while the Lens Profile style is active; texels 4-5 in effects
- *    that integrate the Debanding & Dithering; texel 9 in CA-capable effects
- *    (the shared CA spread) and the Adaptive Sampling consumers; texels 7-8
- *    in ray-tracing-capable effects, via the RT-state resolver; texels 10-11
- *    in effects that integrate the shared Film Grain) plus a handful of
- *    selects per composite pixel shader; one full-resolution RGBA8 frame copy
- *    per frame while the framework is enabled. Both debanding and dithering
- *    default to Off, and the shared stage early-outs before any sampling when
- *    they are off, so a fresh configuration pays only the control-texel
- *    fetches. No branches beyond uniform selects; SM3.0-safe.
+ *    which resolve the layer range and apply the baseline floor. The shared
+ *    EFX_DepthLayerRange mapping in Common.fxh supplies the same named bands
+ *    to the Framework depth diagnostic; there is no separate per-effect
+ *    depth-range decoder. The resolver fetches texel 6 internally (the
+ *    Split Screen A/B compositor similarly fetches its framework-only side
+ *    selector from texel 3), so effect call sites remain compact.
+ *  - Control-texture reads are sparse: consumers fetch only the texels
+ *    required by their active subsystems (indices 0-14). The framework
+ *    publishes one 15x1 row; its depth-presence variation scan runs only
+ *    for publisher slot 1. The framework also captures one full-resolution
+ *    RGBA8 pristine frame per frame while enabled. Debanding and dithering
+ *    default to Off, and the shared stage exits before sampling in that
+ *    configuration. No extra control texture is allocated per effect.
  *
- * Texel layout (13x1 RGBA16F; texels 0-5 are the shipped layout, unchanged):
+ * Texel layout (15x1 RGBA16F; texels 0-5 are the shipped layout, unchanged):
  *   texel 0 = (DepthLayer, DepthNear, DepthFar, MAGIC 0.5)
  *   texel 1 = (DepthCull, DepthValid, CAMode, CAStrength)
  *   texel 2 = (BlendMode, Opacity, Quality, DebugMode)
