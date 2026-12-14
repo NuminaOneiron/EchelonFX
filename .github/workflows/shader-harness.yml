@@ -1,0 +1,124 @@
+# ============================================================================
+# shader-harness — CI workflow for the ReShade shader test harness.
+#
+# GitHub only reads workflow files from <repository-root>/.github/workflows/,
+# so this file is kept in Harness/ci/ for review and must be COPIED (or
+# symlinked) into place to enable CI:
+#
+#   mkdir -p .github/workflows
+#   cp Harness/ci/github-actions-shader-harness.yml .github/workflows/
+#
+# The checkout is the whole repository (not just Harness/) because the harness
+# validates the real shader tree at ../Shaders and ../Textures relative to the
+# Harness root.
+#
+# What the job does (mirrors Harness/ci/run-local.sh / run-local.ps1):
+#   1. Build the native ReShade FX compiler (vendored, no network needed).
+#   2. `harness selftest` — the harness's own live-count suite, including
+#      the MinimalValid/BrokenKitchen fixture integration.
+#   3. `harness doctor` — environment/toolchain capability report.
+#   4. Full validation sweep: `harness validate` for every discovered group,
+#      compared against Harness/ci/known-baseline.json. The job fails only on
+#      NEW failures (a group failing that is not in knownFailingGroups, or an
+#      expected-passing group disappearing). Known failures are reported but
+#      tolerated; a known failure starting to pass prints an informational
+#      note asking for a baseline update.
+#   5. On failure, upload reports/ and artifacts/logs/ for inspection.
+# ============================================================================
+
+name: shader-harness
+
+on:
+  push:
+    paths:
+      - 'Harness/**'
+      - 'Shaders/**'
+      - 'Textures/**'
+  pull_request:
+    paths:
+      - 'Harness/**'
+      - 'Shaders/**'
+      - 'Textures/**'
+  workflow_dispatch:
+
+jobs:
+  harness:
+    name: harness (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository (whole repo - the harness validates ../Shaders)
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      # --- Native ReShade FX compiler -------------------------------------
+      - name: Build native reshadefx (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: bash Harness/tools/native/reshade-fxc/build.sh
+
+      # cl.exe (and the Windows SDK lib paths) are not on PATH in a plain
+      # pwsh shell; this action loads the Visual Studio dev environment.
+      - name: Set up MSVC dev environment (cl.exe)
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build native reshadefx (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/reshade-fxc/build.ps1
+
+      # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
+      # The subsequent full Windows validation exercises its child-process
+      # profiling path for real compiler invocations; restricted outer Job
+      # Objects are handled by the documented direct-launch fallback.
+      - name: Build and self-test native Windows memory profiler
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
+
+      # --- Harness health checks ------------------------------------------
+      - name: Harness selftest
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness doctor
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # --- Full validation sweep vs ci/known-baseline.json -----------------
+      # run-local.* --skip-setup: environment is already prepared above
+      # (selftest and doctor ran as explicit steps). The sweep validates
+      # every group under ../Shaders and exits non-zero on new failures.
+      - name: Validate all shader groups vs baseline (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: bash Harness/ci/run-local.sh --skip-setup
+
+      - name: Validate all shader groups vs baseline (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      # --- Failure artifacts -------------------------------------------------
+      - name: Upload reports and logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-artifacts-${{ matrix.os }}
+          path: |
+            Harness/reports/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+          if-no-files-found: ignore

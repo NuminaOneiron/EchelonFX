@@ -1613,9 +1613,10 @@ void EFX_CompositeScoping(int blendMode, float opacity, float region, float pres
 float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, float opacity,
                            float region, float3 fringeDelta)
 {
-    // Early bypass: opacity 0 produces the untouched source regardless of the
-    // blend mode or region (the lerp at the tail would discard the work anyway).
-    if (opacity <= 0.0) return sourceColor;
+    // Early bypass: zero opacity or an empty effect region produces the
+    // untouched source. The region guard also avoids evaluating expensive
+    // artistic blend modes for pixels that the compositor must discard.
+    if (opacity <= 0.0 || region <= 0.0) return sourceColor;
     float r = saturate(region);
     float3 blended;
     if (blendMode == 0)

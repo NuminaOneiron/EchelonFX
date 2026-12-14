@@ -386,6 +386,122 @@ def annotation_findings() -> list[str]:
     for path in sorted(GROUP.rglob("EchelonFX_*.fx")) + sorted(GROUP.rglob("EchelonFX_*.fxh")):
         rel = path.relative_to(GROUP.parent)
         src = path.read_text(encoding="utf-8")
+        if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion",
+                   "EchelonFX_Reflections", "EchelonFX_VirtualLights"):
+            # The machine-readable texture inventory and quality profiles are
+            # source contracts, not advisory estimates. Keep their texture
+            # names aligned with the catalog and pin the shipped tier budgets
+            # against the algorithm-specific shader ladders.
+            policy_item = policy_by_id.get(eid, {})
+            prefix = str(effect.get("uniformPrefix") or "")
+            implementation_name = prefix + ("RTImplementation" if eid == "EchelonFX_VirtualLights" else "Implementation")
+            quality_name = prefix + "Quality"
+            expected_implementations = (effect.get("rayTracing", {}).get("implementations", [])
+                                         if eid == "EchelonFX_VirtualLights" else effect.get("algorithms"))
+            check(selector_items(src, implementation_name) == expected_implementations,
+                  f"{eid}: Implementation selector order must exactly match the catalogued basic-to-advanced algorithm order")
+            check(selector_items(src, quality_name) == EXPECTED_PROFILES,
+                  f"{eid}: Quality selector must expose Performance, Balanced, Quality, Ultra and Global in that order")
+            check(f"EFX_Kernel_Quality({quality_name}" in src,
+                  f"{eid}: Quality must resolve through the shared Framework-aware quality contract")
+            if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion", "EchelonFX_VirtualLights"):
+                rt_contract = effect.get("rayTracing", {})
+                rt_enable = prefix + "OverrideRT"
+                check(rt_contract.get("enable") == rt_enable
+                      and re.search(r"uniform\s+bool\s+" + re.escape(rt_enable) + r"\b", src) is not None
+                      and re.search(r"uniform\s+bool\s+" + re.escape(prefix + "RTEnable") + r"\b", src) is None,
+                      f"{eid}: catalog ray-tracing enable must match the real OverrideRT uniform (the override itself is the enable; there is no separate local RTEnable)")
+            if eid == "EchelonFX_Reflections":
+                check("rayTracing" not in effect
+                      and re.search(r"uniform\s+bool\s+EFX_SSR_OverrideRT\b", src) is None,
+                      f"{eid}: screen-space Reflections must not publish a non-functional local RT override")
+            if eid == "EchelonFX_VirtualLights":
+                adaptive_contract = effect.get("adaptiveSampling", {})
+                check(adaptive_contract.get("control") == "EFX_VL_SamplingPolicy"
+                      and adaptive_contract.get("default") == "Fixed Quality"
+                      and 'ui_items = "Fixed Quality\\0Depth/Edge Adaptive\\0Frame-Time Guard\\0Hybrid Adaptive\\0"' in src
+                      and "EFX_AdaptiveSampleCount(baseSteps" in src,
+                      f"{eid}: catalog adaptive-sampling contract must match the four-policy selector and the per-light march resolver")
+            catalog_textures = effect.get("privateTextures", [])
+            policy_textures = policy_item.get("textures", [])
+            catalog_texture_names = [t for t in catalog_textures if isinstance(t, str)]
+            policy_texture_names = [t.get("name") for t in policy_textures if isinstance(t, dict)]
+            check(len(catalog_texture_names) == len(set(catalog_texture_names))
+                  and len(policy_texture_names) == len(set(policy_texture_names))
+                  and set(catalog_texture_names) == set(policy_texture_names),
+                  f"{eid}: catalog privateTextures and resource-policy texture names must match exactly with no duplicates")
+            if eid == "EchelonFX_GlobalIllumination":
+                scene_spec = next((t for t in policy_textures if isinstance(t, dict)
+                                   and t.get("name") == "EchelonFX_SceneMips"), {})
+                check(scene_spec.get("mipLevels") == 6 and "mipChainFactor" not in scene_spec,
+                      f"{eid}: the half-resolution SceneMips pyramid must declare its six mip levels explicitly for exact per-resolution accounting")
+            profiles = policy_item.get("qualityProfiles", {})
+            check(set(profiles) == {"Performance", "Balanced", "Quality", "Ultra"},
+                  f"{eid}: resource-policy qualityProfiles must cover Performance, Balanced, Quality and Ultra exactly")
+            if eid == "EchelonFX_GlobalIllumination":
+                expected_profiles = {
+                    "Performance": {"samples": 4, "rtRays": 1, "rtSteps": 8, "ssilRays": 4, "ssilSteps": 6},
+                    "Balanced": {"samples": 6, "rtRays": 2, "rtSteps": 12, "ssilRays": 8, "ssilSteps": 10},
+                    "Quality": {"samples": 8, "rtRays": 4, "rtSteps": 16, "ssilRays": 12, "ssilSteps": 14},
+                    "Ultra": {"samples": 12, "rtRays": 8, "rtSteps": 24, "ssilRays": 16, "ssilSteps": 20},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match gather, ray-count, ray-step and SSIL ladders in the shader")
+            elif eid == "EchelonFX_AmbientOcclusion":
+                expected_profiles = {
+                    "Performance": {"depthSamples": 4, "shadowSamples": 4, "rtRays": 1, "rtSteps": 8, "longRangeRtRays": 1, "longRangeRtSteps": 12, "hiZSteps": 4, "gtaoSlices": 2, "gtaoSteps": 2, "hbaoSlices": 1},
+                    "Balanced": {"depthSamples": 8, "shadowSamples": 8, "rtRays": 2, "rtSteps": 12, "longRangeRtRays": 1, "longRangeRtSteps": 14, "hiZSteps": 8, "gtaoSlices": 3, "gtaoSteps": 3, "hbaoSlices": 2},
+                    "Quality": {"depthSamples": 12, "shadowSamples": 12, "rtRays": 4, "rtSteps": 16, "longRangeRtRays": 2, "longRangeRtSteps": 18, "hiZSteps": 16, "gtaoSlices": 9, "gtaoSteps": 3, "hbaoSlices": 3},
+                    "Ultra": {"depthSamples": 16, "shadowSamples": 16, "rtRays": 8, "rtSteps": 24, "longRangeRtRays": 4, "longRangeRtSteps": 22, "hiZSteps": 32, "gtaoSlices": 9, "gtaoSteps": 9, "hbaoSlices": 4},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match the depth/shadow, RT, GTAO and HBAO+ shader ladders")
+            elif eid == "EchelonFX_Reflections":
+                expected_budgets = {
+                    "Stochastic SSR": [(16, 2), (32, 4), (48, 4), (64, 4)],
+                    "Adaptive Thickness SSR": [(12, 2), (32, 2), (64, 2), (128, 2)],
+                    "Linear Trace SSR": [(16, 0), (32, 0), (32, 2), (32, 4)],
+                    "Exponential Trace SSR": [(12, 2), (20, 3), (28, 4), (36, 4)],
+                    "Glossy Blend SSR": [(17, 0), (65, 0), (161, 0), (321, 0)],
+                    "Hi-Z Conservative SSR": [(128, 0), (256, 0), (384, 0), (512, 0)],
+                }
+                expected_profiles = {
+                    tier: {
+                        name: {"marchSteps": budget[i][0], "hitRefinementSteps": budget[i][1]}
+                        for name, budget in expected_budgets.items()
+                    }
+                    for i, tier in enumerate(("Performance", "Balanced", "Quality", "Ultra"))
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match all six implementation-specific march/refinement ladders")
+            else:
+                expected_profiles = {
+                    "Performance": {"occlusionMarchStepsPerLight": 4},
+                    "Balanced": {"occlusionMarchStepsPerLight": 6},
+                    "Quality": {"occlusionMarchStepsPerLight": 8},
+                    "Ultra": {"occlusionMarchStepsPerLight": 12},
+                }
+                check(profiles == expected_profiles,
+                      f"{eid}: resource-policy tiers must match the per-light 4/6/8/12-step march ladder")
+                # The two world-anchor buffers are fixed-size persistent
+                # state, and must be included in resource accounting.
+                anchor_names = {"EFX_VL_AnchorTex", "EFX_VL_AnchorHistTex"}
+                declared_names = set(_declared_texture_names(src))
+                check(anchor_names.issubset(declared_names),
+                      f"{eid}: both 3x1 RGBA16F world-anchor textures must be declared by this effect")
+                anchor_specs = {t.get("name"): t for t in policy_textures if isinstance(t, dict)}
+                check(set(anchor_specs) == anchor_names
+                      and all(t.get("dimensionType") == "fixed2d"
+                              and t.get("width") == 3 and t.get("height") == 1
+                              and t.get("format") == "RGBA16F"
+                              and t.get("pooled") is False
+                              for t in anchor_specs.values()),
+                      f"{eid}: both world-anchor buffers must be accounted as unpooled fixed 3x1 RGBA16F textures")
+                check(anchor_specs.get("EFX_VL_AnchorTex", {}).get("firstPass") == 0
+                      and anchor_specs.get("EFX_VL_AnchorTex", {}).get("lastPass") == 2
+                      and anchor_specs.get("EFX_VL_AnchorHistTex", {}).get("firstPass") == 0
+                      and anchor_specs.get("EFX_VL_AnchorHistTex", {}).get("lastPass") == 1,
+                      f"{eid}: anchor texture lifetimes must cover the writer, save and consumer passes")
         for utype, uname, attr_block, udefault in _scan_uniforms(src):
             attrs = _annotation_attrs(attr_block)
             if 'hidden = true' in attr_block or 'source = "' in attr_block:
@@ -624,12 +740,23 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             w = max(1, int(_m.ceil(width * float(t.get("widthScale", 1.0)))))
             h = max(1, int(_m.ceil(height * float(t.get("heightScale", 1.0)))))
             d = 1
-        mip_factor = 1.0
-        if "mipChainFactor" in t:
-            mip_factor = float(t["mipChainFactor"])
-            if mip_factor < 1.0:
-                raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be >= 1.0")
-        total += w * h * d * bpp * mip_factor
+        mip_levels = t.get("mipLevels", 1)
+        if isinstance(mip_levels, bool) or not isinstance(mip_levels, int) or mip_levels < 1:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipLevels must be a positive integer")
+        if "mipLevels" in t and "mipChainFactor" in t:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: declare mipLevels or mipChainFactor, not both")
+        base_bytes = w * h * d * bpp
+        if mip_levels > 1:
+            total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                         * max(1, d // (2 ** level)) * bpp
+                         for level in range(mip_levels))
+        else:
+            mip_factor = 1.0
+            if "mipChainFactor" in t:
+                mip_factor = float(t["mipChainFactor"])
+                if mip_factor < 1.0:
+                    raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be >= 1.0")
+            total += base_bytes * mip_factor
     return total / (1024 * 1024)
 
 def selector_items(source: str, uniform_name: str) -> list[str]:
@@ -959,6 +1086,7 @@ def validate(root: Path) -> dict[str, Any]:
     _region_fn = re.search(r"float EFX_DepthRegion\(float2 uv, int mode, float customNear, float customFar, float cullWidth\)\s*\{(?P<body>.*?)\n\}", core_source, re.S)
     check(_region_fn is not None and _region_fn.group("body").find("if (mode <= 0) return 1.0;") >= 0 and _region_fn.group("body").find("if (mode <= 0) return 1.0;") < _region_fn.group("body").find("EFX_SampleDepth"), "Full Screen must return before any depth sampling in the shared depth-region gate")
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
+    check("if (opacity <= 0.0 || region <= 0.0) return sourceColor;" in core_source, "the shared compositor must bypass zero-opacity and zero-region pixels before evaluating artistic blend modes")
     check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in core_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
     check("out float3 ring1Average, out float3 dilatedAverage" in core_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
     check("dilatedAverage = (dilatedWeight > EFX_EPSILON) ? dilatedSum / dilatedWeight : ring1Average;" in core_source, "the shared ring neighborhood must report the ring-1 mean as the dilated mean below Quality so coarse bands collapse onto the fine band instead of reading zeros")
@@ -1176,7 +1304,7 @@ def validate(root: Path) -> dict[str, Any]:
     # path-traced layer rejoined the roster with their own local Adaptive
     # Sampling groups; the former Round-8 removal was superseded by the
     # volumetric rebuild).
-    expected_adaptive_effects = ["EchelonFX_AmbientOcclusion", "EchelonFX_Reflections", "EchelonFX_GlobalIllumination", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"]
+    expected_adaptive_effects = ["EchelonFX_AmbientOcclusion", "EchelonFX_Reflections", "EchelonFX_GlobalIllumination", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"]
     check(performance_contract.get("adaptiveSamplingImplemented") == expected_adaptive_effects, "catalog must list exactly the effects that implement adaptive sample policies")
     check(performance_contract.get("defaultSamplingPolicy") == "Fixed Quality", "catalog must record Fixed Quality as the compatibility default")
     frame_contract = performance_contract.get("frameTimeSource", {})
@@ -1245,7 +1373,13 @@ def validate(root: Path) -> dict[str, Any]:
             tooltip_match = re.search(r'ui_tooltip\s*=\s*"([^"]*)"', d_annot)
             if tooltip_match is None:
                 continue
-            tooltip_text = tooltip_match.group(1).lower()
+            tooltip_value = tooltip_match.group(1)
+            if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion",
+                       "EchelonFX_Reflections", "EchelonFX_VirtualLights"):
+                tooltip_lines = re.split(r"\\n", tooltip_value)
+                check(max((len(line) for line in tooltip_lines), default=0) <= 200,
+                      f"{eid}: {d_name} tooltip lines must be wrapped to 200 characters or fewer")
+            tooltip_text = tooltip_value.lower()
             for banned in ("legacy", "formerly", "previously", "deprecated"):
                 if banned in tooltip_text:
                     meta_hits.append(f"{d_name} ({banned})")
@@ -1805,6 +1939,14 @@ def validate(root: Path) -> dict[str, Any]:
                 check(temporal_item in src,
                       f"{eid}: the temporal implementation must be selectable through the Ray Tracing Implementation combo")
         if eid == "EchelonFX_Reflections" and isinstance(src, str):
+            # Linear Trace must have four distinct quality outcomes. Balanced
+            # preserves the 32-step reference march; Quality and Ultra add
+            # progressively deeper crossing refinement instead of resolving
+            # to the same (32, 4) budget.
+            check("maxSteps = (quality == 0) ? 16 : 32;" in src
+                  and "binarySteps = (quality == 2) ? 2 : ((quality >= 3) ? 4 : 0);" in src
+                  and "binarySteps = (quality >= 2) ? 4 : 0;" not in src,
+                  f"{eid}: Linear Trace Performance/Balanced/Quality/Ultra must map to 16/0, 32/0, 32/2 and 32/4 march/refinement budgets")
             # Canonical six-port trace contract.  These checks deliberately
             # live beside the existing temporal contract so they remain
             # source-only and do not depend on the Linux compiler/runtime
@@ -3627,6 +3769,22 @@ def validate(root: Path) -> dict[str, Any]:
             # override.
             check("EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount)" in src,
                   f"{eid}: the world-anchor integrator must validate framework freshness through EFX_Kernel_FrameworkActive (the magic-only verdict kept consuming the stale published FOV)")
+            # Local post-processing must never turn the disabled Virtual Lights
+            # pass-through into a full-screen effect. The local D&D and grain
+            # control reads are needed only when a light is enabled; shared D&D
+            # previews remain an explicit diagnostic-only exception.
+            check(src.find("const bool effectActive = EFX_VL_Enable") >= 0
+                  and src.find("const bool effectActive = EFX_VL_Enable") < src.find("const bool ddNeeded =")
+                  and "const bool ddNeeded = (effectActive && EFX_VL_OverrideDD) || (debugMode >= 10 && debugMode <= 12);" in src
+                  and "const bool grainNeeded = effectActive && EFX_VL_OverrideGrain && debugMode < 6;" in src,
+                  f"{eid}: local post-processing control fetches must be gated by an enabled light or an explicit D&D diagnostic preview")
+            inactive_branch = re.search(
+                r"if \(!effectActive\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*const float depth = EFX_SampleDepth\(uv\);",
+                src, re.S)
+            check(inactive_branch is not None
+                  and "if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_branch.group("body")
+                  and "if (EFX_VL_OverrideDD && debugMode >= 10" not in inactive_branch.group("body"),
+                  f"{eid}: with no enabled light, local D&D must remain bypassed; only the Framework-resolved diagnostic preview may run full-screen")
             # Footprint-gated occlusion march (regression pin): the Gaussian
             # halo tail never reaches exactly zero, so the former
             # `spatial > 0.0` gate skipped almost nothing. The explicit
@@ -3636,6 +3794,49 @@ def validate(root: Path) -> dict[str, Any]:
                   and "debugMode == 9);" in src
                   and "occlusionDebugKeepAlive)" in src.split("EFX_VL_LightResult EFX_VL_EvaluateLight(")[1].split("{")[0],
                   f"{eid}: the occlusion march must gate on the light footprint at the explicit 1e-4 floor (the former > 0.0 test never skipped the Gaussian tail), with the debug-9 keep-alive exemption resolved from the caller's RESOLVED debug view (the framework-global override and screenshot guard applied - the former raw EFX_VL_Debug read kept the marches running with no diagnostic consumer)")
+        if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion", "EchelonFX_VirtualLights"):
+            # Local post-composite D&D must be scoped by BOTH the depth-region
+            # mask and the effect's actual contribution. The stage runs after
+            # EFX_CompositeMasked, so the compositor's region fade cannot
+            # protect a later local pass by itself.
+            dd_presence = {
+                "EchelonFX_GlobalIllumination": "giPresence",
+                "EchelonFX_AmbientOcclusion": "aoPresence",
+                "EchelonFX_VirtualLights": "lightPresence",
+            }[eid]
+            check(f"const float localDDPresence = saturate(region * {dd_presence});" in src
+                  and "effectiveDD.debandStrength *= localDDPresence;" in src
+                  and "effectiveDD.ditherStrength *= localDDPresence;" in src
+                  and "if (localDDPresence > 0.0)" in src,
+                  f"{eid}: local Debanding & Dithering must be strength-scaled by depth-region x effect-contribution and skipped at zero coverage")
+            check("only within the selected depth region" in src,
+                  f"{eid}: the local Debanding & Dithering tooltip must document depth-region scoping")
+        if eid == "EchelonFX_Reflections":
+            # Local post-composite work must not be evaluated outside the
+            # reflection contribution region. Grain already has a shared
+            # presence<=0 synthesis guard; CA and D&D need consumer-side gates.
+            check("if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && compositeWeight > 0.0 && debugMode != 6)" in src,
+                  f"{eid}: local CA sampling must be skipped when the reflection composite weight is zero")
+            local_dd = re.search(
+                r"if \(EFX_SSR_OverrideDD\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*else if \(debugMode >= 7 && debugMode <= 9\)",
+                src, re.S)
+            check(local_dd is not None and "if (compositeWeight > 0.0)" in local_dd.group("body")
+                  and "EFX_Kernel_DebandDither(" in local_dd.group("body"),
+                  f"{eid}: local D&D synthesis must be skipped outside the reflection contribution region")
+        if eid == "EchelonFX_VirtualLights":
+            # The depth-region early-out must precede every light evaluation.
+            # Keep views 6-9 live for tuning; shared D&D diagnostics 10-12
+            # remain a full-screen preview only when the local override is off.
+            region_pos = src.find("const float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+            light_eval_pos = src.find("const EFX_VL_LightResult l1 = EFX_VL_EvaluateLight(")
+            region_bypass = re.search(
+                r"if \(region <= 0\.0 && \(debugMode < 6 \|\| \(debugMode >= 10 && debugMode <= 12\)\)\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*// The ray/step contract:",
+                src, re.S)
+            check(region_pos >= 0 and light_eval_pos > region_pos and region_bypass is not None,
+                  f"{eid}: zero-depth-region pixels must bypass light evaluations and occlusion marches before per-light work, while effect diagnostics 6-9 remain available")
+            check(region_bypass is not None
+                  and "if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in region_bypass.group("body"),
+                  f"{eid}: shared D&D diagnostic previews may remain full-screen only when the local override is off")
         if eid == "EchelonFX_TemporalStabilization":
             # Preset-section header contract (Task 39): the six mode-0-exclusive
             # history controls stay in the primary group under their inert radio

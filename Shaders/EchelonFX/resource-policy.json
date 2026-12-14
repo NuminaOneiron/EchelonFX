@@ -236,7 +236,7 @@
           "autoExposureSamples": 100,
           "meteringGrid": 10,
           "guidedRings": 3,
-          "radiusScale": 1.0,
+          "radiusScale": 1,
           "expansionPeakTaps": 4,
           "normalizationCellTaps": 4
         },
@@ -487,7 +487,7 @@
         },
         "Balanced": {
           "blurTapsPerSide": 3,
-          "blurRadiusScale": 1.0
+          "blurRadiusScale": 1
         },
         "Quality": {
           "blurTapsPerSide": 5,
@@ -551,8 +551,8 @@
       "textures": [
         {
           "name": "EFX_AO_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -561,8 +561,8 @@
         },
         {
           "name": "EFX_AO_SmoothedNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -571,8 +571,8 @@
         },
         {
           "name": "EchelonFX_AOHistory",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -581,8 +581,8 @@
         },
         {
           "name": "EchelonFX_HiZMip0",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "R16F",
           "pooled": false,
           "firstPass": 0,
@@ -641,8 +641,8 @@
         },
         {
           "name": "EchelonFX_BentNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
@@ -653,31 +653,51 @@
       "qualityProfiles": {
         "Performance": {
           "depthSamples": 4,
+          "shadowSamples": 4,
           "rtRays": 1,
           "rtSteps": 8,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 12,
+          "hiZSteps": 4,
           "gtaoSlices": 2,
-          "gtaoSteps": 2
+          "gtaoSteps": 2,
+          "hbaoSlices": 1
         },
         "Balanced": {
-          "depthSamples": 6,
+          "depthSamples": 8,
+          "shadowSamples": 8,
           "rtRays": 2,
-          "rtSteps": 10,
+          "rtSteps": 12,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 14,
+          "hiZSteps": 8,
           "gtaoSlices": 3,
-          "gtaoSteps": 3
+          "gtaoSteps": 3,
+          "hbaoSlices": 2
         },
         "Quality": {
-          "depthSamples": 8,
-          "rtRays": 3,
-          "rtSteps": 12,
-          "gtaoSlices": 9,
-          "gtaoSteps": 3
-        },
-        "Ultra": {
           "depthSamples": 12,
+          "shadowSamples": 12,
           "rtRays": 4,
           "rtSteps": 16,
+          "longRangeRtRays": 2,
+          "longRangeRtSteps": 18,
+          "hiZSteps": 16,
           "gtaoSlices": 9,
-          "gtaoSteps": 9
+          "gtaoSteps": 3,
+          "hbaoSlices": 3
+        },
+        "Ultra": {
+          "depthSamples": 16,
+          "shadowSamples": 16,
+          "rtRays": 8,
+          "rtSteps": 24,
+          "longRangeRtRays": 4,
+          "longRangeRtSteps": 22,
+          "hiZSteps": 32,
+          "gtaoSlices": 9,
+          "gtaoSteps": 9,
+          "hbaoSlices": 4
         }
       },
       "assets": [],
@@ -687,7 +707,7 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries).",
+      "notes": "The ten declared depth, temporal, smoothed-normal and bent-normal resources are the complete AO allocation set. Six explicit Hi-Z levels are reduced in dedicated passes; the temporal handoff/history pair and bent-normal/normal outputs are shared with the Lighting family. Quality tiers expose 4/8/12/16 screen-space and shadow taps, 1/2/4/8 base RT rays with 8/12/16/24 steps, Long-Range RT uses 1/1/2/4 rays with 12/14/18/22 steps, and Hi-Z uses 4/8/16/32 steps. GTAO maps tiers to 2x2, 3x3, 9x3 and 9x9 slice/step grids; HBAO+ uses 1/2/3/4 slices. Adaptive Sampling further scales eligible march budgets.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 18,
@@ -737,12 +757,13 @@
           "pooled": false,
           "firstPass": 0,
           "lastPass": 1,
-          "purpose": "Shared Lighting-family scene mip pyramid (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's scene copy pass is the writer): a half-resolution RGBA16F copy of the backbuffer with six auto-generated mip levels, sampled at cone-tracing LODs in the gather so far neighbors reach across large surfaces with very few taps. Mip 0's alpha channel carries the writing frame's tag - the shared freshness signal (EFX_RT_SceneMipsFresh) the Reflections effect's roughness cone tracing validates before reading the pyramid (a stale pyramid safely degrades that consumer to full-resolution hit colors)."
+          "purpose": "Shared Lighting-family scene mip pyramid (writer: this effect's scene-copy pass): half-resolution RGBA16F with six generated mip levels. Mip 0 alpha carries the frame tag used by Reflections freshness checks; cone tracing samples the RGB pyramid at matching LODs.",
+          "mipLevels": 6
         },
         {
           "name": "EFX_SSGI_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -751,8 +772,8 @@
         },
         {
           "name": "EFX_SSGI_History",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -764,22 +785,30 @@
         "Performance": {
           "samples": 4,
           "rtRays": 1,
-          "rtSteps": 8
+          "rtSteps": 8,
+          "ssilRays": 4,
+          "ssilSteps": 6
         },
         "Balanced": {
           "samples": 6,
           "rtRays": 2,
-          "rtSteps": 10
+          "rtSteps": 12,
+          "ssilRays": 8,
+          "ssilSteps": 10
         },
         "Quality": {
           "samples": 8,
-          "rtRays": 3,
-          "rtSteps": 12
+          "rtRays": 4,
+          "rtSteps": 16,
+          "ssilRays": 12,
+          "ssilSteps": 14
         },
         "Ultra": {
           "samples": 12,
-          "rtRays": 4,
-          "rtSteps": 16
+          "rtRays": 8,
+          "rtSteps": 24,
+          "ssilRays": 16,
+          "ssilSteps": 20
         }
       },
       "assets": [],
@@ -790,7 +819,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps on the quality ladder; no additional texture resources are allocated. The Temporal Diffuse Rays implementation adds two full-resolution RGBA16F stores (per-frame handoff + frame-tagged history); the deterministic gathers remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Light-Source Emitter Gather implementation (the emitter-gather SSGI port) gathers the same samples ladder as absolute emitter radiance (color x luminance above the Emitter Threshold) with a golden-ratio radial disc distribution; the same samples/rtRays/rtSteps profiles apply.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The quality ladder uses 4/6/8/12 deterministic gather taps, 1/2/4/8 RT rays with 8/12/16/24 base march steps, and a 4/8/12/16-ray SSIL sub-stage with 6/10/14/20 steps; no additional texture resources are allocated. The Temporal Diffuse Rays implementation adds two full-resolution RGBA16F stores (per-frame handoff + frame-tagged history); the deterministic gathers remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Light-Source Emitter Gather implementation (the emitter-gather SSGI port) gathers the same samples ladder as absolute emitter radiance (color x luminance above the Emitter Threshold) with a golden-ratio radial disc distribution; the same samples/rtRays/rtSteps profiles apply.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 24,
@@ -832,7 +861,7 @@
           "parallaxSteps": 4
         },
         "Balanced": {
-          "sampleRadiusScale": 1.0,
+          "sampleRadiusScale": 1,
           "parallaxSteps": 8
         },
         "Quality": {
@@ -876,10 +905,18 @@
       "defaultBudgetMiB": 1,
       "textures": [],
       "qualityProfiles": {
-        "Performance": { "skySubdivisions": 0 },
-        "Balanced": { "skySubdivisions": 1 },
-        "Quality": { "skySubdivisions": 2 },
-        "Ultra": { "skySubdivisions": 3 }
+        "Performance": {
+          "skySubdivisions": 0
+        },
+        "Balanced": {
+          "skySubdivisions": 1
+        },
+        "Quality": {
+          "skySubdivisions": 2
+        },
+        "Ultra": {
+          "skySubdivisions": 3
+        }
       },
       "assets": [],
       "notes": "Texture-free analytic sky and sun disk plus a depth-keyed aerial-perspective composite. The quality ladder changes numerical precision and subdivision density, not private texture allocation.",
@@ -928,8 +965,8 @@
       "textures": [
         {
           "name": "EFX_TAA_HistoryColor",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
@@ -938,8 +975,8 @@
         },
         {
           "name": "EFX_TAA_HistoryDepth",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 0,
@@ -948,8 +985,8 @@
         },
         {
           "name": "EFX_TAA_Resolved",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 0,
@@ -1019,7 +1056,7 @@
           "strengthScale": 0.92
         },
         "Ultra": {
-          "strengthScale": 1.0
+          "strengthScale": 1
         }
       },
       "assets": [],
@@ -1400,8 +1437,8 @@
         {
           "name": "EchelonFX_FrameworkOriginal",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA8",
           "pooled": false,
           "notes": "shared-by-name pristine-frame capture for the Split Screen A/B debug view and the motion provider's current-frame input, declared once in Core/EchelonFX_Kernel.fxh"
@@ -1409,8 +1446,8 @@
         {
           "name": "EchelonFX_MotionVectors",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 2,
@@ -1431,8 +1468,8 @@
         {
           "name": "EchelonFX_Motion_PrevColor",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA8",
           "pooled": false,
           "firstPass": 2,
@@ -1442,8 +1479,8 @@
         {
           "name": "EchelonFX_Motion_PrevDepth",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 2,
@@ -1453,8 +1490,8 @@
         {
           "name": "EchelonFX_Motion_EstimateF",
           "dimensionType": "scaled2d",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 2,
@@ -1539,8 +1576,8 @@
       "textures": [
         {
           "name": "EFX_SSR_Temporal",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -1549,8 +1586,8 @@
         },
         {
           "name": "EFX_SSR_RTF",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG8",
           "pooled": false,
           "firstPass": 0,
@@ -1559,8 +1596,8 @@
         },
         {
           "name": "EFX_SSR_HitNormals",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
           "firstPass": 1,
@@ -1569,8 +1606,8 @@
         },
         {
           "name": "EchelonFX_ReflectionHistory",
-          "widthScale": 1.0,
-          "heightScale": 1.0,
+          "widthScale": 1,
+          "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
@@ -1580,24 +1617,108 @@
       ],
       "qualityProfiles": {
         "Performance": {
-          "samples": 4,
-          "rtRays": 1,
-          "rtSteps": 8
+          "Stochastic SSR": {
+            "marchSteps": 16,
+            "hitRefinementSteps": 2
+          },
+          "Adaptive Thickness SSR": {
+            "marchSteps": 12,
+            "hitRefinementSteps": 2
+          },
+          "Linear Trace SSR": {
+            "marchSteps": 16,
+            "hitRefinementSteps": 0
+          },
+          "Exponential Trace SSR": {
+            "marchSteps": 12,
+            "hitRefinementSteps": 2
+          },
+          "Glossy Blend SSR": {
+            "marchSteps": 17,
+            "hitRefinementSteps": 0
+          },
+          "Hi-Z Conservative SSR": {
+            "marchSteps": 128,
+            "hitRefinementSteps": 0
+          }
         },
         "Balanced": {
-          "samples": 6,
-          "rtRays": 2,
-          "rtSteps": 10
+          "Stochastic SSR": {
+            "marchSteps": 32,
+            "hitRefinementSteps": 4
+          },
+          "Adaptive Thickness SSR": {
+            "marchSteps": 32,
+            "hitRefinementSteps": 2
+          },
+          "Linear Trace SSR": {
+            "marchSteps": 32,
+            "hitRefinementSteps": 0
+          },
+          "Exponential Trace SSR": {
+            "marchSteps": 20,
+            "hitRefinementSteps": 3
+          },
+          "Glossy Blend SSR": {
+            "marchSteps": 65,
+            "hitRefinementSteps": 0
+          },
+          "Hi-Z Conservative SSR": {
+            "marchSteps": 256,
+            "hitRefinementSteps": 0
+          }
         },
         "Quality": {
-          "samples": 8,
-          "rtRays": 3,
-          "rtSteps": 12
+          "Stochastic SSR": {
+            "marchSteps": 48,
+            "hitRefinementSteps": 4
+          },
+          "Adaptive Thickness SSR": {
+            "marchSteps": 64,
+            "hitRefinementSteps": 2
+          },
+          "Linear Trace SSR": {
+            "marchSteps": 32,
+            "hitRefinementSteps": 2
+          },
+          "Exponential Trace SSR": {
+            "marchSteps": 28,
+            "hitRefinementSteps": 4
+          },
+          "Glossy Blend SSR": {
+            "marchSteps": 161,
+            "hitRefinementSteps": 0
+          },
+          "Hi-Z Conservative SSR": {
+            "marchSteps": 384,
+            "hitRefinementSteps": 0
+          }
         },
         "Ultra": {
-          "samples": 12,
-          "rtRays": 4,
-          "rtSteps": 16
+          "Stochastic SSR": {
+            "marchSteps": 64,
+            "hitRefinementSteps": 4
+          },
+          "Adaptive Thickness SSR": {
+            "marchSteps": 128,
+            "hitRefinementSteps": 2
+          },
+          "Linear Trace SSR": {
+            "marchSteps": 32,
+            "hitRefinementSteps": 4
+          },
+          "Exponential Trace SSR": {
+            "marchSteps": 36,
+            "hitRefinementSteps": 4
+          },
+          "Glossy Blend SSR": {
+            "marchSteps": 321,
+            "hitRefinementSteps": 0
+          },
+          "Hi-Z Conservative SSR": {
+            "marchSteps": 512,
+            "hitRefinementSteps": 0
+          }
         }
       },
       "assets": [],
@@ -1608,7 +1729,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "From-scratch SSR: 3 RGBA16F/RG16F payload textures (Temporal, HitNormals, History) plus the Conservative core's RG8 RTF prepass. No cubemap asset.",
+      "notes": "Four declared resources cover the RGBA16F temporal payload, RG8 conservative-trace prepass, RG16F hit normals and persistent RGBA16F reflection history. The six implementation-specific march/refinement ladders are recorded per quality tier. The shared Adaptive Sampling policy may reduce ray budgets; temporal history and the reflection-radiance bus remain unpooled.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 24,
@@ -1616,13 +1737,55 @@
         "2560x1440": 88,
         "3840x2160": 192,
         "7681x4321": 720
-      }
+      },
+      "qualityProfileNote": "Budgets are per implementation and before the shared Adaptive Sampling policy. Linear Trace keeps the reference's 32-step Balanced march; Quality and Ultra progressively add 2 and 4 first-hit bisection iterations."
     },
     {
       "id": "EchelonFX_VirtualLights",
       "file": "Lighting/EchelonFX_VirtualLights.fx",
       "defaultBudgetMiB": 1,
-      "textures": []
+      "textures": [
+        {
+          "name": "EFX_VL_AnchorTex",
+          "dimensionType": "fixed2d",
+          "width": 3,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Current-frame screen-space anchor offsets for the three lights. Written by VirtualLightsAnchor and consumed by the main VirtualLights pass."
+        },
+        {
+          "name": "EFX_VL_AnchorHistTex",
+          "dimensionType": "fixed2d",
+          "width": 3,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 1,
+          "purpose": "Persistent previous-frame anchor offsets for the three world-anchored lights. Read by VirtualLightsAnchor and updated by VirtualLightsAnchorSave; never pooled because values persist across frames."
+        }
+      ],
+      "qualityProfiles": {
+        "Performance": {
+          "occlusionMarchStepsPerLight": 4
+        },
+        "Balanced": {
+          "occlusionMarchStepsPerLight": 6
+        },
+        "Quality": {
+          "occlusionMarchStepsPerLight": 8
+        },
+        "Ultra": {
+          "occlusionMarchStepsPerLight": 12
+        }
+      },
+      "qualityProfileNote": "The primary Quality selector controls the base occlusion/volumetric march budget per light (4/6/8/12). The shared Adaptive Sampling policy may further reduce the per-pixel step count; Global follows the Framework quality tier.",
+      "notes": "Two fixed 3x1 RGBA16F, non-pooled ping-pong buffers hold the three world-anchor offsets across frames. The Quality selector maps to 4/6/8/12 base occlusion steps per light; the Framework-aware Adaptive Sampling policy scales this step budget and the volumetric raymarch probe count. No resolution-scaled intermediate textures are declared."
     },
     {
       "id": "EchelonFX_VolumetricDust",

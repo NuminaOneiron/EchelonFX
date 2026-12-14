@@ -92,17 +92,43 @@ $CatalogTool = Join-Path $Root "tools\bin\efx_catalog.exe"
 if (-not (Test-Path $CatalogTool)) {
     $CatalogSource = Join-Path $Root "tools\native\efx_catalog\efx_catalog.c"
     $Built = $false
-    foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
-        if (Get-Command $Compiler -ErrorAction SilentlyContinue) {
-            & $Compiler -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
-            if ($LASTEXITCODE -eq 0) { $Built = $true; break }
+    # Prefer the active Visual Studio compiler on Windows. This keeps the
+    # native tool build consistent with the repository's supported MSVC path
+    # instead of selecting a PATH-provided MinGW/Clang compiler first.
+    if (Get-Command "cl.exe" -ErrorAction SilentlyContinue) {
+        & cl.exe /nologo /O2 /W3 /D_CRT_SECURE_NO_WARNINGS "/Fe:$CatalogTool" $CatalogSource
+        $Built = ($LASTEXITCODE -eq 0 -and (Test-Path $CatalogTool))
+    }
+    if (-not $Built) {
+        foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
+            if (Get-Command $Compiler -ErrorAction SilentlyContinue) {
+                & $Compiler -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
+                if ($LASTEXITCODE -eq 0) { $Built = $true; break }
+            }
         }
     }
     if (-not $Built) {
-        # Fall back to the bundled MSVC developer environment if present.
-        Write-Host "error: could not build the efx_catalog tool (no C compiler found)."
+        Write-Host "error: could not build the efx_catalog tool (no working C compiler found)."
         exit 1
     }
+}
+# The catalog self-test creates an isolated fixture root. The resizer must
+# sit beside the catalog executable so the child-process lookup is reliable
+# on Windows, independent of the caller's PATH or current directory.
+$TexresizeTool = Join-Path $Root "tools\bin\efx_texresize.exe"
+if (-not (Test-Path $TexresizeTool)) {
+    $TexresizeBuild = Join-Path $Root "tools\native\efx_texresize\build.cmd"
+    & cmd.exe /d /c $TexresizeBuild
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "error: could not build efx_texresize companion (exit $LASTEXITCODE)."
+        exit 1
+    }
+    $BuiltTexresize = Join-Path $Root "tools\native\efx_texresize\efx_texresize.exe"
+    if (-not (Test-Path $BuiltTexresize)) {
+        Write-Host "error: efx_texresize build produced no executable."
+        exit 1
+    }
+    Copy-Item $BuiltTexresize $TexresizeTool -Force
 }
 Write-Host "== EchelonFX catalog tool (standalone, no dependencies) =="
 # --root takes the CODEBASE root (the directory holding Shaders\ and

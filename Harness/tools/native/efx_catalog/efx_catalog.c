@@ -2673,6 +2673,13 @@ static int catalog_fresh(const char *root)
                         const snapshot_file *fx = &before.files[idx];
                         found = 1;
                         if (!(fx->len == after_len && memcmp(after, fx->data, (size_t)after_len) == 0)) {
+                            size_t common = (size_t)((fx->len < after_len) ? fx->len : after_len);
+                            size_t diff = 0;
+                            while (diff < common && fx->data[diff] == after[diff]) diff++;
+                            warn_line("efx_catalog: generated header differs: %s (canonical=%lld bytes, generated=%lld bytes, first-difference=%lu, canonical-byte=%s, generated-byte=%s)",
+                                      canon[i], fx->len, after_len, (unsigned long)diff,
+                                      diff < (size_t)fx->len ? "present" : "eof",
+                                      diff < (size_t)after_len ? "present" : "eof");
                             fresh = 0;
                             header_stale = 1;
                         }
