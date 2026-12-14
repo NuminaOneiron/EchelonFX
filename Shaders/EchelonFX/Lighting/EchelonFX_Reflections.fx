@@ -3605,11 +3605,11 @@ technique EchelonFX_Reflections <
     enabled = false;
     ui_label = "EchelonFX | Reflections";
     ui_tooltip =
-        "Screen-space reflections with six depth-traversal methods, from"
-        "linear marching to conservative direct-depth DDA."
-        "Requires scene color and usable depth. Reflections cannot show"
-        "hidden or off-screen geometry; temporal reuse needs fresh"
-        "Framework motion vectors.";
+        "Screen-space reflections with six depth-traversal methods,\n"
+        "from linear marching to conservative direct-depth DDA.\n"
+        "Requires scene color and usable depth. Reflections cannot\n"
+        "show hidden or off-screen geometry; temporal reuse needs\n"
+        "fresh Framework motion vectors.";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

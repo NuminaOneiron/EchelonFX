@@ -2862,11 +2862,11 @@ technique EchelonFX_VirtualLights <
     enabled = false;
     ui_label = "EchelonFX | Virtual Lights";
     ui_tooltip =
-        "Up to three independently configured screen-space lights with"
-        "depth-based visibility, optional volumetric in-scattering, and"
-        "motion-aware world-space anchors."
-        "Requires usable game depth. Local post-process overrides apply"
-        "only where an enabled light contributes.";
+        "Up to three independently configured screen-space lights\n"
+        "with depth-based visibility, optional volumetric\n"
+        "in-scattering, and motion-aware world-space anchors.\n"
+        "Requires usable game depth. Local post-process overrides\n"
+        "apply only where an enabled light contributes.";
     ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {

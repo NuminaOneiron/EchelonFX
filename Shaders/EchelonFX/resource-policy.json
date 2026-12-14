@@ -938,7 +938,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F estimate/history surfaces, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR.",
+      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F estimate/history surfaces, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR.",
       "budgetMiBByResolution": {
         "640x480": 24,
         "1280x720": 67,
@@ -946,7 +946,8 @@
         "2560x1440": 251,
         "3840x2160": 555,
         "7681x4321": 2092
-      }
+      },
+      "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
     {
       "id": "EchelonFX_SpatialAA",

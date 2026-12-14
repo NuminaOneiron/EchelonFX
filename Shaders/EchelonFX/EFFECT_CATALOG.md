@@ -1481,6 +1481,13 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 5. Hemisphere Multi-Bounce Rays — spawns a secondary cosine ray at each primary hit surface and accumulates the combined multi-bounce visibility (1 − (1−primary)*(1−secondary)) over the bounce chain.
 6. Temporal Hi-Z Visibility Rays — runs the Hi-Z Visibility Rays estimator and accumulates it over frames through the shared motion-vector provider of the Framework.
 
+### Camera Projection
+- **`EFX_AO_PositioningSpace`** *(int/combo)* — **Sampling Footprint**: View Space scales the radius with receiver depth and supports validated motion-reprojected ray-traced history; Receiver-Tangent projects the footprint onto the receiver plane; Screen Space keeps a display-fixed radius and uses the current-frame ray estimate.
+- **`EFX_AO_FOVSource`** *(int/combo)* — **Camera Field of View Source**: Framework inherits the shared vertical field of view; Custom uses the local field of view and axis. Local values are also the fallback when Framework is inactive.
+- **`EFX_AO_FieldOfView`** *(float/slider)* — **Camera Field of View**: Local field of view in degrees, used for Custom or as the Framework-inactive fallback.
+- **`EFX_AO_FieldOfViewAxis`** *(int/combo)* — **Field of View Axis**: Interprets the custom field of view as vertical or horizontal; Framework's shared field of view is always vertical.
+- **`EFX_AO_CameraResponse`** *(float/slider)* — **Camera Movement Response**: Scales motion-reprojected history for ray-traced AO in View Space and Receiver-Tangent modes; 0 uses the current-frame estimate and skips history sampling.
+
 ### Ambient Occlusion
 - **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: the ten deterministic screen-space occlusion variants listed above; source selector index maps through EFX_AO_Implementation_Stable to the intended internal estimator identifier.
 - **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Deterministic gather taps are 4/8/12/16 from Performance through Ultra. GTAO uses 2×2, 3×3, 9×3 and 9×9 slice/step grids; ray-marched, Hi-Z, HBAO and shadow estimators use their own tier budgets. Global follows Framework Quality, with the Balanced fallback when Framework is inactive.
@@ -1509,13 +1516,12 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_IndoorOutdoor`** *(float/slider)* — **Indoor/Outdoor Adaptation**: Depth-buffer classifier (shared `EFX_IndoorFactor` helper in `EchelonFX_RayTracing.fxh`, four cardinal 1px depth taps gated behind the slider — zero cost at default) that emphasizes the ray-traced AO estimator and this Shadow Casting directional march in enclosed spaces and restricts them in open areas where rays escape to sky and produce streak/band artifacts across vast depth ranges. Also adapts the Depth Bias (extra outdoor tolerance) and Depth Falloff (wider indoors ×1.4, narrower outdoors ×0.6). Applies equally to the Shadow Casting group and the AO ray-traced estimator through one `rtEmphasis` factor. 0 = disabled (bit-identical); 0.5 = reference strength; 1.0 = maximum indoor emphasis / outdoor restriction.
 
 ### Ray Tracing
-- **`EFX_AO_RTEnable`** *(bool)* — **Enable Ray Tracing**: Replaces the deterministic estimator with the shared ray-traced visibility estimator: quality-scaled cosine-hemisphere rays marched through the depth buffer.
-- **`EFX_AO_RTImplementation`** *(int/combo)* — **Implementation**: The ray-traced visibility estimator (see the RT list above).
-- **`EFX_AO_RTFov`** *(float/slider)* — **Camera Field Of View**: Approximate vertical FoV (aspect-corrected) used to reconstruct view-space positions and the surface normal; serves the Ground-Truth GTAO implementation, the ring-based deterministic estimators' geometric-horizon weighting and the ray-traced estimators.
-- **`EFX_AO_RTRayLength`** *(float/slider)* — **Ray Length**: Multiplier on the ray-traced estimator's reach, as multiples of the Occlusion Radius footprint converted to view units.
-- **`EFX_AO_RTTemporalJitter`** *(bool)* — **Temporal Jitter**: Off = frame-stable fixed dither; On = golden-ratio phase decorrelates the pattern every frame (recommended for all RT implementations — all route through the temporal chain now).
-- **`EFX_AO_HiZThickness`** *(float/slider)* — **Hi-Z Thickness Window**: Depth-thickness window of the Hi-Z Visibility Rays implementation, as a fraction of the current view depth; lower tightens the hit test, higher admits more geometry.
-- **`EFX_AO_RTSpatialFilter`** *(float/slider)* — **Spatial Filter**: Strength of the depth-aware bilateral spatial filter applied to the temporally-resolved payload in the composite stage; 0 (default) = unfiltered, 1 = full smoothing, silhouette edges preserved.
+- **`EFX_AO_OverrideRT`** *(bool)* — **Override Ray Tracing**: When enabled, forces this effect's ray-traced AO estimator on regardless of the Framework master switch and uses the local ray settings. When disabled, the Framework enable and shared ray parameters are inherited. Off by default.
+- **`EFX_AO_RTImplementation`** *(int/combo)* — **Implementation**: Selects the visibility estimator, from stochastic contact rays and extended-range marching to Hi-Z, multi-bounce and temporal visibility methods.
+- **`EFX_AO_RTRayLength`** *(float/slider)* — **Ray Length**: Multiplier on the ray-traced estimator's reach, based on the Occlusion Radius footprint converted to view units; the Framework value is used while the override is off.
+- **`EFX_AO_RTJitterPattern`** *(int/combo)* — **Jitter Pattern**: Off keeps the standard estimators frame-stable; Interleaved Gradient and Blue Noise select the shared phase source. Temporal implementations retain their intrinsic per-frame rotation.
+- **`EFX_AO_HiZThickness`** *(float/slider)* — **Hi-Z Thickness Window**: Depth-thickness window for Hi-Z Visibility Rays, as a fraction of view depth; lower tightens the hit test, while higher admits more geometry.
+- **`EFX_AO_RTSpatialFilter`** *(float/slider)* — **Spatial Filter**: Strength of the depth-aware bilateral filter applied after temporal accumulation; 0 leaves the payload unfiltered, while higher values smooth stochastic noise and preserve silhouette edges.
 
 ### Adaptive Sampling
 - **`EFX_AO_SamplingPolicy`** *(int/combo)* — **Sampling Policy**: Opt-in adaptive sample budgeting for the AO ring, the ray march, the GTAO step budget and the screen-space shadow march.

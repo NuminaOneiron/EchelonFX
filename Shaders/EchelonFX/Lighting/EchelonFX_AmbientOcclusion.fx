@@ -3129,11 +3129,12 @@ technique EchelonFX_AmbientOcclusion <
     enabled = false;
     ui_label = "EchelonFX | Ambient Occlusion";
     ui_tooltip =
-        "Depth-aware ambient occlusion with ten deterministic screen-space"
-        "estimators and optional depth-buffer ray-marched visibility."
-        "Requires usable game depth. Temporal ray-marched modes also need"
-        "fresh Framework motion vectors. Screen-space methods cannot see"
-        "hidden or off-screen geometry.";
+        "Depth-aware ambient occlusion with ten deterministic\n"
+        "screen-space estimators and optional depth-buffer\n"
+        "ray-marched visibility. Requires usable game depth.\n"
+        "Temporal ray-marched modes also need fresh Framework\n"
+        "motion vectors. Screen-space methods cannot see hidden\n"
+        "or off-screen geometry.";
     ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {

@@ -182,6 +182,45 @@ def uniform_meta(source: str, name: str, kind: str = "int") -> tuple[str, str] |
     return (match.group("meta"), match.group("default")) if match else None
 
 
+def decode_ui_string_expression(expression: str) -> str:
+    """Decode the FX string escapes used by concatenated UI annotations."""
+    pieces = re.findall(r'"((?:\\.|[^"\\])*)"', expression, re.S)
+    decoded = []
+    for piece in pieces:
+        decoded.append(
+            piece.replace(r"\\n", "\n").replace(r'\\"', '"').replace(r"\\\\", "\\")
+        )
+    return "".join(decoded)
+
+
+def technique_tooltip_text(source: str, technique_name: str) -> str:
+    """Read the rendered tooltip text from one technique metadata block."""
+    code = strip_comments(source)
+    match = re.search(
+        r"\\btechnique\\s+" + re.escape(technique_name) + r"\\s*<(?P<meta>.*?)>",
+        code, re.S,
+    )
+    if not match:
+        return ""
+    tooltip = re.search(
+        r'\\bui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+        match.group("meta"), re.S,
+    )
+    return decode_ui_string_expression(tooltip.group(1)) if tooltip else ""
+
+
+def uniform_tooltip_text(source: str, uniform_name: str, kind: str = "float") -> str:
+    """Read rendered tooltip text from a declared uniform."""
+    declaration = uniform_meta(source, uniform_name, kind)
+    if declaration is None:
+        return ""
+    tooltip = re.search(
+        r'\\bui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+        declaration[0], re.S,
+    )
+    return decode_ui_string_expression(tooltip.group(1)) if tooltip else ""
+
+
 def selector_items(source: str, name: str) -> list[str] | None:
     declaration = uniform_meta(source, name, "int")
     if declaration is None:
@@ -298,6 +337,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         normalized = re.sub(r"\s+", " ", code)
         check(technique_passes(source, effect_id) == spec["passes"],
               f"{effect_id}: technique pass order/count differs from the reviewed graph")
+
+        technique_tip = technique_tooltip_text(source, effect_id)
+        technique_lines = technique_tip.splitlines()
+        check(len(technique_lines) >= 4 and all(len(line) <= 68 for line in technique_lines),
+              f"{effect_id}: technique tooltip must use explicit line breaks and stay within 68 characters per line")
+        if effect_id == "EchelonFX_GlobalIllumination":
+            for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
+                tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
+                check(bool(tooltip_lines) and all(len(line) <= 68 for line in tooltip_lines),
+                      f"{effect_id}/{tooltip_name}: tooltip lines must stay within 68 characters")
 
         for selector, expected in spec["selectors"].items():
             actual = selector_items(source, selector)
@@ -543,6 +592,14 @@ def self_test() -> int:
     expect('literal // and /* not comments */' in stripped and "actual comment" not in stripped,
            "comment stripper preserves comment-like tooltip text")
     expect(technique_passes(sample, "TEST") == ["First", "Second"], "technique pass parser")
+    tooltip_sample = r'''
+        technique TEST_TOOLTIP <
+            ui_tooltip = "First concise line\\n" "Second concise line";
+        > { pass Only { PixelShader = MainPS; } }
+    '''
+    expect(technique_tooltip_text(tooltip_sample, "TEST_TOOLTIP") ==
+           "First concise line\nSecond concise line",
+           "technique tooltip concatenation and newline decoding")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},

@@ -645,11 +645,11 @@ uniform float EFX_SSGI_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "there)."; > = 0.5;
 uniform float EFX_SSGI_HistoryWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.05; ui_tooltip =
         "Reference blend for the previous-frame estimate at 60 FPS.\n"
-        "The deterministic gather in View Space (including the Receiver-Tangent mode) retimes this\n"
-        "weight with Gather Response Speed and current frame time;\n"
-        "the temporal ray-tracing implementations use this value\n"
-        "directly. Higher values resolve noise faster but can trail\n"
-        "genuine lighting changes; 0 keeps only the current frame."; > = 0.85;
+        "View Space gathers, including Receiver-Tangent, retime this\n"
+        "value with Gather Response Speed and current frame time;\n"
+        "temporal ray-tracing implementations use it directly.\n"
+        "Higher values reduce noise faster but can trail lighting\n"
+        "changes. 0 keeps only the current frame."; > = 0.85;
 uniform int EFX_SSGI_HistoryClamp < ui_category = "Motion Vectors"; ui_label = "History Clamp"; ui_type = "combo"; ui_items = "Padded Range\0Variance Moments\0YCoCg Variance\0"; ui_tooltip =
         "Box shape of the store-time ghost clamp that confines the\n"
         "payload entering the history (the shared store clamp; the\n"
@@ -665,16 +665,17 @@ uniform float EFX_SSGI_AdaptiveFeedback < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 uniform float EFX_SSGI_MotionDecay < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Motion Decay"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Motion-distance decay of the history blend: a reprojection\n"
         "that moves the history fetch far across the frame (256 px\n"
-        "or more at full gain) receives no history at all, cutting\n"
-        "the smear trails a noisy vector leaves on fast pans. 0\n"
-        "keeps the fixed EMA (default). Applies to temporal ray\n"
-        "tracing and deterministic View Space gather history (including the Receiver-Tangent mode)."; > = 0.0;
+        "or more at full gain) receives no history, cutting smear\n"
+        "trails from noisy vectors on fast pans. 0 keeps the fixed\n"
+        "EMA (default). Applies to temporal ray tracing and\n"
+        "deterministic View Space gathers, including Receiver-Tangent."; > = 0.0;
 uniform float EFX_SSGI_OklabTemporal < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Oklab Temporal Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Blends validated temporal history in Oklab instead of\n"
-        "linear RGB for deterministic view-space gathers (including the Receiver-Tangent mode) and the\n"
-        "Temporal Diffuse Rays and Glossy VNDF estimators. 0 keeps\n"
-        "linear blending; 1 uses full Oklab interpolation. It has\n"
-        "no effect when History Weight is 0 or history is rejected."; > = 0.0;
+        "linear RGB for deterministic view-space gathers, including\n"
+        "Receiver-Tangent, and the Temporal Diffuse Rays and Glossy\n"
+        "VNDF estimators. 0 keeps linear blending; 1 uses full\n"
+        "Oklab interpolation. No effect when History Weight is 0\n"
+        "or history is rejected."; > = 0.0;
 uniform float EFX_SSGI_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "History Sharpening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adds a zero-extra-fetch Laplacian detail boost to the\n"
         "validated four-tap history resample. Higher values restore\n"
