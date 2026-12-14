@@ -369,6 +369,39 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(profiles_are_monotonic(spec["profiles"]),
               f"{name}: quality workload must be monotonic from Performance to Ultra")
 
+        # Verify that shader work expressions implement the advertised quality
+        # profiles. This catches drift between UI/policy metadata and actual
+        # tap, sample, ray or march-step counts.
+        quality_source_contracts = {
+            "DepthOfField": [
+                r"const int ringCount = \(quality >= 3\) \? 5\s*:\s*\(quality >= 2\) \? 3\s*:\s*\(quality >= 1\) \? 2 : 1;",
+                r"const int ringCount = quality \+ 1;",
+                r"int ringCount = quality \+ 1;",
+                r"float radius = EFX_DOF_MaxRadius \* centerCoC \* max\(EFX_DOF_Aperture, 0\.0\)\s*\* \(nearLayer \? saturate\(EFX_DOF_NearBlur\) : saturate\(EFX_DOF_FarBlur\)\);",
+            ],
+            "AdaptiveLens": [
+                r"if \(quality >= 1\)[\s\S]*?count = 5\.0;",
+                r"if \(quality >= 2\)[\s\S]*?count = 9\.0;",
+                r"if \(quality >= 3\)[\s\S]*?count = 13\.0;",
+                r"const int shaftTaps = \(qualityLadder <= 0\) \? 9 : \(\(qualityLadder == 1\) \? 13 : \(\(qualityLadder == 2\) \? 17 : 21\)\);",
+            ],
+            "VolumetricFog": [
+                r"int requestedCount = \(quality == 0\) \? 4 : \(\(quality == 1\) \? 8 : \(\(quality == 2\) \? 12 : 16\)\);",
+                r"const int requestedRays = \(quality <= 0\) \? 2 : \(\(quality == 1\) \? 2 : \(\(quality == 2\) \? 3 : 4\)\);",
+                r"const int requestedSteps = \(quality <= 0\) \? 3 : \(\(quality == 1\) \? 4 : \(\(quality == 2\) \? 6 : 8\)\);",
+            ],
+            "VolumetricDust": [
+                r"int requestedSteps = \(quality == 0\) \? 8 : \(quality == 1 \? 12 : \(quality == 2 \? 16 : 20\)\);",
+                r"const int requestedRaysPT = \(quality <= 0\) \? 2 : \(\(quality == 1\) \? 2 : \(\(quality == 2\) \? 3 : 4\)\);",
+                r"const int requestedStepsPT = \(quality <= 0\) \? 3 : \(\(quality == 1\) \? 4 : \(\(quality == 2\) \? 6 : 8\)\);",
+            ],
+        }
+        for expression in quality_source_contracts[name]:
+            check(
+                re.search(expression, code, re.S) is not None,
+                f"{name}: shader work ladder no longer matches its advertised Performance/Balanced/Quality/Ultra profile",
+            )
+
         resource_entry = policies.get("EchelonFX_" + name)
         check(resource_entry is not None, f"{name}: resource-policy entry is missing")
         if resource_entry is not None:
