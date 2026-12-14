@@ -850,6 +850,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and texture_pool_flag(source, f"{texture_prefix}USRR_HistoryMeta") is False,
             f"{name}: persistent USRR history and metadata must never be pooled",
         )
+        # The layer wrapper already needs the source pixel to encode a signed
+        # reservoir contribution. Pass that same value into the composite body
+        # rather than fetching the identical back-buffer texel a second time.
+        layer_start = code.find(f"float4 {prefix}USRRLayerPS(")
+        layer_body = braced_body(code, layer_start) if layer_start >= 0 else ""
+        composite_start = code.find(f"float4 {prefix}CompositeBody(")
+        composite_body = braced_body(code, composite_start) if composite_start >= 0 else ""
+        check(
+            composite_start >= 0
+            and re.search(
+                rf"float4 {prefix}CompositeBody\\(float4 pos, float2 uv, float4 src\\)",
+                code,
+            ) is not None
+            and f"{prefix}CompositeBody(pos, uv, source)" in layer_body
+            and layer_body.count("EFX_SampleColor(uv)") == 1
+            and "EFX_SampleColor(uv)" not in composite_body,
+            f"{name}: USRR layer must reuse one source-color fetch in its composite body",
+        )
         resolve_order = [
             resolve_body.find("const bool frameworkActive"),
             resolve_body.find("if (!frameworkActive)"),
