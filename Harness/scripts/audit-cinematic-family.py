@@ -554,7 +554,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (ring < ringCount)" in polygon_body
                 and "[loop]\n            for (int tap = 0; tap < 16; ++tap)" in polygon_body
                 and "if (tap < tapCount)" in polygon_body
-                and "[loop]\n    for (int ring = 0; ++ring)" in anamorphic_body
+                and "[loop]\n    for (int ring = 0; ring < 5; ++ring)" in anamorphic_body
                 and "if (ring < ringCount)" in anamorphic_body
                 and "EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);" in anamorphic_body,
                 "Depth of Field gather ladders must keep bounded rolled loops and one accumulator call site for FXC compatibility",
