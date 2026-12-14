@@ -2199,15 +2199,14 @@ float4 EFX_AO_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     {
         if (EFX_AO_OverrideDD)
         {
-            // Override Debanding & Dithering ON: the LOCAL systems are scoped to
-            // the AO presence (strengths scaled by where the occlusion actively
-            // contributes), so the local application lands exactly where the
-            // effect is active.
+            // The local stage is limited to the selected depth region and
+            // actual AO contribution; zero-coverage pixels skip it entirely.
             EFX_DebandDitherState effectiveDD = ddState;
             const float localDDPresence = saturate(region * aoPresence);
             effectiveDD.debandStrength *= localDDPresence;
             effectiveDD.ditherStrength *= localDDPresence;
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 8);
+            if (localDDPresence > 0.0)
+                finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 8);
         }
         else if (debugMode >= 8 && debugMode <= 10)
         {
