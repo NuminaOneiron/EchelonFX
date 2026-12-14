@@ -1805,6 +1805,14 @@ def validate(root: Path) -> dict[str, Any]:
                 check(temporal_item in src,
                       f"{eid}: the temporal implementation must be selectable through the Ray Tracing Implementation combo")
         if eid == "EchelonFX_Reflections" and isinstance(src, str):
+            # Linear Trace must have four distinct quality outcomes. Balanced
+            # preserves the 32-step reference march; Quality and Ultra add
+            # progressively deeper crossing refinement instead of resolving
+            # to the same (32, 4) budget.
+            check("maxSteps = (quality == 0) ? 16 : 32;" in src
+                  and "binarySteps = (quality == 2) ? 2 : ((quality >= 3) ? 4 : 0);" in src
+                  and "binarySteps = (quality >= 2) ? 4 : 0;" not in src,
+                  f"{eid}: Linear Trace Performance/Balanced/Quality/Ultra must map to 16/0, 32/0, 32/2 and 32/4 march/refinement budgets")
             # Canonical six-port trace contract.  These checks deliberately
             # live beside the existing temporal contract so they remain
             # source-only and do not depend on the Linux compiler/runtime
