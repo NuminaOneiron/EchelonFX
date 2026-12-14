@@ -195,7 +195,7 @@ def selector_items(source: str, name: str) -> list[str] | None:
     for piece in pieces:
         piece = (
             piece.replace(r"\0", "\0").replace(r"\n", "\n")
-            .replace(r'\\"', '"').replace(r"\\", "\\")
+            .replace(r'\"', '"').replace(r"\\", "\\")
         )
         decoded.append(piece)
     return [item for item in "".join(decoded).split("\0") if item]
