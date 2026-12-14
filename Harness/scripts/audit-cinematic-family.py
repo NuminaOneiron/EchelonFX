@@ -727,6 +727,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Dust ambient color estimate must remain a center sample plus eight surrounding taps",
     )
 
+    shaft_track_body = _function_body_text(lens, "EFX_AL_ShaftTrackPS") or ""
+    check(
+        "if (p > bright)" in shaft_track_body
+        and "abs(p - bright)" not in shaft_track_body
+        and "mergeTol" not in shaft_track_body,
+        "Adaptive Lens shaft pivot must track the actual brightest coarse cell, not a scan-order running average",
+    )
+
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
         and "ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in dof

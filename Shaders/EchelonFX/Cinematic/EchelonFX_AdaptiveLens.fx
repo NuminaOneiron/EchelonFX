@@ -3791,8 +3791,8 @@ void EFX_AL_ShaftCoarsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
     coarseOut = float4(EFX_Luma(c), 0.0, 0.0, 1.0);
 }
 
-// Track pass: scan the 16x16 coarse reduction for the brightest texel with
-// merge tolerance and delay smoothing (the reference's track pass). Writes
+// Track pass: scan the 16x16 coarse reduction for the brightest texel and
+// apply delay smoothing (the reference's track pass). Writes
 // (pivot.x, pivot.y, brightness, 1) to the 1x1 pivot texture.
 void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 pivotOut : SV_Target)
 {
@@ -3805,7 +3805,6 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         return;
     float2 pivot = 0.5;
     float bright = 0.0;
-    const float mergeTol = 0.1; // the reference merge-tolerance default
     [loop] // sampling loop: forced unroll risks driver X3511 (PORT-UNROLL-SAMPLE-LOOP)
     for (int x = 0; x < 16; ++x)
     {
@@ -3826,12 +3825,11 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             // fetch note above). LOD 0 is bit-identical: the coarse field is
             // single-mip.
             float p = tex2Dlod(EFX_AL_ShaftCoarseSampler, float4(pos, 0.0, 0.0)).r;
-            if (abs(p - bright) < mergeTol)
-            {
-                bright = (bright + p) * 0.5;
-                pivot = (pivot + pos) * 0.5;
-            }
-            else if (p > bright)
+            // Select the actual brightest coarse cell. Comparing against
+            // the running maximum makes the result independent of scan order;
+            // averaging near-maximum samples against a running average allowed
+            // ordinary darker cells to drag the pivot across the grid.
+            if (p > bright)
             {
                 pivot = pos;
                 bright = p;
