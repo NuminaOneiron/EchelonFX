@@ -1597,17 +1597,13 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // and its region gate, independent of the effect-wide Depth Layer system and
 // Override Depth Buffer)
 // so subtitles, near-plane UI and other sub-floor content do not receive shaft
-// light; 0 disables the gate (bit-identical). The Shaft Clarity rework
-// enhances the DOMINANCE of light shafts that appear AROUND OBJECTS
-// blocking the flare sprite (the streaks that wrap around an occluder's
-// silhouette): boosts the resolved shaft intensity at depth-discontinuity
-// edges (occluder boundaries) so the around-the-object streaks dominate over
-// the diffuse glow, independent of Shaft Intensity. The Shaft Response (Task
-// 2.5 rework) modulates that around-object boost by the starburst animation
-// signals (Pulsation, Flickering, Range) so the around-object
-// streaks synchronize with the flare's starburst; 0 keeps the boost steady
-// (bit-identical to Shaft Clarity alone). All three are SHAFT-ONLY - the
-// flare sprite, ghosts, Chapman flare and anamorphic streaks are unaffected.
+// light; 0 disables the gate. Shaft Clarity increases the prominence of
+// light shafts around objects that occlude the flare sprite by boosting
+// intensity at depth-discontinuity edges. Shaft Response modulates that edge
+// boost with the Pulsation, Flickering and Range animation signals so the
+// shafts move in step with the flare. A response of 0 leaves the Clarity boost
+// steady. These controls affect shafts only; they do not alter the flare
+// sprite, ghosts, Chapman flare or anamorphic streaks.
 // Consolidation: the Shaft Highlights edge pipeline (cross-Sobel
 // depth-edge detection, occluder-edge shaping, boost, depth bias/falloff
 // suppression, luminance weighting) is the shared EFX_Highlight_ core in
