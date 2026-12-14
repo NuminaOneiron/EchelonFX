@@ -95,22 +95,32 @@ def estimate_effect(effect: dict[str, Any], formats: dict[str, int], width: int,
             resource_type = "2d-intermediate"
         else:
             raise PolicyError(f"{effect['id']}/{name}: unsupported dimensionType {dimension_type!r}")
-        size = w * h * depth * int(formats[fmt])
-        # Optional mip-chain accounting: a texture entry may declare a numeric
-        # mipChainFactor (>= 1) - the multiplier accounting for its generated
-        # mip chain over the base level (a full power-of-two chain sums
-        # 1 + 1/4 + 1/16 + ... = 4/3; a truncated MipLevels = N chain declares
-        # its own measured factor). The base-only product would under-count
-        # the real allocation, so the declared factor is the honest figure.
-        mip_factor = 1.0
-        if "mipChainFactor" in texture:
-            mip_factor = _positive_number(texture["mipChainFactor"], f"{effect['id']}/{name}.mipChainFactor")
-            if mip_factor < 1.0:
-                raise PolicyError(f"{effect['id']}/{name}: mipChainFactor must be >= 1.0")
-        size = int(round(size * mip_factor))
+        bytes_per_pixel = int(formats[fmt])
+        base_bytes = w * h * depth * bytes_per_pixel
+        # Prefer explicit mipLevels when the exact chain length is known.
+        # Sum each level's integer dimensions rather than multiplying by 4/3:
+        # truncated chains and odd-sized render targets do not have a constant
+        # geometric factor at every resolution. Keep mipChainFactor as a
+        # compatibility path for existing manifests that only have an estimate.
+        mip_levels = _positive_integer(texture.get("mipLevels", 1), f"{effect['id']}/{name}.mipLevels")
+        if "mipLevels" in texture and "mipChainFactor" in texture:
+            raise PolicyError(f"{effect['id']}/{name}: declare mipLevels or mipChainFactor, not both")
+        if mip_levels > 1:
+            size = sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                       * max(1, depth // (2 ** level)) * bytes_per_pixel
+                       for level in range(mip_levels))
+            mip_factor = size / base_bytes
+        else:
+            size = base_bytes
+            mip_factor = 1.0
+            if "mipChainFactor" in texture:
+                mip_factor = _positive_number(texture["mipChainFactor"], f"{effect['id']}/{name}.mipChainFactor")
+                if mip_factor < 1.0:
+                    raise PolicyError(f"{effect['id']}/{name}: mipChainFactor must be >= 1.0")
+                size = int(round(size * mip_factor))
         declared_bytes += size
-        records.append({"name": name, "type": resource_type, "format": fmt, "width": w, "height": h, "depth": depth, "bytesPerPixel": int(formats[fmt]), "bytes": size,
-                        "mipChainFactor": mip_factor,
+        records.append({"name": name, "type": resource_type, "format": fmt, "width": w, "height": h, "depth": depth, "bytesPerPixel": bytes_per_pixel, "bytes": size,
+                        "mipLevels": mip_levels, "mipChainFactor": mip_factor,
                         "MiB": round(size / MIB, 4), "pooledEligible": bool(texture.get("pooled", False)),
                         "source": texture.get("source"), "lifetimePasses": [texture.get("firstPass"), texture.get("lastPass")]})
     # Optional lower bound: determine peak live bytes by pass. Last/first-pass
@@ -308,6 +318,30 @@ def _self_test() -> int:
           "temporal mode declares every manifest texture non-pooled (persistent histories are never pooled)")
     check(temporal["declaredBytes"] == temporal_bytes,
           "temporal resource estimate matches the manifest exactly (all resources full-resolution; the motion field is accounted under the shared Framework provider)")
+    gi_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
+    gi_scene_spec = next(t for t in gi_policy.get("textures", []) if t.get("name") == "EchelonFX_SceneMips")
+    gi_effect_report = next(x for x in report["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
+    gi_scene_report = next(t for t in gi_effect_report["textures"] if t["name"] == "EchelonFX_SceneMips")
+    check(gi_scene_spec.get("mipLevels") == 6 and "mipChainFactor" not in gi_scene_spec,
+          "GI SceneMips must declare six explicit mip levels instead of a resolution-independent multiplier")
+    def _mip_chain_bytes(width: int, height: int, scale: float, levels: int, bpp: int) -> int:
+        w = max(1, int(math.ceil(width * scale)))
+        h = max(1, int(math.ceil(height * scale)))
+        total = 0
+        for level in range(levels):
+            total += max(1, w // (2 ** level)) * max(1, h // (2 ** level)) * bpp
+        return total
+    expected_scene_1080p = _mip_chain_bytes(1920, 1080, 0.5, 6, 8)
+    expected_scene_odd = _mip_chain_bytes(7681, 4321, 0.5, 6, 8)
+    check(gi_scene_report["bytes"] == expected_scene_1080p
+          and gi_scene_report["mipLevels"] == 6,
+          "GI SceneMips 1080p estimate must sum the six actual integer mip dimensions")
+    odd_report = build_report(p, 7681, 4321, {})
+    odd_gi = next(x for x in odd_report["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
+    odd_scene = next(t for t in odd_gi["textures"] if t["name"] == "EchelonFX_SceneMips")
+    check(odd_scene["bytes"] == expected_scene_odd
+          and odd_scene["mipLevels"] == 6,
+          "GI SceneMips odd-resolution estimate must floor each generated mip dimension independently")
     for width, height in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):
         check(build_report(p, width, height, {})["totals"]["allWithinBudget"], f"declared budgets fit {width}x{height}")
     report4k = build_report(p, 3840, 2160, {})
@@ -324,19 +358,33 @@ def _self_test() -> int:
     except PolicyError:
         check(True, "reject boolean memory budget")
     tiny = build_report(p, 1, 1, {})["totals"]["declaredBytes"]
-    # Independent tiny-buffer oracle: at a 1x1 output every texture collapses to
-    # its fixed (or minimal ceil-scale) dimensions, so the expected total is the
-    # manifest-driven sum width x height x bytes-per-pixel over every declared
-    # texture and asset. A second derivation of the estimator's minimal path -
-    # any drift between the estimator and the manifest surfaces here.
+    # Independent tiny-buffer oracle: at a 1x1 output scaled textures collapse
+    # to their minimum ceil dimensions, while fixed textures/assets retain
+    # native size. Explicit mip chains sum each integer-halved level, including
+    # depth for 3D resources; old factor-only entries retain their compatibility
+    # estimate. This independently checks the estimator's minimum-size path.
     def _tiny_bytes(effect: dict[str, Any]) -> int:
         total = 0
         for t in effect.get("textures", []):
-            w = int(t.get("width") or max(1, math.ceil(float(t.get("widthScale") or 1.0))))
-            h = int(t.get("height") or max(1, math.ceil(float(t.get("heightScale") or 1.0))))
-            total += int(round(w * h * atlas_format_sizes[t["format"]] * float(t.get("mipChainFactor", 1.0))))
+            dim = t.get("dimensionType", "scaled2d")
+            if dim in ("fixed2d", "fixed3d"):
+                w = int(t["width"])
+                h = int(t["height"])
+                depth = int(t.get("depth", 1)) if dim == "fixed3d" else 1
+            else:
+                w = max(1, int(math.ceil(float(t.get("widthScale", 1.0)))))
+                h = max(1, int(math.ceil(float(t.get("heightScale", 1.0)))))
+                depth = 1
+            bpp = atlas_format_sizes[t["format"]]
+            mip_levels = int(t.get("mipLevels", 1))
+            if mip_levels > 1:
+                total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                             * max(1, depth // (2 ** level)) * bpp
+                             for level in range(mip_levels))
+            else:
+                total += int(round(w * h * depth * bpp * float(t.get("mipChainFactor", 1.0))))
         for a in effect.get("assets", []):
-            total += int(a["width"]) * int(a["height"]) * atlas_format_sizes[a["format"]]
+            total += int(a["width"]) * int(a["height"]) * int(a.get("depth", 1)) * atlas_format_sizes[a["format"]]
         return total
     tiny_expected = sum(_tiny_bytes(e) for e in p["effects"])
     check(tiny == tiny_expected, "tiny buffer calculation must collapse every declared texture and asset to its minimal dimensions (fixed assets at native size, scaled textures at their ceil minimum)")
