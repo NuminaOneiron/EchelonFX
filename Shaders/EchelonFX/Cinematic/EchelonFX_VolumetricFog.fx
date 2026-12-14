@@ -208,7 +208,7 @@ uniform float EFX_Fog_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric
         "The shared radius, in screen pixels, used by every fog\n"
         "implementation. Scattered Fog: the radius of the spiral\n"
         "gather disk around each pixel (larger radii diffuse light\n"
-        "from fartherr sources into the fog at a proportionally\n"
+        "from farther sources into the fog at a proportionally\n"
         "higher sample cost).\n"
         ""; > = 24.0;
 

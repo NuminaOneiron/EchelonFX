@@ -893,7 +893,7 @@ uniform float EFX_Dust_RTGatherRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "R
         "Screen-space radius of the path rays' anchor disk around\n"
         "each pixel, in pixels: how far from the pixel the rays'\n"
         "collected scene light may originate. Larger radii collect\n"
-        "light from fartherr scene regions into the dust volume at\n"
+        "light from farther scene regions into the dust volume at\n"
         "the same ray budget (sparser anchoring); smaller radii\n"
         "concentrate the collection locally (denser, tighter glow).\n"
         ""; > = 24.0;

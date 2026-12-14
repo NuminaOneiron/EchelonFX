@@ -5608,7 +5608,7 @@ def validate(root: Path) -> dict[str, Any]:
                    f"{eid}: shaped-aperture sampling must retain 1-4 rings and half-weight edge-midpoint taps for non-Circle shapes")
             _poly_expected_start = src.find("float EFX_DOF_PolygonExpected(")
             _poly_expected_open = src.find("{", _poly_expected_start) if _poly_expected_start >= 0 else -1
-            _poly_expected_close = src.find("\\n}", _poly_expected_open) if _poly_expected_open >= 0 else -1
+            _poly_expected_close = src.find("\n}", _poly_expected_open) if _poly_expected_open >= 0 else -1
             _poly_expected_body = src[_poly_expected_open + 1:_poly_expected_close] if _poly_expected_close > _poly_expected_open else ""
             check(bool(_poly_expected_body)
                    and "if (!circle)" in _poly_expected_body
@@ -5651,8 +5651,8 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the header and technique tooltips must document the four density models")
             check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
                   f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
-            check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
-                  f"{eid}: retired God Rays code and documentation must remain absent")
+            check("Global follows Framework Quality." in src,
+                  f"{eid}: the Quality control must expose the Framework Global fallback")
         implementation_pattern = re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Implementation"
         implementation_uniform = re.search(r"uniform\s+int\s+(" + implementation_pattern + r")\s*<", src)
         if effect.get("motionVectorConsumer") is True or effect.get("toggleLedFeatureGroups") is True:
