@@ -3652,6 +3652,37 @@ def validate(root: Path) -> dict[str, Any]:
                   and "debugMode == 9);" in src
                   and "occlusionDebugKeepAlive)" in src.split("EFX_VL_LightResult EFX_VL_EvaluateLight(")[1].split("{")[0],
                   f"{eid}: the occlusion march must gate on the light footprint at the explicit 1e-4 floor (the former > 0.0 test never skipped the Gaussian tail), with the debug-9 keep-alive exemption resolved from the caller's RESOLVED debug view (the framework-global override and screenshot guard applied - the former raw EFX_VL_Debug read kept the marches running with no diagnostic consumer)")
+        if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion", "EchelonFX_VirtualLights"):
+            # Local post-composite D&D must be scoped by BOTH the depth-region
+            # mask and the effect's actual contribution. The stage runs after
+            # EFX_CompositeMasked, so the compositor's region fade cannot
+            # protect a later local pass by itself.
+            dd_presence = {
+                "EchelonFX_GlobalIllumination": "giPresence",
+                "EchelonFX_AmbientOcclusion": "aoPresence",
+                "EchelonFX_VirtualLights": "lightPresence",
+            }[eid]
+            check(f"const float localDDPresence = saturate(region * {dd_presence});" in src
+                  and "effectiveDD.debandStrength *= localDDPresence;" in src
+                  and "effectiveDD.ditherStrength *= localDDPresence;" in src
+                  and "if (localDDPresence > 0.0)" in src,
+                  f"{eid}: local Debanding & Dithering must be strength-scaled by depth-region x effect-contribution and skipped at zero coverage")
+            check("only within the selected depth region" in src,
+                  f"{eid}: the local Debanding & Dithering tooltip must document depth-region scoping")
+        if eid == "EchelonFX_VirtualLights":
+            # The depth-region early-out must precede every light evaluation.
+            # Keep views 6-9 live for tuning; shared D&D diagnostics 10-12
+            # remain a full-screen preview only when the local override is off.
+            region_pos = src.find("const float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+            light_eval_pos = src.find("const EFX_VL_LightResult l1 = EFX_VL_EvaluateLight(")
+            region_bypass = re.search(
+                r"if \\(region <= 0\\.0 && \\(debugMode < 6 \\|\\| \\(debugMode >= 10 && debugMode <= 12\\)\\)\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}\\s*\\n\\s*// The ray/step contract:",
+                src, re.S)
+            check(region_pos >= 0 and light_eval_pos > region_pos and region_bypass is not None,
+                  f"{eid}: zero-depth-region pixels must bypass light evaluations and occlusion marches before per-light work, while effect diagnostics 6-9 remain available")
+            check(region_bypass is not None
+                  and "if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in region_bypass.group("body"),
+                  f"{eid}: shared D&D diagnostic previews may remain full-screen only when the local override is off")
         if eid == "EchelonFX_TemporalStabilization":
             # Preset-section header contract (Task 39): the six mode-0-exclusive
             # history controls stay in the primary group under their inert radio
