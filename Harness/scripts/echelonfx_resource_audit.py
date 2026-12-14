@@ -364,19 +364,33 @@ def _self_test() -> int:
     except PolicyError:
         check(True, "reject boolean memory budget")
     tiny = build_report(p, 1, 1, {})["totals"]["declaredBytes"]
-    # Independent tiny-buffer oracle: at a 1x1 output every texture collapses to
-    # its fixed (or minimal ceil-scale) dimensions, so the expected total is the
-    # manifest-driven sum width x height x bytes-per-pixel over every declared
-    # texture and asset. A second derivation of the estimator's minimal path -
-    # any drift between the estimator and the manifest surfaces here.
+    # Independent tiny-buffer oracle: at a 1x1 output, scaled textures
+    # collapse to their minimum ceil dimensions while fixed textures/assets
+    # retain native dimensions. Sum each declared mip level with the same
+    # integer-halving rule as a real texture chain, including 3D depth.
     def _tiny_bytes(effect: dict[str, Any]) -> int:
         total = 0
         for t in effect.get("textures", []):
-            w = int(t.get("width") or max(1, math.ceil(float(t.get("widthScale") or 1.0))))
-            h = int(t.get("height") or max(1, math.ceil(float(t.get("heightScale") or 1.0))))
-            total += int(round(w * h * atlas_format_sizes[t["format"]] * float(t.get("mipChainFactor", 1.0))))
+            dim = t.get("dimensionType", "scaled2d")
+            if dim in ("fixed2d", "fixed3d"):
+                w = int(t["width"])
+                h = int(t["height"])
+                depth = int(t.get("depth", 1)) if dim == "fixed3d" else 1
+            else:
+                w = max(1, int(math.ceil(float(t.get("widthScale", 1.0))))
+                h = max(1, int(math.ceil(float(t.get("heightScale", 1.0))))
+                depth = 1
+            bpp = atlas_format_sizes[t["format"]]
+            mip_levels = int(t.get("mipLevels", 1))
+            if mip_levels > 1:
+                total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                             * max(1, depth // (2 ** level)) * bpp
+                             for level in range(mip_levels))
+            else:
+                size = w * h * depth * bpp
+                total += int(round(size * float(t.get("mipChainFactor", 1.0))))
         for a in effect.get("assets", []):
-            total += int(a["width"]) * int(a["height"]) * atlas_format_sizes[a["format"]]
+            total += int(a["width"]) * int(a["height"]) * int(a.get("depth", 1)) * atlas_format_sizes[a["format"]]
         return total
     tiny_expected = sum(_tiny_bytes(e) for e in p["effects"])
     check(tiny == tiny_expected, "tiny buffer calculation must collapse every declared texture and asset to its minimal dimensions (fixed assets at native size, scaled textures at their ceil minimum)")
