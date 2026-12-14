@@ -433,8 +433,8 @@ def annotation_findings() -> list[str]:
             if eid == "EchelonFX_GlobalIllumination":
                 scene_spec = next((t for t in policy_textures if isinstance(t, dict)
                                    and t.get("name") == "EchelonFX_SceneMips"), {})
-                check(scene_spec.get("mipChainFactor") == 1.3330078125,
-                      f"{eid}: the half-resolution six-level SceneMips pyramid must include its exact 6-level mip-chain footprint factor")
+                check(scene_spec.get("mipLevels") == 6 and "mipChainFactor" not in scene_spec,
+                      f"{eid}: the half-resolution SceneMips pyramid must declare its six mip levels explicitly for exact per-resolution accounting")
             profiles = policy_item.get("qualityProfiles", {})
             check(set(profiles) == {"Performance", "Balanced", "Quality", "Ultra"},
                   f"{eid}: resource-policy qualityProfiles must cover Performance, Balanced, Quality and Ultra exactly")
@@ -740,12 +740,22 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             w = max(1, int(_m.ceil(width * float(t.get("widthScale", 1.0)))))
             h = max(1, int(_m.ceil(height * float(t.get("heightScale", 1.0)))))
             d = 1
-        mip_factor = 1.0
-        if "mipChainFactor" in t:
-            mip_factor = float(t["mipChainFactor"])
-            if mip_factor < 1.0:
-                raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be >= 1.0")
-        total += w * h * d * bpp * mip_factor
+        mip_levels = t.get("mipLevels", 1)
+        if isinstance(mip_levels, bool) or not isinstance(mip_levels, int) or mip_levels < 1:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipLevels must be a positive integer")
+        if "mipLevels" in t and "mipChainFactor" in t:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: declare mipLevels or mipChainFactor, not both")
+        base_bytes = w * h * d * bpp
+        if mip_levels > 1:
+            total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level)) * d * bpp
+                         for level in range(mip_levels))
+        else:
+            mip_factor = 1.0
+            if "mipChainFactor" in t:
+                mip_factor = float(t["mipChainFactor"])
+                if mip_factor < 1.0:
+                    raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be >= 1.0")
+            total += base_bytes * mip_factor
     return total / (1024 * 1024)
 
 def selector_items(source: str, uniform_name: str) -> list[str]:
