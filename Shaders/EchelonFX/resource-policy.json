@@ -1469,7 +1469,7 @@
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap Gaussian (half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change)."
+      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change)."
     },
     {
       "id": "EchelonFX_DepthOfField",
