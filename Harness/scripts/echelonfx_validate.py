@@ -3627,6 +3627,22 @@ def validate(root: Path) -> dict[str, Any]:
             # override.
             check("EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount)" in src,
                   f"{eid}: the world-anchor integrator must validate framework freshness through EFX_Kernel_FrameworkActive (the magic-only verdict kept consuming the stale published FOV)")
+            # Local post-processing must never turn the disabled Virtual Lights
+            # pass-through into a full-screen effect. The local D&D and grain
+            # control reads are needed only when a light is enabled; shared D&D
+            # previews remain an explicit diagnostic-only exception.
+            check(src.find("const bool effectActive = EFX_VL_Enable") >= 0
+                  and src.find("const bool effectActive = EFX_VL_Enable") < src.find("const bool ddNeeded =")
+                  and "const bool ddNeeded = (effectActive && EFX_VL_OverrideDD) || (debugMode >= 10 && debugMode <= 12);" in src
+                  and "const bool grainNeeded = effectActive && EFX_VL_OverrideGrain && debugMode < 6;" in src,
+                  f"{eid}: local post-processing control fetches must be gated by an enabled light or an explicit D&D diagnostic preview")
+            inactive_branch = re.search(
+                r"if \(!effectActive\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*const float depth = EFX_SampleDepth\(uv\);",
+                src, re.S)
+            check(inactive_branch is not None
+                  and "if (debugMode >= 10 && debugMode <= 12)" in inactive_branch.group("body")
+                  and "EFX_VL_OverrideDD ||" not in inactive_branch.group("body"),
+                  f"{eid}: with no enabled light, the normal pass-through must bypass local D&D entirely; only the explicit diagnostic preview may invoke the local stage")
             # Footprint-gated occlusion march (regression pin): the Gaussian
             # halo tail never reaches exactly zero, so the former
             # `spatial > 0.0` gate skipped almost nothing. The explicit

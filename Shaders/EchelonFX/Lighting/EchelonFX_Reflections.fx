@@ -60,113 +60,12 @@ stride law, hit band, refinement and falloff.
 //                  RESHADE_DEPTH_LINEARIZATION_FAR_PLANE outside those helpers.
 //
 // ---------------------------------------------------------------------------
-// WHY THE PREVIOUS BUILD PRODUCED NO REFLECTIONS (defects found on review)
+// TRACE AND COMPOSITE CONTRACT
 // ---------------------------------------------------------------------------
-//  D1  Reach was the spatial reference's `min(9 * depth, 1 - depth)` applied to
-//      ALL SIX cores. That is the stochastic reference's ray length. The adaptive-
-//      thickness reference bounds the march by its own SSR_MAX_DIST, the exponential-
-//      stride and glossy-blend references grow their stride
-//      geometrically from a depth-scaled base and need the reach to follow the
-//      stride, and the conservative DDA measures its reach in pixel-space
-//      units. Truncating a geometric march at a linear reach means the late
-//      (long) strides never happen: the exponential-stride and glossy-blend references stopped after a few
-//      near-field steps and reported a miss over most of the frame.
-//      FIX: `Ray Length` is now a per-implementation *scale*
-//      (EFX_SSR_RayLength / 0.02, so the shipped 0.02 reproduces each
-//      reference's own default exactly) fed to each core's native reach law.
-//  D2  The exponential-stride reference's graze/fade term `saturate(1 - dot(-eyedir, normal))` was
-//      ported verbatim although this file's normal points the other way. On a
-//      floor - the receiver SSR exists for - the term evaluated to 0, so the
-//      Exponential core's confidence was exactly 0 wherever it mattered.
-//      FIX: the sign-corrected form `saturate(1 + dot(viewDir, normal))`.
-//  D3  The glossy-blend reference ports as a mirror/hemisphere roughness blend (its own
-//      lineage: the reference linearly blends the mirror direction with a uniform hemisphere
-//      draw using a `pow(1 - (0.5cos(theta)+0.5), rsqrt(InvTonemapper(r)))`
-//      it, which reads as a hard mirror plus noise instead of a glossy lobe.
-//      FIX: the reference blend restored verbatim.
-//  D4  The conservative DDA marched in the SSR view space but evaluated the
-//      reference's hit test, which is written in the reference's own
-//      pixel-scaled world (`(uv-0.5)*depth*BUFFER_SIZE`, z = depth * FAR). The
-//      `distance(scenePos, behindWp)` term therefore mixed pixel-scaled x/y
-//      with normalized z at a different scale, and the 320-factor thickness
-//      window was compared against a differently-scaled number. The result was
-//      the probe's 142-pixel mean miss distance and a stream of false hits.
-//      FIX (superseded by the D10 rewrite, which found the deeper defect):
-//      EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen reproduce the
-//      reference world exactly - including its far-plane z - and the whole DDA
-//      runs in it.
-//  D5  The Linear core's acceptance band (`0.01 * z`) is thinner than its own
-//      stride (`RayLength * 2z`), so on most receivers the ray steps clean over
-//      the band. The reference has the same weakness, which is why the port
-//      looked dead rather than wrong.
-//      FIX: the reference band is kept and floored by the stride's own z
-//      travel (`1.5x`), the same stride-consistency every other reference
-//      implements natively. Documented deviation, methodology preserved.
-//  D6  Surface Target Mode was evaluated in the shared setup only, so a
-//      "Walls" selection still published a live region, still ran the spatial
-//      filter and still wrote history on floors. The gate now multiplies the
-//      returned result AND the stored region, so a rejected receiver costs no
-//      march and leaves no history.
-//  D7  The temporal branch tested `EFX_Motion_Published` alone. When the
-//      provider is disabled it publishes the explicit invalid state, so this
-//      was survivable, but the branch also consumed the *diagnostic-free*
-//      payload as the "current" estimate while the diagnostic had already been
-//      folded in on some paths.
-//      FIX: current-frame radiance is captured before the resolve, the resolve
-//      consumes exactly that value, and the blend is
-//      `lerp(payload, history.rgb, history.a)` on the untouched current result.
-//  D8  The gate previously conflated the combined horizontal mode (Floors +
-//      Ceilings) with the no-gating All mode under one selector index, so the
-//      UI could not express "both horizontal classes" without also disabling
-//      gating entirely. FIX: the selector now exposes them as distinct entries
-//      (index 0 = All / no gating, index 4 = Floors + Ceilings / both
-//      horizontal classes gated), and the gate's early-out only short-circuits
-//      index 0 (and any out-of-contract value), so index 4 falls through to the
-//      floor + ceiling branch below.
-//  D9  The Jitter Pattern control was documented as inert for the Exponential
-//      core. Stratified jitter is a shared contract now: every core consumes
-//      the shared phase, and the Exponential core keeps the reference's Bayer
-//      term as an additional stride modulation (fused into one +/-0.5-amplitude
-//      stride phase).
-//  D10 The Conservative core was rebuilt complete. Its march direction was
-//      imported from the canonical space with only y negated - dropping the
-//      Jacobian's lateral scale (x * W/(2*tanH), y * H/(2*tanV), z * FAR,
-//      ~1000x at 1440p/70deg) - and its pixel-view z was kept NORMALIZED
-//      where the reference's is in FAR-PLANE UNITS, so every z-calibrated
-//      constant (the 0.1 lift, the x320 thickness window, the +50
-//      behind-clause, the screen-diagonal cap) was ~1000x off in meaning: the
-//      windows degenerated to always-pass and every ray's projection collapsed
-//      toward the screen centre - the reflections in unnatural positions.
-//      FIX: the whole core now lives in the reference's own world
-//      (EFX_SSR_UVToPixelView / EFX_SSR_PixelViewToScreen / 
-//      EFX_SSR_PixelViewNormal, FOV-corrected so the space is exact metric
-//      view space), the direction is built THERE (reflect of the position
-//      vector about the pixel-view normal), and the reference's RTF prepass
-//      (thickness-continuity walk + color-gradient roughness, RG8) feeds the
-//      verbatim three-window hit test, the thin-surface pre-gate, the
-//      roughness promotion and the composite's merging coefficients.
-//  D11 The Stochastic core's dark shadowy patches on upper surfaces. Three
-//      causes, all recent: (a) an unconditional hit-DISTANCE LOD sampled
-//      mip-averaged colors for distant hits - exactly the receivers whose
-//      rays travel far across the screen - feeding area-averaged dark radiance
-//      into the reflection (REMOVED; the roughness cone is the physically
-//      correct blur and stays opt-in); (b) the composite weight carried only
-//      region x Fresnel, so a dark hit color REPLACED a bright receiver at
-//      weight ~1 (the amplifier; fixed by D12); (c) the spatial filter gave
-//      miss taps (radiance 0) their full depth weight, dragging sparse-hit
-//      neighborhoods toward black (taps are now coverage-weighted). Also
-//      fixed here: the temporal depthAtt ramp was inverted (far receivers got
-//      the MAXIMUM history ceiling), and the filter's octahedral decode
-//      expected [0,1]-biased input while the encoder emits [-1,1] (garbage
-//      normal stops; now the shared EFX_RT_OctDecode).
-//  D12 The conservation identity was documented but not implemented. The
-//      comment derived lerp(src, spec/c, c) == src*(1-c) + spec with
-//      c = saturate(|spec|); the code used c = region * fresnel, which is a
-//      full-replacement lerp, not the additive identity - a dark reflection
-//      could darken the receiver below its source value (impossible in every
-//      reference of the family). FIX: the weight carries the layer's own
-//      magnitude (c = saturate(peak(spec))) and `raw` is the peak-normalized
-//      layer, completing the identity for all six implementations.
+// Each implementation keeps its own stride law, hit validation and
+// refinement strategy. The shared resolve publishes reflection radiance and
+// coverage; the composite uses that coverage to scope blending and optional
+// local post-processing so pixels without a valid reflection stay unchanged.
 //
 // ---------------------------------------------------------------------------
 // SHARED SETTINGS (functional for all six implementations)
@@ -255,7 +154,7 @@ sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV =
 uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
     ui_items = "Stochastic SSR\0Adaptive Thickness SSR\0Linear Trace SSR\0Exponential Trace SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
-    ui_tooltip = "The reflection estimator.\nStochastic SSR: jittered mirror march, two-band dynamic thickness, bisection refinement, mirror reflectivity.\nAdaptive Thickness SSR: K-space UV march, grazing-compensated adaptive thickness, joint UV/K bisection, dielectric reflectivity.\nLinear Trace SSR: minimal constant linear mirror march with a stride-consistent band, first hit wins.\nExponential Trace SSR: exponentially growing stride with loop-reset refinement and a grazing-angle fade.\nGlossy Blend SSR: mirror/hemisphere roughness blend, exponential stride, meter-accurate hit band.\nHi-Z Conservative SSR: standalone direct-depth conservative DDA in a pixel-scaled view space (z in far-plane units, FOV-corrected): 0.1 lift, first-sample bounce, snapped cell-crossing steps, a three-window thickness hit test fed by a per-pixel thickness/roughness prepass, before-behind restoration, roughness promotion and the still-going-into-the-scene fallback. It reads the depth buffer directly and does not require an Ambient Occlusion Hi-Z pyramid.\nAll six consume the identical shared settings.";
+    ui_tooltip = "Select the screen-space reflection estimator.\nStochastic SSR jitters mirror rays and refines hits. Adaptive Thickness uses depth-aware thickness and joint refinement. Linear and Exponential Trace use constant or growing strides. Glossy Blend combines mirror and hemisphere sampling. Hi-Z Conservative uses a standalone depth-driven DDA with thickness validation.\nAll variants share the material and composite controls. Hi-Z Conservative does not use the AO pyramid.";
  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSR_Quality <
@@ -368,7 +267,7 @@ uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Ref
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
-    ui_tooltip = "Detail perturbs the traced normal with backbuffer luma gradients before the march, so reflections follow surface micro-detail. 0 (the default) traces the geometric normal only.\nWhy it is off by default: the gradient is taken from the FRAME, which in this suite already carries everything upstream of this effect, and its per-pixel variation feeds straight into the ray direction - so every notch of Detail adds reflection shimmer that no temporal resolve can remove while accumulation is off. Raise it for a reflective floor that needs texture in its reflection, and expect to trade clarity for detail. Cross-effect dependency: the gradient is taken from the live frame which carries everything upstream of this effect. For deterministic behavior independent of effect ordering, set 'Detail Frame Source' below to Pristine Frame, which samples the framework-captured pristine pre-effect frame instead.";
+    ui_tooltip = "Perturbs the traced reflection normal using source-frame luminance gradients so reflections follow visible surface detail. 0 uses geometric normals. Higher values add fine detail but can increase ray-direction shimmer. Set Detail Frame Source to Pristine Frame for input independent of upstream effects.";
 > = 0.0;
 
 uniform int EFX_SSR_UsePristineFrame <
@@ -1227,14 +1126,8 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
 // the six fetch mips); with cone tracing on AND the shared scene mip pyramid
 // fresh, the hit color comes from the pyramid at the LOD matching the cone
 // footprint. A stale pyramid falls back safely.
-// DARK-PATCH FIX (D11): the previous build additionally applied an
-// unconditional hit-DISTANCE LOD - distant hits sampled mip-averaged colors,
-// which fed area-averaged dark radiance into exactly the receivers whose rays
-// travel far across the screen (upper surfaces: floors, tabletops) and was the
-// primary cause of the dark shadowy patches. The distance term is REMOVED:
-// distance-driven averaging changes radiance, and a mirror reflection must
-// never blur. The roughness cone is the physically correct blur and stays as
-// the explicit opt-in.
+// Hit distance is not a blur proxy: mip-averaging distant hits changes
+// reflected radiance. Roughness-cone sampling is the explicit blur path.
 // ===========================================================================
 float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSource)
 {
@@ -1243,9 +1136,8 @@ float3 EFX_SSR_FetchHitColor(float2 hitUV, float2 receiverUV, float pristineSour
     // reflection is never brighter than what surrounds it. Sampling the pristine
     // pre-effect capture instead yields a cleaner reflection at the cost of that
     // consistency - it is available as an explicit control, defaulted off.
-    // (The earlier build always sampled the pristine capture; on a frame that AO
-    // and SSGI have already darkened, that made every reflection read as an
-    // isolated over-bright patch - the "bleed" and "overblown" report.)
+    // The pristine capture remains an explicit option for users who want
+    // reflected radiance independent of upstream effects.
     float3 sceneColor = (pristineSource > 0.5)
         ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(hitUV), 0.0, 0.0)).rgb
         : EFX_SampleColor(hitUV).rgb;
@@ -2598,22 +2490,10 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             edgeComplexity, EFX_SSR_FrameTimeMs, asTargetMs, asMinRatio);
 
         // Shared, temporally decorrelated phase. Every implementation consumes it.
-        // FLICKER FIX. The phase advanced every frame unconditionally, which is only
-        // correct when the history can be reprojected: without a published motion
-        // vector the accumulation has nothing to align to, so a per-frame phase
-        // change becomes visible temporal noise (the shimmer on Stochastic and
-        // Conservative, and the grain everywhere). Every reference uses a
-        // FRAME-STABLE phase - the exponential-stride reference's is `bayer(vpos, 3)`, the stochastic reference's is the
-        // stratified vpos hash - and only the stochastic reference additionally accumulates. Doing
-        // the same here: advance the phase per frame only while the provider is
-        // publishing, otherwise hold it, so the residual noise becomes a fixed
-        // dither the spatial filter can smooth instead of flicker.
-        // SHIMMER FIX (found by the motion audit). The phase advanced on any valid
-        // vector even when accumulation was switched off - so every pixel re-dithered
-        // each frame with nothing to average it, which is the shimmer across all six
-        // implementations. The phase may only advance when the history it feeds is
-        // actually being accumulated; otherwise it holds, and the residual noise is a
-        // fixed dither the spatial filter can smooth.
+        // Advance the shared phase only while motion history is published and
+        // accumulated. Without valid reprojection, hold a frame-stable phase so
+        // the residual pattern remains spatially filterable instead of changing
+        // every frame without a history buffer to converge it.
         // Single motion fetch shared by the jitter phase and the temporal resolve
         // below: the default form sampled the same texel twice on every path
         // where the phase fetch happened at all (same sampler, same coordinate).
@@ -2961,25 +2841,11 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     if (region > 0.0)
     {
         float depth = EFX_SampleDepth(uv);
-        // Roughness-driven spatial filter, now active for every implementation
-        // (the previous build excluded the Linear core, which left its noise
-        // unfiltered in the one place the reference also filters).
-        // Filter Radius is gated on ITS OWN value, not on Roughness. The previous
-        // form required Roughness > 0, so with Roughness at 0 - the setting that
-        // reads as "clearest" - the control was dead, which is why it looked
-        // non-functional in every implementation. Radius sets the tap spacing and
-        // Roughness now only shapes the blend, so each control is independently
-        // audible. Filter Radius 0 remains the reference's own early-out
-        // (SSR_FILTER_SIZE == 0 returns the centre sample untouched).
-        // ROUGHNESS OWNS THE BLUR. Roughness scatters each pixel's ray, and with
-        // accumulation off that scatter is a fixed per-pixel dither - the tiny
-        // cross-hatch of dots that appears as Roughness rises. Every reference that
-        // uses scatter smooths it (the stochastic reference's 9x9 normal prepass plus a 0.98 history,
-        // the glossy-blend reference's three spatial passes, the exponential-stride reference's separable blur); the equivalent here
-        // is that the filter widens with Roughness automatically, so a rougher
-        // reflection reads as a smooth glossy blur rather than as noise. Filter Radius
-        // stays as an additional user scale on top, and 0 at zero roughness keeps the
-        // sharp mirror free of any filtering at all.
+        // The spatial filter is available to every implementation. Filter Radius
+        // controls tap spacing independently of Roughness; Roughness widens the
+        // filter to suppress the stable per-pixel pattern introduced by ray
+        // scattering when temporal accumulation is unavailable. Both controls
+        // remain independently useful, and Filter Radius 0 bypasses the filter.
         // Distant receivers correlate with distant hits, and distant hits
         // jump more pixels per camera delta. Widen the kernel with receiver
         // depth so distant reflections get spatially stabilized without
