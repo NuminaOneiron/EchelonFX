@@ -1355,7 +1355,7 @@ def validate(root: Path) -> dict[str, Any]:
             if tooltip_match is None:
                 continue
             tooltip_value = tooltip_match.group(1)
-            tooltip_lines = re.split(r"\\\\n", tooltip_value)
+            tooltip_lines = re.split(r"\\n", tooltip_value)
             check(max((len(line) for line in tooltip_lines), default=0) <= 200,
                   f"{eid}: {d_name} tooltip lines must be wrapped to 200 characters or fewer")
             tooltip_text = tooltip_value.lower()
