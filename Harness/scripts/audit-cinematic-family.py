@@ -1078,6 +1078,48 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
 
     try:
+        projection_source = strip_comments(
+            (base / "Core" / "EchelonFX_CameraProjection.fxh").read_text(encoding="utf-8")
+        )
+        projection_start = projection_source.find("void EFX_CameraProjection_TangentPair(")
+        projection_body = braced_body(projection_source, projection_start) if projection_start >= 0 else ""
+        check(
+            "const bool inheritFrameworkFov = frameworkActive && (fovSource == 0);" in projection_body
+            and "const float cameraFov = inheritFrameworkFov ? frameworkFov : customFov;" in projection_body
+            and "EFX_RT_TangentPair(cameraFov, tanV, tanH);" in projection_body
+            and "if (!inheritFrameworkFov && fovAxis == 1)" in projection_body,
+            "Shared camera projection must preserve Framework vertical-FOV precedence and custom horizontal-FOV conversion",
+        )
+        for name, source, wrapper, prefix in (
+            ("Volumetric Fog", fog, "EFX_Fog_CameraTangentPair", "EFX_Fog_"),
+            ("Volumetric Dust", dust, "EFX_Dust_CameraTangentPair", "EFX_Dust_"),
+        ):
+            wrapper_start = source.find(f"void {wrapper}(")
+            wrapper_body = braced_body(source, wrapper_start) if wrapper_start >= 0 else ""
+            check(
+                '#include "../Core/EchelonFX_CameraProjection.fxh"' in source
+                and "EFX_CameraProjection_TangentPair(" in wrapper_body
+                and f"{prefix}FOVSource" in wrapper_body
+                and f"{prefix}FieldOfView" in wrapper_body
+                and f"{prefix}FieldOfViewAxis" in wrapper_body
+                and "EFX_RT_TangentPair(" not in wrapper_body,
+                f"{name} must route its Framework/custom camera projection through the shared resolver",
+            )
+        virtual_lights_source = (base / "Lighting" / "EchelonFX_VirtualLights.fx").read_text(encoding="utf-8")
+        virtual_lights_code = strip_comments(virtual_lights_source)
+        vl_start = virtual_lights_code.find("void EFX_VL_CameraTangentPair(")
+        vl_body = braced_body(virtual_lights_code, vl_start) if vl_start >= 0 else ""
+        check(
+            "EFX_CameraProjection_TangentPair(" in vl_body
+            and "EFX_VL_FOVSource" in vl_body
+            and "EFX_VL_FieldOfView" in vl_body
+            and "EFX_VL_FieldOfViewAxis" in vl_body,
+            "Virtual Lights must remain on the same shared camera projection contract as Fog and Dust",
+        )
+    except OSError as exc:
+        check(False, f"Shared camera projection dependency unavailable: {exc}")
+
+    try:
         framework_source = (base / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
         framework_pass_names = technique_passes(framework_source, "EchelonFX_Framework")
         check(
