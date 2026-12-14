@@ -533,6 +533,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "ddNeeded = !EFX_AL_OverrideDD && EFX_FWActive" in lens,
         "Adaptive Lens global DD controls should load only for Framework previews",
     )
+    check(
+        "ddScope = (debugMode >= 11 && debugMode <= 13)" in lens
+        and "saturate(region * lensPresence)" in lens,
+        "Adaptive Lens local DD must be lens/depth scoped while its diagnostic views remain full-frame",
+    )
+    check(
+        "ddScope = (debugMode >= 10 && debugMode <= 12)" in fog
+        and "saturate(region * fogPresence)" in fog,
+        "Volumetric Fog local DD must be fog/depth scoped while its diagnostic views remain full-frame",
+    )
+    check(
+        "ddScope = (debugMode >= 12 && debugMode <= 14)" in dust
+        and "saturate(region * dustPresence)" in dust,
+        "Volumetric Dust local DD must be dust/depth scoped while its diagnostic views remain full-frame",
+    )
 
     try:
         framework_source = (base / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")

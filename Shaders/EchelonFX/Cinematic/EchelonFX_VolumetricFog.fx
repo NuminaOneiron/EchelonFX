@@ -1709,11 +1709,13 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     // states as on-demand previews of the resolved systems.
     if (EFX_Fog_OverrideDD)
     {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 10, saturate(region * fogPresence));
+        // Explicit shared DD diagnostics are full-frame previews. Normal local
+        // output is confined to the visible fog contribution and depth region.
+        const float ddScope = (debugMode >= 10 && debugMode <= 12)
+            ? 1.0
+            : saturate(region * fogPresence);
+        finalColor = EFX_Kernel_DebandDitherScoped(
+            finalColor, uv, pos.xy, ddState, debugMode, 10, ddScope);
     }
     else if (debugMode >= 10 && debugMode <= 12)
     {

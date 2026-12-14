@@ -2050,11 +2050,13 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // global full-screen settings process this effect's output.
     if (EFX_Dust_OverrideDD)
     {
-
-        // Local DD is blended only into the effect's active contribution
-        // region. The scoped kernel returns the composite before sampler work
-        // when the region is zero; the Framework route remains full-screen.
-finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debugMode, 12, saturate(region * dustPresence));
+        // Explicit shared DD diagnostics are full-frame previews. Normal local
+        // output is confined to the visible dust contribution and depth region.
+        const float ddScope = (debugMode >= 12 && debugMode <= 14)
+            ? 1.0
+            : saturate(region * dustPresence);
+        finalColor = EFX_Kernel_DebandDitherScoped(
+            finalColor, uv, pos.xy, ddState, debugMode, 12, ddScope);
     }
     else if (debugMode >= 12 && debugMode <= 14)
     {

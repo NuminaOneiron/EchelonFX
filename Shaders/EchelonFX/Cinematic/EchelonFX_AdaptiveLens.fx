@@ -4773,9 +4773,11 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         if (EFX_AL_OverrideDD)
         {
+            const float ddScope = (debugMode >= 11 && debugMode <= 13)
+                ? 1.0
+                : saturate(region * lensPresence);
             finalColor = EFX_Kernel_DebandDitherScoped(
-                finalColor, uv, pos.xy, ddState, debugMode, 11,
-                saturate(region * lensPresence));
+                finalColor, uv, pos.xy, ddState, debugMode, 11, ddScope);
         }
         else if (debugMode >= 11 && debugMode <= 13)
         {
