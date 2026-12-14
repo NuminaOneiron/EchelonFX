@@ -109,7 +109,7 @@ def estimate_effect(effect: dict[str, Any], formats: dict[str, int], width: int,
             raise PolicyError(f"{effect['id']}/{name}: declare mipLevels or mipChainFactor, not both")
         if mip_levels > 1:
             size = sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
-                       * depth * bytes_per_pixel for level in range(mip_levels))
+                       * max(1, depth // (2 ** level)) * bytes_per_pixel for level in range(mip_levels))
             mip_factor = size / base_bytes
         else:
             size = base_bytes
