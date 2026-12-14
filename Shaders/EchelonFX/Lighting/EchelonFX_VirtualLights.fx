@@ -465,7 +465,7 @@ uniform float  EFX_VL_Light1ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light1ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's luminance-preserving scattering tint: drives\n"
+        "THIS light's luminance-driven scattering tint: drives\n"
         "the light's emitted field brightness with the local scene\n"
         "luminance while keeping its chroma offsets - bright scene\n"
         "sources genuinely tint this light's glow around them (the\n"
@@ -831,7 +831,7 @@ uniform float  EFX_VL_Light2ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light2ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's luminance-preserving scattering tint: drives\n"
+        "THIS light's luminance-driven scattering tint: drives\n"
         "the light's emitted field brightness with the local scene\n"
         "luminance while keeping its chroma offsets - bright scene\n"
         "sources genuinely tint this light's glow around them (the\n"
@@ -1201,7 +1201,7 @@ uniform float  EFX_VL_Light3ColorAdaptation < __UNIFORM_SLIDER_FLOAT1 ui_categor
         "cools it."; > = 0.0;
 
 uniform float  EFX_VL_Light3ColorScattering      < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Color Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's luminance-preserving scattering tint: drives\n"
+        "THIS light's luminance-driven scattering tint: drives\n"
         "the light's emitted field brightness with the local scene\n"
         "luminance while keeping its chroma offsets - bright scene\n"
         "sources genuinely tint this light's glow around them (the\n"
@@ -1960,7 +1960,7 @@ void EFX_VL_EvaluateLight(
     // volumetric in-scatter) in the shared color-chain order: the chroma
     // adaptation first (the palette coupling to the scene's dominant light
     // chromaticity), then the ambient environmental coloration, then the
-    // luminance-preserving scattering tint, then the chroma shaping, and
+    // luminance-driven scattering tint, then the chroma shaping, and
     // finally the surface response (the albedo-modulated illumination - the
     // light re-weighted by the surface it lands on). The environment
     // estimates themselves are fetched ONCE per pixel in the main pass (the

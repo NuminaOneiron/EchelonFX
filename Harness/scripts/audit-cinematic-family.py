@@ -708,6 +708,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Shared scattering tint must use the Rec.709 luminance pivot rather than the arithmetic RGB mean",
     )
 
+    virtual_lights_source = (base / "Lighting" / "EchelonFX_VirtualLights.fx").read_text(encoding="utf-8")
+    check(
+        "luminance-preserving scattering tint" not in virtual_lights_source
+        and virtual_lights_source.count("luminance-driven scattering tint") == 4,
+        "Virtual Lights controls and color-chain documentation must describe the shared clamp-aware tint as luminance-driven",
+    )
+
     try:
         dust_core_source = (base / "Core" / "EchelonFX_VolumetricDustCore.fxh").read_text(encoding="utf-8")
         dust_core = strip_comments(dust_core_source)
