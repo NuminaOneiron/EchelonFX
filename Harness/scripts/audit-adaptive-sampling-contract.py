@@ -96,10 +96,16 @@ def audit(root: Path) -> int:
             errors.append(f"{effect}: source file is missing")
             continue
         source = path.read_text(encoding="utf-8")
+        direct_policy_texel = "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" in source
+        lazy_policy_texel = (
+            effect in ("VolumetricDust", "VolumetricFog")
+            and f"const bool asControlsNeeded = !{override_name} && EFX_FWActive;" in source
+            and "float4 EFX_FW6AS = asControlsNeeded ? EFX_Kernel_Texel(6) : float4(0.0, 0.0, 0.0, 0.0);" in source
+        )
         require(
             "EFX_Kernel_AdaptiveSamplingState(" in source
-            and "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" in source,
-            f"{effect}: shared adaptive state and framework policy texel must remain wired",
+            and (direct_policy_texel or lazy_policy_texel),
+            f"{effect}: shared adaptive state and Framework policy texel must remain wired (directly or through the local-override guard)",
         )
         require(
             "float4 EFX_FW9AS = 0.0.xxxx;" in source
