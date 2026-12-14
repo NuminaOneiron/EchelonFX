@@ -1098,10 +1098,12 @@ void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int bin
     }
     else if (impl == 2) // Linear Trace: constant-stride mirror march (first hit wins; Quality and Ultra add the crossing bisection).
     {
-        // Every tier differs: 16 / 32 / 32+4 / 32+4. Performance and Balanced
-        // were identical (32 steps, no bisection at both) - a dead tier.
+        // Balanced preserves the reference's 32-step march. Quality and Ultra
+        // progressively refine the first-hit crossing (2 then 4 bisections),
+        // so every tier changes work and precision without extending the
+        // reference's stride budget or changing its distance-confidence scale.
         maxSteps = (quality == 0) ? 16 : 32;
-        binarySteps = (quality >= 2) ? 4 : 0;
+        binarySteps = (quality == 2) ? 2 : ((quality >= 3) ? 4 : 0);
     }
     else if (impl == 3) // Exponential: the exponential-stride reference's 20 steps / 3-4 refinements.
     {
