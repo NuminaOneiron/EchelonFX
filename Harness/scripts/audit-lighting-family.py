@@ -334,6 +334,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
         check("EFX_CompositeMasked(" in code,
               f"{effect_id}: final output must use the shared region-masked compositor")
+        if effect_id == "EchelonFX_VirtualLights":
+            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in code
+                  and "if (debugMode >= 10 && debugMode <= 12)" not in code,
+                  "Virtual Lights inactive-effect diagnostics may preview Framework DD only; a local DD override cannot process a full-screen zero-contribution frame")
 
         if effect_id != "EchelonFX_Reflections":
             check(
@@ -370,8 +374,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     kernel = header_source["kernel"]
     check("return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel,
           "override-off shared controls must inherit Framework values, then use the documented fallback")
-    check("float scope = saturate(activeRegion);" in kernel and "if (scope > 0.0)" in kernel,
-          "shared Debanding/Dithering must skip work outside the active effect region")
+    scoped_dd_start = kernel.find("float4 EFX_Kernel_DebandDitherScoped(")
+    scoped_dd_body = extract_braced_body(kernel, scoped_dd_start) if scoped_dd_start >= 0 else ""
+    check("float scope = saturate(activeRegion);" in scoped_dd_body
+          and "if (scope > 0.0)" in scoped_dd_body
+          and "if (debugMode >= debugBase && debugMode <= debugBase + 2)" not in scoped_dd_body
+          and scoped_dd_body.find("if (scope > 0.0)") < scoped_dd_body.find("EFX_Kernel_DebandDither("),
+          "local Debanding/Dithering, including diagnostic views, must skip work outside the active effect region")
     check("if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in header_source["grain"],
           "shared Film Grain must bypass when disabled, diagnostic, or outside the effect region")
     check(
@@ -451,6 +460,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         for issue in profile_metrics_are_monotonic(entry.get("qualityProfiles", {})):
             check(False, f"{effect_id}: {issue}")
         notes = str(entry.get("notes", ""))
+        if effect_id == "EchelonFX_GlobalIllumination":
+            scene_mips = next((texture for texture in entry.get("textures", [])
+                               if texture.get("name") == "EchelonFX_SceneMips"), {})
+            check(scene_mips.get("mipLevels") == 6 and "mipChainFactor" not in scene_mips,
+                  "Global Illumination SceneMips must declare six explicit mip levels for exact odd/even resolution accounting")
+        if effect_id == "EchelonFX_Reflections":
+            profiles = entry.get("qualityProfiles", {})
+            check(profiles.get("Performance", {}).get("linearTrace", {}).get("binarySteps") == 0
+                  and profiles.get("Balanced", {}).get("linearTrace", {}).get("binarySteps") == 0
+                  and profiles.get("Quality", {}).get("linearTrace", {}).get("binarySteps") == 2
+                  and profiles.get("Ultra", {}).get("linearTrace", {}).get("binarySteps") == 4,
+                  "Reflections Linear Trace profile must map Quality/Ultra to 2/4 refinement iterations, matching source")
         check("Global follows Framework Quality" in notes and "Balanced" in notes,
               f"{effect_id}: notes must document Global inheritance and Balanced inactive fallback")
 
