@@ -1110,19 +1110,9 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     if (layerGate <= 0.002)
         return float4(src.rgb, 0.0);
 
-    // Shared circle-of-confusion model: aperture scale and per-field blur
-
-    // form multiplied it by the quality scale, so a preset's defocus size
-    // changed with the quality tier - Performance produced ~55% of Ultra's
-    // disc at identical settings, and "Maximum Blur Radius" was honored
-    // exactly only at Balanced): the quality tiers express their fidelity
-    // through the tap density instead (4/8/12/20 ring taps sweeping the SAME
-    // disc - Performance shows the coarsest bokeh gradient, Ultra the
-    // smoothest), so the slider contract "largest blur radius in pixels,
-    // reached at full circle of confusion" holds at every tier and switching
-    // tiers never changes a preset's defocus size. Fast Defocus (no per-tap
-    // depth) reports the CoC ramp itself as coverage so the composite gate
-    // stays monotonic without depth-aware evidence.
+    // All quality tiers sample the same blur radius; higher tiers increase
+    // tap density rather than changing apparent defocus. Fast Defocus uses
+    // the CoC ramp as coverage because it has no per-tap depth rejection.
     float radius = EFX_DOF_MaxRadius * centerCoC * max(EFX_DOF_Aperture, 0.0)
                  * (nearLayer ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));
     // Bokeh Scale: the shaped-aperture bokeh implementations (Polygonal,
@@ -1271,14 +1261,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
 // state through their own fast paths, so the tile value is never consumed).
 float4 EFX_DOF_CoCTilePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Unified depth-presence verdict: the framework's variation scan (texel
-    // 1.y) is authoritative when the framework runs; the local
-    // *_DepthAvailable (the 4.x bufready_depth source) is the framework-off
-
-    // local-only early-out fired always on modern ReShade even when depth was
-    // genuinely usable - the framework triplet now runs unconditionally and
-    // the shared verdict decides (the three control-texel fetches are one
-    // cached 10x1 texture, negligible).
+    // Use the Framework depth-availability scan when active and the local
+    // depth-source uniform as the fallback when Framework is inactive.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
@@ -1299,12 +1283,7 @@ float4 EFX_DOF_CoCTilePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
 
 float4 EFX_DOF_NearLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Framework triplet: the layer honors the unified depth-presence
-    // verdict (EFX_Kernel_DepthUsable / state.usable) instead of a
-    // local-only early-out - ReShade 5.0+ silently drops bufready_depth, so
-
-    // depth was genuinely usable. The three control-texel fetches are one
-    // cached 10x1 texture.
+    // Resolve shared quality and depth state for this half-resolution layer.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
