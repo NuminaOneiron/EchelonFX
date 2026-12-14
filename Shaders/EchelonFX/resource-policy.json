@@ -1207,9 +1207,9 @@
           "heightScale": 0.0625,
           "format": "RGBA32F",
           "pooled": true,
-          "firstPass": 0,
-          "lastPass": 31,
-          "purpose": "AmbientLight diffusion ping-pong A: 1/16-resolution RGBA32F current-frame scratch, rewritten by the active diffusion chain and eligible for cross-effect pooling."
+          "firstPass": 4,
+          "lastPass": 37,
+          "purpose": "1/16-resolution RGBA32F ping-pong A: written by AmbientDirtBrightPass and every vertical diffusion pass, sampled by each horizontal pass, then read by the full-resolution AdaptiveLens composite (pass 37). Frame-local and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_AlOutTex",
@@ -1217,9 +1217,9 @@
           "heightScale": 0.0625,
           "format": "RGBA32F",
           "pooled": true,
-          "firstPass": 1,
-          "lastPass": 30,
-          "purpose": "AmbientLight diffusion ping-pong B: 1/16-resolution RGBA32F current-frame scratch, rewritten by the active diffusion chain and eligible for cross-effect pooling."
+          "firstPass": 5,
+          "lastPass": 28,
+          "purpose": "1/16-resolution RGBA32F ping-pong B: written by each horizontal diffusion pass and sampled by the following vertical pass; its final consumer is AmbientDirtV12 (pass 28). Frame-local and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_FlareTex1",
@@ -1227,10 +1227,10 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 25,
-          "lastPass": 31,
-          "purpose": "Half-resolution RGBA16F pooled scratch shared by the anamorphic source stage and flare accumulation; written before each consumer and reused within the active pass chain.",
-          "notes": "Half-resolution RGBA16F flare/anamorphic scratch. It holds the anamorphic source field before the flare pass reuses it for HDR flare accumulation; rebuilt within the current-frame chain and eligible for cross-effect pooling."
+          "firstPass": 0,
+          "lastPass": 37,
+          "purpose": "Half-resolution RGBA16F scratch: AnamorphicSource writes it at pass 0 and AnamorphicStreak reads it; FlarePass0 overwrites it at pass 29, then blur and final composite consumers read it through pass 37. Eligible for cross-effect pooling.",
+          "notes": "Shared anamorphic-source and HDR flare target. It remains live from the initial source pass through the final AdaptiveLens composite because the composite samples the blurred flare field."
         },
         {
           "name": "EFX_AL_FlareTex2",
@@ -1238,9 +1238,9 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 29,
-          "lastPass": 30,
-          "purpose": "Half-resolution RGBA16F vertical Gaussian blur scratch, written and consumed within the current-frame flare chain; eligible for cross-effect pooling."
+          "firstPass": 30,
+          "lastPass": 31,
+          "purpose": "Half-resolution RGBA16F vertical Gaussian-blur scratch: FlareBlurV writes it at pass 30 and FlareBlurH consumes it at pass 31. Frame-local and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_AnamTexA",
@@ -1248,9 +1248,9 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 26,
-          "lastPass": 27,
-          "notes": "Half-resolution RGBA16F scratch accumulating anamorphic layer profiles for the cross-section pass; rewritten before read and eligible for cross-effect pooling."
+          "firstPass": 1,
+          "lastPass": 29,
+          "notes": "Half-resolution RGBA16F scratch: AnamorphicStreak writes it at pass 1 and AnamorphicSoftness reads it at pass 2; ChapmanSource rewrites it at pass 3 for the Chapman ghost sampling performed by FlarePass0 (pass 29)."
         },
         {
           "name": "EFX_AL_AnamTexB",
@@ -1258,9 +1258,9 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 27,
-          "lastPass": 28,
-          "notes": "Half-resolution RGBA16F scratch holding the finite anamorphic streak field for the flare-field pass; rewritten before read and eligible for cross-effect pooling."
+          "firstPass": 2,
+          "lastPass": 29,
+          "notes": "Half-resolution RGBA16F anamorphic cross-section output: written by AnamorphicSoftness at pass 2 and sampled by FlarePass0 at pass 29."
         },
         {
           "name": "EFX_AL_ShaftCoarseTex",
@@ -1281,8 +1281,8 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 33,
-          "lastPass": 35,
-          "notes": "Fixed 1x1 RGBA16F current-frame source pivot written by ShaftTrack and consumed by ShaftSavePivot/composite; eligible for cross-effect pooling. Previous-frame data remains in ShaftPivotHistTex."
+          "lastPass": 37,
+          "notes": "Fixed 1x1 RGBA16F current-frame brightest-source pivot: written by ShaftTrack at pass 33, read by ShaftSavePivot at pass 34, and consumed by the AdaptiveLens composite at pass 37. Previous-frame state remains in unpooled ShaftPivotHistTex."
         },
         {
           "name": "EFX_AL_ShaftPivotHistTex",
@@ -1291,9 +1291,9 @@
           "height": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 34,
-          "lastPass": 35,
-          "notes": "The tracking-reference-methodology light-shaft pivot history: a 1x1 RGBA16F target for the delay-smoothing previous-frame pivot, written by the ShaftSavePivot pass and read by the next frame's ShaftTrack pass. Unpooled."
+          "firstPass": 33,
+          "lastPass": 34,
+          "notes": "Fixed 1x1 RGBA16F persistent pivot history: read by ShaftTrack at pass 33 and updated by ShaftSavePivot at pass 34 for the next frame. Unpooled cross-frame state."
         },
         {
           "name": "EFX_AL_MotionPreviousTex",
@@ -1516,8 +1516,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 2,
-          "lastPass": 2,
-          "notes": "Half-resolution tile copy of the unsigned center circle-of-confusion (CoCTile probe); a zero tile value proves the layer kernel under it would hit the zero-radius bypass, so both gathers skip bit-identically."
+          "lastPass": 4,
+          "notes": "Half-resolution R16F tile copy of unsigned center CoC. Written by CoCTile (pass 2) and sampled by both NearLayer and FarLayer (passes 3 and 4) to skip provably zero-radius gathers."
         },
         {
           "name": "EFX_DOF_NearLayerTex",

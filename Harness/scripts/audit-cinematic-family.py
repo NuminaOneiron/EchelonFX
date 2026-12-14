@@ -28,6 +28,41 @@ RT_IMPLEMENTATIONS = [
 ]
 RT_STABLE_IDS = {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
 
+# Zero-based, inclusive technique-pass lifetimes. Intervals span from the
+# first pass that writes or reads persistent input to the final same-frame
+# consumer; this is the resource-policy estimator's peak-live contract.
+RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
+    "EchelonFX_DepthOfField": {
+        "EFX_DOF_FocusTex": (0, 5),
+        "EFX_DOF_FocusStoreTex": (0, 1),
+        "EFX_DOF_CoCTileTex": (2, 4),
+        "EFX_DOF_NearLayerTex": (3, 5),
+        "EFX_DOF_FarLayerTex": (4, 5),
+    },
+    "EchelonFX_AdaptiveLens": {
+        "EFX_AL_AlInTex": (4, 37),
+        "EFX_AL_AlOutTex": (5, 28),
+        "EFX_AL_FlareTex1": (0, 37),
+        "EFX_AL_FlareTex2": (30, 31),
+        "EFX_AL_AnamTexA": (1, 29),
+        "EFX_AL_AnamTexB": (2, 29),
+        "EFX_AL_ShaftCoarseTex": (32, 33),
+        "EFX_AL_ShaftPivotTex": (33, 37),
+        "EFX_AL_ShaftPivotHistTex": (33, 34),
+        "EFX_AL_MotionPreviousTex": (35, 36),
+        "EFX_AL_MotionMetricTex": (35, 37),
+    },
+    "EchelonFX_VolumetricFog": {
+        "EchelonFX_Fog_USRR_History": (1, 3),
+        "EchelonFX_Fog_USRR_HistoryMeta": (1, 3),
+    },
+    "EchelonFX_VolumetricDust": {
+        "EFX_Dust_MoteTex": (0, 0),
+        "EchelonFX_Dust_USRR_History": (1, 3),
+        "EchelonFX_Dust_USRR_HistoryMeta": (1, 3),
+    },
+}
+
 EFFECTS: dict[str, dict[str, Any]] = {
     "DepthOfField": {
         "file": "Cinematic/EchelonFX_DepthOfField.fx",
@@ -557,6 +592,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 not descriptor_mismatches,
                 f"{name}: texture format/pooling metadata differs from resource-policy: {descriptor_mismatches}",
             )
+            # Keep resource-policy liveness aligned with the technique's
+            # declared pass order and every final sampler consumer. These
+            # inclusive ranges feed the peak-live memory estimate.
+            for texture_name, expected_lifetime in RESOURCE_LIFETIMES.get(
+                resource_entry.get("id", ""), {}
+            ).items():
+                policy_texture = policy_textures.get(texture_name)
+                actual_lifetime = (
+                    (policy_texture.get("firstPass"), policy_texture.get("lastPass"))
+                    if policy_texture is not None else None
+                )
+                check(
+                    actual_lifetime == expected_lifetime,
+                    f"{name}/{texture_name}: resource lifetime {actual_lifetime} "
+                    f"does not match the audited inclusive pass interval {expected_lifetime}",
+                )
             if name in {"VolumetricFog", "VolumetricDust"}:
                 notes = resource_entry.get("notes", "")
                 check(
