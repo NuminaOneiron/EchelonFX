@@ -1562,8 +1562,9 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // starburst animation (each component driven directly by its own slider:
 // Pulsation, Flickering, Range, Rotation - no centralized animation gate),
 // and Light Shafts: the tracking-reference methodology - a 16x16 coarse luminance
-// reduction finds the frame's brightest source (merge-tolerant, delay-smoothed
-// over the 1x1 pivot history), then a quality-scaled zoom-blur of the BACK
+// reduction finds the frame's brightest coarse cell, then applies the
+// 1x1 pivot history's frame-time smoothing before a quality-scaled zoom-blur
+// of the BACK
 // BUFFER (the SCENE itself, not the flare field; the reference's 13-tap
 // count at Balanced, 9/17/21 at Performance/Quality/Ultra) contracts each
 // pixel's samples toward that
@@ -3767,9 +3768,9 @@ void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
 // ===========================================================================
 // The Flare Sprite subgroup's Shaft Intensity/Scale/Curve drive a
 // tracking-reference-methodology zoom-blur whose pivot is the frame's brightest
-// source. A 16x16 coarse luminance reduction (CoarsePS) feeds a 1x1 pivot
-// finder (TrackPS) that merges within-tolerance spots and delay-smooths the
-// winner over the previous frame's pivot (SavePivotPS), faithfully mirroring
+// source. A 16x16 coarse luminance reduction (CoarsePS) feeds a 1x1 scan
+// (TrackPS) that selects the brightest cell and delay-smooths its location
+// against the previous frame's pivot (SavePivotPS), faithfully following
 // the reference's coarse/pivot/history texture chain.
 
 // Coarse pass: downsample the backbuffer luminance to the 16x16 reduction
@@ -4829,8 +4830,8 @@ technique EchelonFX_AdaptiveLens <
     pass FlareBlurH  { VertexShader = PostProcessVS; PixelShader = EFX_AL_FlareBlurH; RenderTarget = EFX_AL_FlareTex1; }
 
     // The light-shaft pivot tracker (the tracking-reference methodology): the 16x16
-    // coarse luminance reduction -> the 1x1 merge-tolerant delay-smoothed
-    // pivot -> the history copy. The Flare Sprite subgroup's Shaft
+    // coarse luminance reduction -> the 1x1 brightest-cell pivot with
+    // temporal smoothing -> the history copy. The Flare Sprite subgroup's Shaft
     // Intensity/Scale/Curve consume the tracked pivot in the composite.
     pass ShaftCoarse     { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftCoarsePS;    RenderTarget = EFX_AL_ShaftCoarseTex; }
     pass ShaftTrack      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftTrackPS;     RenderTarget = EFX_AL_ShaftPivotTex; }
