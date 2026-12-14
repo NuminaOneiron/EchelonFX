@@ -1326,12 +1326,10 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     {
         // Distance Fog (impl 0 and any hand-edited out-of-range value):
         // exponential extinction over linearized depth. The shared core
-        // extinction term already converts the natural-extinction exponent
-        // to base-2 form internally (1.442695 == log2(e) inside exp2), so
-        // the call site passes the plain density*spanPos' product - the
-
-        // Distance Fog ~1.44x denser than the documented 1 - exp(-d' *
-        // density) formula.
+        // converts the natural-exponential optical depth to base-2 internally.
+        // Pass the plain density-times-depth term here; multiplying by
+        // log2(e) at the call site would apply the conversion twice and make
+        // the fog approximately 1.44 times denser than the documented model.
         float spanPos = saturate((fogDepth - fogStart) / fogSpan);
         fogAmount = EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density);
     }

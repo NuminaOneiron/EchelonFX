@@ -4064,10 +4064,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // visible - the same signal the attenuation consumes, before the
         // Strength scalar so the response tracks grime, not effect strength).
         vignetteDirtSignal = max(vignetteDirtSignal, saturate(dirtCoverage * dirtDrive));
-        // Pure attenuation: the modulation layer's dirt blocks light (the
-
-        // Dirt Scatter control - minimal visual contribution; the layer's
-        // color settings shape the visible Dirt Texture Overlay below).
+        // Pure attenuation: the modulation layer blocks scene light through
+        // grime coverage and strength. Its color settings shape only the
+        // visible Dirt Texture Overlay below.
         rawRGB -= rawRGB * dirtAttenuation;
         // The visible dirt-texture overlay: paints the modulation layer's
         // own dirt pattern on top of the screen so the dirt texture is
