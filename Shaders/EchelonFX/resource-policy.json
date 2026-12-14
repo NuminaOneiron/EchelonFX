@@ -656,6 +656,9 @@
           "shadowSamples": 4,
           "rtRays": 1,
           "rtSteps": 8,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 12,
+          "hiZSteps": 4,
           "gtaoSlices": 2,
           "gtaoSteps": 2,
           "hbaoSlices": 1
@@ -665,6 +668,9 @@
           "shadowSamples": 8,
           "rtRays": 2,
           "rtSteps": 12,
+          "longRangeRtRays": 1,
+          "longRangeRtSteps": 14,
+          "hiZSteps": 8,
           "gtaoSlices": 3,
           "gtaoSteps": 3,
           "hbaoSlices": 2
@@ -674,6 +680,9 @@
           "shadowSamples": 12,
           "rtRays": 4,
           "rtSteps": 16,
+          "longRangeRtRays": 2,
+          "longRangeRtSteps": 18,
+          "hiZSteps": 16,
           "gtaoSlices": 9,
           "gtaoSteps": 3,
           "hbaoSlices": 3
@@ -683,6 +692,9 @@
           "shadowSamples": 16,
           "rtRays": 8,
           "rtSteps": 24,
+          "longRangeRtRays": 4,
+          "longRangeRtSteps": 22,
+          "hiZSteps": 32,
           "gtaoSlices": 9,
           "gtaoSteps": 9,
           "hbaoSlices": 4
@@ -695,7 +707,7 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries). Quality profiles mirror the shader: 4/8/12/16 screen-space depth and shadow samples; 1/2/4/8 baseline RT rays with 8/12/16/24 steps (Long-Range and Exponential implementations apply their own step ladders); GTAO uses 2x2, 3x3, 9x3 and 9x9 slice/step grids; HBAO+ uses 1/2/3/4 slices. Adaptive Sampling further modulates eligible march budgets.",
+      "notes": "Adaptive sampling is opt-in (Fixed Quality default); frame-time guard uses ReShade frametime in milliseconds and is not a GPU-only measurement. The opt-in ray-traced estimator scales 1-4 rays and 8-16 steps (Long-Range: half the rays, 12-22 steps, 2.5x reach) on the quality ladder; no additional texture resources are allocated. The Temporal Contact Rays implementation adds two full-resolution RG16F stores (per-frame handoff + frame-tagged history); the deterministic estimators remain zero-texture. Motion vectors come exclusively from the shared Framework provider. The Ground-Truth GTAO implementation (the XeGTAO port) and the Thickness-Aware Bitmask GTAO implementation (the bitmask-GTAO lineage, zero additional textures - the sector union runs as two integer-valued float bitmaps, the SM3-safe replacement for the references' uint bitfield ops) both map the same ladder onto the slices x steps grid (2x2 / 3x3 / 9x3 / 9x9 dual-direction arcs, so Ultra peaks at 162 depth taps plus the 5-tap normal reconstruction); its effect radius converts the shared Occlusion Radius footprint to view units (the shared quality scale also widens the effect radius, x0.75-x1.5 across the ladder, on top of the slices x steps grid) and the shared Depth Falloff window becomes the reference's FalloffRange. The temporal history stays RG16F: the frame tag rides in green (the shared resolve reads the tag channel the layout carries). Quality profiles mirror the shader: 4/8/12/16 screen-space depth and shadow samples; 1/2/4/8 baseline RT rays with 8/12/16/24 steps; Long-Range uses 1/1/2/4 rays and 12/14/18/22 steps; Hi-Z uses 4/8/16/32 steps; GTAO uses 2x2, 3x3, 9x3 and 9x9 slice/step grids; HBAO+ uses 1/2/3/4 slices. Adaptive Sampling further modulates eligible march budgets.",
       "budgetMiBByResolution": {
         "640x480": 8,
         "1280x720": 18,
