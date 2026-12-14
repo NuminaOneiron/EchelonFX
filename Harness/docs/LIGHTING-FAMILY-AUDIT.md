@@ -33,7 +33,7 @@ GI, AO and Reflections include Common, Kernel and RayTracing. Virtual Lights inc
 - Three resource-policy entries: shared half-resolution six-level SceneMips, full-resolution temporal handoff and persistent frame-tagged history.
 - Override Ray Tracing is the local RT enable; there is no separate local RTEnable uniform.
 
-The source reuses pre-sampled center depth, cached cardinal depth taps and shared geometry across gather/RT/SSIL work. The composite has a neutral zero-region path. The SceneMips resource policy previously counted only mip 0; it now accounts for all six levels with the exact factor 1.3330078125.
+The source reuses pre-sampled center depth, cached cardinal depth taps and shared geometry across gather/RT/SSIL work. The composite has a neutral zero-region path. The SceneMips resource policy previously counted only mip 0; it now declares six mip levels and sums the actual integer dimensions at each resolution, including floor truncation for odd dimensions.
 
 ### Ambient Occlusion
 
@@ -101,7 +101,7 @@ This keeps local D&D inside the selected depth range and actual effect contribut
 
 The resource-policy inventory now matches the catalog private texture names for the four effects:
 
-- GI: three entries, with SceneMips including its six-level generated mip chain.
+- GI: three entries, with SceneMips including all six generated mip levels using exact per-level integer dimensions.
 - AO: ten entries, including all six explicit Hi-Z textures.
 - Reflections: four entries, including persistent reflection-radiance history.
 - Virtual Lights: two fixed 3×1 RGBA16F ping-pong anchor buffers, both non-pooled. Their total payload is 48 bytes; both remain live for the anchor update/save handoff.
@@ -156,10 +156,10 @@ This branch enables the repository existing Ubuntu/Windows GitHub Actions workfl
 - Make Linear Trace SSR Quality and Ultra refinement tiers distinct.
 - Correct GI/AO catalog RT-enable names and add Virtual Lights to the adaptive-sampling contract.
 - Align quality-profile metadata with the actual GI/AO/SSR/Virtual Lights shader budgets.
-- Account for the six-level GI SceneMips chain and both persistent Virtual Lights anchor textures.
+- Account for all six actual GI SceneMips levels at each audited resolution and both persistent Virtual Lights anchor textures.
 - Wrap long tooltips and enforce line-length checks.
 - Add source/resource regression checks for region scoping, selector order, override mapping, quality profiles and resource footprints.
-- Enable the existing cross-platform shader Harness workflow.
+- Enable the existing cross-platform shader Harness workflow and stage its required catalog image-resizer companion on both OS runners.
 
 ## CI follow-up
 
