@@ -630,7 +630,7 @@ def self_test() -> int:
            "First concise line\nSecond concise line",
            "technique tooltip concatenation and newline decoding")
     uniform_sample = r'''
-        uniform float TEST_Amount < ui_tooltip = "First line\\n" "Second line"; > = 0.0;
+        uniform float TEST_Amount < ui_tooltip = "First line\n" "Second line"; > = 0.0;
         uniform bool TEST_Enable < ui_label = "Toggle"; > = false;
     '''
     uniform_tips = uniform_tooltip_entries(uniform_sample)
