@@ -1458,15 +1458,14 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     {
         if (EFX_SSGI_OverrideDD)
         {
-            // Override Debanding & Dithering ON: the LOCAL systems are scoped to
-            // the GI presence (strengths scaled by where the illumination actively
-            // contributes), so the local application lands exactly where the
-            // effect is active.
+            // The local stage is limited to the selected depth region and
+            // actual GI contribution; zero-coverage pixels skip it entirely.
             EFX_DebandDitherState effectiveDD = ddState;
             const float localDDPresence = saturate(region * giPresence);
             effectiveDD.debandStrength *= localDDPresence;
             effectiveDD.ditherStrength *= localDDPresence;
-            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 8);
+            if (localDDPresence > 0.0)
+                finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 8);
         }
         else if (debugMode >= 8 && debugMode <= 10)
         {
