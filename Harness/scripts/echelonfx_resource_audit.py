@@ -377,8 +377,8 @@ def _self_test() -> int:
                 h = int(t["height"])
                 depth = int(t.get("depth", 1)) if dim == "fixed3d" else 1
             else:
-                w = max(1, int(math.ceil(float(t.get("widthScale", 1.0))))
-                h = max(1, int(math.ceil(float(t.get("heightScale", 1.0))))
+                w = max(1, int(math.ceil(float(t.get("widthScale", 1.0)))))
+                h = max(1, int(math.ceil(float(t.get("heightScale", 1.0)))))
                 depth = 1
             bpp = atlas_format_sizes[t["format"]]
             mip_levels = int(t.get("mipLevels", 1))
