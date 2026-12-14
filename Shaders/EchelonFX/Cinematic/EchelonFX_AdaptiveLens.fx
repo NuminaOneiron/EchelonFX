@@ -936,23 +936,11 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // slider (the shafts have their own Shaft Intensity / Scale / Curve
 // controls) so the sprite CA never bleeds into the shaft composite. Only
 
-// The per-frame index. Historically this drove a golden-ratio phase increment
-// that decorrelated the streak kernel's Halton-stratified sub-sample positions
-// across consecutive frames (the SOTA temporal-decorrelation form for
-// the streak kernel — the fixed sub-sample offsets (0.1 / 0.6 / 1.1) are now
-// bit-stable across frames, eliminating the high-frequency flicker the
-// per-frame phase advancement produced on stationary bright sources. The
-// frame-count uniform is retained here and is now reintroduced for the
-// optional Lens Vignette: Animation subgroup's first-frame guard — the
-// motion-response pass uses it to skip the comparison against the previous
-// frame's luma history on the very first frame after activation, so the
-// motion metric starts from zero (no warm-up impulse). When the animation is
-// disabled (the default), the uniform is unreferenced.
-// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
-// each effect declares its own hidden source uniforms - ReShade merges nothing;
-// bufready_depth is silently dropped on ReShade 5.0+, so EFX_AL_DepthAvailable is
-// only the 4.x framework-off fallback - the live depth-presence verdict comes
-// from the framework control texture).
+// Frame count supports the Vignette Animation first-frame guard, which
+// initializes motion history without comparing against stale prior samples.
+// These per-effect runtime uniforms provide timing, frame-count and legacy
+// depth-availability inputs. The Framework publishes the live depth verdict
+// on current ReShade versions.
 uniform float EFX_AL_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_AL_FrameTime < source = "frametime"; hidden = true; >;
 uniform int   EFX_AL_FrameCount < source = "framecount"; hidden = true; >;
@@ -4427,76 +4415,22 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         }
     }
 
-    // Per-feature CA Visibility (Tasks 2.4, 2.5, 2.6, 2.7, 3.3, 3.4, 3.5): the
-    // per-feature CA contributions are now tailored to each feature and
-    // confined to where the feature actually contributes. All three per-
-    // feature enhancements use the centralized Implementation / CA Strength /
-    // CA Spread settings resolved above (the per-feature CA Override
-    // slider scales the additive enhancement on top of the centralized CA,
-    // not a separate per-feature CA value set).
-    // - Sprite CA Visibility (renamed from Flare CA
-    //     Visibility): an ADDITIVE CA delta on the flare sprite (per-channel
-    //     displaced flare buffer sampling via EFX_AL_BufferFetchCA — the
-    //     displaced samples come from the FLARE BUFFER, NOT the back buffer;
-    //     the chromatic separation is baked into the sprite itself). The
-    //     shafts are DECOUPLED from this slider (the shafts have their own
-    //     Shaft Intensity / Scale / Curve controls) so the sprite CA never
-    //     bleeds into the shaft composite. The sprite presence is the diffused
-    //     flare buffer's luminance (no longer the max of sprite + shaft).
-    //     Gated on Ghost or Chapman Application Mode == Environmental (the
-    //     sprite is shared between Ghost + Chapman), Use Flare Sprite, and
-    //     Override CA. The delta is multiplied by lensPresenceMask as a
-    // Defensive outer gate so the CA never bleeds outside the
-    //     lens region.
-    // - Anamorphic CA Visibility (): the chromatic
-    //     separation is BAKED INTO the streak deposits themselves (a per-
-    //     channel axis-direction phase offset along bdir, applied to the
-    //     streak taps in EFX_AL_AnamStreakPS). The streak-axis CA is confined
-    //     to the streak deposits (no back-buffer fetch), so subtitle/UI text
-    //     never receives a streak CA fringe.
-    // - Vignette CA Visibility (): the chromatic
-    //     separation is BAKED INTO the vignette transmission factor itself
-    //     (per-channel radial metrics in EFX_AL_VignetteFactor). The vignette
-    //     CA is part of the vignette darkening (no back-buffer fetch), so
-    //     subtitle/UI text never receives a vignette CA fringe.
-    // The Dirt Modulation and Ambient Dirt per-layer CA contributions were
-    // the dirt fetches are now plain EFX_AL_DirtFetch calls and the
-    // composite-tail linear-HDR CA fringe at the function tail applies the
-    // chromatic separation to the lens region as a whole, gated by the
-    // lensPresenceMask.
-    // The lensPresenceMask is computed HERE (before the per-feature
-    // CA block) so the Sprite CA delta can use it as a defensive outer gate.
-    // The mask is the combined dirt + flare + vignette presence factor; all
-    // signals are available at this point (alFieldDebug, vignetteDirtSignal,
-    // lensflareSample, vignetteDebug are all set above).
+    // Lens chromatic-aberration contributions are tied to their optical
+    // elements. Sprite CA samples the flare buffer, anamorphic CA is applied
+    // within the streak deposits, and vignette CA shapes the transmission.
+    // All local enhancements use the shared CA settings and the combined
+    // dirt, flare and vignette presence mask; the mask confines the extra
+    // sprite fringe to pixels where the lens effect actually contributes.
     float lensPresenceMask = 0.0;
     lensPresenceMask = max(lensPresenceMask, saturate(EFX_Luma(alFieldDebug) * EFX_AL_DirtPresenceGain));
     lensPresenceMask = max(lensPresenceMask, vignetteDirtSignal);
     if (flareChainActive)
         lensPresenceMask = max(lensPresenceMask, saturate(EFX_Luma(lensflareSample) * 0.5));
     lensPresenceMask = max(lensPresenceMask, saturate((1.0 - vignetteDebug) * EFX_AL_VignettePresenceGain));
-    // Tailored additive CA enhancement for the flare sprite. The
-    // Sprite CA Visibility slider controls an ADDITIVE CA delta on top of the
-    // centralized Implementation / CA Strength / CA Spread settings (it does
-    // NOT replace them). The enhancement uses the centralized caMode /
-    // caStrength / caSpread resolved above and the EFX_AL_BufferFetchCA helper
-    // on the flare buffer — the displaced samples come from the FLARE BUFFER
-    // (the sprite field), not the back buffer, so the chromatic separation is
-    // baked into the sprite itself. The delta (caDisplacedFlare -
-    // lensflareSample) is added to rawRGB as an additive contribution. Gated
-
-    //     combined-buffer luminance alone). In mixed configurations the
-    //     displaced fetch sees the combined field (the streak's share
-    //     participates at the same centralized strength - the two enhance-
-    //     ments displace coherently); the anamorphic-only double-CA is gone.
-    //   - Override CA (the centralized CA override is on)
-    //   - Sprite CA Visibility > 0 (bypassed when 0 — the default)
-    //   - caMode != 0 (None bypasses) and caStrength > 0 (zero strength
-    //     bypasses — gated by CA Strength)
-    //   - lensPresenceMask > 0 (scoped by the lens presence)
-    //   - Not in an own-diagnostic view (debug < 6 or debug > 10)
-    // The delta is multiplied by lensPresenceMask as a defensive outer gate
-    // So the CA never bleeds outside the lens region.
+    // Add a local CA delta to the flare buffer only when the sprite, Ghost or
+    // Chapman source, CA mode, visibility and lens presence are active.
+    // The displaced-sample result is multiplied by lensPresenceMask so it
+    // cannot create a fringe outside the optical contribution.
     if (EFX_AL_OverrideCA && EFX_AL_UseFlareSprite
         && ghostChapmanActive
         && EFX_AL_SpriteCAVisibility > 0.0
@@ -4546,34 +4480,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (debugMode >= 6 && debugMode <= 10)
         return float4(diagnostic, 1.0);
 
-    // The lens-effect presence gate: the shared CA fringe lands only where
-    // the optical layer actually contributes - the ambient dirt field, the
-    // dirt pathways' grime presence, the flare field's luminance or the
-    // vignette darkening. Regions none of the active features touch (and
-    // frames with every feature off, or the master Enable off: every field
-    // below is then zero and the vignette factor 1) carry no chromatic
-    // fringe; the signal scales with each feature's local contribution.
-    // The fringe's displaced-source fetch is skipped entirely wherever the
-    // gated value is provably zero - the same fetch-gating pattern the
-    // depth-of-field (fringeGate) and volumetric-fog (fogFringeMask)
-    // composites apply, here additionally gated on the depth region (the
-    // compositor scales the fringe by the region factor, so a zero region
-    // discards the fetch's result). The own-diagnostic views 6-10 have
-    // already returned above, so the debug range in the gate is the
-    // defensive belt-and-braces form the DOF composite uses. (With the
-    // master Enable off the mask is provably 0 here, which keeps the
-    // disabled-effect composite exactly the source - matching DOF
-    // Strength=0, Bloom MasterActive=false and Fog Strength=0/Density=0,
-    // all of which return a zero fringe in their master-disable bypass.)
-    // The depth gate itself is skipped when the master Enable is off: the
-    // composite then degrades to exactly the source (the blend is forced to
-    // Normal and the fringe is provably zero), so the gate's depth fetch
-    // would be dead work under a non-Full-Screen range or a positive
-    // baseline.
-    // The lensPresenceMask was MOVED UP to before the per-feature
-    // Sprite CA block above so the Sprite CA delta can use it as a defensive
-    // outer gate. The mask is the combined dirt + flare + vignette presence
-    // factor; all signals are available at the per-feature CA point (above).
+    // The lens presence mask identifies pixels affected by dirt, flare or
+    // vignette. Own diagnostic views have already returned; the shared depth
+    // region is resolved only for the final composite and only when the
+    // effect is enabled.
     float region = 1.0;
     if (EFX_AL_Enable)
     {
@@ -4592,33 +4502,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     }
 
-    // lens regions. When an Override toggle is ON, restrict the respective
-    // contribution to where the lens effects (ambient dirt, dirt modulation,
-    // flare, vignette) actually contribute, by multiplying by the
-    // lensPresenceMask (the combined dirt + flare + vignette presence factor
-    // computed above). The CA fringe is gated by lensPresenceMask in the
-    // linear-HDR fringe block below (the existing unconditional
-    // lensPresenceMask multiplier serves this for the CA contribution); the
-    // Blend and Depth contributions are gated here through effectiveOpacity /
-    // effectiveRegion, and the DD contribution is gated at the DD stage. When
-    // an Override toggle is OFF, the framework's resolved value passes through
-    // unmodified (the contribution applies across the full effect region —
-
-    // Framework now applying CA full-screen, when OverrideCA is
-    // OFF this effect applies NO CA itself — the composite-tail CA fringe
-    // gate (EFX_AL_OverrideCA) below skips the local displaced-source fetch
-    // entirely, leaving the Framework's full-screen CA in place. When
-    // OverrideCA is ON, this effect applies its local CA to the lens regions
-    // only (gated by lensPresenceMask inside the fringe block).
-    // Verified: all four Override toggles (Blend, Depth, CA, DD)
-    // are scoped to the lensPresenceMask (the combined dirt + flare +
-    // vignette presence factor). The flareChainActive gate on the flare
-    // buffer's contribution to lensPresenceMask ensures the flare part of the
-    // presence only registers when a flare category is actually active (the
-    // anamorphic is part of the combined flare buffer, so its presence is
-    // captured too). When all lens features are off, lensPresenceMask is 0
-    // and every Override contribution degrades to exactly zero — bit-identical
-    // to the source.
+    // Local overrides inherit the Framework's full-screen processing when
+    // disabled. When enabled, Blend, Depth, CA and Debanding/Dithering are
+    // confined to the active lens contribution through lensPresenceMask.
     float lensPresence = lensPresenceMask;
     // The composite's resolved blend mode: the artistic modes apply only
     // while the master switch is on and at least one lens feature is
@@ -4635,49 +4521,23 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)
         || (EFX_AL_UseAnamorphic && EFX_AL_AnamorphicIntensity > 0.0);
     int activeBlend = (EFX_AL_Enable && lensFeaturesActive) ? blendMode : 0;
-    // Composite scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only - with every lens feature off (or the
-    // master toggle off) the raw layer equals the source, which an artistic
-    // mode would otherwise blend with itself (Add doubles the untouched
-    // frame, Difference blacks it). The user's opacity applies as-is: the
-
-    // Blending as well (the squared-presence defect) and dimmed
-    // legitimately active flare/dirt at partial coverage.
+    // Artistic blend modes use the presence mask to avoid blending untouched
+    // source pixels against themselves. Keep opacity independent of presence
+    // so partial lens coverage is not attenuated twice.
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(activeBlend, opacity, region, lensPresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
 
-    // fringe delta in LINEAR HDR space for physically-correct chromatic
-    // separation that interacts with the HDR flare-lifted content. The
-    // display-referred form compressed the chromatic separation in highlights
-    // (the gamma encoding made the displaced-source delta smaller in bright
-    // regions, where the CA is most visible). The linear form converts the
-    // source to linear, computes the fringe delta in linear space, and the
-    // composite adds the linear delta before the final display-referred output
-    // (the composite output stays in display-referred space — the delta is
-    // just computed in linear). Bit-identical at CA Strength 0 (the fringe is
-    // zero regardless of the space). The lensPresenceMask scales the delta
-    // exactly. The composite's EFX_CompositeMasked adds the fringe delta to
-    // the raw layer in display-referred space.
-    // When OverrideCA is OFF, this effect applies NO CA itself (the
-    // Framework applies CA full-screen). When OverrideCA is ON, the
-    // CA is applied to the lens regions only (gated by lensPresenceMask).
+    // Compute the local fringe in linear HDR space to retain highlight
+    // separation. Keep the signed delta confined to the active lens region;
+    // the shared compositor adds it to the final layer.
     float3 fringeDelta = 0.0.xxx;
-    if (EFX_AL_OverrideCA //: only apply local CA when OverrideCA is ON
+    if (EFX_AL_OverrideCA
         && (debugMode < 6 || debugMode > 10) && lensPresenceMask > 0.0 && region > 0.0
         && caMode != 0 && caStrength > 0.0)
     {
-        // Environmental (always true after ): compute the fringe delta
-        // in linear HDR space for physically-correct chromatic separation that
-        // interacts with the HDR flare-lifted content. Convert the plain source
-        // to linear, compute the displaced source in linear (the
-        // EFX_CA_Source helper samples the back buffer; we convert its
-        // output to linear), and the delta is the linear-space
-        // difference. The direct form (linearDelta * lensPresenceMask)
-        // preserves the sign and produces a symmetric chromatic
-        // separation; the scale 1.0 keeps the delta magnitude unchanged
-        // from the linear-space computation.
+        // Convert the original and displaced source to linear HDR before
+        // subtraction. The signed color difference is scaled by lens presence.
         float3 plainLinear = EFX_ToLinearHDR(src.rgb);
         float3 displacedLinear = EFX_ToLinearHDR(EFX_CA_Source(uv, caMode, caStrength, caLens, src.rgb, caSpread, 0.0));
         float3 linearDelta = displacedLinear - plainLinear;

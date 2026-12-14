@@ -1215,22 +1215,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         // Fog End; Edge Protection widens the boundary feather. The shared
         // hoisted normalization above guarantees an ordered span for every
         // implementation.
-        // The band mirrors the shared EFX_DepthBandMask rules (the same
-        // contract the Depth Range system applies to the composite gate): a
-        // band starting at the near plane skips the near ramp, a band ending
-        // at the far plane skips the far ramp, the transition width clamps to
-        // half the band width so the interior always reaches 1.0, and a
-
-        // the near edge at the feather width, which silently shifted bands
-        // that start at the near plane (the first 12.5-25% of the range could
-        // never fog) and let a zero-width band produce a residual 0.25-peak
-        // plateau.
-        // The band reuses the shared EFX_DepthBandMask (the corrected rules:
-        // near-plane skip, far-plane skip, transition clamped to half the
-        // band width, zero-width band selects nothing). The shared helper
-        // applies the 1.0e-4 transition floor and the max(transition, floor)
-        // form internally, so the per-implementation soft pre-computation and
-        // the in-line smoothstep ladder collapse to a single call.
+        // The shared mask skips feathering at near and far depth bounds,
+        // clamps the transition to half the band, and returns zero for a
+        // zero-width range. This keeps narrow bands well-defined.
         float band = EFX_DepthBandMask(fogDepth, fogStart, fogEnd,
                                        saturate(EFX_Fog_EdgeProtection) * 0.25);
         fogAmount = saturate(band * density);
@@ -1598,26 +1585,16 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         pulseBright = saturate(EFX_Fog_PulseDepth) * pulsePhase;
     }
     animDebug = saturate(pulseBright);
-    // The pulse light is added to fogColor WITHOUT a fogAmount pre-weight:
-    // the composite lerp below already applies saturate(fogAmount * strength)
-    // to the entire fogColor, which gates the pulse by the fog amount (at
-    // fogAmount = 0 the lerp returns src, so the pulse contributes 0; at
-    // fogAmount = 1 the lerp returns fogColor, so the pulse contributes
-
-    // a second time, producing a quadratic fade at the fog boundary instead
-    // of the linear response the tooltip describes (the same double-apply
-    // Pattern C-1 corrected for the raw fog layer).
+    // Add the pulse before compositing; the resolved fog opacity gates it
+    // once alongside the rest of the fog color.
     fogColor = saturate(fogColor + EFX_Fog_PulseColor * pulseBright);
 
     // -------------------------------------------------------------------------
     // Composite through the shared systems (identical contract for every
     // implementation): region gate, artistic blending, DD stage, debug routing.
     // -------------------------------------------------------------------------
-    // The own-diagnostic views 6-9 bypass the composite + DD stage
-    // entirely and return their diagnostic signal directly (the shared
-    // exemption policy; the DD debug base is 10). The early return
-
-    // (HLSL's select/phi is not short-circuit).
+    // Effect-specific diagnostics return their signal directly before the
+    // final blend and local Debanding/Dithering stages.
     if (debugMode >= 6 && debugMode <= 9)
     {
         float3 diagnostic = (debugMode == 6) ? fogAmount.xxx
@@ -1633,29 +1610,14 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     if (debugMode == 13)
         return float4(ptLight, 1.0);
     float4 rawFog = float4(lerp(src.rgb, fogColor, saturate(fogAmount * strength)), src.a);
-    // Reuse the pixel's already-sampled linearized depth for the gate: the
-    // uv form would re-fetch the same texel through EFX_SampleDepth inside
-    // the gate's band mask. The collapsed cases (depth unusable, Full Screen)
-    // ignore d exactly like the uv form.
-    // The gate receives a NEUTRAL presence of 1.0: the raw layer already
-    // carries the fog's own extinction fade (saturate(fogAmount * strength))
-    // exactly once, and the shared composite contract requires the gate to
-
-    // 2.0) presence re-applied the extinction fade a second time in Normal
-    // mode and rendered the documented 1 - exp(-d' * density) curve as 2a^2
-    // below half extinction (the same defect the depth-of-field composite
-    // already corrected; the Depth Range band still narrows every blend mode
-    // through the gate itself, and the artistic modes degrade to the source
-    // wherever the raw layer's own fade already made it identical to it).
+    // Reuse the pixel's resolved linearized depth so the gate does not fetch
+    // the same texel again. Pass neutral presence: rawFog already carries fog
+    // opacity, and the gate must not apply that fade a second time.
     float region = EFX_Kernel_DepthGateD(fogDepth, depthState, 1.0);
     float fogPresence = saturate(fogAmount * 4.0);
-    // The user's opacity applies as-is (the raw layer carries the extinction
-    // fade once); the presence scopes the composite REGION under the artistic
-    // blend modes only, where a raw layer equal to the source (no fog) would
-    // otherwise be blended with itself (Add doubles the fog-free near field,
-    // Difference blacks it). Under Normal the raw layer IS the source wherever
-
-    // presence into the opacity under the override and re-applied the fade.
+    // Keep opacity independent of presence. Artistic blend modes scope the
+    // composite region so untouched source pixels are not blended with
+    // themselves; Normal mode already returns the source where fog is absent.
     float effectiveOpacity = opacity;
     float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;
     // Grain presence: applied exactly once. Under the artistic blend modes
