@@ -95,22 +95,33 @@ def estimate_effect(effect: dict[str, Any], formats: dict[str, int], width: int,
             resource_type = "2d-intermediate"
         else:
             raise PolicyError(f"{effect['id']}/{name}: unsupported dimensionType {dimension_type!r}")
-        size = w * h * depth * int(formats[fmt])
-        # Optional mip-chain accounting: a texture entry may declare a numeric
-        # mipChainFactor (>= 1) - the multiplier accounting for its generated
-        # mip chain over the base level (a full power-of-two chain sums
-        # 1 + 1/4 + 1/16 + ... = 4/3; a truncated MipLevels = N chain declares
-        # its own measured factor). The base-only product would under-count
-        # the real allocation, so the declared factor is the honest figure.
-        mip_factor = 1.0
-        if "mipChainFactor" in texture:
-            mip_factor = _positive_number(texture["mipChainFactor"], f"{effect['id']}/{name}.mipChainFactor")
-            if mip_factor < 1.0:
-                raise PolicyError(f"{effect['id']}/{name}: mipChainFactor must be >= 1.0")
-        size = int(round(size * mip_factor))
+        bytes_per_pixel = int(formats[fmt])
+        base_bytes = w * h * depth * bytes_per_pixel
+        # Mip levels use the actual integer dimensions at every level. GPU
+        # APIs halve each dimension with integer truncation, clamped to one;
+        # multiplying by 4/3 is only an asymptotic estimate and over-counts
+        # odd-sized chains. Keep the older factor form for existing policies,
+        # but prefer mipLevels when the exact level count is known.
+        mip_levels = _positive_integer(texture.get("mipLevels", 1), f"{effect['id']}/{name}.mipLevels")
+        if mip_levels < 1:
+            raise PolicyError(f"{effect['id']}/{name}: mipLevels must be >= 1")
+        if "mipLevels" in texture and "mipChainFactor" in texture:
+            raise PolicyError(f"{effect['id']}/{name}: declare mipLevels or mipChainFactor, not both")
+        if mip_levels > 1:
+            size = sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                       * depth * bytes_per_pixel for level in range(mip_levels))
+            mip_factor = size / base_bytes
+        else:
+            size = base_bytes
+            mip_factor = 1.0
+            if "mipChainFactor" in texture:
+                mip_factor = _positive_number(texture["mipChainFactor"], f"{effect['id']}/{name}.mipChainFactor")
+                if mip_factor < 1.0:
+                    raise PolicyError(f"{effect['id']}/{name}: mipChainFactor must be >= 1.0")
+                size = int(round(size * mip_factor))
         declared_bytes += size
-        records.append({"name": name, "type": resource_type, "format": fmt, "width": w, "height": h, "depth": depth, "bytesPerPixel": int(formats[fmt]), "bytes": size,
-                        "mipChainFactor": mip_factor,
+        records.append({"name": name, "type": resource_type, "format": fmt, "width": w, "height": h, "depth": depth, "bytesPerPixel": bytes_per_pixel, "bytes": size,
+                        "mipLevels": mip_levels, "mipChainFactor": mip_factor,
                         "MiB": round(size / MIB, 4), "pooledEligible": bool(texture.get("pooled", False)),
                         "source": texture.get("source"), "lifetimePasses": [texture.get("firstPass"), texture.get("lastPass")]})
     # Optional lower bound: determine peak live bytes by pass. Last/first-pass
@@ -325,16 +336,18 @@ def _self_test() -> int:
           "Virtual Lights persistent anchor buffers must both remain live and unpooled")
     gi_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
     gi_scene = next(t for t in gi_policy.get("textures", []) if t.get("name") == "EchelonFX_SceneMips")
-    gi_scene_factor = 1.3330078125
-    check(gi_scene.get("mipChainFactor") == gi_scene_factor,
-          "GI SceneMips resource policy must account for all six generated mip levels")
+    check(gi_scene.get("mipLevels") == 6 and "mipChainFactor" not in gi_scene,
+          "GI SceneMips resource policy must declare its six generated mip levels explicitly")
     gi_scene_report = next(t for t in next(x for x in report["effects"]
                                            if x["id"] == "EchelonFX_GlobalIllumination")["textures"]
                            if t["name"] == "EchelonFX_SceneMips")
-    expected_gi_scene_bytes = round(960 * 540 * 8 * gi_scene_factor)
+    expected_gi_scene_pixels = sum(max(1, 960 // (2 ** level)) * max(1, 540 // (2 ** level))
+                                   for level in range(6))
+    expected_gi_scene_bytes = expected_gi_scene_pixels * 8
     check(gi_scene_report["bytes"] == expected_gi_scene_bytes
-          and gi_scene_report["mipChainFactor"] == gi_scene_factor,
-          "GI SceneMips 1080p resource estimate must include the exact six-level mip-chain footprint")
+          and gi_scene_report["mipLevels"] == 6
+          and gi_scene_report["mipChainFactor"] == expected_gi_scene_bytes / (960 * 540 * 8),
+          "GI SceneMips 1080p resource estimate must sum the six actual integer mip dimensions")
     for width, height in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):
         check(build_report(p, width, height, {})["totals"]["allWithinBudget"], f"declared budgets fit {width}x{height}")
     report4k = build_report(p, 3840, 2160, {})
