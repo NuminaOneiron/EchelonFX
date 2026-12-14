@@ -576,33 +576,16 @@ float EFX_DOF_FocalRange(float delta)
 
 // Circle-of-confusion ramp in [0,1]: depth distance from the focus plane
 // normalized by the focal range and scaled by the Intensity slope.
-// Thin-lens circle of confusion (the Physically-based Bokeh implementation):
-// the near/far asymmetry that linear ramps miss. The standard thin-lens
-// form |CoC| ∝ |s - s_f| / s produces the asymmetric shape directly:
-// for near-side samples (s < s_f) the denominator s is smaller, so the
-// CoC grows faster than on the far side at the same |delta| — exactly
-// the near-heavy/far-light character of a real cinema lens. The
-// FocalLength^2/FNumber (lensScale) is the working-f-number form that
-// scales the lens-derived blur. The Intensity slider is the blur-scale
-// multiplier (default 1.0 = lens-true). The 1e-3 epsilon on the depth
-// denominator guards near-plane samples (depth = 0, the focus fallback)
-// without introducing a singularity: the formula is well-defined for
-
-// form was the inverse of the correct asymmetry AND blew up at depth =
-// 2*focus (where focus - delta = 2*focus - depth crosses zero); the
-// simpler |delta|/depth form eliminates both the singularity and the
-// backwards asymmetry in one expression.
+// The physical implementation uses the thin-lens CoC form |depth - focus| / depth.
+// Its depth denominator produces stronger near-field defocus; the depth floor
+// keeps the expression finite at the near plane. Focal length and f-number set
+// the optical scale, while Intensity controls the final blur magnitude.
 float EFX_DOF_CoCRampPhysical(float depth, float focus)
 {
     float delta = depth - focus;
     float range = EFX_DOF_FocalRange(delta);
     float lensScale = (EFX_DOF_FocalLength * EFX_DOF_FocalLength) / max(EFX_DOF_FNumber, 1.0);
-    // Standard thin-lens CoC: |CoC| = lensScale * |s - s_f| / s. The near-
-    // side asymmetry (depth < focus divides by a smaller depth, giving a
-    // larger CoC than the symmetric abs(delta) form) emerges directly.
-    // The 1e-3 floor on depth keeps the form defined at the near plane
-
-    // 1/(focus - delta) form, this denominator never crosses zero.
+    // A small depth floor prevents a singularity at the near plane.
     float depthGuarded = max(depth, 1.0e-3);
     float physicalCoC = abs(delta) * lensScale / depthGuarded;
     float centerCoC = saturate(physicalCoC / range * max(EFX_DOF_Intensity, 0.0));
@@ -611,9 +594,8 @@ float EFX_DOF_CoCRampPhysical(float depth, float focus)
 
 float EFX_DOF_CoCRamp(float depth, float focus)
 {
-    // Impl 5 routes through the thin-lens form (the near/far asymmetry);
-    // every other implementation uses the linear ramp below. The branch is
-    // uniform-coherent (fxc flattens it at compile time).
+    // Physically-based Bokeh uses the asymmetric thin-lens ramp; all other
+    // implementations use the normalized linear depth-distance ramp.
     if (EFX_DOF_Implementation == 5)
         return EFX_DOF_CoCRampPhysical(depth, focus);
     float delta = depth - focus;
@@ -662,15 +644,10 @@ float EFX_DOF_TapWeight(float spatial, float tapGate, float tapCoC, float center
     return spatial * tapGate * cocWeight * depthEdge;
 }
 
-// Highlight-aware bokeh weight: taps brighter than the Bokeh Threshold
-// carry proportionally more energy (classic photographic bokeh behavior).
-// Bokeh Intensity is no longer saturated at 1.0 (the slider reaches 4.0) so
-// the bokeh can be driven brighter; the gather stays energy-normalized
-// because these weights feed the shared weight sum.
-// Highlight excess (0 = at or below the Bokeh Threshold, 1 = full highlight).
-// Shared by the inline bokeh weight (EFX_DOF_Accumulate / EFX_DOF_AccumulateCenter)
-// and the Bokeh Tint so the tint applies only to the shaped bokeh
-// discs (the highlight taps that form them), never to the general defocus blur.
+// Highlight-aware bokeh weighting emphasizes taps above the selected
+// threshold. The shared weight sum keeps the resulting color normalized.
+// Highlight excess is 0 at or below the threshold and 1 at full highlight.
+// Bokeh Tint uses the same signal so it affects shaped highlight discs only.
 float EFX_DOF_BokehExcess(float3 tapColor)
 {
     float threshold = saturate(EFX_DOF_BokehThreshold);
@@ -925,10 +902,7 @@ float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
     // The cat's-eye aperture occlusion: sin(theta) * discRadius, the
     // fraction of the aperture blocked at the field angle for this ring.
     float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
-    // Continuous blend from the undarkened ring (1.0 at Optical Vignette 0)
-
-    // the cosine-fourth term in full for ANY positive value, so the control
-    // was a step for the darkening and a slider only for the occlusion term.
+    // Blend from a neutral aperture to the cosine-fourth cat's-eye response.
     return lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
 }
 
