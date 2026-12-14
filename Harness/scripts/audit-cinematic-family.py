@@ -535,6 +535,26 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 not descriptor_mismatches,
                 f"{name}: texture format/pooling metadata differs from resource-policy: {descriptor_mismatches}",
             )
+            if name in {"VolumetricFog", "VolumetricDust"}:
+                notes = resource_entry.get("notes", "")
+                check(
+                    "four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled" in notes
+                    and "Resolve exits before reading the contribution surface" in notes
+                    and "Store invalidates persistent history" in notes,
+                    f"{name}: resource notes must describe the actual four-pass USRR-off execution path",
+                )
+                check(
+                    "two full-resolution RGBA16F history textures" in notes
+                    and "persistent and unpooled" in notes
+                    and "shared pooled resolve/weight scratch" in notes,
+                    f"{name}: resource notes must account for both persistent histories and shared pooled scratch",
+                )
+                if name == "VolumetricDust":
+                    check(
+                        "256x256 RGBA8 mote sprite atlas" in notes
+                        and "textured-mote mode" in notes,
+                        "Volumetric Dust resource notes must separately account for the optional static sprite atlas",
+                    )
             for texture in resource_entry.get("textures", []):
                 first = texture.get("firstPass")
                 last = texture.get("lastPass")
