@@ -237,6 +237,16 @@ def metadata_string(metadata: str, key: str) -> str:
     )
 
 
+def metadata_number(metadata: str, key: str) -> float | None:
+    """Read a numeric ReShade metadata value such as ui_min or ui_step."""
+    match = re.search(
+        r"\\b" + re.escape(key) + r"\\s*=\\s*"
+        r"([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?)",
+        metadata,
+    )
+    return float(match.group(1)) if match else None
+
+
 def selector_items(metadata: str) -> list[str] | None:
     encoded = metadata_string(metadata, "ui_items")
     return [item for item in encoded.split("\0") if item] if encoded else None
@@ -394,6 +404,41 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{name}: labelled controls without tooltips: {missing[:8]}")
         check(not too_wide,
               f"{name}: tooltip lines exceed 68 characters: {too_wide[:8]}")
+
+        functional_controls = {
+            uniform: metadata for uniform, metadata in labelled.items()
+            if metadata_string(metadata, "ui_label").strip()
+        }
+        unreferenced_controls = [
+            uniform for uniform in functional_controls
+            if len(re.findall(r"\\b" + re.escape(uniform) + r"\\b", code)) <= 1
+        ]
+        check(
+            not unreferenced_controls,
+            f"{name}: labelled controls without a shader-code consumer: {unreferenced_controls[:8]}",
+        )
+        numeric_control_issues = []
+        for uniform, (metadata, default) in uniforms.items():
+            if uniform not in functional_controls:
+                continue
+            minimum = metadata_number(metadata, "ui_min")
+            maximum = metadata_number(metadata, "ui_max")
+            step = metadata_number(metadata, "ui_step")
+            if minimum is not None and maximum is not None and minimum > maximum:
+                numeric_control_issues.append((uniform, "ui_min exceeds ui_max"))
+            if step is not None and step <= 0.0:
+                numeric_control_issues.append((uniform, "ui_step must be positive"))
+            if minimum is not None and maximum is not None:
+                if re.fullmatch(r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?", default):
+                    value = float(default)
+                    if value < minimum or value > maximum:
+                        numeric_control_issues.append(
+                            (uniform, f"default {value} is outside [{minimum}, {maximum}]")
+                        )
+        check(
+            not numeric_control_issues,
+            f"{name}: invalid slider ranges, steps or numeric defaults: {numeric_control_issues[:8]}",
+        )
 
         pass_names = technique_passes(source, spec["technique"])
         check(pass_names == spec["passes"],
@@ -897,6 +942,9 @@ def self_test() -> int:
         return 1
     if selector_items(uniforms["Mode"][0]) != ["One", "Two"]:
         print("self-test failed: combo parsing", file=sys.stderr)
+        return 1
+    if metadata_number("ui_min = -0.85; ui_step = 0.01;", "ui_min") != -0.85:
+        print("self-test failed: numeric metadata parsing", file=sys.stderr)
         return 1
     if stable_mapping(example, "Stable") != {0: 4, 1: 3}:
         print("self-test failed: stable enum mapping", file=sys.stderr)
