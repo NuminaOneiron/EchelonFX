@@ -949,44 +949,51 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     // Interleave each polygon vertex with its following edge midpoint. Circle
     // uses only vertex taps. This preserves the historical tap order while
     // sharing one accumulator call site for polygon and circle shapes.
-    // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
-    for (int ring = 0; ring < ringCount; ++ring)
-    {
-
-        const float ringFraction = (float)(ring + 1) / (float)ringCount;
-        const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
-        EFX_DOF_LayerCtx ringCtx = ctx;
-        ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
-        const int tapCount = circle ? vertexCount : (vertexCount * 2);
-        // Iterate only the active vertices and edge midpoints for this shape.
-        [loop]
-        for (int tap = 0; tap < tapCount; ++tap)
+    for (int ring = 0; ring <4; ++ring) {
+        if (ring < ringCount)
         {
 
-            // Use floating index math so the polygon path remains
-            // available to D3D9/SM3, which has no integer bitwise ALU.
-            const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
-            const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);
-            const float angle = rotation + TWO_PI * (vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
-            float2 sampleUV;
-            float sampleWeight = ringWeight;
-            if (edgeMidpoint)
-            {
-                const float nextAngle = rotation + TWO_PI * (vertex + 1.0) / (float)vertexCount;
-                const float midAngle = (angle + nextAngle) * 0.5;
-                const float apothem = ringFraction * apothemCos;
-                sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
-                sampleWeight *= 0.5;
-            }
-            else
-            {
-                sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
-            }
-            EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
+
+const float ringFraction = (float)(ring + 1) / (float)ringCount;
+const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
+EFX_DOF_LayerCtx ringCtx = ctx;
+ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
+const int tapCount = circle ? vertexCount : (vertexCount * 2);
+// Iterate only the active vertices and edge midpoints for this shape.
+[loop]
+for (int tap = 0; tap <16; ++tap) {
+        if (tap < tapCount)
+        {
+
+
+// Use floating index math so the polygon path remains
+// available to D3D9/SM3, which has no integer bitwise ALU.
+const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
+const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);
+const float angle = rotation + TWO_PI * (vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
+float2 sampleUV;
+float sampleWeight = ringWeight;
+if (edgeMidpoint)
+{
+    const float nextAngle = rotation + TWO_PI * (vertex + 1.0) / (float)vertexCount;
+    const float midAngle = (angle + nextAngle) * 0.5;
+    const float apothem = ringFraction * apothemCos;
+    sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
+    sampleWeight *= 0.5;
+}
+else
+{
+    sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+}
+EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
+
 
         }
+    }
 
+    
+        }
     }
 }
 
