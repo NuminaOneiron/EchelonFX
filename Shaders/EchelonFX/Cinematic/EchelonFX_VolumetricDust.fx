@@ -1072,13 +1072,9 @@ uniform bool  EFX_Dust_DepthAvailable < source = "bufready_depth"; hidden = true
 texture EFX_Dust_MoteTex < source = "EchelonFX/EFX_DustMoteSet.png"; > { Width = 256; Height = 256; Format = RGBA8; };
 sampler EFX_Dust_MoteSampler { Texture = EFX_Dust_MoteTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 // ===========================================================================
-// folded so the streamlined control set keeps the tuned default look):
-//     shipped 0.5 operating point.
-//     shipped warm-white tint at 0.3.
-//   - MOTE_FIELD_ADVECTION_SCALE: the wind's advection of the mote cell
-//     field (view-space units per unit of the resolved wind offset) - the
-//     mote float and wind motion advects the particle field through this
-//     gentle response.
+// Shared constants for the mote contribution, warm glint tint, per-cell
+// silhouette variation and depth-anchored field advection. These values keep
+// the tuned reference response while leaving the user-facing controls intact.
 // ===========================================================================
 static const float  EFX_DUST_MOTE_CONTRIBUTION_SCALE   = 0.5;
 static const float3 EFX_DUST_GLINT_TINT                = float3(1.0, 0.95, 0.85);
@@ -1097,11 +1093,8 @@ static const float  EFX_DUST_MOTE_FIELD_ADVECTION_SCALE = 0.35;
 //   - the depth-anchored haze wind offset (the noise field advects
 //     through the volume)
 //
-// The density is bounded below by the Dark Floor so the haze never fully
-
-// atmospheric-perspective fade already carries the depth response, and the
-// depth-blur's shipped 0.3/0.5 operating point softened the far field only
-// marginally.
+// The Dark Floor is applied after scene adaptation and atmospheric fade.
+// It preserves a small haze contribution when the procedural density is low.
 // ===========================================================================
 float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
                            float brightGate, float lightResponse,
@@ -1147,8 +1140,9 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
 //     deterministic lifetime).
 //   - the Mote 3D Wander (per-cell decorrelated drift around the anchor).
 //
-// point (1.0 with a +-0.1 spread) is folded into the heritage shape
-// constant, so the per-mote silhouette variety is unchanged.
+// Shape Variation changes each mote's horizontal width around a neutral
+// ratio of 1.0. With the shipped 0.2 factor, the hash-derived ratio spans
+// approximately 0.9 to 1.1 before the positive safety floor.
 //
 // Returns the mote density in [0,1] and the sprite texture UV (when the
 // mote is accepted) through moteTexUV. The moteTexUV is zero when the

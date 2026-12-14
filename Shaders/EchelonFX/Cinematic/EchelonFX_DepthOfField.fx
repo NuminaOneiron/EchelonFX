@@ -622,10 +622,9 @@ float EFX_DOF_CoCRamp(float depth, float focus)
     return centerCoC;
 }
 
-// Near-field classification gate in [0,1] for a signed CoC value (negative =
-// nearer than focus). The transition band is fixed at the shipped default
-
-// contribution, so the band stays constant.
+// Near-field classification gate in [0,1] for signed CoC (negative means
+// nearer than focus). The fixed transition width keeps the near/far boundary
+// independent of quality tier and the selected blur implementation.
 float EFX_DOF_NearGate(float signedCoC)
 {
     const float width = 0.0074;
@@ -641,28 +640,18 @@ float EFX_DOF_ClassificationGate(float signedCoC, bool nearLayer, bool hardMode)
     return nearLayer ? g : 1.0 - g;
 }
 
-// Shared per-tap weight for the depth-aware kernels: kernel geometry, field
-// classification, the tap's own circle of confusion and the continuous
-
-// meaningful visual contribution); centerCoC stays in the signature so the
-// shared weight chain's call sites remain uniform.
+// Shared per-tap weight for depth-aware kernels. The final weight combines
+// spatial kernel support, near/far classification, CoC response and a
+// CoC-normalized bilateral depth-edge term. Keeping centerCoC in the
+// signature makes every implementation use the same weighting contract.
 //
-// reference bilateral refinement: the depth-edge
-// rejection is now a COC-NORMALIZED bilateral weight. The absolute depth
-// delta is divided by the tap's effective CoC radius so the rejection is
-// scale-invariant: a 0.05 depth delta on a fully-defocused tap (radius 5px)
-// is rejected as softly as the same delta on a half-defocused tap (radius
-// 2.5px), where the absolute depth delta alone would reject both equally.
-// This is the bilateral form that prevents the foreground bleeding into
-// the background (the classic backgather halo) without softening the in-
-// focus detail (the absolute form over-rejected at small CoC, leaving
-// visible double-edges at sharp silhouettes). The min(tapCoC, centerCoC)
-// floor keeps the rejection's CoC reference the smaller of the two so a
-// tap sitting at a depth discontinuity is rejected on the SIDE OF THE
-
-// centerCoC-only reference let a near-field tap fully bleed across a
-// silhouette when the center was far-field). A 0.0 floor on the CoC
-// denominator keeps the form defined for in-focus taps (1/(1 + inf)=0).
+// Normalize the absolute depth difference by the smaller of the tap and
+// center CoC radii. This makes edge rejection scale with defocus: the same
+// depth delta is treated consistently across blur sizes. Using the smaller
+// CoC radius protects silhouettes when a foreground tap is paired with a
+// far-field center (and vice versa), reducing foreground/background bleed
+// without over-rejecting small-CoC detail. The 0.015 radius floor keeps the
+// denominator finite for in-focus taps.
 float EFX_DOF_TapWeight(float spatial, float tapGate, float tapCoC, float centerCoC, float depthDelta)
 {
     float cocWeight = lerp(0.20, 1.0, tapCoC);
