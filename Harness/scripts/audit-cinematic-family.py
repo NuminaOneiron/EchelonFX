@@ -809,8 +809,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     def float_array(body: str, name: str) -> list[float] | None:
         match = re.search(
-            r"const\\s+float\\s+" + re.escape(name)
-            + r"\\[6\\]\\s*=\\s*\\{([^}]*)\\}",
+            r"const\s+float\s+" + re.escape(name)
+            + r"\[6\]\s*=\s*\{([^}]*)\}",
             body,
             re.S,
         )
@@ -819,7 +819,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         return [
             float(value)
             for value in re.findall(
-                r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?",
+                r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?",
                 match.group(1),
             )
         ]
