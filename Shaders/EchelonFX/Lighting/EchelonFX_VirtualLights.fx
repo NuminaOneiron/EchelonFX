@@ -1095,7 +1095,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // pass-through untouched. Keep the explicit D&D diagnostic preview;
         // in normal output the Framework's global full-screen pass remains
         // the only D&D application.
-        if (debugMode >= 10 && debugMode <= 12)
+        if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)
             finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
         return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
