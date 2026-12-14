@@ -814,10 +814,11 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
     const int ringCount = (quality >= 3) ? 5
                         : (quality >= 2) ? 3
                         : (quality >= 1) ? 2 : 1;
+    // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
     for (int ring = 0; ring < ringCount; ++ring)
     {
-        
+
         const bool diagonal = (ring == 1 || ring == 3);
         const float diagonalScale = (ring == 1) ? 0.70710678 : 2.6;
         const float axialScale = (ring == 0) ? 1.0
@@ -848,7 +849,7 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
                 direction = float2(0.0, -1.0) * axialScale;
             EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
         }
-    
+
     }
 }
 
@@ -948,19 +949,21 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     // Interleave each polygon vertex with its following edge midpoint. Circle
     // uses only vertex taps. This preserves the historical tap order while
     // sharing one accumulator call site for polygon and circle shapes.
+    // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
     for (int ring = 0; ring < ringCount; ++ring)
     {
-        
+
         const float ringFraction = (float)(ring + 1) / (float)ringCount;
         const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
         EFX_DOF_LayerCtx ringCtx = ctx;
         ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
         const int tapCount = circle ? vertexCount : (vertexCount * 2);
+        // Iterate only the active vertices and edge midpoints for this shape.
         [loop]
         for (int tap = 0; tap < tapCount; ++tap)
         {
-            
+
             // Use floating index math so the polygon path remains
             // available to D3D9/SM3, which has no integer bitwise ALU.
             const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
@@ -981,9 +984,9 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                 sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
             }
             EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
-        
+
         }
-    
+
     }
 }
 
@@ -1039,10 +1042,11 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     // EFX_DOF_Accumulate call site instead of five inlined sampling trees.
     // Ring/tap order, coordinates, and weights remain unchanged.
     const int ringCount = (quality >= 3) ? 5 : max(quality + 1, 1);
+    // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
     for (int ring = 0; ring < ringCount; ++ring)
     {
-        
+
         const float radius = (ring <= 1) ? 1.0
                            : (ring == 2) ? 1.8
                            : (ring == 3) ? 2.6
@@ -1062,7 +1066,7 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
                          dir.x * rot.y + dir.y * rot.x);
             EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
         }
-    
+
     }
 }
 
