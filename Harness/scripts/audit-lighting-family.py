@@ -221,6 +221,25 @@ def uniform_tooltip_text(source: str, uniform_name: str, kind: str = "float") ->
     return decode_ui_string_expression(tooltip.group(1)) if tooltip else ""
 
 
+def uniform_tooltip_entries(source: str) -> dict[str, str]:
+    """Return decoded tooltips for all source-declared uniforms that expose one."""
+    code = strip_comments(source)
+    declaration_pattern = re.compile(
+        r"\buniform\s+\w+\s+(?P<name>\w+)\s*<(?P<meta>.*?)>",
+        re.S,
+    )
+    entries: dict[str, str] = {}
+    tooltip_pattern = re.compile(
+        r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
+        re.S,
+    )
+    for declaration in declaration_pattern.finditer(code):
+        tooltip = tooltip_pattern.search(declaration.group("meta"))
+        if tooltip:
+            entries[declaration.group("name")] = decode_ui_string_expression(tooltip.group(1))
+    return entries
+
+
 def selector_items(source: str, name: str) -> list[str] | None:
     declaration = uniform_meta(source, name, "int")
     if declaration is None:
@@ -342,6 +361,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         technique_lines = technique_tip.splitlines()
         check(len(technique_lines) >= 4 and all(len(line) <= 68 for line in technique_lines),
               f"{effect_id}: technique tooltip must use explicit line breaks and stay within 68 characters per line")
+
+        control_tooltips = uniform_tooltip_entries(source)
+        long_tooltip_lines = [
+            (name, line_number, len(line))
+            for name, tooltip_text in control_tooltips.items()
+            for line_number, line in enumerate(tooltip_text.splitlines(), 1)
+            if len(line) > 68
+        ]
+        check(bool(control_tooltips) and not long_tooltip_lines,
+              f"{effect_id}: every uniform tooltip must use readable lines of at most 68 characters; violations={long_tooltip_lines[:8]!r}")
         if effect_id == "EchelonFX_GlobalIllumination":
             for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
@@ -600,6 +629,13 @@ def self_test() -> int:
     expect(technique_tooltip_text(tooltip_sample, "TEST_TOOLTIP") ==
            "First concise line\nSecond concise line",
            "technique tooltip concatenation and newline decoding")
+    uniform_sample = r'''
+        uniform float TEST_Amount < ui_tooltip = "First line\\n" "Second line"; > = 0.0;
+        uniform bool TEST_Enable < ui_label = "Toggle"; > = false;
+    '''
+    uniform_tips = uniform_tooltip_entries(uniform_sample)
+    expect(uniform_tips == {"TEST_Amount": "First line\nSecond line"},
+           "all-uniform tooltip extraction and decoding")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},
