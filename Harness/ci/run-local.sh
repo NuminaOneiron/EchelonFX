@@ -108,6 +108,23 @@ if [ ! -x "$CATALOG_TOOL" ]; then
   echo "error: could not build the efx_catalog tool (no C compiler found)." >&2
   exit 1
 fi
+
+# efx_catalog always launches its companion optimizer during self-test and
+# regeneration. Build it beside the catalog executable: the sibling lookup
+# is the portable contract on POSIX, and source archives may not preserve
+# executable bits on the checked-in binary copies.
+TEXRESIZE_TOOL="$ROOT/tools/bin/efx_texresize"
+if [ ! -x "$TEXRESIZE_TOOL" ]; then
+  if [ ! -f "$ROOT/tools/native/efx_texresize/build.sh" ]; then
+    echo "error: efx_texresize source/build script is missing." >&2
+    exit 1
+  fi
+  (cd "$ROOT/tools/native/efx_texresize" && bash ./build.sh "$TEXRESIZE_TOOL")
+fi
+if [ ! -x "$TEXRESIZE_TOOL" ]; then
+  echo "error: could not build executable efx_texresize companion." >&2
+  exit 1
+fi
 "$CATALOG_TOOL" --root "$ROOT/.." --self-test
 # --root takes the CODEBASE root (the directory holding Shaders/ and
 # Textures/), i.e. the parent of the Harness tree - the former "$ROOT" pointed
