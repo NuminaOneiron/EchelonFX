@@ -915,12 +915,10 @@ _STANDARD_RESOLUTIONS = ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3
 def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
     """Compute the declared texture footprint (MiB) for an effect at the given resolution.
 
-    A texture entry may declare an optional numeric ``mipChainFactor`` (>= 1): the
-    multiplier that accounts for its generated mip chain over the base level
-    (a full power-of-two chain sums 1 + 1/4 + 1/16 + ... = 4/3; a truncated
-    MipLevels = N chain declares its own measured factor). The declared factor
-    is the honest accounting of a chained resource - the base-only product
-    would under-count the real allocation.
+    A texture entry may declare an exact positive-integer ``mipLevels`` count.
+    Each level is summed using its actual integer-halved width, height and
+    depth, clamped to one. The older ``mipChainFactor`` remains supported for
+    compatibility with policies that only provide a measured multiplier.
     """
     total = 0
     for t in list(effect.get("textures", [])) + list(effect.get("assets", [])):
@@ -938,12 +936,23 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             w = max(1, int(_m.ceil(width * float(t.get("widthScale", 1.0)))))
             h = max(1, int(_m.ceil(height * float(t.get("heightScale", 1.0)))))
             d = 1
-        mip_factor = 1.0
-        if "mipChainFactor" in t:
-            mip_factor = float(t["mipChainFactor"])
-            if mip_factor < 1.0:
-                raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be >= 1.0")
-        total += w * h * d * bpp * mip_factor
+        mip_levels = t.get("mipLevels", 1)
+        if isinstance(mip_levels, bool) or not isinstance(mip_levels, int) or mip_levels < 1:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipLevels must be a positive integer")
+        if "mipLevels" in t and "mipChainFactor" in t:
+            raise ValueError(f"{effect.get('id')}/{t.get('name')}: declare mipLevels or mipChainFactor, not both")
+        base_bytes = w * h * d * bpp
+        if mip_levels > 1:
+            total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                         * max(1, d // (2 ** level)) * bpp
+                         for level in range(mip_levels))
+        else:
+            mip_factor = 1.0
+            if "mipChainFactor" in t:
+                mip_factor = float(t["mipChainFactor"])
+                if not math.isfinite(mip_factor) or mip_factor < 1.0:
+                    raise ValueError(f"{effect.get('id')}/{t.get('name')}: mipChainFactor must be finite and >= 1.0")
+            total += base_bytes * mip_factor
     return total / (1024 * 1024)
 
 def selector_items(source: str, uniform_name: str) -> list[str]:
