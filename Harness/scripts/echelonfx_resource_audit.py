@@ -323,6 +323,18 @@ def _self_test() -> int:
     check(virtual_lights["estimatedPeakLiveBytes"] == 2 * 3 * 1 * 8
           and all(not t["pooledEligible"] for t in virtual_lights["textures"]),
           "Virtual Lights persistent anchor buffers must both remain live and unpooled")
+    gi_policy = next(x for x in p["effects"] if x["id"] == "EchelonFX_GlobalIllumination")
+    gi_scene = next(t for t in gi_policy.get("textures", []) if t.get("name") == "EchelonFX_SceneMips")
+    gi_scene_factor = 1.3330078125
+    check(gi_scene.get("mipChainFactor") == gi_scene_factor,
+          "GI SceneMips resource policy must account for all six generated mip levels")
+    gi_scene_report = next(t for t in next(x for x in report["effects"]
+                                           if x["id"] == "EchelonFX_GlobalIllumination")["textures"]
+                           if t["name"] == "EchelonFX_SceneMips")
+    expected_gi_scene_bytes = round(960 * 540 * 8 * gi_scene_factor)
+    check(gi_scene_report["bytes"] == expected_gi_scene_bytes
+          and gi_scene_report["mipChainFactor"] == gi_scene_factor,
+          "GI SceneMips 1080p resource estimate must include the exact six-level mip-chain footprint")
     for width, height in ((640, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7681, 4321)):
         check(build_report(p, width, height, {})["totals"]["allWithinBudget"], f"declared budgets fit {width}x{height}")
     report4k = build_report(p, 3840, 2160, {})
