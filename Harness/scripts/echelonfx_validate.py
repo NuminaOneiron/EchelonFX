@@ -393,6 +393,33 @@ def annotation_findings() -> list[str]:
             # names aligned with the catalog and pin the shipped tier budgets
             # against the algorithm-specific shader ladders.
             policy_item = policy_by_id.get(eid, {})
+            prefix = str(effect.get("uniformPrefix") or "")
+            implementation_name = prefix + "Implementation"
+            quality_name = prefix + "Quality"
+            check(selector_items(src, implementation_name) == effect.get("algorithms"),
+                  f"{eid}: Implementation selector order must exactly match the catalogued basic-to-advanced algorithm order")
+            check(selector_items(src, quality_name) == EXPECTED_PROFILES,
+                  f"{eid}: Quality selector must expose Performance, Balanced, Quality, Ultra and Global in that order")
+            check(f"EFX_Kernel_Quality({quality_name}" in src,
+                  f"{eid}: Quality must resolve through the shared Framework-aware quality contract")
+            if eid in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion", "EchelonFX_VirtualLights"):
+                rt_contract = effect.get("rayTracing", {})
+                rt_enable = prefix + "OverrideRT"
+                check(rt_contract.get("enable") == rt_enable
+                      and re.search(r"uniform\\s+bool\\s+" + re.escape(rt_enable) + r"\\b", src) is not None
+                      and re.search(r"uniform\\s+bool\\s+" + re.escape(prefix + "RTEnable") + r"\\b", src) is None,
+                      f"{eid}: catalog ray-tracing enable must match the real OverrideRT uniform (the override itself is the enable; there is no separate local RTEnable)")
+            if eid == "EchelonFX_Reflections":
+                check("rayTracing" not in effect
+                      and re.search(r"uniform\\s+bool\\s+EFX_SSR_OverrideRT\\b", src) is None,
+                      f"{eid}: screen-space Reflections must not publish a non-functional local RT override")
+            if eid == "EchelonFX_VirtualLights":
+                adaptive_contract = effect.get("adaptiveSampling", {})
+                check(adaptive_contract.get("control") == "EFX_VL_SamplingPolicy"
+                      and adaptive_contract.get("default") == "Fixed Quality"
+                      and 'ui_items = "Fixed Quality\\\\0Depth/Edge Adaptive\\\\0Frame-Time Guard\\\\0Hybrid Adaptive\\\\0"' in src
+                      and "EFX_AdaptiveSampleCount(baseSteps" in src,
+                      f"{eid}: catalog adaptive-sampling contract must match the four-policy selector and the per-light march resolver")
             catalog_textures = effect.get("privateTextures", [])
             policy_textures = policy_item.get("textures", [])
             catalog_texture_names = [t for t in catalog_textures if isinstance(t, str)]
