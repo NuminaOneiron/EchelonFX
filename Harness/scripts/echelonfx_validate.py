@@ -5604,7 +5604,7 @@ def validate(root: Path) -> dict[str, Any]:
             _poly_body = src[_poly_open + 1:_poly_close] if _poly_close > _poly_open else ""
             check(bool(_poly_body)
                    and "int ringCount = quality + 1;" in _poly_body
-                   and "if (!circle)" in _poly_body
+                   and "const bool edgeMidpoint = !circle && ((tap & 1) != 0);" in _poly_body
                    and "sampleWeight *= 0.5;" in _poly_body,
                    f"{eid}: shaped-aperture sampling must retain 1-4 rings and half-weight edge-midpoint taps for non-Circle shapes")
             _poly_expected_start = src.find("float EFX_DOF_PolygonExpected(")
