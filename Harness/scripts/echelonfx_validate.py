@@ -3805,7 +3805,7 @@ def validate(root: Path) -> dict[str, Any]:
             check("if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && compositeWeight > 0.0 && debugMode != 6)" in src,
                   f"{eid}: local CA sampling must be skipped when the reflection composite weight is zero")
             local_dd = re.search(
-                r"if \\(EFX_SSR_OverrideDD\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}\\s*\\n\\s*else if \\(debugMode >= 7 && debugMode <= 9\\)",
+                r"if \(EFX_SSR_OverrideDD\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*else if \(debugMode >= 7 && debugMode <= 9\)",
                 src, re.S)
             check(local_dd is not None and "if (compositeWeight > 0.0)" in local_dd.group("body")
                   and "EFX_Kernel_DebandDither(" in local_dd.group("body"),
@@ -3817,7 +3817,7 @@ def validate(root: Path) -> dict[str, Any]:
             region_pos = src.find("const float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             light_eval_pos = src.find("const EFX_VL_LightResult l1 = EFX_VL_EvaluateLight(")
             region_bypass = re.search(
-                r"if \\(region <= 0\\.0 && \\(debugMode < 6 \\|\\| \\(debugMode >= 10 && debugMode <= 12\\)\\)\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}\\s*\\n\\s*// The ray/step contract:",
+                r"if \(region <= 0\.0 && \(debugMode < 6 \|\| \(debugMode >= 10 && debugMode <= 12\)\)\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*// The ray/step contract:",
                 src, re.S)
             check(region_pos >= 0 and light_eval_pos > region_pos and region_bypass is not None,
                   f"{eid}: zero-depth-region pixels must bypass light evaluations and occlusion marches before per-light work, while effect diagnostics 6-9 remain available")
