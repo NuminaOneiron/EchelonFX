@@ -87,8 +87,8 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
         "*    per-cell lifetime and motion.                     *\n"
         "* 3. Haze + Motes (Composite): Evaluates haze and      *\n"
         "*    motes in one shared volume march.                 *\n"
-        "* Ray Tracing has a separate Implementation control in    *\n"
-        "* the Ray Tracing group.                                 *\n"
+        "* Ray Tracing uses a separate Implementation selector. *\n"
+        "* Configure ray methods in the Ray Tracing group.      *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
         "* Depth-aware placement requires usable game depth.    *\n"
@@ -327,9 +327,10 @@ uniform float EFX_Dust_Haze_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_categor
 
 uniform float EFX_Dust_Haze_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends the haze color toward a bounded wide-radius ambient\n"
-        "estimate of the environment (an 8-tap pixel-isotropic ring\n"
-        "around the pixel): the haze inherits the environment's\n"
-        "chroma and illumination. 0 keeps the pure palette.\n"
+        "estimate of the environment: the center pixel plus eight\n"
+        "surrounding taps in a pixel-isotropic ring. The haze\n"
+        "inherits the environment's chroma and illumination. 0\n"
+        "keeps the pure palette.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -633,13 +634,14 @@ uniform float EFX_Dust_Mote_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_categor
 
 uniform float EFX_Dust_Mote_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blends the mote color toward a bounded wide-radius ambient\n"
-        "estimate of the environment (an 8-tap pixel-isotropic ring\n"
-        "around the pixel): the motes inherit the environment's\n"
-        "chroma and illumination. 0 keeps the pure palette.\n"
+        "estimate of the environment: the center pixel plus eight\n"
+        "surrounding taps in a pixel-isotropic ring. The motes\n"
+        "inherit the environment's chroma and illumination. 0\n"
+        "keeps the pure palette.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The motes's aerial-perspective COLOR drift: as depth\n"
+        "The motes' aerial-perspective COLOR drift: as depth\n"
         "grows, the motes color drifts toward the shared aerial\n"
         "palette (a cool, desaturated morning-haze tone), keeping\n"
         "its own luminance - the color response of aerial\n"

@@ -625,6 +625,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Dust must share one ambient gather and skip inactive-element color processing",
     )
 
+    try:
+        noise_source = (base / "Core" / "EchelonFX_VolumetricNoiseColor.fxh").read_text(encoding="utf-8")
+        noise_code = strip_comments(noise_source)
+    except OSError as exc:
+        check(False, f"Volumetric noise/color core unavailable: {exc}")
+        noise_code = ""
+    ambient_start = noise_code.find("float3 EFX_VCore_AmbientColor(")
+    ambient_body = braced_body(noise_code, ambient_start) if ambient_start >= 0 else ""
+    check(
+        "float3 sum = srcColor;" in ambient_body
+        and "float w = 1.0;" in ambient_body
+        and re.search(r"for\s*\(int i = 0; i < 8; \+\+i\)", ambient_body) is not None
+        and "w += 1.0;" in ambient_body
+        and "return sum * rcp(w);" in ambient_body,
+        "Dust ambient color estimate must remain a center sample plus eight surrounding taps",
+    )
+
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
         and "ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in dof
