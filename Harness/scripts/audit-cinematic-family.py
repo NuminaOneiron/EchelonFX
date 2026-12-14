@@ -860,7 +860,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(
             composite_start >= 0
             and re.search(
-                rf"float4 {prefix}CompositeBody\\(float4 pos, float2 uv, float4 src\\)",
+                rf"float4 {prefix}CompositeBody\(float4 pos, float2 uv, float4 src\)",
                 code,
             ) is not None
             and f"{prefix}CompositeBody(pos, uv, source)" in layer_body
