@@ -2063,9 +2063,11 @@ def validate(root: Path) -> dict[str, Any]:
 
     dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
-    check("const int vertex = circle ? tap : (tap >> 1);" in dof_source
-          and "const int vertex = circle ? tap : (tap / 2);" not in dof_source,
-          "Polygonal Bokeh tap indexing must avoid runtime integer division (FXC X3556 regression)")
+    check("const float vertex = circle ? (float)tap : floor((float)tap * 0.5);" in dof_source
+          and "const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);" in dof_source
+          and "const int vertex = circle ? tap : (tap >> 1);" not in dof_source
+          and "const bool edgeMidpoint = !circle && ((tap & 1) != 0);" not in dof_source,
+          "Polygonal Bokeh tap indexing must use SM3-compatible float math rather than integer bitwise operations")
 
     temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
     temporal_source = temporal_path.read_text(encoding="utf-8") if temporal_path.is_file() else ""
@@ -5649,9 +5651,10 @@ def validate(root: Path) -> dict[str, Any]:
             _poly_body = src[_poly_open + 1:_poly_close] if _poly_close > _poly_open else ""
             check(bool(_poly_body)
                    and "int ringCount = quality + 1;" in _poly_body
-                   and "const bool edgeMidpoint = !circle && ((tap & 1) != 0);" in _poly_body
+                   and "const float vertex = circle ? (float)tap : floor((float)tap * 0.5);" in _poly_body
+                   and "const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);" in _poly_body
                    and "sampleWeight *= 0.5;" in _poly_body,
-                   f"{eid}: shaped-aperture sampling must retain 1-4 rings and half-weight edge-midpoint taps for non-Circle shapes")
+                   f"{eid}: shaped-aperture sampling must retain 1-4 rings and half-weight edge-midpoint taps using SM3-compatible float indexing")
             _poly_expected_start = src.find("float EFX_DOF_PolygonExpected(")
             _poly_expected_open = src.find("{", _poly_expected_start) if _poly_expected_start >= 0 else -1
             _poly_expected_close = src.find("\n}", _poly_expected_open) if _poly_expected_open >= 0 else -1
