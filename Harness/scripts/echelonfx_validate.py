@@ -3768,9 +3768,9 @@ def validate(root: Path) -> dict[str, Any]:
                 r"if \(!effectActive\)\s*\{(?P<body>.*?)\n\s*\}\s*\n\s*const float depth = EFX_SampleDepth\(uv\);",
                 src, re.S)
             check(inactive_branch is not None
-                  and "if (debugMode >= 10 && debugMode <= 12)" in inactive_branch.group("body")
-                  and "EFX_VL_OverrideDD ||" not in inactive_branch.group("body"),
-                  f"{eid}: with no enabled light, the normal pass-through must bypass local D&D entirely; only the explicit diagnostic preview may invoke the local stage")
+                  and "if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_branch.group("body")
+                  and "if (EFX_VL_OverrideDD && debugMode >= 10" not in inactive_branch.group("body"),
+                  f"{eid}: with no enabled light, local D&D must remain bypassed; only the Framework-resolved diagnostic preview may run full-screen")
             # Footprint-gated occlusion march (regression pin): the Gaussian
             # halo tail never reaches exactly zero, so the former
             # `spatial > 0.0` gate skipped almost nothing. The explicit
