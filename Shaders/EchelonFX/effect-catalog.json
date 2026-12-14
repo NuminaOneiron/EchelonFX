@@ -85,6 +85,7 @@
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_Reflections",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
       ],
