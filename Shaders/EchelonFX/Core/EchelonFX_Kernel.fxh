@@ -840,28 +840,23 @@ float4 EFX_Kernel_DebandDither(float4 composite, float2 uv, float2 pixelPos,
 }
 
  
-// Effect-local Debanding & Dithering is scoped by the same resolved region
-// factor used by EFX_CompositeMasked. Diagnostic previews remain full-screen
-// because they are inspection views, not image processing. A zero region
-// returns the incoming composite before any neighborhood or noise sampling;
-// partial regions blend the processed result only into the active contribution.
+// Effect-local Debanding & Dithering, including its diagnostic previews,
+// is scoped by the same resolved region factor used by EFX_CompositeMasked.
+// Framework-global previews are rendered by callers outside this local wrapper.
+// A zero region returns the incoming composite before neighborhood or noise
+// sampling; partial regions blend the processed result only into contribution.
 float4 EFX_Kernel_DebandDitherScoped(float4 composite, float2 uv, float2 pixelPos,
                                     EFX_DebandDitherState state, int debugMode,
                                     int debugBase, float activeRegion)
 {
     float4 result = composite;
-    if (debugMode >= debugBase && debugMode <= debugBase + 2)
-        result = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
-    else
+    float scope = saturate(activeRegion);
+    if (scope > 0.0)
     {
-        float scope = saturate(activeRegion);
-        if (scope > 0.0)
-        {
-            float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
-            result = (scope >= 1.0)
-                ? processed
-                : float4(lerp(composite.rgb, processed.rgb, scope), composite.a);
-        }
+        float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);
+        result = (scope >= 1.0)
+            ? processed
+            : float4(lerp(composite.rgb, processed.rgb, scope), composite.a);
     }
     return result;
 }
