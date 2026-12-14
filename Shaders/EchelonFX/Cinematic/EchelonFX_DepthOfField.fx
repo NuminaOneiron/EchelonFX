@@ -934,65 +934,59 @@ float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
 
 void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
-    // Hoisted field-vignette base (the pixel-invariant cosine-fourth pair):
-    // gated on Optical Vignette > 0 so the default configuration pays
-    // nothing, and every ring below reuses the one evaluation.
+    // Hoisted field-vignette base: one evaluation per pixel, shared by rings.
     float fieldR2 = 0.0, fieldCos4 = 1.0;
     if (EFX_DOF_OpticalVignette > 0.0)
         EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);
+
     const int vertexCount = EFX_DOF_PolygonVertexCount();
     const bool circle = (EFX_DOF_BokehShape == 6);
     const int ringCount = quality + 1;
     const float rotation = radians(EFX_DOF_BokehRotation);
     const float TWO_PI = 6.2831853;
     const float apothemCos = cos(3.14159265 / (float)vertexCount);
-    // Interleave each polygon vertex with its following edge midpoint. Circle
-    // uses only vertex taps. This preserves the historical tap order while
-    // sharing one accumulator call site for polygon and circle shapes.
+
+    // Keep these loops explicitly rolled and statically bounded. FXC's
+    // polygon trigonometry and accumulation body can trigger X3511 if the
+    // compiler attempts to expand the dynamic aperture loops.
     [loop]
-    for (int ring = 0; ring <4; ++ring) {
+    for (int ring = 0; ring < 4; ++ring)
+    {
         if (ring < ringCount)
         {
+            const float ringFraction = (float)(ring + 1) / (float)ringCount;
+            const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
+            EFX_DOF_LayerCtx ringCtx = ctx;
+            ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
+            const int tapCount = circle ? vertexCount : (vertexCount * 2);
 
-
-const float ringFraction = (float)(ring + 1) / (float)ringCount;
-const float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
-EFX_DOF_LayerCtx ringCtx = ctx;
-ringCtx.colorScale = EFX_DOF_FieldVignette(fieldR2, fieldCos4, ringFraction);
-const int tapCount = circle ? vertexCount : (vertexCount * 2);
-// Iterate only the active vertices and edge midpoints for this shape.
-[loop]
-for (int tap = 0; tap <16; ++tap) {
-        if (tap < tapCount)
-        {
-
-
-// Use floating index math so the polygon path remains
-// available to D3D9/SM3, which has no integer bitwise ALU.
-const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
-const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);
-const float angle = rotation + TWO_PI * (vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
-float2 sampleUV;
-float sampleWeight = ringWeight;
-if (edgeMidpoint)
-{
-    const float nextAngle = rotation + TWO_PI * (vertex + 1.0) / (float)vertexCount;
-    const float midAngle = (angle + nextAngle) * 0.5;
-    const float apothem = ringFraction * apothemCos;
-    sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
-    sampleWeight *= 0.5;
-}
-else
-{
-    sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
-}
-EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
-
-
-        }
-    }
-
-    
+            [loop]
+            for (int tap = 0; tap < 16; ++tap)
+            {
+                if (tap < tapCount)
+                {
+                    // Use floating index math to keep the polygon path
+                    // available to D3D9/SM3 without integer bitwise ALU.
+                    const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
+                    const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);
+                    const float angle = rotation + TWO_PI * (vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
+                    float2 sampleUV;
+                    float sampleWeight = ringWeight;
+                    if (edgeMidpoint)
+                    {
+                        const float nextAngle = rotation + TWO_PI * (vertex + 1.0) / (float)vertexCount;
+                        const float midAngle = (angle + nextAngle) * 0.5;
+                        const float apothem = ringFraction * apothemCos;
+                        sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
+                        sampleWeight *= 0.5;
+                    }
+                    else
+                    {
+                        sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+                    }
+                    EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
+                }
+            }
         }
     }
 }
