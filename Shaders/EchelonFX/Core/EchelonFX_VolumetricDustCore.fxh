@@ -174,23 +174,21 @@ float EFX_VCore_OpacityFromTransmittance(float transmittance)
 }
 
 
-// Apply the shared color post-process chain (invoked separately per element,
-// e.g. the haze color and the mote color): the chroma adaptation, the
-// ambient color response, the atmospheric tint, the luminance-preserving
-// scattering tint and the saturation, in that order - the palette couples to
-// the environment's dominant light first, the ambient estimate re-weights it
-// with the wide environmental context, the aerial perspective drifts it with
-// depth, and the light-driven tint and chroma shaping finish the chain.
-// colorAdaptation:  the element's Color Adaptation control in [0,1] (0 = the
-//                   palette unchanged; couples toward envChroma).
-// envChroma:        the scene's dominant light chromaticity (the shared
-//                   DominantChroma estimate; only consumed while
-//                   colorAdaptation > 0 - callers gate its gather).
-// atmosphericTint:  the element's Atmospheric Tint control in [0,1] (0 = no
-//                   aerial drift).
+// Apply the shared color post-process chain independently to haze and motes.
+// Ambient response modulates the resolved element palette by cached environment
+// chroma and luminance; it does not replace the palette with averaged scene RGB.
+// The ordered chain is chroma adaptation, ambient modulation, atmospheric tint,
+// scattering tint and saturation.
+// colorAdaptation:  the element's Color Adaptation control in [0,1].
+// envChroma:        the shared dominant-light chromaticity estimate.
+// ambientChroma:    cached ambient RGB divided by its Rec.709 luminance.
+// ambientLuma:      cached ambient estimate's Rec.709 luminance.
+// atmosphericTint: the element's Atmospheric Tint control in [0,1].
 // depth:            the atmospheric tint's depth coordinate.
+
 void EFX_VCore_ApplyColorPostProcess(
-    inout float3 dustColor, float3 dustLight, float3 ambientColor,
+    inout float3 dustColor, float3 dustLight,
+    float3 ambientChroma, float ambientLuma,
     float saturation, float colorScattering, float ambientColorResponse,
     float colorAdaptation = 0.0, float3 envChroma = 1.0.xxx,
     float atmosphericTint = 0.0, float depth = 0.0)
@@ -202,9 +200,12 @@ void EFX_VCore_ApplyColorPostProcess(
 
     [flatten] if (ambientColorResponse > 0.0)
     {
-        // The caller shares this pixel's source-neighborhood estimate between
-        // active haze and mote elements; no duplicate ambient gather.
-        dustColor = lerp(dustColor, ambientColor, saturate(ambientColorResponse));
+        // Keep the element's resolved palette while re-weighting it by ambient
+        // chroma and illumination. The caller shares one cached estimate between
+        // active haze and motes, so no extra texture reads occur here.
+        const float3 ambientField = saturate(
+            dustColor * ambientChroma * saturate(0.5 + ambientLuma));
+        dustColor = lerp(dustColor, ambientField, saturate(ambientColorResponse));
     }
 
     [flatten] if (atmosphericTint > 0.0)
