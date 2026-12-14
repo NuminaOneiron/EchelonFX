@@ -493,7 +493,7 @@ uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chr
 // ===========================================================================
 // 12. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ===========================================================================
-uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, uses its own Debanding & Dithering settings, restricted to the areas or regions where the effect is active (the local strengths are scoped by the light presence factor). DD is implicitly active for this effect (the local modes apply even if the framework's modes are Off). When disabled, the global full-screen settings from the EchelonFX Framework effect apply.";  ui_category_closed = 1;> = false;
+uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip = "When enabled, applies its own Debanding & Dithering only within the selected depth region where enabled lights contribute. Local strengths are scaled by the depth-region mask and combined light presence. DD is implicitly active for this effect (the local modes apply even if the framework's modes are Off). When disabled, the global full-screen settings from the EchelonFX Framework effect apply.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_DebandMode        < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding system' selector, applied to this effect's composite output only while 'Override Debanding & Dithering' is enabled. Virtual lights gradients are banding-prone, so the shared system applies here like on every integrating effect. Off costs nothing; Standard runs one neighborhood pass at the resolved sampling quality; Advanced runs two passes, the second at a doubled radius."; > = 0;
 uniform float EFX_VL_DebandStrength    < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Debanding Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Debanding strength' slider. Applies only while 'Override Debanding & Dithering' is enabled."; > = 0.75;
 uniform float EFX_VL_DebandThreshold   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Debanding & Dithering"; ui_label = "Banding Detection Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip = "Per-effect counterpart of the framework's 'Banding detection threshold' slider, in LSB units of the resolved output bit depth. Applies only while 'Override Debanding & Dithering' is enabled."; > = 1.0;
@@ -1116,7 +1116,25 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
-}
+    }
+
+    // Resolve the active depth region before any per-light geometry or ray
+    // work. Pixels outside it cannot contribute to the composite, so normal
+    // rendering can bypass all three light evaluations and their occlusion
+    // marches. Effect diagnostics (6-9) remain full-frame for tuning.
+    const float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+    if (region <= 0.0 && debugMode < 6)
+    {
+        float4 finalOutside = src;
+        // With no local override, the explicit D&D diagnostic remains a
+        // full-screen preview of the Framework-resolved settings.
+        if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)
+            finalOutside = EFX_Kernel_DebandDither(finalOutside, uv, pos.xy, ddState, debugMode, 10);
+        return EFX_DebugOutput(src, src, finalOutside, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                               depthState.layer, depthState.nearBound, depthState.farBound,
+                               depthState.cull, depthState.usable);
+    }
+
     // The ray/step contract: the local override routes the implementation's
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
     // and the framework's global Enable Ray Tracing master switch governs the
@@ -1409,7 +1427,6 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         return float4(diagnostic, 1.0);
 
     float4 raw = float4(rawRGB, src.a);
-    float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
     // Light presence drives the per-pixel region mask and must NOT be gated
     // by any CA visibility (the lights illuminate regardless of the CA fringe
     // tiers).
@@ -1442,8 +1459,9 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // (strengths scaled by where the effect actively contributes), so the
         // local application lands exactly where the effect is active.
         EFX_DebandDitherState effectiveDD = ddState;
-        effectiveDD.debandStrength *= lightPresence;
-        effectiveDD.ditherStrength *= lightPresence;
+        const float localDDPresence = saturate(region * lightPresence);
+        effectiveDD.debandStrength *= localDDPresence;
+        effectiveDD.ditherStrength *= localDDPresence;
         finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
     }
     else if (debugMode >= 10 && debugMode <= 12)
