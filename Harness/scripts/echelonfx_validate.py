@@ -2813,12 +2813,14 @@ def validate(root: Path) -> dict[str, Any]:
     check('#include "EchelonFX_Common.fxh"' in kernel_source, "kernel header must build on the shared core helpers for the debug views")
     check("float4 EFX_Kernel_DebandDitherScoped(float4 composite, float2 uv, float2 pixelPos," in kernel_source,
           "the shared kernel must expose the region-scoped Debanding & Dithering application")
-    check("if (debugMode >= debugBase && debugMode <= debugBase + 2)" in kernel_source
-          and "float scope = saturate(activeRegion);" in kernel_source
-          and "if (scope > 0.0)" in kernel_source
-          and "float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);" in kernel_source
-          and "lerp(composite.rgb, processed.rgb, scope)" in kernel_source,
-          "the scoped Debanding & Dithering helper must preserve full diagnostic previews, bypass zero-contribution pixels before sampling and blend partial contributions only inside the active region")
+    scoped_dd_body = _function_body_text(kernel_source, "EFX_Kernel_DebandDitherScoped") or ""
+    check("float scope = saturate(activeRegion);" in scoped_dd_body
+          and "if (scope > 0.0)" in scoped_dd_body
+          and "if (debugMode >= debugBase && debugMode <= debugBase + 2)" not in scoped_dd_body
+          and "float4 processed = EFX_Kernel_DebandDither(composite, uv, pixelPos, state, debugMode, debugBase);" in scoped_dd_body
+          and scoped_dd_body.find("if (scope > 0.0)") < scoped_dd_body.find("EFX_Kernel_DebandDither(")
+          and "lerp(composite.rgb, processed.rgb, scope)" in scoped_dd_body,
+          "the local scoped Debanding & Dithering path, including diagnostic views, must bypass zero-contribution pixels before sampling and blend partial output only inside the active region")
     for helper in ("float4 EFX_Kernel_Texel(int index)", "bool EFX_Kernel_Active(float4 texel0)", "bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)", "bool EFX_Kernel_DebugSplitLeft(float4 texel3, bool frameworkActive)", "float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, float globalValue, float fallback)", "int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)", "int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)", "int EFX_Kernel_Debug(int localDebug, bool frameworkActive, int globalDebug)", "struct EFX_DepthState", "EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float localNear, float localFar,", "float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)", "float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)", "float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,"):
         check(helper in kernel_source, f"framework resolution helper missing from the kernel header: {helper!r}")
     check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must let the framework's variation verdict stand alone when the framework runs (the legacy per-effect bufready_depth source was silently dropped in ReShade 5.0 and stays false on 5.0+, so a hard AND would silently disable every depth-dependent feature on modern ReShade; localDepthReady remains the 4.x framework-off fallback)")
@@ -3024,6 +3026,11 @@ def validate(root: Path) -> dict[str, Any]:
             r"(?m)^\s*pass\s+([A-Za-z_]\w*)\s*\{", pass_source
         )
         resource_effect = policy_by_id.get(eid, {})
+        if eid == "EchelonFX_GlobalIllumination":
+            scene_mips = next((texture for texture in resource_effect.get("textures", [])
+                               if isinstance(texture, dict) and texture.get("name") == "EchelonFX_SceneMips"), {})
+            check(scene_mips.get("mipLevels") == 6 and "mipChainFactor" not in scene_mips,
+                  f"{eid}: SceneMips must declare its six generated levels explicitly for exact resolution-dependent resource accounting")
         for texture_spec in resource_effect.get("textures", []):
             if not isinstance(texture_spec, dict):
                 check(False, f"{eid}: resource-policy texture entry must be an object")
@@ -3090,9 +3097,10 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: local DD must be scoped to active light contribution")
             check("debugMode, 10, 1.0)" not in src,
                   f"{eid}: inactive-light pass-through must not run a full-screen local DD override")
-            check("if (debugMode >= 10 && debugMode <= 12)" in src
-                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in src,
-                  f"{eid}: inactive-light output may retain explicit DD diagnostic previews only")
+            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in src
+                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in src
+                  and "if (debugMode >= 10 && debugMode <= 12)" not in src,
+                  f"{eid}: inactive-light output may preview full-screen Framework DD diagnostics only; a local override must never process a zero-contribution frame")
         if eid == "EchelonFX_HDR":
             check("saturate(region * hdrPresence)" in src
                   and "EFX_Kernel_DebandDitherScoped(" in src,
@@ -3192,6 +3200,12 @@ def validate(root: Path) -> dict[str, Any]:
                   and "maxSteps = (quality == 0) ? 16 : 32;" in linear_quality
                   and "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));" in linear_quality,
                   f"{eid}: Linear Trace Performance/Balanced/Quality/Ultra tiers must have distinct 16 / 32 / 32+2 / 32+4 workloads within the four-iteration bisection bound")
+            ssr_profiles = policy_by_id.get(eid, {}).get("qualityProfiles", {})
+            check(ssr_profiles.get("Performance", {}).get("linearTrace", {}).get("binarySteps") == 0
+                  and ssr_profiles.get("Balanced", {}).get("linearTrace", {}).get("binarySteps") == 0
+                  and ssr_profiles.get("Quality", {}).get("linearTrace", {}).get("binarySteps") == 2
+                  and ssr_profiles.get("Ultra", {}).get("linearTrace", {}).get("binarySteps") == 4,
+                  f"{eid}: resource-policy Linear Trace budgets must match the shader's Performance/Balanced/Quality/Ultra refinement ladder (0/0/2/4)")
             reflection_source = src.casefold()
             ssr_annotations = {
                 name: annotation
@@ -4824,6 +4838,11 @@ def validate(root: Path) -> dict[str, Any]:
             rt_override_pos = _uniform_decl_pos(src, "bool", effect_prefix + "OverrideRT")
             rt_impl_pos = _uniform_decl_pos(src, "int", effect_prefix + "RTImplementation")
             check(rt_override_pos >= 0 and rt_impl_pos >= 0 and rt_override_pos < rt_impl_pos, f"{eid}: the Implementation selector must sit immediately after the Override Ray Tracing toggle")
+            # Catalog metadata must identify the actual toggle; RTEnable no
+            # longer exists because OverrideRT is both the local override and
+            # the local enable.
+            check(effect.get("rayTracing", {}).get("enable") == effect_prefix + "OverrideRT",
+                  f"{eid}: catalog rayTracing.enable must identify the existing OverrideRT control, not a removed RTEnable uniform")
             # RT gating via EFX_Kernel_RTState.
             check(re.search(r"EFX_Kernel_RTState\s*\(\s*" + re.escape(effect_prefix) + r"OverrideRT", src) is not None, f"{eid}: the ray-traced estimator must be gated by the resolved enable via EFX_Kernel_RTState(OverrideRT, ...)")
             # RT group sits between primary and AS groups.
