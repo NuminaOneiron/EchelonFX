@@ -503,6 +503,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 f"{name}: shader work ladder no longer matches its advertised Performance/Balanced/Quality/Ultra profile",
             )
 
+        if name == "DepthOfField":
+            ladder_start = code.find("void EFX_DOF_Ladder(")
+            polygon_start = code.find("void EFX_DOF_PolygonLadder(")
+            anamorphic_start = code.find("void EFX_DOF_AnamorphicLadder(")
+            ladder_body = braced_body(code, ladder_start) if ladder_start >= 0 else ""
+            polygon_body = braced_body(code, polygon_start) if polygon_start >= 0 else ""
+            anamorphic_body = braced_body(code, anamorphic_start) if anamorphic_start >= 0 else ""
+            check(
+                "for (int ring = 0; ring < ringCount; ++ring)" in ladder_body
+                and "if (ring < ringCount)" not in ladder_body
+                and "for (int ring = 0; ring < ringCount; ++ring)" in polygon_body
+                and "if (ring < ringCount)" not in polygon_body
+                and "for (int tap = 0; tap < tapCount; ++tap)" in polygon_body
+                and "if (tap < tapCount)" not in polygon_body
+                and "for (int ring = 0; ring < ringCount; ++ring)" in anamorphic_body
+                and "if (ring < ringCount)" not in anamorphic_body,
+                "Depth of Field gather loops must iterate only active quality rings and aperture taps",
+            )
+
         resource_entry = policies.get("EchelonFX_" + name)
         check(resource_entry is not None, f"{name}: resource-policy entry is missing")
         if resource_entry is not None:
