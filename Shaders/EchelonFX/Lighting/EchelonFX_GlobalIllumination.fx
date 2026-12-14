@@ -184,7 +184,7 @@ uniform int EFX_SSGI_Implementation < ui_category = "Global Illumination"; ui_la
         "Bleed transfers neighbor chroma; Edge-Aware Clamped Gather\n"
         "limits edge-crossing contributions; Multi-Scale combines\n"
         "radial bands; Emitter Gather emphasizes bright neighbors.\n"
-        "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 1;
+        "Ray-traced estimators use the separate Ray Tracing selector.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"

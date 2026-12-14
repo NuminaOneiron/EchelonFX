@@ -178,7 +178,7 @@ uniform int EFX_SSR_Implementation <
         "Glossy Blend supports rough reflections; Hi-Z Conservative\n"
         "uses hierarchical depth traversal. Off-screen geometry is\n"
         "unavailable, and temporal reuse requires valid motion data.\n"
-        ""; ui_category_closed = 1;> = 2;
+        ""; ui_category_closed = 1;> = 0;
 
 
 

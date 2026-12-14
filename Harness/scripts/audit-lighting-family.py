@@ -140,7 +140,7 @@ EXPECTED_GI_INTERVALS = {
 
 def strip_comments(source: str) -> str:
     """Remove shader comments without stripping comment-like text in strings."""
-    token = re.compile(r'("(?:\.|[^"\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
+    token = re.compile(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
     return token.sub(
         lambda match: match.group(1) if match.group(1) is not None
         else re.sub(r"[^\r\n]", " ", match.group(2)),
@@ -199,6 +199,22 @@ def selector_items(source: str, name: str) -> list[str] | None:
         )
         decoded.append(piece)
     return [item for item in "".join(decoded).split("\0") if item]
+
+
+def implementation_selector_defaults(source: str) -> dict[str, int]:
+    """Return defaults for visible integer combo controls labelled Implementation."""
+    code = strip_comments(source)
+    pattern = re.compile(
+        r"\buniform\s+int\s+(?P<name>\w+)\s*<(?P<meta>.*?)>\s*=\s*(?P<default>-?\d+)\s*;",
+        re.S,
+    )
+    defaults: dict[str, int] = {}
+    for match in pattern.finditer(code):
+        meta = match.group("meta")
+        label = re.search(r'\bui_label\s*=\s*"([^"]*)"', meta)
+        if label and label.group(1).strip() == "Implementation" and re.search(r"\bui_items\s*=", meta):
+            defaults[match.group("name")] = int(match.group("default"))
+    return defaults
 
 
 def stable_mapping(source: str, function_name: str) -> dict[int, int] | None:
@@ -288,6 +304,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(actual == expected,
                   f"{effect_id}: {selector} order mismatch; expected {expected!r}, got {actual!r}")
 
+        implementation_defaults = implementation_selector_defaults(source)
+        check(bool(implementation_defaults) and all(value == 0 for value in implementation_defaults.values()),
+              f"{effect_id}: every Implementation selector must default to its first item (index 0); got {implementation_defaults!r}")
+
         prefix = spec["prefix"]
         for suffix in spec["overrides"]:
             name = prefix + "Override" + suffix
@@ -335,8 +355,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check("EFX_CompositeMasked(" in code,
               f"{effect_id}: final output must use the shared region-masked compositor")
         if effect_id == "EchelonFX_VirtualLights":
-            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in code
-                  and "if (debugMode >= 10 && debugMode <= 12)" not in code,
+            composite_start = code.find("void EFX_VL_CompositeBody(")
+            composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""
+            inactive_start = composite_body.find("if (!effectActive)")
+            inactive_body = extract_braced_body(composite_body, inactive_start) if inactive_start >= 0 else ""
+            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_body
+                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in inactive_body
+                  and "if (EFX_VL_OverrideDD" not in inactive_body,
                   "Virtual Lights inactive-effect diagnostics may preview Framework DD only; a local DD override cannot process a full-screen zero-contribution frame")
 
         if effect_id != "EchelonFX_Reflections":
@@ -503,6 +528,20 @@ def self_test() -> int:
         int TEST_Stable() { switch (0) { case 0: return 1; default: return 0; } }
     '''
     expect(selector_items(sample, "TEST_Implementation") == ["Basic", "Advanced"], "selector parser")
+    implementation_sample = r'''
+        uniform int TEST_Implementation < ui_label = "Implementation"; ui_items = "Basic\0Advanced\0"; > = 0;
+        uniform int TEST_SecondImplementation < ui_label = "Implementation"; ui_items = "Simple\0Complex\0"; > = 1;
+        uniform int TEST_Quality < ui_label = "Quality"; ui_items = "Fast\0Slow\0"; > = 1;
+    '''
+    defaults = implementation_selector_defaults(implementation_sample)
+    expect(defaults == {"TEST_Implementation": 0, "TEST_SecondImplementation": 1},
+           "Implementation default parser excludes unrelated selectors")
+    expect(not all(value == 0 for value in defaults.values()),
+           "Implementation default test catches a non-first option")
+    quoted_comments = 'ui_tooltip = "literal // and /* not comments */"; // actual comment'
+    stripped = strip_comments(quoted_comments)
+    expect('literal // and /* not comments */' in stripped and "actual comment" not in stripped,
+           "comment stripper preserves comment-like tooltip text")
     expect(technique_passes(sample, "TEST") == ["First", "Second"], "technique pass parser")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
     expect(profile_metrics_are_monotonic({

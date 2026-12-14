@@ -731,6 +731,27 @@ def _function_body_text(source: str, function_name: str) -> str | None:
     return code[brace + 1:end]
 
 
+def _block_body_after(source: str, marker: str) -> str | None:
+    """Return the balanced block immediately following a source marker."""
+    start = source.find(marker)
+    if start < 0:
+        return None
+    brace = source.find("{", start + len(marker))
+    if brace < 0:
+        return None
+    depth = 0
+    end = brace
+    while end < len(source):
+        if source[end] == "{":
+            depth += 1
+        elif source[end] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace + 1:end]
+        end += 1
+    return None
+
+
 def _function_return_count(source: str, function_name: str) -> int | None:
     """Count source-level returns in one shader function."""
     body = _function_body_text(source, function_name)
@@ -3097,9 +3118,11 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: local DD must be scoped to active light contribution")
             check("debugMode, 10, 1.0)" not in src,
                   f"{eid}: inactive-light pass-through must not run a full-screen local DD override")
-            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in src
-                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in src
-                  and "if (debugMode >= 10 && debugMode <= 12)" not in src,
+            vl_composite_body = _function_body_text(src, "EFX_VL_CompositeBody") or ""
+            inactive_light_body = _block_body_after(vl_composite_body, "if (!effectActive)") or ""
+            check("if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)" in inactive_light_body
+                  and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in inactive_light_body
+                  and "if (EFX_VL_OverrideDD" not in inactive_light_body,
                   f"{eid}: inactive-light output may preview full-screen Framework DD diagnostics only; a local override must never process a zero-contribution frame")
         if eid == "EchelonFX_HDR":
             check("saturate(region * hdrPresence)" in src
