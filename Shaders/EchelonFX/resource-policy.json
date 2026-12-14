@@ -758,7 +758,7 @@
           "firstPass": 0,
           "lastPass": 1,
           "purpose": "Shared Lighting-family scene mip pyramid (writer: this effect's scene-copy pass): half-resolution RGBA16F with six generated mip levels. Mip 0 alpha carries the frame tag used by Reflections freshness checks; cone tracing samples the RGB pyramid at matching LODs.",
-          "mipChainFactor": 1.3330078125
+          "mipLevels": 6
         },
         {
           "name": "EFX_SSGI_Temporal",
