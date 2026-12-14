@@ -645,6 +645,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
+
+    al_ambient_start = lens.find("float3 alFieldDebug = 0.0.xxx;")
+    al_ambient_end = lens.find("// --- 3. Lens Vignette", al_ambient_start)
+    al_ambient_block = lens[al_ambient_start:al_ambient_end] if al_ambient_start >= 0 and al_ambient_end >= 0 else ""
+    check(
+        "high = min(0.0325f, high) * 1.15f;" in al_ambient_block
+        and "threshDiff" not in al_ambient_block
+        and "maxhigh" not in al_ambient_block,
+        "Adaptive Lens ambient bright field must not retain unreachable 3.2 renormalization after its 0.0325 cap",
+    )
     fog = strip_comments(sources.get("VolumetricFog", ""))
     dust = strip_comments(sources.get("VolumetricDust", ""))
 

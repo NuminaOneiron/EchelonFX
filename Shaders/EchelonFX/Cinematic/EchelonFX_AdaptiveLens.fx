@@ -3889,19 +3889,13 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AL_OverrideDD, EFX_AL_DebandMode, EFX_AL_DebandStrength, EFX_AL_DebandThreshold, EFX_AL_DebandSampling, EFX_AL_DitherMode, EFX_AL_DitherStrength, EFX_AL_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    // Master-Enable fast path: with the master Enable off every layer gate
-    // below (dirt modulation, ambient dirt, vignette, flare chain, shafts,
-    // sprite CA) is disabled, lensPresenceMask is provably 0 (all its source
-    // signals are layer-gated), the blend is forced Normal and rawRGB stays
-    // exactly src.rgb - so the full path's composite output is exactly src in
-    // every override state (CompositeMasked lerps between two identical
-    // colors; the DD stage lerps by lensPresence 0; the grain and fringe
-    // deltas are presence-scaled zeros). Returning the passthrough directly
-    // skips the remaining control-texel resolution (texels 3/6/9/10/11 and
-    // the grain/CA resolvers) the disabled configuration never consumes; the
-    // Master-off passthrough: no lens feature contributes in this state, so
-    // local post-processing overrides are skipped. Framework-wide processing
-    // has already run full-screen before this effect's pass.
+    // Master-Enable fast path: when Enable is off, every lens layer gate
+    // (dirt, vignette, flare, shafts and sprite CA) is disabled. The presence
+    // mask is therefore zero, the blend resolves to Normal, and rawRGB stays
+    // exactly src.rgb. The direct passthrough avoids the remaining control
+    // texels and grain/CA resolvers that cannot affect this output. Local
+    // post-processing overrides are also skipped because the lens contributes
+    // nothing; Framework-wide processing has already run full-screen.
     // Any diagnostic view (debugMode != 0, including the framework's global
     // routing) keeps the full path so every view - split screen, depth views,
     // the own diagnostics 6-10 and the DD previews 11-13 - renders exactly as
@@ -3922,8 +3916,6 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // the fetched values never reach the output either way. Passing zeros
     // unconditionally is bit-identical and saves two control-texture fetches
 
-    // conditional form still paid both fetches whenever the override was
-    // off.
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_AL_OverrideGrain, EFX_AL_Grain, EFX_AL_GrainAmount, EFX_AL_GrainSize,
@@ -3942,13 +3934,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // diagnostics 11-13 still compute it.
     const int caMode = EFX_Kernel_PickI(EFX_AL_OverrideCA, EFX_AL_CA, EFX_FWActive, (int)EFX_FW1.z, EFX_KERNEL_CA_MODE);
     const float caStrength = EFX_Kernel_PickF(EFX_AL_OverrideCA, EFX_AL_CAStrength, EFX_FWActive, EFX_FW1.w, EFX_KERNEL_CA_STRENGTH);
-    // The shared lens amplitudes: the `lens` parameter of the centralized
-
-    // are hardcoded to 1.0 and the framework publishes a stub sentinel into
-
-    // fetch resolved a value that cannot affect any configuration - the
-    // constant sentinel is forwarded verbatim and the dead control fetch is
-    // gone.
+    // The shared CA lens amplitudes are fixed at 1.0 in this profile. The
+    // Framework control slot therefore carries a sentinel, not a tunable
+    // amplitude. Forward the shared constant instead of fetching a value
+    // that cannot affect the displacement.
     const float3 caLens = EFX_KERNEL_CA_LENS;
     // CA Spread (framework global on control texel 9): per-effect overrides
     // reroute only the style and strength, so the spread always comes from
@@ -4061,11 +4050,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // itself is pure luminance-driven blocking.
         float3 dirtTint = EFX_AL_DirtTinted(dirtRGB, src.rgb, chroma, EFX_AL_DirtTintMode,
                                             EFX_AL_DirtTint, EFX_AL_DirtColorResponse);
-        // The modulation layer's chroma adaptation: couples the resolved
-        // dirt tint toward the scene's dominant light chromaticity (the
-        // shared estimate above), on top of any Color Tint Mode - the
-        // luminance is preserved, so the coupling shifts hue only. Skipped
-        // at the default 0 (bit-identical).
+        // Modulation-layer chroma adaptation couples the resolved dirt tint
+        // toward the scene's dominant light chromaticity. The shared
+        // adaptation helper targets the tint's original luminance before its
+        // final channel clamp. At the default 0 this path is skipped.
         dirtTint = EFX_VCore_ColorAdaptation(dirtTint, dirtAdaptChroma, EFX_AL_DirtColorAdaptation);
         // Coverage is applied at the shared fetch (EFX_AL_DirtFetch) for every
         // pathway, so the attenuation consumes the already-covered pattern
@@ -4109,9 +4097,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float lightField = saturate(lerp(lightLocal, lightScreen, amb));
         float dirtVisible = saturate(lightField);
         float dirtOverlayAmt = saturate(EFX_AL_DirtOverlay);
-        // AL-SHADOW /: Sensor-Dust Shadow Mode blends the overlay's
-
-        // frame where the dirt is visible (rawRGB + dirtTint * strength *
+        // Sensor-Dust Shadow Mode blends the overlay's        // frame where the dirt is visible (rawRGB + dirtTint * strength *
         // dirtVisible * 1.75), modeling lens grime that catches and
         // re-emits light. The opt-in shadow form instead darkens the frame
         // (rawRGB * max(0.0, 1.0 - dirtCoverage * strength * dirtVisible *
@@ -4167,11 +4153,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float3 highLensSrc = high;
         alFieldDebug = high;
 
-        // The dirt block (the dirt path; THIS layer's framework fetch
-        // stands in for the dirt/overlay pair). The (unreachable)
-        // 3.2 renormalization quirk is kept.
-        // ONE shared fetch per pixel: the dirt block below and the lens
-        // accumulation consume the IDENTICAL framework fetch (the same layer
+        // One shared ambient-dirt texture fetch feeds both the visible dirt
+        // overlay and the subsequent lens accumulation.
 
         float3 dirt = EFX_AL_DirtFetch(uv, EFX_AL_AmbientDirtTexture, EFX_AL_AmbientDirtSharpness,
                                        (EFX_AL_AmbientDirtInvertH != 0), (EFX_AL_AmbientDirtInvertV != 0), EFX_AL_AmbientDirtCoverage);
@@ -4180,26 +4163,14 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         vignetteDirtSignal = max(vignetteDirtSignal, saturate(EFX_Luma(dirt)));
         if (EFX_AL_AmbientDirtInt > 0.0)
         {
-            float maxhigh = max(high.r, max(high.g, high.b));
-            float threshDiff = maxhigh - 3.2f;
-
-            [flatten]
-            if (threshDiff > 0)
-            {
-                high.r = (high.r / maxhigh) * 3.2f;
-                high.g = (high.g / maxhigh) * 3.2f;
-                high.b = (high.b / maxhigh) * 3.2f;
-            }
-
-            // Continuous overlay blend: 0 = bright-field modulation, 1 = the
-
-            // layer's visible dirt contribution).
+            // Continuous overlay blend: 0 uses bright-field modulation;
+            // 1 uses the visible ambient-dirt texture contribution.
             float3 highDirt = lerp(highOrig * high * EFX_AL_AmbientDirtInt,
                                    highOrig * dirt * EFX_AL_AmbientDirtInt,
                                    saturate(EFX_AL_AmbientDirtOverlay));
 
-            // The warm branch minus the warm-overlay texture (the catalog
-            // model carries one): high += highDirt, then the colored-overlay
+            // Apply the overlay contribution to both the direct and mirrored
+            // bright fields before the four-step lens accumulation.
 
             highOrig = highOrig + highDirt;
             high = high + highDirt;
@@ -4207,28 +4178,25 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             highLensSrc = high * 85f * pow(1.25f - (abs(uv.x - 0.5f) + abs(uv.y - 0.5f)), 2);
         }
 
-        // The smart-weight gate (the four lines; adapt
-        // is fixed to 0 — the adaptation-disabled path).
+        // Source-weighted lens accumulation: the adaptation term is fixed
+        // at zero in this path, so weighting depends on bright-field intensity
+        // and screen position only.
         float origBright = max(highLensSrc.r, max(highLensSrc.g, highLensSrc.b));
         float maxOrig = max((1.8f * EFX_AL_AmbientDirtLensThresh) - pow(origBright * (0.5f - abs(uv.x - 0.5f)), 4), 0.0f);
         float smartWeight = maxOrig * max(abs(flipcoord.x - 0.5f), 0.3f * abs(flipcoord.y - 0.5f)) * (2.2 - 1.2 * (abs(flipcoord.x - 0.5f))) * EFX_AL_AmbientDirtLensInt;
         smartWeight = min(0.85f, max(0, smartWeight));
 
-        // The four-step lens accumulation (the weights 0.7 / 1.15 /
-        // 0.7 / (1.15/2 + 1/2); THIS layer's framework fetch supplies the
-        // texture (with the layer's inversion, sharpness and coverage
-        // applied); the layer's own Color Tint Mode tints it through the
-        // bright field's own chroma; highFlip stays frozen, highFlipOrig
-        // accumulates steps 2-4, and the final step's raw unmasked term is
-        // kept).
+        // Four-step mirrored lens accumulation. The fixed coefficients
+        // reproduce the reference response; highFlip stays fixed while
+        // highFlipOrig accumulates the successive reflected contributions.
         float alSum = highOrig.r + highOrig.g + highOrig.b;
         float3 alChroma = (alSum > 0.000001) ? highOrig * rcp(alSum) : 1.0.xxx;
         float3 lensTex = EFX_AL_DirtTinted(dirt, src.rgb, alChroma, EFX_AL_AmbientDirtTintMode,
                                            EFX_AL_AmbientDirtTint, EFX_AL_AmbientDirtColorResponse);
-        // The ambient layer's chroma adaptation: the same shared coupling as
-        // the modulation layer's (toward the scene's dominant light
-        // chromaticity, luminance preserved), riding this layer's own slider.
-        // Skipped at the default 0 (bit-identical).
+        // Ambient-layer chroma adaptation uses the same shared coupling as
+        // the modulation layer, controlled by this layer's own slider. The
+        // target luminance is retained before the final channel clamp.
+        // At the default 0 this path is skipped.
         lensTex = EFX_VCore_ColorAdaptation(lensTex, dirtAdaptChroma, EFX_AL_AmbientDirtColorAdaptation);
         float3 highLens = highFlip * lensTex * 0.7f * smartWeight;
         high += highLens;

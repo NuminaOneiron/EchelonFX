@@ -1812,13 +1812,11 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float coverage;
     if (EFX_DOF_Implementation == 1)
     {
-        // Foreground/Background Separated: the far layer composites over the
-        // source first, then the near layer alpha-over on top of it - the
-        // correct occlusion order (foreground blur covers background blur,
-        // never the reverse). The near layer's full classification weight
-
-        // 'baseColor' avoids the HLSL-reserved word 'base' (fxc rejects it as
-        // an identifier even though ReShade's own parser accepts it).
+        // Foreground/background separation composites the far blur over the
+        // source first, then alpha-composites the near blur over that result.
+        // This preserves foreground occlusion: near blur covers far blur.
+        // `baseColor` avoids the HLSL-reserved identifier `base`, which FXC
+        // rejects even though ReShade's parser accepts it.
         float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farLayer.a));
         float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
         defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
@@ -1856,15 +1854,11 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // compositing. The raw layer already contains its CoC/coverage fade, so
     // presence is used only where an explicit active-region mask is required.
     float dofPresence = saturate(cocGate * coverage * fieldBlur * 4.0);
-    // DoF-specific CA when OverrideCA is on, the CA intensity
-    // scales with the defocus amount - physically correct, as real lenses
-    // show more chromatic fringing in heavily defocused regions. At coc=0
-    // (in focus) CA is zero; at coc>=0.5 CA reaches full strength. The
-    // dofPresence gate further scopes the fringe to the visible DoF region
-    //. When OverrideCA is off, caGate is 0.0 - the DoF effect
-    // applies no CA itself; the Framework handles the full-screen CA (per
-    // 's full-screen CA integration, the DoF effect must not duplicate
-    // it).
+    // Local DoF fringe is active only when Override CA is enabled. Its
+    // strength follows circle-of-confusion magnitude, while `caGate` below
+    // restricts it to defocused pixels in the selected depth region.
+    // With Override CA disabled, the Framework owns full-screen CA and this
+    // effect contributes no additional fringe.
     //
     // Tailored CA per DoF implementation (the multiplier applies only while
     // OverrideCA is on - the framework CA path is unchanged when off):
@@ -1929,25 +1923,17 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // implCaMult factor is non-negative).
     if ((debugMode < 6 || debugMode > 10) && caGate > 0.0 && dofCaStrength > 0.0)
     {
-        // Every implementation routes through the centralized shared
-        // EFX_CA_Fringe, so all five CA implementations (RGB Shift, Radial
-        // Zoom, Spectral Dispersion, Spectral Fringe, Lens Profile) produce
-        // their own distinct result for EVERY depth-of-field implementation -
-
-        // anamorphic branch funneled every selected mode into a horizontal
-        // mode-1-style displacement, leaving modes 2-5 unreachable for
-        // Implementation 4).
+        // The shared dispatcher selects the requested CA model (RGB Shift,
+        // Radial Zoom, Spectral Dispersion, Spectral Fringe or Lens Profile).
+        // The DoF implementation only modifies the spatial gate and gain.
         fringeDelta = EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength,
                                      caLens, caSpread, 0.0) * caGate;
-        // Anamorphic Bokeh additive streak enhancement the
-        // CA Streak Axis slider stacks a horizontal displaced-fetch component
-        // ON TOP of the selected implementation's fringe (additive, not a
-        // replacement) for Implementation 4 only, matching the anamorphic
-        // squeeze direction. At the default 2.0 the streak reproduces the
-        // shipped horizontal squeeze strength exactly; 0.5 halves it, 4.0
-        // doubles it. The component shares the resolved strength/spread and
-        // the same far-field caGate as the base fringe, so it scales and
-        // scopes identically.
+        // Anamorphic Bokeh adds a directional streak on top of the selected
+        // CA fringe for Implementation 4 only. The CA Streak Axis controls
+        // its horizontal displacement along the aperture's squeeze axis.
+        // The default value 2.0 preserves the calibrated streak magnitude;
+        // 0.5 halves it and 4.0 doubles it. The streak shares the base
+        // fringe's resolved strength, spread and far-field gate.
         if (EFX_DOF_Implementation == 4 && caMode > 0)
         {
             fringeDelta += EFX_DOF_AnamorphicFringe(src.rgb, uv, dofCaStrength,
