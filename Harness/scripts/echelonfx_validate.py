@@ -415,10 +415,10 @@ def annotation_findings() -> list[str]:
                       f"{eid}: resource-policy tiers must match gather, ray-count, ray-step and SSIL ladders in the shader")
             elif eid == "EchelonFX_AmbientOcclusion":
                 expected_profiles = {
-                    "Performance": {"depthSamples": 4, "shadowSamples": 4, "rtRays": 1, "rtSteps": 8, "gtaoSlices": 2, "gtaoSteps": 2, "hbaoSlices": 1},
-                    "Balanced": {"depthSamples": 8, "shadowSamples": 8, "rtRays": 2, "rtSteps": 12, "gtaoSlices": 3, "gtaoSteps": 3, "hbaoSlices": 2},
-                    "Quality": {"depthSamples": 12, "shadowSamples": 12, "rtRays": 4, "rtSteps": 16, "gtaoSlices": 9, "gtaoSteps": 3, "hbaoSlices": 3},
-                    "Ultra": {"depthSamples": 16, "shadowSamples": 16, "rtRays": 8, "rtSteps": 24, "gtaoSlices": 9, "gtaoSteps": 9, "hbaoSlices": 4},
+                    "Performance": {"depthSamples": 4, "shadowSamples": 4, "rtRays": 1, "rtSteps": 8, "longRangeRtRays": 1, "longRangeRtSteps": 12, "hiZSteps": 4, "gtaoSlices": 2, "gtaoSteps": 2, "hbaoSlices": 1},
+                    "Balanced": {"depthSamples": 8, "shadowSamples": 8, "rtRays": 2, "rtSteps": 12, "longRangeRtRays": 1, "longRangeRtSteps": 14, "hiZSteps": 8, "gtaoSlices": 3, "gtaoSteps": 3, "hbaoSlices": 2},
+                    "Quality": {"depthSamples": 12, "shadowSamples": 12, "rtRays": 4, "rtSteps": 16, "longRangeRtRays": 2, "longRangeRtSteps": 18, "hiZSteps": 16, "gtaoSlices": 9, "gtaoSteps": 3, "hbaoSlices": 3},
+                    "Ultra": {"depthSamples": 16, "shadowSamples": 16, "rtRays": 8, "rtSteps": 24, "longRangeRtRays": 4, "longRangeRtSteps": 22, "hiZSteps": 32, "gtaoSlices": 9, "gtaoSteps": 9, "hbaoSlices": 4},
                 }
                 check(profiles == expected_profiles,
                       f"{eid}: resource-policy tiers must match the depth/shadow, RT, GTAO and HBAO+ shader ladders")
@@ -1258,7 +1258,7 @@ def validate(root: Path) -> dict[str, Any]:
     # path-traced layer rejoined the roster with their own local Adaptive
     # Sampling groups; the former Round-8 removal was superseded by the
     # volumetric rebuild).
-    expected_adaptive_effects = ["EchelonFX_AmbientOcclusion", "EchelonFX_Reflections", "EchelonFX_GlobalIllumination", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"]
+    expected_adaptive_effects = ["EchelonFX_AmbientOcclusion", "EchelonFX_Reflections", "EchelonFX_GlobalIllumination", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"]
     check(performance_contract.get("adaptiveSamplingImplemented") == expected_adaptive_effects, "catalog must list exactly the effects that implement adaptive sample policies")
     check(performance_contract.get("defaultSamplingPolicy") == "Fixed Quality", "catalog must record Fixed Quality as the compatibility default")
     frame_contract = performance_contract.get("frameTimeSource", {})
