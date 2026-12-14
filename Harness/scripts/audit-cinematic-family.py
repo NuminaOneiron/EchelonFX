@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""Deterministic source-contract audit for the EchelonFX Cinematic family.
+
+Run from the repository root or any working directory:
+    python Harness/scripts/audit-cinematic-family.py [CODEBASE_ROOT]
+    python Harness/scripts/audit-cinematic-family.py --self-test
+
+This source audit complements the existing compiler, permutation, resource and
+rendered-image harness. It does not claim shader compilation or visual parity.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+QUALITY = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
+RT_IMPLEMENTATIONS = [
+    "Screen-Space Path March",
+    "Exponential-Stride Path March",
+    "Long-Range Scatter Rays",
+    "Hybrid Screen-Space + Volumetric",
+    "Volumetric Path Tracing",
+]
+RT_STABLE_IDS = {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
+
+EFFECTS: dict[str, dict[str, Any]] = {
+    "DepthOfField": {
+        "file": "Cinematic/EchelonFX_DepthOfField.fx",
+        "technique": "EchelonFX_DepthOfField",
+        "passes": ["FocusSolve", "FocusStore", "CoCTile", "NearLayer", "FarLayer", "Composite"],
+        "selectors": {
+            "EFX_DOF_Implementation": [
+                "Fast Defocus", "Foreground/Background Separated",
+                "Soft Circle of Confusion", "Polygonal Bokeh",
+                "Anamorphic Bokeh", "Physically-based Bokeh",
+            ],
+            "EFX_DOF_Quality": QUALITY,
+        },
+        "prefix": "EFX_DOF_",
+        "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
+        "profiles": {
+            "Performance": {"tapCount": 5},
+            "Balanced": {"tapCount": 9},
+            "Quality": {"tapCount": 13},
+            "Ultra": {"tapCount": 21},
+        },
+    },
+    "AdaptiveLens": {
+        "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
+        "technique": "EchelonFX_AdaptiveLens",
+        "passes": [
+            "AnamorphicSource", "AnamorphicStreak", "AnamorphicSoftness",
+            "ChapmanSource", "AmbientDirtBrightPass",
+            "AmbientDirtH1", "AmbientDirtV1", "AmbientDirtH2", "AmbientDirtV2",
+            "AmbientDirtH3", "AmbientDirtV3", "AmbientDirtH4", "AmbientDirtV4",
+            "AmbientDirtH5", "AmbientDirtV5", "AmbientDirtH6", "AmbientDirtV6",
+            "AmbientDirtH7", "AmbientDirtV7", "AmbientDirtH8", "AmbientDirtV8",
+            "AmbientDirtH9", "AmbientDirtV9", "AmbientDirtH10", "AmbientDirtV10",
+            "AmbientDirtH11", "AmbientDirtV11", "AmbientDirtH12", "AmbientDirtV12",
+            "FlarePass0", "FlareBlurV", "FlareBlurH",
+            "ShaftCoarse", "ShaftTrack", "ShaftSavePivot",
+            "VignetteMotionResponse", "VignetteMotionHistory", "AdaptiveLens",
+        ],
+        "selectors": {"EFX_AL_Quality": QUALITY},
+        "prefix": "EFX_AL_",
+        "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
+        "profiles": {
+            "Performance": {"sourceMaskTaps": 1, "shaftZoomTaps": 9},
+            "Balanced": {"sourceMaskTaps": 5, "shaftZoomTaps": 13},
+            "Quality": {"sourceMaskTaps": 9, "shaftZoomTaps": 17},
+            "Ultra": {"sourceMaskTaps": 13, "shaftZoomTaps": 21},
+        },
+    },
+    "VolumetricFog": {
+        "file": "Cinematic/EchelonFX_VolumetricFog.fx",
+        "technique": "EchelonFX_VolumetricFog",
+        "passes": ["FogUSRRLayer", "FogUSRRResolve", "FogUSRRComposite", "FogUSRRStore"],
+        "selectors": {
+            "EFX_Fog_Implementation": [
+                "Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog",
+            ],
+            "EFX_Fog_Quality": QUALITY,
+            "EFX_Fog_RTImplementation": RT_IMPLEMENTATIONS,
+        },
+        "prefix": "EFX_Fog_",
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
+        "rt_map": "EFX_Fog_RTImplementation_Stable",
+        "profiles": {
+            "Performance": {"samples": 4},
+            "Balanced": {"samples": 8},
+            "Quality": {"samples": 12},
+            "Ultra": {"samples": 16},
+        },
+    },
+    "VolumetricDust": {
+        "file": "Cinematic/EchelonFX_VolumetricDust.fx",
+        "technique": "EchelonFX_VolumetricDust",
+        "passes": ["DustUSRRLayer", "DustUSRRResolve", "DustUSRRComposite", "DustUSRRStore"],
+        "selectors": {
+            "EFX_Dust_Implementation": [
+                "Dust Haze", "Dust Motes", "Haze + Motes (Composite)",
+            ],
+            "EFX_Dust_Quality": QUALITY,
+            "EFX_Dust_RTImplementation": RT_IMPLEMENTATIONS,
+        },
+        "prefix": "EFX_Dust_",
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
+        "rt_map": "EFX_Dust_RTImplementation_Stable",
+        "profiles": {
+            "Performance": {"steps": 8},
+            "Balanced": {"steps": 12},
+            "Quality": {"steps": 16},
+            "Ultra": {"steps": 20},
+        },
+    },
+}
+
+DEPENDENCIES = [
+    "Core/EchelonFX_VolumetricCore.fxh",
+    "Core/EchelonFX_VolumetricFogCore.fxh",
+    "Core/EchelonFX_VolumetricDustCore.fxh",
+    "Core/EchelonFX_VolumetricDepthLight.fxh",
+    "Core/EchelonFX_RayTracingVolumetric.fxh",
+    "Core/EchelonFX_RadianceReservoir.fxh",
+    "Core/EchelonFX_RayTracingSpatial.fxh",
+]
+
+
+def strip_comments(source: str) -> str:
+    """Remove comments without altering quoted strings or line positions."""
+    return re.sub(
+        r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)',
+        lambda match: match.group(1) if match.group(1) is not None
+        else re.sub(r"[^\r\n]", " ", match.group(2)),
+        source,
+    )
+
+
+def braced_body(source: str, start: int) -> str:
+    """Extract a balanced brace block while respecting quoted strings."""
+    opening = source.find("{", start)
+    if opening < 0:
+        return ""
+    depth = 0
+    quoted = escaped = False
+    for index in range(opening, len(source)):
+        char = source[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+            continue
+        if char == '"':
+            quoted = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[opening:index + 1]
+    return ""
+
+
+def parse_uniforms(source: str) -> dict[str, tuple[str, str]]:
+    """Return (metadata, default expression) for annotated uniforms."""
+    code = strip_comments(source)
+    pattern = re.compile(
+        r"\buniform\s+\w+\s+(?P<name>\w+)\s*<(?P<meta>.*?)>\s*=\s*(?P<default>[^;]+);",
+        re.S,
+    )
+    return {
+        match.group("name"): (match.group("meta"), match.group("default").strip())
+        for match in pattern.finditer(code)
+    }
+
+
+def metadata_string(metadata: str, key: str) -> str:
+    """Decode concatenated quoted ReShade metadata values such as ui_items."""
+    match = re.search(
+        r"\b" + re.escape(key) +
+        r"\s*=\s*((?:\"(?:\\.|[^\"\\])*\"\s*)+);",
+        metadata,
+        re.S,
+    )
+    if not match:
+        return ""
+    decoded = "".join(re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1), re.S))
+    return (
+        decoded.replace(r"\0", "\0")
+        .replace(r"\n", "\n")
+        .replace(r"\t", "\t")
+        .replace(r"\"", '"')
+        .replace(r"\\", "\\")
+    )
+
+
+def selector_items(metadata: str) -> list[str] | None:
+    encoded = metadata_string(metadata, "ui_items")
+    return [item for item in encoded.split("\0") if item] if encoded else None
+
+
+def technique_passes(source: str, technique: str) -> list[str]:
+    """Return the technique's declared passes in execution order."""
+    code = strip_comments(source)
+    match = re.search(r"\btechnique\s+" + re.escape(technique) + r"\b", code)
+    if not match:
+        return []
+    return re.findall(
+        r"^\s*pass\s+([A-Za-z_]\w*)\s*\{",
+        braced_body(code, match.start()),
+        re.M,
+    )
+
+
+def stable_mapping(source: str, function_name: str) -> dict[int, int] | None:
+    """Read explicit UI-index to internal implementation-ID mappings."""
+    code = strip_comments(source)
+    match = re.search(r"\bint\s+" + re.escape(function_name) + r"\s*\(\s*\)", code)
+    if not match:
+        return None
+    body = braced_body(code, match.start())
+    return {
+        int(source_id): int(internal_id)
+        for source_id, internal_id in re.findall(
+            r"\bcase\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body
+        )
+    }
+
+
+def profiles_are_monotonic(profiles: dict[str, Any]) -> bool:
+    """Verify declared tap/sample/step work does not fall at higher tiers."""
+    tiers = ["Performance", "Balanced", "Quality", "Ultra"]
+    if not all(isinstance(profiles.get(tier), dict) for tier in tiers):
+        return False
+    shared = set.intersection(*(set(profiles[tier]) for tier in tiers))
+    for key in shared:
+        values = [profiles[tier][key] for tier in tiers]
+        if all(isinstance(value, (int, float)) and not isinstance(value, bool)
+               for value in values):
+            if re.search(r"(tap|sample|ray|step|count|budget)", key, re.I):
+                if any(after < before for before, after in zip(values, values[1:])):
+                    return False
+    return True
+
+
+def run_audit(root: Path) -> tuple[int, list[str]]:
+    base = root / "Shaders" / "EchelonFX"
+    checks = 0
+    findings: list[str] = []
+    sources: dict[str, str] = {}
+
+    def check(condition: bool, message: str) -> None:
+        nonlocal checks
+        checks += 1
+        if not condition:
+            findings.append(message)
+
+    try:
+        policy_doc = json.loads((base / "resource-policy.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        check(False, f"resource-policy.json cannot be read: {exc}")
+        policy_doc = {"effects": []}
+    policies = {
+        item.get("id"): item for item in policy_doc.get("effects", [])
+        if isinstance(item, dict)
+    }
+
+    for name, spec in EFFECTS.items():
+        try:
+            source = (base / spec["file"]).read_text(encoding="utf-8")
+        except OSError as exc:
+            check(False, f"{name}: source unavailable: {exc}")
+            continue
+        sources[name] = source
+        code = strip_comments(source)
+        uniforms = parse_uniforms(source)
+
+        labelled = {
+            uniform: metadata for uniform, (metadata, _default) in uniforms.items()
+            if re.search(r"\bui_label\s*=", metadata)
+        }
+        missing = [
+            uniform for uniform, metadata in labelled.items()
+            if not metadata_string(metadata, "ui_tooltip")
+        ]
+        too_wide = [
+            (uniform, line_number, len(line))
+            for uniform, metadata in labelled.items()
+            for line_number, line in enumerate(
+                metadata_string(metadata, "ui_tooltip").splitlines(), 1
+            )
+            if len(line) > 68
+        ]
+        check(bool(labelled) and not missing,
+              f"{name}: labelled controls without tooltips: {missing[:8]}")
+        check(not too_wide,
+              f"{name}: tooltip lines exceed 68 characters: {too_wide[:8]}")
+
+        pass_names = technique_passes(source, spec["technique"])
+        check(pass_names == spec["passes"],
+              f"{name}: technique pass order/count changed: {pass_names}")
+
+        for uniform, expected in spec["selectors"].items():
+            declaration = uniforms.get(uniform)
+            actual = selector_items(declaration[0]) if declaration else None
+            check(actual == expected,
+                  f"{name}: selector item order changed for {uniform}: {actual}")
+
+        for uniform, (metadata, default) in uniforms.items():
+            label = re.search(r'\bui_label\s*=\s*"([^"]*)"', metadata)
+            if label and label.group(1).strip() == "Implementation":
+                try:
+                    index = int(default, 0)
+                except ValueError:
+                    index = -1
+                check(index == 0,
+                      f"{name}: {uniform} should default to its first implementation")
+
+        quality_control = uniforms.get(spec["prefix"] + "Quality")
+        check(
+            quality_control is not None
+            and selector_items(quality_control[0]) == QUALITY
+            and "EFX_Kernel_Quality(" in code,
+            f"{name}: Quality must expose Performance/Balanced/Quality/Ultra/Global and use the shared resolver",
+        )
+        check(profiles_are_monotonic(spec["profiles"]),
+              f"{name}: quality workload must be monotonic from Performance to Ultra")
+
+        resource_entry = policies.get("EchelonFX_" + name)
+        check(resource_entry is not None, f"{name}: resource-policy entry is missing")
+        if resource_entry is not None:
+            check(resource_entry.get("qualityProfiles") == spec["profiles"],
+                  f"{name}: resource-policy qualityProfiles differ from the audited workload tiers")
+            for texture in resource_entry.get("textures", []):
+                first = texture.get("firstPass")
+                last = texture.get("lastPass")
+                if first is not None or last is not None:
+                    check(
+                        isinstance(first, int) and not isinstance(first, bool)
+                        and isinstance(last, int) and not isinstance(last, bool)
+                        and 0 <= first <= last < len(pass_names),
+                        f"{name}/{texture.get('name')}: invalid inclusive pass lifetime [{first}, {last}]",
+                    )
+
+        prefix = spec["prefix"]
+        for suffix in spec["overrides"]:
+            control = uniforms.get(prefix + "Override" + suffix)
+            check(
+                control is not None and control[1].lower() == "false",
+                f"{name}: {prefix}Override{suffix} must exist and default off",
+            )
+
+        if "Blend" in spec["overrides"]:
+            check(
+                re.search(r"EFX_Kernel_PickI\s*\(\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None
+                and re.search(r"EFX_Kernel_PickF\s*\(\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None,
+                f"{name}: Blend Mode and Opacity must inherit Framework values when override is off",
+            )
+        check(
+            re.search(r"EFX_Kernel_DepthState\s*\(\s*" + re.escape(prefix) + r"OverrideDepth", code) is not None
+            and "EFX_Kernel_DepthGateD(" in code,
+            f"{name}: Depth Buffer must use shared state and a regional depth gate",
+        )
+        if "Grain" in spec["overrides"]:
+            check(
+                "EFX_Kernel_GrainState(" in code and "EFX_Kernel_FilmGrainDelta(" in code,
+                f"{name}: Film Grain must use the shared state and delta resolvers",
+            )
+        if "DD" in spec["overrides"]:
+            check(
+                "EFX_Kernel_DebandDitherState(" in code
+                and ("EFX_Kernel_DebandDitherScoped(" in code or "ddScope" in code or "lensPresence" in code),
+                f"{name}: local Debanding/Dithering must be scoped to effect contribution",
+            )
+        if "CA" in spec["overrides"]:
+            check(prefix + "OverrideCA" in code,
+                  f"{name}: local Chromatic Aberration override is not connected")
+        if "RT" in spec["overrides"]:
+            check("EFX_Kernel_RTState(" + prefix + "OverrideRT" in code,
+                  f"{name}: Ray Tracing must resolve local or Framework state")
+        if "AS" in spec["overrides"]:
+            check("EFX_Kernel_AdaptiveSamplingState(" + prefix + "OverrideAS" in code,
+                  f"{name}: Adaptive Sampling must resolve local or Framework state")
+        if spec.get("rt_map"):
+            check(stable_mapping(source, spec["rt_map"]) == RT_STABLE_IDS,
+                  f"{name}: RT selector IDs changed from the stable saved-preset mapping")
+
+    kernel_path = base / "Core" / "EchelonFX_Kernel.fxh"
+    try:
+        kernel = strip_comments(kernel_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"shared Kernel include unavailable: {exc}")
+        kernel = ""
+    check(
+        "return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel,
+        "shared override resolver must inherit Framework values then shipped fallback",
+    )
+    quality_start = kernel.find("int EFX_Kernel_Quality(")
+    quality_body = braced_body(kernel, quality_start) if quality_start >= 0 else ""
+    check(
+        "local != EFX_QUALITY_GLOBAL" in quality_body
+        and "frameworkActive ? globalQuality : fallback" in quality_body,
+        "Global quality must resolve through Framework quality",
+    )
+    scoped_start = kernel.find("float4 EFX_Kernel_DebandDitherScoped(")
+    scoped_body = braced_body(kernel, scoped_start) if scoped_start >= 0 else ""
+    check(
+        "if (scope > 0.0)" in scoped_body and "result = (scope >= 1.0)" in scoped_body,
+        "scoped Debanding/Dithering must skip zero-contribution regions and blend partial regions",
+    )
+
+    dof = strip_comments(sources.get("DepthOfField", ""))
+    lens = strip_comments(sources.get("AdaptiveLens", ""))
+    fog = strip_comments(sources.get("VolumetricFog", ""))
+    dust = strip_comments(sources.get("VolumetricDust", ""))
+
+    check(
+        "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
+        and "ddScope = (debugMode >= 11 && debugMode <= 13) ? 1.0 : saturate(dofPresence)" in dof
+        and "float caGate = EFX_DOF_OverrideCA ?" in dof,
+        "Depth of Field local Grain, CA and DD must follow the defocus region",
+    )
+    check(
+        "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
+        and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
+        and "lerp(finalColor, ddOutput, lensPresence)" in lens,
+        "Adaptive Lens local Blend, CA, Grain and DD must follow lens presence",
+    )
+    check(
+        re.search(r"if\s*\(\s*!EFX_AL_Enable\s*&&\s*debugMode\s*==\s*0\s*\)\s*return\s+src\s*;", lens) is not None,
+        "Adaptive Lens master-off path must bypass local post-process overrides",
+    )
+    check(
+        "(blendMode != 0) ? region * fogPresence : region" in fog
+        and "EFX_Kernel_DebandDitherScoped(" in fog
+        and "saturate(region * fogPresence)" in fog,
+        "Volumetric Fog local post-processing must follow fog contribution",
+    )
+    check(
+        "(blendMode != 0) ? region * dustPresence : region" in dust
+        and "EFX_Kernel_DebandDitherScoped(" in dust
+        and "saturate(region * dustPresence)" in dust,
+        "Volumetric Dust local post-processing must follow dust contribution",
+    )
+
+    for name, source in (("VolumetricFog", fog), ("VolumetricDust", dust)):
+        check(
+            "motionPublished" in source
+            and "EFX_Motion_IsValid(motion)" in source
+            and "EFX_Motion_ReprojectionInFrame(uv, motion, previousUV)" in source,
+            f"{name}: temporal reuse must validate Framework motion publication, vector and reprojection",
+        )
+
+    for name, source, prefix, low, high in (
+        ("VolumetricFog", fog, "EFX_Fog_", 10, 12),
+        ("VolumetricDust", dust, "EFX_Dust_", 12, 14),
+    ):
+        check(
+            f"ddNeeded = !{prefix}OverrideDD && EFX_FWActive" in source
+            and f"(debugMode >= {low} && debugMode <= {high})" in source
+            and "ddNeeded ? EFX_Kernel_Texel(4)" in source
+            and "ddNeeded ? EFX_Kernel_Texel(5)" in source,
+            f"{name}: global DD texels should load only for Framework diagnostic previews",
+        )
+        check(
+            f"rtControlsNeeded = !{prefix}OverrideRT && EFX_FWActive" in source
+            and "rtControlsNeeded ? EFX_Kernel_Texel(7)" in source
+            and "rtControlsNeeded ? EFX_Kernel_Texel(8)" in source,
+            f"{name}: RT global texels should not load when local override owns state",
+        )
+        check(
+            f"asControlsNeeded = !{prefix}OverrideAS && EFX_FWActive" in source
+            and "asControlsNeeded ? EFX_Kernel_Texel(6)" in source,
+            f"{name}: AS global texel should not load when local override owns state",
+        )
+
+    check(
+        "ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive" in dof
+        and "ddGlobalPreview ? EFX_Kernel_Texel(4)" in dof
+        and "ddGlobalPreview ? EFX_Kernel_Texel(5)" in dof
+        and "ddNeeded = !EFX_DOF_OverrideDD && EFX_FWActive" in dof,
+        "Depth of Field global DD controls should load only for Framework previews",
+    )
+    check(
+        "ddNeeded = !EFX_AL_OverrideDD && EFX_FWActive" in lens,
+        "Adaptive Lens global DD controls should load only for Framework previews",
+    )
+
+    try:
+        fog_core = (base / "Core" / "EchelonFX_VolumetricFogCore.fxh").read_text(encoding="utf-8")
+        check("SUPERSEDED:" not in fog_core and "integration.ture-integrated" not in fog_core,
+              "Fog Core contains obsolete malformed subsystem prose")
+    except OSError as exc:
+        check(False, f"Fog Core dependency unavailable: {exc}")
+
+    for dependency in DEPENDENCIES:
+        check((base / dependency).is_file(), f"missing Cinematic dependency: {dependency}")
+
+    if findings:
+        print(f"Cinematic audit: FAIL ({checks} checks, {len(findings)} findings)")
+        for finding in findings:
+            print(f"  - {finding}")
+        return 1, findings
+    print(f"Cinematic audit: PASS ({checks} source/UI/resource contracts)")
+    return 0, []
+
+
+def self_test() -> int:
+    """Exercise parsing helpers independently of shader source files."""
+    example = r'''
+        // Fake technique/pass names in comments must be ignored.
+        technique Test < ui_tooltip = "test"; > {
+            pass First { PixelShader = PS(); }
+            pass Second { PixelShader = PS(); }
+        }
+        uniform int Mode < ui_items = "One\0" "Two\0"; ui_label = "Mode"; > = 0;
+        int Stable() { switch (x) { case 0: return 4; case 1: return 3; } return 0; }
+    '''
+    if technique_passes(example, "Test") != ["First", "Second"]:
+        print("self-test failed: technique parsing", file=sys.stderr)
+        return 1
+    uniforms = parse_uniforms(example)
+    if selector_items(uniforms["Mode"][0]) != ["One", "Two"]:
+        print("self-test failed: combo parsing", file=sys.stderr)
+        return 1
+    if stable_mapping(example, "Stable") != {0: 4, 1: 3}:
+        print("self-test failed: stable enum mapping", file=sys.stderr)
+        return 1
+    print("Cinematic audit self-test: PASS")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", nargs="?", type=Path, default=ROOT,
+                        help="codebase root containing Shaders/ and Harness/")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+    return self_test() if args.self_test else run_audit(args.root.resolve())[0]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

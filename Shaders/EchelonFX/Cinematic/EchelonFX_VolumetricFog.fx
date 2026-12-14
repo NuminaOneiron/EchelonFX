@@ -878,13 +878,11 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     const float opacity = EFX_Kernel_PickF(EFX_Fog_OverrideBlend, EFX_Fog_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int quality = EFX_Kernel_Quality(EFX_Fog_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Pooled Debanding & Dithering control-texel fetches (the Reconstruction
-    // family's ddNeeded form): texels 4/5 are consumed only while Override DD
-    // is enabled or a shared DD diagnostic view is selected (the bypass-path
-    // preview and the composite's local application render them on demand),
-    // so their fetches fold into that condition - bit-identical: the state
-    // the skipped fetches would resolve is never consumed.
-    const bool ddNeeded = EFX_Fog_OverrideDD || (debugMode >= 10 && debugMode <= 12);
+    // Framework DD controls are loaded only for the shared diagnostic
+    // preview. The local override resolves from its own uniforms; normal
+    // output inherits the Framework's earlier full-screen DD pass.
+    const bool ddNeeded = !EFX_Fog_OverrideDD && EFX_FWActive
+                       && (debugMode >= 10 && debugMode <= 12);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
@@ -896,7 +894,8 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
 
     // gone and a stored preset value keeps the same policy semantics in both
     // override states.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
+    const bool asControlsNeeded = !EFX_Fog_OverrideAS && EFX_FWActive;
+    float4 EFX_FW6AS = asControlsNeeded ? EFX_Kernel_Texel(6) : float4(0.0, 0.0, 0.0, 0.0);
     // Lazy grain texels: provably dead in BOTH override states - with
     // Override Film Grain ON, EFX_Kernel_GrainState resolves every field
     // from the local sliders (EFX_Kernel_PickI/PickF with useLocal=true
@@ -919,8 +918,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     // effect's own uniforms; otherwise the framework's shared values apply and
     // the framework's global Enable Ray Tracing master switch governs the
     // layer's enable state (the override IS the enable when on).
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool rtControlsNeeded = !EFX_Fog_OverrideRT && EFX_FWActive;
+    float4 EFX_FW7RT = rtControlsNeeded ? EFX_Kernel_Texel(7) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Fog_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Fog_RTRayLength,
                                                          EFX_Fog_FieldOfView, EFX_Fog_RTJitterPattern);

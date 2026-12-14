@@ -1672,8 +1672,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // control-texel fetches on the (overwhelmingly common) non-debug
             // path while producing the exact same state the preview consumed
             // before.
-            float4 EFX_FW4DD = EFX_Kernel_Texel(4);
-            float4 EFX_FW5DD = EFX_Kernel_Texel(5);
+            const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
+            float4 EFX_FW4DD = ddGlobalPreview ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+            float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
             const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
         }
@@ -1709,8 +1710,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // On-demand DD state (the same lazy form as the strength-zero
             // path above: texels 4/5 fetched only inside the diagnostic
             // branch, bit-identical state).
-            float4 EFX_FW4DD = EFX_Kernel_Texel(4);
-            float4 EFX_FW5DD = EFX_Kernel_Texel(5);
+            const bool ddGlobalPreview = !EFX_DOF_OverrideDD && EFX_FWActive;
+            float4 EFX_FW4DD = ddGlobalPreview ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+            float4 EFX_FW5DD = ddGlobalPreview ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
             const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_DOF_OverrideDD, EFX_DOF_DebandMode, EFX_DOF_DebandStrength, EFX_DOF_DebandThreshold, EFX_DOF_DebandSampling, EFX_DOF_DitherMode, EFX_DOF_DitherStrength, EFX_DOF_OutputBitDepth, EFX_FWActive, EFX_FW4DD, EFX_FW5DD, (int)EFX_FW2.z);
             passColor = EFX_Kernel_DebandDither(passColor, uv, pos.xy, ddState, debugMode, 11);
         }
@@ -1738,12 +1740,11 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // matching the AdaptiveLens composite's removal of the same dead fetch.
     const float3 caLens     = EFX_KERNEL_CA_LENS;
     const float caSpread    = EFX_DOF_CASpread;
-    // Pooled control-texel fetches: texels 4/5 (the global Debanding &
-    // Dithering pair) are consumed only by their override path - the DD stage
-    // only runs while Override DD is enabled or a shared DD diagnostic view is
-    // selected - so the fetch folds into that condition (bit-identical: the
-    // states the skipped fetches would have resolved are never consumed).
-    const bool ddNeeded = EFX_DOF_OverrideDD || (debugMode >= 11 && debugMode <= 13);
+    // Global DD controls are needed only for a Framework diagnostic preview.
+    // With local Override DD enabled, the resolver reads local uniforms;
+    // normal output inherits the Framework's already-applied full-screen pass.
+    const bool ddNeeded = !EFX_DOF_OverrideDD && EFX_FWActive
+                       && (debugMode >= 11 && debugMode <= 13);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // The Debanding & Dithering resolver intentionally receives the RAW

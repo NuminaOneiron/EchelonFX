@@ -1319,10 +1319,22 @@
         }
       ],
       "qualityProfiles": {
-        "Performance": {},
-        "Balanced": {},
-        "Quality": {},
-        "Ultra": {}
+        "Performance": {
+          "sourceMaskTaps": 1,
+          "shaftZoomTaps": 9
+        },
+        "Balanced": {
+          "sourceMaskTaps": 5,
+          "shaftZoomTaps": 13
+        },
+        "Quality": {
+          "sourceMaskTaps": 9,
+          "shaftZoomTaps": 17
+        },
+        "Ultra": {
+          "sourceMaskTaps": 13,
+          "shaftZoomTaps": 21
+        }
       },
       "assets": [
         {

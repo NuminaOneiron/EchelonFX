@@ -35,17 +35,9 @@ Include this header after EchelonFX_VolumetricCore.fxh.
 #pragma once
 
 
-// --- World-space grounding subsystem ------------------------------------------
-//
-// SUPERSEDED: the world-anchored camera-motion compensation moved into the
-// centralized Positioning Space subsystem (the EFX_Spatial_ family in
-// EchelonFX_RayTracing.fxh). EFX_Spatial_WorldOffset supplies view-space
-// motion compensation together with the shared three-space selector,
-// frame-tag/epoch freshness checks, sub-pixel easing, far-field parallax
-// damping, and bounded anchor integration.ture-integrated World Space
-// anchors (EFX_Spatial_IntegrateAnchor, the Virtual Lights pattern). See
-// the Positioning Space subsystem header in EchelonFX_RayTracing.fxh for the
-// full contract (spaces, units, safe degradation, temporal stability).
+// View-space reconstruction and motion-anchored positioning are centralized
+// in EchelonFX_RayTracing.fxh. This header contains only Fog-specific
+// extinction and ambient-light helpers.
 
 // --- Beer-Lambert extinction subsystem ----------------------------------------
 

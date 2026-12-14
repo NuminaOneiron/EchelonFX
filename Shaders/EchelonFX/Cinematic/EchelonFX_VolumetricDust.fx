@@ -1305,8 +1305,13 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     const int   quality   = EFX_Kernel_Quality(EFX_Dust_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int   debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
 
-    float4 EFX_FW4 = EFX_Kernel_Texel(4);
-    float4 EFX_FW5 = EFX_Kernel_Texel(5);
+    // Framework DD controls are read only for a global diagnostic preview.
+    // A local override resolves directly from its uniforms; normal output
+    // already inherits the Framework's full-screen DebandDither pass.
+    const bool ddNeeded = !EFX_Dust_OverrideDD && EFX_FWActive
+                       && (debugMode >= 12 && debugMode <= 14);
+    float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     // Lazy grain texels: provably dead in BOTH override states - with
     // Override Film Grain ON, EFX_Kernel_GrainState resolves every field
     // from the local sliders (EFX_Kernel_PickI/PickF with useLocal=true
@@ -1332,8 +1337,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // effect's own uniforms; otherwise the framework's shared values apply
     // and the framework's global Enable Ray Tracing master switch governs
     // the layer's enable state (the override IS the enable when on).
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool rtControlsNeeded = !EFX_Dust_OverrideRT && EFX_FWActive;
+    float4 EFX_FW7RT = rtControlsNeeded ? EFX_Kernel_Texel(7) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Dust_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Dust_RTRayLength,
                                                          EFX_Dust_FieldOfView, EFX_Dust_RTJitterPattern);
@@ -1343,7 +1349,8 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // switch that is off resolves the policy to Fixed Quality (0); with the
     // override the local combo index maps onto the shared policy codes.
     // The policy scales the Ray Tracing path-march budget.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
+    const bool asControlsNeeded = !EFX_Dust_OverrideAS && EFX_FWActive;
+    float4 EFX_FW6AS = asControlsNeeded ? EFX_Kernel_Texel(6) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW9AS = 0.0.xxxx;
     // The minimum-budget channel (texel 9.y) is consumed only by
     // Frame-Time Guard and Hybrid Adaptive (policy 2/3). Fixed Quality

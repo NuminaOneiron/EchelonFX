@@ -144,8 +144,9 @@ jobs:
 
       # --- Full validation sweep vs ci/known-baseline.json -----------------
       # run-local.* --skip-setup: environment is already prepared above
-      # (selftest and doctor ran as explicit steps). The sweep validates
-      # every group under ../Shaders and exits non-zero on new failures.
+      # (selftest and doctor ran as explicit steps). The local runners execute
+      # the EchelonFX source/resource checks, the Cinematic-family contract
+      # audit, and then the full shader-group compiler/permutation sweep.
       - name: Validate all shader groups vs baseline (Linux)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash

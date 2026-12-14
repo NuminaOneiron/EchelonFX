@@ -129,6 +129,9 @@ echo "== EchelonFX source-contract and resource-budget validation =="
 CODEBASE_ROOT="$ROOT/.."
 "$PYTHON_BIN" "$ROOT/scripts/echelonfx_validate.py" "$CODEBASE_ROOT"
 "$PYTHON_BIN" "$ROOT/scripts/echelonfx_validate.py" --self-test
+echo "== Cinematic family controls, override-scope and resource audit =="
+"$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" --self-test
+"$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" "$CODEBASE_ROOT"
 "$PYTHON_BIN" "$ROOT/scripts/echelonfx_resource_audit.py" --self-test
 "$PYTHON_BIN" "$ROOT/scripts/echelonfx_resource_audit.py" --root "$CODEBASE_ROOT" --width 640 --height 480 --check
 "$PYTHON_BIN" "$ROOT/scripts/echelonfx_resource_audit.py" --root "$CODEBASE_ROOT" --width 1280 --height 720 --check

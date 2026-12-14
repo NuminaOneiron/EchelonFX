@@ -117,37 +117,10 @@ sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   Addre
 // 1. Adaptive Lens (master enablement, quality)
 // ---------------------------------------------------------------------------
 uniform bool EFX_AL_Enable < ui_category = "Adaptive Lens"; ui_label = "Enable Adaptive Lens"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Adaptive Lens               *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds lens dirt, optical flares, anamorphic streaks,  *\n"
-        "* and vignette using bright scene content.             *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Ambient Dirt: Diffuses bright scene light through *\n"
-        "*    the selected dirt texture.                        *\n"
-        "* 2. Dirt Modulation: Uses the dirt pattern to         *\n"
-        "*    modulate scene and lens light.                    *\n"
-        "* 3. Ghost Flare: Creates displaced ghost images       *\n"
-        "*    around bright light sources.                      *\n"
-        "* 4. Chapman Flare: Adds colored ghost shapes and a    *\n"
-        "*    halo around bright sources.                       *\n"
-        "* 5. Anamorphic Flare: Creates horizontal diffraction  *\n"
-        "*    streaks around intense lights.                    *\n"
-        "* 6. Flare Shafts: Projects radial light shafts from a *\n"
-        "*    tracked bright source.                            *\n"
-        "* 7. Lens Vignette: Applies configurable edge falloff  *\n"
-        "*    with optional animation.                          *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Ghost and Chapman layers share the Flare Sprite      *\n"
-        "* source. Use the module toggles to enable the desired *\n"
-        "* layers.                                              *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = false;
+        "Master switch for lens dirt, optical flares, anamorphic\n"
+        "streaks, light shafts and vignette. When disabled, the lens\n"
+        "contribution and its local post-process overrides are\n"
+        "bypassed; Framework-wide processing remains unchanged.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_AL_Quality < ui_category = "Adaptive Lens"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
@@ -1719,8 +1692,9 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, i
     // count follows the effect's resolved quality tier (Performance 9,
     // Balanced 13 - the reference count, Quality 17, Ultra 21). Higher tiers
     // sample the zoom sequence more densely, smoothing the concentric banding
-    // the coarse tap grid leaves on smooth scenes; Balanced and below keep the
-    // reference count. The per-tap scale law below always divides by the
+    // the coarse tap grid leaves on smooth scenes; Balanced is the 13-tap
+    // reference, while Performance trades density for lower cost. The per-tap
+    // scale law below always divides by the
     // ACTIVE sample count, so each tap's reach toward the tracked source is
     // preserved across tiers and only the sampling density changes.
     const int shaftTaps = (qualityLadder <= 0) ? 9 : ((qualityLadder == 1) ? 13 : ((qualityLadder == 2) ? 17 : 21));
@@ -3910,16 +3884,12 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // (DD-routed) passthrough while a screenshot is captured.
     if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
-    // Pooled control-texel fetches + DD state, resolved BEFORE the master-off
-    // passthrough below: that passthrough routes through the local Debanding
-    // & Dithering stage while Override DD is enabled (the Enable tooltip's
-    // contract), so the DD pair must be available there. The fetch folds into
-    // its consumption condition (bit-identical: the states the skipped
-    // fetches would have resolved are never consumed) - texels 4/5 are
-    // fetched only while Override DD is enabled or a shared DD diagnostic
-    // view is selected, so the disabled-effect no-override frame still skips
-    // them; the resolver itself is pure uniform/texel ALU.
-    const bool ddNeeded = EFX_AL_OverrideDD || (debugMode >= 11 && debugMode <= 13);
+    // Resolve the DD state before the master-off early return so diagnostic
+    // routing stays consistent. Framework texels are read only for a global
+    // diagnostic preview; local Override DD uses its uniforms, and normal
+    // output inherits the Framework's earlier full-screen processing.
+    const bool ddNeeded = !EFX_AL_OverrideDD && EFX_FWActive
+                       && (debugMode >= 11 && debugMode <= 13);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_AL_OverrideDD, EFX_AL_DebandMode, EFX_AL_DebandStrength, EFX_AL_DebandThreshold, EFX_AL_DebandSampling, EFX_AL_DitherMode, EFX_AL_DitherStrength, EFX_AL_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
@@ -3933,26 +3903,16 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // deltas are presence-scaled zeros). Returning the passthrough directly
     // skips the remaining control-texel resolution (texels 3/6/9/10/11 and
     // the grain/CA resolvers) the disabled configuration never consumes; the
-    // DD pair above resolves ahead of this point so the passthrough can honor
-    // the Override DD routing below.
-    // Master-off passthrough. With Override Debanding & Dithering enabled
-    // the local systems apply across this effect's (pass-through) output
-    // exactly as the Enable tooltip documents; with the override OFF the
-    // framework's own full-screen DebandDither pass has already covered
-    // the frame exactly once before any EchelonFX effect runs, so the
-    // composite passes through untouched here.
+    // Master-off passthrough: no lens feature contributes in this state, so
+    // local post-processing overrides are skipped. Framework-wide processing
+    // has already run full-screen before this effect's pass.
     // Any diagnostic view (debugMode != 0, including the framework's global
     // routing) keeps the full path so every view - split screen, depth views,
     // the own diagnostics 6-10 and the DD previews 11-13 - renders exactly as
     // before (views 6-9 report zero fields, view 10 the neutral transmission
     // 1.0, exactly what the gated layer blocks leave them at).
     if (!EFX_AL_Enable && debugMode == 0)
-    {
-        float4 passthrough = src;
-        if (EFX_AL_OverrideDD)
-            passthrough = EFX_Kernel_DebandDitherScoped(passthrough, uv, pos.xy, ddState, debugMode, 11, 1.0);
-        return passthrough;
-    }
+        return src;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AL_OverrideDepth, EFX_AL_DepthLayer, EFX_AL_DepthNear, EFX_AL_DepthFar, EFX_AL_DepthCull, EFX_AL_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_AL_OverrideBlend, EFX_AL_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
     const float opacity = EFX_Kernel_PickF(EFX_AL_OverrideBlend, EFX_AL_Opacity, EFX_FWActive, EFX_FW2.y, EFX_KERNEL_OPACITY);

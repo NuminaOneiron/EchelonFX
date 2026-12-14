@@ -129,6 +129,11 @@ Write-Host "== EchelonFX source-contract and resource-budget validation =="
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $SourceValidator --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
+Write-Host "== Cinematic family controls, override-scope and resource audit =="
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --self-test
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") $CodebaseRoot
+if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $ResourceAuditor --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $ResourceAuditor --root $CodebaseRoot --width 640 --height 480 --check
