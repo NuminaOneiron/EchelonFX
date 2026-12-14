@@ -747,7 +747,8 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             raise ValueError(f"{effect.get('id')}/{t.get('name')}: declare mipLevels or mipChainFactor, not both")
         base_bytes = w * h * d * bpp
         if mip_levels > 1:
-            total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level)) * d * bpp
+            total += sum(max(1, w // (2 ** level)) * max(1, h // (2 ** level))
+                         * max(1, d // (2 ** level)) * bpp
                          for level in range(mip_levels))
         else:
             mip_factor = 1.0
