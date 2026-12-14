@@ -2984,7 +2984,7 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Skipped for the effect-specific diagnostic 6 (its content never reaches the
     // composite).
     float3 caFringe = 0.0.xxx;
-    if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && debugMode != 6)
+    if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && compositeWeight > 0.0 && debugMode != 6)
         caFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, EFX_KERNEL_CA_LENS, caSpread, 0.0);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, compositeWeight, grainDelta + caFringe);
 
@@ -2992,13 +2992,14 @@ float4 EFX_SSR_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         if (EFX_SSR_OverrideDD)
         {
-            // The shared stage is restricted to the areas or regions
-            // where the reflections are active - outside the composite region it
-            // passes through untouched (replacing the former strength-scaling
-            // form, whose proportional fade leaked a residual dither/deband floor
-            // into inactive pixels).
-            float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
-            finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, saturate(compositeWeight)), finalColor.a);
+            // The local stage is evaluated only where reflections contribute;
+            // the weight is applied once at the boundary to preserve the
+            // existing soft edge without running D&D over inactive pixels.
+            if (compositeWeight > 0.0)
+            {
+                float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 7);
+                finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, saturate(compositeWeight)), finalColor.a);
+            }
         }
         else if (debugMode >= 7 && debugMode <= 9)
         {
