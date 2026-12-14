@@ -793,40 +793,41 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
                         : (quality >= 1) ? 2 : 1;
     // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
-    for (int ring = 0; ring < ringCount; ++ring)
+    for (int ring = 0; ring < 5; ++ring)
     {
-
-        const bool diagonal = (ring == 1 || ring == 3);
-        const float diagonalScale = (ring == 1) ? 0.70710678 : 2.6;
-        const float axialScale = (ring == 0) ? 1.0
-                               : (ring == 2) ? 1.8
-                                             : 3.4;
-        const float spatial = (ring == 0) ? 1.0
-                            : (ring == 1) ? 0.85
-                            : (ring == 2) ? 0.45
-                            : (ring == 3) ? 0.28
-                                          : 0.22;
-        [loop]
-        for (int tap = 0; tap < 4; ++tap)
+        if (ring < ringCount)
         {
+            const bool diagonal = (ring == 1 || ring == 3);
+            const float diagonalScale = (ring == 1) ? 0.70710678 : 2.6;
+            const float axialScale = (ring == 0) ? 1.0
+            : (ring == 2) ? 1.8
+            : 3.4;
+            const float spatial = (ring == 0) ? 1.0
+            : (ring == 1) ? 0.85
+            : (ring == 2) ? 0.45
+            : (ring == 3) ? 0.28
+            : 0.22;
+            [loop]
+            for (int tap = 0; tap < 4; ++tap)
+            {
             float2 direction;
             if (diagonal)
             {
-                const float signX = (tap == 1 || tap == 3) ? -1.0 : 1.0;
-                const float signY = (tap >= 2) ? -1.0 : 1.0;
-                direction = float2(signX, signY) * diagonalScale;
+            const float signX = (tap == 1 || tap == 3) ? -1.0 : 1.0;
+            const float signY = (tap >= 2) ? -1.0 : 1.0;
+            direction = float2(signX, signY) * diagonalScale;
             }
             else if (tap == 0)
-                direction = float2(1.0, 0.0) * axialScale;
+            direction = float2(1.0, 0.0) * axialScale;
             else if (tap == 1)
-                direction = float2(-1.0, 0.0) * axialScale;
+            direction = float2(-1.0, 0.0) * axialScale;
             else if (tap == 2)
-                direction = float2(0.0, 1.0) * axialScale;
+            direction = float2(0.0, 1.0) * axialScale;
             else
-                direction = float2(0.0, -1.0) * axialScale;
+            direction = float2(0.0, -1.0) * axialScale;
             EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
+            }
         }
-
     }
 }
 
@@ -1019,29 +1020,30 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
     const int ringCount = (quality >= 3) ? 5 : max(quality + 1, 1);
     // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
-    for (int ring = 0; ring < ringCount; ++ring)
+    for (int ring = 0; ring < 5; ++ring)
     {
-
-        const float radius = (ring <= 1) ? 1.0
-                           : (ring == 2) ? 1.8
-                           : (ring == 3) ? 2.6
-                                         : 3.4;
-        const float phase = (ring == 1 || ring == 3) ? 0.5 : 0.0;
-        const float ringWeight = (ring == 0) ? 1.0
-                               : (ring == 1) ? 0.85
-                               : (ring == 2) ? 0.45
-                               : (ring == 3) ? 0.28
-                                             : 0.22;
-        [loop]
-        for (int i = 0; i < 4; ++i)
+        if (ring < ringCount)
         {
+            const float radius = (ring <= 1) ? 1.0
+            : (ring == 2) ? 1.8
+            : (ring == 3) ? 2.6
+            : 3.4;
+            const float phase = (ring == 1 || ring == 3) ? 0.5 : 0.0;
+            const float ringWeight = (ring == 0) ? 1.0
+            : (ring == 1) ? 0.85
+            : (ring == 2) ? 0.45
+            : (ring == 3) ? 0.28
+            : 0.22;
+            [loop]
+            for (int i = 0; i < 4; ++i)
+            {
             const float theta = TWO_PI * ((float)i + phase) / 4.0;
             float2 dir = float2(cos(theta), sin(theta)) * radius;
             dir = float2(dir.x * rot.x - dir.y * rot.y,
-                         dir.x * rot.y + dir.y * rot.x);
+            dir.x * rot.y + dir.y * rot.x);
             EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
+            }
         }
-
     }
 }
 
