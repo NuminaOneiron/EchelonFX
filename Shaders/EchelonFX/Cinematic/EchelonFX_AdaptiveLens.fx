@@ -193,9 +193,9 @@ uniform bool EFX_AL_UseAmbientDirt < ui_category = "Lens Dirt"; ui_label = "Enab
         "flares interact with the grime."; > = false;
 
 uniform int EFX_AL_AmbientDirtTexture < ui_category = "Lens Dirt"; ui_label = "Dirt Texture"; ui_type = "combo"; ui_items = EFX_CATALOG_DIRT_ITEMS; ui_tooltip =
-        "Texture used by the ambient dirt pathway. Built-in\n"
-        "textures appear first, followed by available EchelonFX\n"
-        "lens-dirt assets."; > = 0;
+        "Texture used by the ambient dirt pathway. Built-in textures\n"
+        "appear first, followed by available\n"
+        "EchelonFX lens-dirt assets."; > = 0;
 
 uniform float EFX_AL_AmbientDirtCoverage < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Dirt"; ui_label = "Coverage"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "The ambient layer's dirt coverage multiplier: scales the\n"

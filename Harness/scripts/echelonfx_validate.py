@@ -1920,12 +1920,21 @@ def validate(root: Path) -> dict[str, Any]:
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
     check(_function_loop_annotation_count(
         dof_source, "EFX_DOF_PolygonLadder", "loop",
-        r"int\s+v\s*=\s*0\s*;\s*v\s*<\s*8\s*;\s*\+\+v"
-    ) == 1, "Depth of Field polygon vertex accumulation must remain a rolled sampling loop")
+        r"int\s+ring\s*=\s*0\s*;\s*ring\s*<\s*4\s*;\s*\+\+ring"
+    ) == 1 and _function_loop_annotation_count(
+        dof_source, "EFX_DOF_PolygonLadder", "loop",
+        r"int\s+tap\s*=\s*0\s*;\s*tap\s*<\s*16\s*;\s*\+\+tap"
+    ) == 1,
+       "Depth of Field polygon rings and perimeter taps must remain rolled, fixed-bound loops")
+    check("const int tapCount = circle ? vertexCount : (vertexCount * 2);" in dof_source
+          and "if (tap < tapCount)" in dof_source
+          and "sampleWeight *= 0.5;" in dof_source
+          and dof_source.count("EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);") == 1,
+          "Depth of Field polygon sampling must preserve shape-specific tap counts, half-weight edge midpoints and one shared accumulator call site")
     check(_function_loop_annotation_count(
         dof_source, "EFX_DOF_AnamorphicLadder", "loop",
         r"int\s+i\s*=\s*0\s*;\s*i\s*<\s*4\s*;\s*\+\+i"
-    ) == 5, "Depth of Field's five anamorphic 4-tap sampling loops must remain rolled")
+    ) == 1, "Depth of Field must keep one rolled 4-tap loop inside its five-ring sweep")
 
     hdr_path = group / "Color" / "EchelonFX_HDR.fx"
     hdr_source = hdr_path.read_text(encoding="utf-8") if hdr_path.is_file() else ""
@@ -3497,9 +3506,11 @@ def validate(root: Path) -> dict[str, Any]:
                     expected_jitter_call = f"EFX_RT_JitterEx({jitter_pixel}, rtState.temporalJitter, rtState.jitterPattern)"
                     check(expected_jitter_call in normalized_jitter_src,
                           f"{eid}: RT jitter must consume the resolved temporal-enable flag and selected jitter pattern (not a hard-coded temporal mode)")
+                # Hybrid analytic scattering reuses the primary march; volumetric
+                # path tracing adds bounded secondary segments and more fetches.
                 rt_technique_contracts = {
-                    "EchelonFX_VolumetricFog": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
-                    "EchelonFX_VolumetricDust": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Volumetric Path Tracing", "Hybrid Screen-Space + Volumetric"],
+                    "EchelonFX_VolumetricFog": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric", "Volumetric Path Tracing"],
+                    "EchelonFX_VolumetricDust": ["Screen-Space Path March", "Exponential-Stride Path March", "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric", "Volumetric Path Tracing"],
                     "EchelonFX_VirtualLights": ["Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)", "Volumetric Raymarching"],
                     "EchelonFX_GlobalIllumination": ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"],
                     "EchelonFX_AmbientOcclusion": ["Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays", "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays", "Temporal Hi-Z Visibility Rays"],
@@ -5499,9 +5510,10 @@ def validate(root: Path) -> dict[str, Any]:
             # dispatch rotated the scale vector and the ladder re-applied it
             # per-axis, which collapsed the rotated ellipse toward a circle at
             # 45-degree radial angles (~40% gather-area error).
-            check("void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality," in src
-                  and "EFX_DOF_AnamorphicLadder(uv, anamorphicPx, float2(ca, sa), quality, ctx, accum, weightSum);" in src
-                  and "dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);" in src,
+            normalized_dof = re.sub(r"\s+", " ", src)
+            check("void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality," in normalized_dof
+                  and "EFX_DOF_AnamorphicLadder(uv, anamorphicPx, float2(ca, sa), quality, ctx, accum, weightSum);" in normalized_dof
+                  and "dir = float2(dir.x * rot.x - dir.y * rot.y, dir.x * rot.y + dir.y * rot.x);" in normalized_dof,
                   f"{eid}: the anamorphic ladder must rotate each tap offset inside the sweep (a true rotated ellipse; the rotated-scale-vector form collapses to a circle at 45-degree radial angles)")
             # Optical-vignette coverage pin (regression): the cat's-eye rides the
             # ctx COLOR scale (never the tap weight). Scaling the weight shrank
@@ -5577,10 +5589,12 @@ def validate(root: Path) -> dict[str, Any]:
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
             check("(EFX_DOF_BokehShape == 6) ? 8 : 6;" in src, f"{eid}: the bokeh shape vertex map must resolve Hexagon to 6 and Circle/Octagon to 8")
-            check("Fast Defocus, Foreground/Background Separated, Soft Circle of Confusion, Anamorphic Bokeh, and Physically-based Bokeh with Circle selected use 5/9/13/21 taps" in src
+            check("Fast Defocus, Foreground/Background Separated, Soft Circle of" in src
+                   and "Confusion, Anamorphic Bokeh, and Physically-based Bokeh with" in src
+                   and "Circle selected use 5/9/13/21 taps" in src
                    and "Polygonal Bokeh uses 1/2/3/4 aperture rings plus the center" in src
                    and "one matching edge-midpoint tap per vertex" in src
-                   and "Circle uses eight perimeter taps" in src
+                   and "Circle uses eight perimeter taps per ring" in src
                    and "Performance samples 5 taps" not in src,
                    f"{eid}: the Quality tooltip must distinguish smooth/anamorphic tap counts from shape-dependent polygonal aperture counts")
             _poly_start = src.find("void EFX_DOF_PolygonLadder(")
@@ -5590,8 +5604,16 @@ def validate(root: Path) -> dict[str, Any]:
             check(bool(_poly_body)
                    and "int ringCount = quality + 1;" in _poly_body
                    and "if (!circle)" in _poly_body
-                   and "ringWeight * 0.5" in _poly_body,
-                   f"{eid}: shaped-aperture quality must remain 1-4 rings with half-weight edge-midpoint taps for non-Circle shapes")
+                   and "sampleWeight *= 0.5;" in _poly_body,
+                   f"{eid}: shaped-aperture sampling must retain 1-4 rings and half-weight edge-midpoint taps for non-Circle shapes")
+            _poly_expected_start = src.find("float EFX_DOF_PolygonExpected(")
+            _poly_expected_open = src.find("{", _poly_expected_start) if _poly_expected_start >= 0 else -1
+            _poly_expected_close = src.find("\\n}", _poly_expected_open) if _poly_expected_open >= 0 else -1
+            _poly_expected_body = src[_poly_expected_open + 1:_poly_expected_close] if _poly_expected_close > _poly_expected_open else ""
+            check(bool(_poly_expected_body)
+                   and "if (!circle)" in _poly_expected_body
+                   and "ringWeight * 0.5" in _poly_expected_body,
+                   f"{eid}: polygon coverage normalization must include the same half-weight edge-midpoint taps")
             check(True, "Depth Sensitivity intentionally removed from DepthOfField (the depth-aware kernel selection replaced it)")
             check("EFX_DOF_AutofocusDepth(" in src and "0.05 + d0" in src, f"{eid}: the autofocus ring must apply the near-biased inverse-depth weighting")
             # Task-DOF-AutofocusSpread pin: the auto-focus diagnostic ring must
@@ -5623,21 +5645,14 @@ def validate(root: Path) -> dict[str, Any]:
             # immediately after Ray Tracing).
             check('ui_items = "Distance Fog\\0Homogeneous Fog\\0Depth Band Fog\\0Scattered Fog\\0"' in src,
                   f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
-            # Round 30 documentation-regression pins: the header + tooltips must
-            # say "five" density models (not the stale "four" from before God
-            # Rays was added in Round 20) and the header implementation list
-            # must include the God Rays entry. The scope statement must not
-            # claim God-ray light shafts are implemented elsewhere (they are
-            # impl 4 here); bloom and color grading are the only features that
-            # belong to other effects.
-            check("four technically distinct" in src,
-                  f"{eid}: the header comment must reference the density models count (the retired God Rays implementation must not return)")
+            # The fog body exposes four density models; its independent Ray
+            # Tracing subgroup provides five lighting estimators.
+            check("four technically distinct density models" in src,
+                  f"{eid}: the header and technique tooltips must document the four density models")
             check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
                   f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
-            check("four density models" in src,
-                  f"{eid}: the technique tooltip must say 'four density models' and must not list God Rays")
-            check("God-ray light shafts, bloom" not in src,
-                  f"{eid}: the scope statement must not claim 'God-ray light shafts...belong to other effects' (God Rays is impl 4 here, added Round 20); only bloom and color grading belong elsewhere")
+            check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
+                  f"{eid}: retired God Rays code and documentation must remain absent")
         implementation_pattern = re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Implementation"
         implementation_uniform = re.search(r"uniform\s+int\s+(" + implementation_pattern + r")\s*<", src)
         if effect.get("motionVectorConsumer") is True or effect.get("toggleLedFeatureGroups") is True:

@@ -78,8 +78,8 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
         "*                                                      *\n"
         "********************************************************\n"
         "* Description:                                         *\n"
-        "* Renders depth-aware atmospheric fog with selectable  *\n"
-        "* density models and light scattering.                 *\n"
+        "* Uses four technically distinct density models.       *\n"
+        "* Ray-traced lighting is a separate additive layer.     *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
         "* 1. Distance Fog: Uses exponential extinction over    *\n"
@@ -93,7 +93,7 @@ uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = 
         "* 5. Screen-Space Path March: Uses uniform             *\n"
         "*    depth-tested steps along the view ray.            *\n"
         "* 6. Exponential-Stride Path March: Places shorter     *\n"
-        "*    steps near the ray origin and longer steps farthe *\n"
+        "*    steps near the ray origin and longer steps farther *\n"
         "*    away.                                             *\n"
         "* 7. Long-Range Scatter Rays: Extends scattering reach *\n"
         "*    with a reduced ray budget.                        *\n"
@@ -116,7 +116,7 @@ uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Qualit
         "(higher tiers gather more light at a proportionally higher\n"
         "sample cost). The Ray Tracing layer scales its ray/step\n"
         "budgets through the same ladder (rays 2/2/3/4, steps\n"
-        "3/4/6/8).\n"
+        "3/4/6/8). Global follows Framework Quality.\n"
         ""; > = 1;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -208,7 +208,7 @@ uniform float EFX_Fog_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric
         "The shared radius, in screen pixels, used by every fog\n"
         "implementation. Scattered Fog: the radius of the spiral\n"
         "gather disk around each pixel (larger radii diffuse light\n"
-        "from farther sources into the fog at a proportionally\n"
+        "from fartherr sources into the fog at a proportionally\n"
         "higher sample cost).\n"
         ""; > = 24.0;
 
@@ -1890,8 +1890,8 @@ technique EchelonFX_VolumetricFog <
         "*                                                      *\n"
         "********************************************************\n"
         "* Description:                                         *\n"
-        "* Renders depth-aware atmospheric fog with selectable  *\n"
-        "* density models and light scattering.                 *\n"
+        "* Uses four technically distinct density models.       *\n"
+        "* Ray-traced lighting is a separate additive layer.     *\n"
         "*                                                      *\n"
         "* Implementations:                                     *\n"
         "* 1. Distance Fog: Uses exponential extinction over    *\n"
@@ -1905,7 +1905,7 @@ technique EchelonFX_VolumetricFog <
         "* 5. Screen-Space Path March: Uses uniform             *\n"
         "*    depth-tested steps along the view ray.            *\n"
         "* 6. Exponential-Stride Path March: Places shorter     *\n"
-        "*    steps near the ray origin and longer steps farthe *\n"
+        "*    steps near the ray origin and longer steps farther *\n"
         "*    away.                                             *\n"
         "* 7. Long-Range Scatter Rays: Extends scattering reach *\n"
         "*    with a reduced ray budget.                        *\n"
