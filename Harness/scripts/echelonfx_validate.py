@@ -1931,6 +1931,14 @@ def validate(root: Path) -> dict[str, Any]:
           and "sampleWeight *= 0.5;" in dof_source
           and dof_source.count("EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);") == 1,
           "Depth of Field polygon sampling must preserve shape-specific tap counts, half-weight edge midpoints and one shared accumulator call site")
+    polygon_body = _function_body_text(dof_source, "EFX_DOF_PolygonLadder") or ""
+    check(
+        "floor((float)tap * 0.5)" in polygon_body
+        and "frac((float)tap * 0.5)" in polygon_body
+        and "tap >> 1" not in polygon_body
+        and "tap & 1" not in polygon_body,
+        "Depth of Field polygon indexing must avoid SM4-only integer bitwise operators for D3D9/SM3 portability",
+    )
     anamorphic_body = _function_body_text(dof_source, "EFX_DOF_AnamorphicLadder") or ""
     check(
         "px *= (quality >= 3) ? (1.0 / 3.4)" in anamorphic_body

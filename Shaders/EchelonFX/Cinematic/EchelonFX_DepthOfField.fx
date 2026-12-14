@@ -975,14 +975,16 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
             {
                 if (tap < tapCount)
                 {
-                    const int vertex = circle ? tap : (tap >> 1);
-                    const bool edgeMidpoint = !circle && ((tap & 1) != 0);
-                    const float angle = rotation + TWO_PI * ((float)vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
+                    // Use floating index math so the polygon path remains
+                    // available to D3D9/SM3, which has no integer bitwise ALU.
+                    const float vertex = circle ? (float)tap : floor((float)tap * 0.5);
+                    const bool edgeMidpoint = !circle && (frac((float)tap * 0.5) > 0.0);
+                    const float angle = rotation + TWO_PI * (vertex + (circle ? 0.5 : 0.0)) / (float)vertexCount;
                     float2 sampleUV;
                     float sampleWeight = ringWeight;
                     if (edgeMidpoint)
                     {
-                        const float nextAngle = rotation + TWO_PI * (float)(vertex + 1) / (float)vertexCount;
+                        const float nextAngle = rotation + TWO_PI * (vertex + 1.0) / (float)vertexCount;
                         const float midAngle = (angle + nextAngle) * 0.5;
                         const float apothem = ringFraction * apothemCos;
                         sampleUV = uv + px * (float2(cos(midAngle), sin(midAngle)) * apothem);
