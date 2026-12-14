@@ -188,7 +188,7 @@ def decode_ui_string_expression(expression: str) -> str:
     decoded = []
     for piece in pieces:
         decoded.append(
-            piece.replace(r"\\n", "\n").replace(r'\\"', '"').replace(r"\\\\", "\\")
+            piece.replace(r"\n", "\n").replace(r'\"', '"').replace(r"\\", "\\")
         )
     return "".join(decoded)
 
@@ -197,13 +197,13 @@ def technique_tooltip_text(source: str, technique_name: str) -> str:
     """Read the rendered tooltip text from one technique metadata block."""
     code = strip_comments(source)
     match = re.search(
-        r"\\btechnique\\s+" + re.escape(technique_name) + r"\\s*<(?P<meta>.*?)>",
+        r"technique\s+" + re.escape(technique_name) + r"\s*<(?P<meta>.*?)>",
         code, re.S,
     )
     if not match:
         return ""
     tooltip = re.search(
-        r'\\bui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+        r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
         match.group("meta"), re.S,
     )
     return decode_ui_string_expression(tooltip.group(1)) if tooltip else ""
@@ -215,7 +215,7 @@ def uniform_tooltip_text(source: str, uniform_name: str, kind: str = "float") ->
     if declaration is None:
         return ""
     tooltip = re.search(
-        r'\\bui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+        r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
         declaration[0], re.S,
     )
     return decode_ui_string_expression(tooltip.group(1)) if tooltip else ""
@@ -594,7 +594,7 @@ def self_test() -> int:
     expect(technique_passes(sample, "TEST") == ["First", "Second"], "technique pass parser")
     tooltip_sample = r'''
         technique TEST_TOOLTIP <
-            ui_tooltip = "First concise line\\n" "Second concise line";
+            ui_tooltip = "First concise line\n" "Second concise line";
         > { pass Only { PixelShader = MainPS; } }
     '''
     expect(technique_tooltip_text(tooltip_sample, "TEST_TOOLTIP") ==
