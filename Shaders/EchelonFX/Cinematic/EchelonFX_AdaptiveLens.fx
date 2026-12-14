@@ -92,8 +92,18 @@ texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; For
 
 sampler EFX_AL_AlInSampler   { Texture = EFX_AL_AlInTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AlOutSampler  { Texture = EFX_AL_AlOutTex; AddressU = Clamp; AddressV = Clamp; };
-sampler EFX_AL_Flare1Sampler { Texture = EFX_AL_FlareTex1; AddressU = Clamp; AddressV = Clamp; };
-sampler EFX_AL_Flare2Sampler { Texture = EFX_AL_FlareTex2; AddressU = Clamp; AddressV = Clamp; };
+sampler EFX_AL_Flare1Sampler
+{
+    Texture = EFX_AL_FlareTex1;
+    AddressU = Clamp; AddressV = Clamp;
+    MinFilter = LINEAR; MagFilter = LINEAR;
+};
+sampler EFX_AL_Flare2Sampler
+{
+    Texture = EFX_AL_FlareTex2;
+    AddressU = Clamp; AddressV = Clamp;
+    MinFilter = LINEAR; MagFilter = LINEAR;
+};
 sampler EFX_AL_AnamASampler  { Texture = EFX_AL_AnamTexA; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AnamBSampler  { Texture = EFX_AL_AnamTexB; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    AddressU = Clamp; AddressV = Clamp; };
@@ -2193,32 +2203,41 @@ void EFX_AL_AlVGB(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out flo
 // both flare blur passes (at the verbatim mult 2 — the per-category
 // softness lives inside each category's own shaping, not in the shared
 // diffusion).
+// The 21-tap symmetric Gaussian, evaluated with bilinear tap pairing.
+// Each adjacent positive/negative pair is represented by one linear sample
+// at its weight centroid. The paired weights and offsets reproduce the same
+// discrete kernel while reducing each axis from 21 texture reads to 11.
+// Linear filtering is explicit on both flare samplers above; clamp addressing
+// preserves the original edge behavior for taps outside the image.
 float4 EFX_AL_GaussBlur22(float2 coord, sampler tex, float mult, bool isBlurVert)
 {
-    float4 sum = 0;
-    float2 axis = isBlurVert ? float2(0, 1) : float2(1, 0);
-
-    const float weight[11] = {
-        0.082607,
-        0.080977,
-        0.076276,
-        0.069041,
-        0.060049,
-        0.050187,
-        0.040306,
-        0.031105,
-        0.023066,
-        0.016436,
-        0.011254
+    const float blurOffsets[6] = {
+        0.0,
+        1.48505275,
+        3.46517159,
+        5.44540462,
+        7.42579978,
+        9.40642831
     };
+    const float blurWeights[6] = {
+        0.082607,
+        0.157253,
+        0.129090,
+        0.090493,
+        0.054171,
+        0.027690
+    };
+    const float2 axis = isBlurVert ? float2(0.0, 1.0) : float2(1.0, 0.0);
+    const float2 texelStep = axis * (ReShade::PixelSize * mult);
 
-    [loop]
-    for (int i = -10; i < 11; i++)
+    float4 sum = tex2Dlod(tex, float4(coord, 0.0, 0.0)) * blurWeights[0];
+    [unroll]
+    for (int i = 1; i < 6; ++i)
     {
-        float currweight = weight[abs(i)];
-        sum += tex2Dlod(tex, float4(coord.xy + axis.xy * (float)i * ReShade::PixelSize * mult, 0, 0)) * currweight;
+        const float2 offset = texelStep * blurOffsets[i];
+        sum += (tex2Dlod(tex, float4(coord + offset, 0.0, 0.0))
+              + tex2Dlod(tex, float4(coord - offset, 0.0, 0.0))) * blurWeights[i];
     }
-
     return sum;
 }
 
