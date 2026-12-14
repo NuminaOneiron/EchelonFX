@@ -240,8 +240,8 @@ def metadata_string(metadata: str, key: str) -> str:
 def metadata_number(metadata: str, key: str) -> float | None:
     """Read a numeric ReShade metadata value such as ui_min or ui_step."""
     match = re.search(
-        r"\\b" + re.escape(key) + r"\\s*=\\s*"
-        r"([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?)",
+        r"\b" + re.escape(key) + r"\s*=\s*"
+        r"([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)",
         metadata,
     )
     return float(match.group(1)) if match else None
@@ -411,7 +411,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         }
         unreferenced_controls = [
             uniform for uniform in functional_controls
-            if len(re.findall(r"\\b" + re.escape(uniform) + r"\\b", code)) <= 1
+            if len(re.findall(r"\b" + re.escape(uniform) + r"\b", code)) <= 1
         ]
         check(
             not unreferenced_controls,
@@ -429,7 +429,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             if step is not None and step <= 0.0:
                 numeric_control_issues.append((uniform, "ui_step must be positive"))
             if minimum is not None and maximum is not None:
-                if re.fullmatch(r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?", default):
+                if re.fullmatch(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", default):
                     value = float(default)
                     if value < minimum or value > maximum:
                         numeric_control_issues.append(
