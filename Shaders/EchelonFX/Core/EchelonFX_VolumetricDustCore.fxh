@@ -175,20 +175,18 @@ float EFX_VCore_OpacityFromTransmittance(float transmittance)
 
 
 // Apply the shared color post-process chain independently to haze and motes.
-// Ambient response modulates the resolved element palette by cached environment
-// chroma and luminance; it does not replace the palette with averaged scene RGB.
-// The ordered chain is chroma adaptation, ambient modulation, atmospheric tint,
-// scattering tint and saturation.
-// colorAdaptation:  the element's Color Adaptation control in [0,1].
-// envChroma:        the shared dominant-light chromaticity estimate.
-// ambientChroma:    cached ambient RGB divided by its Rec.709 luminance.
-// ambientLuma:      cached ambient estimate's Rec.709 luminance.
+// Ambient response modulates the resolved element palette using one cached
+// environment signal. The ordered stages are chroma adaptation, ambient
+// modulation, atmospheric tint, scattering tint and saturation.
+// colorAdaptation: the element's Color Adaptation control in [0,1].
+// envChroma: the shared dominant-light chromaticity estimate.
+// ambientModifier: cached ambient chroma scaled by bounded illumination.
 // atmosphericTint: the element's Atmospheric Tint control in [0,1].
-// depth:            the atmospheric tint's depth coordinate.
+// depth: the atmospheric tint's depth coordinate.
 
 void EFX_VCore_ApplyColorPostProcess(
     inout float3 dustColor, float3 dustLight,
-    float3 ambientChroma, float ambientLuma,
+    float3 ambientModifier,
     float saturation, float colorScattering, float ambientColorResponse,
     float colorAdaptation = 0.0, float3 envChroma = 1.0.xxx,
     float atmosphericTint = 0.0, float depth = 0.0)
@@ -200,11 +198,10 @@ void EFX_VCore_ApplyColorPostProcess(
 
     [flatten] if (ambientColorResponse > 0.0)
     {
-        // Keep the element's resolved palette while re-weighting it by ambient
-        // chroma and illumination. The caller shares one cached estimate between
-        // active haze and motes, so no extra texture reads occur here.
-        const float3 ambientField = saturate(
-            dustColor * ambientChroma * saturate(0.5 + ambientLuma));
+        // Keep the resolved element palette while re-weighting it by the
+        // cached ambient signal. The caller computes this modifier once for
+        // both active elements, so this stage needs only one RGB multiply.
+        const float3 ambientField = saturate(dustColor * ambientModifier);
         dustColor = lerp(dustColor, ambientField, saturate(ambientColorResponse));
     }
 

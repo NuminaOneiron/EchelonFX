@@ -724,22 +724,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     color_helper_start = dust_core.find("void EFX_VCore_ApplyColorPostProcess(")
     color_helper_body = braced_body(dust_core, color_helper_start) if color_helper_start >= 0 else ""
     check(
-        "float3 ambientChroma, float ambientLuma" in dust_core[color_helper_start:color_helper_start + 420]
-        and "const float3 ambientField = saturate(" in color_helper_body
-        and "dustColor * ambientChroma * saturate(0.5 + ambientLuma)" in color_helper_body
+        "float3 ambientModifier" in dust_core[color_helper_start:color_helper_start + 420]
+        and "const float3 ambientField = saturate(dustColor * ambientModifier);" in color_helper_body
         and "dustColor = lerp(dustColor, ambientField, saturate(ambientColorResponse));" in color_helper_body
         and "EFX_VCore_AmbientColor(" not in color_helper_body,
-        "Dust ambient response must preserve its element palette and modulate it with cached ambient chroma/luminance",
+        "Dust ambient response must preserve the element palette with a caller-cached ambient modifier",
     )
     check(
         dust.count("EFX_VCore_AmbientColor(uv, src.rgb, 3.0)") == 1
         and "const float3 ambientEstimate = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);" in dust
-        and "dustAmbientLuma = EFX_Luma(ambientEstimate);" in dust
-        and "dustAmbientChroma = ambientEstimate * rcp(max(dustAmbientLuma, EFX_EPSILON));" in dust
+        and "const float ambientLuma = EFX_Luma(ambientEstimate);" in dust
+        and "const float ambientGain = rcp(max(ambientLuma, EFX_EPSILON))" in dust
+        and "saturate(0.5 + ambientLuma);" in dust
+        and "dustAmbientModifier = ambientEstimate * ambientGain;" in dust
         and "anyAmbientColorResponse" in dust
         and "hazeColorActive" in dust and "moteColorActive" in dust
         and "const bool elementActive = isHaze ? hazeColorActive : moteColorActive;" in dust,
-        "Dust must cache one normalized ambient estimate for active elements and skip inactive-element color processing",
+        "Dust must build one cached ambient modifier for active elements and skip inactive color processing",
     )
 
     try:
