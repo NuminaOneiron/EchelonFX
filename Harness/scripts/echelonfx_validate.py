@@ -394,9 +394,11 @@ def annotation_findings() -> list[str]:
             # against the algorithm-specific shader ladders.
             policy_item = policy_by_id.get(eid, {})
             prefix = str(effect.get("uniformPrefix") or "")
-            implementation_name = prefix + "Implementation"
+            implementation_name = prefix + ("RTImplementation" if eid == "EchelonFX_VirtualLights" else "Implementation")
             quality_name = prefix + "Quality"
-            check(selector_items(src, implementation_name) == effect.get("algorithms"),
+            expected_implementations = (effect.get("rayTracing", {}).get("implementations", [])
+                                         if eid == "EchelonFX_VirtualLights" else effect.get("algorithms"))
+            check(selector_items(src, implementation_name) == expected_implementations,
                   f"{eid}: Implementation selector order must exactly match the catalogued basic-to-advanced algorithm order")
             check(selector_items(src, quality_name) == EXPECTED_PROFILES,
                   f"{eid}: Quality selector must expose Performance, Balanced, Quality, Ultra and Global in that order")
