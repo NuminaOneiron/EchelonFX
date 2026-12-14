@@ -782,16 +782,12 @@ float EFX_DOF_LadderExpected(int quality)
 // field radius and any anamorphic stretch.
 void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
-    // The quality ladder is five four-tap rings. Encode the original pattern
-    // as ring data so FXC sees one EFX_DOF_Accumulate call site rather than
-    // twenty copies of its inlined color/depth sampling and weighting path.
-    // Traversal order remains axial, diagonal, dilated axial, wide diagonal,
-    // then outer axial.
+    // Five statically bounded, explicitly rolled rings keep one accumulator
+    // call site and avoid expanding its inlined color/depth sampling tree.
     px *= (quality >= 3) ? (1.0 / 3.677) : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
     const int ringCount = (quality >= 3) ? 5
                         : (quality >= 2) ? 3
                         : (quality >= 1) ? 2 : 1;
-    // Bound by the selected quality tier; inactive rings are not iterated.
     [loop]
     for (int ring = 0; ring < 5; ++ring)
     {
@@ -800,32 +796,33 @@ void EFX_DOF_Ladder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, ino
             const bool diagonal = (ring == 1 || ring == 3);
             const float diagonalScale = (ring == 1) ? 0.70710678 : 2.6;
             const float axialScale = (ring == 0) ? 1.0
-            : (ring == 2) ? 1.8
-            : 3.4;
+                                   : (ring == 2) ? 1.8
+                                                 : 3.4;
             const float spatial = (ring == 0) ? 1.0
-            : (ring == 1) ? 0.85
-            : (ring == 2) ? 0.45
-            : (ring == 3) ? 0.28
-            : 0.22;
+                                : (ring == 1) ? 0.85
+                                : (ring == 2) ? 0.45
+                                : (ring == 3) ? 0.28
+                                              : 0.22;
             [loop]
             for (int tap = 0; tap < 4; ++tap)
             {
-            float2 direction;
-            if (diagonal)
-            {
-            const float signX = (tap == 1 || tap == 3) ? -1.0 : 1.0;
-            const float signY = (tap >= 2) ? -1.0 : 1.0;
-            direction = float2(signX, signY) * diagonalScale;
-            }
-            else if (tap == 0)
-            direction = float2(1.0, 0.0) * axialScale;
-            else if (tap == 1)
-            direction = float2(-1.0, 0.0) * axialScale;
-            else if (tap == 2)
-            direction = float2(0.0, 1.0) * axialScale;
-            else
-            direction = float2(0.0, -1.0) * axialScale;
-            EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
+                float2 direction;
+                if (diagonal)
+                {
+                    const float signX = (tap == 1 || tap == 3) ? -1.0 : 1.0;
+                    const float signY = (tap >= 2) ? -1.0 : 1.0;
+                    direction = float2(signX, signY) * diagonalScale;
+                }
+                else if (tap == 0)
+                    direction = float2(1.0, 0.0) * axialScale;
+                else if (tap == 1)
+                    direction = float2(-1.0, 0.0) * axialScale;
+                else if (tap == 2)
+                    direction = float2(0.0, 1.0) * axialScale;
+                else
+                    direction = float2(0.0, -1.0) * axialScale;
+
+                EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);
             }
         }
     }
@@ -1008,40 +1005,36 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
 {
     const float TWO_PI = 6.2831853;
     // Keep the maximum elliptical radius fixed as quality adds wider rings.
-    // Unlike the standard axial/diagonal ladder, the anamorphic sweep's
-    // outer ring is a true radius of 3.4, not a diagonal 3.677 offset.
-    // Therefore the high-tier scale uses 1 / 3.4; the quality tier changes
-    // sampling density, not the apparent defocus size.
+    // The tier changes sample density without changing apparent defocus size.
     px *= (quality >= 3) ? (1.0 / 3.4)
          : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
-    // Encode all quality rings as parameters in one rolled loop. FXC sees one
-    // EFX_DOF_Accumulate call site instead of five inlined sampling trees.
-    // Ring/tap order, coordinates, and weights remain unchanged.
     const int ringCount = (quality >= 3) ? 5 : max(quality + 1, 1);
-    // Bound by the selected quality tier; inactive rings are not iterated.
+
+    // A fixed rolled bound keeps the trigonometric gather at one accumulator
+    // call site; the guard selects the rings for the resolved quality tier.
     [loop]
     for (int ring = 0; ring < 5; ++ring)
     {
         if (ring < ringCount)
         {
             const float radius = (ring <= 1) ? 1.0
-            : (ring == 2) ? 1.8
-            : (ring == 3) ? 2.6
-            : 3.4;
+                               : (ring == 2) ? 1.8
+                               : (ring == 3) ? 2.6
+                                             : 3.4;
             const float phase = (ring == 1 || ring == 3) ? 0.5 : 0.0;
             const float ringWeight = (ring == 0) ? 1.0
-            : (ring == 1) ? 0.85
-            : (ring == 2) ? 0.45
-            : (ring == 3) ? 0.28
-            : 0.22;
+                                   : (ring == 1) ? 0.85
+                                   : (ring == 2) ? 0.45
+                                   : (ring == 3) ? 0.28
+                                                 : 0.22;
             [loop]
             for (int i = 0; i < 4; ++i)
             {
-            const float theta = TWO_PI * ((float)i + phase) / 4.0;
-            float2 dir = float2(cos(theta), sin(theta)) * radius;
-            dir = float2(dir.x * rot.x - dir.y * rot.y,
-            dir.x * rot.y + dir.y * rot.x);
-            EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
+                const float theta = TWO_PI * ((float)i + phase) / 4.0;
+                float2 dir = float2(cos(theta), sin(theta)) * radius;
+                dir = float2(dir.x * rot.x - dir.y * rot.y,
+                             dir.x * rot.y + dir.y * rot.x);
+                EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);
             }
         }
     }
