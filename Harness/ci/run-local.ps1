@@ -116,6 +116,11 @@ $CodebaseRoot = Split-Path -Parent $Root
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $CatalogTool --root $CodebaseRoot --check
 if ($LASTEXITCODE -ne 0) { exit 1 }
+Write-Host "== Cinematic family controls, override-scope and resource audit =="
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --self-test
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") $CodebaseRoot
+if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== EchelonFX source-contract and resource-budget validation =="
 # Full source-contract mode FIRST (the full check set pinning Shaders/EchelonFX
 # against effect-catalog.json - the mode that catches source/catalog drift;
@@ -128,11 +133,6 @@ Write-Host "== EchelonFX source-contract and resource-budget validation =="
 & $PythonCommand.Source @PythonPrefix $SourceValidator $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $SourceValidator --self-test
-if ($LASTEXITCODE -ne 0) { exit 1 }
-Write-Host "== Cinematic family controls, override-scope and resource audit =="
-& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --self-test
-if ($LASTEXITCODE -ne 0) { exit 1 }
-& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $ResourceAuditor --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
