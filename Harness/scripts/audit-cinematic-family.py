@@ -512,15 +512,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             polygon_body = braced_body(code, polygon_start) if polygon_start >= 0 else ""
             anamorphic_body = braced_body(code, anamorphic_start) if anamorphic_start >= 0 else ""
             check(
-                "for (int ring = 0; ring < ringCount; ++ring)" in ladder_body
-                and "if (ring < ringCount)" not in ladder_body
+                "[loop]\\n    for (int ring = 0; ring < 5; ++ring)" in ladder_body
+                and "if (ring < ringCount)" in ladder_body
+                and "EFX_DOF_Accumulate(uv + px * direction, spatial, ctx, accum, weightSum);" in ladder_body
                 and "[loop]\\n    for (int ring = 0; ring < 4; ++ring)" in polygon_body
                 and "if (ring < ringCount)" in polygon_body
                 and "[loop]\\n            for (int tap = 0; tap < 16; ++tap)" in polygon_body
                 and "if (tap < tapCount)" in polygon_body
-                and "for (int ring = 0; ring < ringCount; ++ring)" in anamorphic_body
-                and "if (ring < ringCount)" not in anamorphic_body,
-                "Depth of Field ladders must bound simple gathers by quality while retaining FXC-safe rolled polygon loops",
+                and "[loop]\\n    for (int ring = 0; ring < 5; ++ring)" in anamorphic_body
+                and "if (ring < ringCount)" in anamorphic_body
+                and "EFX_DOF_Accumulate(uv + px * dir, ringWeight, ctx, accum, weightSum);" in anamorphic_body,
+                "Depth of Field gather ladders must keep bounded rolled loops and one accumulator call site for FXC compatibility",
             )
 
         resource_entry = policies.get("EchelonFX_" + name)
