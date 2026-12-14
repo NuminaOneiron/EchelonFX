@@ -5544,11 +5544,14 @@ def validate(root: Path) -> dict[str, Any]:
             # 'CA scales with the CoC' contract).
             check("float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;" in src,
                   f"{eid}: the CA gate must fold the defocus presence exactly once through fringeGate, with the far-field ramp speed read from the CA Far-Field Cutoff control (the formerly fixed 8.0 constant; the old fringeGate x depthScope x dofPresence stack attenuated the fringe as the 4th/5th power of the defocus signal)")
-            # DD diagnostic-view scope pin (regression): the shared DD diagnostic
-            # views render the full preview under the override too (the former
-            # dofPresence lerp mixed the normal frame into the diagnostic image).
-            check("float ddScope = (debugMode >= 11 && debugMode <= 13) ? 1.0 : saturate(dofPresence);" in src,
-                  f"{eid}: the shared Debanding & Dithering diagnostic views must render the full preview under Override DD (the presence-scoped lerp contaminated the diagnostic with the normal frame)")
+            # DD diagnostic-view scope pin (regression): diagnostic modes keep a
+            # full-frame scope, while normal output uses defocus presence and the
+            # resolved depth region through the shared scoped helper.
+            check("float ddScope = 1.0;" in src
+                  and "if (debugMode < 11 || debugMode > 13)" in src
+                  and "ddScope = saturate(dofPresence * ddDepthRegion);" in src
+                  and "EFX_Kernel_DebandDitherScoped(" in src,
+                  f"{eid}: DD diagnostics must remain full-frame while normal local DD is restricted to the depth-gated defocus region")
             # Edge-aware lift gating + exact coarse texel pin (regression): the lift
             # folds out of the provably-discarded regions and the coarse texel size
             # is the exact reciprocal of the ceil-half targets (2.0 * PixelSize was

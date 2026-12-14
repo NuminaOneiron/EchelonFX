@@ -460,7 +460,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
         and "ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in dof
-        and "ddScope = saturate(dofPresence * ddDepthRegion)" in dof
+        and "float ddScope = 1.0;" in dof
+        and "if (debugMode < 11 || debugMode > 13)" in dof
+        and "ddScope = saturate(dofPresence * ddDepthRegion);" in dof
         and "EFX_Kernel_DebandDitherScoped(" in dof
         and "float caGate = EFX_DOF_OverrideCA ?" in dof,
         "Depth of Field local Grain, CA and DD must follow both defocus presence and depth region",
