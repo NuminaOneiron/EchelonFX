@@ -658,6 +658,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     fog = strip_comments(sources.get("VolumetricFog", ""))
     dust = strip_comments(sources.get("VolumetricDust", ""))
 
+    check(
+        "fogColor = lerp(EFX_Luma(fogColor).xxx, fogColor, max(EFX_Fog_Saturation, 0.0));" in fog,
+        "Fog saturation must pivot around the shared Rec.709 luminance function",
+    )
+
     try:
         volumetric_core_source = (base / "Core" / "EchelonFX_VolumetricCore.fxh").read_text(encoding="utf-8")
         volumetric_core = strip_comments(volumetric_core_source)

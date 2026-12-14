@@ -1252,17 +1252,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
         if (fogScatteringActive)
         {
         int requestedCount = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
-        // Real per-pixel complexity signal for the Depth/Edge Adaptive and
-        // Hybrid Adaptive policies (the shared EFX_AdaptiveSampleCount
-        // complexity argument): the pixel's own extinction share before the
-        // gather - the same depth-span/density product the Scattered model
-        // resolves its amount from, evaluated cheaply per pixel (no fetch).
-        // A denser, deeper medium contributes more visible scatter, so the
-        // budget concentrates where the volume is thick and thins in the
-
-        // degenerated both adaptive policies to bit-identical Fixed Quality
-        // (dead selections - the Dust RT layer's complexity signal is the
-        // resolved pattern).
+        // Adaptive complexity is normalized depth span multiplied by fog
+        // density. Thick, deep fog receives more spiral samples; clear or
+        // near-field pixels receive fewer. Fixed Quality ignores this value.
         float fogAdaptiveComplexity = 1.0;
         if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
             fogAdaptiveComplexity = saturate(pow(saturate((fogDepth - fogStart) / fogSpan), fogCurve) * density * 2.0);
@@ -1273,11 +1265,8 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
             samplingPolicyResolved, fogAdaptiveComplexity, EFX_Fog_FrameTimeMs,
             asTargetMs, asMinRatio);
         float edgeThreshold = lerp(0.25, 0.005, saturate(EFX_Fog_EdgeProtection));
-        // Hoist the uniform-dependent radius guard out of the [loop] body
-        // (depends only on the shared Fog Radius, so it is loop-invariant):
-        // the explicit const lets the compiler fold it once instead of
-        // Re-evaluating the max per spiral tap. - the shared Fog
-        // Radius setting (below Fog Density) governs the scattered gather's
+        // Clamp the uniform Fog Radius once before the spiral loop; the
+        // resolved radius is reused by every tap.
 
         const float scatterR = max(EFX_Fog_Radius, 0.0);
         float3 scatterAccum = 0.0.xxx;
@@ -1593,19 +1582,14 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
     if (rtState.enabled && rtLightingStrength > 0.0)
         fogColor = saturate(fogColor + ptLight * rtLightingStrength * saturate(fogAmount * 2.0));
 
-    // Fog Saturation (the ATMOSPHERE lineage's chroma shaping): the fog
-    // body desaturates toward its own luma (cinematic aerial perspective)
-    // or saturates for stylized atmospheres. Applied BEFORE the animation
-    // light so the pulse illumination keeps its own chroma; brightness
-    // stays constant (the luma pivot). 1.0 is exactly neutral (the lerp
-    // returns the resolved color), so the default rendering is bit-identical
-    // to the default behavior and the control costs one lerp.
-    // max(., 0.0) instead of saturate(.): the slider spans [0, 2] and the
-    // tooltip promises values above 1 exaggerate the resolved chroma; saturate
-    // clamped that range to 1.0, silently killing the documented stylized
-    // atmosphere control. max(., 0.0) preserves the full slider range while
-    // still guarding against negative values. Default 1.0 is bit-identical.
-    fogColor = lerp(dot(fogColor, 0.333.xxx).xxx, fogColor, max(EFX_Fog_Saturation, 0.0));
+    // Fog Saturation shapes chroma around the shared Rec.709 luminance.
+    // Values below 1 desaturate toward gray; values above 1 exaggerate
+    // chroma. Apply it before the animation light so the pulse retains its
+    // own color. A value of 1 is an exact no-op.
+    // Keep the documented [0,2] control range; saturate would clamp values
+    // above 1 and disable the stylized oversaturation range. The Rec.709
+    // pivot preserves perceived luminance before channel clamping.
+    fogColor = lerp(EFX_Luma(fogColor).xxx, fogColor, max(EFX_Fog_Saturation, 0.0));
 
     // Animation: the light pulse, weighted by the local fog amount so the
     // animated light glows only where fog exists. Bounded: the sin term

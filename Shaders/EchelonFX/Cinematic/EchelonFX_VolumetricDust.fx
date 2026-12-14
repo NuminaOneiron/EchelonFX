@@ -1665,17 +1665,15 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // luminance and uniforms only) and the mote emission floor are resolved
     // once before the march instead of on every accepted step.
     const float stepLen = marchDistance / float(stepCount);
-    // The radiance sums are Riemann sums over the march: each step's
-
-    // scaled the haze and mote glow with the step count (Ultra's 20 steps read
-    // 2.5x brighter than Performance's 8 for identical dust); the weight
-    // normalizes to the 12-step reference so Balanced (the default) is
-    // unchanged and every tier reads identically.
+    // Normalize each step's radiance by 12 / stepCount. Without this factor,
+    // higher quality tiers would accumulate proportionally more glow simply
+    // because they evaluate more steps. The 12-step Balanced tier remains the
+    // reference, while Performance/Quality/Ultra keep comparable total energy.
     const float radianceStepWeight = 12.0 / float(stepCount);
     const float moteGlint = smoothstep(EFX_Dust_Mote_GlintThreshold, EFX_Dust_Mote_GlintThreshold + 0.25, lumaC);
     const float glintBoost = 1.0 + moteGlint * EFX_Dust_Mote_GlintStrength;
-    // shipped warm-white operating point): glinting motes warm
-    // toward the tint in proportion to the glint.
+    // Glints shift the neutral mote emission toward the warm-white tint as
+    // the glint response increases.
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
 
@@ -1793,16 +1791,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
             float hazeSigma = hazeContribution * hazeExtinctionCoef;
             float hazeStepT = EFX_VCore_StepTransmittance(hazeSigma, stepLen);
             float hazeMidT = EFX_VCore_MidTransmittance(hazeTransmittance, hazeStepT);
-            // The radiance accumulates the UNTINTED in-scatter response (the
-            // medium's scattering coefficient and light response only). The
-            // palette tint is applied exactly ONCE, at the composite
-
-            // the palette into the accumulation AND the composite, squaring
-            // it (0.78^2 = 0.61 on the shipped Natural preset: the glow read
-            // ~39% darker and over-saturated than the modeled radiance), and
-            // the Scattering Radiance debug view (7), documented to show the
-            // combined radiance BEFORE tint, actually showed the pre-tinted
-            // field. The same single-tint contract applies to the mote.
+            // Accumulate untinted in-scattered radiance here. The palette is
+            // applied once after the march, so it is not squared and the
+            // Scattering Radiance diagnostic continues to show pre-tint data.
             hazeRadiance += hazeMidT * (hazeLightResponseVal * hazeScatteringCoef) * hazeContribution * radianceStepWeight;
             hazeTransmittance *= hazeStepT;
         }
@@ -1825,14 +1816,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
             float moteSigma = moteContribution * moteExtinctionCoef;
             float moteStepT = EFX_VCore_StepTransmittance(moteSigma, stepLen);
             float moteMidT = EFX_VCore_MidTransmittance(moteTransmittance, moteStepT);
-            // The mote's radiance accumulates the sprite/glint emission shape
-            // WITHOUT the palette (the palette tint is applied exactly once
-            // at the composite, moteColor * moteScatter - see the haze note
-
-            // moteGlintColor here AND multiplied moteColor again below,
-            // squaring the palette). The glint tint now lerps from white (the
-            // glint is a warm MODULATION on the mote's own palette, not a
-            // second copy of it).
+            // Accumulate the sprite/glint emission without the mote palette.
+            // The composite applies moteColor once, while moteGlintColor
+            // modulates the emission from neutral white toward a warm tint.
             moteRadiance += moteMidT * (moteLightColor * (moteLightResponseVal * moteScatteringCoef * glintBoost)) * moteContribution * moteLightEmission * radianceStepWeight;
             moteTransmittance *= moteStepT;
         }
@@ -1870,16 +1856,10 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
         // path-traced layer (the same shared estimator family).
         const int requestedRaysPT = (quality <= 0) ? 2 : ((quality == 1) ? 2 : ((quality == 2) ? 3 : 4));
         const int requestedStepsPT = (quality <= 0) ? 3 : ((quality == 1) ? 4 : ((quality == 2) ? 6 : 8));
-        // Real per-pixel complexity signal for the Depth/Edge Adaptive and
-        // Hybrid Adaptive policies (the shared EFX_AdaptiveSampleCount
-        // complexity argument): the pixel's resolved dust opacity - a denser
-        // medium interacts with more light, so the path-march budget
-        // concentrates where the volume is thick and thins in clear regions.
-
-        // adaptive policies to bit-identical Fixed Quality (dead selections).
-        // Resolved-policy gating (the GI estimator's pattern): at the fixed
-        // policy the saturate arithmetic is skipped - the budget call
-        // discards the result there anyway.
+        // Fixed Quality ignores the adaptive complexity scalar. Keep its
+        // default at 1 and evaluate per-pixel dust opacity only for the
+        // Depth/Edge Adaptive and Hybrid Adaptive policies; denser dust then
+        // receives a larger ray/step budget than clear regions.
         float dustAdaptiveComplexity = 1.0;
         if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
             dustAdaptiveComplexity = saturate(dustAmount * 2.0);
