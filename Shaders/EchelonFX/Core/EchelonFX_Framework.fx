@@ -692,13 +692,14 @@ uniform float EFX_Framework_USRRRadius < __UNIFORM_SLIDER_FLOAT1
 > = 2.0;
 uniform float EFX_Framework_USRRDepthThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Radiance Reservoir";
-    ui_label = "Surface Depth Threshold";
+    ui_label = "Relative Depth Threshold";
     ui_min = 0.001; ui_max = 0.1; ui_step = 0.001;
     ui_tooltip =
         "Maximum relative linearized-depth difference accepted\n"
-        "between radiance candidates. Lower values protect depth\n"
-        "boundaries more aggressively; higher values admit more\n"
-        "reuse across nearby surfaces.\n"
+        "between the current receiver and candidate estimates.\n"
+        "Surface effects may add normal validation; volumetric\n"
+        "Fog and Dust use depth and motion validation only. Lower\n"
+        "values protect depth boundaries more aggressively.\n"
         "";
 > = 0.02;
 uniform float EFX_Framework_USRRMotionConfidence < __UNIFORM_SLIDER_FLOAT1

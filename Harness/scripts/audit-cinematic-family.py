@@ -945,6 +945,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "Volumetric Fog" in framework_source and "Volumetric Dust" in framework_source,
             "Framework USRR documentation must list the Fog and Dust consumers",
         )
+        check(
+            'ui_label = "Relative Depth Threshold"' in framework_source
+            and "Surface effects may add normal validation" in framework_source
+            and "volumetric" in framework_source.lower()
+            and "Fog and Dust use depth and motion validation only" in framework_source,
+            "Framework USRR depth tooltip must distinguish surface from volumetric validation",
+        )
     except OSError as exc:
         check(False, f"Framework dependency unavailable: {exc}")
 
