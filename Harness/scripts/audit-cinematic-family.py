@@ -981,14 +981,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and "EFX_SampleColor(uv)" not in composite_body,
             f"{name}: USRR layer must reuse one source-color fetch in its composite body",
         )
+        check(
+            "settings0.x > 0.5" in composite_body
+            and "settings0.y > 0.0 || settings0.z > 0.0" in composite_body
+            and composite_body.find("settings0.y > 0.0 || settings0.z > 0.0")
+                < composite_body.find("EFX_USRR_ResolvedPoint"),
+            f"{name}: composite must bypass resolved/weight reads when reuse is disabled",
+        )
         resolve_order = [
             resolve_body.find("const bool frameworkActive"),
             resolve_body.find("if (!frameworkActive)"),
             resolve_body.find("const float4 settings0 = EFX_Kernel_Texel(13)"),
             resolve_body.find("if (settings0.x <= 0.5)"),
+            resolve_body.find("if (settings0.y <= 0.0 && settings0.z <= 0.0)"),
             resolve_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
             resolve_body.find("if (current.a <= 0.0)"),
-            resolve_body.find("if (settings0.y <= 0.0 && settings0.z <= 0.0)"),
             resolve_body.find("const float4 settings1 = EFX_Kernel_Texel(14)"),
             resolve_body.find("EFX_USRR_ResolveCandidates("),
         ]
@@ -996,6 +1003,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             resolve_start >= 0 and all(position >= 0 for position in resolve_order)
             and resolve_order == sorted(resolve_order),
             f"{name}: USRR resolve must bypass disabled states before sampling contribution, depth or history",
+        )
+        check(
+            "reservoirState = 0.0.xxxx;" in resolve_body
+            and "if (settings0.y <= 0.0 && settings0.z <= 0.0)" in resolve_body,
+            f"{name}: resolve must skip contribution reads when both reuse controls are zero",
         )
         motion_guard = resolve_body.find("if (settings0.y > 0.0)")
         motion_sample = resolve_body.find("motion = EFX_Motion_Sample(uv);")
@@ -1023,6 +1035,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             store_start >= 0 and all(position >= 0 for position in store_order)
             and store_order == sorted(store_order),
             f"{name}: history storage must reject disabled/empty reservoirs before dependent texture reads",
+        )
+        check(
+            "settings0.y <= 0.0" in store_body
+            and store_body.find("settings0.y <= 0.0") < store_body.find("EFX_USRR_CurrentPoint"),
+            f"{name}: Store must invalidate history before texture reads when temporal reuse is disabled",
         )
         check(
             "EFX_USRR_EstimateMode(state, weight, true)" in code

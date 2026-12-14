@@ -2112,20 +2112,21 @@ void EFX_Dust_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
 
+    // The composite consumes the current contribution directly when both
+    // reuse weights are zero; no resolve scratch or contribution fetch is
+    // needed in this configuration.
+    if (settings0.y <= 0.0 && settings0.z <= 0.0)
+    {
+        reservoirState = 0.0.xxxx;
+        weightSum = 0.0;
+        return;
+    }
+
     const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (current.a <= 0.0)
     {
         reservoirState = float4(current.rgb, 0.0);
         weightSum = 0.0;
-        return;
-    }
-
-    // With both reuse modes disabled the current contribution is already the
-    // complete estimator. Avoid depth, history, motion and neighbor reads.
-    if (settings0.y <= 0.0 && settings0.z <= 0.0)
-    {
-        reservoirState = float4(current.rgb, 1.0);
-        weightSum = 1.0;
         return;
     }
 
@@ -2214,7 +2215,10 @@ float4 EFX_Dust_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) 
     if (frameworkActive && current.a > 0.0)
     {
         const float4 settings0 = EFX_Kernel_Texel(13);
-        if (settings0.x > 0.5)
+        // Current is already the complete result when both reuse controls
+        // are zero; do not read the unused resolve and weight scratch.
+        if (settings0.x > 0.5
+            && (settings0.y > 0.0 || settings0.z > 0.0))
         {
             const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
             const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
@@ -2238,7 +2242,10 @@ void EFX_Dust_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
     // Every frame must overwrite persistent history, including bypass frames,
     // so stale reservoirs cannot become valid after the Framework is re-enabled.
-    if (EFX_Dust_FrameCount <= 0 || !frameworkActive || settings0.x <= 0.5)
+    // No temporal consumer exists while temporal reuse is disabled. Clear
+    // history before dependent texture reads so re-enabling cannot revive it.
+    if (EFX_Dust_FrameCount <= 0 || !frameworkActive
+        || settings0.x <= 0.5 || settings0.y <= 0.0)
     {
         historyOut = 0.0.xxxx;
         metaOut = float4(0.0, invalidTag, epoch, 0.0);
