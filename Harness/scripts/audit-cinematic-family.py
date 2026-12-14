@@ -505,7 +505,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float effectiveRegion = region;" in dof
         and "const float effectiveOpacity = opacity;" in dof
         and "const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;" in dof
-        and not re.search(r"\\bdepthScope\\b", dof),
+        and not re.search(r"\bdepthScope\b", dof),
         "Depth of Field must not multiply partial presence into both region and opacity",
     )
     check(

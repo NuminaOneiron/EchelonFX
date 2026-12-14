@@ -5550,7 +5550,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "const float effectiveRegion = region;" in normalized_dof
                 and "const float effectiveOpacity = opacity;" in normalized_dof
                 and "const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;" in normalized_dof
-                and not re.search(r"\\bdepthScope\\b", normalized_dof),
+                and not re.search(r"\bdepthScope\b", normalized_dof),
                 f"{eid}: partial defocus presence must not be multiplied into both region and opacity",
             )
             # DD diagnostic-view scope pin (regression): diagnostic modes keep a
