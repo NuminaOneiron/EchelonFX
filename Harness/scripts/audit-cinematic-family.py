@@ -170,16 +170,51 @@ def braced_body(source: str, start: int) -> str:
 
 
 def parse_uniforms(source: str) -> dict[str, tuple[str, str]]:
-    """Return (metadata, default expression) for annotated uniforms."""
+    """Read uniforms with defaults without crossing declaration boundaries.
+
+    Hidden ReShade source uniforms often end in '>;' rather than '> = value;'.
+    A single lazy '<...>' regex can accidentally consume their following
+    declarations. This scanner respects quoted metadata strings and only
+    records a declaration when its own closing '>' is followed by '='.
+    """
     code = strip_comments(source)
-    pattern = re.compile(
-        r"\buniform\s+\w+\s+(?P<name>\w+)\s*<(?P<meta>.*?)>\s*=\s*(?P<default>[^;]+);",
-        re.S,
-    )
-    return {
-        match.group("name"): (match.group("meta"), match.group("default").strip())
-        for match in pattern.finditer(code)
-    }
+    declarations: dict[str, tuple[str, str]] = {}
+    starts = re.finditer(r"\buniform\s+\w+\s+(?P<name>\w+)\s*<", code)
+    for match in starts:
+        opening = match.end() - 1
+        closing = -1
+        quoted = escaped = False
+        for index in range(opening + 1, len(code)):
+            char = code[index]
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    quoted = False
+                continue
+            if char == '"':
+                quoted = True
+            elif char == ">":
+                closing = index
+                break
+        if closing < 0:
+            continue
+        cursor = closing + 1
+        while cursor < len(code) and code[cursor].isspace():
+            cursor += 1
+        if cursor >= len(code) or code[cursor] != "=":
+            continue
+        value_start = cursor + 1
+        while value_start < len(code) and code[value_start].isspace():
+            value_start += 1
+        terminator = code.find(";", value_start)
+        if terminator < 0:
+            continue
+        name = match.group("name")
+        declarations[name] = (code[opening + 1:closing], code[value_start:terminator].strip())
+    return declarations
 
 
 def metadata_string(metadata: str, key: str) -> str:
@@ -495,6 +530,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
 
     try:
+        framework_source = (base / "Core" / "EchelonFX_Framework.fx").read_text(encoding="utf-8")
+        framework_pass_names = technique_passes(framework_source, "EchelonFX_Framework")
+        check(
+            len(framework_pass_names) >= 2
+            and framework_pass_names[-2:] == ["FilmGrain", "DebandDither"],
+            "Framework must apply full-screen Film Grain before its final full-screen Debanding/Dithering pass",
+        )
+    except OSError as exc:
+        check(False, f"Framework dependency unavailable: {exc}")
+
+    try:
         fog_core = (base / "Core" / "EchelonFX_VolumetricFogCore.fxh").read_text(encoding="utf-8")
         check("SUPERSEDED:" not in fog_core and "integration.ture-integrated" not in fog_core,
               "Fog Core contains obsolete malformed subsystem prose")
@@ -521,6 +567,7 @@ def self_test() -> int:
             pass First { PixelShader = PS(); }
             pass Second { PixelShader = PS(); }
         }
+        uniform float Hidden < source = "timer"; hidden = true; >;
         uniform int Mode < ui_items = "One\0" "Two\0"; ui_label = "Mode"; > = 0;
         int Stable() { switch (x) { case 0: return 4; case 1: return 3; } return 0; }
     '''
@@ -528,6 +575,9 @@ def self_test() -> int:
         print("self-test failed: technique parsing", file=sys.stderr)
         return 1
     uniforms = parse_uniforms(example)
+    if set(uniforms) != {"Mode"}:
+        print("self-test failed: hidden uniform boundary", file=sys.stderr)
+        return 1
     if selector_items(uniforms["Mode"][0]) != ["One", "Two"]:
         print("self-test failed: combo parsing", file=sys.stderr)
         return 1
