@@ -727,7 +727,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Dust ambient color estimate must remain a center sample plus eight surrounding taps",
     )
 
-    shaft_track_body = _function_body_text(lens, "EFX_AL_ShaftTrackPS") or ""
+    shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
+    shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
     check(
         "if (p > bright)" in shaft_track_body
         and "abs(p - bright)" not in shaft_track_body
