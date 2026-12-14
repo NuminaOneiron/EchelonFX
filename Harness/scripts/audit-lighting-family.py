@@ -441,6 +441,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10)" in inactive_body
                   and "if (EFX_VL_OverrideDD" not in inactive_body,
                   "Virtual Lights inactive-effect diagnostics may preview Framework DD only; a local DD override cannot process a full-screen zero-contribution frame")
+            check(
+                "const float caVisibilityWeight =" in code
+                and "const float caScale = (blendMode == 0)" in code
+                and "? totalPresence + caVisibilityWeight" in code
+                and "1.0 + caVisibilityWeight / max(totalPresence, 1e-6)" in code
+                and "fringeDelta = baseFringe * caScale;" in code,
+                "Virtual Lights CA must compensate the artistic region's presence fold to prevent a squared contribution",
+            )
 
         if effect_id != "EchelonFX_Reflections":
             check(
@@ -465,6 +473,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "rt": "Core/EchelonFX_RayTracingState.fxh",
         "grain": "Core/EchelonFX_FilmGrain.fxh",
         "compositing": "Core/EchelonFX_Compositing.fxh",
+        "common": "Core/EchelonFX_Common.fxh",
     }
     header_source: dict[str, str] = {}
     for key, relative in headers.items():
@@ -490,6 +499,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "outRegion = (blendMode != 0) ? region * presence : region;" in header_source["compositing"]
         and "grainPresence = (blendMode != 0) ? 1.0 : presence;" in header_source["compositing"],
         "shared compositing must scope artistic blend regions without double-scaling grain",
+    )
+    check(
+        "blended = lerp(sourceColor.rgb, rawColor.rgb, r) + fringeDelta * r;" in header_source["common"]
+        and "blended += fringeDelta * r;" in header_source["common"],
+        "shared composite must apply the CA fringe once inside the resolved region",
     )
     check(
         "s.enabled = overrideRT || (frameworkActive && texel7.x > 0.5);" in header_source["rt"]
@@ -636,6 +650,11 @@ def self_test() -> int:
     uniform_tips = uniform_tooltip_entries(uniform_sample)
     expect(uniform_tips == {"TEST_Amount": "First line\nSecond line"},
            "all-uniform tooltip extraction and decoding")
+    for presence, visibility in ((0.2, 0.05), (0.65, 0.3), (1.0, 0.8)):
+        normal_ca_weight = presence + visibility
+        artistic_ca_weight = presence * (1.0 + visibility / max(presence, 1e-6))
+        expect(abs(normal_ca_weight - artistic_ca_weight) < 1e-9,
+               "CA contribution weight is invariant to the blend-mode presence fold")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},

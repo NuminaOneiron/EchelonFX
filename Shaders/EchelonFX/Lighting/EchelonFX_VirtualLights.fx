@@ -2517,30 +2517,30 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // When OverrideCA is OFF, this effect applies NO CA itself (the Framework
     // applies CA full-screen, so the local fringe must be zeroed to avoid
     // double-application). When OverrideCA is ON, the CA pipeline is the
-    // Suite's two-tier per-feature CA Visibility architecture (the
-    // AdaptiveLens Sprite / Anamorphic / Vignette CA Visibility pattern):
+    // Suite's two-tier per-feature CA Visibility architecture:
     //   Tier 1 - the GLOBAL CA: the centralized Chromatic Aberration group's
-    //     Implementation / CA Strength / CA Spread fringe (the same
-    //     EFX_CA_Fringe call the shared composite has always consumed),
-    //     applied across the lights' combined presence (totalPresence). No
-    //     separate visibility gate remains - CA Strength is the global gate
-    //     (0 = no global fringe) and this tier applies unchanged underneath
-    //     every per-light enhancement.
-    //   Tier 2 - the PER-LIGHT ADDITIVE ENHANCEMENTS: each light's own CA
-    //     Visibility (Virtual Light N: Color) scales an ADDITIVE copy of the
-    //     SAME centralized fringe, weighted by that light's own presence (the
-    //     same weight the blend/DD scoping consumes), so each light's
-    //     enhancement lands only where that light contributes and is fully
-    //     bypassed at 0 (the default). The tier ENHANCES - it never replaces
-    //     or gates the global CA, and the lights illuminate regardless of
-    //     every CA gate (the fringe computation below is the only consumer).
+    //     Implementation / CA Strength / CA Spread fringe, applied across
+    //     the lights' combined contribution.
+    //   Tier 2 - the PER-LIGHT ADDITIVE ENHANCEMENTS: each light's CA
+    //     Visibility scales an additive copy of the same centralized fringe,
+    //     weighted by that light's own presence.
+    //
+    // EFX_CompositeMasked multiplies fringeDelta by its resolved region.
+    // Normal blending uses the depth region alone, so the delta carries
+    // totalPresence. Artistic blending already folds totalPresence into the
+    // region; normalize the delta by that same presence so the composite
+    // applies the contribution exactly once, not presence-squared.
     if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)
     {
         const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
-        fringeDelta = baseFringe * (totalPresence
-            + saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
+        const float caVisibilityWeight =
+            saturate(light1Presence) * saturate(EFX_VL_Light1CAVisibility)
             + saturate(light2Presence) * saturate(EFX_VL_Light2CAVisibility)
-            + saturate(light3Presence) * saturate(EFX_VL_Light3CAVisibility));
+            + saturate(light3Presence) * saturate(EFX_VL_Light3CAVisibility);
+        const float caScale = (blendMode == 0)
+            ? totalPresence + caVisibilityWeight
+            : 1.0 + caVisibilityWeight / max(totalPresence, 1e-6);
+        fringeDelta = baseFringe * caScale;
     }
 
     // Lights illuminate independently of the CA gates - the fringe tiers above

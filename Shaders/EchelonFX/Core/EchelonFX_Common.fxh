@@ -679,8 +679,10 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 //    full-screen effects pass 1.0 so blending extends across the entire
 //    display.
 //  - fringeDelta is the shared chromatic-aberration signal from
-//    EFX_CA_Fringe(); it is added inside the region only, for native and
-//    artistic modes alike, and is exactly zero when CA is disabled.
+//    EFX_CA_Fringe(); it is multiplied by the resolved region for native and
+//    artistic modes alike. In artistic modes that region may already contain
+//    effect presence, so callers must not pre-multiply the delta by the same
+//    presence a second time. The signal is exactly zero when CA is disabled.
 float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, float opacity,
                            float region, float3 fringeDelta)
 {
