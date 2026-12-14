@@ -92,15 +92,23 @@ $CatalogTool = Join-Path $Root "tools\bin\efx_catalog.exe"
 if (-not (Test-Path $CatalogTool)) {
     $CatalogSource = Join-Path $Root "tools\native\efx_catalog\efx_catalog.c"
     $Built = $false
-    foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
-        if (Get-Command $Compiler -ErrorAction SilentlyContinue) {
-            & $Compiler -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
-            if ($LASTEXITCODE -eq 0) { $Built = $true; break }
+    # Prefer the active Visual Studio compiler on Windows. This keeps the
+    # native tool build consistent with the repository's supported MSVC path
+    # instead of selecting a PATH-provided MinGW/Clang compiler first.
+    if (Get-Command "cl.exe" -ErrorAction SilentlyContinue) {
+        & cl.exe /nologo /O2 /W3 /D_CRT_SECURE_NO_WARNINGS "/Fe:$CatalogTool" $CatalogSource
+        $Built = ($LASTEXITCODE -eq 0 -and (Test-Path $CatalogTool))
+    }
+    if (-not $Built) {
+        foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
+            if (Get-Command $Compiler -ErrorAction SilentlyContinue) {
+                & $Compiler -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
+                if ($LASTEXITCODE -eq 0) { $Built = $true; break }
+            }
         }
     }
     if (-not $Built) {
-        # Fall back to the bundled MSVC developer environment if present.
-        Write-Host "error: could not build the efx_catalog tool (no C compiler found)."
+        Write-Host "error: could not build the efx_catalog tool (no working C compiler found)."
         exit 1
     }
 }
