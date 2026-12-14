@@ -4774,7 +4774,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         if (EFX_AL_OverrideDD)
         {
             finalColor = EFX_Kernel_DebandDitherScoped(
-                finalColor, uv, pos.xy, ddState, debugMode, 11, lensPresence);
+                finalColor, uv, pos.xy, ddState, debugMode, 11,
+                saturate(region * lensPresence));
         }
         else if (debugMode >= 11 && debugMode <= 13)
         {

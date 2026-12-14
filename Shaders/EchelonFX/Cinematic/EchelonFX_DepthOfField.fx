@@ -2056,14 +2056,18 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             // defocus region). Outside it the composite passes through untouched,
 
             // leaked a residual dither/deband floor into in-focus pixels).
-            float4 ddProcessed = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
-            // The shared DD diagnostic views (11-13) return a diagnostic IMAGE,
-            // not a processed frame - scoping it by the DoF presence would mix
-            // the normal frame into the diagnostic exactly where the defocus
-            // is weak. Diagnostic views always show the full preview (the same
-            // clean rendering the override-OFF branch below gives them).
-            float ddScope = (debugMode >= 11 && debugMode <= 13) ? 1.0 : saturate(dofPresence);
-            finalColor = float4(lerp(finalColor.rgb, ddProcessed.rgb, ddScope), finalColor.a);
+            // Diagnostic views intentionally remain full-frame previews.
+            // Normal output is scoped to both visible defocus and the resolved
+            // local/global depth region. The depth sample is already available,
+            // so this adds only the shared gate math, not another texture read.
+            float ddScope = 1.0;
+            if (debugMode < 11 || debugMode > 13)
+            {
+                const float ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+                ddScope = saturate(dofPresence * ddDepthRegion);
+            }
+            finalColor = EFX_Kernel_DebandDitherScoped(
+                finalColor, uv, pos.xy, ddState, debugMode, 11, ddScope);
         }
         else if (debugMode >= 11 && debugMode <= 13)
         {

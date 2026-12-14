@@ -459,15 +459,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
-        and "ddScope = (debugMode >= 11 && debugMode <= 13) ? 1.0 : saturate(dofPresence)" in dof
+        and "ddDepthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in dof
+        and "ddScope = saturate(dofPresence * ddDepthRegion)" in dof
+        and "EFX_Kernel_DebandDitherScoped(" in dof
         and "float caGate = EFX_DOF_OverrideCA ?" in dof,
-        "Depth of Field local Grain, CA and DD must follow the defocus region",
+        "Depth of Field local Grain, CA and DD must follow both defocus presence and depth region",
     )
     check(
         "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
         and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
         and "EFX_Kernel_DebandDitherScoped(" in lens
-        and "debugMode, 11, lensPresence)" in lens,
+        and "saturate(region * lensPresence)" in lens,
         "Adaptive Lens local Blend, CA, Grain and DD must follow lens presence",
     )
     check(
