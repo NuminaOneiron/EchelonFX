@@ -3123,10 +3123,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(
                 "EFX_Kernel_DebandDitherScoped(" in src
                 and "debugMode, 11, 1.0)" not in src
-                and re.search(
-                    r"if\\s*\\(\\s*!EFX_AL_Enable\\s*&&\\s*debugMode\\s*==\\s*0\\s*\\)\\s*return\\s+src\\s*;",
-                    src,
-                ) is not None,
+                and "if (!EFX_AL_Enable && debugMode == 0)\n        return src;" in src,
                 f"{eid}: local DD must follow lens presence and the master-off path must return Framework-processed source unchanged",
             )
         elif eid in {"EchelonFX_Bloom", "EchelonFX_Diffusion"}:
