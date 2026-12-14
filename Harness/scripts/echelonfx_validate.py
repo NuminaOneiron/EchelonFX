@@ -1933,7 +1933,7 @@ def validate(root: Path) -> dict[str, Any]:
           "Depth of Field polygon sampling must preserve shape-specific tap counts, half-weight edge midpoints and one shared accumulator call site")
     anamorphic_body = _function_body_text(dof_source, "EFX_DOF_AnamorphicLadder") or ""
     check(
-        "px *= (quality >= 3) ? (1.0 / 3.677)" in anamorphic_body
+        "px *= (quality >= 3) ? (1.0 / 3.4)" in anamorphic_body
         and "(quality >= 2) ? (1.0 / 1.8) : 1.0" in anamorphic_body,
         "Depth of Field Anamorphic Bokeh must preserve its maximum ellipse radius across quality tiers",
     )

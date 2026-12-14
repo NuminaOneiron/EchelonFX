@@ -1040,11 +1040,12 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
                                EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
 {
     const float TWO_PI = 6.2831853;
-    // Match the standard ladder's per-tier radius compensation: as higher
-    // quality adds wider rings, scale their tap-space radius so the apparent
-    // maximum blur diameter stays fixed. The tier changes sampling density,
-    // not the selected defocus size.
-    px *= (quality >= 3) ? (1.0 / 3.677)
+    // Keep the maximum elliptical radius fixed as quality adds wider rings.
+    // Unlike the standard axial/diagonal ladder, the anamorphic sweep's
+    // outer ring is a true radius of 3.4, not a diagonal 3.677 offset.
+    // Therefore the high-tier scale uses 1 / 3.4; the quality tier changes
+    // sampling density, not the apparent defocus size.
+    px *= (quality >= 3) ? (1.0 / 3.4)
          : ((quality >= 2) ? (1.0 / 1.8) : 1.0);
     // Encode all quality rings as parameters in one rolled loop. FXC sees one
     // EFX_DOF_Accumulate call site instead of five inlined sampling trees.
