@@ -128,8 +128,11 @@ float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
 {
     if (abs(asymmetry) <= 0.0) return response;
-    float cosTheta = saturate(luma * 2.0 - 1.0);
-    float hg = EFX_VCore_HGPhase(cosTheta, asymmetry);
+    // Map the luminance proxy across the full signed cosine domain. Saturate
+    // would discard negative cosines and make the documented back-scattering
+    // half of the anisotropy control unreachable for dim scene values.
+    const float cosTheta = clamp(luma * 2.0 - 1.0, -1.0, 1.0);
+    const float hg = EFX_VCore_HGPhase(cosTheta, asymmetry);
     return response * lerp(1.0, hg * 0.25, saturate(abs(asymmetry)));
 }
 

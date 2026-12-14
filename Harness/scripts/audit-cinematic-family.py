@@ -649,6 +649,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     dust = strip_comments(sources.get("VolumetricDust", ""))
 
     try:
+        volumetric_core_source = (base / "Core" / "EchelonFX_VolumetricCore.fxh").read_text(encoding="utf-8")
+        volumetric_core = strip_comments(volumetric_core_source)
+    except OSError as exc:
+        check(False, f"Shared volumetric lighting core unavailable: {exc}")
+        volumetric_core = ""
+    hg_start = volumetric_core.find("float EFX_VCore_HGLightResponse(")
+    hg_body = braced_body(volumetric_core, hg_start) if hg_start >= 0 else ""
+    check(
+        "const float cosTheta = clamp(luma * 2.0 - 1.0, -1.0, 1.0);" in hg_body
+        and "EFX_VCore_HGPhase(cosTheta, asymmetry)" in hg_body
+        and "saturate(luma * 2.0 - 1.0)" not in hg_body,
+        "Henyey-Greenstein luminance proxy must retain signed cosine values for backward scattering",
+    )
+
+    try:
         dust_core_source = (base / "Core" / "EchelonFX_VolumetricDustCore.fxh").read_text(encoding="utf-8")
         dust_core = strip_comments(dust_core_source)
     except OSError as exc:
