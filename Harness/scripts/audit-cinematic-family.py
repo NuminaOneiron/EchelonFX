@@ -126,6 +126,7 @@ DEPENDENCIES = [
     "Core/EchelonFX_VolumetricDustCore.fxh",
     "Core/EchelonFX_VolumetricDepthLight.fxh",
     "Core/EchelonFX_RayTracingVolumetric.fxh",
+    "Core/EchelonFX_CameraProjection.fxh",
     "Core/EchelonFX_RadianceReservoir.fxh",
     "Core/EchelonFX_RayTracingSpatial.fxh",
 ]
