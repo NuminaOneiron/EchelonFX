@@ -1206,61 +1206,61 @@
           "widthScale": 0.0625,
           "heightScale": 0.0625,
           "format": "RGBA32F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 0,
           "lastPass": 31,
-          "purpose": "AmbientLight diffusion ping-pong A (the verbatim alInTex): the bright-pass target and the vertical-pass output; 1/16 res per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+          "purpose": "AmbientLight diffusion ping-pong A: 1/16-resolution RGBA32F current-frame scratch, rewritten by the active diffusion chain and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_AlOutTex",
           "widthScale": 0.0625,
           "heightScale": 0.0625,
           "format": "RGBA32F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 1,
           "lastPass": 30,
-          "purpose": "AmbientLight diffusion ping-pong B (the verbatim alOutTex): the horizontal-pass target; 1/16 res per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+          "purpose": "AmbientLight diffusion ping-pong B: 1/16-resolution RGBA32F current-frame scratch, rewritten by the active diffusion chain and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_FlareTex1",
           "widthScale": 0.5,
           "heightScale": 0.5,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 25,
           "lastPass": 31,
           "purpose": "Bloom.fx flare buffer A (the verbatim texLensFlare1): the LensFlarePass0 target and the final blur output the composite reads; half res RGBA16F per the reference declaration (the additive flare accumulation needs the HDR headroom). Unpooled: the verbatim reference declarations carry no pooling annotation.",
-          "notes": "Doubles as the anamorphic source-field target for the chain's first pass (free until FlarePS writes the flare buffer), then the flare buffer and the shared Gaussian ping-pong return target."
+          "notes": "Half-resolution RGBA16F flare/anamorphic scratch. It holds the anamorphic source field before the flare pass reuses it for HDR flare accumulation; rebuilt within the current-frame chain and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_FlareTex2",
           "widthScale": 0.5,
           "heightScale": 0.5,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 29,
           "lastPass": 30,
-          "purpose": "Bloom.fx flare buffer B (the verbatim texLensFlare2): the vertical blur target; half res RGBA16F per the reference declaration. Unpooled: the verbatim reference declarations carry no pooling annotation."
+          "purpose": "Half-resolution RGBA16F vertical Gaussian blur scratch, written and consumed within the current-frame flare chain; eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_AnamTexA",
           "widthScale": 0.5,
           "heightScale": 0.5,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 26,
           "lastPass": 27,
-          "notes": "The anamorphic streak chain's accumulation target: the streak pass accumulates the layer profiles here (the cross-section pass reads it)."
+          "notes": "Half-resolution RGBA16F scratch accumulating anamorphic layer profiles for the cross-section pass; rewritten before read and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_AnamTexB",
           "widthScale": 0.5,
           "heightScale": 0.5,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 27,
           "lastPass": 28,
-          "notes": "The anamorphic streak chain's finite target: the cross-section pass writes the final streak field here for the flare-field pass."
+          "notes": "Half-resolution RGBA16F scratch holding the finite anamorphic streak field for the flare-field pass; rewritten before read and eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_ShaftCoarseTex",
@@ -1268,10 +1268,10 @@
           "width": 16,
           "height": 16,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 32,
           "lastPass": 33,
-          "notes": "The tracking-reference-methodology light-shaft coarse luminance reduction: a fixed 16x16 RGBA16F target written by the ShaftCoarse pass and read by the ShaftTrack pass (the brightest-source pivot finder). Unpooled."
+          "notes": "Fixed 16x16 RGBA16F current-frame luminance reduction, written by ShaftCoarse and consumed by ShaftTrack; eligible for cross-effect pooling."
         },
         {
           "name": "EFX_AL_ShaftPivotTex",
@@ -1279,10 +1279,10 @@
           "width": 1,
           "height": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 33,
           "lastPass": 35,
-          "notes": "The tracking-reference-methodology light-shaft pivot: a 1x1 RGBA16F target storing (pivot.x, pivot.y, brightness, 1), written by the ShaftTrack pass, read by the ShaftSavePivot pass and the composite's EFX_AL_LightShafts. Unpooled."
+          "notes": "Fixed 1x1 RGBA16F current-frame source pivot written by ShaftTrack and consumed by ShaftSavePivot/composite; eligible for cross-effect pooling. Previous-frame data remains in ShaftPivotHistTex."
         },
         {
           "name": "EFX_AL_ShaftPivotHistTex",
@@ -1310,10 +1310,10 @@
           "width": 1,
           "height": 1,
           "format": "R16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 35,
           "lastPass": 37,
-          "purpose": "1x1 vignette motion metric (the 9x16 grid scan's mean/peak motion reduction, plus the frame-to-frame delta against the previous metric): the tracker-chain keep-alive gate and the response smoothing read it. Unpooled: rewritten every frame before any read (pooled scratch semantics at 1x1).",
+          "purpose": "Fixed 1x1 R16F current-frame vignette motion metric, fully rewritten before the response/composite reads it; eligible for cross-effect pooling. Previous-frame data remains in unpooled MotionPreviousTex.",
           "dimensionType": "fixed2d",
           "depth": 1
         }

@@ -242,6 +242,25 @@ def selector_items(metadata: str) -> list[str] | None:
     return [item for item in encoded.split("\0") if item] if encoded else None
 
 
+def texture_pool_flag(source: str, texture_name: str) -> bool | None:
+    """Return a texture's explicit ReShade pooled annotation."""
+    code = strip_comments(source)
+    match = re.search(
+        r"\btexture(?:1D|2D|3D|Cube)?\s+" + re.escape(texture_name)
+        + r"\s*(?P<attributes><[^>]*>)?\s*\{[^}]*\}\s*;",
+        code,
+        re.S,
+    )
+    if not match:
+        return None
+    pooled = re.search(
+        r"\bpooled\s*=\s*(true|false)\s*;",
+        match.group("attributes") or "",
+        re.I,
+    )
+    return pooled.group(1).lower() == "true" if pooled else None
+
+
 def technique_passes(source: str, technique: str) -> list[str]:
     """Return the technique's declared passes in execution order."""
     code = strip_comments(source)
@@ -417,6 +436,36 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                         and 0 <= first <= last < len(pass_names),
                         f"{name}/{texture.get('name')}: invalid inclusive pass lifetime [{first}, {last}]",
                     )
+
+
+        if name == "AdaptiveLens":
+            pooled_scratch = {
+                "EFX_AL_AlInTex", "EFX_AL_AlOutTex",
+                "EFX_AL_FlareTex1", "EFX_AL_FlareTex2",
+                "EFX_AL_AnamTexA", "EFX_AL_AnamTexB",
+                "EFX_AL_ShaftCoarseTex", "EFX_AL_ShaftPivotTex",
+                "EFX_AL_MotionMetricTex",
+            }
+            persistent = {
+                "EFX_AL_ShaftPivotHistTex", "EFX_AL_MotionPreviousTex",
+            }
+            by_name = {
+                item.get("name"): item
+                for item in resource_entry.get("textures", [])
+                if isinstance(item, dict)
+            }
+            for texture_name in sorted(pooled_scratch):
+                check(texture_pool_flag(source, texture_name) is True,
+                      f"{name}/{texture_name}: frame-local scratch must be ReShade-pooled")
+                check(texture_name in by_name and by_name[texture_name].get("pooled") is True,
+                      f"{name}/{texture_name}: policy must mark frame-local scratch pooled")
+            for texture_name in sorted(persistent):
+                check(texture_pool_flag(source, texture_name) is False,
+                      f"{name}/{texture_name}: cross-frame history must be explicitly unpooled")
+                check(texture_name in by_name and by_name[texture_name].get("pooled") is False,
+                      f"{name}/{texture_name}: policy must keep temporal history unpooled")
+            check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,
+                  f"{name}/EFX_AL_SpriteTex: source sprite asset must not be pooled")
 
         prefix = spec["prefix"]
         for suffix in spec["overrides"]:
@@ -630,6 +679,8 @@ def self_test() -> int:
         }
         uniform float Hidden < source = "timer"; hidden = true; >;
         uniform int Mode < ui_items = "One\0" "Two\0"; ui_label = "Mode"; > = 0;
+        texture2D Scratch < pooled = true; > { Width = 8; Height = 8; Format = RGBA16F; };
+        texture2D History < pooled = false; > { Width = 8; Height = 8; Format = RGBA16F; };
         int Stable() { switch (x) { case 0: return 4; case 1: return 3; } return 0; }
     '''
     if technique_passes(example, "Test") != ["First", "Second"]:
@@ -644,6 +695,12 @@ def self_test() -> int:
         return 1
     if stable_mapping(example, "Stable") != {0: 4, 1: 3}:
         print("self-test failed: stable enum mapping", file=sys.stderr)
+        return 1
+    if texture_pool_flag(example, "Scratch") is not True:
+        print("self-test failed: pooled scratch parser", file=sys.stderr)
+        return 1
+    if texture_pool_flag(example, "History") is not False:
+        print("self-test failed: unpooled history parser", file=sys.stderr)
         return 1
     print("Cinematic audit self-test: PASS")
     return 0

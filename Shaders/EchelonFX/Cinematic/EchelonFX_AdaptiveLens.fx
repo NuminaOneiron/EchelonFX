@@ -45,35 +45,35 @@ existing scene light.
 // ---------------------------------------------------------------------------
 // Private render targets
 // ---------------------------------------------------------------------------
-// ambient dirt diffusion chain: 1/16-resolution RGBA32F ping-pong pair
-// (the alInTex/alOutTex declarations; ~0.12 MiB each).
-texture EFX_AL_AlInTex  { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F; };
-texture EFX_AL_AlOutTex { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F; };
+// Ambient-light diffusion uses two 1/16-resolution RGBA32F scratch targets.
+// Both are rebuilt by the active technique each frame and are eligible for
+// cross-effect pooling; their ping-pong lifetimes overlap within this effect.
+texture EFX_AL_AlInTex < pooled = true; >  { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F; };
+texture EFX_AL_AlOutTex < pooled = true; > { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F; };
 
-// the flare chain: half-resolution RGBA16F textures (the flare buffer
-// declarations; the additive flare accumulation needs the HDR headroom).
+// Flare intermediates are half-resolution RGBA16F pooled scratch. Their
+// additive accumulation keeps RGBA16F headroom; all values are regenerated
+// within this effect's current-frame pass chain.
 // FlareTex1 doubles as the anamorphic source-field target for the first
 // passes of the streak chain (it is free until FlarePS writes the flare
 // buffer); FlareTex2 is the shared Gaussian ping-pong.
-texture EFX_AL_FlareTex1 { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
-texture EFX_AL_FlareTex2 { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
+texture EFX_AL_FlareTex1 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
+texture EFX_AL_FlareTex2 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
-// the anamorphic streak chain: the accumulation/finite pair (the streak
-// pass accumulates the layer profiles into AnamTexA, the cross-section pass
-// writes the final streak field into AnamTexB for FlarePS).
-texture EFX_AL_AnamTexA { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
-texture EFX_AL_AnamTexB { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
+// The anamorphic accumulation and cross-section buffers are half-resolution
+// RGBA16F pooled scratch. Each is written in the current frame before its
+// downstream consumer reads it.
+texture EFX_AL_AnamTexA < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
+texture EFX_AL_AnamTexB < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
-// The Flare Sprite subgroup's light-shaft pivot tracker (the tracking-reference
-// methodology): a fixed 16x16 coarse luminance reduction (the CoarseTex), a
-// 1x1 pivot (the brightest source UV + brightness, written by the Track pass)
-// and a 1x1 history (the delay-smoothing previous-frame pivot). Faithful to
-// the reference's coarse/pivot/history texture chain; the
-// composite's EFX_AL_LightShafts reads the 1x1 pivot so the zoom-blur contracts
-// toward the tracked source instead of the screen center.
-texture EFX_AL_ShaftCoarseTex    { Width = 16; Height = 16; Format = RGBA16F; };
-texture EFX_AL_ShaftPivotTex     { Width = 1;  Height = 1;  Format = RGBA16F; };
-texture EFX_AL_ShaftPivotHistTex { Width = 1;  Height = 1;  Format = RGBA16F; };
+// The light-shaft tracker uses pooled 16x16 coarse-luminance and 1x1
+// current-pivot scratch targets. Its separate 1x1 pivot-history texture is
+// explicitly unpooled because it carries the smoothed previous-frame pivot.
+// The composite reads the current pivot to center the zoom blur on the tracked
+// source rather than the screen center.
+texture EFX_AL_ShaftCoarseTex < pooled = true; >    { Width = 16; Height = 16; Format = RGBA16F; };
+texture EFX_AL_ShaftPivotTex < pooled = true; >     { Width = 1;  Height = 1;  Format = RGBA16F; };
+texture EFX_AL_ShaftPivotHistTex < pooled = false; > { Width = 1;  Height = 1;  Format = RGBA16F; };
 
 // The adaptive sprite atlas: a screen-space photographic lens overlay
 // pattern, instantiated PER FLARE CATEGORY through the shared
@@ -84,15 +84,11 @@ texture EFX_AL_ShaftPivotHistTex { Width = 1;  Height = 1;  Format = RGBA16F; };
 // Anamorphic Flares collection + the long thin streak), and cell 15 is the shared dim-light veil. Same
 texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width = 1920; Height = 1080; Format = RGBA8; };
 
-// The Lens Vignette: Animation subgroup's temporal motion detector. A 1/8-
-// resolution RG16F history texture carries the previous-frame luma field
-// (R channel) and the previous filtered motion response (G channel); a 1x1
-// R16F metric texture carries the current frame's filtered motion response
-// for the composite's vignette fetch. Faithful to the reference design: the
-// history pass refreshes the packed history every frame so re-enabling the
-// animation never compares against stale imagery.
-texture EFX_AL_MotionPreviousTex { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RG16F; };
-texture EFX_AL_MotionMetricTex   { Width = 1; Height = 1; Format = R16F; };
+// The vignette motion detector keeps its 1/8-resolution RG16F history
+// unpooled across frames. Its 1x1 R16F current-frame metric is pooled scratch:
+// it is rewritten before the composite reads it, so no temporal state is lost.
+texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RG16F; };
+texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; Format = R16F; };
 
 sampler EFX_AL_AlInSampler   { Texture = EFX_AL_AlInTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AlOutSampler  { Texture = EFX_AL_AlOutTex; AddressU = Clamp; AddressV = Clamp; };
