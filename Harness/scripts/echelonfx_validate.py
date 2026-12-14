@@ -411,7 +411,7 @@ def annotation_findings() -> list[str]:
                       f"{eid}: catalog ray-tracing enable must match the real OverrideRT uniform (the override itself is the enable; there is no separate local RTEnable)")
             if eid == "EchelonFX_Reflections":
                 check("rayTracing" not in effect
-                      and re.search(r"uniform\\s+bool\\s+EFX_SSR_OverrideRT\\b", src) is None,
+                      and re.search(r"uniform\s+bool\s+EFX_SSR_OverrideRT\b", src) is None,
                       f"{eid}: screen-space Reflections must not publish a non-functional local RT override")
             if eid == "EchelonFX_VirtualLights":
                 adaptive_contract = effect.get("adaptiveSampling", {})
