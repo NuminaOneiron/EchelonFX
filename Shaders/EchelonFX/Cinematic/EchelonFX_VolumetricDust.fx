@@ -37,6 +37,7 @@ lighting.
 #include "../Core/EchelonFX_VolumetricDustCore.fxh"
 #define EFX_RT_NO_RAYDATA
 #include "../Core/EchelonFX_RayTracingVolumetric.fxh"
+#include "../Core/EchelonFX_CameraProjection.fxh"
 #include "../Core/EchelonFX_RadianceReservoir.fxh"
 
 texture2D EchelonFX_Dust_USRR_History < pooled = false; >
@@ -1259,15 +1260,10 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
 void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
                             out float tanV, out float tanH)
 {
-    const bool inheritFrameworkFov = frameworkActive && (EFX_Dust_FOVSource == 0);
-    const float cameraFov = inheritFrameworkFov ? frameworkFov : EFX_Dust_FieldOfView;
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
-    if (!inheritFrameworkFov && EFX_Dust_FieldOfViewAxis == 1)
-    {
-        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-        tanH = tan(radians(clamp(EFX_Dust_FieldOfView, 30.0, 120.0)) * 0.5);
-        tanV = tanH * rcp(aspect);
-    }
+    EFX_CameraProjection_TangentPair(
+        frameworkActive, frameworkFov,
+        EFX_Dust_FOVSource, EFX_Dust_FieldOfView,
+        EFX_Dust_FieldOfViewAxis, tanV, tanH);
 }
 
 float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
