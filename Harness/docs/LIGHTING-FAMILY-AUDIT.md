@@ -5,7 +5,7 @@
 
 ## Executive result
 
-The audit covered 422 annotated uniform declarations across the four effects. 421 are visible controls; the remaining declaration is a hidden frame counter. Counts are GI 80, AO 78, Reflections 81 and Virtual Lights 183 (including that hidden declaration).
+The audit covered 422 annotated uniform declarations across the four effects: 417 visible user controls and five hidden source/time uniforms. Per-file declaration counts are GI 80, AO 78, Reflections 81 and Virtual Lights 183.
 
 The implementation is screen-space and depth-buffer driven. It is not a replacement for engine geometry access or hardware ray tracing: off-screen and depth-occluded geometry is unavailable. The strongest quality paths are therefore the current gathers, GTAO/HBAO, hierarchical depth, temporal accumulation, VNDF sampling and conservative SSR techniques, with the Framework providing shared state and motion data.
 
