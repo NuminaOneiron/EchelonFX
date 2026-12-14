@@ -406,8 +406,8 @@ def annotation_findings() -> list[str]:
                 rt_contract = effect.get("rayTracing", {})
                 rt_enable = prefix + "OverrideRT"
                 check(rt_contract.get("enable") == rt_enable
-                      and re.search(r"uniform\\s+bool\\s+" + re.escape(rt_enable) + r"\\b", src) is not None
-                      and re.search(r"uniform\\s+bool\\s+" + re.escape(prefix + "RTEnable") + r"\\b", src) is None,
+                      and re.search(r"uniform\s+bool\s+" + re.escape(rt_enable) + r"\b", src) is not None
+                      and re.search(r"uniform\s+bool\s+" + re.escape(prefix + "RTEnable") + r"\b", src) is None,
                       f"{eid}: catalog ray-tracing enable must match the real OverrideRT uniform (the override itself is the enable; there is no separate local RTEnable)")
             if eid == "EchelonFX_Reflections":
                 check("rayTracing" not in effect
@@ -417,7 +417,7 @@ def annotation_findings() -> list[str]:
                 adaptive_contract = effect.get("adaptiveSampling", {})
                 check(adaptive_contract.get("control") == "EFX_VL_SamplingPolicy"
                       and adaptive_contract.get("default") == "Fixed Quality"
-                      and 'ui_items = "Fixed Quality\\\\0Depth/Edge Adaptive\\\\0Frame-Time Guard\\\\0Hybrid Adaptive\\\\0"' in src
+                      and 'ui_items = "Fixed Quality\\0Depth/Edge Adaptive\\0Frame-Time Guard\\0Hybrid Adaptive\\0"' in src
                       and "EFX_AdaptiveSampleCount(baseSteps" in src,
                       f"{eid}: catalog adaptive-sampling contract must match the four-policy selector and the per-light march resolver")
             catalog_textures = effect.get("privateTextures", [])
