@@ -140,10 +140,10 @@ EXPECTED_GI_INTERVALS = {
 
 def strip_comments(source: str) -> str:
     """Remove shader comments without stripping comment-like text in strings."""
-    token = re.compile(r'("(?:\\.|[^"\\])*")|(/\\*[\\s\\S]*?\\*/|//[^\\r\\n]*)')
+    token = re.compile(r'("(?:\.|[^"\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
     return token.sub(
         lambda match: match.group(1) if match.group(1) is not None
-        else re.sub(r"[^\\r\\n]", " ", match.group(2)),
+        else re.sub(r"[^\r\n]", " ", match.group(2)),
         source,
     )
 
@@ -166,17 +166,17 @@ def extract_braced_body(source: str, start: int) -> str:
 
 def technique_passes(source: str, technique_name: str) -> list[str]:
     code = strip_comments(source)
-    match = re.search(r"\\btechnique\\s+" + re.escape(technique_name) + r"\\b", code)
+    match = re.search(r"\btechnique\s+" + re.escape(technique_name) + r"\b", code)
     if not match:
         return []
     body = extract_braced_body(code, match.start())
-    return re.findall(r"(?m)^\\s*pass\\s+([A-Za-z_]\\w*)\\s*\\{", body)
+    return re.findall(r"(?m)^\s*pass\s+([A-Za-z_]\w*)\s*\{", body)
 
 
 def uniform_meta(source: str, name: str, kind: str = "int") -> tuple[str, str] | None:
     pattern = (
-        r"\\buniform\\s+" + re.escape(kind) + r"\\s+" + re.escape(name)
-        + r"\\s*<(?P<meta>.*?)>\\s*=\\s*(?P<default>true|false|-?\\d+(?:\\.\\d+)?)\\s*;"
+        r"\buniform\s+" + re.escape(kind) + r"\s+" + re.escape(name)
+        + r"\s*<(?P<meta>.*?)>\s*=\s*(?P<default>true|false|-?\d+(?:\.\d+)?)\s*;"
     )
     match = re.search(pattern, strip_comments(source), re.S | re.I)
     return (match.group("meta"), match.group("default")) if match else None
@@ -187,29 +187,29 @@ def selector_items(source: str, name: str) -> list[str] | None:
     if declaration is None:
         return None
     meta, _default = declaration
-    match = re.search(r"\\bui_items\\s*=\\s*((?:\"(?:\\\\.|[^\"\\\\])*\"\\s*)+);", meta, re.S)
+    match = re.search(r"\bui_items\s*=\s*((?:\"(?:\\.|[^\"\\])*\"\s*)+);", meta, re.S)
     if not match:
         return None
-    pieces = re.findall(r'\"((?:\\\\.|[^\"\\\\])*)\"', match.group(1), re.S)
+    pieces = re.findall(r'\"((?:\\.|[^\"\\])*)\"', match.group(1), re.S)
     decoded = []
     for piece in pieces:
         piece = (
-            piece.replace(r"\\0", "\\0").replace(r"\\n", "\\n")
-            .replace(r'\\\"', '"').replace(r"\\\\", "\\\\")
+            piece.replace(r"\0", "\0").replace(r"\n", "\n")
+            .replace(r'\\"', '"').replace(r"\\", "\\")
         )
         decoded.append(piece)
-    return [item for item in "".join(decoded).split("\\0") if item]
+    return [item for item in "".join(decoded).split("\0") if item]
 
 
 def stable_mapping(source: str, function_name: str) -> dict[int, int] | None:
     code = strip_comments(source)
-    match = re.search(r"\\b(?:int|void)\\s+" + re.escape(function_name) + r"\\s*\\(\\s*\\)", code)
+    match = re.search(r"\b(?:int|void)\s+" + re.escape(function_name) + r"\s*\(\s*\)", code)
     if not match:
         return None
     body = extract_braced_body(code, match.start())
     return {
         int(key): int(value)
-        for key, value in re.findall(r"\\bcase\\s+(\\d+)\\s*:\\s*return\\s+(\\d+)\\s*;", body)
+        for key, value in re.findall(r"\bcase\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body)
     }
 
 
@@ -218,13 +218,13 @@ def local_texture_declarations(source: str) -> dict[str, tuple[str, str | None]]
     code = strip_comments(source)
     found: dict[str, tuple[str, str | None]] = {}
     pattern = re.compile(
-        r"\\btexture(?:2D|3D|Cube)?\\s+(?P<name>\\w+)\\s*"
-        r"(?P<attrs><[^>]*>)?\\s*\\{(?P<body>[^}]*)\\}\\s*;",
+        r"\btexture(?:2D|3D|Cube)?\s+(?P<name>\w+)\s*"
+        r"(?P<attrs><[^>]*>)?\s*\{(?P<body>[^}]*)\}\s*;",
         re.S,
     )
     for match in pattern.finditer(code):
-        format_match = re.search(r"\\bFormat\\s*=\\s*(\\w+)\\s*;", match.group("body"))
-        pooled_match = re.search(r"\\bpooled\\s*=\\s*(true|false)\\s*;", match.group("attrs") or "", re.I)
+        format_match = re.search(r"\bFormat\s*=\s*(\w+)\s*;", match.group("body"))
+        pooled_match = re.search(r"\bpooled\s*=\s*(true|false)\s*;", match.group("attrs") or "", re.I)
         if format_match:
             found[match.group("name")] = (
                 format_match.group(1),
@@ -279,7 +279,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             continue
 
         code = strip_comments(source)
-        normalized = re.sub(r"\\s+", " ", code)
+        normalized = re.sub(r"\s+", " ", code)
         check(technique_passes(source, effect_id) == spec["passes"],
               f"{effect_id}: technique pass order/count differs from the reviewed graph")
 
@@ -296,25 +296,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   f"{effect_id}: {name} must exist and default to off")
 
         check(
-            re.search(r"EFX_Kernel_PickI\\s*\\(\\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None
-            and re.search(r"EFX_Kernel_PickF\\s*\\(\\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None,
+            re.search(r"EFX_Kernel_PickI\s*\(\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None
+            and re.search(r"EFX_Kernel_PickF\s*\(\s*" + re.escape(prefix) + r"OverrideBlend", code) is not None,
             f"{effect_id}: Blend Mode and Opacity must resolve through the local-or-Framework helper",
         )
         check(
-            re.search(r"EFX_Kernel_DepthState\\s*\\(\\s*" + re.escape(prefix) + r"OverrideDepth", code) is not None,
+            re.search(r"EFX_Kernel_DepthState\s*\(\s*" + re.escape(prefix) + r"OverrideDepth", code) is not None,
             f"{effect_id}: Depth Buffer must resolve through the local-or-Framework helper",
         )
         check(
-            re.search(r"EFX_Kernel_AdaptiveSamplingState\\s*\\(\\s*" + re.escape(prefix) + r"OverrideAS", code) is not None,
+            re.search(r"EFX_Kernel_AdaptiveSamplingState\s*\(\s*" + re.escape(prefix) + r"OverrideAS", code) is not None,
             f"{effect_id}: Adaptive Sampling must resolve through the local-or-Framework helper",
         )
         check(
-            re.search(r"EFX_Kernel_GrainState\\s*\\(\\s*" + re.escape(prefix) + r"OverrideGrain", code) is not None
-            and re.search(r"EFX_Kernel_FilmGrainDelta\\s*\\(\\s*" + re.escape(prefix) + r"OverrideGrain", code) is not None,
+            re.search(r"EFX_Kernel_GrainState\s*\(\s*" + re.escape(prefix) + r"OverrideGrain", code) is not None
+            and re.search(r"EFX_Kernel_FilmGrainDelta\s*\(\s*" + re.escape(prefix) + r"OverrideGrain", code) is not None,
             f"{effect_id}: local Film Grain must use the shared resolver and region-scoped delta",
         )
         check(
-            re.search(r"EFX_Kernel_DebandDitherState\\s*\\(\\s*" + re.escape(prefix) + r"OverrideDD", code) is not None
+            re.search(r"EFX_Kernel_DebandDitherState\s*\(\s*" + re.escape(prefix) + r"OverrideDD", code) is not None
             and "EFX_Kernel_DebandDitherScoped(" in code
             and spec["dd_region"] in normalized,
             f"{effect_id}: local Debanding/Dithering must use the contribution-region mask",
@@ -337,7 +337,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
         if effect_id != "EchelonFX_Reflections":
             check(
-                re.search(r"EFX_Kernel_RTState\\s*\\(\\s*" + re.escape(prefix) + r"OverrideRT", code) is not None,
+                re.search(r"EFX_Kernel_RTState\s*\(\s*" + re.escape(prefix) + r"OverrideRT", code) is not None,
                 f"{effect_id}: Ray Tracing must resolve through the shared Framework/local helper",
             )
         else:
@@ -474,7 +474,7 @@ def self_test() -> int:
             raise AssertionError(f"self-test {checks} failed: {message}")
 
     sample = r'''
-        uniform int TEST_Implementation < ui_items = "Basic\\0Advanced\\0"; > = 0;
+        uniform int TEST_Implementation < ui_items = "Basic\0Advanced\0"; > = 0;
         technique TEST < enabled = false; > {
             pass First { PixelShader = FirstPS; }
             pass Second { PixelShader = SecondPS; }
