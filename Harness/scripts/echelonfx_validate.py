@@ -1354,7 +1354,11 @@ def validate(root: Path) -> dict[str, Any]:
             tooltip_match = re.search(r'ui_tooltip\s*=\s*"([^"]*)"', d_annot)
             if tooltip_match is None:
                 continue
-            tooltip_text = tooltip_match.group(1).lower()
+            tooltip_value = tooltip_match.group(1)
+            tooltip_lines = re.split(r"\\\\n", tooltip_value)
+            check(max((len(line) for line in tooltip_lines), default=0) <= 200,
+                  f"{eid}: {d_name} tooltip lines must be wrapped to 200 characters or fewer")
+            tooltip_text = tooltip_value.lower()
             for banned in ("legacy", "formerly", "previously", "deprecated"):
                 if banned in tooltip_text:
                     meta_hits.append(f"{d_name} ({banned})")
