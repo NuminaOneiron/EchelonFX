@@ -1892,36 +1892,26 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float implCaMult = 1.0;
     if (EFX_DOF_Implementation == 0) implCaMult = 0.5;
     else if (EFX_DOF_Implementation == 1) implCaMult = 1.0; // far-field-only: no near-field boost
-    // The gain scales the vertex-edge concentration ABOVE the neutral 1.2:
-
-    // both resolve to the uniform 1.2 - a dead slider across [0, 1].
+    // Polygonal Bokeh uses a 1.2x baseline and ramps the Blade Edge Gain
+    // with CoC, concentrating additional fringe toward the aperture edge.
     else if (EFX_DOF_Implementation == 3) implCaMult = 1.2 * lerp(1.0, 1.0 + EFX_DOF_CABladeEdgeGain, saturate(coc));
     else if (EFX_DOF_Implementation == 5)
     {
-        // CA Radial Power: additive CA enhancement for Physically-based
-        // Bokeh. Concentrates the CA fringe at the CoC edge (where chromatic
-        // separation is most visible). At 1.0 (default) = no change
-        // (standard CA); higher values = stronger edge concentration (up to
-        // (power) x CA at the CoC edge). The previous pow(saturate(coc),
-        // power) form was inverted: with coc < 1, higher powers REDUCED the
-        // CA (pow makes sub-1 values smaller), weakening the fringe instead
-        // of strengthening it - the opposite of the user's intent.
+        // Physically-based Bokeh adds a smooth CoC-edge gain. A value of 1.0
+        // leaves the baseline fringe unchanged; larger values increase the
+        // local CA multiplier toward the outer defocus region.
         float cocEdge = smoothstep(0.3, 0.8, saturate(coc));
         implCaMult = 1.0 + cocEdge * (EFX_DOF_CARadialPower - 1.0);
     }
-    // Impls 2 and 4 keep the 1.0 multiplier (4 routes through the shared
-    // EFX_CA_Fringe below and stacks its EFX_DOF_CAStreakAxis streak as an
-    // additive enhancement; 2 carries the baseline CA). Impl 5 applies an explicit additive
-    // edge concentration through EFX_DOF_CARadialPower. The tailored response
-    // is preserved bit-for-bit (Impl 1: the baseline multiplier, no
-    // near-field boost; Impl 3: 1.2x baseline with no
-    // vertex-edge concentration at the default gain 1.0; Impl 5: 1.0 at the
-    // default CARadialPower=1.0, additive edge concentration above).
+    // Soft Circle of Confusion and Anamorphic Bokeh use the baseline
+    // multiplier; Anamorphic Bokeh adds its directional streak separately.
+    // Polygonal Bokeh applies its CoC-weighted blade-edge gain, while
+    // Physically-based Bokeh applies its radial CoC-edge gain.
     float dofCaStrength = EFX_DOF_OverrideCA
         ? (caStrength * saturate(coc * 2.0) * implCaMult)
         : caStrength;
-    // caGate is 0.0 when OverrideCA is off: the DoF effect applies no CA
-    // Itself so the Framework's full-screen CA is not duplicated.
+    // When OverrideCA is off, caGate is zero so the DoF effect does not
+    // duplicate the Framework's full-screen Chromatic Aberration.
     // The local fringe is evaluated only when its pre-sampled gate is
     // nonzero. That gate combines CoC, layer coverage, field blur and the
     // resolved depth band; the far-field cutoff then limits it to distant
