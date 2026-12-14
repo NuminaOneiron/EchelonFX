@@ -605,9 +605,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Fog and Dust must consume the shared USRR resolve, estimate and history contract",
     )
 
-    for name, source, prefix in (
-        ("VolumetricFog", fog, "EFX_Fog_"),
-        ("VolumetricDust", dust, "EFX_Dust_"),
+    for name, source, prefix, texture_prefix in (
+        ("VolumetricFog", fog, "EFX_Fog_", "EchelonFX_Fog_"),
+        ("VolumetricDust", dust, "EFX_Dust_", "EchelonFX_Dust_"),
     ):
         code = strip_comments(source)
         resolve_start = code.find(f"void {prefix}USRRResolvePS(")
@@ -622,8 +622,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             f"{name}: must import USRR and consume Framework settings texels 13-14",
         )
         check(
-            texture_pool_flag(source, f"{prefix}USRR_History") is False
-            and texture_pool_flag(source, f"{prefix}USRR_HistoryMeta") is False,
+            texture_pool_flag(source, f"{texture_prefix}USRR_History") is False
+            and texture_pool_flag(source, f"{texture_prefix}USRR_HistoryMeta") is False,
             f"{name}: persistent USRR history and metadata must never be pooled",
         )
         resolve_order = [
