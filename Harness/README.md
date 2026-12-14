@@ -39,6 +39,8 @@ Edit only `sandbox/working/<run>/` between runs. Use `--run-id` to reuse a sandb
 
 ```sh
 python3 Harness/scripts/echelonfx_validate.py --self-test
+python3 Harness/scripts/audit-lighting-family.py --self-test
+python3 Harness/scripts/audit-lighting-family.py
 python3 Harness/scripts/echelonfx_resource_audit.py --self-test
 python3 Harness/scripts/echelonfx_resource_audit.py --width 1920 --height 1080 --check
 harness validate EchelonFX
@@ -47,7 +49,7 @@ harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. Its resource audit is a static estimate, not a VRAM profiler.
+EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit additionally pins the four lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. Resource audits are static estimates, not VRAM profilers.
 
 ## Backups
 
