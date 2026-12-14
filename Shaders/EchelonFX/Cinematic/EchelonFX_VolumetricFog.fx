@@ -1746,23 +1746,36 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 reservoirState : SV_Target0,
                            out float weightSum : SV_Target1)
 {
-    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
-    if (!frameworkActive || current.a <= 0.0)
+    if (!frameworkActive)
     {
-        reservoirState = float4(current.rgb, 0.0);
+        reservoirState = 0.0.xxxx;
         weightSum = 0.0;
         return;
     }
+
+    // Resolve the framework switch before touching the full-resolution
+    // contribution surface. USRR is disabled by default, so this avoids one
+    // point sample per pixel in the common bypass configuration.
     const float4 settings0 = EFX_Kernel_Texel(13);
     if (settings0.x <= 0.5)
     {
+        reservoirState = 0.0.xxxx;
+        weightSum = 0.0;
+        return;
+    }
+
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    if (current.a <= 0.0)
+    {
         reservoirState = float4(current.rgb, 0.0);
         weightSum = 0.0;
         return;
     }
-    const float4 settings1 = EFX_Kernel_Texel(14);
+
+    // With both reuse modes disabled the current contribution is already the
+    // complete estimator. Avoid depth, history, motion and neighbor reads.
     if (settings0.y <= 0.0 && settings0.z <= 0.0)
     {
         reservoirState = float4(current.rgb, 1.0);
@@ -1770,6 +1783,7 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
 
+    const float4 settings1 = EFX_Kernel_Texel(14);
     const float centerDepth = EFX_SampleDepth(uv);
     if (centerDepth >= 0.99999)
     {
@@ -1777,8 +1791,17 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         weightSum = 1.0;
         return;
     }
-    const float4 motion = EFX_Motion_Sample(uv);
-    const bool motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);
+
+    // Motion is needed only by temporal reuse. Spatial-only mode never
+    // samples the Framework motion field or its publication metadata.
+    float4 motion = 0.0.xxxx;
+    bool motionPublished = false;
+    if (settings0.y > 0.0)
+    {
+        motion = EFX_Motion_Sample(uv);
+        motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);
+    }
+
     float4 previousReservoir = 0.0.xxxx;
     float4 previousMeta = 0.0.xxxx;
     float2 previousUV;
@@ -1863,21 +1886,44 @@ void EFX_Fog_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float tag = EFX_FrameTag(EFX_Fog_FrameCount);
     const float epoch = EFX_FrameEpoch(EFX_Fog_FrameCount);
     const float invalidTag = -(tag + 1.0);
-    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
-    const float depth = EFX_SampleDepth(uv);
-    const bool valid = EFX_Fog_FrameCount > 0 && frameworkActive && settings0.x > 0.5
-        && current.a > 0.0 && state.a > 0.0 && weight > 0.0 && depth < 0.99999;
-    if (!valid)
+
+    // Every frame must overwrite persistent history, including bypass frames,
+    // so stale reservoirs cannot become valid after the Framework is re-enabled.
+    if (EFX_Fog_FrameCount <= 0 || !frameworkActive || settings0.x <= 0.5)
     {
         historyOut = 0.0.xxxx;
         metaOut = float4(0.0, invalidTag, epoch, 0.0);
         return;
     }
+
+    const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    if (current.a <= 0.0)
+    {
+        historyOut = 0.0.xxxx;
+        metaOut = float4(0.0, invalidTag, epoch, 0.0);
+        return;
+    }
+
+    const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
+    if (state.a <= 0.0 || weight <= 0.0)
+    {
+        historyOut = 0.0.xxxx;
+        metaOut = float4(0.0, invalidTag, epoch, 0.0);
+        return;
+    }
+
+    const float depth = EFX_SampleDepth(uv);
+    if (depth >= 0.99999)
+    {
+        historyOut = 0.0.xxxx;
+        metaOut = float4(0.0, invalidTag, epoch, 0.0);
+        return;
+    }
+
     historyOut = float4(state.rgb, weight);
     metaOut = float4(depth, tag, epoch, EFX_USRR_EncodeHistoryMeta(state.a));
 }

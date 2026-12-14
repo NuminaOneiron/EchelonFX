@@ -589,6 +589,92 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             f"{name}: temporal reuse must validate Framework motion publication, vector and reprojection",
         )
 
+    # USRR is a shared contract, not an independent per-effect quality switch:
+    # the Framework owns the six settings and publishes them in control texels
+    # 13-14; each volume owns only its persistent history.
+    reservoir_path = base / "Core" / "EchelonFX_RadianceReservoir.fxh"
+    try:
+        reservoir_source = strip_comments(reservoir_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"USRR core unavailable: {exc}")
+        reservoir_source = ""
+    check(
+        "float4 EFX_USRR_ResolveCandidates(" in reservoir_source
+        and "float3 EFX_USRR_EstimateMode(" in reservoir_source
+        and "float EFX_USRR_EncodeHistoryMeta(" in reservoir_source,
+        "Fog and Dust must consume the shared USRR resolve, estimate and history contract",
+    )
+
+    for name, source, prefix in (
+        ("VolumetricFog", fog, "EFX_Fog_"),
+        ("VolumetricDust", dust, "EFX_Dust_"),
+    ):
+        code = strip_comments(source)
+        resolve_start = code.find(f"void {prefix}USRRResolvePS(")
+        store_start = code.find(f"void {prefix}USRRStorePS(")
+        resolve_body = braced_body(code, resolve_start) if resolve_start >= 0 else ""
+        store_body = braced_body(code, store_start) if store_start >= 0 else ""
+
+        check(
+            '#include "../Core/EchelonFX_RadianceReservoir.fxh"' in source
+            and "EFX_Kernel_Texel(13)" in code
+            and "EFX_Kernel_Texel(14)" in code,
+            f"{name}: must import USRR and consume Framework settings texels 13-14",
+        )
+        check(
+            texture_pool_flag(source, f"{prefix}USRR_History") is False
+            and texture_pool_flag(source, f"{prefix}USRR_HistoryMeta") is False,
+            f"{name}: persistent USRR history and metadata must never be pooled",
+        )
+        resolve_order = [
+            resolve_body.find("const bool frameworkActive"),
+            resolve_body.find("if (!frameworkActive)"),
+            resolve_body.find("const float4 settings0 = EFX_Kernel_Texel(13)"),
+            resolve_body.find("if (settings0.x <= 0.5)"),
+            resolve_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
+            resolve_body.find("if (current.a <= 0.0)"),
+            resolve_body.find("if (settings0.y <= 0.0 && settings0.z <= 0.0)"),
+            resolve_body.find("const float4 settings1 = EFX_Kernel_Texel(14)"),
+            resolve_body.find("EFX_USRR_ResolveCandidates("),
+        ]
+        check(
+            resolve_start >= 0 and all(position >= 0 for position in resolve_order)
+            and resolve_order == sorted(resolve_order),
+            f"{name}: USRR resolve must bypass disabled states before sampling contribution, depth or history",
+        )
+        motion_guard = resolve_body.find("if (settings0.y > 0.0)")
+        motion_sample = resolve_body.find("motion = EFX_Motion_Sample(uv);")
+        check(
+            motion_guard >= 0 and motion_sample > motion_guard
+            and "motionPublished = EFX_Motion_Published(" in resolve_body,
+            f"{name}: spatial-only USRR must not fetch temporal motion data",
+        )
+        check(
+            re.search(
+                r"EFX_USRR_ResolveCandidates\([\s\S]*?settings0,\s*settings1,\s*false,\s*true,\s*weightSum\)",
+                resolve_body,
+            ) is not None,
+            f"{name}: volumetric USRR must use depth-only validation and signed contribution mode",
+        )
+        store_order = [
+            store_body.find("const bool frameworkActive"),
+            store_body.find("const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13)"),
+            store_body.find("if ("),
+            store_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
+            store_body.find("const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint"),
+            store_body.find("const float depth = EFX_SampleDepth(uv)"),
+        ]
+        check(
+            store_start >= 0 and all(position >= 0 for position in store_order)
+            and store_order == sorted(store_order),
+            f"{name}: history storage must reject disabled/empty reservoirs before dependent texture reads",
+        )
+        check(
+            "EFX_USRR_EstimateMode(state, weight, true)" in code
+            and "EFX_USRR_EncodeHistoryMeta(state.a)" in code,
+            f"{name}: composite/store must preserve the signed estimate and represented mass contract",
+        )
+
     for name, source, prefix, low, high in (
         ("VolumetricFog", fog, "EFX_Fog_", 10, 12),
         ("VolumetricDust", dust, "EFX_Dust_", 12, 14),
@@ -646,6 +732,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             len(framework_pass_names) >= 2
             and framework_pass_names[-2:] == ["FilmGrain", "DebandDither"],
             "Framework must apply full-screen Film Grain before its final full-screen Debanding/Dithering pass",
+        )
+        framework_code = re.sub(r"\s+", " ", strip_comments(framework_source))
+        check(
+            re.search(
+                r"else if \(slot == 13\) outColor = float4\(EFX_Framework_USRREnable \? 1\.0 : 0\.0, EFX_Framework_USRRTemporalReuse, EFX_Framework_USRRSpatialReuse, EFX_Framework_USRRRadius\);",
+                framework_code,
+            ) is not None
+            and re.search(
+                r"else outColor = float4\(EFX_Framework_USRRDepthThreshold, EFX_Framework_USRRMotionConfidence, 0\.0, 0\.0\);",
+                framework_code,
+            ) is not None,
+            "Framework USRR controls must remain published in stable texels 13-14",
+        )
+        check(
+            "Volumetric Fog" in framework_source and "Volumetric Dust" in framework_source,
+            "Framework USRR documentation must list the Fog and Dust consumers",
         )
     except OSError as exc:
         check(False, f"Framework dependency unavailable: {exc}")

@@ -640,9 +640,9 @@ uniform int EFX_Motion_InvalidMode <
 
 // ---------------------------------------------------------------------------
 // 8. Global Radiance Reservoir. Framework-managed configuration for the
-//    Unified Spatiotemporal Radiance Reservoir (USRR). GI, AO, Reflections
-//    and Virtual Lights import the Core module and read texels 13-14. Each
-//    consumer owns isolated history while sharing per-frame resolve surfaces.
+//    Unified Spatiotemporal Radiance Reservoir (USRR). GI, AO, Reflections,
+//    Virtual Lights, Volumetric Fog and Volumetric Dust read texels 13-14.
+//    Each consumer owns isolated history and shares per-frame resolve surfaces.
 //    Temporal reuse additionally requires fresh, valid motion vectors from
 //    the shared provider. SIX SETTINGS (master + five controls).
 // ---------------------------------------------------------------------------
@@ -650,12 +650,12 @@ uniform bool EFX_Framework_USRREnable <
     ui_category = "Radiance Reservoir";
     ui_label = "Enable Unified Spatiotemporal Radiance Reservoir";
     ui_tooltip =
-        "Enables shared screen-space radiance-reservoir reuse for\n"
-        "compatible lighting estimators in GI, AO, Reflections and\n"
-        "Virtual Lights. The current estimate remains the fallback\n"
-        "when depth, history or motion validation fails. Temporal\n"
-        "reuse requires the Framework Motion Vectors provider to be\n"
-        "enabled and publishing valid vectors.\n"
+        "Enables shared screen-space reservoir reuse for eligible\n"
+        "estimators in GI, AO, Reflections, Virtual Lights, Volumetric\n"
+        "Fog and Volumetric Dust. Current estimates remain the\n"
+        "fallback when validation fails. Temporal reuse requires\n"
+        "the Framework Motion Vectors provider to be enabled and\n"
+        "publishing valid vectors.\n"
         "";
  ui_category_closed = 1;> = false;
 uniform float EFX_Framework_USRRTemporalReuse < __UNIFORM_SLIDER_FLOAT1
