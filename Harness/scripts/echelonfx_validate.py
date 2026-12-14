@@ -1075,6 +1075,7 @@ def validate(root: Path) -> dict[str, Any]:
     _region_fn = re.search(r"float EFX_DepthRegion\(float2 uv, int mode, float customNear, float customFar, float cullWidth\)\s*\{(?P<body>.*?)\n\}", core_source, re.S)
     check(_region_fn is not None and _region_fn.group("body").find("if (mode <= 0) return 1.0;") >= 0 and _region_fn.group("body").find("if (mode <= 0) return 1.0;") < _region_fn.group("body").find("EFX_SampleDepth"), "Full Screen must return before any depth sampling in the shared depth-region gate")
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
+    check("if (opacity <= 0.0 || region <= 0.0) return sourceColor;" in core_source, "the shared compositor must bypass zero-opacity and zero-region pixels before evaluating artistic blend modes")
     check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in core_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
     check("out float3 ring1Average, out float3 dilatedAverage" in core_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
     check("dilatedAverage = (dilatedWeight > EFX_EPSILON) ? dilatedSum / dilatedWeight : ring1Average;" in core_source, "the shared ring neighborhood must report the ring-1 mean as the dilated mean below Quality so coarse bands collapse onto the fine band instead of reading zeros")
@@ -3797,6 +3798,18 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: local Debanding & Dithering must be strength-scaled by depth-region x effect-contribution and skipped at zero coverage")
             check("only within the selected depth region" in src,
                   f"{eid}: the local Debanding & Dithering tooltip must document depth-region scoping")
+        if eid == "EchelonFX_Reflections":
+            # Local post-composite work must not be evaluated outside the
+            # reflection contribution region. Grain already has a shared
+            # presence<=0 synthesis guard; CA and D&D need consumer-side gates.
+            check("if (EFX_SSR_OverrideCA && caMode > 0 && caStrength > 0.0 && compositeWeight > 0.0 && debugMode != 6)" in src,
+                  f"{eid}: local CA sampling must be skipped when the reflection composite weight is zero")
+            local_dd = re.search(
+                r"if \\(EFX_SSR_OverrideDD\\)\\s*\\{(?P<body>.*?)\\n\\s*\\}\\s*\\n\\s*else if \\(debugMode >= 7 && debugMode <= 9\\)",
+                src, re.S)
+            check(local_dd is not None and "if (compositeWeight > 0.0)" in local_dd.group("body")
+                  and "EFX_Kernel_DebandDither(" in local_dd.group("body"),
+                  f"{eid}: local D&D synthesis must be skipped outside the reflection contribution region")
         if eid == "EchelonFX_VirtualLights":
             # The depth-region early-out must precede every light evaluation.
             # Keep views 6-9 live for tuning; shared D&D diagnostics 10-12
