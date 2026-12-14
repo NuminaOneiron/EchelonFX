@@ -239,7 +239,7 @@ known_fail_reason() {
 # ---------------------------------------------------------------------------
 # 4. Discover the real shader groups (`harness list`)
 # ---------------------------------------------------------------------------
-LIST_OUT="$("$HARNESS" list --no-color 2>&1)"
+LIST_OUT="$(bash "$HARNESS" list --no-color 2>&1)"
 DISCOVERED=()
 while IFS= read -r line; do
   name="$(printf '%s\n' "$line" | sed -n 's/^  \(.*\) — [0-9][0-9]* effect file(s).*/\1/p')"
@@ -286,7 +286,7 @@ fi
 mkdir -p "$CI_LOG_DIR"
 echo "== cross-effect texture collision check (harness check-collisions) =="
 COLLISION_LOG="$CI_LOG_DIR/check-collisions.log"
-if "$HARNESS" check-collisions --no-color >"$COLLISION_LOG" 2>&1; then
+if bash "$HARNESS" check-collisions --no-color >"$COLLISION_LOG" 2>&1; then
   tail -n 2 "$COLLISION_LOG"
 else
   echo "error: cross-effect texture collisions detected (see $COLLISION_LOG):" >&2
@@ -316,7 +316,7 @@ for g in "${SWEEP_GROUPS[@]}"; do
   GROUP_START=$SECONDS
   OUT=""
   RC=0
-  OUT="$("$HARNESS" validate "$g" --no-color --json 2>&1)" || RC=$?
+  OUT="$(bash "$HARNESS" validate "$g" --no-color --json 2>&1)" || RC=$?
   DURATION=$((SECONDS - GROUP_START))
   LOG_FILE="$CI_LOG_DIR/${g//\//_}.log"
   printf '%s\n' "$OUT" > "$LOG_FILE"
