@@ -104,6 +104,24 @@ if (-not (Test-Path $CatalogTool)) {
         exit 1
     }
 }
+# The catalog self-test creates an isolated fixture root. The resizer must
+# sit beside the catalog executable so the child-process lookup is reliable
+# on Windows, independent of the caller's PATH or current directory.
+$TexresizeTool = Join-Path $Root "tools\bin\efx_texresize.exe"
+if (-not (Test-Path $TexresizeTool)) {
+    $TexresizeBuild = Join-Path $Root "tools\native\efx_texresize\build.cmd"
+    & cmd.exe /d /c $TexresizeBuild
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "error: could not build efx_texresize companion (exit $LASTEXITCODE)."
+        exit 1
+    }
+    $BuiltTexresize = Join-Path $Root "tools\native\efx_texresize\efx_texresize.exe"
+    if (-not (Test-Path $BuiltTexresize)) {
+        Write-Host "error: efx_texresize build produced no executable."
+        exit 1
+    }
+    Copy-Item $BuiltTexresize $TexresizeTool -Force
+}
 Write-Host "== EchelonFX catalog tool (standalone, no dependencies) =="
 # --root takes the CODEBASE root (the directory holding Shaders\ and
 # Textures\), i.e. the parent of the Harness tree - the former harness-dir
