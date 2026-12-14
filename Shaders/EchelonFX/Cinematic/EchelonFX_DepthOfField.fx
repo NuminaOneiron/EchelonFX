@@ -1852,15 +1852,10 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // strictly inside-band fringing, the documented intent.)
     float fieldBlur = lerp(saturate(EFX_DOF_FarBlur), saturate(EFX_DOF_NearBlur), nearW);
     float fringeGate = EFX_Kernel_DepthGateD(depth, depthState, saturate(cocGate * coverage * fieldBlur));
-    // DoF presence: zero in focus, 1 when even slightly defocused. When an
-    // Override toggle is on the corresponding effect is scoped exclusively
-    // to the visible defocus region by multiplying its contribution by
-    // dofPresence. When the Override is off the effect applies normally
-    // (scoped by the framework's global settings through the existing gate).
+    // Defocus presence is shared by local post-process overrides and artistic
+    // compositing. The raw layer already contains its CoC/coverage fade, so
+    // presence is used only where an explicit active-region mask is required.
     float dofPresence = saturate(cocGate * coverage * fieldBlur * 4.0);
-    // OverrideDepth scopes the depth-gate output itself to the DoF presence
-    // (the depth range is already local through the resolved depthState).
-    float depthScope = EFX_DOF_OverrideDepth ? dofPresence : 1.0;
     // DoF-specific CA when OverrideCA is on, the CA intensity
     // scales with the defocus amount - physically correct, as real lenses
     // show more chromatic fringing in heavily defocused regions. At coc=0
@@ -1927,24 +1922,10 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         : caStrength;
     // caGate is 0.0 when OverrideCA is off: the DoF effect applies no CA
     // Itself so the Framework's full-screen CA is not duplicated.
-    // When OverrideCA is on the fringe is scoped by fringeGate (which already
-    // folds the focus system's circle-of-confusion response, the layer
-    // coverage, the active field's blur multiplier and the depth-range band
-    // into one gate) * the far-field cutoff saturate(signedCoC * Cutoff). The
-
-    // defocus-presence product up to three more times (depthScope carries it
-    // while Override Depth Buffer is on, dofPresence again on top), so the
-    // fringe fell off as the fourth/fifth power of the defocus signal and
-    // vanished at moderate defocus - contradicting the documented "CA scales
-    // with the CoC" contract. The band and the presence each apply exactly
-    // once here. The saturate(signedCoC * EFX_DOF_CAFarFieldCutoff) factor
-    // makes the CA EXCLUSIVE
-    // to distant (far-field) objects: signedCoC is (depth - focus), negative
-    // for near objects, zero at the focus plane, positive for far objects -
-    // zero CA at and in front of the focus plane (where the character sits
-    // in third-person view), rising to full CA for objects beyond the
-    // cutoff's fraction of the maximum circle-of-confusion range past the
-    // focus depth, eliminating the chromatic halo ring around nearby
+    // The local fringe is evaluated only when its pre-sampled gate is
+    // nonzero. That gate combines CoC, layer coverage, field blur and the
+    // resolved depth band; the far-field cutoff then limits it to distant
+    // objects without another presence multiplier.
 
     float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;
     float3 fringeDelta = 0.0.xxx;
@@ -1983,37 +1964,16 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                                     caSpread, EFX_DOF_CAStreakAxis) * caGate;
         }
     }
-    // Presence passed to the shared depth gate. Normal mode (blendMode 0)
-    // passes 1.0: its raw layer already carries the circle-of-confusion gate
-    // x coverage exactly once (the composite above pre-fades "defocused" by
-    // it), and the shared composite contract requires the gate to be applied
-    // exactly once - passing it again here would square the defocus fade.
-    // The depth-range band still narrows Normal mode through the gate itself.
-    // Artistic blend modes keep the gate x coverage presence so they activate
-    // only inside the blurred region, as documented. NOTE: for artistic
-    // modes the gate x coverage also lives in the pre-faded 'defocused' term
-    // above (the shared base layer computation), so the artistic composite
-    // fades quadratically at partial defocus - a deliberate, documented
-    // behavior: the raw layer for a depth-of-field effect IS the defocused
-    // color (cocGate x coverage is the effect, not a region pre-fade), and
-    // restructuring the per-implementation defocused paths (impl 1's far-
-    // layer composite carries cocGate in baseColor; impls 0/2/3/4 carry it
-    // in the symmetric lerp) to skip the pre-fade for artistic modes would
-    // change the far layer's CoC gate and is not a contract violation.
-    float presence = (blendMode == 0) ? 1.0 : saturate(cocGate * coverage);
-    float region = EFX_Kernel_DepthGateD(depth, depthState, presence);
-    // Override scoping when OverrideBlend is on the blend region
-    // is scoped to the DoF presence; depthScope already carries the
-    // OverrideDepth factor from the CA block above so the depth gate output
-    // is scoped there too. When both overrides are off the region is
-    // unchanged (the framework's global settings apply).
-    float effectiveRegion = region * depthScope * (EFX_DOF_OverrideBlend ? dofPresence : 1.0);
-    // OverrideBlend scoping when OverrideBlend is on the blend
-    // opacity is scoped to the DoF presence so the override's opacity never
-    // leaks into pixels with no actual defocus output (where cocGate,
-    // coverage or fieldBlur is zero). When the Override is off the framework
-    // opacity applies normally.
-    float effectiveOpacity = EFX_DOF_OverrideBlend ? opacity * dofPresence : opacity;
+    // The raw layer already contains the CoC/coverage fade. Normal mode
+    // therefore needs only the resolved depth region; artistic modes also need
+    // an explicit defocus-presence mask so operations such as Add or Difference
+    // cannot alter in-focus pixels where rawColor is identical to sourceColor.
+    // Apply presence in the region once, keep user opacity unchanged, and let
+    // the shared compositor perform the final source/effect blend.
+    const float presence = (blendMode == 0) ? 1.0 : dofPresence;
+    const float region = EFX_Kernel_DepthGateD(depth, depthState, presence);
+    const float effectiveRegion = region;
+    const float effectiveOpacity = opacity;
     // Local film grain (Override Film Grain contract): when the override is
     // ON, the shared EFX_Grain_Apply family rides the DoF output scaled by
     // the DoF presence factor, so the grain lands only where the defocus
@@ -2027,11 +1987,10 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // on in-focus pixels instead of running and being multiplied by zero
     // (bit-identical output; the majority of most frames never pays the
     // hash/noise evaluation).
-    // Grain presence: applied exactly once. While Override Depth Buffer or
-    // Override Blending Mode is ON the composite's region term already carries
-    // the effect presence (depthScope / the OverrideBlend factor), so the
-    // grain delta must not pre-scale by it again.
-    const float grainPresence = (EFX_DOF_OverrideDepth || EFX_DOF_OverrideBlend) ? 1.0 : dofPresence;
+    // Artistic-mode region already carries DoF presence. Normal mode leaves
+    // it out of the region because rawColor has its own content fade, so only
+    // the Normal-mode grain delta needs explicit presence scaling.
+    const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;
     float3 grainDelta = (EFX_DOF_OverrideGrain && dofPresence > 0.0 && debugMode < 6)
         ? EFX_Kernel_FilmGrainDelta(EFX_DOF_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_DOF_Timer * 0.001, debugMode)
         : 0.0.xxx;

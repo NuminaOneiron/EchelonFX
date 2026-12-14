@@ -36,8 +36,8 @@ compose an optional local contribution.
 //    the effect's own content fade, so folding the presence into the opacity
 //    as well doubles it wherever the composite gates by the same presence
 //    (the squared-presence defect) and re-touches pixels the content already
-//    faded. DoF documents a deliberate exception (its opacity carries the
-//    OverrideBlend presence scoping by design).
+//    faded. Depth of Field follows the same rule: raw content and artistic
+//    regions already carry effect presence.
 //  - The presence scopes the composite REGION under the artistic blend modes
 //    only: with the stages idle the raw layer equals the source, which an
 //    artistic mode would otherwise blend with itself (Add doubles the frame,

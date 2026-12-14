@@ -5536,14 +5536,23 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_DOF_FieldVignetteBase(uv, fieldR2, fieldCos4);" in src
                   and "ringWeight *= EFX_DOF_FieldVignette" not in src,
                   f"{eid}: the optical cat's-eye must scale the accumulated color through the ctx colorScale, never the tap weight (the weight form collapsed the layer coverage at the screen edges and re-introduced the sharp source)")
-            # CA presence single-count pin (regression): the fringe gate folds the
-            # defocus presence exactly once (fringeGate already carries the
-            # coc x coverage x fieldBlur product; the former
-            # fringeGate x depthScope x dofPresence stack fell off as the 4th/5th
-            # power of the defocus signal and contradicted the documented
-            # 'CA scales with the CoC' contract).
+            # CA presence pin: the pre-sampled fringe gate carries the active
+            # defocus and depth region; the shared compositor applies its region
+            # mask at the final blend.
+            normalized_dof = re.sub(r"\s+", " ", src)
             check("float caGate = EFX_DOF_OverrideCA ? (fringeGate * saturate(signedCoC * EFX_DOF_CAFarFieldCutoff)) : 0.0;" in src,
-                  f"{eid}: the CA gate must fold the defocus presence exactly once through fringeGate, with the far-field ramp speed read from the CA Far-Field Cutoff control (the formerly fixed 8.0 constant; the old fringeGate x depthScope x dofPresence stack attenuated the fringe as the 4th/5th power of the defocus signal)")
+                  f"{eid}: CA must use the depth-gated defocus fringe and configured far-field cutoff")
+            # Composite-presence contract: raw already includes its CoC/coverage
+            # fade; presence is a region term for artistic modes, never a second
+            # opacity multiplier or an extra depth-override multiplier.
+            check(
+                "const float presence = (blendMode == 0) ? 1.0 : dofPresence;" in normalized_dof
+                and "const float effectiveRegion = region;" in normalized_dof
+                and "const float effectiveOpacity = opacity;" in normalized_dof
+                and "const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;" in normalized_dof
+                and not re.search(r"\\bdepthScope\\b", normalized_dof),
+                f"{eid}: partial defocus presence must not be multiplied into both region and opacity",
+            )
             # DD diagnostic-view scope pin (regression): diagnostic modes keep a
             # full-frame scope, while normal output uses defocus presence and the
             # resolved depth region through the shared scoped helper.

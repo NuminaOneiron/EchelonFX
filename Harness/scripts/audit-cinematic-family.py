@@ -468,6 +468,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Depth of Field local Grain, CA and DD must follow both defocus presence and depth region",
     )
     check(
+        "const float presence = (blendMode == 0) ? 1.0 : dofPresence;" in dof
+        and "const float effectiveRegion = region;" in dof
+        and "const float effectiveOpacity = opacity;" in dof
+        and "const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;" in dof
+        and not re.search(r"\\bdepthScope\\b", dof),
+        "Depth of Field must not multiply partial presence into both region and opacity",
+    )
+    check(
         "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
         and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
         and "EFX_Kernel_DebandDitherScoped(" in lens
