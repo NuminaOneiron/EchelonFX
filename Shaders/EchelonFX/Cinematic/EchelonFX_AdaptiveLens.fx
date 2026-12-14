@@ -4763,24 +4763,18 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         : 0.0.xxx;
     float4 finalColor = EFX_CompositeMasked(src, raw, activeBlend, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
     // The Debanding & Dithering stage runs on the composite output unless an
-    // own-diagnostic view (6-10) is active. The DD debug-base is 11.
-    // When Override DD is on, restrict the DD contribution to where
-    // the lens effects actually contribute, by lerping between the pre-DD
-    // composite and the DD output by the lensPresence factor (0 = the DD is
-    // fully suppressed outside the lens region; 1 = the full DD applies
-    // inside it). When Override DD is off, the composite passes through
-    // untouched: the framework's own full-screen DebandDither pass has
-    // already applied the shared global systems across the entire frame
-    // exactly once (before any EchelonFX effect runs), so re-applying them
-    // here would deband and dither the frame a second time. The shared DD
-    // diagnostic views (11-13) stay available in both override states as
-    // on-demand previews of the resolved systems.
+    // own-diagnostic view (6-10) is active. With local Override DD enabled,
+    // the shared region-aware helper applies the local result only across the
+    // active lens contribution and skips neighborhood/noise work at zero
+    // coverage. When Override DD is off, the composite passes through: the
+    // Framework has already applied its global full-screen pass before any
+    // EchelonFX effect runs. Global DD diagnostics remain available on demand.
     if (debugMode < 6 || debugMode > 10)
     {
         if (EFX_AL_OverrideDD)
         {
-            float4 ddOutput = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
-            finalColor = lerp(finalColor, ddOutput, lensPresence);
+            finalColor = EFX_Kernel_DebandDitherScoped(
+                finalColor, uv, pos.xy, ddState, debugMode, 11, lensPresence);
         }
         else if (debugMode >= 11 && debugMode <= 13)
         {

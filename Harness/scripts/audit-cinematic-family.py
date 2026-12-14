@@ -466,7 +466,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
         and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
-        and "lerp(finalColor, ddOutput, lensPresence)" in lens,
+        and "EFX_Kernel_DebandDitherScoped(" in lens
+        and "debugMode, 11, lensPresence)" in lens,
         "Adaptive Lens local Blend, CA, Grain and DD must follow lens presence",
     )
     check(
