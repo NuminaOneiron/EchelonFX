@@ -1455,14 +1455,14 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
     if (EFX_VL_OverrideDD)
     {
-        // Override ON: the LOCAL systems are scoped to the effect presence
-        // (strengths scaled by where the effect actively contributes), so the
-        // local application lands exactly where the effect is active.
+        // The local stage is limited to the selected depth region and
+        // actual combined-light contribution; zero-coverage pixels skip it.
         EFX_DebandDitherState effectiveDD = ddState;
         const float localDDPresence = saturate(region * lightPresence);
         effectiveDD.debandStrength *= localDDPresence;
         effectiveDD.ditherStrength *= localDDPresence;
-        finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
+        if (localDDPresence > 0.0)
+            finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, effectiveDD, debugMode, 10);
     }
     else if (debugMode >= 10 && debugMode <= 12)
     {
