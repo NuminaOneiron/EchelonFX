@@ -1593,10 +1593,10 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
                 dustEnvChroma,
                 isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
                 dustDepth);
-            if (isHaze)
-                hazeColor = elementColor;
-            else
-                moteColor = elementColor;
+            // Uniform loop-index selection avoids a second branch in the
+            // rolled two-element loop while preserving independent outputs.
+            hazeColor = isHaze ? elementColor : hazeColor;
+            moteColor = isHaze ? moteColor : elementColor;
         }
     }
 
