@@ -261,6 +261,32 @@ def texture_pool_flag(source: str, texture_name: str) -> bool | None:
     return pooled.group(1).lower() == "true" if pooled else None
 
 
+def texture_descriptors(source: str) -> dict[str, dict[str, Any]]:
+    """Read texture format and pooling metadata from direct effect declarations."""
+    code = strip_comments(source)
+    descriptors: dict[str, dict[str, Any]] = {}
+    pattern = re.compile(
+        r"\btexture(?:1D|2D|3D|Cube)?\s+(?P<name>[A-Za-z_]\w*)\s*"
+        r"(?P<attributes><[^>]*>)?\s*\{",
+        re.S,
+    )
+    for match in pattern.finditer(code):
+        body = braced_body(code, match.start())
+        if not body:
+            continue
+        format_match = re.search(r"\bFormat\s*=\s*([A-Za-z_]\w*)", body, re.I)
+        pooled_match = re.search(
+            r"\bpooled\s*=\s*(true|false)\s*;",
+            match.group("attributes") or "",
+            re.I,
+        )
+        descriptors[match.group("name")] = {
+            "format": format_match.group(1).upper() if format_match else None,
+            "pooled": pooled_match.group(1).lower() == "true" if pooled_match else False,
+        }
+    return descriptors
+
+
 def technique_passes(source: str, technique: str) -> list[str]:
     """Return the technique's declared passes in execution order."""
     code = strip_comments(source)
@@ -335,6 +361,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             continue
         sources[name] = source
         code = strip_comments(source)
+        source_path = base / spec["file"]
+        unresolved_includes = []
+        for include in re.findall(r'^\s*#include\s+"([^"]+)"', code, re.M):
+            if include in {"ReShade.fxh", "ReShadeUI.fxh"}:
+                continue
+            if not (source_path.parent / include).is_file():
+                unresolved_includes.append(include)
+        check(
+            not unresolved_includes,
+            f"{name}: unresolved direct includes: {unresolved_includes}",
+        )
         uniforms = parse_uniforms(source)
 
         labelled = {
@@ -426,6 +463,33 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if resource_entry is not None:
             check(resource_entry.get("qualityProfiles") == spec["profiles"],
                   f"{name}: resource-policy qualityProfiles differ from the audited workload tiers")
+            declared_textures = texture_descriptors(source)
+            policy_texture_entries = (
+                list(resource_entry.get("textures", []))
+                + list(resource_entry.get("assets", []))
+            )
+            policy_textures = {
+                item.get("name"): item for item in policy_texture_entries
+                if isinstance(item, dict) and item.get("name")
+            }
+            untracked_textures = sorted(set(declared_textures) - set(policy_textures))
+            check(
+                not untracked_textures,
+                f"{name}: direct texture declarations missing from resource-policy: {untracked_textures}",
+            )
+            descriptor_mismatches = []
+            for texture_name, descriptor in declared_textures.items():
+                policy_texture = policy_textures.get(texture_name)
+                if policy_texture is None:
+                    continue
+                policy_format = str(policy_texture.get("format", "")).upper()
+                if (policy_format != descriptor["format"]
+                        or bool(policy_texture.get("pooled", False)) != descriptor["pooled"]):
+                    descriptor_mismatches.append(texture_name)
+            check(
+                not descriptor_mismatches,
+                f"{name}: texture format/pooling metadata differs from resource-policy: {descriptor_mismatches}",
+            )
             for texture in resource_entry.get("textures", []):
                 first = texture.get("firstPass")
                 last = texture.get("lastPass")
@@ -538,6 +602,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     lens = strip_comments(sources.get("AdaptiveLens", ""))
     fog = strip_comments(sources.get("VolumetricFog", ""))
     dust = strip_comments(sources.get("VolumetricDust", ""))
+
+    try:
+        dust_core_source = (base / "Core" / "EchelonFX_VolumetricDustCore.fxh").read_text(encoding="utf-8")
+        dust_core = strip_comments(dust_core_source)
+    except OSError as exc:
+        check(False, f"Dust color core unavailable: {exc}")
+        dust_core = ""
+    color_helper_start = dust_core.find("void EFX_VCore_ApplyColorPostProcess(")
+    color_helper_body = braced_body(dust_core, color_helper_start) if color_helper_start >= 0 else ""
+    check(
+        "float3 ambientColor" in dust_core[color_helper_start:color_helper_start + 360]
+        and "dustColor = lerp(dustColor, ambientColor, saturate(ambientColorResponse));" in color_helper_body
+        and "EFX_VCore_AmbientColor(" not in color_helper_body,
+        "Dust color post-process must consume a caller-cached ambient estimate",
+    )
+    check(
+        dust.count("EFX_VCore_AmbientColor(uv, src.rgb, 3.0)") == 1
+        and "anyAmbientColorResponse" in dust
+        and "hazeColorActive" in dust and "moteColorActive" in dust
+        and "const bool elementActive = isHaze ? hazeColorActive : moteColorActive;" in dust,
+        "Dust must share one ambient gather and skip inactive-element color processing",
+    )
 
     check(
         "EFX_DOF_OverrideGrain && dofPresence > 0.0" in dof
@@ -803,6 +889,10 @@ def self_test() -> int:
         return 1
     if texture_pool_flag(example, "History") is not False:
         print("self-test failed: unpooled history parser", file=sys.stderr)
+        return 1
+    descriptors = texture_descriptors(example)
+    if descriptors.get("Scratch") != {"format": "RGBA16F", "pooled": True}:
+        print("self-test failed: texture descriptor parser", file=sys.stderr)
         return 1
     print("Cinematic audit self-test: PASS")
     return 0

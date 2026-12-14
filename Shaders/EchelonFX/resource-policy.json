@@ -1229,7 +1229,7 @@
           "pooled": true,
           "firstPass": 25,
           "lastPass": 31,
-          "purpose": "Bloom.fx flare buffer A (the verbatim texLensFlare1): the LensFlarePass0 target and the final blur output the composite reads; half res RGBA16F per the reference declaration (the additive flare accumulation needs the HDR headroom). Unpooled: the verbatim reference declarations carry no pooling annotation.",
+          "purpose": "Half-resolution RGBA16F pooled scratch shared by the anamorphic source stage and flare accumulation; written before each consumer and reused within the active pass chain.",
           "notes": "Half-resolution RGBA16F flare/anamorphic scratch. It holds the anamorphic source field before the flare pass reuses it for HDR flare accumulation; rebuilt within the current-frame chain and eligible for cross-effect pooling."
         },
         {
@@ -1465,11 +1465,11 @@
           "pooled": false,
           "firstPass": 27,
           "lastPass": 27,
-          "notes": "The adaptive sprite-mask atlas: a 2x2 grid of four sprite variants (cool chroma, warm chroma, soft veil, bright core) in one 1920x1080 RGBA8 texture (960x540 cells, the same total footprint as the retired single static LensSprite.png). The composite blends the variants per pixel from the flare field's intensity and chroma and the pixel's radial position (the adaptive mask), or averages them when the adaptation is off. Generated for Task 40 (AI-generated variants, level-lifted to a near-white multiplicative mask with a 0.5 floor); stored in Textures/EchelonFX/. The retired static Textures/LensSprite.png remains only for the Legacy Effects Bloom.fx reference package."
+          "notes": "The adaptive sprite-mask atlas: a 2x2 grid of four sprite variants (cool chroma, warm chroma, soft veil, bright core) in one 1920x1080 RGBA8 texture (960x540 cells, the same total footprint as the retired single static LensSprite.png). The composite blends the variants per pixel from the flare field's intensity and chroma and the pixel's radial position (the adaptive mask), or averages them when the adaptation is off. Generated variants are level-lifted to a near-white multiplicative mask with a 0.5 floor and stored in Textures/EchelonFX/."
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline (Task 41): the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap Gaussian (half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change)."
+      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap Gaussian (half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change)."
     },
     {
       "id": "EchelonFX_DepthOfField",

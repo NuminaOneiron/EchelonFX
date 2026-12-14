@@ -190,7 +190,7 @@ float EFX_VCore_OpacityFromTransmittance(float transmittance)
 //                   aerial drift).
 // depth:            the atmospheric tint's depth coordinate.
 void EFX_VCore_ApplyColorPostProcess(
-    inout float3 dustColor, float2 uv, float3 srcColor, float3 dustLight,
+    inout float3 dustColor, float3 dustLight, float3 ambientColor,
     float saturation, float colorScattering, float ambientColorResponse,
     float colorAdaptation = 0.0, float3 envChroma = 1.0.xxx,
     float atmosphericTint = 0.0, float depth = 0.0)
@@ -202,8 +202,9 @@ void EFX_VCore_ApplyColorPostProcess(
 
     [flatten] if (ambientColorResponse > 0.0)
     {
-        float3 ambient = EFX_VCore_AmbientColor(uv, srcColor, 3.0);
-        dustColor = lerp(dustColor, ambient, saturate(ambientColorResponse));
+        // The caller shares this pixel's source-neighborhood estimate between
+        // active haze and mote elements; no duplicate ambient gather.
+        dustColor = lerp(dustColor, ambientColor, saturate(ambientColorResponse));
     }
 
     [flatten] if (atmosphericTint > 0.0)

@@ -87,18 +87,8 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
         "*    per-cell lifetime and motion.                     *\n"
         "* 3. Haze + Motes (Composite): Evaluates haze and      *\n"
         "*    motes in one shared volume march.                 *\n"
-        "* 4. Screen-Space Path March: Uses uniform             *\n"
-        "*    depth-tested steps along the view ray.            *\n"
-        "* 5. Exponential-Stride Path March: Places shorter     *\n"
-        "*    steps near the ray origin and longer steps farther *\n"
-        "*    away.                                             *\n"
-        "* 6. Long-Range Scatter Rays: Extends the scattering   *\n"
-        "*    reach with a reduced ray budget.                  *\n"
-        "* 7. Hybrid Screen-Space + Volumetric: Combines        *\n"
-        "*    screen-space evidence with analytic single        *\n"
-        "*    scattering.                                       *\n"
-        "* 8. Volumetric Path Tracing: Adds phase-sampled       *\n"
-        "*    secondary scattering.                             *\n"
+        "* Ray Tracing has a separate Implementation control in    *\n"
+        "* the Ray Tracing group.                                 *\n"
         "*                                                      *\n"
         "* Usage:                                               *\n"
         "* Depth-aware placement requires usable game depth.    *\n"
@@ -1541,39 +1531,71 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
     // cannot ghost into the haze or motes). The Color Adaptation path keeps
     // the shared 8-tap ring, gathered only while an element's adaptation is
     // above 0, so the neutral configuration pays nothing for it.
-    const float3 dustPresetChroma = (EFX_Dust_Haze_ColorPreset == EFX_PRESET_CHROMA
-                                  || EFX_Dust_Mote_ColorPreset == EFX_PRESET_CHROMA)
+    // The selected implementation and each element's strength/density pair
+    // determine whether its color chain can reach the output. Disabled
+    // elements skip preset resolution and all optional neighborhood work.
+    const bool hazeColorActive = hazeStrength > 0.0 && hazeDensity > 0.0;
+    const bool moteColorActive = moteStrength > 0.0 && moteDensity > 0.0;
+    const bool hazeUsesChromaPreset = hazeColorActive && EFX_Dust_Haze_ColorPreset == EFX_PRESET_CHROMA;
+    const bool moteUsesChromaPreset = moteColorActive && EFX_Dust_Mote_ColorPreset == EFX_PRESET_CHROMA;
+    const float3 dustPresetChroma = (hazeUsesChromaPreset || moteUsesChromaPreset)
         ? EFX_VCore_LocalChroma(src.rgb) : 1.0.xxx;
-    const float3 dustEnvChroma = (EFX_Dust_Haze_ColorAdaptation > 0.0
-                               || EFX_Dust_Mote_ColorAdaptation > 0.0)
+    const bool hazeNeedsColorAdaptation = hazeColorActive && EFX_Dust_Haze_ColorAdaptation > 0.0;
+    const bool moteNeedsColorAdaptation = moteColorActive && EFX_Dust_Mote_ColorAdaptation > 0.0;
+    const float3 dustEnvChroma = (hazeNeedsColorAdaptation || moteNeedsColorAdaptation)
         ? EFX_VCore_DominantChroma(uv, src.rgb) : 1.0.xxx;
-    float3 hazeColor = EFX_ResolveColorPreset(EFX_Dust_Haze_ColorPreset, float3(0.78, 0.72, 0.60),
-                                              EFX_Dust_Haze_CustomColor, src.rgb, dustPresetChroma);
-    float3 moteColor = EFX_ResolveColorPreset(EFX_Dust_Mote_ColorPreset, float3(0.78, 0.72, 0.60),
-                                              EFX_Dust_Mote_CustomColor, src.rgb, dustPresetChroma);
-    // Apply the same post-process helper through one rolled call site. Its
-    // body contains the ambient-color, atmospheric, scattering and saturation
-    // branches; using one call site avoids duplicating that inline helper tree
-    // for haze and motes. The loop order deliberately preserves haze -> mote.
-    float3 elementColor = hazeColor;
+
+    // Ambient Color Response for haze and motes reads the same source image
+    // at the same radius. Gather it once and share the exact result across
+    // whichever elements are active, matching Virtual Lights' per-pixel
+    // environment-cache pattern.
+    const bool anyAmbientColorResponse =
+        (hazeColorActive && EFX_Dust_Haze_AmbientColorResponse > 0.0)
+        || (moteColorActive && EFX_Dust_Mote_AmbientColorResponse > 0.0);
+    float3 dustAmbientColor = 0.0.xxx;
+    if (anyAmbientColorResponse)
+        dustAmbientColor = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);
+
+    float3 hazeColor = 0.0.xxx;
+    float3 moteColor = 0.0.xxx;
+    if (hazeColorActive)
+    {
+        hazeColor = EFX_ResolveColorPreset(EFX_Dust_Haze_ColorPreset, float3(0.78, 0.72, 0.60),
+                                           EFX_Dust_Haze_CustomColor, src.rgb, dustPresetChroma);
+    }
+    if (moteColorActive)
+    {
+        moteColor = EFX_ResolveColorPreset(EFX_Dust_Mote_ColorPreset, float3(0.78, 0.72, 0.60),
+                                           EFX_Dust_Mote_CustomColor, src.rgb, dustPresetChroma);
+    }
+
+    // One rolled call site keeps the post-process helper body shared. Active
+    // elements retain their original haze-then-mote order; an inactive
+    // element contributes no color and incurs no optional color processing.
+    float3 elementColor = 0.0.xxx;
     [loop]
     for (int element = 0; element < 2; ++element)
     {
         const bool isHaze = (element == 0);
-        elementColor = isHaze ? hazeColor : moteColor;
-        EFX_VCore_ApplyColorPostProcess(
-            elementColor, uv, src.rgb, lumaC.xxx,
-            isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
-            isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
-            isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
-            isHaze ? EFX_Dust_Haze_ColorAdaptation : EFX_Dust_Mote_ColorAdaptation,
-            dustEnvChroma,
-            isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
-            dustDepth);
-        if (isHaze)
-            hazeColor = elementColor;
-        else
-            moteColor = elementColor;
+        const bool elementActive = isHaze ? hazeColorActive : moteColorActive;
+        [branch]
+        if (elementActive)
+        {
+            elementColor = isHaze ? hazeColor : moteColor;
+            EFX_VCore_ApplyColorPostProcess(
+                elementColor, lumaC.xxx, dustAmbientColor,
+                isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
+                isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
+                isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
+                isHaze ? EFX_Dust_Haze_ColorAdaptation : EFX_Dust_Mote_ColorAdaptation,
+                dustEnvChroma,
+                isHaze ? EFX_Dust_Haze_AtmosphericTint : EFX_Dust_Mote_AtmosphericTint,
+                dustDepth);
+            if (isHaze)
+                hazeColor = elementColor;
+            else
+                moteColor = elementColor;
+        }
     }
 
     // Per-element scattering/extinction coefficients and visibility
