@@ -1274,9 +1274,8 @@ void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
     }
 }
 
-float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
+float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
 {
-    float4 src = EFX_SampleColor(uv);
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -2079,8 +2078,8 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv)
 
 float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv);
     const float4 source = EFX_SampleColor(uv);
+    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv, source);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
