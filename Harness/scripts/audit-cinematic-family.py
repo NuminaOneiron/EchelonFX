@@ -739,23 +739,33 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     color_helper_start = dust_core.find("void EFX_VCore_ApplyColorPostProcess(")
     color_helper_body = braced_body(dust_core, color_helper_start) if color_helper_start >= 0 else ""
     check(
-        "float3 ambientModifier" in dust_core[color_helper_start:color_helper_start + 420]
-        and "const float3 ambientField = saturate(dustColor * ambientModifier);" in color_helper_body
+        "float3 ambientChroma, float ambientLuma" in dust_core[color_helper_start:color_helper_start + 420]
+        and "const float3 ambientField = saturate(" in color_helper_body
+        and "dustColor * ambientChroma * saturate(0.5 + ambientLuma)" in color_helper_body
         and "dustColor = lerp(dustColor, ambientField, saturate(ambientColorResponse));" in color_helper_body
         and "EFX_VCore_AmbientColor(" not in color_helper_body,
-        "Dust ambient response must preserve the element palette with a caller-cached ambient modifier",
+        "Dust ambient response must preserve the element palette with a caller-cached chroma/luminance estimate",
     )
     check(
         dust.count("EFX_VCore_AmbientColor(uv, src.rgb, 3.0)") == 1
         and "const float3 ambientEstimate = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);" in dust
-        and "const float ambientLuma = EFX_Luma(ambientEstimate);" in dust
-        and "const float ambientGain = rcp(max(ambientLuma, EFX_EPSILON))" in dust
-        and "saturate(0.5 + ambientLuma);" in dust
-        and "dustAmbientModifier = ambientEstimate * ambientGain;" in dust
+        and "dustAmbientLuma = EFX_Luma(ambientEstimate);" in dust
+        and "dustAmbientChroma = ambientEstimate * rcp(max(dustAmbientLuma, EFX_EPSILON));" in dust
         and "anyAmbientColorResponse" in dust
         and "hazeColorActive" in dust and "moteColorActive" in dust
-        and "const bool elementActive = isHaze ? hazeColorActive : moteColorActive;" in dust,
-        "Dust must build one cached ambient modifier for active elements and skip inactive color processing",
+        and "const bool elementActive = isHaze ? hazeColorActive : moteColorActive;" in dust
+        and "one cached 9-tap ambient estimate" in dust,
+        "Dust must cache one normalized ambient estimate for active elements and accurately describe it in the UI",
+    )
+    step_start = dust_core.find("float EFX_VCore_StepTransmittance(")
+    mid_start = dust_core.find("float EFX_VCore_MidTransmittance(")
+    step_body = braced_body(dust_core, step_start) if step_start >= 0 else ""
+    mid_body = braced_body(dust_core, mid_start) if mid_start >= 0 else ""
+    check(
+        "return exp(-max(sigmaT, 0.0) * stepLen);" in step_body
+        and "return sqrt(max(transmittance * stepTransmittance, 0.0));" in mid_body
+        and "EFX_EPSILON" not in mid_body,
+        "Dust midpoint transmittance must preserve exact zero for complete extinction without a positive energy floor",
     )
 
     try:

@@ -326,11 +326,9 @@ uniform float EFX_Dust_Haze_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_categor
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Modulates the haze palette with a cached ambient estimate:\n"
-        "the center pixel plus eight surrounding taps in a pixel-\n"
-        "isotropic ring. The normalized ambient signal modulates the\n"
-        "haze without replacing its configured color. 0 keeps\n"
-        "the pure palette.\n"
+        "Uses one cached 9-tap ambient estimate to modulate the haze\n"
+        "palette by chroma and illumination without replacing its\n"
+        "configured color. 0 keeps the pure palette.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -633,11 +631,9 @@ uniform float EFX_Dust_Mote_ColorScattering < __UNIFORM_SLIDER_FLOAT1 ui_categor
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_AmbientColorResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Ambient Color Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Modulates the mote palette with a cached ambient estimate:\n"
-        "the center pixel plus eight surrounding taps in a pixel-\n"
-        "isotropic ring. The normalized ambient signal modulates the\n"
-        "motes without replacing their configured color. 0 keeps\n"
-        "the pure palette.\n"
+        "Uses one cached 9-tap ambient estimate to modulate the mote\n"
+        "palette by chroma and illumination without replacing its\n"
+        "configured color. 0 keeps the pure palette.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_AtmosphericTint < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Atmospheric Tint"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -1547,14 +1543,13 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     const bool anyAmbientColorResponse =
         (hazeColorActive && EFX_Dust_Haze_AmbientColorResponse > 0.0)
         || (moteColorActive && EFX_Dust_Mote_AmbientColorResponse > 0.0);
-    float3 dustAmbientModifier = 1.0.xxx;
+    float3 dustAmbientChroma = 1.0.xxx;
+    float dustAmbientLuma = 0.0;
     if (anyAmbientColorResponse)
     {
         const float3 ambientEstimate = EFX_VCore_AmbientColor(uv, src.rgb, 3.0);
-        const float ambientLuma = EFX_Luma(ambientEstimate);
-        const float ambientGain = rcp(max(ambientLuma, EFX_EPSILON))
-                                * saturate(0.5 + ambientLuma);
-        dustAmbientModifier = ambientEstimate * ambientGain;
+        dustAmbientLuma = EFX_Luma(ambientEstimate);
+        dustAmbientChroma = ambientEstimate * rcp(max(dustAmbientLuma, EFX_EPSILON));
     }
 
     float3 hazeColor = 0.0.xxx;
@@ -1584,7 +1579,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
         {
             elementColor = isHaze ? hazeColor : moteColor;
             EFX_VCore_ApplyColorPostProcess(
-                elementColor, lumaC.xxx, dustAmbientModifier,
+                elementColor, lumaC.xxx, dustAmbientChroma, dustAmbientLuma,
                 isHaze ? EFX_Dust_Haze_Saturation : EFX_Dust_Mote_Saturation,
                 isHaze ? EFX_Dust_Haze_ColorScattering : EFX_Dust_Mote_ColorScattering,
                 isHaze ? EFX_Dust_Haze_AmbientColorResponse : EFX_Dust_Mote_AmbientColorResponse,
