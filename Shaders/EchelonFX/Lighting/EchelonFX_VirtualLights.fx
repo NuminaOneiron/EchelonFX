@@ -1123,7 +1123,7 @@ float4 EFX_VL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // rendering can bypass all three light evaluations and their occlusion
     // marches. Effect diagnostics (6-9) remain full-frame for tuning.
     const float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
-    if (region <= 0.0 && debugMode < 6)
+    if (region <= 0.0 && (debugMode < 6 || (debugMode >= 10 && debugMode <= 12)))
     {
         float4 finalOutside = src;
         // With no local override, the explicit D&D diagnostic remains a
