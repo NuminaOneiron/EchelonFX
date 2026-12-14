@@ -850,9 +850,8 @@ void EFX_Fog_CameraTangentPair(bool frameworkActive, float frameworkFov,
     }
 }
 
-float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
+float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
 {
-    float4 src = EFX_SampleColor(uv);
 
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -1701,8 +1700,8 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv)
 
 float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv);
     const float4 source = EFX_SampleColor(uv);
+    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
