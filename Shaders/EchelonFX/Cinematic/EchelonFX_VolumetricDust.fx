@@ -533,10 +533,10 @@ uniform int EFX_Dust_Mote_LightingHeader < ui_type = "radio"; ui_category = "Dus
         "phase asymmetry, glints, emission and visibility gain.\n"
         ""; > = 0;
 uniform float EFX_Dust_Mote_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Scattering Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "The motes' in-scattered radiance intensity: how brightly\n"
-        "the motes glow from scattered scene light. Higher values\n"
-        "produce brighter particles; 0 = the motes are dark (only\n"
-        "extinction, no glow).\n"
+        "The scene-light in-scattering intensity. Higher values add\n"
+        "more light-driven radiance; 0 disables only this scattering\n"
+        "term, while the separate Light Emission control can still\n"
+        "make particles visible.\n"
         ""; > = 0.75;
 
 uniform float EFX_Dust_Mote_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
@@ -1237,8 +1237,11 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // the cell scale so it cannot become numerically unbounded.
     shapeAxis.x *= max(
         1.0 + (shapeHash.y - 0.5) * EFX_DUST_MOTE_SHAPE_VARIATION, 0.25);
+    // Squaring the uniform hash biases the population toward finer grains,
+    // while retaining occasional larger motes in the upper tail.
+    const float sizeSample = shapeHash.z * shapeHash.z;
     const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
-                           + shapeHash.z * saturate(EFX_Dust_Mote_RadiusVar);
+                           + sizeSample * saturate(EFX_Dust_Mote_RadiusVar);
     const float moteRadius = clamp(
         radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale,
         0.08, 0.48);
@@ -1263,7 +1266,10 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float2 localUV = float2(
         rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
         rotatedDelta.y / max(moteRadius * shapeAxis.y, EFX_EPSILON)) * 0.5 + 0.5;
-    const float spriteIndex = floor(shapeHash.z * 16.0);
+    const float spriteSeed = frac(shapeHash.z * 0.754877666
+                                 + shapeHash.y * 0.569840296
+                                 + shapeHash.x * 0.438289);
+    const float spriteIndex = floor(spriteSeed * 16.0);
     const float spriteRow = floor(spriteIndex * 0.25);
     const float spriteCol = spriteIndex - spriteRow * 4.0;
 
@@ -1674,15 +1680,13 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     float hazeDensityDebug = 0.0;
     float moteDensityDebug = 0.0;
 
-    // Per-element lighting gates (each system's own response chain routed
-    // through the shared core lighting subsystem): the brightness gate
-    // concentrates each element around bright scene areas, the light
-    // response scales how strongly each element answers, and the HG phase
-    // modulates the response (scaled by 0.25 so the phase modulates rather
-    // than dominates). Evaluated only for the active elements.
+    // Per-element light responses are independent from particle placement.
+    // Haze still uses its scene-brightness gate to shape the haze density;
+    // the mote response uses brightness only to scale scattering and glints.
+    // The phase response modulates (rather than dominates) each active
+    // element's light response.
     float hazeBrightGate = 0.0;
     float hazeLightResponseVal = 0.0;
-    float moteBrightGate = 0.0;
     float moteLightResponseVal = 0.0;
     [flatten] if (hazeStrength > 0.0)
     {
@@ -1693,7 +1697,6 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     }
     [flatten] if (moteStrength > 0.0)
     {
-        moteBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold), EFX_Dust_Mote_LightingContrast);
         moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
             EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast),
             EFX_Dust_Mote_Anisotropy);
@@ -1860,9 +1863,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
             float moteSigma = moteContribution * moteExtinctionCoef;
             float moteStepT = EFX_VCore_StepTransmittance(moteSigma, stepLen);
             float moteMidT = EFX_VCore_MidTransmittance(moteTransmittance, moteStepT);
-            // Accumulate the sprite/glint emission without the mote palette.
-            // The composite applies moteColor once, while moteGlintColor
-            // modulates the emission from neutral white toward a warm tint.
+            // Accumulate sprite-tinted scattering plus independent particle
+            // self-emission. The composite applies moteColor once, while
+            // moteGlintColor gives the particle light a restrained warm shift.
             moteRadiance += moteMidT * moteLightColor
                 * (moteLightResponseVal * moteScatteringCoef + moteLightEmission)
                 * glintBoost * moteContribution * radianceStepWeight;
