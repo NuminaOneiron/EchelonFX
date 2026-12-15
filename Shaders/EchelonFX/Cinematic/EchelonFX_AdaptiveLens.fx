@@ -2536,7 +2536,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     for (int k = 1; k <= 20; ++k)
     {
         const float u = float(k) / 20.0;
-        const float t = pow(u, 1.4);
+        const float t = pow(max(u, 0.0), 1.4);
         tapT[k - 1] = t;
         const float t0 = t / (1.0 + t / softKnee);
         float ksum = 0.0;
@@ -2589,7 +2589,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     for (int i = 1; i <= 20; ++i)
     {
         const float t = tapT[i - 1];
-        const float env = EFX_AL_UpperSinc(pow(t, tailExponent) * envScale);
+        const float env = EFX_AL_UpperSinc(pow(max(t, 0.0), tailExponent) * envScale);
         const float3 ring = anamCAActive
             ? (0.75 + 0.25 * cos(t * ringFreq
             * (1.0 + float3(0.0, spectral, 2.0 * spectral)) * 0.05))
