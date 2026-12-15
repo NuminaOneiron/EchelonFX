@@ -2898,7 +2898,13 @@ def validate(root: Path) -> dict[str, Any]:
     # texel 9.w flag collapses the diagnostic views to Normal output so no
     # screenshot records a diagnostic view that was left selected. Views 0/1
     # (Normal, Split Screen A/B) are deliberately unaffected.
-    check("if (debugMode >= 2 && frameworkActive && EFX_Kernel_Texel(9).w > 0.5)" in kernel_source and "debugMode = 0;" in kernel_source, "the shared debug compositor must collapse diagnostic views (2 and above) to Normal output while the framework publishes the screenshot guard from control texel 9.w (fetch gated on a selected diagnostic view + framework-active; views 0/1 stay unaffected)")
+    debug_cached_body = _function_body_text(kernel_source, "EFX_DebugOutputCached") or ""
+    debug_wrapper_body = _function_body_text(kernel_source, "EFX_DebugOutput") or ""
+    check("if (debugMode >= 2 && frameworkActive && screenshotState.w > 0.5)" in debug_cached_body
+          and "const float4 screenshotState = (debugMode >= 2 && frameworkActive)" in debug_wrapper_body
+          and "EFX_Kernel_Texel(9)" in debug_wrapper_body
+          and "debugMode = 0;" in debug_cached_body,
+          "the shared debug compositor must collapse diagnostic views (2 and above) to Normal output while the framework publishes the screenshot guard from control texel 9.w (fetch gated on a selected diagnostic view + framework-active; views 0/1 stay unaffected)")
     for const_name in ("EFX_KERNEL_DEPTH_LAYER", "EFX_KERNEL_DEPTH_NEAR", "EFX_KERNEL_DEPTH_FAR", "EFX_KERNEL_DEPTH_CULL", "EFX_KERNEL_DEPTH_BASELINE", "EFX_KERNEL_CA_MODE", "EFX_KERNEL_CA_STRENGTH", "EFX_KERNEL_CA_LENS", "EFX_KERNEL_BLEND_MODE", "EFX_KERNEL_OPACITY", "EFX_KERNEL_DEBAND_MODE", "EFX_KERNEL_DEBAND_STRENGTH", "EFX_KERNEL_DEBAND_THRESHOLD", "EFX_KERNEL_DEBAND_SAMPLING", "EFX_KERNEL_DITHER_MODE", "EFX_KERNEL_DITHER_STRENGTH", "EFX_KERNEL_BIT_DEPTH", "EFX_QUALITY_GLOBAL"):
         check(re.search(r"static const \w+\s+" + const_name + r"\b", kernel_source) is not None, f"framework fallback constant {const_name} missing from the kernel header")
     check(re.search(r"#ifndef\s+EFX_KERNEL_QUALITY\s+#\s*define\s+EFX_KERNEL_QUALITY\s+1\b", kernel_source) is not None,
