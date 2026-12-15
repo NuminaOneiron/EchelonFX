@@ -838,6 +838,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and profiles.get("Quality", {}).get("linearTrace", {}).get("binarySteps") == 2
                   and profiles.get("Ultra", {}).get("linearTrace", {}).get("binarySteps") == 4,
                   "Reflections Linear Trace profile must map Quality/Ultra to 2/4 refinement iterations, matching source")
+            expected_glossy_ray_inc = {
+                "Performance": 2.0,
+                "Balanced": 1.14,
+                "Quality": 1.045,
+                "Ultra": 1.02,
+            }
+            actual_glossy_ray_inc = {
+                tier: profiles.get(tier, {}).get("glossyBlend", {}).get("rayInc")
+                for tier, tier in expected_glossy_ray_inc.items()
+            }
+            check(actual_glossy_ray_inc == expected_glossy_ray_inc,
+                  "Reflections Glossy Blend stride growth must decrease 2.0/1.14/1.045/1.02 as quality rises, matching its increasing 17/65/161/321 step ladder")
         check("Global follows Framework Quality" in notes and "Balanced" in notes,
               f"{effect_id}: notes must document Global inheritance and Balanced inactive fallback")
 
