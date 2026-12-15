@@ -546,6 +546,66 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 f"{name}: shader work ladder no longer matches its advertised Performance/Balanced/Quality/Ultra profile",
             )
 
+        if name == "VolumetricDust":
+            sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
+            mote_contribution_pos = code.find("const float moteContribution =")
+            check(
+                sprite_mask_pos >= 0 and mote_contribution_pos > sprite_mask_pos
+                and "moteSpriteSample.rgb" in code
+                and "moteAtlasInset = 1.0 / 128.0" in code,
+                "Volumetric Dust sprite alpha must mask density before extinction, RGB must tint radiance, and atlas UVs must use a half-texel inset",
+            )
+            check(
+                "length(scaledDelta)" in code
+                and "delta.z / max(moteRadius * shapeAxis.z" in code
+                and "shapeClass" in code
+                and "EFX_DUST_MOTE_SHAPE_VARIATION" in code,
+                "Volumetric Dust motes must use varied finite 3D particle shapes rather than flat repeated discs",
+            )
+            check(
+                "moteCoverageSteps" in code
+                and "int(ceil(marchDistance / targetMoteStep)), 32" in code
+                and "stepCount = max(requestedSteps, moteCoverageSteps)" in code,
+                "Volumetric Dust must adapt shared march coverage to particle size with a bounded 32-step cap",
+            )
+            check(
+                "effectiveThreshold = lerp" not in code
+                and "moteD *= sceneLumaAdapt" not in code
+                and "Particle placement is independent of local screen brightness" in source,
+                "Volumetric Dust particle occupancy and geometry must not vary with local screen luminance",
+            )
+            core_path = base / "Core" / "EchelonFX_VolumetricDustCore.fxh"
+            try:
+                dust_core_source = core_path.read_text(encoding="utf-8")
+                dust_core_code = strip_comments(dust_core_source)
+            except OSError as exc:
+                check(False, f"Volumetric Dust lifecycle core unavailable: {exc}")
+                dust_core_code = ""
+            lifecycle_start = dust_core_code.find("float EFX_VCore_MoteLifecycleOpacity(")
+            lifecycle_body = (
+                braced_body(dust_core_code, lifecycle_start)
+                if lifecycle_start >= 0 else ""
+            )
+            check(
+                "aliveWindow <= EFX_EPSILON || age >= aliveWindow" in lifecycle_body
+                and "fade = min(max(fadeDuration, 0.01), aliveWindow * 0.5)" in lifecycle_body
+                and "smoothstep(0.0, fade, age)" in lifecycle_body
+                and "smoothstep(0.0, fade, aliveWindow - age)" in lifecycle_body,
+                "Volumetric Dust lifecycle must smoothly fade in/out and clamp fades to the live window",
+            )
+            check(
+                uniforms.get("EFX_Dust_Mote_UseSpriteTexture", ("", "false"))[1].lower() == "true"
+                and uniforms.get("EFX_Dust_Mote_Scattering", ("", "0"))[1] == "0.75"
+                and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0",
+                "Volumetric Dust shipped mote defaults must render lit textured particles instead of dark extinction-only specks",
+            )
+            check(
+                "EFX_Dust_MotePhaseResponse" in code
+                and "dualLobePhase" in code
+                and "world-space light direction" in code,
+                "Volumetric Dust mote lighting must document and use the bounded dual-lobe phase approximation",
+            )
+
         if name == "DepthOfField":
             ladder_start = code.find("void EFX_DOF_Ladder(")
             polygon_start = code.find("void EFX_DOF_PolygonLadder(")
