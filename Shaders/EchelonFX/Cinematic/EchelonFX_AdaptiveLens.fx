@@ -2358,39 +2358,24 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     srcOut = float4(acc * 0.1, 1.0);
 }
 
-// AnamorphicStreak builds a deterministic, jitter-averaged sinc diffraction
-// profile and normalizes its per-channel weights before applying spectral
-// ringing and source color. Twenty bilateral tap pairs use a cached u^1.4
-// spacing curve, reducing the large gaps produced by the former quadratic
-// distribution. Ratio scales the complete span along the rotated blade
-// direction; the separate softness pass fills residual gaps and shapes the
-// perpendicular cross-section. A retained raw field supplies the sharp core
-// after the shared Ghost/Chapman blur, while the diffused halo stays in the
-// normal flare pipeline. Alpha carries the pre-gain diagnostic magnitude.
+// Build a deterministic, jitter-averaged sinc diffraction profile and
+// normalize its per-channel weights before applying spectral ringing and
+// source color. Twenty bilateral tap pairs use cached u^1.4 spacing to spread
+// samples across the central lobe and diffraction tails. Ratio scales the
+// span along each rotated blade; the softness pass fills residual gaps and
+// shapes the perpendicular cross-section. The retained raw field supplies
+// the sharp core after the shared Ghost/Chapman blur. Alpha stores the
+// pre-gain diagnostic magnitude.
 void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 streakOut : SV_Target)
 {
     streakOut = 0;
 
-    // The diagnostic keep-alive: the streak field stays alive at zero
-    // intensity while the flare/streak diagnostic views need it. The
-    // framework uniform-trio contract (EchelonFX_Kernel.fxh) requires every
-    // framework-consuming pass to fetch texels 0 and 1 exactly once; this
-    // debug-routing-only pass consumes the Active sentinel (texel 0) and the
-    // debug routing (texel 2) and carries the texel-1 fetch for the
-    // uniform-trio pairing invariant.
+    // Read the framework control trio once: texel 0 supplies the active
+    // sentinel, texel 1 contains shared CA settings, and texel 2 routes debug
+    // output. The frame-freshness check gates use of all Framework values.
     const float4 EFX_FW0Streak = EFX_Kernel_Texel(0);
-    // Texel 1 pairs the uniform trio AND feeds the streak-axis CA resolution
-    // below (the centralized caMode/caStrength global values live in its
-
-    // CA resolution moved into this pass).
     float4 EFX_FW1Streak = EFX_Kernel_Texel(1);
     float4 EFX_FW2Streak = EFX_Kernel_Texel(2);
-    // Freshness-aware framework verdict: this pass resolves framework VALUES
-    // (the centralized CA mode/strength/spread through the Pick helpers and
-    // the texel-9 spread global), not just the debug routing - the magic-only
-    // form stayed true after the framework technique was disabled (the control
-    // texels persist), so the streak baked stale framework CA while the
-    // composite had already reverted to its local/fallback CA.
     const bool fwActiveStreak = EFX_Kernel_FrameworkActive(EFX_FW0Streak, EFX_AL_FrameCount);
     const int debugModeStreak = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveStreak, (int)EFX_FW2Streak.a);
 
@@ -2404,18 +2389,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     const float kernelSoftness = saturate(EFX_AL_AnamorphicKernelSoftness);
     const float tailFalloff = saturate(EFX_AL_AnamorphicTailFalloff);
 
-    // the concentric intensity modulation frequency (the chromatic ringing
-
-    // per-channel phase offset (the chromatic separation itself). Both are
-    // unified under the Anamorphic CA Visibility slider — at 0 (the default)
-    // there is no chromatic ringing and no per-channel spectral offset
-    // (bit-identical to the all-achromatic-streak path); at 1 the full
-    // concentric ringing frequency (exp2(9) - 1 = 511) and the full per-
-    // channel phase offset (green 1x, blue 2x, red 0x) apply.
-    // The streak's chromatic ringing is a CA contribution: like the sibling
-    // additive term below (anamCAVis) it applies only while Override
-
-    // phase into the streak with the override off, against the tooltip.
+    // Spectral ringing and per-channel phase shift form the local anamorphic
+    // CA enhancement. Both follow Anamorphic CA Visibility and are disabled
+    // when the local CA override is off, preserving Framework inheritance.
     const float spectralAmount = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
     const float ringing = spectralAmount; // the chromatic ringing component
     const float spectral = spectralAmount; // the per-channel phase offset
@@ -2434,27 +2410,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // The chromatic ringing frequency (the reference: exp2(Ringing*9) - 1).
     const float ringFreq = exp2(ringing * 9.0) - 1.0;
 
-    // Anamorphic CA resolution (hoisted ABOVE the kernel-weight loop): the
-    // chromatic RINGING component inside that loop must share the DISPLACEMENT
-    // component's anamCAActive gate (one consistent gating rule for the whole
-    // anamorphic CA pair - see the ring note at the weight loop), so the
-
-    // dependency inversion: the block reads only the uniform trio and the
-    // Visibility slider resolved at the pass head.
-    // Anamorphic CA Visibility: bake the chromatic
-    // separation INTO the streak deposits themselves (a per-channel axis-
-    // direction phase offset along bdir, applied to the streak taps below).
-    // This is an ADDITIVE CA enhancement on top of the centralized
-    // Implementation / CA Strength / CA Spread settings (it does NOT replace
-    // them). Baking the CA into the streak taps confines the chromatic
-    // separation to the streak deposits themselves (no back-buffer fetch), so
-    // subtitle/UI text never receives a streak CA fringe. When Anamorphic CA
-    // Visibility is 0 (the default), no per-channel displacement runs
-    // (bit-identical). The centralized caMode / caStrength / caSpread are
-    // resolved through the standard EFX_Kernel_PickI/PickF pattern
-    // Streak-axis CA uses the centralized CA values). The
-
-    // skip is gone, the category now always composites via the Environmental
+    // Resolve the centralized CA settings before the tap loops. Chromatic
+    // offsets are baked into streak samples, confining this enhancement to
+    // the streak contribution instead of applying another full-frame pass.
 
     // Resolve the centralized CA values through the same trio pattern the
     // composite uses (so the streak pass and the composite agree on the
@@ -2498,32 +2456,10 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // pair (x20 pairs x blades).
     const bool anamCADisplaced = anamCAActive && anamCAOffsetUV > 0.0;
 
-    // Per-tap kernel: the jitter-averaged sinc (sin(v)/v) - the
-    // rectangular/slit-aperture diffraction profile that produces the
-    // horizontal luminous streak with the central lobe and the diminishing
-    // side lobes that taper at the edges (the classic anamorphic look; the
-
-    // reference's Sobol multiplier range (3 sub-samples at 0.1 / 0.6 / 1.1),
-    // through the soft-knee. Blade-independent (the profile shape is shared;
-    // only the direction differs per blade).
-
-    // per-frame golden-ratio temporal phase decorrelated successive frames'
-    // sub-sample positions, but on a stationary bright source the frame-to-
-    // frame kernel change was large enough to read as a vibrating streak (the
-    // per-frame sub-sample motion produced a high-frequency flicker that the
-    // temporal averaging could not remove because each frame's kernel was
-
-    // FIXED sub-sample offsets `0.1 + 0.5 * float(s)` (0.1 / 0.6 / 1.1 — the
-    // verbatim Sobol multiplier range the FFT reference uses) and NO temporal
-    // phase advancement. The fixed offsets are bit-stable across frames — the
-    // kernel weights are deterministic, so a stationary source renders an
-    // identical streak every frame and the flicker disappears. The Taylor-
-    // series sinc stabilization (1 - v^2/6 + v^4/120 ... for |v| < 1e-3) is
-
-    // ULP swing in the `sin(v)/(v+1e-7)` form near v = 0 (the 1e-7 epsilon is
-    // below the fp16 precision floor) — a separate, smaller numerical
-    // instability that contributes to the streak's sub-pixel shimmer at the
-    // very bright core.
+    // Average three fixed Sobol offsets per tap. Keeping these offsets
+    // invariant across frames makes the diffraction profile deterministic for
+    // a stationary source. Use a small-argument sinc approximation near zero
+    // to avoid cancellation; evaluate sin(v)/v elsewhere.
     float kAvg[20];
     float tapT[20];
     // D3D9 keeps local-array accesses statically indexed; SM4+ uses relative
@@ -2543,17 +2479,12 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         [unroll]
         for (int s = 0; s < 3; ++s)
         {
-            // Fixed Sobol multipliers from the FFT diffraction-spike reference.
-            // Keeping the offsets constant makes stationary-source streaks
-            // stable across frames without temporal phase advancement.
+            // Fixed Sobol multipliers provide deterministic sub-sample
+            // integration for each tap and keep stationary-source output stable.
             const float jy = 0.1 + 0.5 * float(s);
             const float v = jy * kernelFreq * t0;
-            // Numerically stable sinc (sin(v)/v): the Taylor series
-
-            // sin(v)/(v+1e-7) form was unstable near v = 0 in fp16 - the 1e-7
-            // epsilon is below the fp16 precision floor and the division
-            // could swing by ~1 ULP frame-to-frame, contributing to the
-            // flicker). The Taylor form is bit-stable across frames at small v.
+            // The small-argument branch avoids cancellation in sin(v)/v; the
+            // direct form is accurate once the argument is outside this range.
             const float av = abs(v);
             const float sincVal = (av < 1e-3)
                 ? (1.0 - v * v * 0.1666667)
