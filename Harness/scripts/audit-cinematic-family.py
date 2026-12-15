@@ -43,8 +43,8 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_AlInTex": (4, 37),
         "EFX_AL_AlOutTex": (5, 28),
         "EFX_AL_FlareTex1": (0, 37),
-        "EFX_AL_FlareTex2": (30, 31),
-        "EFX_AL_AnamTexA": (1, 29),
+        "EFX_AL_FlareTex2": (3, 31),
+        "EFX_AL_AnamTexA": (1, 37),
         "EFX_AL_AnamTexB": (2, 29),
         "EFX_AL_ShaftCoarseTex": (32, 33),
         "EFX_AL_ShaftPivotTex": (33, 37),
@@ -738,6 +738,73 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
+
+    # The raw anamorphic field remains available for a separate sharp core.
+    # Chapman temporarily reuses FlareTex2, which is overwritten only after
+    # FlarePass0 has consumed the defocused source.
+    core_start = lens.find("float4 EFX_AL_AnamorphicCoreSample(")
+    core_body = braced_body(lens, core_start) if core_start >= 0 else ""
+    span_start = lens.find("float EFX_AL_AnamorphicSpanPixels(")
+    span_body = braced_body(lens, span_start) if span_start >= 0 else ""
+    softness_start = lens.find("void EFX_AL_AnamSoftPS(")
+    softness_body = braced_body(lens, softness_start) if softness_start >= 0 else ""
+    source_start = lens.find("void EFX_AL_AnamSourcePS(")
+    source_body = braced_body(lens, source_start) if source_start >= 0 else ""
+    check(
+        all(token in core_body for token in (
+            "EFX_AL_AnamASampler", "EFX_AL_AnamorphicWidth",
+            "EFX_AL_AnamorphicCoreIntensity", "normalProbe",
+            "bridgeOffset", "EFX_AL_AnamorphicUseSpriteMask",
+        )) and "lensflareSample += anamorphicCore.rgb" in lens,
+        "Adaptive Lens anamorphic core must survive the shared flare blur",
+    )
+    check(
+        "exp2(ratio / 6.0)" in span_body
+        and "screenLimit" in span_body
+        and "EFX_AL_AnamorphicRatio" in span_body,
+        "Anamorphic Ratio must map its full signed range to bounded geometric stretch",
+    )
+    check(
+        "pow(u, 1.4)" in lens and "tapT[k - 1] = t" in lens
+        and "tapT[j - 1]" in lens,
+        "Anamorphic tap spacing must be cached and denser toward the tail than quadratic spacing",
+    )
+    check(
+        "EFX_AL_AnamorphicRectangularity" in source_body
+        and "EFX_AL_AnamorphicSourceAspect" in source_body
+        and "sourceAxis" in source_body and "sourceNormal" in source_body,
+        "Anamorphic source footprint must support rotated rectangular aspect shaping",
+    )
+    check(
+        "crossExponent = lerp(2.0, 8.0" in softness_body
+        and "axis * ReShade::PixelSize" in softness_body
+        and "normal * ReShade::PixelSize" in softness_body,
+        "Anamorphic softness must use a flat-top cross-section and rotated pixel-space bridge",
+    )
+    width_declaration = re.search(
+        r"uniform\s+float\s+EFX_AL_AnamorphicWidth\s*<([^>]*)>",
+        lens,
+        re.S,
+    )
+    check(
+        width_declaration is not None
+        and "ui_min = 0.25" in width_declaration.group(1)
+        and "ui_max = 8.0" in width_declaration.group(1)
+        and "uniform float EFX_AL_AnamorphicKernelSoftness" in lens,
+        "Streak Width must expose fine pixel control independently from kernel softness",
+    )
+    check(
+        "sampler EFX_AL_ChapmanSampler" in lens
+        and "EFX_AL_ChapmanSampler" in lens[lens.find("float3 EFX_AL_GetDistortedFocusTex("):lens.find("void EFX_AL_AnamSourcePS(")]
+        and "PixelShader = EFX_AL_ChapmanSourcePS; RenderTarget = EFX_AL_FlareTex2" in lens,
+        "Chapman source must reuse FlareTex2 so AnamTexA remains available for the sharp core",
+    )
+    check(
+        "EFX_AL_AnamorphicHaloIntensity" in lens
+        and "EFX_AL_AnamorphicSpriteMaskStrength" in lens
+        and "EFX_AL_AnamorphicTailFalloff" in lens,
+        "Anamorphic halo, sprite mask and tail-falloff controls must be connected",
+    )
 
     al_ambient_start = lens.find("float3 alFieldDebug = 0.0.xxx;")
     # The source has comments stripped, so use a code token rather than

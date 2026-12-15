@@ -54,9 +54,9 @@ texture EFX_AL_AlOutTex < pooled = true; > { Width = BUFFER_WIDTH / 16; Height =
 // Flare intermediates are half-resolution RGBA16F pooled scratch. Their
 // additive accumulation keeps RGBA16F headroom; all values are regenerated
 // within this effect's current-frame pass chain.
-// FlareTex1 doubles as the anamorphic source-field target for the first
-// passes of the streak chain (it is free until FlarePS writes the flare
-// buffer); FlareTex2 is the shared Gaussian ping-pong.
+// FlareTex1 carries the gated anamorphic source field, then the combined
+// flare buffer. FlareTex2 temporarily holds the defocused Chapman source
+// until FlarePS consumes it, then becomes the vertical Gaussian scratch.
 texture EFX_AL_FlareTex1 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_FlareTex2 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
@@ -106,6 +106,12 @@ sampler EFX_AL_Flare2Sampler
 };
 sampler EFX_AL_AnamASampler  { Texture = EFX_AL_AnamTexA; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AnamBSampler  { Texture = EFX_AL_AnamTexB; AddressU = Clamp; AddressV = Clamp; };
+sampler EFX_AL_ChapmanSampler
+{
+    Texture = EFX_AL_FlareTex2;
+    AddressU = Clamp; AddressV = Clamp;
+    MinFilter = LINEAR; MagFilter = LINEAR;
+};
 sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotSampler     { Texture = EFX_AL_ShaftPivotTex;     AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotHistSampler { Texture = EFX_AL_ShaftPivotHistTex; AddressU = Clamp; AddressV = Clamp; };
@@ -740,12 +746,19 @@ uniform float EFX_AL_AnamorphicSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "own hue."; > = 0.6;
 
 uniform float EFX_AL_AnamorphicSourceSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Size"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Dimensions of the light sources that cast the streaks: a\n"
-        "bounded 8-direction disc dilation of the threshold-gated\n"
-        "source field, isotropic in pixels (0 = the pixel itself is\n"
-        "the source; 1 = a ~20 px source across at 1080p; 2 = a ~40\n"
-        "px source for large, prominent light sources). Bigger\n"
-        "sources produce a thicker, brighter streak core."; > = 0.3;
+        "Radius of the bright-source footprint before diffraction.\n"
+        "0 uses the source pixel; larger values expand the footprint.\n"
+        "The separate Source Aspect control sets its proportions."; > = 0.3;
+
+uniform float EFX_AL_AnamorphicSourceAspect < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Aspect"; ui_min = 1.0; ui_max = 12.0; ui_step = 0.1; ui_tooltip =
+        "Horizontal-to-vertical aspect of the source footprint,\n"
+        "rotated with the streak axis. 1 is round; higher values\n"
+        "create progressively longer, narrower source shapes."; > = 4.0;
+
+uniform float EFX_AL_AnamorphicRectangularity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Rectangularity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls how flat the streak cross-section becomes. 0\n"
+        "uses a rounded Gaussian profile; 1 produces a flatter\n"
+        "center with softly defined rectangular edges."; > = 0.75;
 
 uniform float EFX_AL_AnamorphicIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.05; ui_tooltip =
         "The streak's visibility gain, fully decoupled from the\n"
@@ -767,14 +780,26 @@ uniform float EFX_AL_AnamorphicLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "L
         "narrowest resolvable streak; 1 = the full 1/r falloff that\n"
         "extends the streak across the screen."; > = 1.0;
 
-uniform float EFX_AL_AnamorphicWidth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Width"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "The streak width / soft-knee: a soft-knee on the sinc\n"
-        "argument effective radius. 0 = the natural asymptotic\n"
-        "radius (sharp, well-formed streak); higher values produce\n"
-        "a blurrier, wider streak. The cross-section pass bridges\n"
-        "consecutive tap deposits along the streak with a\n"
-        "span-matched horizontal Gaussian so the flare shapes\n"
-        "compact into one continuous streak."; > = 0.0;
+uniform float EFX_AL_AnamorphicWidth < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Width"; ui_min = 0.25; ui_max = 8.0; ui_step = 0.05; ui_tooltip =
+        "Approximate apparent width of the sharp streak core in\n"
+        "full-resolution pixels. Lower values emphasize the local\n"
+        "peak for a thinner line; higher values retain more of the\n"
+        "unblurred source profile. Halo thickness is controlled\n"
+        "separately by Streak Height."; > = 0.75;
+
+uniform float EFX_AL_AnamorphicKernelSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Kernel Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the sinc diffraction kernel before the halo is\n"
+        "formed. 0 keeps the sharp asymptotic kernel; higher values\n"
+        "broaden its soft knee without changing the core width."; > = 0.0;
+
+uniform float EFX_AL_AnamorphicCoreIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Core Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Brightness of the sharp core added after the shared flare\n"
+        "blur. 0 disables the separate core; higher values make\n"
+        "the central line more prominent."; > = 0.35;
+
+uniform float EFX_AL_AnamorphicHaloIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Halo Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Brightness of the soft, diffused streak surrounding the\n"
+        "core. Adjust independently from the sharp core intensity."; > = 1.0;
 
 uniform float EFX_AL_AnamorphicHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Height"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "The vertical thickness of the anamorphic streak. 0 = the\n"
@@ -789,12 +814,10 @@ uniform float EFX_AL_StreakNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "below which light sources are suppressed from casting\n"
         "anamorphic streaks."; > = 0.0;
 
-uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Stretch"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls the horizontal stretching of individual bokeh\n"
-        "shapes along the streak axis. Higher values stretch each\n"
-        "bokeh deposit further horizontally until they blend\n"
-        "together into a seamless, continuous streak; lower values\n"
-        "keep the bokeh shapes more compact and distinct."; > = 0.75;
+uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Sharpness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls diffraction-kernel definition and the halo edge.\n"
+        "Higher values produce a tighter, crisper core profile;\n"
+        "lower values produce a softer, broader streak."; > = 0.75;
 
 uniform int EFX_AL_AnamorphicStreaks < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Streak Count"; ui_min = 1; ui_max = 16; ui_step = 1; ui_tooltip =
         "Sets the number of diffraction blades. Each blade adds a\n"
@@ -808,13 +831,24 @@ uniform float EFX_AL_AnamorphicRotation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "= vertical (opposite)."; > = 0.0;
 
 uniform float EFX_AL_AnamorphicBlend < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Blend"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Blends the anamorphic streak's shapes together WITHOUT\n"
-        "altering their positions: the tap deposits stay exactly\n"
-        "where the forward diffraction convolution placed them; the\n"
-        "cross-section pass's along-axis bridge widens with this\n"
-        "slider so the space between the deposits fills smoothly\n"
-        "and the individual shapes merge into one seamless,\n"
-        "continuous streak."; > = 0.0;
+        "Controls the gap-filling filter along the streak direction.\n"
+        "Higher values bridge more space between diffraction taps;\n"
+        "the filter follows Streak Rotation and does not increase\n"
+        "the perpendicular thickness."; > = 0.5;
+
+uniform float EFX_AL_AnamorphicTailFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Tail Falloff"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Shapes how quickly the diffraction tails fade. Lower\n"
+        "values retain longer, more gradual tails; higher values\n"
+        "concentrate energy nearer the bright source."; > = 0.5;
+
+uniform bool EFX_AL_AnamorphicUseSpriteMask < ui_category = "Lens Flare"; ui_label = "Enable Streak Sprite Mask"; ui_tooltip =
+        "Applies the anamorphic lens-sprite texture to both the\n"
+        "soft halo and sharp core. Disable for a clean, uninterrupted\n"
+        "optical streak."; > = true;
+
+uniform float EFX_AL_AnamorphicSpriteMaskStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Sprite Mask Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls how strongly the lens-sprite texture shapes the\n"
+        "streak. 0 keeps it clean; 1 applies the full mask."; > = 1.0;
 
 uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
@@ -2271,6 +2305,19 @@ float3 EFX_AL_GetDnB(float2 coords)
 // may show through the first ghost or two, then melt progressively into the
 // soft chromatic blobs real lens ghost chains are made of, instead of
 // refracting as a march of readable phantom copies.
+float EFX_AL_AnamorphicSpanPixels()
+{
+    const float lengthParam = clamp(EFX_AL_AnamorphicLength, 0.0, 4.0);
+    const float ratio = clamp(EFX_AL_AnamorphicRatio, -12.0, 12.0);
+    const float baseSpan = min(24.0 * exp2(9.0 * lengthParam),
+                               300.0 + 1200.0 * max(lengthParam - 1.0, 0.0));
+    // -12 = 0.25x, 0 = 1x, +12 = 4x. The final clamp keeps
+    // extreme presets bounded by the current screen dimensions.
+    const float ratioScale = exp2(ratio / 6.0);
+    const float screenLimit = max(float(BUFFER_WIDTH), float(BUFFER_HEIGHT));
+    return clamp(baseSpan * ratioScale, 4.0, screenLimit);
+}
+
 float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, float3 distortion, float melt)
 {
     float2 final_vector = sample_center + sample_vector * max(max(distortion.r, distortion.g), distortion.b);
@@ -2299,7 +2346,7 @@ float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, f
         // (the direct sample on the light field, the halo on the heavy field)
         // are unchanged.
         const float meltS = melt * melt * (3.0 - 2.0 * melt);
-        float4 sR = tex2Dlod(EFX_AL_AnamASampler, float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
+        float4 sR = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
         const bool collapsed = all(sample_vector == 0.0)
                              || (distortion.r == distortion.g && distortion.g == distortion.b);
         if (collapsed)
@@ -2308,8 +2355,8 @@ float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, f
                           lerp(sR.g, sR.a, meltS),
                           lerp(sR.b, sR.a, meltS));
         }
-        float4 sG = tex2Dlod(EFX_AL_AnamASampler, float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
-        float4 sB = tex2Dlod(EFX_AL_AnamASampler, float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
+        float4 sG = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
+        float4 sB = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
         return float3(lerp(sR.r, sR.a, meltS),
                       lerp(sG.g, sG.a, meltS),
                       lerp(sB.b, sB.a, meltS));
@@ -2446,24 +2493,29 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // (PixelSize.x only) applied the horizontal UV radius to the vertical
     // axis too, so at 16:9 the "disc" was a 10 x 5.6 px ellipse and the
     // documented "~20 px source at 1080p" held only horizontally.
-    const float2 r = clamp(EFX_AL_AnamorphicSourceSize, 0.0, 2.0) * 10.0 * ReShade::PixelSize;
-    // The bounded 8-direction disc (center-weighted 2:8), gated per tap so
-    // the dilation spreads already-gated light (the source grows without
-    // dragging in sub-threshold content).
-    const float2 discDirs[8] = {
-        float2( 1.000,  0.000), float2(-1.000,  0.000),
-        float2( 0.000,  1.000), float2( 0.000, -1.000),
-        float2( 0.707,  0.707), float2(-0.707,  0.707),
-        float2( 0.707, -0.707), float2(-0.707, -0.707)
+    const float sourceRadiusPx = clamp(EFX_AL_AnamorphicSourceSize, 0.0, 2.0) * 10.0;
+    const float sourceAspect = clamp(EFX_AL_AnamorphicSourceAspect, 1.0, 12.0);
+    const float sourceMajorPx = sourceRadiusPx * sqrt(sourceAspect);
+    const float sourceMinorPx = sourceRadiusPx * rsqrt(sourceAspect);
+    const float sourceAngle = saturate(EFX_AL_AnamorphicRotation) * 6.2831853;
+    const float2 sourceAxis = float2(cos(sourceAngle), sin(sourceAngle));
+    const float2 sourceNormal = float2(-sourceAxis.y, sourceAxis.x);
+    const float corner = lerp(0.70710678, 1.0, saturate(EFX_AL_AnamorphicRectangularity));
+    const float2 sourceDirs[8] = {
+        float2( 1.0,  0.0), float2(-1.0,  0.0),
+        float2( 0.0,  1.0), float2( 0.0, -1.0),
+        float2( corner,  corner), float2(-corner,  corner),
+        float2( corner, -corner), float2(-corner, -corner)
     };
     [unroll]
     for (int i = 0; i < 8; ++i)
-        acc += (r.x > 0.0) ? EFX_AL_AnSourceGate(texcoord + discDirs[i] * r) : 0.0;
-    // Zero-radius collapse: at Source Size <= 0 (the documented "the pixel
-    // itself is the source" setting) the clamped radius is (0,0), so all
-    // eight disc taps sample exactly texcoord - duplicates of the center tap
-    // already in acc. The per-tap guard skips them (bit-identical there);
-    // every positive radius is untouched.
+    {
+        const float2 offsetPixels = sourceAxis * (sourceDirs[i].x * sourceMajorPx)
+                                  + sourceNormal * (sourceDirs[i].y * sourceMinorPx);
+        acc += (sourceRadiusPx > 0.0)
+            ? EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize)
+            : 0.0;
+    }
     // Anamorphic-only near-depth floor (renamed EFX_AL_StreakNearDepthFloor;
     // ): suppresses sources nearer than the floor (near lights,
     // subtitle text) so they never spawn streaks, while the Ghost and Chapman
@@ -2547,15 +2599,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
     const int blades = clamp(EFX_AL_AnamorphicStreaks, 1, 16);
     const float rotation = saturate(EFX_AL_AnamorphicRotation);
-    const float lengthParam = clamp(EFX_AL_AnamorphicLength, 0.0, 4.0);
     const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
-    const float widthParam = saturate(EFX_AL_AnamorphicWidth * 0.25);
-    // SIGNED (the reference's own form): the saturate lives on the axis
-    // product below, so negative values reach it - the entire negative range
-    // of the slider was dead before (it saturated to 0 and rendered
-    // bit-identically to Ratio 0 while the tooltip promised a vertical
-    // stretch).
-    const float ratio = EFX_AL_AnamorphicRatio;
+    const float kernelSoftness = saturate(EFX_AL_AnamorphicKernelSoftness);
+    const float tailFalloff = saturate(EFX_AL_AnamorphicTailFalloff);
 
     // the concentric intensity modulation frequency (the chromatic ringing
 
@@ -2580,30 +2626,10 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // jitter average reproduces the reference's 32-tap Sobol smoothing.
     const float kernelFreq = exp2(3.5 + 2.0 * sharpness);
     // The soft-knee (the reference t0: r / (1 + r / saturate(1 - pow(width, 0.05)*0.999))).
-    const float softKnee = max(saturate(1.0 - pow(widthParam, 0.05) * 0.999), 1e-4);
-    // The radial envelope scale (the reference upper_sinc arg), clamped so
-    // the envelope stays resolvable on the tap grid at extreme settings.
-    const float envScale = min(exp2(10.0 - 10.0 * lengthParam), 40.0);
-    // The streak span (the tap reach in pixels): the tap offsets are the
-    // squared fractions of this span, so the span sets BOTH the reach and
-    // the tap density. With the twenty-pair grid the ten brightest core
-    // taps sit within the first quarter of the span (gaps up to ~14.25 px at
-    // the 300 px base cap), which the source-size dilation and the cross-
-    // section pass bridge into one cohesive line; Streak Stretch extends the
-    // cap (up to 900 px) for an extended visual length.
-    // Length beyond 1.0 additionally extends the span cap (up to +1200 px at
-    // the 2.0 maximum) so the visible streak keeps growing with the slider.
-    // The Streak Spread slider (EFX_AL_AnamorphicSpread) was
-    // Length / Width combination (bit-identical to the slider's neutral 1.0).
-    const float spanPx = min(24.0 * exp2(9.0 * lengthParam), 300.0 + 600.0 * widthParam + 1200.0 * max(lengthParam - 1.0, 0.0)) * ReShade::PixelSize.x;
-    // The streak compaction and stretch (the reference Ratio, extended):
-    // positive stretches the streak along its axis (a longer streak);
-    // negative COMPACTS the tap deposits so the flare shapes merge into one
-    // continuous line instead of a series of dashes. The vertical scale
-    // stays at 1 (the cross-section pass governs thickness).
-    const float stretch = saturate(ratio) * 2.0;
-    const float compact = max(-ratio, 0.0) * 0.6;
-    const float2 axisScale = float2((1.0 + stretch) / (1.0 + compact), 1.0);
+    const float softKnee = max(1.0 - pow(kernelSoftness, 0.05) * 0.999, 1e-4);
+    const float envScale = min(exp2(10.0 - 10.0 * clamp(EFX_AL_AnamorphicLength, 0.0, 4.0)), 40.0);
+    const float tailExponent = lerp(1.35, 0.75, tailFalloff);
+    const float spanPx = EFX_AL_AnamorphicSpanPixels();
     // The chromatic ringing frequency (the reference: exp2(Ringing*9) - 1).
     const float ringFreq = exp2(ringing * 9.0) - 1.0;
 
@@ -2698,6 +2724,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // instability that contributes to the streak's sub-pixel shimmer at the
     // very bright core.
     float kAvg[20];
+    float tapT[20];
     // D3D9 keeps local-array accesses statically indexed; SM4+ uses relative
     // indexing inside a bounded loop to avoid expanding 20 copies of the body.
 #if __RENDERER__ == 0x9000
@@ -2707,7 +2734,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 #endif
     for (int k = 1; k <= 20; ++k)
     {
-        const float t = (float(k) / 20.0) * (float(k) / 20.0);
+        const float u = float(k) / 20.0;
+        const float t = pow(u, 1.4);
+        tapT[k - 1] = t;
         const float t0 = t / (1.0 + t / softKnee);
         float ksum = 0.0;
         [unroll]
@@ -2758,8 +2787,8 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 #endif
     for (int i = 1; i <= 20; ++i)
     {
-        const float t = (float(i) / 20.0) * (float(i) / 20.0);
-        const float env = EFX_AL_UpperSinc(t * envScale);
+        const float t = tapT[i - 1];
+        const float env = EFX_AL_UpperSinc(pow(t, tailExponent) * envScale);
         const float3 ring = anamCAActive
             ? (0.75 + 0.25 * cos(t * ringFreq
             * (1.0 + float3(0.0, spectral, 2.0 * spectral)) * 0.05))
@@ -2819,8 +2848,8 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 #endif
             for (int j = 1; j <= 10; ++j)
             {
-                const float t = (float(j) / 20.0) * (float(j) / 20.0);
-                const float2 off = bdir * (t * spanPx) * axisScale;
+                const float t = tapT[j - 1];
+                const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
                 // Center-pair fetches hoisted ahead of the branch: the green
                 // center in the displaced form and the rgb pair in the plain
                 // form are textually AND runtime identical coordinates, so a
@@ -2860,8 +2889,8 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             for (int j2 = 0; j2 < 10; ++j2)
             {
                 const int j = 11 + j2;
-                const float t = (float(j) / 20.0) * (float(j) / 20.0);
-                const float2 off = bdir * (t * spanPx) * axisScale;
+                const float t = tapT[j - 1];
+                const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
                 // Center-pair hoist (see the first half above).
                 const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
                 const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
@@ -2923,74 +2952,51 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 // left behind.
 void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 softOut : SV_Target)
 {
-    softOut = 0;
-    // The framework uniform-trio contract (EchelonFX_Kernel.fxh): texels 0
-    // and 1 exactly once per framework-consuming pass. This debug-routing-
-    // only pass consumes the Active sentinel (texel 0) and the debug routing
-    // (texel 2) and carries the texel-1 fetch for the pairing invariant.
+    softOut = 0.0.xxxx;
     const float4 EFX_FW0Soft = EFX_Kernel_Texel(0);
-    float4 EFX_FW1Soft = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
-    float4 EFX_FW2Soft = EFX_Kernel_Texel(2);
-    // Freshness-aware verdict: the Kernel's single source for the
-    // framework-active state (the magic-only form persisted after the
-    // framework technique was disabled).
+    float4 EFX_FW1Soft = EFX_Kernel_Texel(1);
+    const float4 EFX_FW2Soft = EFX_Kernel_Texel(2);
     const bool fwActiveSoft = EFX_Kernel_FrameworkActive(EFX_FW0Soft, EFX_AL_FrameCount);
     const int debugModeSoft = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveSoft, (int)EFX_FW2Soft.a);
 
-    // The streak pass's own gate, mirrored: when the streak field is
-    // provably zero (master off, category off, or zero intensity with no
-    // streak diagnostic active) the normalized blur of zeros is zeros and
-    // the 9 cross-section taps are skipped entirely (bit-identical output;
-    // ChapmanSource re-fills AnamTexA afterwards either way).
     if (!EFX_AL_Enable || !EFX_AL_UseAnamorphic
         || (EFX_AL_AnamorphicIntensity <= 0.0 && debugModeSoft != 8 && debugModeSoft != 9))
         return;
-    const float sharpnessS = saturate(EFX_AL_AnamorphicSharpness);
-    const float heightParam = saturate(EFX_AL_AnamorphicHeight * 0.25);
-    const float radius = (0.5 + 8.0 * (1.0 - sharpnessS) + heightParam * 32.0) * ReShade::PixelSize.y;
-    // The horizontal continuity bridge, SPAN-MATCHED: the forward
-    // convolution's consecutive tap deposits sit up to (2j+1)/400 of the
-    // span apart (the quadratic tap distribution), so the bridge radius
-    // floors at a span fraction that covers those gaps at every Sharpness
-    // and Length - the deposits compact into one continuous streak instead
-    // of a series of dashes. The Sharpness-keyed term keeps a sharp kernel a
-    // razor-thin line vertically, still bridged horizontally along the
-    // streak's length.
-    const float lengthParamS = clamp(EFX_AL_AnamorphicLength, 0.0, 4.0);
-    // The Streak Spread slider (EFX_AL_AnamorphicSpread) was
-    // Length / Width combination (bit-identical to the slider's neutral 1.0).
-    // The Width term is the forward pass's own mapping (saturate(Width * 0.25),
 
-    // 300 + 600 at Width 1.0 while the deposits it bridges spanned 300 + 150
-    // - the bridge radius was 2x too wide (an over-blurred, dimmed streak)
-    // and only matched the forward pass at Width 0 and 4.
-    const float spanPxS = min(24.0 * exp2(9.0 * lengthParamS), 300.0 + 600.0 * saturate(EFX_AL_AnamorphicWidth * 0.25) + 1200.0 * max(lengthParamS - 1.0, 0.0));
-    // Streak Blend: the along-axis bridge radius widens with the
-    // Streak Blend slider (up to 4x at the maximum) so the forward pass's
-    // discrete tap deposits merge into one seamless, continuous streak. The
-    // deposits' POSITIONS never move - the widening only fills the space
-    // between them (the deposit centers are exactly where the forward
-    // convolution placed them); the vertical cross-section radius is
-    // untouched, so the streak's thickness is unaffected, and the fixed
-    // kernel normalization below keeps the streak's brightness constant while
-    // the shapes merge. At the default 0 the reference bridging applies
-    // unchanged (bit-identical).
-    const float blendS = saturate(EFX_AL_AnamorphicBlend);
-    const float radiusX = max((2.0 + 14.0 * (1.0 - sharpnessS)) * ReShade::PixelSize.x,
-                              spanPxS * ReShade::PixelSize.x * (0.035 + 0.085 * (1.0 - sharpnessS)))
-                        * (1.0 + blendS * 3.0);
-    const float w1 = exp2(-0.5);
-    const float w2 = exp2(-2.0);
-    float4 sum = tex2D(EFX_AL_AnamASampler, texcoord);
-    sum += (tex2D(EFX_AL_AnamASampler, texcoord + float2(0.0, radius))
-          + tex2D(EFX_AL_AnamASampler, texcoord - float2(0.0, radius))) * w1;
-    sum += (tex2D(EFX_AL_AnamASampler, texcoord + float2(0.0, 2.0 * radius))
-          + tex2D(EFX_AL_AnamASampler, texcoord - float2(0.0, 2.0 * radius))) * w2;
-    sum += (tex2D(EFX_AL_AnamASampler, texcoord + float2(radiusX, 0.0))
-          + tex2D(EFX_AL_AnamASampler, texcoord - float2(radiusX, 0.0))) * w1;
-    sum += (tex2D(EFX_AL_AnamASampler, texcoord + float2(2.0 * radiusX, 0.0))
-          + tex2D(EFX_AL_AnamASampler, texcoord - float2(2.0 * radiusX, 0.0))) * w2;
-    softOut = sum * rcp(1.0 + 4.0 * w1 + 4.0 * w2);
+    const float angle = saturate(EFX_AL_AnamorphicRotation) * 6.2831853;
+    const float2 axis = float2(cos(angle), sin(angle));
+    const float2 normal = float2(-axis.y, axis.x);
+    const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
+    const float height = saturate(EFX_AL_AnamorphicHeight * 0.25);
+    const float crossRadiusPx = 0.5 + 8.0 * (1.0 - sharpness) + height * 32.0;
+    const float2 crossOffset = normal * ReShade::PixelSize * crossRadiusPx;
+
+    const float rectangularity = saturate(EFX_AL_AnamorphicRectangularity);
+    const float crossExponent = lerp(2.0, 8.0, rectangularity);
+    const float crossMidWeight = exp(-pow(0.5, crossExponent));
+    const float crossEdgeWeight = exp(-1.0);
+
+    const float spanPixels = EFX_AL_AnamorphicSpanPixels();
+    const float blend = saturate(EFX_AL_AnamorphicBlend);
+    const float bridgeRadiusPx = max(2.0 + 14.0 * (1.0 - sharpness),
+        spanPixels * (0.035 + 0.085 * (1.0 - sharpness))) * (1.0 + blend * 3.0);
+    const float2 bridgeOffset = axis * ReShade::PixelSize * bridgeRadiusPx;
+
+    const float axisWeight1 = exp2(-0.5);
+    const float axisWeight2 = exp2(-2.0);
+    float4 sum = tex2Dlod(EFX_AL_AnamASampler, float4(texcoord, 0.0, 0.0));
+    sum += (tex2Dlod(EFX_AL_AnamASampler, float4(texcoord + crossOffset * 0.5, 0.0, 0.0))
+          + tex2Dlod(EFX_AL_AnamASampler, float4(texcoord - crossOffset * 0.5, 0.0, 0.0))) * crossMidWeight;
+    sum += (tex2Dlod(EFX_AL_AnamASampler, float4(texcoord + crossOffset, 0.0, 0.0))
+          + tex2Dlod(EFX_AL_AnamASampler, float4(texcoord - crossOffset, 0.0, 0.0))) * crossEdgeWeight;
+    sum += (tex2Dlod(EFX_AL_AnamASampler, float4(texcoord + bridgeOffset, 0.0, 0.0))
+          + tex2Dlod(EFX_AL_AnamASampler, float4(texcoord - bridgeOffset, 0.0, 0.0))) * axisWeight1;
+    sum += (tex2Dlod(EFX_AL_AnamASampler, float4(texcoord + 2.0 * bridgeOffset, 0.0, 0.0))
+          + tex2Dlod(EFX_AL_AnamASampler, float4(texcoord - 2.0 * bridgeOffset, 0.0, 0.0))) * axisWeight2;
+
+    const float normalization = 1.0 + 2.0 * crossMidWeight + 2.0 * crossEdgeWeight
+                              + 2.0 * axisWeight1 + 2.0 * axisWeight2;
+    softOut = sum * rcp(normalization) * EFX_AL_AnamorphicHaloIntensity;
 }
 
 // ChapmanSource: the defocused Chapman source pass - the GetDnB gate law
@@ -3381,10 +3387,11 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     {
         float4 anamSample = tex2D(EFX_AL_AnamBSampler, texcoord);
         float3 anamField = anamSample.rgb;
-        // The ANAMORPHIC category's own adaptive sprite collection (the
-        // shared Flare Sprite subgroup governs Ghost + Chapman only; the
-        // streak's sprite stays independent of its toggle).
-        anamField *= EFX_AL_SpriteMask(texcoord, 8, anamField);
+        if (EFX_AL_AnamorphicUseSpriteMask && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+        {
+            const float3 spriteMask = EFX_AL_SpriteMask(texcoord, 8, anamField);
+            anamField *= lerp(1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
+        }
         lens.xyz += anamField;
         // The pre-gain magnitude channel for the Anamorphic Flares
         // diagnostic view (the composite consumes .rgb only; the alpha
@@ -3858,6 +3865,59 @@ void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 // ===========================================================================
 // Composite pixel shader
 // ===========================================================================
+float4 EFX_AL_AnamorphicCoreSample(float2 uv)
+{
+    if (!EFX_AL_Enable || !EFX_AL_UseAnamorphic
+        || EFX_AL_AnamorphicIntensity <= 0.0
+        || EFX_AL_AnamorphicCoreIntensity <= 0.0)
+        return 0.0.xxxx;
+
+    const float4 center = tex2Dlod(EFX_AL_AnamASampler, float4(uv, 0.0, 0.0));
+    const float centerLuma = max(EFX_Luma(center.rgb), 0.0);
+    if (centerLuma <= 1.0e-6)
+        return 0.0.xxxx;
+
+    const float angle = saturate(EFX_AL_AnamorphicRotation) * 6.2831853;
+    const float2 axis = float2(cos(angle), sin(angle));
+    const float2 normal = float2(-axis.y, axis.x);
+    const float2 normalProbe = normal * ReShade::PixelSize * 2.0;
+    const float sideA = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
+        float4(uv + normalProbe, 0.0, 0.0)).rgb), 0.0);
+    const float sideB = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
+        float4(uv - normalProbe, 0.0, 0.0)).rgb), 0.0);
+    const float localPeak = max(centerLuma, max(sideA, sideB));
+    const float localProfile = saturate(centerLuma / max(localPeak, 1.0e-4));
+
+    const float coreWidth = clamp(EFX_AL_AnamorphicWidth, 0.25, 8.0);
+    const float widthT = saturate((coreWidth - 0.25) / 7.75);
+    const float profilePower = lerp(4.0, 1.0, widthT);
+    const float profile = pow(localProfile, profilePower);
+
+    const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
+    const float spanPixels = EFX_AL_AnamorphicSpanPixels();
+    const float blend = saturate(EFX_AL_AnamorphicBlend);
+    const float bridgeRadiusPx = max(1.0,
+        spanPixels * (0.035 + 0.085 * (1.0 - sharpness))) * (1.0 + blend * 3.0);
+    const float2 bridgeOffset = axis * ReShade::PixelSize * bridgeRadiusPx;
+    const float3 axialA = tex2Dlod(EFX_AL_AnamASampler,
+        float4(uv + bridgeOffset, 0.0, 0.0)).rgb;
+    const float3 axialB = tex2Dlod(EFX_AL_AnamASampler,
+        float4(uv - bridgeOffset, 0.0, 0.0)).rgb;
+    float3 core = (center.rgb * 0.5 + (axialA + axialB) * 0.25)
+                * profile * max(EFX_AL_AnamorphicCoreIntensity, 0.0);
+
+    float maskLuma = 1.0;
+    if (EFX_AL_AnamorphicUseSpriteMask && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+    {
+        const float3 spriteMask = EFX_AL_SpriteMask(uv, 8, core);
+        const float3 appliedMask = lerp(1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
+        core *= appliedMask;
+        maskLuma = EFX_Luma(appliedMask);
+    }
+
+    return float4(core, center.a * profile * maskLuma);
+}
+
 float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -4265,8 +4325,18 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     {
         float4 flareSample4 = tex2D(EFX_AL_Flare1Sampler, uv);
         lensflareSample = flareSample4.rgb;
+        float4 anamorphicCore = 0.0.xxxx;
+        if (EFX_AL_Enable && EFX_AL_UseAnamorphic
+            && EFX_AL_AnamorphicIntensity > 0.0
+            && EFX_AL_AnamorphicCoreIntensity > 0.0)
+        {
+            // Composite after FlareBlurH so the shared Ghost/Chapman blur
+            // cannot soften the sharp anamorphic core.
+            anamorphicCore = EFX_AL_AnamorphicCoreSample(uv);
+            lensflareSample += anamorphicCore.rgb;
+        }
         flareDebug = lensflareSample;
-        streakDebug = flareSample4.a; // the streak's magnitude channel (debug view 9)
+        streakDebug = flareSample4.a + anamorphicCore.a;
     }
 
     // --- 3. Lens Vignette: the adaptive optical transmission ----------------
@@ -4670,7 +4740,7 @@ technique EchelonFX_AdaptiveLens <
     pass AnamorphicSource   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSourcePS; RenderTarget = EFX_AL_FlareTex1; }
     pass AnamorphicStreak   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamStreakPS; RenderTarget = EFX_AL_AnamTexA; }
     pass AnamorphicSoftness { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSoftPS;   RenderTarget = EFX_AL_AnamTexB; }
-    pass ChapmanSource      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ChapmanSourcePS; RenderTarget = EFX_AL_AnamTexA; }
+    pass ChapmanSource      { VertexShader = PostProcessVS; PixelShader = EFX_AL_ChapmanSourcePS; RenderTarget = EFX_AL_FlareTex2; }
 
     // The ambient dirt diffusion chain (1/16 resolution — trivial cost).
     pass AmbientDirtBrightPass { VertexShader = PostProcessVS; PixelShader = EFX_AL_AlDetectHigh; RenderTarget = EFX_AL_AlInTex; }

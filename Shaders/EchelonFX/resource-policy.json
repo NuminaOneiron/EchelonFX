@@ -1238,9 +1238,10 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 30,
+          "firstPass": 3,
           "lastPass": 31,
-          "purpose": "Half-resolution RGBA16F vertical Gaussian-blur scratch: FlareBlurV writes it at pass 30 and FlareBlurH consumes it at pass 31. Frame-local and eligible for cross-effect pooling."
+          "purpose": "Half-resolution RGBA16F shared scratch: ChapmanSource writes the defocused source at pass 3; FlarePass0 consumes it at pass 29; FlareBlurV overwrites it at pass 30 and FlareBlurH consumes the blur at pass 31. Frame-local and eligible for cross-effect pooling.",
+          "notes": "ChapmanSource and the vertical Gaussian blur reuse this target sequentially. FlarePS consumes the Chapman field before FlareBlurV overwrites it, so there is no read/write feedback."
         },
         {
           "name": "EFX_AL_AnamTexA",
@@ -1249,8 +1250,9 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 29,
-          "notes": "Half-resolution RGBA16F scratch: AnamorphicStreak writes it at pass 1 and AnamorphicSoftness reads it at pass 2; ChapmanSource rewrites it at pass 3 for the Chapman ghost sampling performed by FlarePass0 (pass 29)."
+          "lastPass": 37,
+          "notes": "Kept live through the final composite so the sharp anamorphic core bypasses the shared Ghost/Chapman Gaussian blur. ChapmanSource now uses FlareTex2 instead of overwriting this buffer.",
+          "purpose": "Half-resolution RGBA16F anamorphic source/core buffer: AnamorphicStreak writes the raw diffraction field at pass 1, AnamorphicSoftness reads it at pass 2, and the final AdaptiveLens composite samples it for the separate sharp core at pass 37."
         },
         {
           "name": "EFX_AL_AnamTexB",
