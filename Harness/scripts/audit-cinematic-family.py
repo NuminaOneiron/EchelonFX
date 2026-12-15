@@ -2,7 +2,7 @@
 """Deterministic source-contract audit for the EchelonFX Cinematic family.
 
 Run from the repository root or any working directory:
-    python Harness/scripts/audit-cinematic-family.py [CODEBASE_ROOT]
+    python Harness/scripts/audit-cinematic-family.py [--root CODEBASE_ROOT]
     python Harness/scripts/audit-cinematic-family.py --self-test
 
 This source audit complements the existing compiler, permutation, resource and
@@ -1760,11 +1760,18 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", nargs="?", type=Path, default=ROOT,
+    # --root matches the Lighting audit and every other Harness CLI. Keep
+    # the old positional root as a compatibility alias for existing local tools.
+    parser.add_argument("legacy_root", nargs="?", type=Path, default=None,
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--root", type=Path, default=None,
                         help="codebase root containing Shaders/ and Harness/")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
-    return self_test() if args.self_test else run_audit(args.root.resolve())[0]
+    if args.root is not None and args.legacy_root is not None:
+        parser.error("specify the codebase root once, using --root")
+    root = args.root or args.legacy_root or ROOT
+    return self_test() if args.self_test else run_audit(root.resolve())[0]
 
 
 if __name__ == "__main__":
