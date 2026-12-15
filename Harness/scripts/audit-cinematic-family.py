@@ -40,11 +40,11 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_DOF_FarLayerTex": (4, 5),
     },
     "EchelonFX_AdaptiveLens": {
-        "EFX_AL_AlInTex": (4, 37),
+        "EFX_AL_AlInTex": (4, 41),
         "EFX_AL_AlOutTex": (5, 28),
-        "EFX_AL_FlareTex1": (0, 37),
+        "EFX_AL_FlareTex1": (0, 41),
         "EFX_AL_FlareTex2": (3, 31),
-        "EFX_AL_AnamTexA": (1, 37),
+        "EFX_AL_AnamTexA": (1, 41),
         "EFX_AL_AnamTexB": (2, 29),
         "EFX_AL_ShaftCoarseTex": (32, 33),
         "EFX_AL_ShaftPivotTex": (33, 41),
@@ -53,8 +53,8 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftHistoryNextTex": (36, 37),
         "EFX_AL_ShaftHistoryTex": (36, 41),
         "EFX_AL_ShaftHistoryMetaTex": (36, 38),
-        "EFX_AL_MotionPreviousTex": (35, 36),
-        "EFX_AL_MotionMetricTex": (35, 37),
+        "EFX_AL_MotionPreviousTex": (39, 40),
+        "EFX_AL_MotionMetricTex": (39, 41),
     },
     "EchelonFX_VolumetricFog": {
         "EchelonFX_Fog_USRR_History": (1, 3),
@@ -653,10 +653,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_AL_FlareTex1", "EFX_AL_FlareTex2",
                 "EFX_AL_AnamTexA", "EFX_AL_AnamTexB",
                 "EFX_AL_ShaftCoarseTex", "EFX_AL_ShaftPivotTex",
+                "EFX_AL_ShaftCurrentTex", "EFX_AL_ShaftHistoryNextTex",
                 "EFX_AL_MotionMetricTex",
             }
             persistent = {
-                "EFX_AL_ShaftPivotHistTex", "EFX_AL_MotionPreviousTex",
+                "EFX_AL_ShaftPivotHistTex", "EFX_AL_ShaftHistoryTex",
+                "EFX_AL_ShaftHistoryMetaTex", "EFX_AL_MotionPreviousTex",
             }
             by_name = {
                 item.get("name"): item

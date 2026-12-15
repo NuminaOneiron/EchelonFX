@@ -1191,11 +1191,11 @@
     {
       "id": "EchelonFX_AdaptiveLens",
       "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
-      "defaultBudgetMiB": 111,
+      "defaultBudgetMiB": 110,
       "budgetMiBByResolution": {
-        "640x480": 86,
-        "1280x720": 95,
-        "1920x1080": 111,
+        "640x480": 85,
+        "1280x720": 94,
+        "1920x1080": 110,
         "2560x1440": 132,
         "3840x2160": 194,
         "7681x4321": 529
@@ -1208,7 +1208,7 @@
           "format": "RGBA32F",
           "pooled": true,
           "firstPass": 4,
-          "lastPass": 37,
+          "lastPass": 41,
           "purpose": "1/16-resolution RGBA32F ping-pong A: written by AmbientDirtBrightPass and every vertical diffusion pass, sampled by each horizontal pass, then read by the full-resolution AdaptiveLens composite (pass 37). Frame-local and eligible for cross-effect pooling."
         },
         {
@@ -1228,7 +1228,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 37,
+          "lastPass": 41,
           "purpose": "Half-resolution RGBA16F scratch: AnamorphicSource writes it at pass 0 and AnamorphicStreak reads it; FlarePass0 overwrites it at pass 29, then blur and final composite consumers read it through pass 37. Eligible for cross-effect pooling.",
           "notes": "Shared anamorphic-source and HDR flare target. It remains live from the initial source pass through the final AdaptiveLens composite because the composite samples the blurred flare field."
         },
@@ -1250,7 +1250,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 37,
+          "lastPass": 41,
           "notes": "Kept live through the final composite so the sharp anamorphic core bypasses the shared Ghost/Chapman Gaussian blur. ChapmanSource now uses FlareTex2 instead of overwriting this buffer.",
           "purpose": "Half-resolution RGBA16F anamorphic source/core buffer: AnamorphicStreak writes the raw diffraction field at pass 1, AnamorphicSoftness reads it at pass 2, and the final AdaptiveLens composite samples it for the separate sharp core at pass 37."
         },
@@ -1303,8 +1303,8 @@
           "heightScale": 0.125,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 35,
-          "lastPass": 36,
+          "firstPass": 39,
+          "lastPass": 40,
           "purpose": "Vignette motion-response history (1/8 res RG16F: R = last frame's motion metric, G = the frame before's): persistent cross-frame state the motion detector compares against - the VignetteMotionHistory pass writes it after VignetteMotionResponse reads it. Unpooled: deliberately reused across frames."
         },
         {
@@ -1313,8 +1313,8 @@
           "height": 1,
           "format": "R16F",
           "pooled": true,
-          "firstPass": 35,
-          "lastPass": 37,
+          "firstPass": 39,
+          "lastPass": 41,
           "purpose": "Fixed 1x1 R16F current-frame vignette motion metric, fully rewritten before the response/composite reads it; eligible for cross-effect pooling. Previous-frame data remains in unpooled MotionPreviousTex.",
           "dimensionType": "fixed2d",
           "depth": 1
