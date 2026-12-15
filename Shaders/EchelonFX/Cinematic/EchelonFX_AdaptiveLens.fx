@@ -35,7 +35,6 @@ existing scene light.
 #include "../Core/EchelonFX_HighlightCore.fxh"
 
 #include "../Core/EchelonFX_SceneColor.fxh"
-#include "../Core/EchelonFX_RayTracingOptical.fxh"
 #include "../Core/EchelonFX_LightShaftCore.fxh"
 #include "../Catalogs/EchelonFX_DirtCatalog.fxh"
 

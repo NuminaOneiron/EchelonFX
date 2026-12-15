@@ -4214,7 +4214,7 @@ def validate(root: Path) -> dict[str, Any]:
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
-            "EchelonFX_RayTracingOptical.fxh": {"EchelonFX_AdaptiveLens"},
+            "EchelonFX_RayTracingOptical.fxh": set(),
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
             "EchelonFX_RayTracingHiZ.fxh": {"EchelonFX_AmbientOcclusion"},
@@ -4268,8 +4268,10 @@ def validate(root: Path) -> dict[str, Any]:
             check((include_line in src) == (eid in consumers),
                   f"{eid}: optional module dependency for {module_name} does not match its declared consumer set")
         if eid == "EchelonFX_AdaptiveLens":
-            check('#include "../Core/EchelonFX_RayTracingOptical.fxh"' in src,
-                  "EchelonFX_AdaptiveLens: import only the focused optical module")
+            check('#include "../Core/EchelonFX_LightShaftCore.fxh"' in src,
+                  "EchelonFX_AdaptiveLens: use the shared reusable Light Shaft Core")
+            check('#include "../Core/EchelonFX_RayTracingOptical.fxh"' not in src,
+                  "EchelonFX_AdaptiveLens: do not import the superseded radial shell gather")
             check('#include "../Core/EchelonFX_RayTracing.fxh"' not in src,
                   "EchelonFX_AdaptiveLens: do not import unused ray-generation and lighting modules")
         if eid == "EchelonFX_TemporalStabilization":

@@ -25,9 +25,10 @@ EchelonFX | Light Shaft Core
 Reusable screen-space light-shaft tracking, zoom-blur shaping, depth-aware
 occlusion, occluder-edge response and HDR-safe compositing.
 
-The consuming effect owns its source texture, source-light selection,
-tracking targets, and visibility gate. It supplies the averaged scene samples
-and the resolved source pivot to this shared math layer.
+The consuming effect owns its scene/depth sampling, emitter selection,
+tracking resources and visibility gate. This header owns reusable source
+weighting, tracking helpers, optical attenuation, path visibility, temporal
+resolve and HDR composite math.
 
 ===============================================================================*/
 
@@ -35,7 +36,7 @@ and the resolved source pivot to this shared math layer.
 
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_HighlightCore.fxh"
-#include "EchelonFX_RayTracingOptical.fxh"
+#include "EchelonFX_Noise.fxh"
 #include "EchelonFX_Motion.fxh"
 #include "EchelonFX_CameraProjection.fxh"
 

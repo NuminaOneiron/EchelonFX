@@ -783,8 +783,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_TemporalResolve(" in shaft_core
         and "EFX_LightShaft_BrightSourceWeight(" in shaft_core
         and "EFX_LightShaft_ScreenBlend(" in shaft_core
+        and '#include "EchelonFX_Noise.fxh"' in shaft_core
+        and '#include "EchelonFX_RayTracingOptical.fxh"' not in shaft_core
         and "EFX_AL_" not in shaft_core,
-        "Light Shaft Core must expose effect-independent source, temporal and compositing helpers",
+        "Light Shaft Core must expose reusable effect-independent math with only focused dependencies",
     )
     check(
         "EFX_Highlight_SampleEdge(" in shaft_resolve_body
