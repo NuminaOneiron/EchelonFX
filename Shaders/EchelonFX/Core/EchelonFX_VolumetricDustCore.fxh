@@ -251,25 +251,23 @@ float EFX_VCore_MoteLifecycleOpacity(float cellHashSeed, float timeSeconds,
 {
     [flatten] if (lifetime <= 0.0)
         return 1.0;
-    // Per-cell spawn offset: the cell hash determines when this mote's
-    // lifecycle starts, decorrelated from neighboring cells so motes fade
-    // in and out independently (the "random generation" behavior).
-    float spawnOffset = cellHashSeed * lifetime;
-    // The mote's age within its current lifecycle cycle.
-    // ReShade FX has no fmod intrinsic; use the floor-and-subtract form.
-    float safeLifetime = max(lifetime, EFX_EPSILON);
-    float age = timeSeconds + spawnOffset - floor((timeSeconds + spawnOffset) / safeLifetime) * safeLifetime;
-    // Spawn rate controls the duty cycle: at 1.0 the mote is alive for the
-    // full lifetime; at 0.5 it is alive for half the lifetime then respawns
-    // after a gap; at 0 it is always fading out. The alive window scales
-    // linearly with spawnRate.
-    float aliveWindow = lifetime * saturate(spawnRate);
-    [flatten] if (age > aliveWindow)
+
+    // Stagger the cycle phase per cell so adjacent particles do not fade in
+    // lockstep. The age wraps into a deterministic cycle without fmod.
+    const float safeLifetime = max(lifetime, EFX_EPSILON);
+    const float spawnOffset = saturate(cellHashSeed) * safeLifetime;
+    const float phaseTime = timeSeconds + spawnOffset;
+    const float age = phaseTime
+        - floor(phaseTime / safeLifetime) * safeLifetime;
+
+    // A zero duty cycle is a true off state. Each transition is clamped to
+    // half the live interval so short live windows can still reach full opacity.
+    const float aliveWindow = safeLifetime * saturate(spawnRate);
+    [flatten] if (aliveWindow <= EFX_EPSILON || age >= aliveWindow)
         return 0.0;
-    // Fade envelope: fade in over fadeDuration at the start, hold at full
-    // opacity, fade out over fadeDuration at the end.
-    float fade = max(fadeDuration, 0.01);
-    float fadeIn = saturate(age / fade);
-    float fadeOut = saturate((aliveWindow - age) / fade);
+
+    const float fade = min(max(fadeDuration, 0.01), aliveWindow * 0.5);
+    const float fadeIn = smoothstep(0.0, fade, age);
+    const float fadeOut = smoothstep(0.0, fade, aliveWindow - age);
     return min(fadeIn, fadeOut);
 }
