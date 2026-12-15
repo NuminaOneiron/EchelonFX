@@ -308,6 +308,68 @@ def local_texture_declarations(source: str) -> dict[str, tuple[str, str | None]]
     return found
 
 
+def ui_control_contract_issues(source: str) -> list[str]:
+    """Validate numeric UI bounds, combo indices and visible-control use."""
+    code = strip_comments(source)
+    issues: list[str] = []
+    number = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+    numeric_pattern = re.compile(
+        r"\buniform\s+(?P<kind>int|float)\s+(?P<name>\w+)\s*"
+        r"<(?P<meta>.*?)>\s*=\s*(?P<default>" + number + r")\s*;",
+        re.S,
+    )
+    for declaration in numeric_pattern.finditer(code):
+        name = declaration.group("name")
+        meta = declaration.group("meta")
+        default = float(declaration.group("default"))
+        bounds = {}
+        for field in ("ui_min", "ui_max", "ui_step"):
+            match = re.search(r"\b" + field + r"\s*=\s*(" + number + r")\s*;", meta)
+            bounds[field] = float(match.group(1)) if match else None
+
+        minimum, maximum, step = bounds["ui_min"], bounds["ui_max"], bounds["ui_step"]
+        if minimum is not None or maximum is not None or step is not None:
+            if minimum is None or maximum is None:
+                issues.append(f"{name}: slider must declare both ui_min and ui_max")
+            elif not math.isfinite(minimum) or not math.isfinite(maximum) or minimum > maximum:
+                issues.append(f"{name}: slider bounds must be finite and ui_min <= ui_max")
+            else:
+                epsilon = 1.0e-6 * max(1.0, abs(minimum), abs(maximum))
+                if default < minimum - epsilon or default > maximum + epsilon:
+                    issues.append(f"{name}: default {default:g} is outside [{minimum:g}, {maximum:g}]")
+            if step is not None and (not math.isfinite(step) or step <= 0.0):
+                issues.append(f"{name}: ui_step must be finite and greater than zero")
+
+        if re.search(r"\bui_items\s*=", meta):
+            items = selector_items(code, name)
+            if not items or len(items) < 2:
+                issues.append(f"{name}: combo must expose at least two non-empty items")
+            elif len(set(items)) != len(items):
+                issues.append(f"{name}: combo contains duplicate item labels")
+            if not default.is_integer() or items is None or default < 0 or default >= len(items):
+                issues.append(f"{name}: combo default {default:g} is not a valid item index")
+
+    # A hidden runtime source is not a user control. A visible control with a
+    # non-empty label must occur in shader code outside its UI declaration.
+    declarations = re.compile(
+        r"\buniform\s+\w+\s+(?P<name>\w+)\s*<(?P<meta>.*?)>\s*"
+        r"(?:=\s*[^;]+)?;",
+        re.S,
+    )
+    reference_code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
+    for declaration in declarations.finditer(code):
+        name = declaration.group("name")
+        meta = declaration.group("meta")
+        label = re.search(r'\bui_label\s*=\s*"([^"]*)"', meta)
+        hidden = re.search(r"\bhidden\s*=\s*true\b", meta, re.I)
+        if label is None or not label.group(1).strip() or hidden:
+            continue
+        references = len(re.findall(r"\b" + re.escape(name) + r"\b", reference_code))
+        if references <= 1:
+            issues.append(f"{name}: visible control is not referenced by shader code")
+    return issues
+
+
 def profile_metrics_are_monotonic(profiles: dict[str, Any]) -> list[str]:
     """Ensure the declared work budgets do not shrink as quality rises."""
     tiers = ["Performance", "Balanced", "Quality", "Ultra"]
@@ -372,6 +434,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ]
         check(bool(control_tooltips) and not long_tooltip_lines,
               f"{effect_id}: every uniform tooltip must use readable lines of at most 68 characters; violations={long_tooltip_lines[:8]!r}")
+        control_issues = ui_control_contract_issues(source)
+        check(not control_issues,
+              f"{effect_id}: invalid UI bounds, combo indices or unused visible controls: {control_issues[:8]!r}")
         if effect_id == "EchelonFX_GlobalIllumination":
             for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
@@ -578,6 +643,52 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         for function_name, expected in EXPECTED_STABLE_MAPS.get(effect_id, {}).items():
             check(stable_mapping(source, function_name) == expected,
                   f"{effect_id}: {function_name} no longer maps UI choices to stable estimator IDs")
+
+    # The Framework owns the full-screen defaults inherited by the local
+    # override resolvers. Keep its publication/capture/post-process sequence
+    # deterministic so each global system runs once before Lighting consumers.
+    framework_path = group / "Core" / "EchelonFX_Framework.fx"
+    try:
+        framework_source = framework_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        check(False, f"cannot read shared Framework source: {exc}")
+        framework_source = ""
+
+    if framework_source:
+        framework_code = strip_comments(framework_source)
+        framework_normalized = re.sub(r"\s+", " ", framework_code)
+        framework_passes = [
+            "FrameworkControls", "FrameworkOriginalCapture", "ChromaticAberration",
+            "MotionLumaQ", "MotionLumaS", "MotionSeedS", "MotionEstimateF",
+            "MotionEstimateQ", "MotionPublish", "MotionMeta", "MotionStoreColor",
+            "MotionStoreDepth", "FilmGrain", "DebandDither",
+        ]
+        check(technique_passes(framework_source, "EchelonFX_Framework") == framework_passes,
+              "Framework pass order must publish controls/capture first, process CA before motion, and apply global Grain/DD once at the end")
+        check(selector_items(framework_source, "EFX_Framework_Quality") ==
+              ["Performance", "Balanced", "Quality", "Ultra"],
+              "Framework Quality must expose the four concrete quality tiers in ascending order")
+        framework_quality = uniform_meta(framework_source, "EFX_Framework_Quality", "int")
+        check(framework_quality is not None and framework_quality[1] == "1",
+              "Framework Quality must default to Balanced")
+        framework_ui_issues = ui_control_contract_issues(framework_source)
+        check(not framework_ui_issues,
+              f"Framework has invalid UI bounds, combo indices or unused visible controls: {framework_ui_issues[:8]!r}")
+        framework_tooltips = uniform_tooltip_entries(framework_source)
+        framework_long_lines = [
+            (name, line_number, len(line))
+            for name, tooltip_text in framework_tooltips.items()
+            for line_number, line in enumerate(tooltip_text.splitlines(), 1)
+            if len(line) > 68
+        ]
+        check(bool(framework_tooltips) and not framework_long_lines,
+              f"Framework tooltips must use readable lines of at most 68 characters; violations={framework_long_lines[:8]!r}")
+        check(
+            "if (caMode <= 0 || caStrength <= 0.0) return src;" in framework_normalized
+            and "if (!EFX_Framework_GrainEnable || EFX_Framework_GrainImplementation <= 0 || EFX_Framework_GrainAmount <= 0.0) return src;" in framework_normalized
+            and "if (EFX_Framework_DebandMode <= 0 && EFX_Framework_DitherMode <= 0) return src;" in framework_normalized,
+            "Framework full-screen CA, Grain and DD passes must preserve the unchanged-source fast path when disabled",
+        )
 
     # Shared helper semantics are checked separately from consumer call sites.
     headers = {
@@ -787,6 +898,25 @@ def self_test() -> int:
     uniform_tips = uniform_tooltip_entries(uniform_sample)
     expect(uniform_tips == {"TEST_Amount": "First line\nSecond line"},
            "all-uniform tooltip extraction and decoding")
+    valid_ui_sample = r'''
+        uniform float TEST_Amount < ui_label = "Amount"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.1; > = 0.5;
+        uniform int TEST_Mode < ui_label = "Mode"; ui_type = "combo"; ui_items = "Off\0Low\0High\0"; > = 2;
+        uniform bool TEST_Enable < ui_label = "Enable"; > = false;
+        uniform int TEST_Header < ui_label = " "; ui_type = "radio"; > = 0;
+        uniform bool TEST_Hidden < source = "bufready_depth"; hidden = true; >;
+        void TEST_Use() { float v = TEST_Amount; if (TEST_Mode > 0 && TEST_Enable) v += 1.0; }
+    '''
+    expect(ui_control_contract_issues(valid_ui_sample) == [],
+           "UI audit accepts bounded sliders, valid combo defaults, headers and hidden runtime sources")
+    invalid_ui_sample = r'''
+        uniform float TEST_BadRange < ui_label = "Bad Range"; ui_min = 2.0; ui_max = 1.0; ui_step = 0.0; > = 3.0;
+        uniform int TEST_BadCombo < ui_label = "Bad Combo"; ui_type = "combo"; ui_items = "Off\0On\0"; > = 2;
+        void TEST_Use() { float v = TEST_BadRange; if (TEST_BadCombo > 0) v += 1.0; }
+    '''
+    ui_issues = ui_control_contract_issues(invalid_ui_sample)
+    expect(any("TEST_BadRange" in issue for issue in ui_issues)
+           and any("TEST_BadCombo" in issue for issue in ui_issues),
+           "UI audit catches inverted slider bounds and out-of-range combo defaults")
     for presence, visibility in ((0.2, 0.05), (0.65, 0.3), (1.0, 0.8)):
         region, opacity = 0.37, 0.82
         normal_ca_weight = (presence + visibility) * region * opacity
