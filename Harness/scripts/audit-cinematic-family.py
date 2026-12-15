@@ -808,7 +808,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
 
     streak_mode_decl = re.search(
-        r"uniform\\s+int\\s+EFX_AL_AnamorphicStreakMode\\s*<([^>]*)>\\s*=\\s*1\\s*;",
+        r"uniform\s+int\s+EFX_AL_AnamorphicStreakMode\s*<([^>]*)>\s*=\s*1\s*;",
         lens,
         re.S,
     )
@@ -816,12 +816,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         streak_mode_decl is not None
         and 'ui_label = "Streak Mode"' in streak_mode_decl.group(1)
         and 'ui_type = "combo"' in streak_mode_decl.group(1)
-        and r'ui_items = "Clean Optical Streak\\0Textured Lens-Surface\\0"' in streak_mode_decl.group(1)
+        and r'ui_items = "Clean Optical Streak\0Textured Lens-Surface\0"' in streak_mode_decl.group(1)
         and lens.count("EFX_AL_AnamorphicStreakMode == 1") == 2,
         "Streak Mode must offer clean optical and textured lens-surface choices, with sprite sampling gated to the textured mode",
     )
     texture_strength_decl = re.search(
-        r"uniform\\s+float\\s+EFX_AL_AnamorphicSpriteMaskStrength\\s*<([^>]*)>",
+        r"uniform\s+float\s+EFX_AL_AnamorphicSpriteMaskStrength\s*<([^>]*)>",
         lens,
         re.S,
     )

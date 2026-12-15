@@ -831,7 +831,7 @@ uniform float EFX_AL_AnamorphicTailFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category
         "values retain longer, more gradual tails; higher values\n"
         "concentrate energy nearer the bright source."; > = 0.5;
 
-uniform int EFX_AL_AnamorphicStreakMode < ui_category = "Lens Flare"; ui_label = "Streak Mode"; ui_type = "combo"; ui_items = "Clean Optical Streak\\0Textured Lens-Surface\\0"; ui_tooltip =
+uniform int EFX_AL_AnamorphicStreakMode < ui_category = "Lens Flare"; ui_label = "Streak Mode"; ui_type = "combo"; ui_items = "Clean Optical Streak\0Textured Lens-Surface\0"; ui_tooltip =
         "Selects the streak's optical presentation. Clean Optical\n"
         "Streak bypasses the lens-surface texture for a smooth,\n"
         "uninterrupted diffraction line. Textured Lens-Surface\n"
