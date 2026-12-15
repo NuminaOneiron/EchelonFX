@@ -2,9 +2,11 @@
  * Shared camera projection resolver for the EchelonFX lighting family.
  *
  * Every consumer uses the same Framework/custom FOV precedence and the same
- * aspect-correct conversion to vertical/horizontal view-space tangents. The
- * Framework contract is always vertical FOV; the axis selector applies only
- * to the local FOV when the user selects Custom or the Framework is inactive.
+ * aspect-correct conversion to vertical/horizontal view-space tangents. This
+ * focused resolver implements the small tangent calculation locally so
+ * consumers do not need to import the heavier ray-tracing traversal header.
+ * The Framework contract is always vertical FOV; the axis selector applies
+ * only to the local FOV when Custom is selected or the Framework is inactive.
  */
 #pragma once
 

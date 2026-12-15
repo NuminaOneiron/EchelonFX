@@ -1351,8 +1351,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(
             "const bool inheritFrameworkFov = frameworkActive && (fovSource == 0);" in projection_body
             and "const float cameraFov = inheritFrameworkFov ? frameworkFov : customFov;" in projection_body
-            and "EFX_RT_TangentPair(cameraFov, tanV, tanH);" in projection_body
-            and "if (!inheritFrameworkFov && fovAxis == 1)" in projection_body,
+            and "tanV = tan(radians(max(cameraFov, 1.0)) * 0.5);" in projection_body
+            and "tanH = tanV * ((float)BUFFER_WIDTH / (float)BUFFER_HEIGHT);" in projection_body
+            and "if (!inheritFrameworkFov && fovAxis == 1)" in projection_body
+            and "tanH = tan(radians(clamp(customFov, 30.0, 120.0)) * 0.5);" in projection_body
+            and "tanV = tanH * rcp(aspect);" in projection_body,
             "Shared camera projection must preserve Framework vertical-FOV precedence and custom horizontal-FOV conversion",
         )
         for name, source, wrapper, prefix in (

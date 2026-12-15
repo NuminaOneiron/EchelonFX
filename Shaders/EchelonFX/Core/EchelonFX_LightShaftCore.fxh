@@ -65,6 +65,7 @@ struct EFX_LightShaft_Settings
     float occlusionDensity;
     float occlusionBias;
     int occlusionSteps;
+    float frameIndex;
     float anisotropy;
     float extinction;
     bool frameworkActive;
@@ -371,8 +372,13 @@ float3 EFX_LightShaft_ResolveField(
     if (allowDepthMarch && settings.occlusionThickness > 0.0)
     {
         const float2 pixelPosition = floor(uv / ReShade::PixelSize);
+        // Golden-ratio phase rotation advances by a decorrelated fraction
+        // every frame, rather than the extremely slow drift of a timer-based
+        // phase. The 256-frame wrap keeps float precision bounded.
+        const float framePhase = settings.frameIndex
+            - 256.0 * floor(settings.frameIndex / 256.0);
         const float phase = frac(EFX_RT_IGN(pixelPosition)
-            + timeMs * 0.00001618034);
+            + framePhase * 0.6180339887);
         const float blockedFraction = EFX_LightShaft_PathOcclusion(
             uv, pixelDepth, lightUV, sourceDepth,
             settings.occlusionSteps, settings.occlusionThickness,

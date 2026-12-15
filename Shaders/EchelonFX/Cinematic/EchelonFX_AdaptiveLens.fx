@@ -1743,6 +1743,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
     settings.occlusionBias = 0.001;
     settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
+    settings.frameIndex = EFX_AL_FrameCount;
     settings.anisotropy = EFX_AL_ShaftAnisotropy;
     settings.extinction = EFX_AL_ShaftExtinction;
     const float4 framework0 = EFX_Kernel_Texel(0);
