@@ -532,9 +532,9 @@ uniform bool EFX_AL_ShaftBrightPass < ui_category = "Lens Flare"; ui_label = "Sh
         "broader legacy scene-image tracking blur."; > = true;
 
 uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
-        "Optional atmospheric color cast for the shaft field. The shared\n"
-        "Core normalizes tint luminance, so this changes hue rather than\n"
-        "acting as another intensity control."; > = float3(0.88, 0.93, 1.0);
+        "Optional atmospheric color cast for shaft light. Tint is\n"
+        "luminance-normalized, so it changes hue rather than intensity.\n"
+        "Near-black colors resolve to neutral white."; > = float3(0.88, 0.93, 1.0);
 
 uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tint Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Blend from the original shaft color to the normalized atmosphere\n"
