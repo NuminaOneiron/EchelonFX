@@ -36,6 +36,7 @@ existing scene light.
 
 #include "../Core/EchelonFX_SceneColor.fxh"
 #include "../Core/EchelonFX_RayTracingOptical.fxh"
+#include "../Core/EchelonFX_LightShaftCore.fxh"
 // EchelonFX_RayTracingOptical.fxh provides only the helpers consumed here:
 // EFX_RT_LightShaftOcclusion plus its depth-shell test, and EFX_RT_IGN.
 // The effect does not consume the view-space march, stochastic ray-generation
@@ -1631,323 +1632,76 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // shafts move in step with the flare. A response of 0 leaves the Clarity boost
 // steady. These controls affect shafts only; they do not alter the flare
 // sprite, ghosts, Chapman flare or anamorphic streaks.
-// Consolidation: the Shaft Highlights edge pipeline (cross-Sobel
-// depth-edge detection, occluder-edge shaping, boost, depth bias/falloff
-// suppression, luminance weighting) is the shared EFX_Highlight_ core in
-// Core/EchelonFX_Common.fxh - the identical implementation Virtual Lights'
-// per-light Highlights consume; only the flare-specific wrappers (the
-// starburst response swing, the Shaft Near Depth Floor ghosting gate and the
-// structural sprite-visibility dependency) remain local to this effect.
+// Shared shaft sampling, curve shaping, highlight response, depth-shell
+// occlusion and HDR-safe screen compositing live in Core/
+// EchelonFX_LightShaftCore.fxh. This adapter retains only the Adaptive Lens
+// source texture fetches, flare-pivot lookup, and Framework RT policy.
 float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float spriteVisibility, int qualityLadder)
 {
-    // Early bypass: no shafts when the sprite is invisible.
+    // Flare visibility and pivot selection remain Adaptive Lens responsibilities:
+    // other consumers may supply a different emitter mask or tracked light source.
     if (spriteVisibility <= 0.0)
         return 0.0.xxx;
-    // The tracked pivot: the frame's brightest source UV + its
-    // brightness (written by the ShaftTrack pass into the 1x1 pivot texture).
-    float4 pivotData = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
-    float2 pivot = pivotData.xy;
-    float sourceBright = pivotData.z;
-    // No bright source (no flare) -> the sprite is invisible -> no shafts.
-    if (sourceBright <= 0.0)
+
+    const float4 pivotData = tex2D(EFX_AL_ShaftPivotSampler, float2(0.5, 0.5));
+    const float2 pivot = pivotData.xy;
+    if (pivotData.z <= 0.0)
         return 0.0.xxx;
 
-    // Shaft Near Depth Floor gate by the pixel's linearized depth
-    // (the caller-provided pixelDepth - the composite's single hoisted
-    // EFX_SampleDepth fetch, independent of Override Depth Buffer and the
-    // effect-wide Depth Layer system - this gate works whether or not
-    // Override Depth Buffer is enabled). 0.0 (the default) disables the gate
-    // entirely (bit-identical: shafts appear everywhere, the current behavior).
-    // A fixed 0.02 softness feathers the boundary so the gate never shows as a
-    // visible edge. The depth sample is reused for the Shaft Highlights
-    // Highlights > 0.
+    // Accumulate the scene image along a progressively contracting path toward
+    // the smoothed source pivot. The active sample count changes density only;
+    // the shared Core helper preserves total reach across quality tiers.
+    const int shaftTaps = EFX_LightShaft_QualityTapCount(qualityLadder);
+    const float inverseScale = EFX_LightShaft_InverseZoomScale(
+        EFX_AL_LightShaftScale, shaftTaps);
 
-    // produced by Shaft Scale and Shaft Curve (the light tracking rays around
-    // objects blocking the sprite). It does NOT affect the flare sprite
-    // itself — the sprite is rendered in the flare chain (EFX_AL_FlarePS,
-    // EFX_AL_FlareSpriteMask) which has no access to this gate. The depth
-    // gate reads the caller-provided depth (pixelDepth) and only
-    // multiplies the shaft return value (shaft *= shaftDepthGate at the
-    // function tail), never the sprite. The early bypass at shaftDepthGate
-    // <= 0 returns 0.0.xxx from THIS function only — the sprite sample in
-    // the composite (lensflareSample) is computed independently and is
-    // unaffected.
-    const float shaftFloor = saturate(EFX_AL_ShaftNearDepthFloor);
-    const float clarityAmt = saturate(EFX_AL_ShaftClarity);
-    const float shaftResp = saturate(EFX_AL_ShaftResponse);
-    // Shaft Highlight Spread / Scattering extend and soften the
-    // around-occluder highlights. Both default to 0 (bit-identical to the
-    // verbatim 1-pixel cross-Sobel edge with the hard saturate(edgeMag*20)
-    // form). Only consulted inside the clarity block below.
-    const float spreadAmt = saturate(EFX_AL_ShaftHighlightSpread);
-    const float scatterAmt = saturate(EFX_AL_ShaftHighlightScattering);
-    float depthCenter = pixelDepth;
-    float shaftDepthGate = 1.0;
-    if (shaftFloor > 0.0)
-    {
-        shaftDepthGate = smoothstep(max(shaftFloor - 0.02, 0.0),
-                                    min(shaftFloor + 0.02, 1.0), depthCenter);
-    }
-
-    float scale = max(EFX_AL_LightShaftScale, 1.0);
-    // Shaft Curve in exponential (stop) form: the effective pow exponent is
-    // exp2(Curve) (0 = linear, +1 doubles it, -1 halves it). The exponential
-    // form is what makes the signed -4..4 range meaningful AND safe: a direct
-    // negative exponent would explode pow() toward zero-valued taps, while
-    // exp2 keeps the exponent strictly positive and the response monotonic
-    // across the whole range (negative values lift and soften the rays,
-    // positive values darken and add contrast).
-    float curve = exp2(EFX_AL_LightShaftCurve);
-
-    // The tracking zoom-blur methodology: each tap moves the UV toward the
-    // TRACKED brightest source (the lens optical axis is the light itself, not
-    // the screen center) by the invScale factor. The Scale parameter controls
-    // how far each tap reaches - higher Scale = longer rays toward the source.
-    // Per-tap scale follows the tracking formula:
-    //   zoomScale = 1.0 + (Scale - 1.0) / Samples * 0.1
-    // At Scale=1: no zoom (no rays). At Scale=10: farthest tap ~59% toward source.
-    // Quality-scaled zoom-blur ladder: the tracking zoom-blur tap
-    // count follows the effect's resolved quality tier (Performance 9,
-    // Balanced 13 - the reference count, Quality 17, Ultra 21). Higher tiers
-    // sample the zoom sequence more densely, smoothing the concentric banding
-    // the coarse tap grid leaves on smooth scenes; Balanced is the 13-tap
-    // reference, while Performance trades density for lower cost. The per-tap
-    // scale law below always divides by the
-    // ACTIVE sample count, so each tap's reach toward the tracked source is
-    // preserved across tiers and only the sampling density changes.
-    const int shaftTaps = (qualityLadder <= 0) ? 9 : ((qualityLadder == 1) ? 13 : ((qualityLadder == 2) ? 17 : 21));
-    float zoomScale = 1.0 + (scale - 1.0) / float(shaftTaps) * 0.1;
-    float invScale = rcp(zoomScale);
-    // Zoom blur (the tracking zoom-blur function): the initial tap is the
-    // current pixel; subsequent taps move toward the tracked source. The
-    // runtime loop bound is the Ultra tap count; the positive if-guard keeps the
-    // taps above the active tier's count out of the accumulation (the suite's
-    // no-dynamic-continue unroll policy) - at Balanced this resolves to the
-    // verbatim 13-tap form (bit-identical).
-    float3 accum = EFX_SampleColor(uv).rgb;
+    float3 accumulatedScene = EFX_SampleColor(uv).rgb;
     float2 sampleUV = uv;
     [loop]
     for (int i = 1; i < 21; ++i)
     {
         if (i < shaftTaps)
         {
-            sampleUV = pivot + (sampleUV - pivot) * invScale;
-            accum += EFX_SampleColor(sampleUV).rgb;
+            sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivot, inverseScale);
+            accumulatedScene += EFX_SampleColor(sampleUV).rgb;
         }
     }
-    accum /= float(shaftTaps);
-    // pow step (the tracking reference): shapes contrast - bright rays, dark gaps.
-    // The pow(abs(accum), curve) reshapes the averaged scene color (curve is
-    // the exp2-mapped exponent above) so only
-    // bright content along the ray path (the light source smeared by the zoom
-    // blur toward the tracked pivot) remains visible, creating the shaft.
-    float3 shaft = pow(abs(accum), curve);
+    accumulatedScene /= float(shaftTaps);
 
-    // Shaft Highlights: creates
-    // HIGHLIGHTS on objects blocking the flare shafts (the streaks that wrap
-    // around an occluder's silhouette). The flare sprite sits at the lens
-    // plane (infinite depth); scene objects with finite depth occlude it, and
-    // the radial shaft from the tracked source passes AROUND the occluder's
-    // silhouette - the streak reads as a halo around the object. Shaft
-    // Highlights boosts the resolved shaft intensity at depth-discontinuity
-    // edges (occluder boundaries) so these around-the-object streaks create
-    // visible highlights on the occluding objects. INDEPENDENT of Shaft
-    // Intensity (which scales the overall screen-blend strength). At
-    // clarity 0 (the default) the boost is exactly 1 (bit-identical: the
-    // shaft is the diffuse pow'd zoom-blur ray composite unchanged). At
-    // clarity 1 the boost peaks at the strongest detected occluder edges.
-    // Shaft Highlight Spread widens the depth-edge detection
-    // kernel (extending the highlight radius around the occluder, SSS-like)
-    // and Shaft Highlight Scattering softens the edge transition (feathering
-    // the highlight into the surrounding shaft). Both default to 0
-    // (bit-identical to the verbatim 1-pixel cross-Sobel edge with the hard
-    // saturate(edgeMag*20) form).
-    if (clarityAmt > 0.0)
+    // Populate the generic settings record from this effect's controls.
+    // Clamps match the original Adaptive Lens call path and retain preset
+    // compatibility while keeping the shared Core free of EFX_AL_ symbols.
+    EFX_LightShaft_Settings settings;
+    settings.curveStops = EFX_AL_LightShaftCurve;
+    settings.nearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor);
+    settings.highlightStrength = saturate(EFX_AL_ShaftClarity);
+    settings.highlightResponse = saturate(EFX_AL_ShaftResponse);
+    settings.highlightSpread = saturate(EFX_AL_ShaftHighlightSpread);
+    settings.highlightScattering = saturate(EFX_AL_ShaftHighlightScattering);
+    settings.highlightThickness = saturate(EFX_AL_ShaftHighlightThickness);
+    settings.highlightBlur = saturate(EFX_AL_ShaftHighlightBlur);
+    settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom);
+    settings.highlightDepthBias = saturate(EFX_AL_ShaftHighlightDepthBias);
+    settings.highlightDepthFalloff = max(EFX_AL_ShaftHighlightDepthFalloff, 0.01);
+    settings.highlightOcclusion = saturate(EFX_AL_ShaftHighlightOcclusion);
+    settings.highlightGloss = saturate(EFX_AL_ShaftHighlightGloss);
+    settings.highlightThreshold = EFX_AL_ShaftHighlightThreshold;
+    settings.occlusionThickness = EFX_AL_ShaftOcclusionThickness;
+    settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
+
+    // Framework RT governance remains consumer-owned. Avoid reading the
+    // Framework control texels unless the optional depth gather is requested.
+    bool allowRayTracing = false;
+    if (settings.occlusionThickness > 0.0)
     {
-        // Consolidation: the depth-edge detection routes through the
-        // SHARED EFX_Highlight_ core (Core/EchelonFX_Common.fxh) - the 4-tap
-        // cross-Sobel on the linearized depth (plus the Thickness dilation
-        // and the occlusion-side sign), the identical fetch pattern and
-        // formula Virtual Lights' per-light Highlights consume. The center
-        // depth is the caller-provided pixelDepth (the composite hoists one
-        // shared EFX_SampleDepth fetch for the shaft helper and its region
-        // gate), so no center fetch runs here - the four neighbor taps inside
-        // the shared helper remain this block's only depth fetches.
-        // Spread scales the depth-edge detection kernel radius so
-        // the highlight extends farther around the occluder's silhouette
-        // (sub-surface scattering-like outward bleed). At Spread 0 the kernel
-        // is the verbatim 1-pixel cross (bit-identical); the shared helper
-
-        // 0-2 slider range still saturates at 1, as before).
-        // Thickness additionally samples a second, wider cross and max's it
-        // into the magnitude (the SSS band dilation, gated on thickness > 0 -
-        // zero fetches at the 0 default); the occluderSide sign carries the
-        // silhouette side verdict into the shared Occlusion side selection.
-        // Blur (the spatial diffusion) averages a diagonal ring into the
-        // detection and Bloom probes a far ring for the secondary glow lobe -
-        // both gated on their own controls (zero fetches at the 0 defaults);
-        // the far-ring probe reports SEPARATELY (bloomMagnitude) so the main
-        // band's detection stays crisp.
-        const EFX_Highlight_EdgeSample edgeSample =
-            EFX_Highlight_SampleEdge(uv, depthCenter, spreadAmt,
-                                     saturate(EFX_AL_ShaftHighlightThickness),
-                                     saturate(EFX_AL_ShaftHighlightBlur),
-                                     saturate(EFX_AL_ShaftHighlightBloom));
-        const float edgeMag = edgeSample.magnitude;
-
-        // occluderEdge > 0 guard - both edge shapings are monotonic positive
-        // maps of the magnitude; the bloomMagnitude term admits the pixels
-        // where only the far ring sees the silhouette, which is exactly where
-        // the Bloom lobe's glow must extend. At the default Bloom 0 the
-        // bloomMagnitude is always 0, so the guard is unchanged.)
-        if (edgeMag > 0.0 || edgeSample.bloomMagnitude > 0.0)
-        {
-            float boostMod = 1.0; // the response swing (1.0 = steady boost)
-            // Shaft Response (): the OBJECT-BLOCKING light
-            // shafts (the around-occluder streaks Shaft Highlights boosts)
-            // are the ones that respond to the starburst animations
-            // (Pulsation, Flickering, Range). The edge boost is
-            // modulated by the starburst envelope so the around-object
-            // streaks breathe, drift and shift color in step with the flare's
-            // diffraction spikes. At 0 the modulation is exactly 1.0
-            // (bit-identical to Shaft Highlights alone); at 1 the boost
-            // swings +/- up to ~50%% with the starburst envelope.
-            // The starburst envelope ALSO modulates the effective
-            // Shaft Scale (reach) and Shaft Curve (contrast) AT the around-
-            // object edges so the around-occluder streaks breathe in reach
-            // and contrast in step with the flare's diffraction spikes, in
-            // addition to the edge boost. The modulations are bounded so a
-            // max-amplitude negative half of the envelope can never invert
-            // the shaft (the pow base is clamped to >=0; the pow exponent is
-            // clamped to >=0.25; the reach gain is clamped to >=0.25).
-            if (shaftResp > 0.0)
-            {
-                // The starburst animation signals (mirroring EFX_AL_FlareSpriteMask's
-                // temporal phases so the around-object shafts track the same
-                // Waves the spikes do). The Starburst Chromatic
-                // signal is gone (the setting was deleted); the envelope
-                // is now Pulsation + Flickering + Range (the three remaining
-                // starburst animation sliders). The amplitude weights are
-                // renormalized so the envelope's full-scale swing is unchanged.
-                // A small per-pixel phase offset (the shared frame-stable
-                // interleaved-gradient hash) keeps neighboring streaks
-                // slightly out of phase, so the response reads as an organic,
-                // film-like shimmer instead of a uniform screen-wide breathing
-                // synchronized to a single global phase (the believable-response
-                // refinement - the temporal frequencies still mirror the flare
-                // sprite's starburst waves exactly).
-                const float phaseJitter = (EFX_RT_IGN(floor(uv / ReShade::PixelSize)) - 0.5) * 0.6;
-                const float pulse   = sin(EFX_AL_Timer * 0.0015 + phaseJitter * 0.35); // Starburst Pulsation
-                const float flicker = sin(EFX_AL_Timer * 0.012  + phaseJitter * 0.65); // Starburst Flickering
-                const float drift   = sin(EFX_AL_Timer * 0.0007 + phaseJitter * 0.20); // Starburst Range
-                const float starburstEnv = (pulse * 0.4667 + flicker * 0.1333
-                                          + drift * 0.40);
-                // Modulate the effective Curve (contrast) at the
-                // around-object edge: pow(shaft, contrastMod) reshapes the
-                // contrast in step with the starburst envelope. At
-                // shaftResp=0, contrastMod=1.0 (pow(shaft, 1.0) = shaft,
-                // bit-identical).
-                const float contrastMod = max(0.25, 1.0 + shaftResp * 0.25 * starburstEnv);
-                shaft = pow(max(shaft, 0.0), contrastMod);
-                // Modulate the effective Scale (reach) at the
-                // around-object edge: a bounded gain on the shaft so longer-
-                // reach rays contribute more light at the edge in step with
-                // the starburst envelope. At shaftResp=0, reachMod=1.0
-                // (bit-identical).
-                const float reachMod = max(0.25, 1.0 + shaftResp * 0.20 * starburstEnv);
-                shaft *= reachMod;
-                // The edge boost modulation (a bounded swing - reduced from
-
-                // Believable instead of strobing).: the swing rides
-                // the shared boost factor's boostModulation parameter instead
-                // of multiplying a local edgeBoost (the caller-side wrapper
-                // the shared core documents).
-                boostMod = max(1.0 + shaftResp * 0.35 * starburstEnv, 0.1);
-            }
-            // Consolidation: the silhouette edge boost routes through
-            // the SHARED EFX_Highlight_ core - the occluder-edge shaping (the
-            // Scattering feather vs. the verbatim saturate(edgeMag*20)
-            // Ramp), the 4x-maximum boost, the depth bias/falloff
-            // Suppression smoothstep and the luminance weighting (the
-            // boost rides the shaft's own resolved luminance presence, 35%
-            // floor, so the around-occluder enhancement concentrates where the
-            // shaft actually carries light and never invents highlights over
-            // the dark diffuse base) are the ONE shared implementation Virtual
-            // Lights' per-light Highlights also consume. The caller-side
-            // wrappers stay here: the Shaft Response starburst swing rides the
-            // boostModulation parameter (the shaft's contrast/reach modulation
-            // above is unaffected), and responseGate stays 1.0 - this effect's
-            // highlight dependency on its light source is STRUCTURAL (the
-            // shaft helper early-returns while the flare sprite is invisible,
-            // so no sprite / no shaft intensity means no highlights - the
-            // exact analogy Virtual Lights' scene-luminescence linkage
-            // documents), so no additional gate is consumed here and the
-
-            const float highlightBoost = EFX_Highlight_BoostFactor(
-                edgeMag, EFX_Luma(shaft), clarityAmt, scatterAmt,
-                saturate(EFX_AL_ShaftHighlightDepthBias),
-                max(EFX_AL_ShaftHighlightDepthFalloff, 0.01),
-                depthCenter, 1.0, boostMod,
-                edgeSample.occluderSide, EFX_AL_ShaftHighlightOcclusion,
-                EFX_AL_ShaftHighlightGloss,
-                edgeSample.bloomMagnitude, saturate(EFX_AL_ShaftHighlightBloom),
-                EFX_AL_ShaftHighlightThreshold);
-            // The flare-specific Shaft Near Depth
-            // Floor exclusively affects the GHOSTING (the edge-PORTION of the
-
-            // form multiplied the entire boost (including the base 1.0) by the
-            // gate, which gated the diffuse shaft everywhere - leaking into the
-
-            // 1.0 + edge_portion, and this wrapper scales ONLY that portion by
-            // the floor gate before recombining. In non-edge areas (boost =
-            // 1.0) the portion is 0, so the diffuse shaft is completely
-            // unaffected - the flare sprite brightness does not change, and the
-            // near-depth floor does not suppress diffuse rays. NOTE the gate
-            // identity: the shaftDepthGate read here is the OUTER near-floor
-            // gate (1.0 while Shaft Near Depth Floor is 0 - bit-identical to
-
-            // inner const carried is consumed inside the shared factor.
-            shaft *= 1.0 + (highlightBoost - 1.0) * shaftDepthGate;
-        }
+        allowRayTracing =
+            !EFX_Kernel_FrameworkActive(EFX_Kernel_Texel(0), EFX_AL_FrameCount)
+            || EFX_Kernel_Texel(7).x > 0.5;
     }
-    // (The Shaft Near Depth Floor moved to the edgeBoost above - it
-    // exclusively affects the around-occluder ghosting, not the overall
-    // shaft brightness or the diffuse rays. The flare sprite is unaffected.)
-    // Tier 2 wiring: the shared radial light-shaft occlusion gather
-    // (EFX_RT_LightShaftOcclusion over the EFX_RT_ShellBlocker depth-shell
-    // contract). The resolved shaft dims by the depth-screened blocker
-    // evidence along the radial path toward the tracked source: a receiver
-    // standing behind an occluder relative to the light keeps its geometry
-    // shadowed instead of receiving the full streak. The gather auto-activates
-    // whenever Shaft Occlusion Thickness is greater than 0 (no separate
-    // toggle; the thickness IS the enable - 0 keeps the default unoccluded
-    // shafts bit-identical). The receiver depth is the caller-provided
-    // pixelDepth (the same hoisted composite fetch the near-depth floor and
-    // the Shaft Highlights gate read); the stride dither is the shared
-    // frame-stable interleaved-gradient hash (this effect's stability policy).
-    // Framework governance: the gather is a shared Ray Tracing contract core
-    // (the 12-step depth march), so while the framework is active the global
-    // full-screen 'Enable Ray Tracing' switch governs it (texel 7.x) - the
-    // effect has no Override Ray Tracing group, so the global setting applies
-    // exactly like every other shared system. Framework-off keeps the
 
-    if (EFX_AL_ShaftOcclusionThickness > 0.0)
-    {
-        // The master verdict (and its two control texels) sits INSIDE the
-        // thickness gate: the fetches fold out of the unoccluded-shaft path.
-        const bool rtMasterOn = !EFX_Kernel_FrameworkActive(EFX_Kernel_Texel(0), EFX_AL_FrameCount)
-                                || EFX_Kernel_Texel(7).x > 0.5;
-        if (rtMasterOn)
-        {
-        const float receiverDepth = pixelDepth;
-        float blockedFraction = EFX_RT_LightShaftOcclusion(uv, receiverDepth, pivot, 12,
-                                                           EFX_AL_ShaftOcclusionThickness,
-                                                           EFX_AL_ShaftOcclusionDensity,
-                                                           EFX_RT_IGN(floor(uv / ReShade::PixelSize)));
-        shaft *= 1.0 - blockedFraction;
-        }
-    }
-    return shaft;
+    return EFX_LightShaft_ResolveField(
+        uv, pixelDepth, pivot, accumulatedScene, EFX_AL_Timer,
+        settings, allowRayTracing);
 }
 
 // the flare sprite resolver with granular starburst animation.
@@ -3809,8 +3563,7 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // the pivot against frame-to-frame brightest-pixel jitter.
     float dt = EFX_AL_FrameTime * 0.001;
     float4 last = tex2D(EFX_AL_ShaftPivotHistSampler, float2(0.5, 0.5));
-    pivot = lerp(last.xy, pivot, saturate(dt / 0.15));
-    pivotOut = float4(pivot, bright, 1.0);
+    pivotOut = EFX_LightShaft_SmoothPivot(pivot, bright, last.xy, dt, 0.15);
 }
 
 // Save pass: copy the resolved pivot into the history texture for next frame's
@@ -4454,7 +4207,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             // blinding brightness instead of folding into a dark spot: the
             // raw double-negation form multiplied two negatives exactly there
             // and pulled the core DOWN below its surroundings).
-            rawRGB += rays * shaftAmount * (1.0 - saturate(rawRGB));
+            rawRGB = EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount);
         }
     }
 

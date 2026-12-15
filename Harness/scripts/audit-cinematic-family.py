@@ -164,6 +164,7 @@ DEPENDENCIES = [
     "Core/EchelonFX_CameraProjection.fxh",
     "Core/EchelonFX_RadianceReservoir.fxh",
     "Core/EchelonFX_RayTracingSpatial.fxh",
+    "Core/EchelonFX_LightShaftCore.fxh",
 ]
 
 
@@ -738,6 +739,57 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
+
+    # The light-shaft algorithm is a shared Core module. The effect owns
+    # only its source/pivot resources and Framework policy; sampling and
+    # source-specific gating remain at the call site.
+    shaft_core_path = base / "Core" / "EchelonFX_LightShaftCore.fxh"
+    try:
+        shaft_core = strip_comments(shaft_core_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"shared Light Shaft Core unavailable: {exc}")
+        shaft_core = ""
+    shaft_adapter_start = lens.find("float3 EFX_AL_LightShafts(")
+    shaft_adapter = braced_body(lens, shaft_adapter_start) if shaft_adapter_start >= 0 else ""
+    shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
+    shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
+    shaft_resolve_start = shaft_core.find("float3 EFX_LightShaft_ResolveField(")
+    shaft_resolve_body = braced_body(shaft_core, shaft_resolve_start) if shaft_resolve_start >= 0 else ""
+    check(
+        '#include "../Core/EchelonFX_LightShaftCore.fxh"' in lens
+        and "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_adapter
+        and "EFX_LightShaft_InverseZoomScale(" in shaft_adapter
+        and "EFX_LightShaft_ZoomStep(" in shaft_adapter
+        and "EFX_LightShaft_ResolveField(" in shaft_adapter,
+        "Adaptive Lens must consume the shared light-shaft sampling and resolve API",
+    )
+    check(
+        "struct EFX_LightShaft_Settings" in shaft_core
+        and "EFX_LightShaft_QualityTapCount(" in shaft_core
+        and "EFX_LightShaft_SmoothPivot(" in shaft_core
+        and "EFX_LightShaft_ScreenBlend(" in shaft_core
+        and "EFX_AL_" not in shaft_core,
+        "Light Shaft Core must expose reusable effect-independent settings, tracking and compositing helpers",
+    )
+    check(
+        "EFX_Highlight_SampleEdge(" in shaft_resolve_body
+        and "EFX_Highlight_BoostFactor(" in shaft_resolve_body
+        and "EFX_RT_LightShaftOcclusion(" in shaft_resolve_body
+        and "EFX_RT_IGN(" in shaft_resolve_body,
+        "Light Shaft Core must centralize shared occluder highlights and depth-shell visibility",
+    )
+    check(
+        "EFX_LightShaft_SmoothPivot(pivot, bright, last.xy, dt, 0.15)" in shaft_track_body
+        and "EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount)" in lens
+        and "EFX_LightShaft_ResolveField(" in shaft_adapter,
+        "Adaptive Lens must route pivot damping and HDR-safe compositing through the Light Shaft Core",
+    )
+    check(
+        "return (qualityLadder <= 0) ? 9" in shaft_core
+        and "(qualityLadder == 1) ? 13" in shaft_core
+        and "(qualityLadder == 2) ? 17 : 21" in shaft_core,
+        "Light Shaft Core must preserve the Performance/Balanced/Quality/Ultra tap ladder",
+    )
 
     # The raw anamorphic field remains available for a separate sharp core.
     # Chapman temporarily reuses FlareTex2, which is overwritten only after
