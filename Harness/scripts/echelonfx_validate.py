@@ -2014,6 +2014,9 @@ def validate(root: Path) -> dict[str, Any]:
         check("float3 result = 0.0.xxx;" in catalog_generator
               and "if (variant == %du) result = tex2Dlod(" in catalog_generator,
               "Dirt catalog generator must emit an initialized single-return sampler")
+        check('" * Tool version %d.\\n"' in catalog_generator
+              and "title, TOOL_VERSION, shippedCount - 1, shippedCount" in catalog_generator,
+              "Catalog generator must stamp generated headers with its source tool version")
         check("float3 result = inputColor;" in catalog_generator
               and "result = tex2D(tex, EFX_Catalog_LUTUV(nearest.xy" in catalog_generator
               and "result = lerp(c0, c1, p.z - z0);" in catalog_generator
