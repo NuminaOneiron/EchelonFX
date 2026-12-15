@@ -110,10 +110,22 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "prefix": "EFX_AL_",
         "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
         "profiles": {
-            "Performance": {"sourceMaskTaps": 1, "shaftZoomTaps": 9},
-            "Balanced": {"sourceMaskTaps": 5, "shaftZoomTaps": 13},
-            "Quality": {"sourceMaskTaps": 9, "shaftZoomTaps": 17},
-            "Ultra": {"sourceMaskTaps": 13, "shaftZoomTaps": 21},
+            "Performance": {
+                "sourceMaskTaps": 1, "shaftZoomTaps": 9,
+                "highlightBaseDepthSamples": 4,
+            },
+            "Balanced": {
+                "sourceMaskTaps": 5, "shaftZoomTaps": 13,
+                "highlightBaseDepthSamples": 4,
+            },
+            "Quality": {
+                "sourceMaskTaps": 9, "shaftZoomTaps": 17,
+                "highlightBaseDepthSamples": 8,
+            },
+            "Ultra": {
+                "sourceMaskTaps": 13, "shaftZoomTaps": 21,
+                "highlightBaseDepthSamples": 8,
+            },
         },
     },
     "VolumetricFog": {
@@ -900,9 +912,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     # source-specific gating remain at the call site.
     shaft_core_path = base / "Core" / "EchelonFX_LightShaftCore.fxh"
     try:
-        shaft_core = strip_comments(shaft_core_path.read_text(encoding="utf-8"))
+        shaft_core_source = shaft_core_path.read_text(encoding="utf-8")
+        shaft_core = strip_comments(shaft_core_source)
     except OSError as exc:
         check(False, f"shared Light Shaft Core unavailable: {exc}")
+        shaft_core_source = ""
         shaft_core = ""
     shaft_adapter_start = lens.find("float3 EFX_AL_LightShafts(")
     shaft_adapter = braced_body(lens, shaft_adapter_start) if shaft_adapter_start >= 0 else ""
@@ -982,16 +996,30 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         lens,
         re.S,
     )
+    manual_source_start = shaft_track_body.find("if (EFX_AL_ShaftSourceMode == 2)")
+    manual_source_body = (
+        braced_body(shaft_track_body, manual_source_start)
+        if manual_source_start >= 0 else ""
+    )
     check(
         source_mode_decl is not None
         and "Brightest Scene Source" in source_mode_decl.group(1)
         and "Manual Screen Position" in source_mode_decl.group(1)
-        and "EFX_AL_ShaftSourceMode != 2" in shaft_track_body,
+        and "float2 pivot = float2(EFX_AL_ShaftManualX, EFX_AL_ShaftManualY);" in shaft_track_body
+        and "sourceDepth = EFX_SampleDepth(pivot);" in shaft_track_body
+        and "sourceConfidence = 1.0;" in manual_source_body
+        and "seedUV" not in manual_source_body,
         "Shaft source mode must preserve brightest-source default and make manual coordinates authoritative",
     )
+    shaft_path_start = shaft_core.find("float EFX_LightShaft_PathOcclusion(")
+    shaft_path_body = (
+        braced_body(shaft_core, shaft_path_start)
+        if shaft_path_start >= 0 else ""
+    )
     check(
-        "EFX_SampleDepth is normalized linear depth [0,1]" in shaft_core
-        and "lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT))" in shaft_core,
+        "EFX_SampleDepth is normalized linear depth [0,1]" in shaft_core_source
+        and "lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT))" in shaft_core
+        and "const float sampledDepth = EFX_SampleDepth(sampleUV);" in shaft_path_body,
         "Shaft path visibility must use the normalized-linear-depth contract",
     )
     check(
@@ -1016,7 +1044,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom)" in shaft_adapter
         and "settings.highlightStrength = saturate(EFX_AL_ShaftClarity)" in shaft_adapter
         and "if (settings.highlightStrength > 0.0 || settings.highlightBloom > 0.0)" in shaft_resolve_body
-        and "(s <= 0.0 && bl <= 0.0)" in shaft_core
+        and "(s <= 0.0 && bl <= 0.0)" in highlight_core
         and "settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor)" in shaft_adapter
         and "settings.highlightPixelScale = 2.0" in shaft_adapter
         and "settings.shaftNearDepthFloor = 0.0;" in shaft_adapter
