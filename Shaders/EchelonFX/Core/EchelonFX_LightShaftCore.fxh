@@ -36,6 +36,8 @@ and the resolved source pivot to this shared math layer.
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_HighlightCore.fxh"
 #include "EchelonFX_RayTracingOptical.fxh"
+#include "EchelonFX_Motion.fxh"
+#include "EchelonFX_CameraProjection.fxh"
 
 // Effect-independent controls for resolving a screen-space light-shaft field.
 // Populate these from the consuming effect's uniforms at the call site.
@@ -61,6 +63,15 @@ struct EFX_LightShaft_Settings
 
     float occlusionThickness;
     float occlusionDensity;
+    float occlusionBias;
+    int occlusionSteps;
+    float anisotropy;
+    float extinction;
+    bool frameworkActive;
+    float frameworkFov;
+    int fovSource;
+    float customFov;
+    int fovAxis;
 };
 
 // Resolve the quality-tier sample count used by the tracking zoom blur.
@@ -96,13 +107,22 @@ float2 EFX_LightShaft_ZoomStep(float2 sampleUV, float2 lightUV, float inverseSca
 // light-pivot history. The UV is damped; brightness remains the current
 // frame's measured source confidence so a stale historical source cannot keep
 // the shafts alive after its emitter disappears.
-float4 EFX_LightShaft_SmoothPivot(float2 targetUV, float targetBrightness,
-                                  float2 previousUV, float deltaTimeSeconds,
-                                  float smoothingSeconds)
+float4 EFX_LightShaft_SmoothPivot(
+    float2 targetUV,
+    float targetDepth,
+    float targetConfidence,
+    float4 previousPivot,
+    float deltaTimeSeconds,
+    float smoothingSeconds,
+    bool historyContinuous)
 {
-    const float response = saturate(deltaTimeSeconds / max(smoothingSeconds, 1.0e-5));
-    const float2 resolvedUV = lerp(previousUV, targetUV, response);
-    return float4(resolvedUV, targetBrightness, 1.0);
+    const float tau = max(smoothingSeconds, 1.0e-4);
+    const float response = 1.0 - exp2(-1.44269504 * max(deltaTimeSeconds, 0.0) / tau);
+    const float blend = historyContinuous ? saturate(response) : 1.0;
+    return float4(
+        lerp(previousPivot.xy, targetUV, blend),
+        lerp(previousPivot.z, targetDepth, blend),
+        saturate(targetConfidence));
 }
 
 // Convert the zoom-blurred scene average into a contrast-shaped shaft field.
@@ -110,7 +130,131 @@ float4 EFX_LightShaft_SmoothPivot(float2 targetUV, float targetBrightness,
 // exponent over the complete supported slider range.
 float3 EFX_LightShaft_ShapeAverage(float3 averagedScene, float curveStops)
 {
-    return pow(abs(averagedScene), exp2(curveStops));
+    const float3 radiance = max(averagedScene, 0.0);
+    const float luminance = max(EFX_Luma(radiance), 1.0e-6);
+    const float exponent = exp2(clamp(curveStops, -4.0, 4.0));
+    const float shapedLuminance = pow(luminance, exponent);
+    return radiance * (shapedLuminance / luminance);
+}
+
+float EFX_LightShaft_BrightSourceWeight(float sceneLuminance,
+                                        float threshold,
+                                        float softKnee)
+{
+    const float excess = max(max(sceneLuminance, 0.0) - max(threshold, 0.0), 0.0);
+    return saturate(excess / max(excess + max(softKnee, 1.0e-4), 1.0e-4));
+}
+
+float EFX_LightShaft_SourceAssociationWeight(float brightWeight,
+                                             float flareSignal,
+                                             float association)
+{
+    return brightWeight * lerp(1.0, saturate(flareSignal), saturate(association));
+}
+
+float EFX_LightShaft_TrackingPriorWeight(float2 candidateUV,
+                                         float2 previousUV,
+                                         float stability,
+                                         float radiusPixels)
+{
+    const float2 deltaPixels = (candidateUV - previousUV)
+                             * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+    const float distancePixels = length(deltaPixels);
+    const float prior = exp2(-distancePixels / max(radiusPixels, 1.0));
+    return lerp(1.0, prior, saturate(stability));
+}
+
+int EFX_LightShaft_AdaptiveTapCount(int qualityTaps,
+                                    float sourceConfidence,
+                                    bool adaptive)
+{
+    if (!adaptive || qualityTaps <= 9)
+        return qualityTaps;
+    return max(9, (int)round(lerp(9.0, (float)qualityTaps,
+                                 saturate(sourceConfidence * 2.0))));
+}
+
+int EFX_LightShaft_OcclusionTapCount(int qualityLadder)
+{
+    return (qualityLadder <= 0) ? 6
+         : ((qualityLadder == 1) ? 10
+         : ((qualityLadder == 2) ? 14 : 18));
+}
+
+float EFX_LightShaft_PerspectivePathDepth(float receiverDepth,
+                                         float sourceDepth,
+                                         float segmentT)
+{
+    const float invReceiver = rcp(max(receiverDepth, 1.0e-4));
+    const float invSource = rcp(max(sourceDepth, 1.0e-4));
+    return rcp(max(lerp(invReceiver, invSource, saturate(segmentT)), 1.0e-5));
+}
+
+float EFX_LightShaft_HGPhaseRatio(float cosTheta, float anisotropy)
+{
+    const float g = clamp(anisotropy, -0.8, 0.8);
+    if (abs(g) <= 1.0e-5)
+        return 1.0;
+    const float g2 = g * g;
+    const float denominator = max(
+        1.0 + g2 - 2.0 * g * clamp(cosTheta, -1.0, 1.0), 1.0e-4);
+    const float phase = (1.0 - g2) / pow(denominator, 1.5);
+    const float referencePhase = (1.0 - g2) / pow(1.0 + g2, 1.5);
+    return clamp(phase / max(referencePhase, 1.0e-4), 0.25, 4.0);
+}
+
+float EFX_LightShaft_PathOcclusion(float2 uv,
+                                   float receiverDepth,
+                                   float2 lightUV,
+                                   float sourceDepth,
+                                   int steps,
+                                   float thickness,
+                                   float densityFalloff,
+                                   float depthBias,
+                                   float jitterPhase)
+{
+    if (steps <= 0 || thickness <= 0.0 || sourceDepth <= 0.0)
+        return 0.0;
+    const float stepCount = (float)steps;
+    float weightSum = 0.0;
+    float blockedSum = 0.0;
+    [loop]
+    for (int i = 1; i <= steps; ++i)
+    {
+        float t = ((float)i - saturate(jitterPhase)) / stepCount;
+        t = clamp(t, 1.0 / stepCount, 1.0);
+        const float2 sampleUV = EFX_ClampUV(lerp(uv, lightUV, t));
+        const float expectedDepth = EFX_LightShaft_PerspectivePathDepth(
+            receiverDepth, sourceDepth, t);
+        const float sampledDepth = EFX_SampleDepth(sampleUV);
+        const float blockerDelta = expectedDepth - sampledDepth;
+        const float blocker = smoothstep(
+            max(depthBias, 0.0),
+            max(depthBias, 0.0) + max(thickness, 1.0e-4),
+            blockerDelta);
+        const float weight = exp2(-max(densityFalloff, 0.0) * t);
+        weightSum += weight;
+        blockedSum += blocker * weight;
+    }
+    return saturate(blockedSum / max(weightSum, EFX_EPSILON));
+}
+
+float4 EFX_LightShaft_TemporalResolve(float4 current,
+                                      float4 history,
+                                      float3 neighborhoodMin,
+                                      float3 neighborhoodMax,
+                                      float historyWeight,
+                                      float depthThreshold,
+                                      float motionConfidence)
+{
+    if (abs(current.a - history.a) > max(depthThreshold, 1.0e-4))
+        return current;
+    const float3 range = max(neighborhoodMax - neighborhoodMin, 0.0);
+    const float3 expansion = max(range * 0.125, 0.001.xxx);
+    const float3 boundedHistory = clamp(
+        history.rgb, neighborhoodMin - expansion, neighborhoodMax + expansion);
+    const float weight = saturate(historyWeight) * saturate(motionConfidence);
+    return float4(lerp(current.rgb, boundedHistory, weight), current.a);
 }
 
 // Soft near-plane/UI rejection. A zero floor is an exact bypass, matching
@@ -145,25 +289,58 @@ float EFX_LightShaft_StarburstEnvelope(float2 uv, float timeMs)
 // allowRayTracing is the consumer's resolved global/local RT policy. Keeping
 // that policy outside the Core lets the same shader math be used by effects
 // with different Framework override rules.
-float3 EFX_LightShaft_ResolveField(float2 uv, float pixelDepth, float2 lightUV,
-                                   float3 averagedScene, float timeMs,
-                                   EFX_LightShaft_Settings settings,
-                                   bool allowRayTracing)
+float3 EFX_LightShaft_ResolveField(
+    float2 uv,
+    float pixelDepth,
+    float2 lightUV,
+    float sourceDepth,
+    float3 averagedScene,
+    float timeMs,
+    EFX_LightShaft_Settings settings,
+    bool allowDepthMarch)
 {
     float3 shaft = EFX_LightShaft_ShapeAverage(averagedScene, settings.curveStops);
     const float shaftDepthGate = EFX_LightShaft_NearDepthGate(
         pixelDepth, settings.nearDepthFloor);
 
-    // Occluder-edge highlights reuse the same shared edge sampler and boost
-    // law consumed by Virtual Lights. The depth floor gates only the edge
-    // contribution, never the diffuse shaft field.
+    if (abs(settings.anisotropy) > 1.0e-5 || settings.extinction > 0.0)
+    {
+        float tanV, tanH;
+        EFX_CameraProjection_TangentPair(
+            settings.frameworkActive, settings.frameworkFov,
+            settings.fovSource, settings.customFov, settings.fovAxis,
+            tanV, tanH);
+        const float3 receiverPosition = float3(
+            (uv.x * 2.0 - 1.0) * tanH * pixelDepth,
+            (1.0 - uv.y * 2.0) * tanV * pixelDepth,
+            pixelDepth);
+        const float3 sourcePosition = float3(
+            (lightUV.x * 2.0 - 1.0) * tanH * sourceDepth,
+            (1.0 - lightUV.y * 2.0) * tanV * sourceDepth,
+            sourceDepth);
+        const float3 towardCamera = -receiverPosition
+            * rsqrt(max(dot(receiverPosition, receiverPosition), 1.0e-12));
+        const float3 incomingLight = receiverPosition - sourcePosition;
+        const float3 incomingDirection = incomingLight
+            * rsqrt(max(dot(incomingLight, incomingLight), 1.0e-12));
+        const float cosTheta = dot(incomingDirection, towardCamera);
+
+        if (abs(settings.anisotropy) > 1.0e-5)
+            shaft *= EFX_LightShaft_HGPhaseRatio(cosTheta, settings.anisotropy);
+        if (settings.extinction > 0.0)
+        {
+            const float pathLength = length(sourcePosition - receiverPosition);
+            shaft *= exp2(-max(settings.extinction, 0.0)
+                          * pathLength * 1.44269504);
+        }
+    }
+
     if (settings.highlightStrength > 0.0)
     {
         const EFX_Highlight_EdgeSample edgeSample = EFX_Highlight_SampleEdge(
             uv, pixelDepth, settings.highlightSpread,
             settings.highlightThickness, settings.highlightBlur,
             settings.highlightBloom);
-
         if (edgeSample.magnitude > 0.0 || edgeSample.bloomMagnitude > 0.0)
         {
             float boostModulation = 1.0;
@@ -174,13 +351,10 @@ float3 EFX_LightShaft_ResolveField(float2 uv, float pixelDepth, float2 lightUV,
                     0.25, 1.0 + settings.highlightResponse * 0.25 * envelope);
                 const float reachMod = max(
                     0.25, 1.0 + settings.highlightResponse * 0.20 * envelope);
-
-                shaft = pow(max(shaft, 0.0), contrastMod);
-                shaft *= reachMod;
+                shaft = EFX_LightShaft_ShapeAverage(shaft, log2(contrastMod)) * reachMod;
                 boostModulation = max(
                     1.0 + settings.highlightResponse * 0.35 * envelope, 0.1);
             }
-
             const float highlightBoost = EFX_Highlight_BoostFactor(
                 edgeSample.magnitude, EFX_Luma(shaft),
                 settings.highlightStrength, settings.highlightScattering,
@@ -190,26 +364,22 @@ float3 EFX_LightShaft_ResolveField(float2 uv, float pixelDepth, float2 lightUV,
                 settings.highlightGloss,
                 edgeSample.bloomMagnitude, settings.highlightBloom,
                 settings.highlightThreshold);
-
-            // Preserve diffuse rays at every depth; only the additional
-            // around-occluder highlight energy is depth-floor suppressed.
             shaft *= 1.0 + (highlightBoost - 1.0) * shaftDepthGate;
         }
     }
 
-    // Depth-shell visibility along the screen-space path to the light. The
-    // consumer controls whether the Framework permits this gather and owns
-    // the thickness/density policy; a zero thickness is a zero-fetch bypass.
-    if (allowRayTracing && settings.occlusionThickness > 0.0)
+    if (allowDepthMarch && settings.occlusionThickness > 0.0)
     {
-        const float jitter = EFX_RT_IGN(floor(uv / ReShade::PixelSize));
-        const float blockedFraction = EFX_RT_LightShaftOcclusion(
-            uv, pixelDepth, lightUV, 12,
-            settings.occlusionThickness, settings.occlusionDensity, jitter);
+        const float2 pixelPosition = floor(uv / ReShade::PixelSize);
+        const float phase = frac(EFX_RT_IGN(pixelPosition)
+            + timeMs * 0.00001618034);
+        const float blockedFraction = EFX_LightShaft_PathOcclusion(
+            uv, pixelDepth, lightUV, sourceDepth,
+            settings.occlusionSteps, settings.occlusionThickness,
+            settings.occlusionDensity, settings.occlusionBias, phase);
         shaft *= 1.0 - blockedFraction;
     }
-
-    return shaft;
+    return max(shaft, 0.0);
 }
 
 // HDR-safe screen blend used by the legacy Adaptive Lens path. Below 1.0 it

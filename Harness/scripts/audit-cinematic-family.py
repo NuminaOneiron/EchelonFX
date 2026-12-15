@@ -47,8 +47,12 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_AnamTexA": (1, 37),
         "EFX_AL_AnamTexB": (2, 29),
         "EFX_AL_ShaftCoarseTex": (32, 33),
-        "EFX_AL_ShaftPivotTex": (33, 37),
+        "EFX_AL_ShaftPivotTex": (33, 41),
         "EFX_AL_ShaftPivotHistTex": (33, 34),
+        "EFX_AL_ShaftCurrentTex": (35, 36),
+        "EFX_AL_ShaftHistoryNextTex": (36, 37),
+        "EFX_AL_ShaftHistoryTex": (36, 41),
+        "EFX_AL_ShaftHistoryMetaTex": (36, 38),
         "EFX_AL_MotionPreviousTex": (35, 36),
         "EFX_AL_MotionMetricTex": (35, 37),
     },
@@ -99,6 +103,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "AmbientDirtH11", "AmbientDirtV11", "AmbientDirtH12", "AmbientDirtV12",
             "FlarePass0", "FlareBlurV", "FlareBlurH",
             "ShaftCoarse", "ShaftTrack", "ShaftSavePivot",
+            "ShaftResolve", "ShaftTemporal", "ShaftHistorySave", "ShaftHistoryMeta",
             "VignetteMotionResponse", "VignetteMotionHistory", "AdaptiveLens",
         ],
         "selectors": {"EFX_AL_Quality": QUALITY},
@@ -521,7 +526,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 r"if \(quality >= 1\)[\s\S]*?count = 5\.0;",
                 r"if \(quality >= 2\)[\s\S]*?count = 9\.0;",
                 r"if \(quality >= 3\)[\s\S]*?count = 13\.0;",
-                r"const int shaftTaps = \(qualityLadder <= 0\) \? 9 : \(\(qualityLadder == 1\) \? 13 : \(\(qualityLadder == 2\) \? 17 : 21\)\);",
+                r"const int tierTaps = EFX_LightShaft_QualityTapCount\(qualityLadder\);",
+                r"const int shaftTaps = EFX_LightShaft_AdaptiveTapCount\(\s*tierTaps,\s*sourceConfidence,\s*EFX_AL_ShaftAdaptiveSampling\);",
             ],
             "VolumetricFog": [
                 r"int requestedCount = \(quality == 0\) \? 4 : \(\(quality == 1\) \? 8 : \(\(quality == 2\) \? 12 : 16\)\);",
@@ -753,42 +759,68 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     shaft_adapter = braced_body(lens, shaft_adapter_start) if shaft_adapter_start >= 0 else ""
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
+    shaft_temporal_start = lens.find("void EFX_AL_ShaftTemporalPS(")
+    shaft_temporal_body = braced_body(lens, shaft_temporal_start) if shaft_temporal_start >= 0 else ""
     shaft_resolve_start = shaft_core.find("float3 EFX_LightShaft_ResolveField(")
     shaft_resolve_body = braced_body(shaft_core, shaft_resolve_start) if shaft_resolve_start >= 0 else ""
     check(
         '#include "../Core/EchelonFX_LightShaftCore.fxh"' in lens
         and "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_adapter
+        and "EFX_LightShaft_AdaptiveTapCount(" in shaft_adapter
         and "EFX_LightShaft_InverseZoomScale(" in shaft_adapter
         and "EFX_LightShaft_ZoomStep(" in shaft_adapter
-        and "EFX_LightShaft_ResolveField(" in shaft_adapter,
-        "Adaptive Lens must consume the shared light-shaft sampling and resolve API",
+        and "EFX_LightShaft_ResolveField(" in shaft_adapter
+        and "EFX_AL_ShaftResolvePS" in lens
+        and "EFX_AL_ShaftTemporalPS" in lens,
+        "Adaptive Lens must consume shared shaft sampling and resolve via half-resolution/temporal passes",
     )
     check(
         "struct EFX_LightShaft_Settings" in shaft_core
         and "EFX_LightShaft_QualityTapCount(" in shaft_core
         and "EFX_LightShaft_SmoothPivot(" in shaft_core
+        and "EFX_LightShaft_TemporalResolve(" in shaft_core
+        and "EFX_LightShaft_BrightSourceWeight(" in shaft_core
         and "EFX_LightShaft_ScreenBlend(" in shaft_core
         and "EFX_AL_" not in shaft_core,
-        "Light Shaft Core must expose reusable effect-independent settings, tracking and compositing helpers",
+        "Light Shaft Core must expose effect-independent source, temporal and compositing helpers",
     )
     check(
         "EFX_Highlight_SampleEdge(" in shaft_resolve_body
         and "EFX_Highlight_BoostFactor(" in shaft_resolve_body
-        and "EFX_RT_LightShaftOcclusion(" in shaft_resolve_body
-        and "EFX_RT_IGN(" in shaft_resolve_body,
-        "Light Shaft Core must centralize shared occluder highlights and depth-shell visibility",
+        and "EFX_LightShaft_PathOcclusion(" in shaft_resolve_body
+        and "EFX_LightShaft_HGPhaseRatio(" in shaft_resolve_body
+        and "EFX_LightShaft_PerspectivePathDepth(" in shaft_core,
+        "Light Shaft Core must use shared highlights, perspective path occlusion and optional HG scattering",
     )
     check(
-        "EFX_LightShaft_SmoothPivot(pivot, bright, last.xy, dt, 0.15)" in shaft_track_body
-        and "EFX_LightShaft_ScreenBlend(rawRGB, rays, shaftAmount)" in lens
-        and "EFX_LightShaft_ResolveField(" in shaft_adapter,
-        "Adaptive Lens must route pivot damping and HDR-safe compositing through the Light Shaft Core",
+        "EFX_LightShaft_SmoothPivot(" in shaft_track_body
+        and "EFX_Motion_Published(frameCount)" in shaft_track_body
+        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
+        and "EFX_LightShaft_TemporalResolve(" in shaft_temporal_body
+        and "EFX_Motion_ReprojectionInFrame(" in shaft_temporal_body,
+        "Source tracking/history must validate motion, hysteresis and depth",
+    )
+    check(
+        "EFX_AL_ShaftSourceMode" in lens
+        and "EFX_AL_ShaftManualX" in lens
+        and "EFX_AL_ShaftManualY" in lens
+        and "EFX_AL_ShaftSourceAssociation" in lens
+        and "EFX_AL_ShaftAnisotropy" in lens
+        and "EFX_AL_ShaftExtinction" in lens,
+        "Adaptive Lens must expose source selection, association and optical attenuation",
+    )
+    check(
+        "EFX_AL_ShaftHistoryMetaTex" in lens
+        and "EFX_AL_ShaftHistorySavePS" in lens
+        and "RenderTarget = EFX_AL_ShaftHistoryTex" in lens
+        and "RenderTarget = EFX_AL_ShaftHistoryNextTex" in lens,
+        "Temporal shaft history must use separate read, next and persistent targets",
     )
     check(
         "return (qualityLadder <= 0) ? 9" in shaft_core
         and "(qualityLadder == 1) ? 13" in shaft_core
         and "(qualityLadder == 2) ? 17 : 21" in shaft_core,
-        "Light Shaft Core must preserve the Performance/Balanced/Quality/Ultra tap ladder",
+        "Light Shaft Core must preserve Performance/Balanced/Quality/Ultra tap tiers",
     )
 
     # The raw anamorphic field remains available for a separate sharp core.

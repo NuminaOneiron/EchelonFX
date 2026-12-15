@@ -20,7 +20,8 @@ void EFX_CameraProjection_TangentPair(
     const bool inheritFrameworkFov = frameworkActive && (fovSource == 0);
     const float cameraFov = inheritFrameworkFov ? frameworkFov : customFov;
 
-    EFX_RT_TangentPair(cameraFov, tanV, tanH);
+    tanV = tan(radians(max(cameraFov, 1.0)) * 0.5);
+    tanH = tanV * ((float)BUFFER_WIDTH / (float)BUFFER_HEIGHT);
 
     if (!inheritFrameworkFov && fovAxis == 1)
     {
