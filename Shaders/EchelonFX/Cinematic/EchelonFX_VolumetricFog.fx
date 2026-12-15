@@ -218,6 +218,14 @@ uniform float EFX_Fog_FogEnd < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric
         "span).\n"
         ""; > = 0.95;
 
+uniform float EFX_Fog_FogHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "0 preserves the existing fog exactly. Higher values move\n"
+        "the start of a smooth top-to-bottom opacity fade upward,\n"
+        "leaving the top strongest and tapering fog toward the\n"
+        "bottom. Only resolved opacity is masked; density, depth\n"
+        "and camera projection remain unchanged.\n"
+        ""; > = 0.0;
+
 uniform float EFX_Fog_FogCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Curve"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Shape of the extinction response. 1 = linear. Above 1\n"
         "concentrates the fog toward the far end of the span; below\n"
@@ -381,14 +389,13 @@ uniform float EFX_Fog_Saturation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volume
 uniform int EFX_Fog_AnimationHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Atmospheric Motion"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below control atmospheric drift, turbulence, gusts, motion\n"
-        "speed and motion strength.\n"
+        "speed, motion strength and the animated Fog Height edge.\n"
         ""; > = 0;
 uniform bool EFX_Fog_WindEnable < ui_category = "Volumetric Fog"; ui_label = "Enable Fog Motion"; ui_tooltip =
-        "Atmospheric motion: temporally modulates the shared fog\n"
-        "parameters of every implementation. Fog Density thins and\n"
-        "thickens in patches, Fog Start and Fog End breathe with\n"
-        "decorrelated octaves, and Fog Curve warps the extinction\n"
-        "response, across the behavior layers below.\n"
+        "Atmospheric motion modulates shared fog parameters. Density\n"
+        "patches thin and thicken, Fog Start/End breathe, Fog Curve\n"
+        "warps its response, and the Fog Height gradient edge drifts\n"
+        "with the same animated noise field.\n"
         ""; > = false;
 uniform int EFX_Fog_WindBehavior < ui_category = "Volumetric Fog"; ui_label = "Motion Behavior"; ui_type = "combo"; ui_items = "Drift\0Drift + Turbulence\0Drift + Gusts\0Drift + Turbulence + Gusts\0"; ui_tooltip =
         "The behavioral variation layers of the atmospheric motion.\n"
@@ -406,12 +413,10 @@ uniform float EFX_Fog_WindSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumet
         "the motion entirely.\n"
         ""; > = 0.3;
 uniform float EFX_Fog_WindStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Motion Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The overall intensity level of the atmospheric motion: how\n"
-        "far the density patches thin (toward nothing in the\n"
-        "low-density pockets) and thicken, how far the fog\n"
-        "boundaries breathe, and how strongly the response curve\n"
-        "warps. 0 = uniform fog (no visible motion); 1 = the full\n"
-        "field.\n"
+        "Overall atmospheric motion intensity: how far density\n"
+        "patches thin and thicken, how far Fog Start/End and the\n"
+        "Fog Height fade edge breathe, and how strongly the response\n"
+        "curve warps. 0 = no visible motion; 1 = the full field.\n"
         ""; > = 0.5;
 uniform float EFX_Fog_WindTurbulence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Turbulence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the turbulence layer (Motion Behavior: Drift\n"
@@ -429,28 +434,31 @@ uniform float EFX_Fog_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumet
         ""; > = 0.3;
 
 uniform int EFX_Fog_OrganicBoundariesHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Organic Boundaries"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below shape boundary noise scale, strength and drift.\n"
+        "Section label, not a functional control. These settings\n"
+        "also shape the Fog Height fade edge with shared noise\n"
+        "scale, strength and drift.\n"
         ""; > = 0;
 
 uniform bool EFX_Fog_BoundaryIrregularity < ui_category = "Volumetric Fog"; ui_label = "Enable Organic Boundaries"; ui_tooltip =
-        "When enabled, fog boundaries become organic, uneven, and\n"
-        "dynamic, preventing unnatural straight-line cutoffs. A\n"
-        "noise field modulates the fog start/end per pixel,\n"
-        "creating wavy, irregular edges that drift over time.\n"
+        "When enabled, Fog Start/End and the Fog Height fade edge\n"
+        "become organic, uneven and dynamic. Shared boundary noise\n"
+        "creates wavy, irregular opacity transitions that drift\n"
+        "over time without moving the fog volume.\n"
         ""; > = false;
 uniform float EFX_Fog_BoundaryNoiseScale < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Scale"; ui_min = 1.0; ui_max = 50.0; ui_step = 1.0; ui_tooltip =
-        "The spatial frequency of the boundary irregularity noise.\n"
-        "Higher values create finer edge variations; lower values\n"
-        "create broader waves.\n"
+        "Spatial frequency of the irregular Fog Start/End and Fog\n"
+        "Height fade-edge noise. Higher values create finer edge\n"
+        "variations; lower values create broader waves.\n"
         ""; > = 10.0;
 uniform float EFX_Fog_BoundaryNoiseStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Noise Strength"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
-        "The amplitude of the per-pixel boundary wobble.\n"
+        "Amplitude of the per-pixel Fog Start/End and Fog Height\n"
+        "fade-edge wobble. Higher values make the top fade edge\n"
+        "more irregular without changing camera positioning.\n"
         ""; > = 0.1;
 uniform float EFX_Fog_BoundaryDriftSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Boundary Drift Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The temporal drift speed of the boundary noise, how fast\n"
-        "the irregular edges breathe. Independent of the wind\n"
-        "system.\n"
+        "Temporal drift speed of the irregular Fog Start/End and\n"
+        "Fog Height fade edges. This motion remains independent\n"
+        "of the main wind system.\n"
         ""; > = 0.3;
 
 uniform int EFX_Fog_LightPulseHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Light Pulse"; ui_tooltip =
@@ -1067,6 +1075,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     // fog), then the shared post-processing applies identically to all.
     // -------------------------------------------------------------------------
     float fogAmount = 0.0;
+    // Wind and Organic Boundaries may deform only the screen-space
+    // Fog Height gradient edge; the fog's spatial field remains untouched.
+    float fogHeightBoundaryOffset = 0.0;
     float fogLight = lumaC;
     float3 scatteringColor = 0.0.xxx;
     // Density/extinction remains active independently; this gate controls
@@ -1132,6 +1143,10 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         const float edgeB = EFX_Fog_NoiseField(p * 0.77 + 29.4);
         fogStart = saturate(fogStart + (edgeA - 0.5) * 0.08 * motionStrength);
         fogEnd = saturate(fogEnd + (edgeB - 0.5) * 0.08 * motionStrength);
+        // Reuse the existing wind octaves to animate the Fog Height edge.
+        // This changes only the later screen-space opacity gradient.
+        fogHeightBoundaryOffset += ((edgeA + edgeB) * 0.5 - 0.5)
+                                   * 0.04 * motionStrength;
         // Response shape: Fog Curve warps with a third decorrelated octave.
         const float curveN = EFX_Fog_NoiseField(p * 0.83 + 41.6);
         fogCurve = max(fogCurve * lerp(1.0, 0.5 + curveN, motionStrength * 0.35), 0.05);
@@ -1160,6 +1175,10 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         float wobble2 = (boundaryNoise2 - 0.5) * EFX_Fog_BoundaryNoiseStrength;
         fogStart = saturate(fogStart + wobble);
         fogEnd = saturate(fogEnd + wobble2);
+        // Reuse these decorrelated boundary samples for the Fog Height
+        // gradient edge, without altering volume-space coordinates.
+        fogHeightBoundaryOffset += ((boundaryNoise + boundaryNoise2) * 0.5 - 0.5)
+                                   * EFX_Fog_BoundaryNoiseStrength * 0.5;
     }
 
     // Humidity: a baseline haze floor plus a softened density curve.
@@ -1188,6 +1207,20 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         fogEnd = spanSwap;
     }
     const float fogSpan = max(fogEnd - fogStart, 0.001);
+
+    // Fog Height is a display-vertical opacity mask, not a volume transform.
+    // Increasing it moves the gradient's start upward: opacity remains
+    // strongest at the top and smoothly tapers downward.
+    const float fogHeight = saturate(EFX_Fog_FogHeight);
+    float fogHeightMask = 1.0;
+    [flatten] if (fogHeight > 0.0)
+    {
+        // Scale the animated edge offset by Fog Height so tiny values stay
+        // subtle and the default (zero) remains bit-identical.
+        const float fadeStart = saturate(
+            1.0 - fogHeight + fogHeight * fogHeightBoundaryOffset);
+        fogHeightMask = 1.0 - smoothstep(fadeStart, 1.0, saturate(uv.y));
+    }
 
     if (EFX_Fog_Implementation == 1)
     {
@@ -1231,7 +1264,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         {
         // The spiral gather only feeds the opt-in lighting/color chain.
         // Keep the density/opacity calculation below active when disabled.
-        if (fogScatteringActive)
+        if (fogScatteringActive && fogHeightMask > EFX_EPSILON)
         {
         int requestedCount = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));
         // Adaptive complexity is normalized depth span multiplied by fog
@@ -1326,6 +1359,10 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     // neutral 1.0 factor, bit-identical.
     fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt(EFX_VCore_ToneMappedLuma(lumaC),
                                                                EFX_Fog_SceneLuminanceAdaptation));
+    // Apply Fog Height to the resolved opacity shared by all density models.
+    // Later lighting and compositing consume this masked value; density,
+    // depth, reconstructed positions and camera projection stay unchanged.
+    fogAmount *= fogHeightMask;
 
     // -------------------------------------------------------------------------
     // Ray Tracing layer the screen-space path-traced fog light.
