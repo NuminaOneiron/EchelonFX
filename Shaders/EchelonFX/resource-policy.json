@@ -1193,8 +1193,8 @@
       "file": "Cinematic/EchelonFX_AdaptiveLens.fx",
       "defaultBudgetMiB": 110,
       "budgetMiBByResolution": {
-        "640x480": 85,
-        "1280x720": 94,
+        "640x480": 86,
+        "1280x720": 95,
         "1920x1080": 110,
         "2560x1440": 132,
         "3840x2160": 194,

@@ -1108,10 +1108,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     shaft_track_start = lens.find("void EFX_AL_ShaftTrackPS(")
     shaft_track_body = braced_body(lens, shaft_track_start) if shaft_track_start >= 0 else ""
     check(
-        "if (p > bright)" in shaft_track_body
-        and "abs(p - bright)" not in shaft_track_body
-        and "mergeTol" not in shaft_track_body,
-        "Adaptive Lens shaft pivot must track the actual brightest coarse cell, not a scan-order running average",
+        "weightedPosition += cellUV * weight" in shaft_track_body
+        and "weightedDepth += cell.g * weight" in shaft_track_body
+        and "pivot = weightedPosition / totalWeight" in shaft_track_body
+        and "EFX_LightShaft_TrackingPriorWeight(" in shaft_track_body
+        and "historyContinuous" in shaft_track_body,
+        "Adaptive Lens shaft pivot must use a weighted source centroid with spatial hysteresis and validated temporal damping",
     )
 
     check(
