@@ -609,7 +609,8 @@ float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depth
 // depthFar/depthCull are the effect's RESOLVED depth-range values (global or
 // overridden) so the Depth Buffer view always shows what the depth system
 // actually gates by; depthUsable folds the availability source and the
-// framework presence verdict.
+// framework presence verdict. The cached overload accepts the screenshot
+// control texel already resolved by effects with multiple debug-state users.
 float4 EFX_DebugOutputCached(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,
                              float2 uv, bool frameworkActive,
                              int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable,
@@ -643,7 +644,6 @@ float4 EFX_DebugOutputCached(float4 sourceColor, float4 rawColor, float4 finalCo
     else if (debugMode == 6)
         result = float4(diagnostic, 1.0);
     return result;
-
 }
 
 float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,

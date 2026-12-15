@@ -2297,18 +2297,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const float opacity   = EFX_Kernel_PickF(EFX_VL_OverrideBlend, EFX_VL_Opacity, EFX_FWActive,      EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int   quality   = EFX_Kernel_Quality(EFX_VL_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     int   debugMode = EFX_Kernel_Debug(EFX_VL_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Screenshot guard (the shared EFX_DebugOutput contract applied to this
-    // effect's own early-return diagnostic paths): while ReShade captures a
-    // screenshot, every diagnostic view (2 and above) collapses to Normal for
-    // this frame, so no diagnostic can leak into a screenshot through the
-    // effect-specific early returns or the shared DD previews. The fetch
-    // runs only while a diagnostic view is selected (the composite path pays
-    // nothing); with the framework inactive the guard is inert. The fetched
-    // texel is hoisted into fw9 and reused by the adaptive-budget resolution
-
-    // and EFX_DebugOutput's internal guard) fetched the same 1x1 control
-    // texel up to three times per pixel through differently-written
-    // expressions.
+    // Resolve screenshot state once. The cached value is shared by every
+    // diagnostic-output path below and, when required, the global adaptive
+    // frame-time budget. Normal rendering avoids this control-texture read.
     const bool screenshotStateNeeded = debugMode >= 2 && EFX_FWActive;
     float4 fw9 = screenshotStateNeeded
         ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
