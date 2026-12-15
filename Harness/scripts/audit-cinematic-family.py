@@ -577,6 +577,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "fogHeightBoundaryOffset" in code,
                 "Fog Height fade edge must participate in atmospheric motion and Organic Boundaries noise",
             )
+            position_space_start = code.find("const int positionSpace =")
+            fog_amount_start = code.find("float fogAmount = 0.0;", position_space_start)
+            check(
+                position_space_start >= 0 and fog_amount_start > position_space_start
+                and "EFX_Fog_FogHeight" not in code[position_space_start:fog_amount_start]
+                and "fogHeight" not in code[position_space_start:fog_amount_start],
+                "Fog Height must not participate in camera projection or positioning-space reconstruction",
+            )
             check(
                 "fogScatteringActive && fogHeightMask > EFX_EPSILON" in code
                 and "saturate(uv.y)" in code,
