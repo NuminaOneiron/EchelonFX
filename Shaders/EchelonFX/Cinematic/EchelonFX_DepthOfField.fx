@@ -1671,20 +1671,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // CA resolution: the fringe applies ONLY while Override Chromatic
     // Aberration is enabled (when it is off the framework applies its CA
     // full-screen and the local fringe must stay zeroed to avoid double-
-    // application), so the plumbing below folds into that gate - no CA
-
-    // unconditional PickI/PickF resolution and the framework texel-9 spread
-    // fetch resolved values whose override-off results were provably never
-    // consumed: caGate is 0 and the fringe block below skips entirely while
-    // the override is off, so the collapsed values are bit-identical).
-    const int   caMode      = EFX_DOF_OverrideCA ? EFX_DOF_CA : 0;
-    const float caStrength  = EFX_DOF_OverrideCA ? EFX_DOF_CAStrength : 0.0;
-    // Lens Profile CA source: the shared hardcoded lens description (the red
-    // amplitude 1.0, blue amplitude 1.0, radial power 1.0 + s*3.0 form
-    // EFX_CA_SourceEx derives from strength). The framework publishes the
-
-    // fetch returned a provably bit-identical constant - the fetch is gone,
-    // matching the AdaptiveLens composite's removal of the same dead fetch.
+    // Chromatic aberration is local to the active DOF fringe contribution.
+    // Resolve local CA values only while the local override is enabled; the
+    // shared lens profile remains the framework's fixed neutral contract.
     const float3 caLens     = EFX_KERNEL_CA_LENS;
     const float caSpread    = EFX_DOF_CASpread;
     // Global DD controls are needed only for a Framework diagnostic preview.
