@@ -874,6 +874,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "return EFX_DebugOutputCached(" in kernel,
         "Shared debug output must consume a caller-cached screenshot control texel",
     )
+    dof = strip_comments(sources.get("DepthOfField", ""))
+    lens = strip_comments(sources.get("AdaptiveLens", ""))
+
     lens_pixel_start = lens.find("float4 EFX_AL_Pixel(")
     lens_pixel_body = braced_body(lens, lens_pixel_start) if lens_pixel_start >= 0 else ""
     check(
@@ -890,8 +893,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "scoped Debanding/Dithering must skip zero-contribution regions and blend partial regions",
     )
 
-    dof = strip_comments(sources.get("DepthOfField", ""))
-    lens = strip_comments(sources.get("AdaptiveLens", ""))
+
 
     # The light-shaft algorithm is a shared Core module. The effect owns
     # only its source/pivot resources and Framework policy; sampling and
