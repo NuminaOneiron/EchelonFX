@@ -1057,6 +1057,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftBrightPass" in lens
         and "EFX_AL_ShaftTintStrength" in lens
         and "EFX_LightShaft_ExtractBrightSource(" in shaft_core
+        and "const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);" in shaft_adapter
+        and "const float requestedTintLuma = EFX_Luma(requestedTint);" in shaft_adapter
+        and "settings.tintColor = (requestedTintLuma > 1.0e-4)" in shaft_adapter
         and "settings.tintStrength = EFX_AL_ShaftTintStrength" in shaft_adapter,
         "Adaptive Lens must expose source selection, bright extraction, tint and optical attenuation",
     )
