@@ -383,6 +383,21 @@ def profiles_are_monotonic(profiles: dict[str, Any]) -> bool:
     return True
 
 
+def fog_height_mask_reference(height: float, screen_y: float, boundary_offset: float = 0.0) -> float:
+    """CPU reference for the top-origin Fog Height opacity gradient.
+
+    Height zero is the exact no-mask default. Positive values fade opacity
+    smoothly from zero at the top edge to full fog below the selected extent.
+    """
+    h = min(max(float(height), 0.0), 1.0)
+    y = min(max(float(screen_y), 0.0), 1.0)
+    if h <= 0.0:
+        return 1.0
+    fade_end = min(max(h * (1.0 + boundary_offset), 1.0e-6), 1.0)
+    t = min(max(y / fade_end, 0.0), 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     base = root / "Shaders" / "EchelonFX"
     checks = 0
@@ -563,13 +578,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Fog must expose a neutral-default Fog Height slider immediately above Fog Curve",
             )
             check(
-                "1.0 - smoothstep(fadeStart, 1.0, saturate(uv.y))" in code
-                and "fogHeightMask = 1.0" in code
+                "fogHeightMask = 1.0" in code
                 and "if (fogHeight > 0.0)" in code
+                and "fogHeight * (1.0 + fogHeightBoundaryOffset)" in code
+                and "fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));" in code
                 and "fogAmount *= fogHeightMask;" in code
                 and scene_adapt_pos >= 0 and fog_height_mask_pos > scene_adapt_pos
                 and ray_trace_pos > fog_height_mask_pos,
-                "Fog Height must apply a neutral-default top-down gradient to resolved opacity before ray-traced lighting",
+                "Fog Height must fade from clear at the top to full fog below its boundary, preserving the zero default",
             )
             check(
                 "fogHeightBoundaryOffset += ((edgeA + edgeB) * 0.5 - 0.5)" in code
@@ -1675,6 +1691,29 @@ def self_test() -> int:
     if descriptors.get("Scratch") != {"format": "RGBA16F", "pooled": True}:
         print("self-test failed: texture descriptor parser", file=sys.stderr)
         return 1
+
+    # Fog Height is a screen-space opacity fade, not a camera/volume transform.
+    # Verify its neutral default, top-clear orientation, smooth transition and
+    # stable full-opacity region below the selected fade extent.
+    if any(fog_height_mask_reference(0.0, y) != 1.0 for y in (0.0, 0.25, 0.5, 1.0)):
+        print("self-test failed: Fog Height zero must preserve the full fog", file=sys.stderr)
+        return 1
+    if fog_height_mask_reference(0.5, 0.0) != 0.0:
+        print("self-test failed: Fog Height must clear the top edge", file=sys.stderr)
+        return 1
+    if not 0.0 < fog_height_mask_reference(0.5, 0.25) < 1.0:
+        print("self-test failed: Fog Height transition must be smooth", file=sys.stderr)
+        return 1
+    if fog_height_mask_reference(0.5, 0.5) != 1.0 or fog_height_mask_reference(0.5, 0.75) != 1.0:
+        print("self-test failed: Fog Height must restore full fog below its fade boundary", file=sys.stderr)
+        return 1
+    if not fog_height_mask_reference(1.0, 0.25) < fog_height_mask_reference(1.0, 0.75):
+        print("self-test failed: Fog Height must increase monotonically from top to bottom", file=sys.stderr)
+        return 1
+    if not fog_height_mask_reference(0.5, 0.25, 0.1) < fog_height_mask_reference(0.5, 0.25, -0.1):
+        print("self-test failed: Fog Height boundary noise must move the fade extent coherently", file=sys.stderr)
+        return 1
+
     print("Cinematic audit self-test: PASS")
     return 0
 
