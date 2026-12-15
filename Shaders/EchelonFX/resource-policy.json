@@ -790,7 +790,7 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 0,
+          "firstPass": 1,
           "lastPass": 2,
           "purpose": "Shared Lighting-family scene mip pyramid declared in Core/EchelonFX_RayTracingSceneBus.fxh and written by GI's SSGISceneCopy pass. It is half-resolution RGBA16F with six generated mip levels; Reflections can consume it later in the effect chain when the frame-tag freshness check succeeds.",
           "mipLevels": 6
@@ -801,8 +801,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 4,
+          "firstPass": 2,
+          "lastPass": 5,
           "purpose": "Persistent RGBA16F history for Temporal Diffuse Rays and Glossy VNDF Rays. SSGIEstimate reads the previous frame and SSGIStoreHistory writes the current result. RGB stores indirect radiance; A stores the frame tag. Never pooled."
         },
         {
@@ -811,8 +811,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
+          "firstPass": 2,
+          "lastPass": 9,
           "purpose": "Per-frame RGBA16F handoff written by SSGIEstimate and consumed by SSGIComposite. RGB stores the current or temporally resolved GI radiance; A carries the contribution-region factor and diagnostic payload. Never pooled."
         },
         {
@@ -848,16 +848,6 @@
           "purpose": "Shared pooled full-resolution signed-contribution handoff. Each compatible reservoir consumer writes its current contribution before resolve/composite; the next effect technique overwrites it. It is accounted once here and is not persistent history."
         },
         {
-          "name": "EFX_SSGI_GatherDepthHistory",
-          "widthScale": 1,
-          "heightScale": 1,
-          "format": "R16F",
-          "pooled": false,
-          "firstPass": 1,
-          "lastPass": 5,
-          "purpose": "Persistent full-resolution previous-frame receiver-depth history for deterministic View/World gather radius stabilization. Read by SSGIEstimate and written by SSGIStoreGatherDepth. The matching frame, epoch and positioning-space contract is stored in the 1x1 GatherFrameMeta record. Never pooled."
-        },
-        {
           "name": "EFX_SSGI_GatherFrameMeta",
           "dimensionType": "fixed2d",
           "width": 1,
@@ -865,7 +855,7 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
+          "firstPass": 2,
           "lastPass": 6,
           "purpose": "Persistent 1x1 RGBA16F metadata record for GatherDepthHistory: frame tag, epoch, Positioning Space and a valid-history flag. Read by SSGIEstimate and written by SSGIStoreGatherFrameMeta. Never pooled."
         },
@@ -898,6 +888,18 @@
           "firstPass": 7,
           "lastPass": 9,
           "purpose": "Persistent octahedral GI receiver-normal history for temporal and spatial surface-compatibility validation. Read by the reservoir resolve and written by the persistent-store pass. Never pooled."
+        },
+        {
+          "name": "EFX_SSGI_EnvironmentState",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RGBA16F",
+          "pooled": false,
+          "firstPass": 0,
+          "lastPass": 4,
+          "purpose": "Unpooled 1x1 per-frame openness and frame/epoch record. Five fixed screen-depth probes run once in SSGIEnvironmentOpenness and are reused by Estimate and the classifier diagnostic."
         }
       ],
       "qualityProfiles": {
@@ -906,28 +908,32 @@
           "rtRays": 1,
           "rtSteps": 8,
           "ssilRays": 4,
-          "ssilSteps": 6
+          "ssilSteps": 6,
+          "combinedRayMarchSamples": 32
         },
         "Balanced": {
           "samples": 6,
           "rtRays": 2,
           "rtSteps": 12,
           "ssilRays": 8,
-          "ssilSteps": 10
+          "ssilSteps": 10,
+          "combinedRayMarchSamples": 64
         },
         "Quality": {
           "samples": 8,
           "rtRays": 4,
           "rtSteps": 16,
           "ssilRays": 12,
-          "ssilSteps": 14
+          "ssilSteps": 14,
+          "combinedRayMarchSamples": 128
         },
         "Ultra": {
           "samples": 12,
           "rtRays": 8,
           "rtSteps": 24,
           "ssilRays": 16,
-          "ssilSteps": 20
+          "ssilSteps": 20,
+          "combinedRayMarchSamples": 256
         }
       },
       "assets": [],
@@ -938,7 +944,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F estimate/history surfaces, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR.",
+      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F estimate/history surfaces, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee.",
       "budgetMiBByResolution": {
         "640x480": 24,
         "1280x720": 67,

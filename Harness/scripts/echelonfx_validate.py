@@ -4747,8 +4747,8 @@ def validate(root: Path) -> dict[str, Any]:
                 ["(stepScale != 1.0) ? pow", "EFX_RT_ShellBlocker(samplePos.z, sceneDepth, thickness)", "if (impl == 2)", "opticalDepth * stepSpan"],
             ),
             "EchelonFX_GlobalIllumination": (
-                ["EFX_SSGI_RTRoughness", "EFX_SSGI_BentNormalGuidance", "EFX_SSGI_SpecularOcclusion", "EFX_SSGI_BNStratification", "EFX_SSGI_CrossEffectBounce", "EFX_SSGI_RTSpatialFilter", "EFX_SSGI_OklabDistance", "EFX_SSGI_SkyColor", "EFX_SSGI_MultiBounce"],
-                ["EFX_SSGI_RTImplementation == 3", "EFX_SSGI_BentNormalGuidance > 0.0", "EFX_SSGI_SpecularOcclusion > 0.0", "if (EFX_SSGI_BNStratification)", "EFX_SSGI_CrossEffectBounce > 0.0", "EFX_SSGI_RTSpatialFilter > 0.0", "EFX_SSGI_OklabDistance > 0.0", "any(EFX_SSGI_SkyColor > 0.0)", "EFX_SSGI_MultiBounce > 0.0"],
+                ["EFX_SSGI_HitBounceStrength", "EFX_SSGI_RTRoughness", "EFX_SSGI_BentNormalGuidance", "EFX_SSGI_SpecularOcclusion", "EFX_SSGI_BNStratification", "EFX_SSGI_CrossEffectBounce", "EFX_SSGI_RTSpatialFilter", "EFX_SSGI_OklabDistance", "EFX_SSGI_SkyColor", "EFX_SSGI_SkyZenithColor", "EFX_SSGI_MultiBounce"],
+                ["EFX_SSGI_HitBounceStrength > 0.0", "EFX_SSGI_RTImplementation == 3", "EFX_SSGI_BentNormalGuidance > 0.0", "EFX_SSGI_SpecularOcclusion > 0.0", "if (EFX_SSGI_BNStratification)", "EFX_SSGI_CrossEffectBounce > 0.0", "EFX_SSGI_RTSpatialFilter > 0.0", "EFX_SSGI_OklabDistance > 0.0", "any(EFX_SSGI_SkyColor > 0.0)", "any(EFX_SSGI_SkyZenithColor > 0.0)", "EFX_SSGI_MultiBounce > 0.0"],
             ),
             "EchelonFX_AmbientOcclusion": (
                 ["EFX_AO_HiZThickness", "EFX_AO_RTSpatialFilter"],
@@ -5368,46 +5368,44 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint" in src
                   and "motion, (float)EFX_SSGI_FrameCount" in src,
                   f"{eid}: View Space and Receiver-Tangent must use validated motion reprojection")
-            check("texture2D EFX_SSGI_GatherDepthHistory < pooled = false; >" in src
-                  and "Format = R16F;" in src
-                  and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src
+            check("texture2D EFX_SSGI_EnvironmentState < pooled = false; >" in src
                   and "Width = 1;" in src and "Height = 1;" in src
-                  and "Format = RGBA16F;" in src,
-                  f"{eid}: deterministic gather must use an unpooled full-resolution R16F depth history and a 1x1 RGBA16F frame/epoch/position-space record")
-            check("float4 EFX_SSGI_GatherDepthStorePS(" in src
-                  and "pass SSGIStoreGatherDepth" in src
-                  and "RenderTarget = EFX_SSGI_GatherDepthHistory" in src
+                  and "Format = RGBA16F;" in src
+                  and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src
+                  and "texture2D EFX_SSGI_GatherDepthHistory" not in src,
+                  f"{eid}: GI must use a 1x1 scene-openness record and pack per-pixel depth/tag/epoch into existing USRR metadata")
+            check("float4 EFX_SSGI_EnvironmentOpennessPS(" in src
+                  and "pass SSGIEnvironmentOpenness" in src
+                  and "RenderTarget = EFX_SSGI_EnvironmentState" in src
                   and "float4 EFX_SSGI_GatherFrameMetaStorePS(" in src
                   and "pass SSGIStoreGatherFrameMeta" in src
                   and "RenderTarget = EFX_SSGI_GatherFrameMeta" in src,
-                  f"{eid}: the two persistent gather-history resources must each have a dedicated writer pass")
+                  f"{eid}: environment and frame metadata must each have a dedicated writer pass")
             gather_radius_body = src.split("float EFX_SSGI_TemporalGatherRadius(", 1)[1].split("\n}", 1)[0]
             check("EFX_SSGI_GatherFrameMetaPoint" in gather_radius_body
-                  and "EFX_SSGI_GatherDepthHistoryPoint" in gather_radius_body
+                  and "EFX_SSGI_USRR_HistoryMetaPoint" in gather_radius_body
+                  and "previousMeta00.g" in gather_radius_body
+                  and "previousMeta00.b" in gather_radius_body
                   and "EFX_FrameTag(previousFrame)" in gather_radius_body
                   and "EFX_FrameEpoch(previousFrame)" in gather_radius_body
                   and "positionSpace" in gather_radius_body
-                  and "frameMeta.a < 0.5" in gather_radius_body
-                  and "EFX_Motion_ReprojectionInFrame" in gather_radius_body
-                  and "historyValidOut = 1.0;" in gather_radius_body,
-                  f"{eid}: gather-radius reprojection must validate current motion, frame tag, epoch, positioning space and per-tap receiver-depth support before reusing history")
+                  and "EFX_Motion_ReprojectionInFrame" in gather_radius_body,
+                  f"{eid}: gather radius must validate frame/mode and per-pixel previous depth/tag/epoch")
             meta_store_body = src.split("float4 EFX_SSGI_GatherFrameMetaStorePS(", 1)[1].split("\n}", 1)[0]
             check("EFX_FrameTag(EFX_SSGI_FrameCount)" in meta_store_body
                   and "EFX_FrameEpoch(EFX_SSGI_FrameCount)" in meta_store_body
                   and "(float)positionSpace" in meta_store_body
-                  and "historyEnabled ? 1.0 : 0.0" in meta_store_body
-                  and "positionSpace < 2" in meta_store_body
-                  and "!rtState.enabled" in meta_store_body,
-                  f"{eid}: the 1x1 gather metadata writer must publish frame/epoch/positioning-space and invalidate history outside deterministic View/World operation")
-            depth_store_body = src.split("float4 EFX_SSGI_GatherDepthStorePS(", 1)[1].split("\n}", 1)[0]
-            depth_store_gate = depth_store_body.find("[branch] if (!(current.a > 0.0))")
-            depth_store_sample = depth_store_body.find("EFX_SampleDepth(uv)")
-            check(depth_store_gate >= 0 and depth_store_sample > depth_store_gate
-                  and "return float4(1.0, 0.0, 0.0, 0.0);" in depth_store_body
-                  and "const float storedDepth = (depth < 0.99999) ? depth : 1.0;" in depth_store_body
-                  and "return float4(storedDepth, 0.0, 0.0, 0.0);" in depth_store_body,
-                  f"{eid}: gather-depth history must skip scene-depth sampling for zero-region pixels and preserve the far-depth sentinel for inactive/sky receivers")
-            check("GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
+                  and "EFX_SSGI_FrameCount > 0" in meta_store_body,
+                  f"{eid}: gather metadata must validate frame/epoch/position-space and remain available to ray-hit history")
+            metadata_store_body = src.split("void EFX_SSGI_USRRStorePS(", 1)[1].split("\n}", 1)[0]
+            check("metaOut = depthValid" in metadata_store_body
+                  and "float4(depth, tag, epoch, 0.0)" in metadata_store_body
+                  and "EFX_SSGI_TemporalPoint" in metadata_store_body
+                  and "normalOut = normalValid" in metadata_store_body,
+                  f"{eid}: persist per-pixel depth/tag/epoch/normal even when the shared reservoir is disabled")
+            check("EFX_SSGI_EnvironmentStatePoint" in src
+                  and "EFX_EnvironmentOpenness(uv, centerDepth)" not in src,
+                  f"{eid}: screen-global openness must be precomputed once rather than sampling five fixed depths per receiver")            check("GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
                   f"{eid}: obsolete GatherOffset resource and control identifiers must not remain")
             # Settings-group contract: primary controls first, then response,
             # camera projection, rejection and scene adaptation.
@@ -5440,14 +5438,15 @@ def validate(root: Path) -> dict[str, Any]:
                 ("float", "EFX_SSGI_ContributionLimit"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
-                ("float", "EFX_SSGI_HDRLightmap"), ("float", "EFX_SSGI_BrightnessAdaptive"),
-                ("float", "EFX_SSGI_EmitterThreshold"))]
+                ("float", "EFX_SSGI_HDRLightmap"), ("int", "EFX_SSGI_HDRCurve"),
+                ("float", "EFX_SSGI_BrightnessAdaptive"), ("float", "EFX_SSGI_EmitterThreshold"),
+                ("float", "EFX_SSGI_EmitterSoftKnee"), ("float", "EFX_SSGI_EmitterGain"))]
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
                   f"{eid}: the Global Illumination group must keep Implementation/Quality, Gather & Response, Camera Projection, Depth & Edge Rejection, and Scene Adaptation & Protection in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 28,
-                  f"{eid}: the Global Illumination parent category must contain its 27 current declarations")
+            check(src.count('ui_category = "Global Illumination"') == 31,
+                  f"{eid}: the Global Illumination parent category must contain its 30 current declarations")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
@@ -5509,7 +5508,35 @@ def validate(root: Path) -> dict[str, Any]:
             # gather (the reference SSIL/SSGI lineage).
             check("EFX_RT_CosineDirection(xi, hemisphereNormal, tangent, bitangent)" in src and "EFX_RT_TangentFrame(hemisphereNormal, tangent, bitangent)" in src and "float3 hemisphereNormal = giNormal;" in src and "EFX_RT_MarchView(giPosC, rayDir, rayLen, rtSteps, thicknessZ," in src, f"{eid}: the ray-traced estimator must generate cosine-hemisphere rays and route through the shared march core (the shared hoisted estimator-geometry names; the hemisphere normal derives from giNormal through the opt-in bent-normal guidance blend - at guidance 0 hemisphereNormal IS giNormal bit-identically - and the march core stays the shared EFX_RT_MarchView)")
             check("if (march.hit && !march.sky)" in src, f"{eid}: the ray-traced estimator must exclude far-plane/sky escapes from the indirect layer (no sun-disk blowout through the radiance fetch)")
-            check("bounceColor * EFX_Luma(bounceColor)" in src, f"{eid}: the Hit Bounce implementation must gather absolute radiance (brightness-weighted, matching the deterministic gather's neighbor x luma form — the reference SSIL/SSGI lineage)")
+            check("EFX_SSGI_HitBounceStrength" in src
+                  and "relativeDepthDelta" in src
+                  and "outgoingWeight" in src
+                  and "bounceWeightSum" in src
+                  and "EFX_SSGI_ApplyColorBleed(bounceColor" in src,
+                  f"{eid}: Hit Bounce must use a separate strength, depth rejection, hit-surface hemisphere weighting and shared chroma-preserving radiance helper")
+            bounce_history = src.split("float3 EFX_SSGI_HistoryBounceSample(", 1)[1].split("\n}", 1)[0]
+            check("EFX_Motion_ReprojectionInFrame(hitUV, motion, previousUV)" in bounce_history
+                  and "previousMeta.g" in bounce_history
+                  and "previousMeta.b" in bounce_history
+                  and "depthSupport" in bounce_history
+                  and "normalSupport" in bounce_history,
+                  f"{eid}: multi-bounce history must validate motion, frame/epoch, depth and normal at the hit")
+            check("EFX_SSGI_CrossEffectBounce > 0.0" in src
+                  and "EFX_SSGI_MultiBounce" not in src.split("if (EFX_SSGI_CrossEffectBounce > 0.0", 1)[1].split("\n                    }", 1)[0],
+                  f"{eid}: Cross-Effect Bounce must not depend on the Multi-Bounce switch")
+            check("EFX_SSGI_SoftEmitterWeight" in src
+                  and "EFX_SSGI_EmitterGain" in src
+                  and "EFX_SSGI_ApplyColorBleed" in src,
+                  f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")
+            check("combinedMarchBudget" in src and "primaryRTWork" in src
+                  and "remainingMarchBudget" in src,
+                  f"{eid}: primary RT and optional SSIL must share a quality-tier march budget")
+            check("EFX_SSGI_SkyZenithColor" in src and "skyElevation" in src,
+                  f"{eid}: sky ambient must support horizon-to-zenith directional colour")
+            check("uniform int EFX_SSGI_HDRCurve" in src
+                  and "EFX_SSGI_HDRCurve == 0" in src
+                  and "Soft Highlight Lift" in src,
+                  f"{eid}: HDR source conditioning must expose inverse-Reinhard and soft-highlight-lift curves")
             ssgi_order = ["Global Illumination", "Indirect Lighting", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering", "Debug"]
             ssgi_order_positions = [src.find('ui_category = "%s"' % n) for n in ssgi_order]
             check(all(p >= 0 for p in ssgi_order_positions) and ssgi_order_positions == sorted(ssgi_order_positions),

@@ -23,9 +23,10 @@ EFFECTS = {
         "file": "Lighting/EchelonFX_GlobalIllumination.fx",
         "prefix": "EFX_SSGI_",
         "passes": [
-            "SSGISceneCopy", "SSGIEstimate", "SSGIUSRRNormal", "SSGIUSRRLayer",
-            "SSGIStoreHistory", "SSGIStoreGatherDepth", "SSGIStoreGatherFrameMeta",
-            "SSGIUSRRResolve", "SSGIUSRRComposite", "SSGIUSRRStore",
+            "SSGIEnvironmentOpenness", "SSGISceneCopy", "SSGIEstimate",
+            "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIStoreHistory",
+            "SSGIStoreGatherFrameMeta", "SSGIUSRRResolve",
+            "SSGIUSRRComposite", "SSGIUSRRStore",
         ],
         "selectors": {
             "EFX_SSGI_Implementation": [
@@ -128,10 +129,10 @@ EXPECTED_STABLE_MAPS = {
 # Inclusive zero-based intervals. Pass indices are pinned to the actual
 # producer and last consumer/store, not just checked to be in range.
 EXPECTED_GI_INTERVALS = {
-    "EFX_SSGI_History": (1, 4),
-    "EFX_SSGI_Temporal": (1, 3),
-    "EFX_SSGI_GatherDepthHistory": (1, 5),
-    "EFX_SSGI_GatherFrameMeta": (1, 6),
+    "EFX_SSGI_History": (2, 5),
+    "EFX_SSGI_Temporal": (2, 9),
+    "EFX_SSGI_EnvironmentState": (0, 4),
+    "EFX_SSGI_GatherFrameMeta": (2, 6),
     "EchelonFX_SSGI_USRR_History": (7, 9),
     "EchelonFX_SSGI_USRR_HistoryMeta": (7, 9),
     "EchelonFX_SSGI_USRR_HistoryNormal": (7, 9),
