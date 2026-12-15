@@ -34,6 +34,7 @@ controls.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
 #include "../Core/EchelonFX_HighlightCore.fxh"
+#include "../Core/EchelonFX_LightShaftCore.fxh"
 #include "../Core/EchelonFX_VolumetricCore.fxh"
 #include "../Core/EchelonFX_VolumetricNoiseColor.fxh"
 #include "../Core/EchelonFX_VolumetricVirtualLightsCore.fxh"
@@ -128,13 +129,11 @@ uniform int EFX_VL_Quality <
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
     ui_tooltip =
-        "Computational fidelity of the per-light occlusion march.\n"
-        "Performance = 4 depth probes per light; Balanced = 6;\n"
-        "Quality = 8; Ultra = 12. The march budget scales further\n"
-        "through the Adaptive Sampling policy. Quality scales\n"
-        "cost/fidelity, never light intensity. Global follows the\n"
-        "shared quality level of the 'EchelonFX | Framework'\n"
-        "effect.";
+        "Controls visibility-march and shaft-integration quality.\\n"
+        "March steps: Performance 4, Balanced 6, Quality 8,\\n"
+        "Ultra 12. Shaft taps: 9, 13, 17 and 21 respectively.\\n"
+        "Adaptive Sampling scales march steps only. Global follows\\n"
+        "Framework Quality; Balanced is the inactive fallback.";
 > = 1;
 
 // The two shared scene responses of the Volumetric Fog / Dust principles,
@@ -352,6 +351,38 @@ uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+
+// --- Virtual Light 1: Light Shafts ----------------------------
+uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Shafts"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below configure this light's radial shafts."; > = 0;
+uniform bool EFX_VL_Light1ShaftsEnable < ui_category = "Virtual Light 1"; ui_label = "Enable Light Shafts"; ui_tooltip =
+        "Adds screen-space beams from this light's animated anchor.\n"
+        "Uses bright-source extraction and the shared visibility march."; > = false;
+uniform float EFX_VL_Light1ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales shaft radiance independently of this light's core\n"
+        "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform float EFX_VL_Light1ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Fraction of the screen-space path integrated from source\n"
+        "toward the receiver. Higher values extend beams farther."; > = 0.65;
+uniform float EFX_VL_Light1ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Shapes shaft contrast in stops. 0 is linear; positive\n"
+        "values sharpen beams and negative values soften them."; > = 1.0;
+uniform bool EFX_VL_Light1ShaftsBrightPass < ui_category = "Virtual Light 1"; ui_label = "Bright-Source Extraction"; ui_tooltip =
+        "Extracts bright radiance before integration. Disable to\n"
+        "smear broader scene content toward the light."; > = true;
+uniform float EFX_VL_Light1ShaftsThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Minimum scene luminance retained by the bright pass.\n"
+        "Higher values isolate intense emitters."; > = 0.75;
+uniform float EFX_VL_Light1ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Softens the bright-pass transition to reduce source\n"
+        "popping as scene exposure changes."; > = 0.35;
+uniform float EFX_VL_Light1ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects shafts on pixels nearer than this normalized\n"
+        "depth. 0 disables the gate."; > = 0.0;
+uniform float EFX_VL_Light1ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
+        "Beer-Lambert attenuation along the reconstructed path.\n"
+        "0 disables distance extinction."; > = 0.5;
 
 uniform int EFX_VL_Light1HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Highlights"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -718,6 +749,38 @@ uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+
+// --- Virtual Light 2: Light Shafts ----------------------------
+uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Shafts"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below configure this light's radial shafts."; > = 0;
+uniform bool EFX_VL_Light2ShaftsEnable < ui_category = "Virtual Light 2"; ui_label = "Enable Light Shafts"; ui_tooltip =
+        "Adds screen-space beams from this light's animated anchor.\n"
+        "Uses bright-source extraction and the shared visibility march."; > = false;
+uniform float EFX_VL_Light2ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales shaft radiance independently of this light's core\n"
+        "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform float EFX_VL_Light2ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Fraction of the screen-space path integrated from source\n"
+        "toward the receiver. Higher values extend beams farther."; > = 0.65;
+uniform float EFX_VL_Light2ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Shapes shaft contrast in stops. 0 is linear; positive\n"
+        "values sharpen beams and negative values soften them."; > = 1.0;
+uniform bool EFX_VL_Light2ShaftsBrightPass < ui_category = "Virtual Light 2"; ui_label = "Bright-Source Extraction"; ui_tooltip =
+        "Extracts bright radiance before integration. Disable to\n"
+        "smear broader scene content toward the light."; > = true;
+uniform float EFX_VL_Light2ShaftsThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Minimum scene luminance retained by the bright pass.\n"
+        "Higher values isolate intense emitters."; > = 0.75;
+uniform float EFX_VL_Light2ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Softens the bright-pass transition to reduce source\n"
+        "popping as scene exposure changes."; > = 0.35;
+uniform float EFX_VL_Light2ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects shafts on pixels nearer than this normalized\n"
+        "depth. 0 disables the gate."; > = 0.0;
+uniform float EFX_VL_Light2ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
+        "Beer-Lambert attenuation along the reconstructed path.\n"
+        "0 disables distance extinction."; > = 0.5;
 
 uniform int EFX_VL_Light2HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Highlights"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1088,6 +1151,38 @@ uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "in the direction of bright scene content); negative values\n"
         "back-scatter; 0 (the default) is isotropic and costs\n"
         "nothing."; > = 0.0;
+
+// --- Virtual Light 3: Light Shafts ----------------------------
+uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Shafts"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below configure this light's radial shafts."; > = 0;
+uniform bool EFX_VL_Light3ShaftsEnable < ui_category = "Virtual Light 3"; ui_label = "Enable Light Shafts"; ui_tooltip =
+        "Adds screen-space beams from this light's animated anchor.\n"
+        "Uses bright-source extraction and the shared visibility march."; > = false;
+uniform float EFX_VL_Light3ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
+        "Scales shaft radiance independently of this light's core\n"
+        "and bloom. 0 disables shaft sampling."; > = 0.0;
+uniform float EFX_VL_Light3ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Reach"; ui_min = 0.1; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Fraction of the screen-space path integrated from source\n"
+        "toward the receiver. Higher values extend beams farther."; > = 0.65;
+uniform float EFX_VL_Light3ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
+        "Shapes shaft contrast in stops. 0 is linear; positive\n"
+        "values sharpen beams and negative values soften them."; > = 1.0;
+uniform bool EFX_VL_Light3ShaftsBrightPass < ui_category = "Virtual Light 3"; ui_label = "Bright-Source Extraction"; ui_tooltip =
+        "Extracts bright radiance before integration. Disable to\n"
+        "smear broader scene content toward the light."; > = true;
+uniform float EFX_VL_Light3ShaftsThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "Minimum scene luminance retained by the bright pass.\n"
+        "Higher values isolate intense emitters."; > = 0.75;
+uniform float EFX_VL_Light3ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "Softens the bright-pass transition to reduce source\n"
+        "popping as scene exposure changes."; > = 0.35;
+uniform float EFX_VL_Light3ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects shafts on pixels nearer than this normalized\n"
+        "depth. 0 disables the gate."; > = 0.0;
+uniform float EFX_VL_Light3ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
+        "Beer-Lambert attenuation along the reconstructed path.\n"
+        "0 disables distance extinction."; > = 0.5;
 
 uniform int EFX_VL_Light3HighlightsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Highlights"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1757,6 +1852,94 @@ float EFX_VL_OcclusionMarch(
 }
 
 // ===========================================================================
+// ===========================================================================
+ // Shared screen-space shaft adapter for one virtual light. Samples run from
+ // the animated emitter toward the receiver, with a soft virtual source term.
+ // ===========================================================================
+ float3 EFX_VL_LightShaftField(
+     float2 uv, float pixelDepth, float2 lightUV, float sourceDepth,
+     float3 lightColor, float haloRadiusPixels, float rayReach, float curveStops,
+     bool brightPass, float sourceThreshold, float sourceSoftKnee,
+     float nearDepthFloor, float anisotropy, float extinction,
+     int qualityLadder, bool frameworkActive, float frameworkFov,
+     int fovSource, float customFov, int fovAxis, float frameIndex)
+ {
+     const int tapCount = EFX_LightShaft_QualityTapCount(qualityLadder);
+     float3 weightedRadiance = 0.0.xxx;
+     float weightSum = 0.0;
+
+     // Uniform loop bounds make the selected quality budget deterministic.
+     [loop]
+     for (int i = 0; i < tapCount; ++i)
+     {
+         const float sampleT = ((float)i + 0.5) / (float)tapCount;
+         const float2 sampleUV = EFX_LightShaft_RaySampleUV(
+             lightUV, uv, sampleT * saturate(rayReach));
+         float3 sampleRadiance = max(EFX_SampleColor(sampleUV).rgb, 0.0);
+
+         if (brightPass)
+             sampleRadiance = EFX_LightShaft_ExtractBrightSource(
+                 sampleRadiance, sourceThreshold, sourceSoftKnee);
+
+         // Keep the virtual emitter visible even without a bright scene texel.
+         const float2 emitterDelta =
+             (sampleUV - lightUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+         const float emitterRadiusPixels = max(haloRadiusPixels * 0.12, 2.0);
+         const float emitterFalloff = exp2(
+             -dot(emitterDelta, emitterDelta)
+             * rcp(max(2.0 * emitterRadiusPixels * emitterRadiusPixels
+                      * 1.442695, 1.0)));
+         sampleRadiance = max(
+             sampleRadiance, max(lightColor, 0.0) * emitterFalloff);
+
+         // Favor the emitter end and normalize to avoid tier-dependent gain.
+         const float sampleWeight = lerp(1.0, 0.35, sampleT);
+         weightedRadiance += sampleRadiance * sampleWeight;
+         weightSum += sampleWeight;
+     }
+
+     const float3 averagedRadiance =
+         weightedRadiance / max(weightSum, 1.0e-5);
+
+     EFX_LightShaft_Settings settings;
+     settings.curveStops = curveStops;
+     settings.nearDepthFloor = saturate(nearDepthFloor);
+     settings.highlightStrength = 0.0;
+     settings.highlightResponse = 0.0;
+     settings.highlightSpread = 0.0;
+     settings.highlightScattering = 0.0;
+     settings.highlightThickness = 0.0;
+     settings.highlightBlur = 0.0;
+     settings.highlightBloom = 0.0;
+     settings.highlightDepthBias = 0.0;
+     settings.highlightDepthFalloff = 1.0;
+     settings.highlightOcclusion = 0.5;
+     settings.highlightGloss = 0.5;
+     settings.highlightThreshold = 0.0;
+
+     // This light's existing view-space march handles occlusion, so a second
+     // core depth march here would duplicate samples for the same path.
+     settings.occlusionThickness = 0.0;
+     settings.occlusionDensity = 0.0;
+     settings.occlusionBias = 0.0;
+     settings.occlusionSteps = 0;
+     settings.frameIndex = frameIndex;
+     settings.tintColor = max(lightColor, 0.0);
+     settings.tintStrength = 1.0;
+     settings.anisotropy = anisotropy;
+     settings.extinction = max(extinction, 0.0);
+     settings.frameworkActive = frameworkActive;
+     settings.frameworkFov = frameworkFov;
+     settings.fovSource = fovSource;
+     settings.customFov = customFov;
+     settings.fovAxis = fovAxis;
+
+     return EFX_LightShaft_ResolveField(
+         uv, pixelDepth, lightUV, sourceDepth, averagedRadiance,
+         0.0, settings, false);
+ }
+
+// ===========================================================================
 // Helper: one virtual light's contribution at a pixel (the shared
 // implementation consumed identically by all three lights)
 // ===========================================================================
@@ -1770,9 +1953,14 @@ void EFX_VL_EvaluateLight(
     float highlightThickness, float highlightOcclusion, float highlightGloss,
     float highlightBloom, float highlightBlur,
     float highlightDepthBias, float highlightFalloff,
+    bool shaftsEnable, float shaftsIntensity, float shaftsReach, float shaftsCurve,
+    bool shaftsBrightPass, float shaftsThreshold, float shaftsSoftKnee,
+    float shaftsNearDepthFloor, float shaftsExtinction,
     int animMode, float animSpeed, float animStrength,
     float2 uv, float3 pixelPos, float pixelDepth,
     float tanV, float tanH,
+    int qualityLadder, bool frameworkActive, float frameworkFov,
+    int fovSource, float customFov, int fovAxis,
     int impl, int steps, float rayLength, float stepScale, float jitterPhase,
     float thickness, float opticalDepth, float atmosphericPerspective,
     float sceneLuma, float timeSeconds, float turbulence, float gusts, float seed,
@@ -1872,14 +2060,14 @@ void EFX_VL_EvaluateLight(
     // keep-alive exemption).
     float3 marchGlow = 0.0.xxx;
     float occ = 1.0;
-    // The debug-9 keep-alive exemption consumes the caller's RESOLVED debug
-    // view (EFX_VL_Pixel resolves the framework-global override and applies
-    // the screenshot guard before calling): the raw-uniform form kept the
-    // per-light marches running with no diagnostic consumer whenever a
-    // framework-global diagnostic was selected while the local selector sat
-    // elsewhere (the occlusion readout it feeds is shown by view 9 alone).
-    if (rayLength > 0.0 && steps > 0 && (spatial > 1.0e-4 || occlusionDebugKeepAlive))
-        occ = EFX_VL_OcclusionMarch(pixelPos, lightPos, rayLength, tanV, tanH,
+    const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;
+    const float marchRayLength = (rayLength > 0.0)
+        ? rayLength : (shaftsActive ? 1.0 : 0.0);
+    // Shaft-only pixels reuse the existing visibility march. When Framework
+    // RT is off, a unit-length binary march still prevents unoccluded beams.
+    if (marchRayLength > 0.0 && steps > 0
+        && (spatial > 1.0e-4 || shaftsActive || occlusionDebugKeepAlive))
+        occ = EFX_VL_OcclusionMarch(pixelPos, lightPos, marchRayLength, tanV, tanH,
                                     impl, steps, stepScale, jitterPhase, thickness,
                                     opticalDepth, marchGlow);
     visibilityOut = occ;
@@ -1951,6 +2139,29 @@ void EFX_VL_EvaluateLight(
             highlightEdge.bloomMagnitude, highlightBloom, highlightThreshold);
         fieldOut *= highlightBoost;
         glowOut  *= highlightBoost;
+    }
+
+    // Shafts extend beyond the local Gaussian halo but remain gated by this
+    // light's visible path, animated intensity and atmospheric response.
+    if (shaftsActive)
+    {
+        const float shaftVisibility = saturate(
+            animInt * occ * lumResponse * ambientBoost
+            * falloff * depthBand * atmosFade);
+        if (shaftVisibility > 0.0)
+        {
+            const float3 shaftRadiance = EFX_VL_LightShaftField(
+                uv, pixelDepth, anchorUV, lz, color, haloRadiusPx,
+                shaftsReach, shaftsCurve, shaftsBrightPass,
+                shaftsThreshold, shaftsSoftKnee, shaftsNearDepthFloor,
+                anisotropy, shaftsExtinction, qualityLadder,
+                frameworkActive, frameworkFov, fovSource, customFov,
+                fovAxis, (float)EFX_VL_FrameCount);
+            const float3 shaftContribution =
+                shaftRadiance * (shaftVisibility * shaftsIntensity);
+            fieldOut += shaftContribution;
+            presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));
+        }
     }
 
     // --- THIS light's atmospheric coloring (the Volumetric Fog / Dust
@@ -2423,6 +2634,15 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1HighlightBlur : (lightIndex == 1 ? EFX_VL_Light2HighlightBlur : EFX_VL_Light3HighlightBlur)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightDepthBias : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthBias : EFX_VL_Light3HighlightDepthBias)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightFalloff : (lightIndex == 1 ? EFX_VL_Light2HighlightFalloff : EFX_VL_Light3HighlightFalloff)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : (lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsCurve : (lightIndex == 1 ? EFX_VL_Light2ShaftsCurve : EFX_VL_Light3ShaftsCurve)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : (lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : (lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : (lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsNearDepthFloor : (lightIndex == 1 ? EFX_VL_Light2ShaftsNearDepthFloor : EFX_VL_Light3ShaftsNearDepthFloor)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsExtinction : (lightIndex == 1 ? EFX_VL_Light2ShaftsExtinction : EFX_VL_Light3ShaftsExtinction)),
             (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
             (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
             (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
@@ -2431,6 +2651,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             depth,
             tanV,
             tanH,
+            quality, EFX_FWActive, EFX_FW7RT.z,
+            EFX_VL_FOVSource, EFX_VL_FieldOfView, EFX_VL_FieldOfViewAxis,
             rtState.enabled ? EFX_VL_RTImplementation : 0,
             marchSteps,
             rtState.rayLength,

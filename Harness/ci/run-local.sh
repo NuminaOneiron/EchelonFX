@@ -127,6 +127,9 @@ echo "== EchelonFX source-contract and resource-budget validation =="
 # exe-derived root), so these invocations are cwd-independent; the explicit
 # root is passed anyway for parity and self-documentation.
 CODEBASE_ROOT="$ROOT/.."
+echo "== Lighting family controls, implementation and resource audit =="
+"$PYTHON_BIN" "$ROOT/scripts/audit-lighting-family.py" --self-test
+"$PYTHON_BIN" "$ROOT/scripts/audit-lighting-family.py" "$CODEBASE_ROOT"
 echo "== Cinematic family controls, override-scope and resource audit =="
 "$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" --self-test
 "$PYTHON_BIN" "$ROOT/scripts/audit-cinematic-family.py" "$CODEBASE_ROOT"

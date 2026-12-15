@@ -452,6 +452,63 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Virtual Lights CA must compensate artistic-region presence and keep the diagnostic equal to the final scoped contribution",
             )
 
+        if effect_id == "EchelonFX_VirtualLights":
+            shaft_core_path = group / "Core" / "EchelonFX_LightShaftCore.fxh"
+            try:
+                shaft_core = shaft_core_path.read_text(encoding="utf-8")
+            except OSError as exc:
+                check(False, f"Virtual Lights: shared Light Shaft Core unavailable: {exc}")
+                shaft_core = ""
+            for light_index in (1, 2, 3):
+                shafts_header = source.find(
+                    f"uniform int EFX_VL_Light{light_index}ShaftsHeader")
+                highlights_header = source.find(
+                    f"uniform int EFX_VL_Light{light_index}HighlightsHeader")
+                check(shafts_header >= 0 and highlights_header > shafts_header,
+                      f"Virtual Lights: Light {light_index} Light Shafts must precede Highlights")
+                required_controls = (
+                    "ShaftsEnable", "ShaftsIntensity", "ShaftsReach", "ShaftsCurve",
+                    "ShaftsBrightPass", "ShaftsThreshold", "ShaftsSoftKnee",
+                    "ShaftsNearDepthFloor", "ShaftsExtinction",
+                )
+                check(
+                    all(f"EFX_VL_Light{light_index}{suffix}" in code
+                        for suffix in required_controls),
+                    f"Virtual Lights: Light {light_index} shaft controls must exist",
+                )
+
+            shaft_start = code.find("float3 EFX_VL_LightShaftField(")
+            shaft_body = extract_braced_body(code, shaft_start) if shaft_start >= 0 else ""
+            evaluate_start = code.find("void EFX_VL_EvaluateLight(")
+            evaluate_body = extract_braced_body(code, evaluate_start) if evaluate_start >= 0 else ""
+            check(
+                '#include "../Core/EchelonFX_LightShaftCore.fxh"' in code
+                and "EFX_LightShaft_RaySampleUV(" in shaft_body
+                and "EFX_LightShaft_ExtractBrightSource(" in shaft_body
+                and "EFX_LightShaft_ResolveField(" in shaft_body,
+                "Virtual Lights must consume the reusable Light Shaft Core",
+            )
+            check(
+                "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_body
+                and "for (int i = 0; i < tapCount; ++i)" in shaft_body
+                and all(token in shaft_core for token in ("? 9", "? 13", "? 17 : 21")),
+                "Virtual Lights shaft taps must map Performance/Balanced/Quality/Ultra to 9/13/17/21",
+            )
+            check(
+                "const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;" in evaluate_body
+                and "const float marchRayLength = (rayLength > 0.0)" in evaluate_body
+                and "spatial > 1.0e-4 || shaftsActive || occlusionDebugKeepAlive" in evaluate_body
+                and "EFX_VL_LightShaftField(" in evaluate_body
+                and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body,
+                "Virtual Lights shafts must reuse visibility, extend beyond the halo and scope output",
+            )
+            check(
+                "settings.occlusionThickness = 0.0;" in shaft_body
+                and "settings.highlightStrength = 0.0;" in shaft_body
+                and "settings.tintColor = max(lightColor, 0.0);" in shaft_body,
+                "Virtual Lights shafts must avoid duplicate depth/highlight work and retain light tint",
+            )
+
         if effect_id != "EchelonFX_Reflections":
             check(
                 re.search(r"EFX_Kernel_RTState\s*\(\s*" + re.escape(prefix) + r"OverrideRT", code) is not None,

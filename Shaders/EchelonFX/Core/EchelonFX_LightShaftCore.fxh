@@ -111,6 +111,12 @@ float2 EFX_LightShaft_ZoomStep(float2 sampleUV, float2 lightUV, float inverseSca
 // light-pivot history. The UV is damped; brightness remains the current
 // frame's measured source confidence so a stale historical source cannot keep
 // the shafts alive after its emitter disappears.
+// Clamped screen-space ray sample between a source and receiver.
+float2 EFX_LightShaft_RaySampleUV(float2 startUV, float2 endUV, float sampleT)
+{
+    return EFX_ClampUV(lerp(startUV, endUV, saturate(sampleT)));
+}
+
 float4 EFX_LightShaft_SmoothPivot(
     float2 targetUV,
     float targetDepth,
@@ -137,8 +143,11 @@ float3 EFX_LightShaft_ShapeAverage(float3 averagedScene, float curveStops)
     const float3 radiance = max(averagedScene, 0.0);
     const float luminance = max(EFX_Luma(radiance), 1.0e-6);
     const float exponent = exp2(clamp(curveStops, -4.0, 4.0));
-    const float shapedLuminance = pow(luminance, exponent);
-    return radiance * (shapedLuminance / luminance);
+    // Bound the log-domain result so extreme HDR values cannot overflow.
+    const float logLuminance = log2(luminance);
+    const float shapedLogLuminance = clamp(logLuminance * exponent, -80.0, 80.0);
+    const float gain = exp2(shapedLogLuminance - logLuminance);
+    return radiance * gain;
 }
 
 float EFX_LightShaft_BrightSourceWeight(float sceneLuminance,

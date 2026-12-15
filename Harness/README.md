@@ -49,7 +49,7 @@ harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit additionally pins the four lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. Resource audits are static estimates, not VRAM profilers.
+EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit additionally pins the four lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The shell and PowerShell local CI runners execute both the Lighting and Cinematic family audits. Resource audits are static estimates, not VRAM profilers.
 
 ## Backups
 
