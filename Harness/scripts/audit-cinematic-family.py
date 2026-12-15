@@ -573,6 +573,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 f"{name}: shader work ladder no longer matches its advertised Performance/Balanced/Quality/Ultra profile",
             )
 
+        if name == "AdaptiveLens":
+            check(
+                "const float t = pow(max(u, 0.0), 1.4);" in code
+                and "pow(max(t, 0.0), tailExponent)" in code,
+                "Adaptive Lens anamorphic kernel must prove non-negative bases for fractional pow operations",
+            )
+
         if name == "VolumetricFog":
             height_uniform = uniforms.get("EFX_Fog_FogHeight")
             fog_height_pos = code.find("uniform float EFX_Fog_FogHeight")
