@@ -145,7 +145,7 @@ float3 EFX_LightShaft_ShapeAverage(float3 averagedScene, float curveStops)
     const float exponent = exp2(clamp(curveStops, -4.0, 4.0));
     // Bound the log-domain result so extreme HDR values cannot overflow.
     const float logLuminance = log2(luminance);
-    const float shapedLogLuminance = clamp(logLuminance * exponent, -80.0, 80.0);
+    const float shapedLogLuminance = clamp(logLuminance * exponent, -120.0, 120.0);
     const float gain = exp2(shapedLogLuminance - logLuminance);
     return radiance * gain;
 }
