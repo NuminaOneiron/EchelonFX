@@ -607,6 +607,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Dust_MotePhaseResponse" in code
                 and "dualLobePhase" in code
                 and "clamp(dualLobePhase * 0.25, 0.25, 3.0)" in code
+                and "HGPhase(cosTheta, -0.35 * g)" in code
                 and "world-space light direction" in code,
                 "Volumetric Dust mote lighting must document and use the bounded dual-lobe phase approximation",
             )
