@@ -654,9 +654,10 @@ float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, i
     // control texel; callers with a hoisted value use EFX_DebugOutputCached.
     const float4 screenshotState = (debugMode >= 2 && frameworkActive)
         ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
-    return EFX_DebugOutputCached(sourceColor, rawColor, finalColor, debugMode, diagnostic,
-                                 uv, frameworkActive, depthMode, depthNear, depthFar,
-                                 depthCull, depthUsable, screenshotState);
+    float4 result = EFX_DebugOutputCached(sourceColor, rawColor, finalColor, debugMode, diagnostic,
+                                            uv, frameworkActive, depthMode, depthNear, depthFar,
+                                            depthCull, depthUsable, screenshotState);
+    return result;
 }
 // ---------------------------------------------------------------------------
 // Centralized Debanding & Dithering state. Every EchelonFX effect
