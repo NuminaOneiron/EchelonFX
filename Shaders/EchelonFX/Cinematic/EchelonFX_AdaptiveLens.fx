@@ -1760,7 +1760,12 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     settings.occlusionBias = 0.001;
     settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
     settings.frameIndex = EFX_AL_FrameCount;
-    settings.tintColor = EFX_AL_ShaftTint;
+    const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);
+    const float requestedTintLuma = EFX_Luma(requestedTint);
+    // A near-black color has no stable chromaticity. Use neutral white so
+    // this hue-only control cannot accidentally attenuate shaft radiance.
+    settings.tintColor = (requestedTintLuma > 1.0e-4)
+        ? requestedTint : 1.0.xxx;
     settings.tintStrength = EFX_AL_ShaftTintStrength;
     settings.anisotropy = EFX_AL_ShaftAnisotropy;
     settings.extinction = EFX_AL_ShaftExtinction;
