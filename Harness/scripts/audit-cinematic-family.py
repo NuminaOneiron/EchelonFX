@@ -794,8 +794,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Streak Width must expose fine pixel control independently from kernel softness",
     )
     check(
-        "sampler EFX_AL_ChapmanSampler" in lens
-        and "EFX_AL_ChapmanSampler" in lens[lens.find("float3 EFX_AL_GetDistortedFocusTex("):lens.find("void EFX_AL_AnamSourcePS(")]
+        "sampler EFX_AL_Flare2Sampler" in lens
+        and "EFX_AL_Flare2Sampler" in lens[lens.find("float3 EFX_AL_GetDistortedFocusTex("):lens.find("void EFX_AL_AnamSourcePS(")]
+        and "sampler EFX_AL_ChapmanSampler" not in lens
         and "PixelShader = EFX_AL_ChapmanSourcePS; RenderTarget = EFX_AL_FlareTex2" in lens,
         "Chapman source must reuse FlareTex2 so AnamTexA remains available for the sharp core",
     )

@@ -60,9 +60,9 @@ texture EFX_AL_AlOutTex < pooled = true; > { Width = BUFFER_WIDTH / 16; Height =
 texture EFX_AL_FlareTex1 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_FlareTex2 < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
-// The anamorphic accumulation and cross-section buffers are half-resolution
-// RGBA16F pooled scratch. Each is written in the current frame before its
-// downstream consumer reads it.
+// The raw anamorphic field and cross-section halo are half-resolution
+// RGBA16F pooled scratch. AnamTexA remains live until the final composite so
+// it can supply the sharp core after the shared flare blur.
 texture EFX_AL_AnamTexA < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 texture EFX_AL_AnamTexB < pooled = true; > { Width = BUFFER_WIDTH / 2; Height = BUFFER_HEIGHT / 2; Format = RGBA16F; };
 
@@ -106,12 +106,6 @@ sampler EFX_AL_Flare2Sampler
 };
 sampler EFX_AL_AnamASampler  { Texture = EFX_AL_AnamTexA; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_AnamBSampler  { Texture = EFX_AL_AnamTexB; AddressU = Clamp; AddressV = Clamp; };
-sampler EFX_AL_ChapmanSampler
-{
-    Texture = EFX_AL_FlareTex2;
-    AddressU = Clamp; AddressV = Clamp;
-    MinFilter = LINEAR; MagFilter = LINEAR;
-};
 sampler EFX_AL_ShaftCoarseSampler    { Texture = EFX_AL_ShaftCoarseTex;    AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotSampler     { Texture = EFX_AL_ShaftPivotTex;     AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_ShaftPivotHistSampler { Texture = EFX_AL_ShaftPivotHistTex; AddressU = Clamp; AddressV = Clamp; };
@@ -751,14 +745,14 @@ uniform float EFX_AL_AnamorphicSourceSize < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "The separate Source Aspect control sets its proportions."; > = 0.3;
 
 uniform float EFX_AL_AnamorphicSourceAspect < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Source Aspect"; ui_min = 1.0; ui_max = 12.0; ui_step = 0.1; ui_tooltip =
-        "Horizontal-to-vertical aspect of the source footprint,\n"
-        "rotated with the streak axis. 1 is round; higher values\n"
-        "create progressively longer, narrower source shapes."; > = 4.0;
+        "Along-axis to perpendicular aspect of the source footprint.\n"
+        "It rotates with the streak direction: 1 is round; higher\n"
+        "values create longer, narrower source shapes."; > = 4.0;
 
 uniform float EFX_AL_AnamorphicRectangularity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Rectangularity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how flat the streak cross-section becomes. 0\n"
-        "uses a rounded Gaussian profile; 1 produces a flatter\n"
-        "center with softly defined rectangular edges."; > = 0.75;
+        "Controls the source-footprint corners and streak profile.\n"
+        "0 keeps a rounded Gaussian look; 1 creates a flatter center\n"
+        "and more rectangular edges."; > = 0.75;
 
 uniform float EFX_AL_AnamorphicIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Intensity"; ui_min = 0.0; ui_max = 500.0; ui_step = 0.05; ui_tooltip =
         "The streak's visibility gain, fully decoupled from the\n"
@@ -768,11 +762,9 @@ uniform float EFX_AL_AnamorphicIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Intensity has from the Chapman Threshold)."; > = 1.0;
 
 uniform float EFX_AL_AnamorphicRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Ratio"; ui_min = -12.0; ui_max = 12.0; ui_step = 0.02; ui_tooltip =
-        "The streak compaction and stretch: positive stretches the\n"
-        "streak along its axis (a longer, more elongated streak);\n"
-        "negative COMPACTS the tap deposits along the streak so the\n"
-        "individual flare shapes merge into one continuous line\n"
-        "instead of a series of dashes."; > = 0.0;
+        "Scales the full streak span along its rotated axis. -12 =\n"
+        "0.25x compact, 0 = neutral, and +12 = 4x extension.\n"
+        "Use this with Streak Length to control the overall reach."; > = 0.0;
 
 uniform float EFX_AL_AnamorphicLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Length"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "The streak length (the soft-bounded sinc radial envelope\n"
@@ -802,11 +794,9 @@ uniform float EFX_AL_AnamorphicHaloIntensity < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "core. Adjust independently from the sharp core intensity."; > = 1.0;
 
 uniform float EFX_AL_AnamorphicHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Height"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "The vertical thickness of the anamorphic streak. 0 = the\n"
-        "thinnest resolvable streak (a razor-thin line); higher\n"
-        "values thicken the streak vertically, producing a broader,\n"
-        "more visible bar. Scales the cross-section pass's vertical\n"
-        "Gaussian radius directly."; > = 0.0;
+        "Controls thickness perpendicular to the streak direction.\n"
+        "0 produces the narrowest profile; higher values create a\n"
+        "broader bar regardless of its rotation."; > = 0.0;
 
 uniform float EFX_AL_StreakNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "The ANAMORPHIC-ONLY near-depth floor: the normalized\n"
@@ -815,9 +805,9 @@ uniform float EFX_AL_StreakNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "anamorphic streaks."; > = 0.0;
 
 uniform float EFX_AL_AnamorphicSharpness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Sharpness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls diffraction-kernel definition and the halo edge.\n"
-        "Higher values produce a tighter, crisper core profile;\n"
-        "lower values produce a softer, broader streak."; > = 0.75;
+        "Controls diffraction-kernel definition and halo softness.\n"
+        "Higher values produce a tighter, more concentrated profile;\n"
+        "lower values produce softer, broader streak deposits."; > = 0.75;
 
 uniform int EFX_AL_AnamorphicStreaks < __UNIFORM_SLIDER_INT1 ui_category = "Lens Flare"; ui_label = "Streak Count"; ui_min = 1; ui_max = 16; ui_step = 1; ui_tooltip =
         "Sets the number of diffraction blades. Each blade adds a\n"
@@ -2346,7 +2336,7 @@ float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, f
         // (the direct sample on the light field, the halo on the heavy field)
         // are unchanged.
         const float meltS = melt * melt * (3.0 - 2.0 * melt);
-        float4 sR = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
+        float4 sR = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
         const bool collapsed = all(sample_vector == 0.0)
                              || (distortion.r == distortion.g && distortion.g == distortion.b);
         if (collapsed)
@@ -2355,8 +2345,8 @@ float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, f
                           lerp(sR.g, sR.a, meltS),
                           lerp(sR.b, sR.a, meltS));
         }
-        float4 sG = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
-        float4 sB = tex2Dlod(EFX_AL_ChapmanSampler, float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
+        float4 sG = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
+        float4 sB = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
         return float3(lerp(sR.r, sR.a, meltS),
                       lerp(sG.g, sG.a, meltS),
                       lerp(sB.b, sB.a, meltS));
@@ -2516,18 +2506,10 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             ? EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize)
             : 0.0;
     }
-    // Anamorphic-only near-depth floor (renamed EFX_AL_StreakNearDepthFloor;
-    // ): suppresses sources nearer than the floor (near lights,
-    // subtitle text) so they never spawn streaks, while the Ghost and Chapman
-    // flares are unaffected. Decoupled from Override Depth Buffer and the
-    // effect-wide Depth Layer system: this gate samples depth directly via
-    // EFX_SampleDepth so the culling works whether or not Override Depth Buffer
-
-    // inherited the OverrideDepth / framework resolution path, which silently
-    // disabled the cull whenever Override was off and the framework was
-    // inactive). 0.0 (the default) skips the depth fetch entirely
-    // (bit-identical to the disabled-gate behavior). A fixed 0.02 softness
-    // feathers the boundary so the gate never shows as a visible edge.
+    // The optional near-depth floor suppresses close light sources without
+    // changing Ghost or Chapman. Depth is fetched only when the control is
+    // positive; zero therefore adds no depth-sampling cost. A narrow smooth
+    // transition avoids a hard boundary around the selected floor.
     if (EFX_AL_StreakNearDepthFloor > 0.0)
     {
         const float streakFloor = saturate(EFX_AL_StreakNearDepthFloor);
@@ -2539,33 +2521,15 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     srcOut = float4(acc * 0.1, 1.0);
 }
 
-// AnamorphicStreak: the FFT diffraction-spike reference's forward convolution,
-// rebuilt around the components that make the reference produce its streak:
-// (1) the ANALYTIC sinc diffraction kernel, evaluated per tap and
-// averaged over the reference's Sobol jitter range (3 sub-samples) so the
-// kernel is the reference's smooth jitter-averaged point-spread profile;
-// (2) the soft-knee t0 (Streak Width) and the soft-bounded sinc radial
-// envelope (Streak Length) shaping the profile's reach; (3) the chromatic
-// ringing with the per-channel spectral phase (the Streak
-// Ringing + Streak Spectral sliders are now unified under the Anamorphic CA
-// Visibility slider); (4) the reference's mask-square rectification (kernel^2);
-// and (5) the PER-CHANNEL DC-NORMALIZATION over the tap grid (the kernel
-// weights sum to the fixed internal-reflection gain) -
-// the vital piece: the source field's brightness genuinely redistributes
-// along the row, then the fixed internal-reflection gain lifts the
-// normalized field to flare brightness (the flare chain composites at the
-// verbatim 0.25 scale behind the sprite mask). Twenty quadratic-spaced
-// bilateral tap pairs walk each blade direction (Rotation spins the
-// pattern; Streak Count adds rotational duplicates at even TAU/blades
-// steps, sharing the kernel); the anamorphic axis stretch (Ratio) scales
-
-// gap so the bright core of the streak reads as ONE CONTINUOUS LINE
-// instead of disconnected circular elements (the user-visible beading:
-// the visible kernel energy concentrates in the first taps, where ten
-// pairs left up to 27 px holes between the bright core beads). No Flare
-// Geometry, no Star Rays - the cross-section comes from the Spread pass
-// below. The pre-gain magnitude rides the alpha channel for the
-// Anamorphic Flares diagnostic view.
+// AnamorphicStreak builds a deterministic, jitter-averaged sinc diffraction
+// profile and normalizes its per-channel weights before applying spectral
+// ringing and source color. Twenty bilateral tap pairs use a cached u^1.4
+// spacing curve, reducing the large gaps produced by the former quadratic
+// distribution. Ratio scales the complete span along the rotated blade
+// direction; the separate softness pass fills residual gaps and shapes the
+// perpendicular cross-section. A retained raw field supplies the sharp core
+// after the shared Ghost/Chapman blur, while the diffused halo stays in the
+// normal flare pipeline. Alpha carries the pre-gain diagnostic magnitude.
 void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 streakOut : SV_Target)
 {
     streakOut = 0;
@@ -2936,20 +2900,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     streakOut = float4(colored * EFX_AL_AnamorphicIntensity, EFX_Luma(colored));
 }
 
-// AnamorphicSpread: the vertical + horizontal cross-section pass - a bounded
-// 5-tap vertical Gaussian and a matching 5-tap horizontal Gaussian whose
-
-// Spread: a sharp kernel yields a razor-thin core, a soft kernel a thicker,
-// softer bar). The horizontal term is the streak's continuity bridge: the
-// forward convolution samples the source field at discrete tap positions,
-// so without an along-the-line smoothing the individual tap deposits read
-// as disconnected circular elements - the horizontal Gaussian widens each
-// deposit into an overlapping dash and the streak reads as one continuous
-// line. Runs exactly when the streak pass runs (the same
-// uniform-coherent gate, so the blurred field and the magnitude alpha it
-// feeds FlarePS are always in phase); a skipped run zero-fills the target,
-// which is bit-identical to blurring the zero field the skipped streak pass
-// left behind.
+// AnamorphicSoftness creates the diffused halo from the retained raw streak
+// field. A super-Gaussian cross-section controls the bar's rectangularity,
+// while a pixel-space bridge follows the rotated streak axis to connect
+// adjacent deposits without widening the perpendicular profile. The output
+// is a separate halo; the sharp core is reconstructed at the final composite.
 void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 softOut : SV_Target)
 {
     softOut = 0.0.xxxx;
@@ -4734,9 +4689,9 @@ technique EchelonFX_AdaptiveLens <
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
-    // The anamorphic streak chain (half resolution): the Chapman-methodology
-    // source detection -> the multi-layer horizontal line spread -> the
-    // vertical cross-section.
+    // The anamorphic chain extracts and spreads the source at half resolution,
+    // then builds a rotated, rectangular halo. AnamTexA remains available to
+    // the final composite for the independent sharp core.
     pass AnamorphicSource   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSourcePS; RenderTarget = EFX_AL_FlareTex1; }
     pass AnamorphicStreak   { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamStreakPS; RenderTarget = EFX_AL_AnamTexA; }
     pass AnamorphicSoftness { VertexShader = PostProcessVS; PixelShader = EFX_AL_AnamSoftPS;   RenderTarget = EFX_AL_AnamTexB; }
