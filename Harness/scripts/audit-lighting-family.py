@@ -846,7 +846,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             }
             actual_glossy_ray_inc = {
                 tier: profiles.get(tier, {}).get("glossyBlend", {}).get("rayInc")
-                for tier, tier in expected_glossy_ray_inc.items()
+                for tier in expected_glossy_ray_inc
             }
             check(actual_glossy_ray_inc == expected_glossy_ray_inc,
                   "Reflections Glossy Blend stride growth must decrease 2.0/1.14/1.045/1.02 as quality rises, matching its increasing 17/65/161/321 step ladder")
