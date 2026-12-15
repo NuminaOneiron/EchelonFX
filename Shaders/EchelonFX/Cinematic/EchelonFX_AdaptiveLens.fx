@@ -1052,23 +1052,10 @@ uniform bool  EFX_AL_DepthAvailable < source = "bufready_depth"; hidden = true; 
 // separation the CA visibility controls — the two are unified under the
 // single Anamorphic CA Visibility slider.
 
-// Anamorphic CA Visibility: per-feature CA
-// visibility for the anamorphic streak. When 0 (the default), no streak-axis
-// CA runs for the anamorphic streak. When > 0, applies the centralized
-// Chromatic Aberration group settings (the Implementation / CA Strength /
-// CA Spread / lens shape — either the local Override Chromatic Aberration
-// values or the framework-resolved values) to the anamorphic streak as an
-// ADDITIVE CA enhancement baked into the streak deposits themselves (per-
-// channel axis-direction phase offset along the streak axis), scaled by
-// this visibility slider and the streak's local presence (the streak
-// magnitude channel the streak pass publishes in the flare buffer's alpha).
-
-// frequency) and Streak Spectral (the per-channel spectral phase offset)
-// sliders are now BOTH driven by this single Anamorphic CA Visibility
-// setting: the chromatic ringing frequency and the per-channel spectral
-// phase shift are folded into the additive CA effects as the chromatic
-// ringing component of the streak's CA. Only active when Override
-// Chromatic Aberration is enabled.
+// Anamorphic CA Visibility scales the streak-only spectral ringing and
+// per-channel displacement. The effect uses the resolved CA implementation,
+// strength, spread and lens shape; local CA values are used only while
+// Override Chromatic Aberration is enabled.
 
 // ---------------------------------------------------------------------------
 // 4. Lens Vignette (the adaptive optical vignette: the mechanical
@@ -1486,12 +1473,8 @@ float3 EFX_AL_DirtTinted(float3 texColor, float3 sourceColor, float3 chromaColor
     const float r = saturate(response);
     if (colorMode == 0)
     {
-        // Texture mode: Color Response blends between the raw texture
-        // color (0) and a soft 50% luminance lift (1) — texColor * 1.5. The
-        // previous behavior normalized the texture luminance to 1, which
-        // amplified the chroma and produced exaggerated colors. The gentler
-        // 1.5x lift keeps the dirt's natural look while giving the slider
-        // a meaningful, predictable range. 0 = raw texture (bit-identical).
+        // Texture mode blends the raw texture with a restrained 1.5x
+        // luminance lift. A response of 0 preserves the source texture.
         return lerp(texColor, texColor * 1.5, r);
     }
     // The centralized preset resolver (local index - 1: the Texture option
@@ -1943,10 +1926,9 @@ void EFX_AL_AlDetectHigh(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     x.r = nR; x.g = nG; x.b = nB;
 }
 
-// EFX_AL_AlHGB: the horizontal diffusion pass (the 9-tap kernel; the
-// per-pass center-threshold subtraction lives HERE in the default, not in
-// the bright-pass; stepMult is the exact T=0 value 1.08 — the
-// ping-pong timer shimmer is fixed to zero).
+// EFX_AL_AlHGB: horizontal 9-tap diffusion. In the default profile,
+// center-threshold subtraction is applied in this pass rather than in the
+// bright-pass; stepMult resolves to 1.08 at T=0.
 void EFX_AL_AlHGB(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 hgb : SV_Target)
 {
     // Same intensity + debug-7 gate as AlDetectHigh: when the output is
@@ -2250,33 +2232,22 @@ float3 EFX_AL_AnSourceGate(float2 coords)
     return lerp(0.0, c, bright);
 }
 
-// AnamorphicSource: the Chapman source-detection pass — the threshold-gated,
-// hue-preserving source field with the Light Source Size dilation (a bounded
-// disc average that gives the streak core the source's apparent dimensions;
-// the streak brightness scales with the source's apparent area). Writes the
-// source field into the flare texture's first slot (free until FlarePS).
+// Anamorphic source detection builds a threshold-gated, hue-preserving
+// source field. Light Source Size optionally dilates the field with a bounded
+// disc average; the result occupies FlareTex1 until the streak pass consumes it.
 void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 srcOut : SV_Target)
 {
     srcOut = 0;
-    // The sibling anamorphic-chain stages' framework-resolved diagnostic
-    // routing: the keep-alive verdict follows the framework's global Debug
-    // routing (EFX_Kernel_Debug) exactly like StreakPS / SoftPS / FlarePS.
-
-    // framework-routed streak views (8/9) were alive, so the Source pass's
-    // contribution to the routed view was empty. Texels 0 and 2 only (the
-    // Kernel's uniform-trio contract: stages that do not consume the
-    // depth-presence verdict never fetch texel 1; the streak near-depth floor
-    // below samples depth directly, not through the control texel).
+    // Preserve the source field when the shared flare diagnostics consume it.
+    // This stage needs only texels 0 and 2: the active sentinel and debug mode.
+    // The optional near-depth floor samples depth directly.
     const float4 EFX_FW0AnamSrc = EFX_Kernel_Texel(0);
     const float4 EFX_FW2AnamSrc = EFX_Kernel_Texel(2);
     const bool fwActiveAnamSrc = EFX_Kernel_FrameworkActive(EFX_FW0AnamSrc, EFX_AL_FrameCount);
     const int debugModeAnamSrc = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveAnamSrc, (int)EFX_FW2AnamSrc.a);
-    // The same intensity gate the sibling anamorphic-chain stages apply: the
-    // source detection's target (FlareTex1) is consumed only by the streak
-    // pass - which skips at zero intensity (and FlarePass0 overwrites the
-    // target afterwards) - so its 14-tap detection ladder was provably dead
-    // work at Streak Intensity 0. The diagnostic keep-alive semantics match
-    // the siblings (the streak/soft passes zero-fill under the diagnostic).
+    // Skip source dilation when no later stage can consume the field. Keep it
+    // active for the shared streak diagnostics, which display this pass's
+    // intermediate output even when streak intensity is zero.
     if (!EFX_AL_Enable || !EFX_AL_UseAnamorphic
         || (EFX_AL_AnamorphicIntensity <= 0.0 && debugModeAnamSrc != 8 && debugModeAnamSrc != 9))
         return;
@@ -2740,16 +2711,9 @@ void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
 void EFX_AL_ChapmanSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 srcOut : SV_Target)
 {
     srcOut = 0;
-    // The diagnostic routing (the flare-buffer view keeps the defocused
-    // source field alive at zero intensity — the always-live diagnostic
-    // policy; the FlarePS Chapman block mirrors this exemption so a
-    // Chapman-only setup at Intensity 0 still renders into the view). The
-    // framework uniform-trio contract (EchelonFX_Kernel.fxh): texels 0 and 1
-    // exactly once per framework-consuming pass. Freshness-aware verdict (the
-    // Kernel's single source for the framework-active state): the magic-only
-    // form stayed true after the framework technique was disabled while its
-    // control texels persisted, so this keep-alive routed to a stale global
-    // Debug view that the composite (freshness-aware) had already dropped.
+    // Keep the defocused Chapman field available to the shared flare-buffer
+    // diagnostic, including when Chapman intensity is zero. Read the framework
+    // control trio once and use its freshness-aware active state for routing.
     const float4 EFX_FW0Chapman = EFX_Kernel_Texel(0);
     float4 EFX_FW1Chapman = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2Chapman = EFX_Kernel_Texel(2);
@@ -2831,15 +2795,9 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     // sprite.
     float3 sharedFlareField = 0.0.xxx;
 
-    // The effect's own diagnostic routing (the flare-buffer view keeps the
-    // computation alive at zero strength — the always-live diagnostic policy).
-    // The framework uniform-trio contract (EchelonFX_Kernel.fxh): texels 0
-    // and 1 exactly once per framework-consuming pass. This debug-routing-
-    // only pass consumes the Active sentinel (texel 0) and the debug routing
-    // (texel 2) and carries the texel-1 fetch for the pairing invariant.
-    // Freshness-aware verdict: the Kernel's single source for the
-    // framework-active state (the magic-only form persisted after the
-    // framework technique was disabled).
+    // Preserve the flare field for its shared diagnostic view, even when
+    // intensity is zero. The framework control trio is read once; the active
+    // state is frame-freshness checked before global debug routing is used.
     const float4 EFX_FW0Flare = EFX_Kernel_Texel(0);
     float4 EFX_FW1Flare = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2Flare = EFX_Kernel_Texel(2);
@@ -3151,20 +3109,13 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
 void EFX_AL_FlareBlurV(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 lens : SV_Target)
 {
     lens = 0;
-    // The diagnostic routing (the flare-buffer view keeps the blur alive at
-    // zero strength — the always-live diagnostic policy; without it a
-    // Chapman-only setup at Intensity 0 would show an empty Lens Flare view
-    // because the blurred buffer is what the view reads). The framework
-    // uniform-trio contract (EchelonFX_Kernel.fxh): texels 0 and 1 exactly
-    // once per framework-consuming pass; this debug-routing-only pass
-    // consumes the Active sentinel (texel 0) and the debug routing (texel 2)
-    // and carries the texel-1 fetch for the pairing invariant.
+    // The flare-buffer diagnostic reads the blurred intermediate, so preserve
+    // this pass when that view is active even if the visible flare intensity
+    // is zero. Read the framework control trio once for consistent routing.
     const float4 EFX_FW0BlurV = EFX_Kernel_Texel(0);
     float4 EFX_FW1BlurV = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2BlurV = EFX_Kernel_Texel(2);
-    // Freshness-aware verdict: the Kernel's single source for the
-    // framework-active state (the magic-only form persisted after the
-    // framework technique was disabled).
+    // Use the frame-freshness-aware Framework active state.
     const bool fwActiveBlurV = EFX_Kernel_FrameworkActive(EFX_FW0BlurV, EFX_AL_FrameCount);
     const int debugModeBlurV = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveBlurV, (int)EFX_FW2BlurV.a);
     // Zero-ghost-field skip: when Lens Flare is enabled but Ghost Intensity is
@@ -3312,20 +3263,10 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
     // sensor law keys on the same reach for either form. Skipped entirely
     // at Shape 0 (the uniform-coherent branch - the pure oval path is
     // bit-identical and the SDF algebra never runs).
-    // Shape/Softness oscillation, Animation Speed, Enable Lens Vignette
-    // Animation) and the Motion Response (the motion-vector-driven
-    // radius/softness tightening) so the vignette became a pure function of
-    // the sliders + the adaptive Dirt/Flare response. The animation system
-    // has now been re-integrated as an OPTIONAL enhancement: a temporal
-    // low-resolution scene-motion detector (the Lens Vignette: Animation
-    // subgroup above) contracts the radius and tightens the softness when
-    // scene motion is detected, and restores the slider baseline when the
-    // scene is still. When Enable Lens Vignette Animation is off (the
-    // default), the function below reads the slider Radius/Softness directly
-    // bit-identical to the static slider baseline.
-    // Motion-driven radius/softness contraction (ported from the updated file).
-    // When animation is enabled, scene motion contracts the radius and tightens
-    // the softness; when disabled, the sliders are used directly (bit-identical).
+    // Radius and softness use the slider values by default. When optional
+    // vignette animation is enabled, the motion detector contracts the radius
+    // and tightens the edge during movement; stationary scenes return to the
+    // configured baseline.
     float vignetteRadius = saturate(EFX_AL_VignetteRadius);
     float vignetteSoftness = saturate(EFX_AL_VignetteSoftness);
     if (EFX_AL_UseVignetteAnimation)
@@ -3440,12 +3381,9 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
 void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float responseOut : SV_Target)
 {
     responseOut = 0.0;
-    // Strength 0 bypasses the vignette composite entirely (the transmission
-    // short-circuits to 1 and vignetteMotion is never read), so the 288-fetch
-    // detector is dead work there - the Enable Lens Vignette tooltip's
-    // "Strength is 0 ... nothing is fetched" promise now holds for this pass
-    // too (the history pass below still refreshes unconditionally: 1/8-res,
-    // so re-enabling the animation never starts from a stale response).
+    // Bypass the detector when its response cannot affect the composite.
+    // The separate low-resolution history pass still refreshes each frame,
+    // so enabling motion response later starts from current-frame history.
     if (!EFX_AL_Enable || !EFX_AL_UseVignette || !EFX_AL_UseVignetteAnimation
         || EFX_AL_VignetteStrength <= 0.0 || EFX_AL_FrameCount <= 1)
         return;
@@ -4060,9 +3998,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // adaptation helper targets the tint's original luminance before its
         // final channel clamp. At the default 0 this path is skipped.
         dirtTint = EFX_VCore_ColorAdaptation(dirtTint, dirtAdaptChroma, EFX_AL_DirtColorAdaptation);
-        // Coverage is applied at the shared fetch (EFX_AL_DirtFetch) for every
-        // pathway, so the attenuation consumes the already-covered pattern
-        // directly (the vestigial constant multiplier is gone).
+        // Coverage is applied by EFX_AL_DirtFetch for every pathway, so the
+        // attenuation uses the covered pattern directly.
         float dirtAttenuation = saturate(dirtCoverage * dirtDrive * EFX_AL_DirtStrength);
         // Capture the grime-presence signal for the Lens Vignette's adaptive
         // response (the pattern's coverage where the source mask makes it
@@ -4245,21 +4182,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)
             || (EFX_AL_UseAnamorphic && EFX_AL_AnamorphicIntensity > 0.0)
             || debugMode == 8 || debugMode == 9);
-    // The SHAFT system (Shaft Intensity/Scale/Curve and the
-    // around-object tracking rays) is for the Ghost Flares and Chapman Flare
-    // ONLY. The anamorphic flare has its own diffraction spike system
-    // (EFX_AL_SpriteMask at cellBase 8 in FlarePS) and must NOT use the light
-    // tracking rays. The ghostChapmanActive boolean excludes the anamorphic
-    // toggle and the streak-only diagnostic view (debug 9) so the shaft
-    // system stays dormant when only the anamorphic category is active (the
-    // flare buffer's combined RGB would otherwise light up flareSpriteVis
-    // from the anamorphic field alone, triggering the shaft composite on a
-    // category the shafts were never meant to serve).
-    // The flare-buffer diagnostic view (debug 8) does NOT keep the shaft
-    // pipeline alive: view 8 renders the flare BUFFER (flareDebug) and the
-    // shafts are composited onto the scene (rawRGB) - never written to the
-    // flare buffer - so the shaft work (the zoom blur, the depth fetch and
-    // the 12-step occlusion march) was provably discarded on that view.
+    // Light shafts are driven only by Ghost and Chapman flares; the
+    // anamorphic streak uses its separate diffraction path. The activity
+    // predicate also excludes diagnostics that display the flare buffer
+    // rather than the scene composite, avoiding shaft work that cannot appear.
     const bool ghostChapmanActive = EFX_AL_Enable
         && ((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
             || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0));
@@ -4378,30 +4304,14 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // zero instead of letting the pivot's scene luminance keep them alive).
     float flareSpriteVis = 0.0; // exposed for the per-feature CA Visibility below
     float shaftAmount = 0.0;
-    // Hoisted region depth: ONE EFX_SampleDepth fetch at the composite uv
-    // shared by the light-shaft helper (its Near Depth Floor, Highlights and
-    // occlusion gates - via the pixelDepth parameter) and the composite's
-    // region gate at the tail (the pre-sampled EFX_Kernel_DepthGateD form,
-    // bit-identical to the uv form it replaces - identical clamp and
-    // linearization). Fetched lazily at the first consumer so the
-    // disabled-effect and no-depth-gate configurations keep their zero-fetch
-    // fast paths; the shaft helper used to re-fetch the same texel internally
-    // (up to three fetches per shaft pixel when the floor, highlights and
-    // occlusion gates were all live).
+    // Lazily fetch region depth once and share it with the shaft near-depth
+    // floor, highlight and occlusion gates, plus the composite depth region.
+    // Configurations with no active depth consumer keep the zero-fetch path.
     float regionDepth = 0.0;
     bool regionDepthFetched = false;
-    // The flare sprite's visibility: the diffused flare buffer's luminance
-    // IS the sprite signal (the field was multiplied by the sprite mask in
-    // FlarePS, then blurred). Where the sprite is invisible the field is
-    // zero, so spriteVis is zero and the shafts do not appear.
-    // Computed OUTSIDE the shaft gate: the per-feature Sprite CA Visibility
-    // consumes this signal and its tooltip documents it DECOUPLED from the
-
-    // silently zeroed the sprite CA whenever Shaft Intensity sat at its
-    // default 0 (or only the Anamorphic category was active) - a dead
-    // feature under exactly the configurations the Sprite CA tooltip
-    // documents as live, without corrupting any pixel (the un-CA'd sprite
-    // rendered instead). The shaft gate below consumes the same value.
+    // The diffused flare buffer already includes the sprite mask, so its
+    // luminance is the sprite visibility signal. Compute it independently of
+    // shaft activation because Sprite CA also consumes this value.
     if (EFX_AL_Enable && EFX_AL_UseFlareSprite)
     {
         flareSpriteVis = saturate(EFX_Luma(lensflareSample) * EFX_AL_FlarePresenceGain);
@@ -4444,12 +4354,8 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         && lensPresenceMask > 0.0
         && (debugMode < 6 || debugMode > 10))
     {
-        // The sprite presence is the diffused flare buffer's luminance (the
-        // sprite mask already gated the ghost/Chapman field; the streak share
-        // of the combined buffer participates only in mixed configurations).
-        // The shafts are DECOUPLED —
-        // no longer max'd with the shaft amount — so the sprite CA never
-        // bleeds into the shaft composite.
+        // Derive sprite CA only from sprite visibility. Keep it independent
+        // of shaft intensity so the sprite fringe cannot leak into shaft light.
         float spritePresence = flareSpriteVis;
         float effSpriteCAStrength = caStrength * saturate(EFX_AL_SpriteCAVisibility) * spritePresence;
         if (effSpriteCAStrength > 0.0)
