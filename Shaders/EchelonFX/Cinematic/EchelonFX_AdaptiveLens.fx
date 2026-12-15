@@ -526,10 +526,10 @@ uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens
 
 
 uniform int EFX_AL_ShaftSourceMode < ui_category = "Lens Flare"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Associated Bright Source\0Brightest Scene Source\0Manual Screen Position\0"; ui_tooltip =
-        "Selects the tracked emitter. Associated Bright Source\\n"
-        "favours highlights covered by the active flare field;\\n"
-        "Brightest Scene Source ignores that association; Manual\\n"
-        "Screen Position uses the X/Y controls below."; > = 0;
+        "Selects the tracked emitter. Brightest Scene Source preserves\\n"
+        "the original global bright-source behavior; Associated Bright\\n"
+        "Source favours the active flare field; Manual Screen Position\\n"
+        "uses the X/Y controls below."; > = 1;
 uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
         "Minimum linear scene luminance for a candidate emitter.\\n"
         "Higher values reject midtones and favour intense lights."; > = 0.75;
@@ -3638,7 +3638,8 @@ void EFX_AL_ShaftTrackPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     }
 
     const int frameCount = (int)max(EFX_AL_FrameCount, 0.0);
-    bool historyContinuous = previousPivot.w > 0.0;
+    bool historyContinuous = previousPivot.w > 0.0
+        && EFX_AL_ShaftSourceMode != 2;
     if (historyContinuous && EFX_Motion_Published(frameCount))
     {
         const float4 motion = EFX_Motion_Sample(pivot);

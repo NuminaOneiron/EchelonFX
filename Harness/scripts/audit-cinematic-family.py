@@ -791,7 +791,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_Highlight_BoostFactor(" in shaft_resolve_body
         and "EFX_LightShaft_PathOcclusion(" in shaft_resolve_body
         and "EFX_LightShaft_HGPhaseRatio(" in shaft_resolve_body
-        and "EFX_LightShaft_PerspectivePathDepth(" in shaft_core,
+        and "EFX_LightShaft_ExpectedPathDepth(" in shaft_core,
         "Light Shaft Core must use shared highlights, perspective path occlusion and optional HG scattering",
     )
     shaft_resolve_ps_start = lens.find("void EFX_AL_ShaftResolvePS(")
@@ -801,6 +801,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
             < shaft_resolve_ps_body.find("pivotData.w <= 0.0"),
         "Half-resolution shaft resolve must preserve receiver depth on inactive-source pixels for temporal rejection",
+    )
+    source_mode_decl = re.search(
+        r"uniform\\s+int\\s+EFX_AL_ShaftSourceMode\\s*<([^>]*)>\\s*=\\s*1\\s*;",
+        lens,
+        re.S,
+    )
+    check(
+        source_mode_decl is not None
+        and "Brightest Scene Source" in source_mode_decl.group(1)
+        and "Manual Screen Position" in source_mode_decl.group(1)
+        and "EFX_AL_ShaftSourceMode != 2" in shaft_track_body,
+        "Shaft source mode must preserve brightest-source default and make manual coordinates authoritative",
+    )
+    check(
+        "EFX_SampleDepth is normalized linear depth [0,1]" in shaft_core
+        and "lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT))" in shaft_core,
+        "Shaft path visibility must use the normalized-linear-depth contract",
     )
     check(
         "EFX_LightShaft_SmoothPivot(" in shaft_track_body

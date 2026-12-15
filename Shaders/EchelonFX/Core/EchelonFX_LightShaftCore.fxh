@@ -182,13 +182,11 @@ int EFX_LightShaft_OcclusionTapCount(int qualityLadder)
          : ((qualityLadder == 2) ? 14 : 18));
 }
 
-float EFX_LightShaft_PerspectivePathDepth(float receiverDepth,
+float EFX_LightShaft_ExpectedPathDepth(float receiverDepth,
                                          float sourceDepth,
                                          float segmentT)
 {
-    const float invReceiver = rcp(max(receiverDepth, 1.0e-4));
-    const float invSource = rcp(max(sourceDepth, 1.0e-4));
-    return rcp(max(lerp(invReceiver, invSource, saturate(segmentT)), 1.0e-5));
+    return lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT));
 }
 
 float EFX_LightShaft_HGPhaseRatio(float cosTheta, float anisotropy)
@@ -225,7 +223,10 @@ float EFX_LightShaft_PathOcclusion(float2 uv,
         float t = ((float)i - saturate(jitterPhase)) / stepCount;
         t = clamp(t, 1.0 / stepCount, 1.0);
         const float2 sampleUV = EFX_ClampUV(lerp(uv, lightUV, t));
-        const float expectedDepth = EFX_LightShaft_PerspectivePathDepth(
+        // EFX_SampleDepth is normalized linear depth [0,1], not raw view Z.
+        // This interpolated screen-path estimate is depth-aware but cannot
+        // recover off-screen geometry or exact world-space visibility.
+        const float expectedDepth = EFX_LightShaft_ExpectedPathDepth(
             receiverDepth, sourceDepth, t);
         const float sampledDepth = EFX_SampleDepth(sampleUV);
         const float blockerDelta = expectedDepth - sampledDepth;
