@@ -266,18 +266,6 @@ void EFX_RT_TangentFrame(float3 normal, out float3 tangent, out float3 bitangent
 // no-implicit-derivative policy, see EFX_SampleColor).
 // ---------------------------------------------------------------------------
 
-// Shared aspect-correct tangent-pair helper (consolidates the inline
-// tan(radians(max(fov,1))*0.5) * aspect pattern repeated across GI, AO, and
-// Reflections). The 1.0 floor on fov prevents a hand-edited preset value from
-// collapsing the tangent to zero (the projection divides by it). fovYDegrees
-// is the vertical field of view in degrees; tanV is the vertical tangent,
-// tanH the horizontal (aspect-corrected).
-void EFX_RT_TangentPair(float fovYDegrees, out float tanV, out float tanH)
-{
-    tanV = tan(radians(max(fovYDegrees, 1.0)) * 0.5);
-    tanH = tanV * ((float)BUFFER_WIDTH / (float)BUFFER_HEIGHT);
-}
-
 // +x right, +y up, +z away from the camera; y flips because uv.y grows downward.
 float3 EFX_RT_ViewPos(float2 uv, float depth, float tanV, float tanH)
 {
