@@ -546,6 +546,43 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 f"{name}: shader work ladder no longer matches its advertised Performance/Balanced/Quality/Ultra profile",
             )
 
+        if name == "VolumetricFog":
+            height_uniform = uniforms.get("EFX_Fog_FogHeight")
+            fog_height_pos = code.find("uniform float EFX_Fog_FogHeight")
+            fog_curve_pos = code.find("uniform float EFX_Fog_FogCurve")
+            fog_height_mask_pos = code.find("fogAmount *= fogHeightMask;")
+            scene_adapt_pos = code.find("fogAmount = saturate(fogAmount * EFX_VCore_SceneLumaAdapt")
+            ray_trace_pos = code.find("float3 ptLight =")
+            check(
+                height_uniform is not None
+                and metadata_string(height_uniform[0], "ui_label") == "Fog Height"
+                and height_uniform[1] == "0.0"
+                and metadata_number(height_uniform[0], "ui_min") == 0.0
+                and metadata_number(height_uniform[0], "ui_max") == 1.0
+                and fog_height_pos >= 0 and fog_curve_pos > fog_height_pos,
+                "Volumetric Fog must expose a neutral-default Fog Height slider immediately above Fog Curve",
+            )
+            check(
+                "1.0 - smoothstep(fadeStart, 1.0, saturate(uv.y))" in code
+                and "fogHeightMask = 1.0" in code
+                and "if (fogHeight > 0.0)" in code
+                and "fogAmount *= fogHeightMask;" in code
+                and scene_adapt_pos >= 0 and fog_height_mask_pos > scene_adapt_pos
+                and ray_trace_pos > fog_height_mask_pos,
+                "Fog Height must apply a neutral-default top-down gradient to resolved opacity before ray-traced lighting",
+            )
+            check(
+                "fogHeightBoundaryOffset += ((edgeA + edgeB) * 0.5 - 0.5)" in code
+                and "fogHeightBoundaryOffset += ((boundaryNoise + boundaryNoise2) * 0.5 - 0.5)" in code
+                and "fogHeightBoundaryOffset" in code,
+                "Fog Height fade edge must participate in atmospheric motion and Organic Boundaries noise",
+            )
+            check(
+                "fogScatteringActive && fogHeightMask > EFX_EPSILON" in code
+                and "saturate(uv.y)" in code,
+                "Fog Height must skip Scattered Fog gathering where opacity is fully faded",
+            )
+
         if name == "VolumetricDust":
             sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")
