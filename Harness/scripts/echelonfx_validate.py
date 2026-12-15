@@ -5518,6 +5518,7 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_Motion_ReprojectionInFrame(hitUV, motion, previousUV)" in bounce_history
                   and "previousMeta.g" in bounce_history
                   and "previousMeta.b" in bounce_history
+                  and "previousNormalEncoded) > 1.5" in bounce_history
                   and "depthSupport" in bounce_history
                   and "normalSupport" in bounce_history,
                   f"{eid}: multi-bounce history must validate motion, frame/epoch, depth and normal at the hit")
@@ -5529,8 +5530,11 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_ApplyColorBleed" in src,
                   f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")
             check("combinedMarchBudget" in src and "primaryRTWork" in src
-                  and "remainingMarchBudget" in src,
-                  f"{eid}: primary RT and optional SSIL must share a quality-tier march budget")
+                  and "remainingMarchBudget" in src
+                  and "max(1, remainingMarchBudget / max(ssilSteps, 1))" not in src
+                  and "remainingMarchBudget / max(ssilSteps, 1)" in src
+                  and "ssilRays = min(ssilRays" in src,
+                  f"{eid}: SSIL must be skipped when no combined march budget remains instead of exceeding the RT+SSIL cap")
             check("EFX_SSGI_SkyZenithColor" in src and "skyElevation" in src,
                   f"{eid}: sky ambient must support horizon-to-zenith directional colour")
             check("uniform int EFX_SSGI_HDRCurve" in src

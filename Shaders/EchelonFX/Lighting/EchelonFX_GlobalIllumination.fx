@@ -859,6 +859,10 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
     const float depthTolerance = max(0.005, 0.01 + EFX_SSGI_DepthBias);
     const float depthSupport = 1.0 - smoothstep(
         depthTolerance, depthTolerance * 3.0, relativeDepthDelta);
+    // Reject the explicit no-normal sentinel instead of decoding it into a
+    // plausible octahedral direction for temporal bounce reuse.
+    if (any(abs(previousNormalEncoded) > 1.5))
+        return 0.0.xxx;
     const float3 previousNormal = EFX_USRR_DecodeNormal(previousNormalEncoded);
     const float normalAgreement = dot(
         EFX_SafeNormalize(hitNormal), EFX_SafeNormalize(previousNormal));
@@ -2027,9 +2031,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         const int combinedMarchBudget = (quality == 0) ? 32
             : ((quality == 1) ? 64 : ((quality == 2) ? 128 : 256));
         const int remainingMarchBudget = max(
-            combinedMarchBudget - primaryRTWork, ssilSteps);
+            combinedMarchBudget - primaryRTWork, 0);
+        // SSIL may be fully starved when primary RT consumes the tier budget.
+        // Do not force a one-ray minimum that would exceed the combined cap.
         ssilRays = min(ssilRays,
-            max(1, remainingMarchBudget / max(ssilSteps, 1)));
+            remainingMarchBudget / max(ssilSteps, 1));
         // View-space ray length from the Indirect Radius control.
         // Spread geometry reach (the linear-trace BounceSpread lineage): scales
         // the SSIL ray length so higher Spread pushes the indirect-light rays
