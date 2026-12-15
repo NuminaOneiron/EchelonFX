@@ -887,11 +887,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
     debug_cached_start = kernel.find("float4 EFX_DebugOutputCached(")
     debug_cached_body = braced_body(kernel, debug_cached_start) if debug_cached_start >= 0 else ""
+    debug_wrapper_start = kernel.find("float4 EFX_DebugOutput(")
+    debug_wrapper_body = braced_body(kernel, debug_wrapper_start) if debug_wrapper_start >= 0 else ""
     check(
         "screenshotState.w > 0.5" in debug_cached_body
         and "EFX_Kernel_Texel(9)" not in debug_cached_body
-        and "return EFX_DebugOutputCached(" in kernel,
-        "Shared debug output must consume a caller-cached screenshot control texel",
+        and "const float4 screenshotState = (debugMode >= 2 && frameworkActive)" in debug_wrapper_body
+        and "EFX_Kernel_Texel(9)" in debug_wrapper_body
+        and "EFX_DebugOutputCached(" in debug_wrapper_body,
+        "Shared debug output must guard screenshot-state lookup in the wrapper and pass it to the cached compositor",
     )
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
