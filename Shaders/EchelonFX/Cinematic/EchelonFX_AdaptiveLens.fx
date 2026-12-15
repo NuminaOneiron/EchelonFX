@@ -3678,25 +3678,31 @@ void EFX_AL_ShaftSavePivotPS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 
 void EFX_AL_ShaftResolvePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 shaftOut : SV_Target)
 {
-    shaftOut = 0.0.xxxx;
+    // Always preserve receiver depth, even if no source is currently tracked.
+    // This lets temporal rejection distinguish an empty current field from
+    // valid history and prevents a source-disappearance frame from reusing
+    // an uninitialized depth value.
+    const float receiverDepth = EFX_SampleDepth(texcoord);
+    shaftOut = float4(0.0.xxx, receiverDepth);
     if (!EFX_AL_Enable || !EFX_AL_UseFlareSprite || !EFX_AL_UseFlareShafts
         || EFX_AL_LightShaftIntensity <= 0.0
         || !((EFX_AL_UseLensFlare && EFX_AL_GhostIntensity > 0.0)
              || (EFX_AL_ChapmanEnable && EFX_AL_ChapmanIntensity > 0.0)))
         return;
+
     const float4 pivotData = tex2Dlod(
         EFX_AL_ShaftPivotSampler, float4(0.5, 0.5, 0.0, 0.0));
-    if (pivotData.w <= 0.0) return;
+    if (pivotData.w <= 0.0)
+        return;
 
-    const float receiverDepth = EFX_SampleDepth(texcoord);
     const float4 framework0 = EFX_Kernel_Texel(0);
     const float4 framework2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
     const int quality = EFX_Kernel_Quality(
         EFX_AL_Quality, frameworkActive, (int)framework2.z, EFX_KERNEL_QUALITY);
-    shaftOut = float4(
-        EFX_AL_LightShafts(texcoord, receiverDepth, pivotData, quality),
-        receiverDepth);
+    const float3 field = EFX_AL_LightShafts(
+        texcoord, receiverDepth, pivotData, quality);
+    shaftOut.rgb = field;
 }
 
 void EFX_AL_ShaftTemporalPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 temporalOut : SV_Target)

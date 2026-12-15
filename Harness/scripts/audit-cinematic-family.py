@@ -792,6 +792,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_LightShaft_PerspectivePathDepth(" in shaft_core,
         "Light Shaft Core must use shared highlights, perspective path occlusion and optional HG scattering",
     )
+    shaft_resolve_ps_start = lens.find("void EFX_AL_ShaftResolvePS(")
+    shaft_resolve_ps_body = braced_body(lens, shaft_resolve_ps_start) if shaft_resolve_ps_start >= 0 else ""
+    check(
+        "shaftOut = float4(0.0.xxx, receiverDepth)" in shaft_resolve_ps_body
+        and shaft_resolve_ps_body.find("EFX_SampleDepth(texcoord)")
+            < shaft_resolve_ps_body.find("pivotData.w <= 0.0"),
+        "Half-resolution shaft resolve must preserve receiver depth on inactive-source pixels for temporal rejection",
+    )
     check(
         "EFX_LightShaft_SmoothPivot(" in shaft_track_body
         and "EFX_Motion_Published(frameCount)" in shaft_track_body
