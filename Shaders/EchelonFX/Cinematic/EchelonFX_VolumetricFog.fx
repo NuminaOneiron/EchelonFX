@@ -879,28 +879,14 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
                        && (debugMode >= 10 && debugMode <= 12);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    // Adaptive Sampling resolution (the shared override contract): texel 6.y
-    // carries the framework's global Adaptive Sampling master switch. Without
-    // the local override, a framework switch that is off resolves the policy
-    // to Fixed Quality (0); with the override the local combo applies
-    // directly - its four entries match the framework's selector exactly
-    // (Fixed Quality 0 / Depth/Edge Adaptive 1 / Frame-Time Guard 2 / Hybrid
-
-    // gone and a stored preset value keeps the same policy semantics in both
-    // override states.
+    // Adaptive Sampling policy uses the same enum mapping locally and in the
+    // Framework. Inherited mode resolves the global master switch and policy;
+    // local override selects the effect's policy directly.
     const bool asControlsNeeded = !EFX_Fog_OverrideAS && EFX_FWActive;
     float4 EFX_FW6AS = asControlsNeeded ? EFX_Kernel_Texel(6) : float4(0.0, 0.0, 0.0, 0.0);
-    // Lazy grain texels: provably dead in BOTH override states - with
-    // Override Film Grain ON, EFX_Kernel_GrainState resolves every field
-    // from the local sliders (EFX_Kernel_PickI/PickF with useLocal=true
-    // never reads the texel arguments); with the override OFF,
-    // EFX_Kernel_FilmGrainDelta returns the zero delta before reading the
-    // state (and the state is this effect's only consumer of the texels), so
-    // the fetched values never reach the output either way. Passing zeros
-    // unconditionally is bit-identical and saves two control-texture fetches
-
-    // conditional form still paid both fetches whenever the override was
-    // off.
+    // This effect applies only its local grain override. Framework-global
+    // grain is processed by the Framework pass, so no global grain control
+    // texels are needed in this effect's state resolver.
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Fog_OverrideGrain, EFX_Fog_Grain, EFX_Fog_GrainAmount, EFX_Fog_GrainSize,
