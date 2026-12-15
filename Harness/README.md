@@ -41,6 +41,8 @@ Edit only `sandbox/working/<run>/` between runs. Use `--run-id` to reuse a sandb
 python3 Harness/scripts/echelonfx_validate.py --self-test
 python3 Harness/scripts/audit-lighting-family.py --self-test
 python3 Harness/scripts/audit-lighting-family.py
+python3 Harness/scripts/audit-cinematic-family.py --self-test
+python3 Harness/scripts/audit-cinematic-family.py
 python3 Harness/scripts/echelonfx_resource_audit.py --self-test
 python3 Harness/scripts/echelonfx_resource_audit.py --width 1920 --height 1080 --check
 harness validate EchelonFX
@@ -49,7 +51,7 @@ harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit additionally pins the four lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The shell and PowerShell local CI runners execute both the Lighting and Cinematic family audits. Resource audits are static estimates, not VRAM profilers.
+EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit pins the lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The Cinematic-family audit pins the four cinematic technique graphs, UI/control coverage, quality tiers, regional override scope, temporal reuse and resource lifetimes. Run both audit scripts directly with Python as shown above; the shell and PowerShell local CI runners execute both audits automatically. Resource audits are static estimates, not VRAM profilers.
 
 ## Backups
 
