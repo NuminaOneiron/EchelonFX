@@ -571,6 +571,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "effectiveThreshold = lerp" not in code
                 and "moteD *= sceneLumaAdapt" not in code
+                and "moteBrightGate" not in code
+                and "sizeSample = shapeHash.z * shapeHash.z" in code
+                and "spriteSeed = frac(" in code
                 and "Particle placement is independent of local screen brightness" in source,
                 "Volumetric Dust particle occupancy and geometry must not vary with local screen luminance",
             )
@@ -596,7 +599,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 uniforms.get("EFX_Dust_Mote_UseSpriteTexture", ("", "false"))[1].lower() == "true"
                 and uniforms.get("EFX_Dust_Mote_Scattering", ("", "0"))[1] == "0.75"
-                and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0",
+                and uniforms.get("EFX_Dust_Mote_Visibility", ("", "0"))[1] == "1.0"
+                and uniforms.get("EFX_Dust_Mote_LightEmission", ("", "0"))[1] == "0.15",
                 "Volumetric Dust shipped mote defaults must render lit textured particles instead of dark extinction-only specks",
             )
             check(
