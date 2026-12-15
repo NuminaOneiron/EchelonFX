@@ -754,7 +754,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         all(token in core_body for token in (
             "EFX_AL_AnamASampler", "EFX_AL_AnamorphicWidth",
             "EFX_AL_AnamorphicCoreIntensity", "normalProbe",
-            "bridgeOffset", "EFX_AL_AnamorphicUseSpriteMask",
+            "bridgeOffset", "EFX_AL_AnamorphicStreakMode",
         )) and "lensflareSample += anamorphicCore.rgb" in lens,
         "Adaptive Lens anamorphic core must survive the shared flare blur",
     )
@@ -804,7 +804,32 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "EFX_AL_AnamorphicHaloIntensity" in lens
         and "EFX_AL_AnamorphicSpriteMaskStrength" in lens
         and "EFX_AL_AnamorphicTailFalloff" in lens,
-        "Anamorphic halo, sprite mask and tail-falloff controls must be connected",
+        "Anamorphic halo, lens-surface texture and tail-falloff controls must be connected",
+    )
+
+    streak_mode_decl = re.search(
+        r"uniform\\s+int\\s+EFX_AL_AnamorphicStreakMode\\s*<([^>]*)>\\s*=\\s*1\\s*;",
+        lens,
+        re.S,
+    )
+    check(
+        streak_mode_decl is not None
+        and 'ui_label = "Streak Mode"' in streak_mode_decl.group(1)
+        and 'ui_type = "combo"' in streak_mode_decl.group(1)
+        and r'ui_items = "Clean Optical Streak\\0Textured Lens-Surface\\0"' in streak_mode_decl.group(1)
+        and lens.count("EFX_AL_AnamorphicStreakMode == 1") == 2,
+        "Streak Mode must offer clean optical and textured lens-surface choices, with sprite sampling gated to the textured mode",
+    )
+    texture_strength_decl = re.search(
+        r"uniform\\s+float\\s+EFX_AL_AnamorphicSpriteMaskStrength\\s*<([^>]*)>",
+        lens,
+        re.S,
+    )
+    check(
+        texture_strength_decl is not None
+        and 'ui_label = "Lens-Surface Texture Strength"' in texture_strength_decl.group(1)
+        and "Ignored in Clean Optical Streak mode." in texture_strength_decl.group(1),
+        "Lens-surface texture strength must be clearly scoped to the textured streak mode",
     )
 
     al_ambient_start = lens.find("float3 alFieldDebug = 0.0.xxx;")

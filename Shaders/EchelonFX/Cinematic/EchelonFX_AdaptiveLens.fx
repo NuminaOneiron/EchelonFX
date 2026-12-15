@@ -831,14 +831,17 @@ uniform float EFX_AL_AnamorphicTailFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category
         "values retain longer, more gradual tails; higher values\n"
         "concentrate energy nearer the bright source."; > = 0.5;
 
-uniform bool EFX_AL_AnamorphicUseSpriteMask < ui_category = "Lens Flare"; ui_label = "Enable Streak Sprite Mask"; ui_tooltip =
-        "Applies the anamorphic lens-sprite texture to both the\n"
-        "soft halo and sharp core. Disable for a clean, uninterrupted\n"
-        "optical streak."; > = true;
+uniform int EFX_AL_AnamorphicStreakMode < ui_category = "Lens Flare"; ui_label = "Streak Mode"; ui_type = "combo"; ui_items = "Clean Optical Streak\\0Textured Lens-Surface\\0"; ui_tooltip =
+        "Selects the streak's optical presentation. Clean Optical\n"
+        "Streak bypasses the lens-surface texture for a smooth,\n"
+        "uninterrupted diffraction line. Textured Lens-Surface\n"
+        "applies the anamorphic lens-sprite pattern to the halo\n"
+        "and sharp core."; > = 1;
 
-uniform float EFX_AL_AnamorphicSpriteMaskStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Streak Sprite Mask Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls how strongly the lens-sprite texture shapes the\n"
-        "streak. 0 keeps it clean; 1 applies the full mask."; > = 1.0;
+uniform float EFX_AL_AnamorphicSpriteMaskStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Lens-Surface Texture Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls texture influence in Textured Lens-Surface mode.\n"
+        "0 removes the texture influence; 1 applies the full sprite\n"
+        "pattern. Ignored in Clean Optical Streak mode."; > = 1.0;
 
 uniform int EFX_AL_AnamorphicTintMode < ui_category = "Lens Flare"; ui_label = "Streak Tint Mode"; ui_type = "combo"; ui_items = "Natural\0Chroma\0Chromaticity Luma\0Luminance Hue\0Source\0Custom\0"; ui_tooltip =
         "Natural, Chroma, Chromaticity Luma, Luminance Hue, Source,\n"
@@ -3342,7 +3345,7 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     {
         float4 anamSample = tex2D(EFX_AL_AnamBSampler, texcoord);
         float3 anamField = anamSample.rgb;
-        if (EFX_AL_AnamorphicUseSpriteMask && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+        if (EFX_AL_AnamorphicStreakMode == 1 && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
         {
             const float3 spriteMask = EFX_AL_SpriteMask(texcoord, 8, anamField);
             anamField *= lerp(1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
@@ -3862,7 +3865,7 @@ float4 EFX_AL_AnamorphicCoreSample(float2 uv)
                 * profile * max(EFX_AL_AnamorphicCoreIntensity, 0.0);
 
     float maskLuma = 1.0;
-    if (EFX_AL_AnamorphicUseSpriteMask && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+    if (EFX_AL_AnamorphicStreakMode == 1 && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
     {
         const float3 spriteMask = EFX_AL_SpriteMask(uv, 8, core);
         const float3 appliedMask = lerp(1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
