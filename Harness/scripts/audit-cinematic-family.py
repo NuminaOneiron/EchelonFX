@@ -803,7 +803,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Half-resolution shaft resolve must preserve receiver depth on inactive-source pixels for temporal rejection",
     )
     source_mode_decl = re.search(
-        r"uniform\\s+int\\s+EFX_AL_ShaftSourceMode\\s*<([^>]*)>\\s*=\\s*1\\s*;",
+        r"uniform\s+int\s+EFX_AL_ShaftSourceMode\s*<([^>]*)>\s*=\s*1\s*;",
         lens,
         re.S,
     )
