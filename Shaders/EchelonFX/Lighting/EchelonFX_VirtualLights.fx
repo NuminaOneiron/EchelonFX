@@ -129,10 +129,10 @@ uniform int EFX_VL_Quality <
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
     ui_tooltip =
-        "Controls visibility-march and shaft-integration quality.\\n"
-        "March steps: Performance 4, Balanced 6, Quality 8,\\n"
-        "Ultra 12. Shaft taps: 9, 13, 17 and 21 respectively.\\n"
-        "Adaptive Sampling scales march steps only. Global follows\\n"
+        "Controls visibility-march and shaft-integration quality.\n"
+        "March steps: Performance 4, Balanced 6, Quality 8,\n"
+        "Ultra 12. Shaft taps: 9, 13, 17 and 21 respectively.\n"
+        "Adaptive Sampling scales march steps only. Global follows\n"
         "Framework Quality; Balanced is the inactive fallback.";
 > = 1;
 
