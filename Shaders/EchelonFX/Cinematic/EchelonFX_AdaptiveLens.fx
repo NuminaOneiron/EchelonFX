@@ -3941,7 +3941,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // nothing); with the framework inactive the guard is inert. It sits before
     // the master-off passthrough so the collapsed Normal view takes the
     // (DD-routed) passthrough while a screenshot is captured.
-    if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
+    const bool screenshotStateNeeded = debugMode >= 2 && EFX_FWActive;
+    float4 fw9 = screenshotStateNeeded
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotStateNeeded && fw9.w > 0.5)
         debugMode = 0;
     // Resolve the DD state before the master-off early return so diagnostic
     // routing stays consistent. Framework texels are read only for a global
@@ -4020,7 +4023,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // read only inside the !OverrideCA branch of caSpread below, so the
     // override-on configuration never reads the texel (bit-identical; one
     // control fetch saved per pixel while the local spread slider rules).
-    const float4 EFX_FW9CA = (!EFX_AL_OverrideCA && caMode > 0 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.0, 0.0);
+    const bool caNeedsFrameworkSpread = !EFX_AL_OverrideCA && caMode > 0 && EFX_FWActive;
+    if (caNeedsFrameworkSpread && !screenshotStateNeeded)
+        fw9 = EFX_Kernel_Texel(9);
+    const float4 EFX_FW9CA = caNeedsFrameworkSpread ? fw9 : float4(1.0, 0.0, 0.0, 0.0);
     const float caSpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : EFX_FW9CA.x;
 
     // Source mask: bounded read of existing scene luminance. Computed once;
@@ -4670,9 +4676,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             finalColor = EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 11);
         }
     }
-    return EFX_DebugOutput(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
-                           depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+    return EFX_DebugOutputCached(src, raw, finalColor, debugMode, diagnostic, uv, EFX_FWActive,
+                                 depthState.layer, depthState.nearBound, depthState.farBound,
+                                 depthState.cull, depthState.usable, fw9);
 }
 
 technique EchelonFX_AdaptiveLens <

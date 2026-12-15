@@ -738,6 +738,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "frameworkActive ? globalQuality : fallback" in quality_body,
         "Global quality must resolve through Framework quality",
     )
+
+    debug_cached_start = kernel.find("float4 EFX_DebugOutputCached(")
+    debug_cached_body = braced_body(kernel, debug_cached_start) if debug_cached_start >= 0 else ""
+    check(
+        "screenshotState.w > 0.5" in debug_cached_body
+        and "EFX_Kernel_Texel(9)" not in debug_cached_body
+        and "return EFX_DebugOutputCached(" in kernel,
+        "Shared debug output must consume a caller-cached screenshot control texel",
+    )
+    lens_pixel_start = lens.find("float4 EFX_AL_Pixel(")
+    lens_pixel_body = braced_body(lens, lens_pixel_start) if lens_pixel_start >= 0 else ""
+    check(
+        "screenshotStateNeeded" in lens_pixel_body
+        and "EFX_FW9CA = caNeedsFrameworkSpread ? fw9" in lens_pixel_body
+        and "EFX_DebugOutputCached(" in lens_pixel_body
+        and "EFX_Kernel_Texel(9).w" not in lens_pixel_body,
+        "Adaptive Lens must reuse Framework texel 9 across screenshot, CA spread and debug output",
+    )
     scoped_start = kernel.find("float4 EFX_Kernel_DebandDitherScoped(")
     scoped_body = braced_body(kernel, scoped_start) if scoped_start >= 0 else ""
     check(

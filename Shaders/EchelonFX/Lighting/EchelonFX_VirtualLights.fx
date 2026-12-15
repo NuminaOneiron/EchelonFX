@@ -2309,8 +2309,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // and EFX_DebugOutput's internal guard) fetched the same 1x1 control
     // texel up to three times per pixel through differently-written
     // expressions.
-    float4 fw9 = (debugMode >= 2 && EFX_FWActive) ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
-    if (debugMode >= 2 && EFX_FWActive && fw9.w > 0.5)
+    const bool screenshotStateNeeded = debugMode >= 2 && EFX_FWActive;
+    float4 fw9 = screenshotStateNeeded
+        ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);
+    if (screenshotStateNeeded && fw9.w > 0.5)
         debugMode = 0;
 
     // Resolve activity before optional effect-local controls. Inactive lights
@@ -2368,9 +2370,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         // normal output already inherits the Framework's full-screen DD pass.
         if (!EFX_VL_OverrideDD && debugMode >= 10 && debugMode <= 12)
             finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 10);
-        compositeOut = EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        compositeOut = EFX_DebugOutputCached(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, fw9);
         return;
     }
 
@@ -2389,9 +2391,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             compositeOut = float4(0.0.xxx, 1.0);
             return;
         }
-        compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
+        compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
-                               depthState.cull, depthState.usable);
+                               depthState.cull, depthState.usable, fw9);
         return;
     }
 
@@ -2402,9 +2404,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
     if (!(region > 0.0) && debugMode < 2)
     {
-        compositeOut = EFX_DebugOutput(src, src, src, debugMode, 0.0.xxx, uv, EFX_FWActive,
+        compositeOut = EFX_DebugOutputCached(src, src, src, debugMode, 0.0.xxx, uv, EFX_FWActive,
                                        depthState.layer, depthState.nearBound, depthState.farBound,
-                                       depthState.cull, depthState.usable);
+                                       depthState.cull, depthState.usable, fw9);
         return;
     }
 
@@ -2418,8 +2420,11 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // own uniforms; otherwise the framework's shared Ray Tracing values apply
     // and the framework's global Enable Ray Tracing master switch governs the
     // estimator's enable state (the override IS the enable when on).
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool frameworkRayTracing = EFX_FWActive && !EFX_VL_OverrideRT;
+    const bool frameworkFov = EFX_FWActive && EFX_VL_FOVSource == 0;
+    float4 EFX_FW7RT = (frameworkRayTracing || frameworkFov)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    float4 EFX_FW8RT = frameworkRayTracing ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_VL_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_VL_RTRayLength,
                                                          EFX_VL_FieldOfView, EFX_VL_RTJitterPattern);
@@ -2428,13 +2433,16 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // texel 6.z the global policy. Without the local override a framework
     // switch that is off resolves the policy to Fixed Quality (0); with the
     // override the local combo index maps onto the shared policy codes.
-    float4 EFX_FW6AS = EFX_Kernel_Texel(6);
-    float4 EFX_FW9AS = 0.0.xxxx;
-    // The shared minimum-budget ratio is read only when the global policy can
-    // consume it: the local override is off, the framework master switch is
-    // on, and the global policy is Frame-Time Guard or Hybrid Adaptive.
-    if (!EFX_VL_OverrideAS && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)
-        EFX_FW9AS = EFX_Kernel_Texel(9);
+    float4 EFX_FW6AS = (!EFX_VL_OverrideAS && EFX_FWActive)
+        ? EFX_Kernel_Texel(6) : 0.0.xxxx;
+    // Texel 9 is shared with the screenshot guard above. Load it here only
+    // when the global Frame-Time Guard / Hybrid policy consumes its budget
+    // floor and no diagnostic path has already fetched it.
+    const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS
+        && EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;
+    if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)
+        fw9 = EFX_Kernel_Texel(9);
+    const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;
     const EFX_AdaptiveSamplingState adaptiveState = EFX_Kernel_AdaptiveSamplingState(EFX_VL_OverrideAS, EFX_VL_SamplingPolicy, EFX_VL_TargetFrameTimeMs, EFX_VL_MinimumBudgetRatio, 0.0, EFX_FWActive, EFX_FW6AS, EFX_FW9AS);
     const int samplingPolicyResolved = adaptiveState.policy;
 
@@ -2848,9 +2856,9 @@ finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState, debu
     }
     // Override OFF, normal output: inherits the framework's full-screen
     // debanding & dithering application (no per-effect re-application).
-    compositeOut = EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+    compositeOut = EFX_DebugOutputCached(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound,
-                           depthState.cull, depthState.usable);
+                           depthState.cull, depthState.usable, fw9);
     return;
 }
 

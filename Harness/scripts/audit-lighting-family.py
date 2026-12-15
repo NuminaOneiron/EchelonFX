@@ -442,6 +442,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "if (EFX_VL_OverrideDD" not in inactive_body,
                   "Virtual Lights inactive-effect diagnostics may preview Framework DD only; a local DD override cannot process a full-screen zero-contribution frame")
             check(
+                "const bool screenshotStateNeeded" in composite_body
+                and "needsFrameworkAdaptiveBudget && !screenshotStateNeeded" in composite_body
+                and "EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9" in composite_body
+                and "const bool frameworkRayTracing = EFX_FWActive && !EFX_VL_OverrideRT" in composite_body
+                and "const bool frameworkFov = EFX_FWActive && EFX_VL_FOVSource == 0" in composite_body
+                and composite_body.count("EFX_DebugOutputCached(") == 4,
+                "Virtual Lights must reuse its screenshot/budget control fetch and gate unused Framework RT/FOV texels",
+            )
+            check(
                 "const float caVisibilityWeight =" in code
                 and "const float caScale = (blendMode == 0)" in code
                 and "? totalPresence + caVisibilityWeight" in code
