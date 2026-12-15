@@ -98,13 +98,11 @@ uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label 
         "********************************************************";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "March fidelity. The volume march runs 8/12/16/20 steps\n"
-        "from Performance through Ultra (more steps sample the\n"
-        "volume more finely along the ray at a proportionally\n"
-        "higher cost). The Ray Tracing layer's ray/step budgets\n"
-        "follow the same ladder (rays 2/2/3/4, steps 3/4/6/8).\n"
-        "Global follows the shared quality level of the 'EchelonFX\n"
-        "| Framework' effect.\n"
+        "Base volume-march quality is 8/12/16/20 steps. When motes are\n"
+        "enabled, particle-aware coverage may raise the shared march\n"
+        "to at most 32 steps; haze-only keeps the base ladder. The\n"
+        "Ray Tracing budget remains 2/2/3/4 rays and 3/4/6/8 steps.\n"
+        "Global follows the shared Framework quality level.\n"
         ""; > = 1;
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
@@ -460,11 +458,10 @@ uniform float EFX_Dust_Mote_FarSize < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dus
         "by the atmospheric perspective.\n"
         ""; > = 0.5;
 uniform float EFX_Dust_Mote_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The per-cell mote acceptance threshold: cells whose hash\n"
-        "is at or above it spawn a mote. Lower values fill the\n"
-        "volume with motes; higher values thin the swarm. The\n"
-        "threshold is modulated at runtime by the scene brightness\n"
-        "(brighter areas lower it: more motes in the light).\n"
+        "The stable per-cell mote acceptance threshold: cells whose\n"
+        "hash is at or above it contain a particle. Lower values\n"
+        "fill the volume with motes; higher values thin the swarm.\n"
+        "Particle placement is independent of local screen brightness.\n"
         ""; > = 0.7;
 uniform float EFX_Dust_Mote_RadiusMin < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Radius Min"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The minimum per-mote radius (as a fraction of the cell):\n"
@@ -496,11 +493,11 @@ uniform int EFX_Dust_Mote_SpriteLifecycleHeader < ui_type = "radio"; ui_category
         "lifecycle envelope.\n"
         ""; > = 0;
 uniform bool EFX_Dust_Mote_UseSpriteTexture < ui_category = "Dust Mote"; ui_label = "Use Sprite Texture"; ui_tooltip =
-        "Renders each accepted mote through the shared 4x4 dust\n"
-        "sprite sheet (soft irregular particle silhouettes) instead\n"
-        "of the procedural radial falloff. Costs one texture fetch\n"
-        "per accepted mote step.\n"
-        ""; > = false;
+        "Uses the shared 4x4 atlas as a real alpha coverage mask for\n"
+        "the particle silhouette and extinction, with its RGB as a\n"
+        "subtle albedo tint. UVs are inset by half a tile texel to\n"
+        "prevent bilinear filtering from bleeding across atlas cells.\n"
+        ""; > = true;
 uniform bool EFX_Dust_Mote_LifecycleEnable < ui_category = "Dust Mote"; ui_label = "Enable Lifecycle"; ui_tooltip =
         "The production mote spawn/hold/fade envelope: each mote\n"
         "cell carries a deterministic spawn time derived from its\n"
@@ -520,8 +517,9 @@ uniform float EFX_Dust_Mote_SpawnRate < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
         "spawns.\n"
         ""; > = 0.7;
 uniform float EFX_Dust_Mote_FadeDuration < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Fade Duration"; ui_min = 0.05; ui_max = 3.0; ui_step = 0.05; ui_tooltip =
-        "The fade-in and fade-out duration inside each lifecycle\n"
-        "cycle (the hold time is the remainder).\n"
+        "Smooth fade-in and fade-out duration. Each fade is clamped to\n"
+        "half the alive window so short duty cycles can still reach\n"
+        "full opacity before the particle fades out.\n"
         ""; > = 0.8;
 
 // ===========================================================================
@@ -539,14 +537,13 @@ uniform float EFX_Dust_Mote_Scattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "the motes glow from scattered scene light. Higher values\n"
         "produce brighter particles; 0 = the motes are dark (only\n"
         "extinction, no glow).\n"
-        ""; > = 0.0;
+        ""; > = 0.75;
 
 uniform float EFX_Dust_Mote_BrightnessThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Brightness Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The scene luminance threshold that illuminates the motes:\n"
-        "scene pixels brighter than this threshold light the\n"
-        "particles up (the brightness gate that concentrates motes\n"
-        "around light shafts and lowers their acceptance threshold\n"
-        "there).\n"
+        "brighter scene pixels increase particle scattering and\n"
+        "glint response. This affects lighting only; particle count\n"
+        "and size remain independent of local screen brightness.\n"
         ""; > = 0.65;
 
 uniform float EFX_Dust_Mote_LightResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Luminance Response"; ui_min = 0.0; ui_max = 3.0; ui_step = 0.01; ui_tooltip =
@@ -565,12 +562,11 @@ uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         ""; > = 1.0;
 
 uniform float EFX_Dust_Mote_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
-        "The Henyey-Greenstein phase function asymmetry of the\n"
-        "motes' light response. Positive values produce\n"
-        "forward-scattering; negative values back-scattering; 0 =\n"
-        "isotropic. The Ray Tracing layer's phase-shaped\n"
-        "implementations fold the average of both elements'\n"
-        "asymmetries into their phase response.\n"
+        "Controls the dual-lobe HG-inspired response used for mote\n"
+        "scattering. Positive values emphasize the forward lobe;\n"
+        "negative values emphasize the reverse lobe; 0 is isotropic.\n"
+        "The image-space light estimate uses a luminance proxy, not\n"
+        "a reconstructed world-space light direction.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_GlintThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Glint Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
@@ -584,18 +580,16 @@ uniform float EFX_Dust_Mote_GlintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category 
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_LightEmission < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Light Emission"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Scales the mote element's radiance contribution\n"
-        "independently of the shared scattering intensity (the\n"
-        "motes carry their own emission control because they read\n"
-        "as light-catching particles rather than a bulk medium).\n"
-        ""; > = 0.0;
+        "Adds a restrained particle self-emission term independently\n"
+        "of scene-light scattering. Keep this low for natural dust;\n"
+        "higher values make particles visibly emissive.\n"
+        ""; > = 0.15;
 
 uniform float EFX_Dust_Mote_Visibility < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Visibility"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Gain on the motes' in-scattered radiance, applied after\n"
-        "the extinction: higher values make the particles glow\n"
-        "brighter (a bright, dense-air read), lower values leave\n"
-        "faint dust, 0 leaves only the extinction (dark motes).\n"
-        ""; > = 0.0;
+        "Gain on the motes' in-scattered radiance after extinction.\n"
+        "Lower values produce faint particles; 0 deliberately\n"
+        "leaves only particulate extinction.\n"
+        ""; > = 1.0;
 
 uniform int EFX_Dust_Mote_ColorHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1076,7 +1070,7 @@ sampler EFX_Dust_MoteSampler { Texture = EFX_Dust_MoteTex; MinFilter = Linear; M
 static const float  EFX_DUST_MOTE_CONTRIBUTION_SCALE   = 0.5;
 static const float3 EFX_DUST_GLINT_TINT                = float3(1.0, 0.95, 0.85);
 static const float  EFX_DUST_GLINT_TINT_AMOUNT         = 0.3;
-static const float  EFX_DUST_MOTE_SHAPE_VARIATION      = 0.2;
+static const float  EFX_DUST_MOTE_SHAPE_VARIATION      = 0.55;
 static const float  EFX_DUST_MOTE_FIELD_ADVECTION_SCALE = 0.35;
 
 // ===========================================================================
@@ -1120,122 +1114,165 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
 }
 
 // ===========================================================================
-// Element: Mote Density (particle size + particle count)
+// Mote-specific dual-lobe phase response. The available light estimate is
+// screen-space luminance rather than a world-space light vector, so this is
+// deliberately a bounded approximation rather than a claim of full angular
+// light transport. The weaker reverse lobe preserves a backscatter cue
+// missing from a single forward HG lobe without changing the isotropic case.
+float EFX_Dust_MotePhaseResponse(float luminance, float response, float asymmetry)
+{
+    const float g = clamp(asymmetry, -0.85, 0.85);
+    [flatten] if (abs(g) <= 1.0e-4)
+        return response;
+
+    const float cosTheta = clamp(luminance * 2.0 - 1.0, -1.0, 1.0);
+    const float forwardPhase = EFX_VCore_HGPhase(cosTheta, g);
+    const float reversePhase = EFX_VCore_HGPhase(cosTheta, -0.35 * abs(g));
+    const float dualLobePhase = lerp(reversePhase, forwardPhase, 0.82);
+    return response * lerp(1.0, dualLobePhase * 0.25, saturate(abs(g)));
+}
+
+// ===========================================================================
+// Element: Mote Density (stable three-dimensional particles)
 //
-// The dust mote density at a view-space position. The mote is rendered as
-// a smooth radial falloff (or the sprite texture when enabled) at a hash-
-// based cell position. The density is gated by:
-//   - the Mote Count response: the per-cell acceptance threshold is
-//     modulated by the scene brightness (brighter scene areas get a lower
-//     threshold -> more motes). The threshold is also gated by the scene
-//     luminance adaptation.
-//   - the Mote Size response: the per-mote size is modulated by the
-//     atmospheric perspective (motes shrink with depth), the per-mote
-//     cell hash (the heritage shape variation) and the scene brightness
-//     (brighter scene areas get larger motes, simulating the glint bloom).
-//   - the Mote Lifecycle (spawn/hold/fade envelope over the cell's
-//     deterministic lifetime).
-//   - the Mote 3D Wander (per-cell decorrelated drift around the anchor).
+// Each occupied hash cell contains one persistent particle. A separate
+// deterministic shape hash selects a rounded grain, flattened flake, elongated
+// fiber or broad soft mote, plus its orientation, size and atlas tile. The
+// distance field is genuinely three-dimensional; its low-amplitude smooth
+// edge warp avoids identical procedural spheres without introducing noisy
+// high-frequency grain. Scene luminance affects lighting, never occupancy,
+// particle size, or the particle's volume-space silhouette.
 //
-// Shape Variation changes each mote's horizontal width around a neutral
-// ratio of 1.0. With the shipped 0.2 factor, the hash-derived ratio spans
-// approximately 0.9 to 1.1 before the positive safety floor.
-//
-// Returns the mote density in [0,1] and the sprite texture UV (when the
-// mote is accepted) through moteTexUV. The moteTexUV is zero when the
-// mote is rejected.
+// The sprite atlas UV is generated from the particle's local XY footprint.
+// Its alpha is sampled by the caller and multiplies density before both
+// Beer-Lambert extinction and in-scattering; RGB is used as a subtle albedo.
 // ===========================================================================
 float EFX_Dust_MoteDensity(float3 pos, float moteSize,
-                           float brightGate, float sceneLumaAdapt,
                            float timeSeconds,
                            out float2 moteTexUV,
                            out float moteDebug)
 {
     moteTexUV = 0.0;
     moteDebug = 0.0;
-    float3 p = pos;
-    float3 cell = floor(p / moteSize);
-    float3 localPos = frac(p / moteSize);
-    float3 cellHash = EFX_VCore_Hash33(cell * 17.0);
 
-    // Mote Count response: the per-cell acceptance threshold is modulated
-    // by the scene brightness (brighter -> lower threshold -> more motes),
-    // the scene luminance adaptation (dark scenes -> higher threshold ->
-    // fewer motes) and the cell hash (per-cell randomness so the mote
-    // distribution is organic, not a uniform grid).
-    float effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);
-    effectiveThreshold = lerp(effectiveThreshold, effectiveThreshold * 0.5, brightGate);
-    effectiveThreshold *= lerp(1.5, 0.5, saturate(sceneLumaAdapt));
+    const float safeMoteSize = max(moteSize, 0.1);
+    const float3 cell = floor(pos / safeMoteSize);
+    const float3 localPos = frac(pos / safeMoteSize);
+    const float3 cellHash = EFX_VCore_Hash33(cell * 17.0);
+
+    // Particle distribution is a property of the volume field, not of the
+    // currently displayed pixel's luminance. Keep the threshold stable while
+    // light response is evaluated separately in the march.
+    const float effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);
     [flatten] if (cellHash.x < effectiveThreshold)
         return 0.0;
 
-    // Mote Lifecycle: the production mote spawn/drift/fade technique. Each
-    // mote cell carries a deterministic spawn time derived from its hash
-    // (cellHash.z), and the mote's age within its lifetime determines a
-    // fade-in / hold / fade-out envelope. The lifecycle is decorrelated per
-    // cell so individual motes fade in and out independently.
+    // Decorrelate morphology and sprite selection from lifecycle phase and
+    // occupancy so neighboring cells do not share the same particle profile.
+    const float3 shapeHash = EFX_VCore_Hash33(
+        cell * 17.0 + float3(17.17, 31.41, 47.23));
+
     float lifecycleOpacity = 1.0;
     [flatten] if (EFX_Dust_Mote_LifecycleEnable)
     {
-        lifecycleOpacity = EFX_VCore_MoteLifecycleOpacity(cellHash.z, timeSeconds,
-                                                          EFX_Dust_Mote_Lifetime,
-                                                          EFX_Dust_Mote_SpawnRate,
-                                                          EFX_Dust_Mote_FadeDuration);
+        lifecycleOpacity = EFX_VCore_MoteLifecycleOpacity(
+            cellHash.z, timeSeconds, EFX_Dust_Mote_Lifetime,
+            EFX_Dust_Mote_SpawnRate, EFX_Dust_Mote_FadeDuration);
         [flatten] if (lifecycleOpacity <= 0.0)
             return 0.0;
     }
 
-    // Mote 3D Wander: each mote drifts around its cell anchor in view space
-    // with a per-cell decorrelated phase, so motes occupy real space instead
-    // of sliding on the hash lattice. The lateral (x/y) wander shifts the
-    // mote across its cell; the depth (z) wander modulates the mote's
-    // apparent size, reading as motes drifting toward and away from the
-    // camera. The cell assignment itself is untouched, so motes never pop
-    // between cells.
+    // Each mote follows a deterministic smooth 3D trajectory. Time is not
+    // randomized per frame, so paused/static frames do not gain shimmer.
     float3 moteCenter = cellHash;
-    float wanderAmp = max(EFX_Dust_Mote_Wander, 0.0) * moteSize * 0.5;
-    float wanderZ = 0.0;
+    const float wanderAmp = max(EFX_Dust_Mote_Wander, 0.0) * safeMoteSize * 0.5;
     if (wanderAmp > 0.0)
     {
         const float wt = timeSeconds * max(EFX_Dust_Mote_WanderSpeed, 0.0);
         const float3 phase = cellHash * 6.2831853;
-        float3 wander = wanderAmp * float3(
-            sin(wt * 0.9 + phase.x) * cos(wt * 0.23 + phase.y),
-            sin(wt * 0.7 + phase.y) * cos(wt * 0.31 + phase.z),
-            sin(wt * 0.5 + phase.z) * cos(wt * 0.17 + phase.x));
-        moteCenter += wander.xy / max(moteSize, EFX_EPSILON);
-        wanderZ = wander.z;
+        const float3 wander = wanderAmp * float3(
+            sin(wt * 0.73 + phase.x) * cos(wt * 0.19 + phase.y),
+            sin(wt * 0.51 + phase.y) * cos(wt * 0.27 + phase.z),
+            sin(wt * 0.37 + phase.z) * cos(wt * 0.13 + phase.x));
+        moteCenter += wander / safeMoteSize;
     }
-    float3 delta = localPos - moteCenter;
-    // Shape Variation pair's shipped 1.0 +-(0.2 * 0.5) operating point).
-    float effectiveWidthRatio = 1.0 + (cellHash.x - 0.5) * EFX_DUST_MOTE_SHAPE_VARIATION;
-    effectiveWidthRatio = max(effectiveWidthRatio, 0.001);
-    float2 shapedDelta = float2(delta.x / effectiveWidthRatio, delta.y);
-    float dist = length(shapedDelta);
 
-    // Mote Size response: the per-mote radius is modulated by the per-cell
-    // hash (random variation) and the scene brightness (brighter scene
-    // areas get larger motes, simulating the glint bloom on illuminated
-    // particles).
-    float moteRadius = saturate(EFX_Dust_Mote_RadiusMin) + cellHash.y * saturate(EFX_Dust_Mote_RadiusVar);
-    moteRadius *= lerp(1.0, 1.5, brightGate);
-    // The wander's depth (z) component breathes the mote's apparent radius,
-    // so the 3D wander reads as motes drifting toward and away from the
-    // camera rather than pure lateral motion.
-    moteRadius *= 1.0 + 0.35 * wanderZ / max(moteSize, EFX_EPSILON);
+    const float3 delta = localPos - moteCenter;
+    const float shapeClass = floor(shapeHash.x * 4.0);
+    float3 shapeAxis = float3(1.0, 0.90, 0.95);
+    float classRadiusScale = 0.82;
+    if (shapeClass < 0.5)
+    {
+        // Fine rounded grain.
+        shapeAxis = float3(1.0, 0.92, 1.05);
+        classRadiusScale = 0.78;
+    }
+    else if (shapeClass < 1.5)
+    {
+        // A thin, flattened flake.
+        shapeAxis = float3(1.18, 0.92, 0.72);
+        classRadiusScale = 0.88;
+    }
+    else if (shapeClass < 2.5)
+    {
+        // A narrow fiber, randomly oriented in the image plane.
+        shapeAxis = float3(0.54, 1.42, 0.82);
+        classRadiusScale = 0.78;
+    }
+    else
+    {
+        // A larger, softer dust mote.
+        shapeAxis = float3(1.22, 1.06, 0.92);
+        classRadiusScale = 1.08;
+    }
 
-    [flatten] if (dist > moteRadius)
+    const float rotation = shapeHash.y * 6.2831853;
+    const float rotationSin = sin(rotation);
+    const float rotationCos = cos(rotation);
+    const float2 rotatedDelta = float2(
+        delta.x * rotationCos - delta.y * rotationSin,
+        delta.x * rotationSin + delta.y * rotationCos);
+
+    // Keep the shape variation hash-stable and smooth. Radius is clamped to
+    // the cell scale so it cannot become numerically unbounded.
+    shapeAxis.x *= max(
+        1.0 + (shapeHash.y - 0.5) * EFX_DUST_MOTE_SHAPE_VARIATION, 0.25);
+    const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
+                           + shapeHash.z * saturate(EFX_Dust_Mote_RadiusVar);
+    const float moteRadius = clamp(
+        radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale,
+        0.08, 0.48);
+
+    const float3 scaledDelta = float3(
+        rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
+        rotatedDelta.y / max(moteRadius * shapeAxis.y, EFX_EPSILON),
+        delta.z / max(moteRadius * shapeAxis.z, EFX_EPSILON));
+    const float distanceToSurface = length(scaledDelta);
+    const float edgeWarp = 1.0 + 0.035
+        * sin(scaledDelta.x * 2.4 + shapeHash.y * 6.2831853)
+        * sin(scaledDelta.y * 2.1 + shapeHash.z * 6.2831853);
+    const float normalizedDistance = distanceToSurface / max(edgeWarp, 0.90);
+    [flatten] if (normalizedDistance >= 1.0)
         return 0.0;
-    float falloff = 1.0 - dist / max(moteRadius, EFX_EPSILON);
-    float density = falloff * falloff;
-    // Apply the lifecycle opacity to the mote density so the mote fades
-    // in and out over its lifetime.
-    density *= lifecycleOpacity;
-    float spriteIndex = floor(cellHash.z * 16.0);
-    float spriteRow = floor(spriteIndex * 0.25);
-    float spriteCol = spriteIndex - spriteRow * 4.0;
-    float2 localUV = (shapedDelta / max(moteRadius, EFX_EPSILON)) * 0.5 + 0.5;
-    moteTexUV = (localUV / 4.0) + float2(spriteCol, spriteRow) / 4.0;
+
+    // A broad interior and a smooth rim avoid a hard binary particle edge.
+    // The sprite alpha below adds a separate irregular coverage profile.
+    const float falloff = 1.0 - smoothstep(0.58, 1.0, normalizedDistance);
+    const float density = falloff * falloff * lifecycleOpacity;
+
+    const float2 localUV = float2(
+        rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
+        rotatedDelta.y / max(moteRadius * shapeAxis.y, EFX_EPSILON)) * 0.5 + 0.5;
+    const float spriteIndex = floor(shapeHash.z * 16.0);
+    const float spriteRow = floor(spriteIndex * 0.25);
+    const float spriteCol = spriteIndex - spriteRow * 4.0;
+
+    // The 256x256 atlas has 64x64 tiles. Insetting by half a tile texel
+    // keeps bilinear taps inside the chosen cell, avoiding adjacent-tile bleed.
+    const float moteAtlasInset = 1.0 / 128.0;
+    const float2 insetUV = lerp(moteAtlasInset, 1.0 - moteAtlasInset,
+                                saturate(localUV));
+    moteTexUV = insetUV * 0.25 + float2(spriteCol, spriteRow) * 0.25;
     moteDebug = saturate(density);
     return max(density, 0.0);
 }
@@ -1602,9 +1639,26 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // Quality-scaled march step count.
     int requestedSteps = (quality == 0) ? 8 : (quality == 1 ? 12 : (quality == 2 ? 16 : 20));
     int stepCount = requestedSteps;
+    if (moteStrength > 0.0 && moteDensity > 0.0)
+    {
+        const float nearSizeScale = max(EFX_Dust_Mote_NearSize, 0.25);
+        const float farSizeScale = max(EFX_Dust_Mote_FarSize, 0.25);
+        const float smallestDepthScale = lerp(
+            nearSizeScale, min(nearSizeScale, farSizeScale),
+            saturate(atmosphericPerspective));
+        const float smallestMoteCell = max(
+            max(EFX_Dust_Mote_Size, 0.1) * smallestDepthScale, 0.1);
+        const float tierStepScale = lerp(0.48, 0.32,
+                                         saturate((float)quality / 3.0));
+        const float targetMoteStep = max(smallestMoteCell * tierStepScale, 0.75);
+        const int moteCoverageSteps = min(
+            int(ceil(marchDistance / targetMoteStep)), 32);
+        stepCount = max(requestedSteps, moteCoverageSteps);
+    }
 
-    // No temporal jitter (single-pass estimate + composite): the march samples
-    // the midpoint of each stride, so no per-step jitter term exists (the
+    // The deterministic per-pixel spatial offset below breaks regular march
+    // bands. There is deliberately no frame-random temporal jitter: without a
+    // validated history reprojection path it would make stationary motes shimmer.
 
     // ---- Independent transmittances per element (no-interference contract) ----
     // The haze and mote elements maintain fully independent transmittances:
@@ -1640,7 +1694,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     [flatten] if (moteStrength > 0.0)
     {
         moteBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold), EFX_Dust_Mote_LightingContrast);
-        moteLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
+        moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
             EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast),
             EFX_Dust_Mote_Anisotropy);
     }
@@ -1726,6 +1780,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
         float hazeD = 0.0;
         float moteD = 0.0;
         float2 moteTexUV = 0.0;
+        float4 moteSpriteSample = float4(1.0, 1.0, 1.0, 1.0);
         float stepHazeDebug = 0.0;
         float stepMoteDebug = 0.0;
 
@@ -1753,11 +1808,16 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
             float moteSizeFade = lerp(EFX_Dust_Mote_NearSize, EFX_Dust_Mote_FarSize, saturate(depthRatio * atmosphericPerspective));
             float effectiveMoteSize = max(EFX_Dust_Mote_Size, 0.1) * moteSizeFade;
             moteD = EFX_Dust_MoteDensity(motePos, effectiveMoteSize,
-                moteBrightGate, sceneLumaAdapt,
-                timeSeconds,
-                moteTexUV, stepMoteDebug);
-            // Scene luminance adaptation for motes.
-            moteD *= sceneLumaAdapt;
+                timeSeconds, moteTexUV, stepMoteDebug);
+            // Atlas alpha is actual particle coverage, so it masks the
+            // density before Beer-Lambert extinction and radiance integrate it.
+            [branch] if (EFX_Dust_Mote_UseSpriteTexture && moteD > 0.0)
+            {
+                moteSpriteSample = tex2Dlod(
+                    EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
+                moteD *= saturate(moteSpriteSample.a);
+                stepMoteDebug = saturate(moteD);
+            }
             moteDensityDebug = max(moteDensityDebug, stepMoteDebug);
         }
 
@@ -1793,15 +1853,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
             // The glint chain (moteGlint/glintBoost/moteGlintColor) is hoisted
             // above the march (loop-invariant: it depends only on the pixel's
             // luminance and uniforms).
-            float3 moteLightColor = moteGlintColor;
-            // Uniform-coherent guard (the default-off toggle): the sprite
-            // fetch is skipped entirely while the procedural radial falloff
-            // is selected.
-            if (EFX_Dust_Mote_UseSpriteTexture)
-            {
-                float4 moteTex = tex2Dlod(EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
-                moteLightColor *= moteTex.rgb;
-            }
+            // Sprite RGB is a restrained albedo tint; its alpha has already
+            // shaped the density and extinction before this radiance block.
+            const float3 moteLightColor = moteGlintColor * moteSpriteSample.rgb;
             // Mote light emission control (hoisted above the march).
             float moteSigma = moteContribution * moteExtinctionCoef;
             float moteStepT = EFX_VCore_StepTransmittance(moteSigma, stepLen);
@@ -1809,7 +1863,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
             // Accumulate the sprite/glint emission without the mote palette.
             // The composite applies moteColor once, while moteGlintColor
             // modulates the emission from neutral white toward a warm tint.
-            moteRadiance += moteMidT * (moteLightColor * (moteLightResponseVal * moteScatteringCoef * glintBoost)) * moteContribution * moteLightEmission * radianceStepWeight;
+            moteRadiance += moteMidT * moteLightColor
+                * (moteLightResponseVal * moteScatteringCoef + moteLightEmission)
+                * glintBoost * moteContribution * radianceStepWeight;
             moteTransmittance *= moteStepT;
         }
     }
