@@ -47,7 +47,12 @@ resolve and HDR composite math.
 struct EFX_LightShaft_Settings
 {
     float curveStops;
-    float nearDepthFloor;
+    float shaftNearDepthFloor;
+    float highlightNearDepthFloor;
+    int highlightQuality;
+    float highlightPixelScale;
+    float highlightDepthSensitivity;
+    float highlightSurfaceResponse;
 
     float highlightStrength;
     float highlightResponse;
@@ -272,6 +277,19 @@ float EFX_LightShaft_PathOcclusion(float2 uv,
     return saturate(blockedSum / max(weightSum, EFX_EPSILON));
 }
 
+float EFX_LightShaft_TemporalEdgeConfidence(float centerDepth,
+                                             float4 neighborDepths,
+                                             float depthThreshold)
+{
+    const float edgeDelta = max(
+        max(abs(centerDepth - neighborDepths.x),
+            abs(centerDepth - neighborDepths.y)),
+        max(abs(centerDepth - neighborDepths.z),
+            abs(centerDepth - neighborDepths.w)));
+    const float threshold = max(depthThreshold, 1.0e-4);
+    return 1.0 - smoothstep(threshold * 0.5, threshold * 2.0, edgeDelta);
+}
+
 float4 EFX_LightShaft_TemporalResolve(float4 current,
                                       float4 history,
                                       float3 neighborhoodMin,
@@ -342,46 +360,58 @@ float3 EFX_LightShaft_ResolveField(
     shaft *= lerp(1.0.xxx, normalizedTint, saturate(settings.tintStrength));
 
     const float shaftDepthGate = EFX_LightShaft_NearDepthGate(
-        pixelDepth, settings.nearDepthFloor);
+        pixelDepth, settings.shaftNearDepthFloor);
+    const float highlightDepthGate = EFX_LightShaft_NearDepthGate(
+        pixelDepth, settings.highlightNearDepthFloor);
+    shaft *= shaftDepthGate;
 
-    if (abs(settings.anisotropy) > 1.0e-5 || settings.extinction > 0.0)
+    float tanV = 1.0;
+    float tanH = 1.0;
+    float3 receiverPosition = 0.0.xxx;
+    float3 sourcePosition = 0.0.xxx;
+    float3 directionToSource = float3(0.0, 0.0, -1.0);
+    float pathLength = 0.0;
+    float cosTheta = 1.0;
+    if (abs(settings.anisotropy) > 1.0e-5
+        || settings.extinction > 0.0
+        || settings.highlightSurfaceResponse > 0.0)
     {
-        float tanV, tanH;
         EFX_CameraProjection_TangentPair(
             settings.frameworkActive, settings.frameworkFov,
             settings.fovSource, settings.customFov, settings.fovAxis,
             tanV, tanH);
-        const float3 receiverPosition = float3(
+        receiverPosition = float3(
             (uv.x * 2.0 - 1.0) * tanH * pixelDepth,
             (1.0 - uv.y * 2.0) * tanV * pixelDepth,
             pixelDepth);
-        const float3 sourcePosition = float3(
+        sourcePosition = float3(
             (lightUV.x * 2.0 - 1.0) * tanH * sourceDepth,
             (1.0 - lightUV.y * 2.0) * tanV * sourceDepth,
             sourceDepth);
         const float3 towardCamera = -receiverPosition
             * rsqrt(max(dot(receiverPosition, receiverPosition), 1.0e-12));
-        const float3 incomingLight = receiverPosition - sourcePosition;
-        const float3 incomingDirection = incomingLight
-            * rsqrt(max(dot(incomingLight, incomingLight), 1.0e-12));
-        const float cosTheta = dot(incomingDirection, towardCamera);
-
+        const float3 lightToReceiver = receiverPosition - sourcePosition;
+        const float lightToReceiverLengthSquared = dot(lightToReceiver, lightToReceiver);
+        directionToSource = (lightToReceiverLengthSquared > 1.0e-12)
+            ? -lightToReceiver * rsqrt(lightToReceiverLengthSquared)
+            : float3(0.0, 0.0, -1.0);
+        pathLength = sqrt(max(lightToReceiverLengthSquared, 0.0));
+        cosTheta = dot(-directionToSource, towardCamera);
         if (abs(settings.anisotropy) > 1.0e-5)
             shaft *= EFX_LightShaft_HGPhaseRatio(cosTheta, settings.anisotropy);
         if (settings.extinction > 0.0)
-        {
-            const float pathLength = length(sourcePosition - receiverPosition);
             shaft *= exp2(-max(settings.extinction, 0.0)
                           * pathLength * 1.44269504);
-        }
     }
 
-    if (settings.highlightStrength > 0.0)
+    if (settings.highlightStrength > 0.0 || settings.highlightBloom > 0.0)
     {
         const EFX_Highlight_EdgeSample edgeSample = EFX_Highlight_SampleEdge(
             uv, pixelDepth, settings.highlightSpread,
             settings.highlightThickness, settings.highlightBlur,
-            settings.highlightBloom);
+            settings.highlightBloom, settings.highlightQuality,
+            settings.highlightSurfaceResponse, tanV, tanH,
+            settings.highlightPixelScale);
         if (edgeSample.magnitude > 0.0 || edgeSample.bloomMagnitude > 0.0)
         {
             float boostModulation = 1.0;
@@ -404,8 +434,10 @@ float3 EFX_LightShaft_ResolveField(
                 edgeSample.occluderSide, settings.highlightOcclusion,
                 settings.highlightGloss,
                 edgeSample.bloomMagnitude, settings.highlightBloom,
-                settings.highlightThreshold);
-            shaft *= 1.0 + (highlightBoost - 1.0) * shaftDepthGate;
+                settings.highlightThreshold, settings.highlightDepthSensitivity,
+                edgeSample.viewNormal, directionToSource,
+                settings.highlightSurfaceResponse);
+            shaft *= 1.0 + (highlightBoost - 1.0) * highlightDepthGate;
         }
     }
 

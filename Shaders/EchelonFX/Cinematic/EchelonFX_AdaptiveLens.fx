@@ -541,7 +541,7 @@ uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "tint. 0 disables tinting."; > = 0.0;
 
 uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Minimum scene luminance for source tracking and the optional shaft bright-pass.\n"
+        "Minimum scene luminance for source tracking and shaft bright-pass.\n"
         "Higher values reject midtones and favour intense lights."; > = 0.75;
 uniform float EFX_AL_ShaftSourceKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Softens source tracking and shaft extraction around the threshold.\n"
@@ -594,11 +594,10 @@ uniform float EFX_AL_ShaftCustomFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Len
 uniform int EFX_AL_ShaftFOVAxis < ui_category = "Lens Flare"; ui_label = "Shaft Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Selects the local custom FOV axis. Framework FOV is always\n"
         "vertical."; > = 0;
-uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Depth floor for the optional occluder-edge highlight boost.\n"
-        "Pixels nearer than this normalized linear depth do not receive\n"
-        "the extra silhouette response. Base diffuse shafts are unchanged;\n"
-        "0 disables the depth floor."; > = 0.0;
+uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Suppresses only the optional silhouette highlight on pixels\n"
+        "nearer than this normalized linear-depth floor. Base diffuse\n"
+        "shafts remain unchanged; 0 disables the floor."; > = 0.0;
 
 uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the Shaft Depth Occlusion gather, in\n"
@@ -644,59 +643,51 @@ uniform float EFX_AL_ShaftHighlightDepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "(bias + falloff), so the highlights fade to zero over\n"
         "exactly this depth span."; > = 1.0;
 
-uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Spread"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Extends the highlight radius around occluder boundaries\n"
-        "(simulating sub-surface scattering: the light bleeds\n"
-        "outward from the sharp occluder edge into a wider halo).\n"
-        "At 0 (the default) the highlight is tight (a 1-pixel\n"
-        "cross-Sobel edge); higher values widen the depth-edge\n"
-        "detection kernel so the highlight extends farther around\n"
-        "the occluder's silhouette."; > = 0.0;
+uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales the depth-edge detection footprint from one to three\n"
+        "full-resolution pixels. Larger values detect broader\n"
+        "silhouettes; this is a screen-space radius."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+uniform float EFX_AL_ShaftHighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Band Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Dilates the shaft-highlight band outward from the\n"
-        "occluder's silhouette (the sub-surface-scatter band\n"
-        "width): a second, wider depth-edge cross is max'd into the\n"
-        "detection, so the full-strength highlight extends up to 3x\n"
-        "farther around the occluder while the base cross keeps the\n"
-        "crisp detection."; > = 0.0;
+        "occluder's silhouette: a second, wider depth-edge cross is\n"
+        "max'd into the base response to extend the band up to 3x\n"
+        "farther while preserving the original narrow edge."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Scattering"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Softens the highlight edges (SSS-like diffusion) by\n"
-        "widening the edge-detection transition. At 0 (the default)\n"
-        "the highlight has a hard step; higher values apply a\n"
-        "smoothstep with a wider transition so the highlight\n"
-        "feathers smoothly into the surrounding shaft."; > = 0.0;
+uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Feathers the detected edge response into the surrounding\n"
+        "shaft field. This changes the intensity ramp, not the\n"
+        "depth-sampling radius."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette the shaft\n"
-        "highlights land on (how the highlight interacts with the\n"
-        "object's edge and the surrounding environment). 0.5 (the\n"
-        "default) keeps the default both-sides band\n"
-        "(bit-identical)."; > = 0.5;
+uniform float EFX_AL_ShaftHighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Side Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Selects the receiving side: 0 favors the far/background\n"
+        "side, 0.5 keeps both sides, and 1 favors the near/occluder\n"
+        "side."; > = 0.5;
 
-uniform float EFX_AL_ShaftHighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of the shaft highlights: 0.5 (the\n"
-        "default) is the neutral linear concentration\n"
-        "(bit-identical); 1.0 tightens the concentration into\n"
-        "tight, glossy specular beads at the strongest depth edges\n"
-        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
-        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
+uniform float EFX_AL_ShaftHighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Concentration"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Concentrates the detected edge response. 0 broadens the\n"
+        "response, 0.5 is linear, and 1 concentrates energy near\n"
+        "the strongest detected depth edges."; > = 0.5;
 
-uniform float EFX_AL_ShaftHighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The highlight's independent BLOOM lobe: a wide, soft\n"
-        "secondary glow AROUND the main highlight band, simulating\n"
-        "the highlight's light bouncing off the surface and\n"
-        "illuminating its surroundings (bounced surface lighting /\n"
-        "light wrap)."; > = 0.0;
+uniform float EFX_AL_ShaftHighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Secondary Edge Glow"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls a separate, wide depth-edge glow around the main\n"
+        "band. It can remain visible when Shaft Highlights is 0;\n"
+        "this is not a screen-wide optical bloom pass."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The highlight band's independent spatial BLUR: a diagonal\n"
-        "ring (up to 3x the detection radius) is averaged with the\n"
-        "axial edge response (the 8-neighbor isotropic mean), so\n"
-        "the band diffuses like light scattered through a frosted\n"
-        "medium - the peak softens and the extent widens (the\n"
-        "sub-surface diffusion read)."; > = 0.0;
+uniform float EFX_AL_ShaftHighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Softening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the base depth-edge response with diagonal samples.\n"
+        "The separate Thickness contribution is retained while the\n"
+        "base edge is softened."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightDepthSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Depth Noise Rejection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects small depth-gradient changes relative to receiver\n"
+        "depth. Higher values suppress quantization noise around\n"
+        "flat surfaces; 0 preserves the full measured response."; > = 0.25;
+
+uniform float EFX_AL_ShaftHighlightSurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Light-Facing Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Weights edge highlights by the depth-reconstructed surface\n"
+        "normal facing the tracked flare source. 0 disables normal\n"
+        "reconstruction; higher values favor source-facing surfaces."; > = 0.0;
 
 uniform int EFX_AL_FlareGhostHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Ghost Flares"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -991,21 +982,16 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // survive deeper into the scene. Granular pair with the bias: the bias sets
 // WHERE the fade starts, the falloff sets HOW LONG it takes.
 
-// Shaft Highlight Spread extends the highlight radius around
-// occluder boundaries (simulating sub-surface scattering — the light bleeds
-// outward from the sharp occluder edge into a wider halo). At 0 (the
-// default) the highlight is tight (the verbatim 1-pixel cross-Sobel edge);
-// higher values widen the depth-edge detection kernel so the highlight
-// extends farther around the occluder's silhouette. Independent of the
-// highlight's magnitude (Shaft Highlights) and softness (Shaft Highlight
-// Scattering).
+// Edge Detection Radius widens the screen-space depth footprint around
+// occluder boundaries. At 0 the highlight uses the one-pixel axial edge
+// response; higher values sample farther from the receiver to detect broader
+// silhouettes. This changes detection reach, not physical subsurface
+// transport or the intensity ramp.
 
-// Shaft Highlight Scattering softens the highlight edges
-// (SSS-like diffusion) by widening the edge-detection transition. At 0 (the
-// default) the highlight has a hard step (the verbatim saturate(edgeMag*20)
-// form — bit-identical); higher values apply a smoothstep with a wider
-// transition so the highlight feathers smoothly into the surrounding shaft.
-// Only active when Shaft Highlights > 0.
+// Edge Feathering changes the intensity-domain transition after edge
+// detection. At 0 the response uses the original linear saturate(edge*20)
+// ramp; higher values widen the smoothstep transition into the shaft field.
+// It does not change the sampling radius or simulate material scattering.
 
 // Shaft Response: how strongly the OBJECT-BLOCKING light tracking rays
 // (the around-occluder ghosting streaks the Shaft Highlights system boosts)
@@ -1751,7 +1737,12 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
 
     EFX_LightShaft_Settings settings;
     settings.curveStops = EFX_AL_LightShaftCurve;
-    settings.nearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor);
+    settings.shaftNearDepthFloor = 0.0;
+    settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor);
+    settings.highlightQuality = qualityLadder;
+    settings.highlightPixelScale = 2.0;
+    settings.highlightDepthSensitivity = saturate(EFX_AL_ShaftHighlightDepthSensitivity);
+    settings.highlightSurfaceResponse = saturate(EFX_AL_ShaftHighlightSurfaceResponse);
     settings.highlightStrength = saturate(EFX_AL_ShaftClarity);
     settings.highlightResponse = saturate(EFX_AL_ShaftResponse);
     settings.highlightSpread = saturate(EFX_AL_ShaftHighlightSpread);
@@ -3808,20 +3799,23 @@ void EFX_AL_ShaftTemporalPS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
     const float4 history = tex2Dlod(
         EFX_AL_ShaftHistorySampler, float4(previousUV, 0.0, 0.0));
     const float2 halfPixel = ReShade::PixelSize * 2.0;
-    const float3 n1 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord + float2(halfPixel.x, 0.0)), 0.0, 0.0)).rgb;
-    const float3 n2 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord - float2(halfPixel.x, 0.0)), 0.0, 0.0)).rgb;
-    const float3 n3 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord + float2(0.0, halfPixel.y)), 0.0, 0.0)).rgb;
-    const float3 n4 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
-        float4(EFX_ClampUV(texcoord - float2(0.0, halfPixel.y)), 0.0, 0.0)).rgb;
-    const float3 neighborhoodMin = min(current.rgb, min(min(n1, n2), min(n3, n4)));
-    const float3 neighborhoodMax = max(current.rgb, max(max(n1, n2), max(n3, n4)));
+    const float4 n1 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
+        float4(EFX_ClampUV(texcoord + float2(halfPixel.x, 0.0)), 0.0, 0.0));
+    const float4 n2 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
+        float4(EFX_ClampUV(texcoord - float2(halfPixel.x, 0.0)), 0.0, 0.0));
+    const float4 n3 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
+        float4(EFX_ClampUV(texcoord + float2(0.0, halfPixel.y)), 0.0, 0.0));
+    const float4 n4 = tex2Dlod(EFX_AL_ShaftCurrentSampler,
+        float4(EFX_ClampUV(texcoord - float2(0.0, halfPixel.y)), 0.0, 0.0));
+    const float3 neighborhoodMin = min(current.rgb, min(min(n1.rgb, n2.rgb), min(n3.rgb, n4.rgb)));
+    const float3 neighborhoodMax = max(current.rgb, max(max(n1.rgb, n2.rgb), max(n3.rgb, n4.rgb)));
+    const float temporalEdgeConfidence = EFX_LightShaft_TemporalEdgeConfidence(
+        current.a, float4(n1.a, n2.a, n3.a, n4.a),
+        EFX_AL_ShaftTemporalDepthThreshold);
     const float velocityFade = exp2(-EFX_Motion_VelocityPixels(motion) * 0.035);
     temporalOut = EFX_LightShaft_TemporalResolve(
         current, history, neighborhoodMin, neighborhoodMax,
-        EFX_AL_ShaftTemporalWeight * velocityFade,
+        EFX_AL_ShaftTemporalWeight * velocityFade * temporalEdgeConfidence,
         EFX_AL_ShaftTemporalDepthThreshold,
         EFX_Motion_Confidence(motion));
 }

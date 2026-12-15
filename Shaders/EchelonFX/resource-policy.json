@@ -1364,19 +1364,23 @@
       "qualityProfiles": {
         "Performance": {
           "sourceMaskTaps": 1,
-          "shaftZoomTaps": 9
+          "shaftZoomTaps": 9,
+          "highlightBaseDepthSamples": 4
         },
         "Balanced": {
           "sourceMaskTaps": 5,
-          "shaftZoomTaps": 13
+          "shaftZoomTaps": 13,
+          "highlightBaseDepthSamples": 4
         },
         "Quality": {
           "sourceMaskTaps": 9,
-          "shaftZoomTaps": 17
+          "shaftZoomTaps": 17,
+          "highlightBaseDepthSamples": 8
         },
         "Ultra": {
           "sourceMaskTaps": 13,
-          "shaftZoomTaps": 21
+          "shaftZoomTaps": 21,
+          "highlightBaseDepthSamples": 8
         }
       },
       "assets": [
@@ -1512,7 +1516,7 @@
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change). Light shafts now resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist."
+      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass (the Chapman defocus disc that the Chapman chain samples) -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas keeps the 1920x1080 RGBA8 footprint of the retired 2x2 atlas (zero budget change). Light shafts now resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads; no extra textures or passes are allocated. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one."
     },
     {
       "id": "EchelonFX_DepthOfField",
@@ -2021,23 +2025,27 @@
         "3840x2160": 163,
         "7681x4321": 638
       },
-      "notes": "Virtual Lights uses two fixed 3x1 RGBA16F anchor textures for per-light motion-aware world-space positions, plus three persistent effect-specific reservoir histories. Performance, Balanced, Quality and Ultra set each enabled light's base visibility-march budget to 4, 6, 8 or 12 steps. Adaptive Sampling may reduce this budget to a minimum of three steps; it does not change light count or emitted intensity. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The six-pass technique updates anchors, prepares receiver normals, captures the contribution layer, resolves/composites the shared reservoir and stores persistent history. Local grain, chromatic aberration and debanding/dithering are scoped to active light contribution; override-off paths inherit the corresponding Framework full-screen systems. Anchor and reservoir histories are never pooled; shared USRR scratch is accounted once at group level. Per-light Light Shafts reuse the existing visibility march and shared Light Shaft Core; they allocate no additional textures or technique passes. Shaft integration uses 9/13/17/21 taps from Performance through Ultra; Global inherits Framework Quality.",
+      "notes": "Virtual Lights uses two fixed 3x1 RGBA16F anchor textures for per-light motion-aware world-space positions, plus three persistent effect-specific reservoir histories. Performance, Balanced, Quality and Ultra set each enabled light's base visibility-march budget to 4, 6, 8 or 12 steps. Adaptive Sampling may reduce this budget to a minimum of three steps; it does not change light count or emitted intensity. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The six-pass technique updates anchors, prepares receiver normals, captures the contribution layer, resolves/composites the shared reservoir and stores persistent history. Local grain, chromatic aberration and debanding/dithering are scoped to active light contribution; override-off paths inherit the corresponding Framework full-screen systems. Anchor and reservoir histories are never pooled; shared USRR scratch is accounted once at group level. Per-light Light Shafts reuse the existing visibility march and shared Light Shaft Core; they allocate no additional textures or technique passes. Shaft integration uses 9/13/17/21 taps from Performance through Ultra; Global inherits Framework Quality. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads; no extra textures or passes are allocated. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one.",
       "qualityProfiles": {
         "Performance": {
           "perLightMarchSteps": 4,
-          "shaftIntegrationTaps": 9
+          "shaftIntegrationTaps": 9,
+          "highlightBaseDepthSamples": 4
         },
         "Balanced": {
           "perLightMarchSteps": 6,
-          "shaftIntegrationTaps": 13
+          "shaftIntegrationTaps": 13,
+          "highlightBaseDepthSamples": 4
         },
         "Quality": {
           "perLightMarchSteps": 8,
-          "shaftIntegrationTaps": 17
+          "shaftIntegrationTaps": 17,
+          "highlightBaseDepthSamples": 8
         },
         "Ultra": {
           "perLightMarchSteps": 12,
-          "shaftIntegrationTaps": 21
+          "shaftIntegrationTaps": 21,
+          "highlightBaseDepthSamples": 8
         }
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive.",

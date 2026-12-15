@@ -776,6 +776,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftTemporalPS" in lens,
         "Adaptive Lens must consume shared shaft sampling and resolve via half-resolution/temporal passes",
     )
+    highlight_core_path = base / "Core" / "EchelonFX_HighlightCore.fxh"
+    try:
+        highlight_core = strip_comments(highlight_core_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"shared Highlights Core unavailable: {exc}")
+        highlight_core = ""
+    check(
+        "3.0 * (depthTR - depthTL)" in highlight_core
+        and "EFX_Highlight_LoadEdgeCache(" in highlight_core
+        and "dilationContribution * (1.0 - 0.35 * saturate(blur))" in highlight_core
+        and "saturate(spread) <= 0.0" in highlight_core
+        and "(s <= 0.0 && bl <= 0.0)" in highlight_core
+        and "dot(n, l)" in highlight_core,
+        "Shared Highlights Core must provide Scharr edge evidence, pooled samples, non-cancelling dilation, independent bloom and optional surface response",
+    )
     check(
         "struct EFX_LightShaft_Settings" in shaft_core
         and "EFX_LightShaft_QualityTapCount(" in shaft_core
@@ -799,6 +814,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     check(
         "EFX_Highlight_SampleEdge(" in shaft_resolve_body
+        and "settings.highlightQuality" in shaft_resolve_body
+        and "settings.highlightSurfaceResponse" in shaft_resolve_body
         and "EFX_Highlight_BoostFactor(" in shaft_resolve_body
         and "EFX_LightShaft_PathOcclusion(" in shaft_resolve_body
         and "EFX_LightShaft_HGPhaseRatio(" in shaft_resolve_body
@@ -839,7 +856,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Source tracking/history must validate motion, hysteresis and depth",
     )
     check(
-        "EFX_AL_ShaftSourceMode" in lens
+        "EFX_LightShaft_TemporalEdgeConfidence(" in shaft_temporal_body
+        and "float4(n1.a, n2.a, n3.a, n4.a)" in shaft_temporal_body
+        and "temporalEdgeConfidence" in shaft_temporal_body,
+        "Adaptive Lens temporal shaft accumulation must reduce history weight at current-frame depth edges using existing alpha samples",
+    )
+    check(
+        "EFX_AL_ShaftHighlightSurfaceResponse" in lens
+        and "EFX_AL_ShaftHighlightDepthSensitivity" in lens
+        and "settings.highlightQuality = qualityLadder" in shaft_adapter
+        and "settings.highlightSurfaceResponse = saturate(EFX_AL_ShaftHighlightSurfaceResponse)" in shaft_adapter
+        and "settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom)" in shaft_adapter
+        and "settings.highlightStrength = saturate(EFX_AL_ShaftClarity)" in shaft_adapter
+        and "if (settings.highlightStrength > 0.0 || settings.highlightBloom > 0.0)" in shaft_resolve_body
+        and "(s <= 0.0 && bl <= 0.0)" in shaft_core
+        and "settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor)" in shaft_adapter
+        and "settings.highlightPixelScale = 2.0" in shaft_adapter
+        and "settings.shaftNearDepthFloor = 0.0;" in shaft_adapter
+        and "EFX_AL_ShaftSourceMode" in lens
         and "EFX_AL_ShaftManualX" in lens
         and "EFX_AL_ShaftManualY" in lens
         and "EFX_AL_ShaftSourceAssociation" in lens

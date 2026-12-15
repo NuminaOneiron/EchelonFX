@@ -140,7 +140,7 @@ uniform int EFX_VL_Quality <
 // carried by every EchelonFX volumetric lighting effect in the same primary-
 // group position (directly after Quality, before the section headers):
 // Atmospheric Perspective and Scene Luminance Adaptation. Both route through
-// the shared EFX_VCore_ cores in Core/EchelonFX_Common.fxh and both default
+// the shared EFX_VCore_ cores in Core/EchelonFX_HighlightCore.fxh and both default
 // to 0 (bit-identical neutrality).
 
 uniform float EFX_VL_AtmosphericPerspective <
@@ -378,8 +378,8 @@ uniform float EFX_VL_Light1ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "Softens the bright-pass transition to reduce source\n"
         "popping as scene exposure changes."; > = 0.35;
 uniform float EFX_VL_Light1ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Rejects shafts on pixels nearer than this normalized\n"
-        "depth. 0 disables the gate."; > = 0.0;
+        "Suppresses the complete radial shaft field on pixels nearer\n"
+        "than this normalized linear-depth floor. 0 disables it."; > = 0.0;
 uniform float EFX_VL_Light1ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
         "Beer-Lambert attenuation along the reconstructed path.\n"
         "0 disables distance extinction."; > = 0.5;
@@ -403,57 +403,41 @@ uniform float  EFX_VL_Light1HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "luminescence gate). 0 disables threshold qualification and\n"
         "preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the highlight radius around the occluder's\n"
-        "silhouette (a sub-surface-scattering-like outward bleed).\n"
-        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
-        "triples the kernel radius."; > = 0.0;
+uniform float  EFX_VL_Light1HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales the depth-edge detection footprint from one to three\n"
+        "full-resolution pixels. Larger values detect broader\n"
+        "silhouettes; this is a screen-space radius."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers the highlight into the surrounding\n"
-        "glow instead of the hard linear ramp. 0 (the default)\n"
-        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
-        "values widen the smoothstep transition."; > = 0.0;
+uniform float  EFX_VL_Light1HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Feathers the detected edge response into the light field.\n"
+        "This changes the intensity ramp, not the depth-sampling\n"
+        "radius."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Dilates THIS light's highlight band outward from the\n"
-        "occluder's silhouette (the sub-surface-scatter band\n"
-        "width): a second, wider depth-edge cross is max'd into the\n"
-        "detection, so the full-strength highlight extends up to 3x\n"
-        "farther around the occluder while the base cross keeps the\n"
-        "crisp detection."; > = 0.0;
+uniform float  EFX_VL_Light1HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Band Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Dilates THIS light's edge band outward from the\n"
+        "occluder's silhouette: a wider depth-edge cross is max'd\n"
+        "into the base response, extending the band up to 3x while\n"
+        "preserving the original narrow edge."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS\n"
-        "light's highlight lands on (how the highlight interacts\n"
-        "with the object's edge and the surrounding environment).\n"
-        "0.5 (the default) keeps the default both-sides band\n"
-        "(bit-identical)."; > = 0.5;
+uniform float  EFX_VL_Light1HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Side Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Selects the receiving side: 0 favors the far/background\n"
+        "side, 0.5 keeps both sides, and 1 favors the near/occluder\n"
+        "side."; > = 0.5;
 
-uniform float  EFX_VL_Light1HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5\n"
-        "(the default) is the neutral linear concentration\n"
-        "(bit-identical); 1.0 tightens the concentration into\n"
-        "tight, glossy specular beads at the strongest depth edges\n"
-        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
-        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
+uniform float  EFX_VL_Light1HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Concentration"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Concentrates the detected edge response. 0 broadens the\n"
+        "response, 0.5 is linear, and 1 concentrates energy near\n"
+        "the strongest detected depth edges."; > = 0.5;
 
-uniform float  EFX_VL_Light1HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND the main highlight band, simulating the\n"
-        "highlight's light bouncing off the occluder's surface and\n"
-        "illuminating its surroundings (bounced surface lighting /\n"
-        "light wrap)."; > = 0.0;
+uniform float  EFX_VL_Light1HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Secondary Edge Glow"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls a separate, wide depth-edge glow around the main\n"
+        "band. It can remain visible when Highlights is 0; this is\n"
+        "not a screen-wide optical bloom pass."; > = 0.0;
 
-uniform float  EFX_VL_Light1HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial softening - a diagonal ring (up to 3x the\n"
-        "detection radius) is averaged with the axial edge response\n"
-        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
-        "light scattered through a frosted medium (the sub-surface\n"
-        "diffusion read): the peak softens and the extent widens."; > = 0.0;
+uniform float  EFX_VL_Light1HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Softening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the base depth-edge response with diagonal samples.\n"
+        "The separate Thickness contribution is retained while the\n"
+        "base edge is softened."; > = 0.0;
 
 uniform float  EFX_VL_Light1HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
@@ -468,6 +452,16 @@ uniform float  EFX_VL_Light1HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "Highlight Depth Bias above: the suppression is a\n"
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
+
+uniform float EFX_VL_Light1HighlightDepthSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Edge Depth Noise Rejection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects small depth-gradient changes relative to receiver\n"
+        "depth. Higher values suppress quantization noise on flat\n"
+        "surfaces; 0 preserves the full measured response."; > = 0.25;
+
+uniform float EFX_VL_Light1HighlightSurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Light-Facing Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Weights edge highlights by the depth-reconstructed surface\n"
+        "normal facing THIS light. 0 disables normal reconstruction;\n"
+        "higher values favor surfaces facing the emitter."; > = 0.0;
 
 uniform int EFX_VL_Light1ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -776,8 +770,8 @@ uniform float EFX_VL_Light2ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "Softens the bright-pass transition to reduce source\n"
         "popping as scene exposure changes."; > = 0.35;
 uniform float EFX_VL_Light2ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Rejects shafts on pixels nearer than this normalized\n"
-        "depth. 0 disables the gate."; > = 0.0;
+        "Suppresses the complete radial shaft field on pixels nearer\n"
+        "than this normalized linear-depth floor. 0 disables it."; > = 0.0;
 uniform float EFX_VL_Light2ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
         "Beer-Lambert attenuation along the reconstructed path.\n"
         "0 disables distance extinction."; > = 0.5;
@@ -801,57 +795,41 @@ uniform float  EFX_VL_Light2HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "luminescence gate). 0 disables threshold qualification and\n"
         "preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the highlight radius around the occluder's\n"
-        "silhouette (a sub-surface-scattering-like outward bleed).\n"
-        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
-        "triples the kernel radius."; > = 0.0;
+uniform float  EFX_VL_Light2HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales the depth-edge detection footprint from one to three\n"
+        "full-resolution pixels. Larger values detect broader\n"
+        "silhouettes; this is a screen-space radius."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers the highlight into the surrounding\n"
-        "glow instead of the hard linear ramp. 0 (the default)\n"
-        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
-        "values widen the smoothstep transition."; > = 0.0;
+uniform float  EFX_VL_Light2HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Feathers the detected edge response into the light field.\n"
+        "This changes the intensity ramp, not the depth-sampling\n"
+        "radius."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Dilates THIS light's highlight band outward from the\n"
-        "occluder's silhouette (the sub-surface-scatter band\n"
-        "width): a second, wider depth-edge cross is max'd into the\n"
-        "detection, so the full-strength highlight extends up to 3x\n"
-        "farther around the occluder while the base cross keeps the\n"
-        "crisp detection."; > = 0.0;
+uniform float  EFX_VL_Light2HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Band Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Dilates THIS light's edge band outward from the\n"
+        "occluder's silhouette: a wider depth-edge cross is max'd\n"
+        "into the base response, extending the band up to 3x while\n"
+        "preserving the original narrow edge."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS\n"
-        "light's highlight lands on (how the highlight interacts\n"
-        "with the object's edge and the surrounding environment).\n"
-        "0.5 (the default) keeps the default both-sides band\n"
-        "(bit-identical)."; > = 0.5;
+uniform float  EFX_VL_Light2HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Side Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Selects the receiving side: 0 favors the far/background\n"
+        "side, 0.5 keeps both sides, and 1 favors the near/occluder\n"
+        "side."; > = 0.5;
 
-uniform float  EFX_VL_Light2HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5\n"
-        "(the default) is the neutral linear concentration\n"
-        "(bit-identical); 1.0 tightens the concentration into\n"
-        "tight, glossy specular beads at the strongest depth edges\n"
-        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
-        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
+uniform float  EFX_VL_Light2HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Concentration"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Concentrates the detected edge response. 0 broadens the\n"
+        "response, 0.5 is linear, and 1 concentrates energy near\n"
+        "the strongest detected depth edges."; > = 0.5;
 
-uniform float  EFX_VL_Light2HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND the main highlight band, simulating the\n"
-        "highlight's light bouncing off the occluder's surface and\n"
-        "illuminating its surroundings (bounced surface lighting /\n"
-        "light wrap)."; > = 0.0;
+uniform float  EFX_VL_Light2HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Secondary Edge Glow"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls a separate, wide depth-edge glow around the main\n"
+        "band. It can remain visible when Highlights is 0; this is\n"
+        "not a screen-wide optical bloom pass."; > = 0.0;
 
-uniform float  EFX_VL_Light2HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial softening - a diagonal ring (up to 3x the\n"
-        "detection radius) is averaged with the axial edge response\n"
-        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
-        "light scattered through a frosted medium (the sub-surface\n"
-        "diffusion read): the peak softens and the extent widens."; > = 0.0;
+uniform float  EFX_VL_Light2HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Softening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the base depth-edge response with diagonal samples.\n"
+        "The separate Thickness contribution is retained while the\n"
+        "base edge is softened."; > = 0.0;
 
 uniform float  EFX_VL_Light2HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
@@ -866,6 +844,16 @@ uniform float  EFX_VL_Light2HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "Highlight Depth Bias above: the suppression is a\n"
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
+
+uniform float EFX_VL_Light2HighlightDepthSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Edge Depth Noise Rejection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects small depth-gradient changes relative to receiver\n"
+        "depth. Higher values suppress quantization noise on flat\n"
+        "surfaces; 0 preserves the full measured response."; > = 0.25;
+
+uniform float EFX_VL_Light2HighlightSurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Light-Facing Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Weights edge highlights by the depth-reconstructed surface\n"
+        "normal facing THIS light. 0 disables normal reconstruction;\n"
+        "higher values favor surfaces facing the emitter."; > = 0.0;
 
 uniform int EFX_VL_Light2ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1178,8 +1166,8 @@ uniform float EFX_VL_Light3ShaftsSoftKnee < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "Softens the bright-pass transition to reduce source\n"
         "popping as scene exposure changes."; > = 0.35;
 uniform float EFX_VL_Light3ShaftsNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Rejects shafts on pixels nearer than this normalized\n"
-        "depth. 0 disables the gate."; > = 0.0;
+        "Suppresses the complete radial shaft field on pixels nearer\n"
+        "than this normalized linear-depth floor. 0 disables it."; > = 0.0;
 uniform float EFX_VL_Light3ShaftsExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
         "Beer-Lambert attenuation along the reconstructed path.\n"
         "0 disables distance extinction."; > = 0.5;
@@ -1203,57 +1191,41 @@ uniform float  EFX_VL_Light3HighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "luminescence gate). 0 disables threshold qualification and\n"
         "preserves the existing highlight result."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Spread"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Widens THIS light's highlight edge-detection kernel,\n"
-        "extending the highlight radius around the occluder's\n"
-        "silhouette (a sub-surface-scattering-like outward bleed).\n"
-        "0 (the default) keeps the 1-pixel cross kernel; 1.0\n"
-        "triples the kernel radius."; > = 0.0;
+uniform float  EFX_VL_Light3HighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Scales the depth-edge detection footprint from one to three\n"
+        "full-resolution pixels. Larger values detect broader\n"
+        "silhouettes; this is a screen-space radius."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens THIS light's highlight edges (an SSS-like\n"
-        "diffusion): feathers the highlight into the surrounding\n"
-        "glow instead of the hard linear ramp. 0 (the default)\n"
-        "keeps the linear saturate(edgeMagnitude x 20) ramp; higher\n"
-        "values widen the smoothstep transition."; > = 0.0;
+uniform float  EFX_VL_Light3HighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Feathers the detected edge response into the light field.\n"
+        "This changes the intensity ramp, not the depth-sampling\n"
+        "radius."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Dilates THIS light's highlight band outward from the\n"
-        "occluder's silhouette (the sub-surface-scatter band\n"
-        "width): a second, wider depth-edge cross is max'd into the\n"
-        "detection, so the full-strength highlight extends up to 3x\n"
-        "farther around the occluder while the base cross keeps the\n"
-        "crisp detection."; > = 0.0;
+uniform float  EFX_VL_Light3HighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Band Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Dilates THIS light's edge band outward from the\n"
+        "occluder's silhouette: a wider depth-edge cross is max'd\n"
+        "into the base response, extending the band up to 3x while\n"
+        "preserving the original narrow edge."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Occlusion"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Selects which side of the occluder's silhouette THIS\n"
-        "light's highlight lands on (how the highlight interacts\n"
-        "with the object's edge and the surrounding environment).\n"
-        "0.5 (the default) keeps the default both-sides band\n"
-        "(bit-identical)."; > = 0.5;
+uniform float  EFX_VL_Light3HighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Side Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Selects the receiving side: 0 favors the far/background\n"
+        "side, 0.5 keeps both sides, and 1 favors the near/occluder\n"
+        "side."; > = 0.5;
 
-uniform float  EFX_VL_Light3HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Gloss"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The energy concentration of THIS light's highlight: 0.5\n"
-        "(the default) is the neutral linear concentration\n"
-        "(bit-identical); 1.0 tightens the concentration into\n"
-        "tight, glossy specular beads at the strongest depth edges\n"
-        "(a bounded exponent of 4); 0.0 broadens it into a wide,\n"
-        "diffuse bounce wash (an exponent of 0.25)."; > = 0.5;
+uniform float  EFX_VL_Light3HighlightGloss < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Concentration"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Concentrates the detected edge response. 0 broadens the\n"
+        "response, 0.5 is linear, and 1 concentrates energy near\n"
+        "the strongest detected depth edges."; > = 0.5;
 
-uniform float  EFX_VL_Light3HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Bloom"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLOOM lobe: a wide, soft secondary\n"
-        "glow AROUND the main highlight band, simulating the\n"
-        "highlight's light bouncing off the occluder's surface and\n"
-        "illuminating its surroundings (bounced surface lighting /\n"
-        "light wrap)."; > = 0.0;
+uniform float  EFX_VL_Light3HighlightBloom < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Secondary Edge Glow"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls a separate, wide depth-edge glow around the main\n"
+        "band. It can remain visible when Highlights is 0; this is\n"
+        "not a screen-wide optical bloom pass."; > = 0.0;
 
-uniform float  EFX_VL_Light3HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Blur"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "THIS light's highlight BLUR: the main band's independent\n"
-        "spatial softening - a diagonal ring (up to 3x the\n"
-        "detection radius) is averaged with the axial edge response\n"
-        "(the 8-neighbor isotropic mean), so the band diffuses like\n"
-        "light scattered through a frosted medium (the sub-surface\n"
-        "diffusion read): the peak softens and the extent widens."; > = 0.0;
+uniform float  EFX_VL_Light3HighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Softening"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the base depth-edge response with diagonal samples.\n"
+        "The separate Thickness contribution is retained while the\n"
+        "base edge is softened."; > = 0.0;
 
 uniform float  EFX_VL_Light3HighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The depth where THIS light's highlight suppression begins\n"
@@ -1268,6 +1240,16 @@ uniform float  EFX_VL_Light3HighlightFalloff < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "Highlight Depth Bias above: the suppression is a\n"
         "smoothstep from (bias) to (bias + falloff), so the\n"
         "highlights fade to zero over exactly this depth span."; > = 1.0;
+
+uniform float EFX_VL_Light3HighlightDepthSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Edge Depth Noise Rejection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Rejects small depth-gradient changes relative to receiver\n"
+        "depth. Higher values suppress quantization noise on flat\n"
+        "surfaces; 0 preserves the full measured response."; > = 0.25;
+
+uniform float EFX_VL_Light3HighlightSurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Light-Facing Surface Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Weights edge highlights by the depth-reconstructed surface\n"
+        "normal facing THIS light. 0 disables normal reconstruction;\n"
+        "higher values favor surfaces facing the emitter."; > = 0.0;
 
 uniform int EFX_VL_Light3ColorHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Color"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1561,8 +1543,8 @@ uniform int EFX_VL_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label 
         "The local default sampling policy for the occlusion\n"
         "marches. Fixed Quality keeps the quality ladder's budget;\n"
         "Depth/Edge Adaptive weights it by the local depth-edge\n"
-        "complexity (the shared cross-Sobel the Shaft Highlight\n"
-        "system also builds on); Frame-Time Guard scales it by the\n"
+        "complexity from the shared depth-gradient edge detector;\n"
+        "Frame-Time Guard scales it by the measured frame time;\n"
         "measured frame time against the target; Hybrid combines\n"
         "both."; > = 0;
 uniform float EFX_VL_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
@@ -1903,7 +1885,12 @@ float EFX_VL_OcclusionMarch(
 
      EFX_LightShaft_Settings settings;
      settings.curveStops = curveStops;
-     settings.nearDepthFloor = saturate(nearDepthFloor);
+     settings.shaftNearDepthFloor = saturate(nearDepthFloor);
+     settings.highlightNearDepthFloor = 0.0;
+     settings.highlightQuality = qualityLadder;
+     settings.highlightPixelScale = 1.0;
+     settings.highlightDepthSensitivity = 0.0;
+     settings.highlightSurfaceResponse = 0.0;
      settings.highlightStrength = 0.0;
      settings.highlightResponse = 0.0;
      settings.highlightSpread = 0.0;
@@ -1953,10 +1940,13 @@ void EFX_VL_EvaluateLight(
     float highlightThickness, float highlightOcclusion, float highlightGloss,
     float highlightBloom, float highlightBlur,
     float highlightDepthBias, float highlightFalloff,
+    float highlightDepthSensitivity, float highlightSurfaceResponse,
+    EFX_Highlight_EdgeCache highlightEdgeCache,
     bool shaftsEnable, float shaftsIntensity, float shaftsReach, float shaftsCurve,
     bool shaftsBrightPass, float shaftsThreshold, float shaftsSoftKnee,
     float shaftsNearDepthFloor, float shaftsExtinction,
     int animMode, float animSpeed, float animStrength,
+    bool highlightDepthUsable,
     float2 uv, float3 pixelPos, float pixelDepth,
     float tanV, float tanH,
     int qualityLadder, bool frameworkActive, float frameworkFov,
@@ -2104,43 +2094,6 @@ void EFX_VL_EvaluateLight(
     [branch] if (impl == 2)
         glowOut = marchGlow * weight * max(scattering, 0.0) * 0.5;
 
-    // --- Per-light Shaft Highlights (the consolidated shared core; refined
-    //     with the independent Thickness / Occlusion / Gloss / Bloom / Blur
-    //     shaping)
-    // Each light boosts its OWN emission at depth-discontinuity edges through
-    // the shared EFX_Highlight_ family (Core/EchelonFX_Common.fxh) - the same
-    // implementation Adaptive Lens' Shaft Highlights route through - shaped by
-    // this light's own Highlights / Spread / Thickness / Scattering / Occlusion
-    // / Gloss / Bloom / Blur / Depth Bias / Falloff controls. The
-    // SCENE-LUMINESCENCE LINKAGE: the boost's responseGate is this light's
-    // resolved luminance response (saturate(lumResponse)) - the same Brightness
-    // Gate -> Luminescence -> HG phase chain that scales the contribution
-    // weight above - so when the scene-luminescence system reports this light
-    // contributes nothing (dark scene, luminance gate closed), the edge-boost
-    // vanishes with the light itself, exactly like the Adaptive Lens highlights
-    // vanish when their flare sprite is invisible. The factor multiplies the
-    // light's total emission (field + volumetric in-scatter); at Highlights 0
-    // (the default) the shared factor returns exactly 1.0 and the depth fetch
-    // folds into this uniform-coherent gate (zero cost).
-    if (highlights > 0.0 && presenceOut > 0.0)
-    {
-        // Blur (the band's spatial diffusion) and Bloom (the far-ring probe
-        // for the secondary glow lobe) ride their own per-light controls;
-        // both default 0, so their fetches never execute at the neutral
-        // configuration (bit-identical).
-        const EFX_Highlight_EdgeSample highlightEdge =
-            EFX_Highlight_SampleEdge(uv, pixelDepth, highlightSpread, highlightThickness,
-                                     highlightBlur, highlightBloom);
-        const float highlightBoost = EFX_Highlight_BoostFactor(
-            highlightEdge.magnitude, EFX_Luma(fieldOut + glowOut), highlights,
-            highlightScattering, highlightDepthBias, highlightFalloff,
-            pixelDepth, saturate(lumResponse), 1.0,
-            highlightEdge.occluderSide, highlightOcclusion, highlightGloss,
-            highlightEdge.bloomMagnitude, highlightBloom, highlightThreshold);
-        fieldOut *= highlightBoost;
-        glowOut  *= highlightBoost;
-    }
-
     // Shafts extend beyond the local Gaussian halo but remain gated by this
     // light's visible path, animated intensity and atmospheric response.
     if (shaftsActive)
@@ -2162,6 +2115,31 @@ void EFX_VL_EvaluateLight(
             fieldOut += shaftContribution;
             presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));
         }
+    }
+
+    // Apply Highlights after radial shaft integration so the shared edge
+    // response sees this light's complete emission, including its shaft field.
+    if ((highlights > 0.0 || highlightBloom > 0.0)
+        && presenceOut > 0.0 && highlightDepthUsable)
+    {
+        const EFX_Highlight_EdgeSample highlightEdge =
+            EFX_Highlight_SampleEdge(
+                uv, pixelDepth, highlightSpread, highlightThickness,
+                highlightBlur, highlightBloom, qualityLadder,
+                highlightSurfaceResponse, tanV, tanH, 1.0,
+                highlightEdgeCache.axialDepths,
+                highlightEdgeCache.diagonalDepths,
+                highlightEdgeCache.quality);
+        const float highlightBoost = EFX_Highlight_BoostFactor(
+            highlightEdge.magnitude, EFX_Luma(fieldOut + glowOut),
+            highlights, highlightScattering, highlightDepthBias,
+            highlightFalloff, pixelDepth, saturate(lumResponse), 1.0,
+            highlightEdge.occluderSide, highlightOcclusion, highlightGloss,
+            highlightEdge.bloomMagnitude, highlightBloom, highlightThreshold,
+            highlightDepthSensitivity, highlightEdge.viewNormal,
+            lightPos - pixelPos, highlightSurfaceResponse);
+        fieldOut *= highlightBoost;
+        glowOut *= highlightBoost;
     }
 
     // --- THIS light's atmospheric coloring (the Volumetric Fog / Dust
@@ -2489,21 +2467,34 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         envChroma = env * rcp(max(envLuma, EFX_EPSILON));
     }
 
-    // The march budget: the quality ladder scaled by the resolved adaptive
-    // sampling policy (the shared EFX_AdaptiveSampleCount contract; the
-    // complexity signal is the depth-edge magnitude, pooled with the Shaft
-    // Highlights' cross-Sobel below - one set of fetches serves both).
+    // The march budget uses the shared adaptive-sampling policy. Its local
+    // depth-edge complexity reuses the one-pixel cache when a light uses the
+    // same zero-spread footprint; wider per-light radii remain independent.
     const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));
     const bool policyUsesComplexity = (samplingPolicyResolved == 1 || samplingPolicyResolved == 3);
-    // The adaptive-sampling complexity evidence: the shared EFX_Highlight_
-    // cross-Sobel (Core/EchelonFX_Common.fxh) at the fixed 1-pixel kernel.
+    // Adaptive complexity uses the shared axial one-pixel edge evidence.
+    // Zero-spread highlights consume the same cache; wider per-light radii
+    // fetch their own samples inside the evaluator.
+    const bool anyZeroSpreadHighlights =
+        ((EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0)
+            && EFX_VL_Light1HighlightSpread <= 0.0)
+        || ((EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0)
+            && EFX_VL_Light2HighlightSpread <= 0.0)
+        || ((EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0)
+            && EFX_VL_Light3HighlightSpread <= 0.0);
+    const int highlightCacheQuality = anyZeroSpreadHighlights ? quality : 0;
+    EFX_Highlight_EdgeCache highlightEdgeCache;
+    highlightEdgeCache.axialDepths = 0.0.xxxx;
+    highlightEdgeCache.diagonalDepths = 0.0.xxxx;
+    highlightEdgeCache.quality = -1;
+    if (depthState.usable && (policyUsesComplexity || anyZeroSpreadHighlights))
+        highlightEdgeCache = EFX_Highlight_LoadEdgeCache(uv, highlightCacheQuality);
 
-    // Highlights section the per-light highlight kernels fetch
-    // their own spread-scaled evidence inside each light's evaluation, so no
-    // single radius exists to pool anymore.
     float edgeComplexity = 1.0;
     if (policyUsesComplexity && depthState.usable)
-        edgeComplexity = saturate(EFX_Highlight_EdgeMagnitude(uv, depth, 0.0) * 12.0);
+        edgeComplexity = saturate(EFX_Highlight_EdgeMagnitude(
+            uv, depth, 0.0, 0, highlightEdgeCache.axialDepths,
+            highlightEdgeCache.diagonalDepths, highlightEdgeCache.quality) * 12.0);
     // The frame-time guard's budget resolution: while Override Adaptive
     // Sampling is off, the FRAMEWORK's own global target and floor (its
     // Adaptive Sampling group: texel 6.w and texel 9.y) drive the guard -
@@ -2634,6 +2625,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1HighlightBlur : (lightIndex == 1 ? EFX_VL_Light2HighlightBlur : EFX_VL_Light3HighlightBlur)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightDepthBias : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthBias : EFX_VL_Light3HighlightDepthBias)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightFalloff : (lightIndex == 1 ? EFX_VL_Light2HighlightFalloff : EFX_VL_Light3HighlightFalloff)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightDepthSensitivity : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthSensitivity : EFX_VL_Light3HighlightDepthSensitivity)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightSurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2HighlightSurfaceResponse : EFX_VL_Light3HighlightSurfaceResponse)),
+            highlightEdgeCache,
             (lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : (lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
@@ -2646,6 +2640,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
             (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
             (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
+            depthState.usable,
             uv,
             viewPos,
             depth,

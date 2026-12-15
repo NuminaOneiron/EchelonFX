@@ -508,6 +508,50 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "settings.tintColor = max(lightColor, 0.0);" in shaft_body,
                 "Virtual Lights shafts must avoid duplicate depth/highlight work and retain light tint",
             )
+            highlight_core_path = group / "Core" / "EchelonFX_HighlightCore.fxh"
+            try:
+                highlight_core = highlight_core_path.read_text(encoding="utf-8")
+            except OSError as exc:
+                check(False, f"Virtual Lights: shared Highlights Core unavailable: {exc}")
+                highlight_core = ""
+            check(
+                "EFX_Highlight_LoadEdgeCache(" in highlight_core
+                and "3.0 * (depthTR - depthTL)" in highlight_core
+                and "farVotes" in highlight_core
+                and "dilationContribution * (1.0 - 0.35 * saturate(blur))" in highlight_core,
+                "Highlights Core must expose cached axial/diagonal evidence, Scharr gradients, robust side voting and non-cancelling Blur/Thickness",
+            )
+            check(
+                "(highlights > 0.0 || highlightBloom > 0.0)" in evaluate_body
+                and "presenceOut > 0.0 && highlightDepthUsable" in evaluate_body
+                and evaluate_body.find("EFX_VL_LightShaftField(") < evaluate_body.find("fieldOut *= highlightBoost;")
+                and "highlightEdgeCache.axialDepths" in evaluate_body
+                and "highlightEdgeCache.diagonalDepths" in evaluate_body,
+                "Virtual Lights must apply independent secondary edge glow to the combined light-plus-shaft field and reuse pooled edge evidence",
+            )
+            check(
+                all(f"EFX_VL_Light{n}HighlightSurfaceResponse" in code
+                    and f"EFX_VL_Light{n}HighlightDepthSensitivity" in code
+                    for n in (1, 2, 3)),
+                "Each Virtual Light must expose independent depth-noise rejection and light-facing surface response",
+            )
+            check(
+                "settings.shaftNearDepthFloor = saturate(nearDepthFloor);" in shaft_body
+                and "settings.highlightNearDepthFloor = 0.0;" in shaft_body
+                and "settings.highlightPixelScale = 1.0;" in shaft_body,
+                "Virtual Lights Shaft Near-Depth Floor must suppress the complete radial shaft field",
+            )
+            check(
+                "EFX_Highlight_LoadEdgeCache(uv, highlightCacheQuality)" in code
+                and "highlightCacheValidQuality" not in code,
+                "Virtual Lights must build one shared quality-appropriate edge cache per pixel",
+            )
+            check(
+                "bool highlightDepthUsable" in code
+                and "&& presenceOut > 0.0 && highlightDepthUsable" in evaluate_body
+                and "depthState.usable," in code,
+                "Virtual Lights must skip highlight depth sampling when the resolved depth source is unavailable",
+            )
 
         if effect_id != "EchelonFX_Reflections":
             check(
