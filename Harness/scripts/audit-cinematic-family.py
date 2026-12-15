@@ -788,6 +788,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_" not in shaft_core,
         "Light Shaft Core must expose reusable effect-independent math with only focused dependencies",
     )
+    shaft_shape_start = shaft_core.find("float3 EFX_LightShaft_ShapeAverage(")
+    shaft_shape_body = braced_body(shaft_core, shaft_shape_start) if shaft_shape_start >= 0 else ""
+    check(
+        "log2(luminance)" in shaft_shape_body
+        and "clamp(logLuminance * exponent, -120.0, 120.0)" in shaft_shape_body
+        and "exp2(shapedLogLuminance - logLuminance)" in shaft_shape_body
+        and "pow(luminance, exponent)" not in shaft_shape_body,
+        "Light Shaft Core curve shaping must stay finite for extreme HDR radiance",
+    )
     check(
         "EFX_Highlight_SampleEdge(" in shaft_resolve_body
         and "EFX_Highlight_BoostFactor(" in shaft_resolve_body

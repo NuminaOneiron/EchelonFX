@@ -635,6 +635,30 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         entry = policies.get(effect_id, {})
         for issue in profile_metrics_are_monotonic(entry.get("qualityProfiles", {})):
             check(False, f"{effect_id}: {issue}")
+        if effect_id == "EchelonFX_VirtualLights":
+            profiles = entry.get("qualityProfiles", {})
+            expected_shaft_taps = {
+                "Performance": 9,
+                "Balanced": 13,
+                "Quality": 17,
+                "Ultra": 21,
+            }
+            expected_march_steps = {
+                "Performance": 4,
+                "Balanced": 6,
+                "Quality": 8,
+                "Ultra": 12,
+            }
+            check(
+                all(profiles.get(tier, {}).get("shaftIntegrationTaps") == taps
+                    for tier, taps in expected_shaft_taps.items()),
+                "Virtual Lights shaft integration taps must map Performance/Balanced/Quality/Ultra to 9/13/17/21",
+            )
+            check(
+                all(profiles.get(tier, {}).get("perLightMarchSteps") == steps
+                    for tier, steps in expected_march_steps.items()),
+                "Virtual Lights visibility march budgets must remain 4/6/8/12",
+            )
         notes = str(entry.get("notes", ""))
         if effect_id == "EchelonFX_GlobalIllumination":
             scene_mips = next((texture for texture in entry.get("textures", [])

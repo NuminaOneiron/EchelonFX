@@ -107,16 +107,16 @@ float2 EFX_LightShaft_ZoomStep(float2 sampleUV, float2 lightUV, float inverseSca
     return lightUV + (sampleUV - lightUV) * inverseScale;
 }
 
-// Frame-rate-aware pivot damping shared by effects with a persistent 1x1
-// light-pivot history. The UV is damped; brightness remains the current
-// frame's measured source confidence so a stale historical source cannot keep
-// the shafts alive after its emitter disappears.
 // Clamped screen-space ray sample between a source and receiver.
 float2 EFX_LightShaft_RaySampleUV(float2 startUV, float2 endUV, float sampleT)
 {
     return EFX_ClampUV(lerp(startUV, endUV, saturate(sampleT)));
 }
 
+// Frame-rate-aware pivot damping shared by effects with a persistent 1x1
+// light-pivot history. The UV is damped; brightness remains the current
+// frame's measured source confidence so a stale historical source cannot keep
+// the shafts alive after its emitter disappears.
 float4 EFX_LightShaft_SmoothPivot(
     float2 targetUV,
     float targetDepth,
@@ -136,8 +136,8 @@ float4 EFX_LightShaft_SmoothPivot(
 }
 
 // Convert the zoom-blurred scene average into a contrast-shaped shaft field.
-// The signed curve is expressed in stops, guaranteeing a positive pow
-// exponent over the complete supported slider range.
+// The signed curve is expressed in stops and stays finite across its
+// complete supported range, including high-dynamic-range radiance.
 float3 EFX_LightShaft_ShapeAverage(float3 averagedScene, float curveStops)
 {
     const float3 radiance = max(averagedScene, 0.0);
