@@ -67,6 +67,8 @@ struct EFX_LightShaft_Settings
     float occlusionBias;
     int occlusionSteps;
     float frameIndex;
+    float3 tintColor;
+    float tintStrength;
     float anisotropy;
     float extinction;
     bool frameworkActive;
@@ -143,8 +145,27 @@ float EFX_LightShaft_BrightSourceWeight(float sceneLuminance,
                                         float threshold,
                                         float softKnee)
 {
-    const float excess = max(max(sceneLuminance, 0.0) - max(threshold, 0.0), 0.0);
-    return saturate(excess / max(excess + max(softKnee, 1.0e-4), 1.0e-4));
+    // Quadratic soft knee bridges [threshold-knee, threshold+knee] and
+    // joins the hard excess continuously without an exposure-dependent step.
+    const float luma = max(sceneLuminance, 0.0);
+    const float knee = max(softKnee, 1.0e-4);
+    const float excess = luma - max(threshold, 0.0);
+    const float soft = clamp(excess + knee, 0.0, 2.0 * knee);
+    const float softContribution = soft * soft / (4.0 * knee);
+    const float contribution = max(excess, softContribution);
+    return saturate(contribution / max(luma, 1.0e-4));
+}
+
+// Apply the bright-source mask to radiance before radial accumulation.
+// The scalar mask preserves the emitter's original RGB chromaticity.
+float3 EFX_LightShaft_ExtractBrightSource(float3 sceneColor,
+                                          float threshold,
+                                          float softKnee)
+{
+    const float3 radiance = max(sceneColor, 0.0);
+    const float weight = EFX_LightShaft_BrightSourceWeight(
+        EFX_Luma(radiance), threshold, softKnee);
+    return radiance * weight;
 }
 
 float EFX_LightShaft_SourceAssociationWeight(float brightWeight,
@@ -303,6 +324,14 @@ float3 EFX_LightShaft_ResolveField(
     bool allowDepthMarch)
 {
     float3 shaft = EFX_LightShaft_ShapeAverage(averagedScene, settings.curveStops);
+
+    // Normalize tint to unit Rec.709 luminance so color does not double as
+    // another brightness control.
+    const float3 tint = max(settings.tintColor, 0.0);
+    const float tintLuma = max(EFX_Luma(tint), 1.0e-4);
+    const float3 normalizedTint = tint / tintLuma;
+    shaft *= lerp(1.0.xxx, normalizedTint, saturate(settings.tintStrength));
+
     const float shaftDepthGate = EFX_LightShaft_NearDepthGate(
         pixelDepth, settings.nearDepthFloor);
 

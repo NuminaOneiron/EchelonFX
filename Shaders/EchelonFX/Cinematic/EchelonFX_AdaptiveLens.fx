@@ -522,63 +522,77 @@ uniform float EFX_AL_ShaftResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens
 
 
 uniform int EFX_AL_ShaftSourceMode < ui_category = "Lens Flare"; ui_label = "Shaft Source Mode"; ui_type = "combo"; ui_items = "Associated Bright Source\0Brightest Scene Source\0Manual Screen Position\0"; ui_tooltip =
-        "Selects the tracked emitter. Brightest Scene Source preserves\\n"
-        "the original global bright-source behavior; Associated Bright\\n"
-        "Source favours the active flare field; Manual Screen Position\\n"
+        "Selects the tracked emitter. Brightest Scene Source preserves\n"
+        "the original global bright-source behavior; Associated Bright\n"
+        "Source favours the active flare field; Manual Screen Position\n"
         "uses the X/Y controls below."; > = 1;
+uniform bool EFX_AL_ShaftBrightPass < ui_category = "Lens Flare"; ui_label = "Shaft Bright-Source Extraction"; ui_tooltip =
+        "Extracts bright radiance before the radial blur so ordinary\n"
+        "scene detail does not smear into shafts. Disable to use the\n"
+        "broader legacy scene-image tracking blur."; > = true;
+
+uniform float3 EFX_AL_ShaftTint < ui_category = "Lens Flare"; ui_label = "Shaft Atmospheric Tint"; ui_type = "color"; ui_tooltip =
+        "Optional atmospheric color cast for the shaft field. The shared\n"
+        "Core normalizes tint luminance, so this changes hue rather than\n"
+        "acting as another intensity control."; > = float3(0.88, 0.93, 1.0);
+
+uniform float EFX_AL_ShaftTintStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tint Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Blend from the original shaft color to the normalized atmosphere\n"
+        "tint. 0 disables tinting."; > = 0.0;
+
 uniform float EFX_AL_ShaftSourceThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Threshold"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Minimum linear scene luminance for a candidate emitter.\\n"
+        "Minimum scene luminance for source tracking and the optional shaft bright-pass.\n"
         "Higher values reject midtones and favour intense lights."; > = 0.75;
 uniform float EFX_AL_ShaftSourceKnee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Soft Knee"; ui_min = 0.001; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "Softens the bright-pass transition around the threshold.\\n"
+        "Softens source tracking and shaft extraction around the threshold.\n"
         "A wider knee reduces source popping as exposure changes."; > = 0.35;
 uniform float EFX_AL_ShaftSourceAssociation < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Source Association"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "How strongly candidates must overlap the active flare field.\\n"
-        "0 tracks scene highlights; 1 favours the visible Ghost/Chapman\\n"
+        "How strongly candidates must overlap the active flare field.\n"
+        "0 tracks scene highlights; 1 favours the visible Ghost/Chapman\n"
         "emitter."; > = 0.7;
 uniform float EFX_AL_ShaftTrackingStability < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Stability"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Adds spatial hysteresis to the weighted source centroid to\\n"
+        "Adds spatial hysteresis to the weighted source centroid to\n"
         "reduce jumps between similarly bright candidates."; > = 0.65;
 uniform float EFX_AL_ShaftTrackingRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Radius"; ui_min = 4.0; ui_max = 160.0; ui_step = 1.0; ui_tooltip =
-        "Screen-space radius in full-resolution pixels for source\\n"
+        "Screen-space radius in full-resolution pixels for source\n"
         "hysteresis. Larger values retain a source over wider movement."; > = 32.0;
 uniform float EFX_AL_ShaftTrackingSmoothing < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Tracking Smoothing"; ui_min = 0.01; ui_max = 0.6; ui_step = 0.01; ui_tooltip =
-        "Exponential damping time constant in seconds. Lower values\\n"
+        "Exponential damping time constant in seconds. Lower values\n"
         "follow moving emitters faster; higher values are steadier."; > = 0.15;
 uniform float EFX_AL_ShaftManualX < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source X"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
-        "Horizontal normalized screen position for Manual Screen\\n"
+        "Horizontal normalized screen position for Manual Screen\n"
         "Position source mode."; > = 0.5;
 uniform float EFX_AL_ShaftManualY < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Manual Shaft Source Y"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.001; ui_tooltip =
-        "Vertical normalized screen position for Manual Screen\\n"
+        "Vertical normalized screen position for Manual Screen\n"
         "Position source mode."; > = 0.5;
 uniform float EFX_AL_ShaftTemporalWeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Temporal Weight"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
-        "Maximum reprojected history contribution. History is rejected\\n"
+        "Maximum reprojected history contribution. History is rejected\n"
         "when motion data is stale, confidence is low or depth differs."; > = 0.8;
 uniform float EFX_AL_ShaftTemporalDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Temporal Depth Threshold"; ui_min = 0.001; ui_max = 0.05; ui_step = 0.001; ui_tooltip =
-        "Maximum normalized depth difference accepted for history.\\n"
+        "Maximum normalized depth difference accepted for history.\n"
         "Lower values reject more disocclusion and parallax."; > = 0.012;
 uniform float EFX_AL_ShaftMotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Motion Confidence"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Minimum shared motion-vector confidence required to reuse\\n"
+        "Minimum shared motion-vector confidence required to reuse\n"
         "previous-frame shaft samples."; > = 0.25;
 uniform bool EFX_AL_ShaftAdaptiveSampling < ui_category = "Lens Flare"; ui_label = "Shaft Adaptive Sampling"; ui_tooltip =
-        "Faint source fields use fewer zoom taps; bright fields retain\\n"
+        "Faint source fields use fewer zoom taps; bright fields retain\n"
         "the selected quality-tier budget. The minimum is nine taps."; > = false;
 uniform float EFX_AL_ShaftAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
-        "Henyey-Greenstein phase bias: positive favours forward\\n"
-        "scattering, negative favours backward scattering; 0 is\\n"
+        "Henyey-Greenstein phase bias: positive favours forward\n"
+        "scattering, negative favours backward scattering; 0 is\n"
         "isotropic. This remains a screen-space optical approximation."; > = 0.0;
 uniform float EFX_AL_ShaftExtinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Extinction"; ui_min = 0.0; ui_max = 8.0; ui_step = 0.01; ui_tooltip =
-        "Beer-Lambert attenuation along the reconstructed screen-space\\n"
+        "Beer-Lambert attenuation along the reconstructed screen-space\n"
         "source path. 0 disables distance extinction."; > = 0.0;
 uniform int EFX_AL_ShaftFOVSource < ui_category = "Lens Flare"; ui_label = "Shaft Camera FOV Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Framework inherits the shared vertical camera FOV. Custom uses\\n"
-        "the local FOV and axis controls; local values are the fallback\\n"
+        "Framework inherits the shared vertical camera FOV. Custom uses\n"
+        "the local FOV and axis controls; local values are the fallback\n"
         "when the Framework is inactive."; > = 0;
 uniform float EFX_AL_ShaftCustomFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 0.5; ui_tooltip =
-        "Local field of view used when FOV Source is Custom or the\\n"
+        "Local field of view used when FOV Source is Custom or the\n"
         "Framework is inactive."; > = 90.0;
 uniform int EFX_AL_ShaftFOVAxis < ui_category = "Lens Flare"; ui_label = "Shaft Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
-        "Selects the local custom FOV axis. Framework FOV is always\\n"
+        "Selects the local custom FOV axis. Framework FOV is always\n"
         "vertical."; > = 0;
 uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Near Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
         "Depth floor for the optional occluder-edge highlight boost.\n"
@@ -1693,6 +1707,24 @@ float3 EFX_AL_SpriteMask(float2 uv, int cellBase, float3 field)
 // occlusion and HDR-safe screen compositing live in Core/
 // EchelonFX_LightShaftCore.fxh. This adapter retains only the Adaptive Lens
 // source texture fetches, flare-pivot lookup, and Framework RT policy.
+float3 EFX_AL_ShaftSampleRadiance(float2 uv)
+{
+    float3 radiance = EFX_SampleColor(uv).rgb;
+    if (EFX_AL_ShaftBrightPass)
+        radiance = EFX_LightShaft_ExtractBrightSource(
+            radiance, EFX_AL_ShaftSourceThreshold, EFX_AL_ShaftSourceKnee);
+
+    if (EFX_AL_ShaftSourceMode == 0 && EFX_AL_ShaftSourceAssociation > 0.0)
+    {
+        const float3 flareField = tex2Dlod(
+            EFX_AL_Flare1Sampler, float4(uv, 0.0, 0.0)).rgb;
+        const float flareWeight = saturate(
+            EFX_Luma(flareField) * EFX_AL_FlarePresenceGain);
+        radiance *= lerp(1.0, flareWeight, saturate(EFX_AL_ShaftSourceAssociation));
+    }
+    return radiance;
+}
+
 float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder)
 {
     const float sourceConfidence = saturate(pivotData.w);
@@ -1704,7 +1736,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     const float inverseScale = EFX_LightShaft_InverseZoomScale(
         EFX_AL_LightShaftScale, shaftTaps);
 
-    float3 accumulatedScene = EFX_SampleColor(uv).rgb;
+    float3 accumulatedScene = EFX_AL_ShaftSampleRadiance(uv);
     float2 sampleUV = uv;
     [loop]
     for (int i = 1; i < 21; ++i)
@@ -1712,7 +1744,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         if (i < shaftTaps)
         {
             sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivotData.xy, inverseScale);
-            accumulatedScene += EFX_SampleColor(sampleUV).rgb;
+            accumulatedScene += EFX_AL_ShaftSampleRadiance(sampleUV);
         }
     }
     accumulatedScene /= (float)shaftTaps;
@@ -1737,6 +1769,8 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     settings.occlusionBias = 0.001;
     settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
     settings.frameIndex = EFX_AL_FrameCount;
+    settings.tintColor = EFX_AL_ShaftTint;
+    settings.tintStrength = EFX_AL_ShaftTintStrength;
     settings.anisotropy = EFX_AL_ShaftAnisotropy;
     settings.extinction = EFX_AL_ShaftExtinction;
     const float4 framework0 = EFX_Kernel_Texel(0);
@@ -1751,8 +1785,7 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
         && (!settings.frameworkActive || framework7.x > 0.5);
     return EFX_LightShaft_ResolveField(
         uv, pixelDepth, pivotData.xy, pivotData.z,
-        accumulatedScene, EFX_AL_Timer, settings, allowDepthMarch)
-        * sourceConfidence;
+        accumulatedScene, EFX_AL_Timer, settings, allowDepthMarch);
 }
 
 // the flare sprite resolver with granular starburst animation.

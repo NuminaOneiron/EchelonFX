@@ -835,8 +835,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftManualY" in lens
         and "EFX_AL_ShaftSourceAssociation" in lens
         and "EFX_AL_ShaftAnisotropy" in lens
-        and "EFX_AL_ShaftExtinction" in lens,
-        "Adaptive Lens must expose source selection, association and optical attenuation",
+        and "EFX_AL_ShaftExtinction" in lens
+        and "EFX_AL_ShaftBrightPass" in lens
+        and "EFX_AL_ShaftTintStrength" in lens
+        and "EFX_LightShaft_ExtractBrightSource(" in shaft_core
+        and "settings.tintStrength = EFX_AL_ShaftTintStrength" in shaft_adapter,
+        "Adaptive Lens must expose source selection, bright extraction, tint and optical attenuation",
     )
     check(
         "EFX_AL_ShaftHistoryMetaTex" in lens
