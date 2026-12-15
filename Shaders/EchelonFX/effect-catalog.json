@@ -8,7 +8,7 @@
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "9a173042dca553e29f50288f3c691ba56e356992ed4844da917dfb3619a2c50c",
+      "sha256": "327e487b7280fad1ae21d24d679c3bfc3479f4ade93666a7b7b308103c0e3441",
       "binaryToolVersion": 18,
       "rebuildRequired": false
     },
@@ -16,7 +16,7 @@
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "23a020cba290a2e7385d6586a77a92eeef13b613333e44c080f924517e7d8a13",
+      "sha256": "e6c0fde04d58cb29374e3bcab57766338702af48d4ea51abd12a02c359ac785f",
       "binaryToolVersion": 3,
       "rebuildRequired": false
     },
