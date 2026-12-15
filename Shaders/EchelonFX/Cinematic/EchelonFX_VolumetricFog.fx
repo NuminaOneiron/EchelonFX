@@ -219,11 +219,12 @@ uniform float EFX_Fog_FogEnd < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric
         ""; > = 0.95;
 
 uniform float EFX_Fog_FogHeight < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Height"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "0 preserves the existing fog exactly. Higher values move\n"
-        "the start of a smooth top-to-bottom opacity fade upward,\n"
-        "leaving the top strongest and tapering fog toward the\n"
-        "bottom. Only resolved opacity is masked; density, depth\n"
-        "and camera projection remain unchanged.\n"
+        "0 preserves the existing fog exactly. Higher values\n"
+        "extend a smooth opacity fade from the top farther down\n"
+        "the screen. The top becomes clear while fog returns to\n"
+        "full strength below the transition. Only resolved\n"
+        "opacity is masked; density, depth and camera\n"
+        "projection remain unchanged.\n"
         ""; > = 0.0;
 
 uniform float EFX_Fog_FogCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Fog Curve"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
@@ -1208,18 +1209,18 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     }
     const float fogSpan = max(fogEnd - fogStart, 0.001);
 
-    // Fog Height is a display-vertical opacity mask, not a volume transform.
-    // Increasing it moves the gradient's start upward: opacity remains
-    // strongest at the top and smoothly tapers downward.
+    // Fog Height fades fog out from the top of the display and returns
+    // to full opacity below the selected transition. This is an opacity
+    // mask only; it does not transform the volume or camera projection.
     const float fogHeight = saturate(EFX_Fog_FogHeight);
     float fogHeightMask = 1.0;
     [flatten] if (fogHeight > 0.0)
     {
-        // Scale the animated edge offset by Fog Height so tiny values stay
-        // subtle and the default (zero) remains bit-identical.
-        const float fadeStart = saturate(
-            1.0 - fogHeight + fogHeight * fogHeightBoundaryOffset);
-        fogHeightMask = 1.0 - smoothstep(fadeStart, 1.0, saturate(uv.y));
+        // Reuse the atmospheric boundary signal to animate the fade extent.
+        // The neutral zero setting bypasses the mask bit-for-bit.
+        const float fadeEnd = max(
+            saturate(fogHeight * (1.0 + fogHeightBoundaryOffset)), EFX_EPSILON);
+        fogHeightMask = smoothstep(0.0, fadeEnd, saturate(uv.y));
     }
 
     if (EFX_Fog_Implementation == 1)
