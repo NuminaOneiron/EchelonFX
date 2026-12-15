@@ -1110,7 +1110,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Anamorphic Ratio must map its full signed range to bounded geometric stretch",
     )
     check(
-        "pow(u, 1.4)" in lens and "tapT[k - 1] = t" in lens
+        "pow(max(u, 0.0), 1.4)" in lens and "tapT[k - 1] = t" in lens
         and "tapT[j - 1]" in lens,
         "Anamorphic tap spacing must be cached and denser toward the tail than quadratic spacing",
     )
