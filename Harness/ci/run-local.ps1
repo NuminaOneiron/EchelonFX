@@ -119,12 +119,12 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== Lighting family controls, implementation and resource audit =="
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-lighting-family.py") --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
-& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-lighting-family.py") $CodebaseRoot
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-lighting-family.py") --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== Cinematic family controls, override-scope and resource audit =="
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
-& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") $CodebaseRoot
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== EchelonFX source-contract and resource-budget validation =="
 # Full source-contract mode FIRST (the full check set pinning Shaders/EchelonFX
