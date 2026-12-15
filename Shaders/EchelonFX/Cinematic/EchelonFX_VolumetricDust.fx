@@ -1335,16 +1335,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
                        && (debugMode >= 12 && debugMode <= 14);
     float4 EFX_FW4 = ddNeeded ? EFX_Kernel_Texel(4) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW5 = ddNeeded ? EFX_Kernel_Texel(5) : float4(0.0, 0.0, 0.0, 0.0);
-    // Lazy grain texels: provably dead in BOTH override states - with
-    // Override Film Grain ON, EFX_Kernel_GrainState resolves every field
-    // from the local sliders (EFX_Kernel_PickI/PickF with useLocal=true
-    // never reads the texel arguments); with the override OFF,
-    // EFX_Kernel_FilmGrainDelta returns the zero delta before reading the
-    // state (and the state is this effect's only consumer of the texels), so
-    // the fetched values never reach the output either way. Passing zeros
-
-    // against its own comment (it fetched while the override was ON, the one
-    // state that provably never reads them, and skipped them while OFF).
+    // Only the local grain override is consumed by this effect. Framework-
+    // global grain is applied by the Framework pass, so leave the unused
+    // global grain control inputs neutral rather than reading extra texels.
     float4 EFX_FW10 = 0.0.xxxx;
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Dust_OverrideGrain, EFX_Dust_Grain, EFX_Dust_GrainAmount, EFX_Dust_GrainSize,
@@ -1498,19 +1491,11 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
 
-    // Motion-Anchored (2D Approximation) motion input: sample the framework's
-    // published motion vector at this pixel ONLY while the centralized
-    // Positioning Space is Motion-Anchored - only View Space (the default)
-    // and Screen Space need no motion data, so their fetch is skipped
-    // entirely (the old grounding sampled it in every mode). The trust
-    // verdict composes the canonical motion contract's explicit validity
-    // flag with the frame-tag/epoch publication freshness (the temporally
-    // stable check: the frame tag alone re-matches every 2047 frames, the
-    // epoch term invalidates a publication left behind when the provider
-    // stopped). When either check fails, the approximate compensation collapses to zero
-    // (the safe degradation is pure view-space behavior, never corruption);
-    // the per-element Camera Movement Response scaling rides inside
-    // EFX_Spatial_MotionAnchorOffset below.
+    // Motion-Anchored positioning samples the Framework motion field only
+    // when selected. Accept the vector only when both its validity flag and
+    // frame/epoch publication tags match; otherwise use the view-space
+    // position with no motion compensation. Per-element Camera Movement
+    // Response scaling is applied by EFX_Spatial_MotionAnchorOffset.
     float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
