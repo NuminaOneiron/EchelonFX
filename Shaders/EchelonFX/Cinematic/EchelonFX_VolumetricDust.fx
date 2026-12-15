@@ -1129,7 +1129,10 @@ float EFX_Dust_MotePhaseResponse(float luminance, float response, float asymmetr
     const float forwardPhase = EFX_VCore_HGPhase(cosTheta, g);
     const float reversePhase = EFX_VCore_HGPhase(cosTheta, -0.35 * abs(g));
     const float dualLobePhase = lerp(reversePhase, forwardPhase, 0.82);
-    return response * lerp(1.0, dualLobePhase * 0.25, saturate(abs(g)));
+    // Bound the luminance-proxy phase gain so highlight pixels cannot turn
+    // the approximation into extreme particle sparkles or unstable radiance.
+    const float phaseScale = clamp(dualLobePhase * 0.25, 0.25, 3.0);
+    return response * lerp(1.0, phaseScale, saturate(abs(g)));
 }
 
 // ===========================================================================
