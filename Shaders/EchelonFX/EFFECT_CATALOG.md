@@ -1475,11 +1475,11 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 **Ray Tracing Implementation selector** — `EFX_AO_RTImplementation` — *Implementation* (7 RT estimators):
 0. Stochastic Contact Rays — the ray reach matches the Occlusion Radius footprint, with a linear stride; tight contact occlusion in the ray-traced-AO lineage.
 1. Long-Range Visibility Rays — a 2.5× reach with a quadratic (receiver-front-loaded) stride distribution and a reduced ray count; broad large-scale occlusion in the long-ray lineage.
-2. Temporal Contact Rays — runs the Stochastic Contact Rays estimator and accumulates it over frames through the shared motion-vector provider of the Framework; the stochastic noise resolves over frames instead of standing still.
+2. Temporal Contact Rays — uses the Stochastic Contact Rays traversal with per-frame sampling rotation. All ray-traced estimators can use the shared motion-validated history when History Weight and fresh Framework motion vectors permit it.
 3. Exponential-March Contact Rays — (the exponential-march RTAO lineage) uses the shared exponential stride (strideMode 2, growth 1.35) that front-loads the near-field where AO is strongest, with an `exp(−normalizedDistance·15)` falloff wrapper where `normalizedDistance = hitDistance / depth` (the lineage's own normalization, matching `lumenite_RTAO` — a mild near-field weight that holds full strength through the contact band and rolls off gently into the far field).
 4. Hi-Z Visibility Rays — (the long-range-LSAO lineage) marches a single cosine ray through a manually-reduced min-depth pyramid with conservative-stepping leaps; a fixed step budget covers far more ground than a linear or exponential stride.
 5. Hemisphere Multi-Bounce Rays — spawns a secondary cosine ray at each primary hit surface and accumulates the combined multi-bounce visibility (1 − (1−primary)*(1−secondary)) over the bounce chain.
-6. Temporal Hi-Z Visibility Rays — runs the Hi-Z Visibility Rays estimator and accumulates it over frames through the shared motion-vector provider of the Framework.
+6. Temporal Hi-Z Visibility Rays — uses the Hi-Z Visibility Rays traversal with per-frame sampling rotation; it shares the optional motion-validated history path available to all ray-traced estimators.
 
 ### Camera Projection
 - **`EFX_AO_PositioningSpace`** *(int/combo)* — **Sampling Footprint**: View Space scales the radius with receiver depth and supports validated motion-reprojected ray-traced history; Receiver-Tangent projects the footprint onto the receiver plane; Screen Space keeps a display-fixed radius and uses the current-frame ray estimate.
@@ -1490,9 +1490,9 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 
 ### Ambient Occlusion
 - **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: the ten deterministic screen-space occlusion variants listed above; source selector index maps through EFX_AO_Implementation_Stable to the intended internal estimator identifier.
-- **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Deterministic gather taps are 4/8/12/16 from Performance through Ultra. GTAO uses 2×2, 3×3, 9×3 and 9×9 slice/step grids; ray-marched, Hi-Z, HBAO and shadow estimators use their own tier budgets. Global follows Framework Quality, with the Balanced fallback when Framework is inactive.
+- **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Deterministic gather taps are 4/8/12/16 from Performance through Ultra. GTAO requests 2×2, 3×3, 9×3 and 9×9 slice/step grids; adaptive policies can reduce both GTAO slices and steps, and can reduce HBAO+ slices. Ray-marched, Hi-Z and shadow estimators use their own tier budgets. Global follows Framework Quality, with the Balanced fallback when Framework is inactive.
 - **`EFX_AO_Radius`** *(float/slider)* — **Occlusion Radius**: View-relative occlusion radius; the screen-space kernel is derived as radius / pixel depth (capped near the camera).
-- **`EFX_AO_DepthFalloff`** *(float/slider)* — **Depth Falloff**: Soft depth window for occluders, scaled by the receiver's own depth; samples beyond it fade out.
+- **`EFX_AO_DepthFalloff`** *(float/slider)* — **Depth Falloff**: Receiver-scaled view-depth window for deterministic gather and HBAO+ occluders; samples outside it fade out. GTAO uses its separate radius-fraction control.
 - **`EFX_AO_Strength`** *(float/slider)* — **Strength**: Maximum ambient occlusion darkening applied through the composite; 0 renders the effect fully neutral in every blend mode.
 - **`EFX_AO_Intensity`** *(float/slider)* — **Intensity**: Occlusion intensity multiplier — fine-tunes shadow density on top of Strength (effective occlusion = Strength × Intensity). Default 1.0 (bit-identical).
 - **`EFX_AO_LuminanceProtection`** *(float/slider)* — **Luminance Protection**: Reduces the occlusion term in extreme-luminance regions so AO does not over-darken crushed blacks or muddy highlights; 0 keeps full-strength (bit-identical).
@@ -1501,18 +1501,19 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_NormalSmoothing`** *(float/slider)* — **Normal Smoothing**: edge-preserving smoothing of the reconstructed surface normals (the prefiltered-depth lineage: the mip-0 prepass blends four cross-section normals weighted by depth agreement); consumed by the GTAO implementations and the ray-traced estimator. Range 0–1, default 0 (single-cross reconstruction, bit-identical).
 - **`EFX_AO_GTAOBitmaskHeader`** *(int/radio)* — *(inert section label)*: the setting below applies to the Thickness-Aware Bitmask GTAO implementation only.
 - **`EFX_AO_GTAOThickness`** *(float/slider)* — **Occluder Thickness**: Assumed occluder thickness of the Thickness-Aware Bitmask GTAO implementation, in normalized view depth; large values converge to classic solid-horizon coverage.
-- **`EFX_AO_GTAOFarFieldMips`** *(bool/toggle)* — **Far-Field Mip Sampling**: opt-in GTAO far-sample acceleration; horizon taps beyond four pixels fetch the shared Hi-Z min-depth pyramid at the matching level with a level-scaled confidence. Default off (full-resolution taps, bit-identical).
+- **`EFX_AO_GTAORadiusFalloff`** *(float/slider)* — **GTAO Radius Falloff**: Dimensionless fraction controlling the GTAO fade band near the sampling-radius edge; independent of receiver depth and the shared Depth Falloff. Range 0.01–1.0, default 0.05.
+- **`EFX_AO_GTAOFarFieldMips`** *(int/combo)* — **Far-Field Mip Sampling**: opt-in GTAO far-sample acceleration; horizon taps beyond four pixels fetch the AO min-depth pyramid at the matching level with a level-scaled confidence. Default Off (full-resolution taps).
 - **`EFX_AO_ContactRadiusScale`** *(float/slider)* — **Contact Radius Scale**: radius of the Multi-Layer GTAO implementation's contact layer, as a fraction of the Occlusion Radius. Range 0.05–1.0, default 0.25.
 - **`EFX_AO_SourceAmbientRemoval`** *(float/slider)* — **Source Ambient Removal**: Increases the occlusion on bright pixels where the game's flat ambient is strongest, so the AO replaces rather than stacks on the engine's ambient; 0 keeps the default occlusion (bit-identical), 1 fully removes it there.
+- **`EFX_AO_ShadowSpread`** *(float/slider)* — **Dark-Region AO Attenuation**: Reduces the complete AO response in already-dark source regions to preserve existing shadow detail. It shapes deterministic and ray-traced AO, not only the directional shadow contribution. 0 disables attenuation.
 
 ### Shadow Casting
-- **`EFX_AO_Shadows`** *(bool)* — **Screen-Space Shadows**: Marches toward a screen-space light direction and darkens pixels occluded in depth, like an inverted god-ray layer; composes multiplicatively with the AO term.
+- **`EFX_AO_Shadows`** *(bool)* — **Screen-Space Shadows**: Marches toward a screen-space light direction and evaluates depth-visible blockers; its light-visibility term combines with AO through a visibility-complement union, so additional blockers increase total darkening.
 - **`EFX_AO_ShadowDirectionX`** *(float/slider)* — **Light Direction X**: Horizontal screen-space direction toward the light.
 - **`EFX_AO_ShadowDirectionY`** *(float/slider)* — **Light Direction Y**: Vertical screen-space direction toward the light.
 - **`EFX_AO_ShadowDistance`** *(float/slider)* — **Shadow Distance**: Total screen-space march distance toward the light.
 - **`EFX_AO_ShadowStrength`** *(float/slider)* — **Shadow Strength**: How strongly occluded pixels darken; 0 bypasses the shadow march entirely.
 - **`EFX_AO_Penumbra`** *(float/slider)* — **Penumbra Softness**: Per-step march offsets widen quadratically with distance so occluder edges soften; 0 gives hard contact shadows.
-- **`EFX_AO_ShadowSpread`** *(float/slider)* — **Shadow Spread & Scattering**: Reduces the occlusion term in already-dark regions (prevents deep-shadow crushing and detail loss) while preserving full occlusion in midtones, preserving full occlusion in bright regions where shadows are most visible. Lets raytraced shadows integrate naturally into bright areas without excessive darkening of the general environment. The attenuation is a luminance smoothstep (0.0→0.35): bright pixels keep full AO, deep shadows get AO reduced toward zero. 0 = no attenuation (full AO everywhere, bit-identical).
 - **`EFX_AO_IndoorOutdoor`** *(float/slider)* — **Indoor/Outdoor Adaptation**: Depth-buffer classifier (shared `EFX_IndoorFactor` helper in `EchelonFX_RayTracing.fxh`, four cardinal 1px depth taps gated behind the slider — zero cost at default) that emphasizes the ray-traced AO estimator and this Shadow Casting directional march in enclosed spaces and restricts them in open areas where rays escape to sky and produce streak/band artifacts across vast depth ranges. Also adapts the Depth Bias (extra outdoor tolerance) and Depth Falloff (wider indoors ×1.4, narrower outdoors ×0.6). Applies equally to the Shadow Casting group and the AO ray-traced estimator through one `rtEmphasis` factor. 0 = disabled (bit-identical); 0.5 = reference strength; 1.0 = maximum indoor emphasis / outdoor restriction.
 
 ### Ray Tracing
@@ -1524,7 +1525,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_RTSpatialFilter`** *(float/slider)* — **Spatial Filter**: Strength of the depth-aware bilateral filter applied after temporal accumulation; 0 leaves the payload unfiltered, while higher values smooth stochastic noise and preserve silhouette edges.
 
 ### Adaptive Sampling
-- **`EFX_AO_SamplingPolicy`** *(int/combo)* — **Sampling Policy**: Opt-in adaptive sample budgeting for the AO ring, the ray march, the GTAO step budget and the screen-space shadow march.
+- **`EFX_AO_SamplingPolicy`** *(int/combo)* — **Sampling Policy**: Opt-in adaptive budgeting for deterministic AO taps, HBAO+ slices, GTAO slices and radial steps, ray-march steps, and directional shadow samples.
 - **`EFX_AO_TargetFrameTimeMs`** *(float/slider)* — **Target Frame Time (Ms)**: Frame budget at which the frame-time guard starts reducing samples; requires a non-fixed policy.
 - **`EFX_AO_MinimumBudgetRatio`** *(float/slider)* — **Minimum Sample Budget Ratio**: Lower bound on the sample budget under frame-time pressure (0.25–1.0).
 

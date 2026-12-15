@@ -2051,6 +2051,44 @@ def validate(root: Path) -> dict[str, Any]:
           and "hzT += 1.0 / hzStepCount;" in ao_source
           and "max((float)rtSteps, 1.0)" in ao_source,
           "AO Hi-Z and ray-march step arithmetic must use positive denominators (FXC X4008 regression)")
+    check("centerDepth - sampleDepth - EFX_AO_Bias" in ao_source
+          and "length(sampleDelta.xy)" in ao_source
+          and "float dz = sampleDepth - centerDepth - EFX_AO_Bias;" not in ao_source,
+          "AO HBAO+ must treat nearer geometry as an occluder and derive horizon elevation from view-space lateral distance")
+    check("requestedHbaoSlices" in ao_source
+          and "requestedHbaoSlices, 1, samplingPolicyResolved" in ao_source
+          and "edgeComplexity, EFX_AO_FrameTimeMs" in ao_source,
+          "AO HBAO+ slices must respond to the shared adaptive-sampling policy")
+    check("gtaoSlices = max(EFX_AdaptiveSampleCount(gtaoSlices, 1, samplingPolicy," in ao_source
+          and "gtaoSteps = max(EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy," in ao_source,
+          "AO GTAO must adapt both azimuthal slices and radial steps under non-fixed policies")
+    check("EFX_AO_GTAORadiusFalloff" in ao_source
+          and "float falloffFraction = clamp(gtaoFalloffFractionInput, 0.01, 1.0);" in ao_source,
+          "AO GTAO radius falloff must be independent of the shared view-depth falloff control")
+    shadow_body = _function_body_text(ao_source, "EFX_AO_ShadowTerm(") or ""
+    check("sampleUV.x <= halfTexel.x" in shadow_body
+          and "sampleUV.y <= halfTexel.y" in shadow_body,
+          "AO UV shadow march must stop at viewport bounds instead of reusing clamped border depth")
+    check("ao = 1.0 - baseVisibility * shadowVisibility;" in ao_source
+          and "ao *= rtOcclusionGate * lerp(1.0, shadowTerm, rtEmphasis);" not in ao_source,
+          "AO and directional shadow visibility must combine through a visibility-complement union")
+    check("rtBentAccum += rayDir * rayVisibility;" in ao_source
+          and "bentBus = EFX_RT_OctEncode(stableBent);" in ao_source,
+          "AO ray-traced bent-normal bus must incorporate primary-hemisphere visibility directions")
+    gtao_body = _function_body_text(ao_source, "EFX_AO_GTAOVisibility(") or ""
+    check("float2 gtaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);" in ao_source
+          and "float2 noise2G = gtaoNoise;" in gtao_body
+          and "EFX_RT_IGN(pixelPos)" not in gtao_body
+          and ao_source.count("gtaoNoise, tanVG, tanHG, posCG, vsNormal") == 3,
+          "AO Multi-Layer GTAO must compute its deterministic per-pixel noise once and reuse it for both radius layers")
+    check("texture2D EFX_AO_Temporal < pooled = true; >" in ao_source
+          and "texture2D EFX_AO_SmoothedNormals < pooled = true; >" in ao_source,
+          "AO frame-local handoff and smoothed-normal targets must be eligible for safe cross-effect pooling")
+    ao_hiz_path = group / "Core" / "EchelonFX_RayTracingHiZ.fxh"
+    ao_hiz_source = ao_hiz_path.read_text(encoding="utf-8") if ao_hiz_path.is_file() else ""
+    check(all(f"texture2D EchelonFX_HiZMip{i} < pooled = true; >" in ao_hiz_source
+              for i in range(6)),
+          "AO-only frame-local Hi-Z levels must be eligible for cross-effect pooling")
     ao_mip0_body = _function_body_text(ao_source, "EFX_AO_GenerateHiZMip0PS")
     check(ao_mip0_body is not None
           and ao_mip0_body.count("EFX_AO_PyramidConsumed()") == 1
@@ -4525,13 +4563,13 @@ def validate(root: Path) -> dict[str, Any]:
                     "signed": True,
                 },
                 "EchelonFX_AmbientOcclusion": {
-                    "passes": ("AOEstimate", "AOUSRRLayer", "AOUSRRResolve",
-                               "AOUSRRComposite", "AOUSRRStore"),
+                    "passes": ("AOEstimate", "AOUSRRLayer", "AOStoreHistory",
+                               "AOUSRRResolve", "AOUSRRComposite", "AOUSRRStore"),
                     "history": "EchelonFX_AO_USRR_History",
                     "history_meta": "EchelonFX_AO_USRR_HistoryMeta",
                     "normal_history": "EchelonFX_AO_USRR_HistoryNormal",
-                    "normal_mode": "estimate_mrt",
-                    "normal_validation": "conditional",
+                    "normal_mode": "layer_mrt",
+                    "normal_validation": True,
                     "signed": True,
                 },
                 "EchelonFX_VirtualLights": {
@@ -4655,10 +4693,10 @@ def validate(root: Path) -> dict[str, Any]:
                     check(spec["normal_history"] in src
                           and "EFX_USRR_EncodeNormal(" in src,
                           f"{eid}: surface consumer must persist receiver-normal history")
-                if spec["normal_mode"] == "estimate_mrt":
+                if spec["normal_mode"] in ("estimate_mrt", "layer_mrt"):
                     check("RenderTarget1 = EFX_" in src
                           or "RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src,
-                          f"{eid}: estimate pass must publish receiver normals before reservoir resolve")
+                          f"{eid}: contribution-estimate layer must publish receiver normals through MRT before reservoir resolve")
                 elif spec["normal_mode"] == "normal_prepass":
                     check("RenderTarget = EchelonFX_USRR_NormalCurrent" in src
                           and "EFX_USRR_NormalCurrentPoint" in src,
@@ -4672,10 +4710,15 @@ def validate(root: Path) -> dict[str, Any]:
                           and "RenderTarget1 = EFX_SSR_HitNormals" in src,
                           "Reflections: reservoir compatibility must use the trace's receiver-normal MRT")
                 if eid == "EchelonFX_AmbientOcclusion":
+                    ao_layer_body = _function_body_text(src, "EFX_AO_USRRLayerPS") or ""
                     check("float3 EFX_AO_USRRNormalAt(" in src
-                          and "EFX_AO_SmoothedNormalAt(uv)" in src
-                          and "RenderTarget1 = EFX_AO_SmoothedNormals" in src,
-                          "Ambient Occlusion: reservoir compatibility must use the shared smoothed receiver-normal field")
+                          and "EFX_USRR_NormalCurrentPoint" in src
+                          and "out float2 normalOut : SV_Target1" in src
+                          and "RenderTarget1 = EchelonFX_USRR_NormalCurrent" in src
+                          and "if (valid > 0.0)" in ao_layer_body
+                          and "EFX_RT_NormalFromPositions(" in ao_layer_body
+                          and "normalOut = EFX_USRR_EncodeNormal(receiverNormal);" in ao_layer_body,
+                          "Ambient Occlusion: publish geometric reservoir normals through the contribution-layer MRT only for valid contributors, independently of Normal Smoothing")
                 if eid == "EchelonFX_VirtualLights":
                     layer_start = src.find("void EFX_VL_USRRLayerPS(")
                     layer_body = _function_body_text(src, "EFX_VL_USRRLayerPS") or ""
@@ -5288,8 +5331,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # task contract pins the exact string, including its spelling);
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 25,
-                  f"{eid}: the Ambient Occlusion parent category must contain the 25 current declarations: four primary controls, six Camera Projection declarations, five Depth & Edge Protection declarations, seven Radius & Kernel Geometry declarations and three Composite Response declarations")
+            check(src.count('ui_category = "Ambient Occlusion"') == 27,
+                  f"{eid}: the Ambient Occlusion parent category must contain 27 declarations after adding GTAO Radius Falloff and reclassifying Dark-Region AO Attenuation as an AO response control")
             # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
@@ -5313,10 +5356,10 @@ def validate(root: Path) -> dict[str, Any]:
                                 "EFX_AO_IndoorOutdoor",
                                 "EFX_AO_KernelHeader", "EFX_AO_Radius",
                                 "EFX_AO_HBAOViewBias", "EFX_AO_GeometricHorizonFusion",
-                                "EFX_AO_GTAOThickness", "EFX_AO_GTAOFarFieldMips",
-                                "EFX_AO_ContactRadiusScale",
+                                "EFX_AO_GTAOThickness", "EFX_AO_GTAORadiusFalloff",
+                                "EFX_AO_GTAOFarFieldMips", "EFX_AO_ContactRadiusScale",
                                 "EFX_AO_ResponseHeader", "EFX_AO_LuminanceProtection",
-                                "EFX_AO_SourceAmbientRemoval"]
+                                "EFX_AO_SourceAmbientRemoval", "EFX_AO_ShadowSpread"]
             ao_int_controls = {
                 "EFX_AO_Implementation", "EFX_AO_Quality",
                 "EFX_AO_CameraProjectionHeader", "EFX_AO_PositioningSpace",

@@ -83,17 +83,17 @@ sampler2D EFX_AO_USRR_HistoryNormalPoint
 
 
 // ---------------------------------------------------------------------------
-// Temporal accumulation storage (the "Temporal Contact Rays" implementation).
-// EFX_AO_Temporal is the per-frame handoff between the estimate and composite
-// passes (R = accumulated occlusion, G = resolved region factor);
-// EchelonFX_AOHistory (declared once in EchelonFX_RayTracingAOBus.fxh) is the
-// persistent previous-frame store (R = accumulated
-// occlusion, G = exact frame tag of the writing frame). Neither may be
-// pooled: their contents are deliberately reused across passes and frames.
+// Temporal accumulation storage for all ray-traced AO estimators.
+// EFX_AO_Temporal is a frame-local handoff between AOEstimate, AOUSRRLayer
+// and AOStoreHistory; it is eligible for cross-effect pooling because its
+// contents are consumed only inside this technique. EchelonFX_AOHistory
+// (declared once in EchelonFX_RayTracingAOBus.fxh) is the persistent
+// previous-frame store (R = accumulated occlusion, G = exact frame tag) and
+// must remain unpooled.
 // The single-channel payload fits RG16F - half the footprint of the two
 // RGBA16F targets the SSGI/SSR temporal implementations need.
 // ---------------------------------------------------------------------------
-texture2D EFX_AO_Temporal < pooled = false; >
+texture2D EFX_AO_Temporal < pooled = true; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
@@ -142,13 +142,11 @@ sampler2D EFX_AO_TemporalPoint
 // cross-effect consumer of the AO technique's buses reads the bent-normal
 // and history buses through their own freshness probes).
 
-// Edge-preserving smoothed-normal prepass target (RG16F, octahedral
-// encoding through the shared EFX_RT_OctEncode). Written by the mip-0
-// prepass as its MRT second target whenever Normal Smoothing is enabled;
-// read by the estimate pass's GTAO and ray-traced estimators behind the
-// same slider. One full-resolution RG16F target - half the footprint of
-// an RGBA16F normal buffer.
-texture2D EFX_AO_SmoothedNormals
+// Frame-local edge-preserving smoothed-normal target (RG16F octahedral).
+// Written by the mip-0 prepass and consumed by AOEstimate only when Normal
+// Smoothing is enabled. Eligible for cross-effect pooling; it is not a
+// persistent history or a cross-effect bus. One full-resolution RG16F target.
+texture2D EFX_AO_SmoothedNormals < pooled = true; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
@@ -273,12 +271,10 @@ uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient O
         ""; > = 0;
 
 uniform float EFX_AO_DepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Falloff"; ui_min = 0.01; ui_max = 0.30; ui_step = 0.005; ui_tooltip =
-        "Soft depth window for occluders, scaled by the receiver's\n"
-        "own depth. Samples whose depth differs from the receiver\n"
-        "by more than this window fade out of the estimate, so far\n"
-        "walls and background geometry stop darkening nearby\n"
-        "objects; lower tightens occlusion to true contact, higher\n"
-        "admits deeper occluders.\n"
+        "Soft view-depth window for deterministic and HBAO+\n"
+        "occluders, scaled by the receiver depth. Samples outside\n"
+        "this window fade out instead of creating distant halos.\n"
+        "GTAO uses its separate GTAO Radius Falloff control.\n"
         ""; > = 0.1;
 
 uniform float EFX_AO_Bias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Depth Bias"; ui_min = 0.0; ui_max = 0.03; ui_step = 0.001; ui_tooltip =
@@ -347,6 +343,14 @@ uniform float EFX_AO_GTAOThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambi
         "occlusion this estimator measures; large values converge\n"
         "to the classic solid-horizon GTAO coverage.\n"
         ""; > = 0.01;
+
+uniform float EFX_AO_GTAORadiusFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "GTAO Radius Falloff"; ui_min = 0.01; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Controls where GTAO fades toward the edge of its sampling\n"
+        "radius. It is a dimensionless fraction, independent of\n"
+        "receiver depth and separate from the shared Depth Falloff\n"
+        "view-depth window. Lower values confine weighting closer\n"
+        "to the radius edge; higher values extend it inward.\n"
+        ""; > = 0.05;
 
 uniform int EFX_AO_GTAOFarFieldMips < ui_category = "Ambient Occlusion"; ui_label = "Far-Field Mip Sampling"; ui_type = "combo"; ui_items = "Off\0Confidence-Weighted\0Unattenuated\0"; ui_tooltip =
         "Selects how distant GTAO horizon samples use the shared\n"
@@ -433,13 +437,12 @@ uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Ca
         "physically penumbral shadows. 0 gives hard contact\n"
         "shadows.\n"
         ""; > = 0.5;
-uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Casting"; ui_label = "Shadow Spread & Scattering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Reduces the occlusion term in already-dark regions\n"
-        "(prevents deep-shadow crushing and detail loss) while\n"
-        "preserving full occlusion in midtones and bright regions\n"
-        "where shadows are most visible. Lets raytraced shadows\n"
-        "integrate naturally without excessive darkening of\n"
-        "midtones, deep shadows, or the general environment.\n"
+uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Dark-Region AO Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Reduces total AO darkening in already-dark source regions\n"
+        "to preserve detail and avoid crushing existing shadows.\n"
+        "This shapes the complete AO response, not just the\n"
+        "directional screen-space shadow contribution.\n"
+        "0 disables the attenuation.\n"
         ""; > = 0.0;
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
@@ -581,13 +584,13 @@ uniform bool EFX_AO_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle
         "Ray Tracing toggle.\n"
         "";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_RTImplementation < ui_category = "Ray Tracing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Stochastic Contact Rays\0Long-Range Visibility Rays\0Exponential-March Contact Rays\0Hi-Z Visibility Rays\0Hemisphere Multi-Bounce Rays\0Temporal Contact Rays\0Temporal Hi-Z Visibility Rays\0"; ui_tooltip =
-        "Selects the stochastic AO visibility estimator from simpler\n"
-        "to more advanced: contact rays, extended-range and\n"
-        "exponential\n"
-        "marching, hierarchical Hi-Z traversal, secondary hemisphere\n"
-        "visibility, then temporal contact and temporal Hi-Z\n"
-        "estimates.\n"
-        "\n"
+        "Selects the primary AO visibility estimator: contact rays,\n"
+        "extended-range and exponential marching, hierarchical Hi-Z,\n"
+        "secondary-hemisphere multi-bounce, or temporal-jittered\n"
+        "contact / Hi-Z variants. All ray-traced estimators can use\n"
+        "the shared motion-validated history when History Weight and\n"
+        "fresh Framework motion vectors permit it; the two Temporal\n"
+        "choices additionally rotate their ray sampling per frame.\n"
         ""; > = 0;
 
 // Translate the ranked UI selection to the original shader implementation ID.
@@ -654,11 +657,11 @@ uniform bool EFX_AO_OverrideAS < ui_category = "Adaptive Sampling"; ui_category_
         "moment this is enabled.\n"
         "";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label = "Sampling Policy"; ui_type = "combo"; ui_items = "Fixed Quality\0Depth/Edge Adaptive\0Frame-Time Guard\0Hybrid Adaptive\0"; ui_tooltip =
-        "Opt-in adaptive sample budgeting for the AO ring, the ray\n"
-        "march, the Ground-Truth GTAO step budget and the\n"
-        "screen-space shadow march. Edge modes reuse cached depth\n"
-        "taps; frame-time guard uses ReShade's last-frame time, not\n"
-        "GPU-only timing.\n"
+        "Opt-in budgeting for deterministic AO taps, HBAO+ slices,\n"
+        "GTAO slices / radial steps, ray-march steps and directional\n"
+        "shadow samples. Edge modes reuse cached depth taps; the\n"
+        "frame-time guard uses ReShade's last-frame time, not GPU-only\n"
+        "timing. Fixed Quality preserves the selected tier.\n"
         ""; > = 0;
 uniform float EFX_AO_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "Frame budget (milliseconds) at which the frame-time guard\n"
@@ -671,11 +674,12 @@ uniform float EFX_AO_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "0.25-1.0).\n"
         ""; > = 0.5;
 
-// Motion Vectors group (consumer side of the shared framework provider; the
-// temporal implementations (Temporal Contact Rays, Temporal Hi-Z Visibility
-// Rays) consume the published vectors through
-// the canonical EchelonFX_Motion.fxh contract - no local re-estimation, and
-// no local override of the provider's Implementation or Quality).
+// Motion Vectors group (consumer side of the shared Framework provider):
+// every ray-traced AO estimator can use the published vectors through the
+// canonical EchelonFX_Motion.fxh contract for optional history validation.
+// Temporal Contact Rays and Temporal Hi-Z Visibility Rays additionally rotate
+// their sampling phase per frame. Vectors are never re-estimated locally, and
+// the provider's Implementation / Quality are not overridden here.
 // Note: the "Oklab Temporal Blend" control exposed by the Global Illumination
 // and Reflections Motion Vectors groups is intentionally absent here. The AO
 // payload is scalar occlusion stored in an RG16F target (the value replicated
@@ -839,6 +843,12 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
         // hard contact shadows.
         float spread = fi * fi * EFX_AO_Penumbra * 0.15;
         float2 sampleUV = uv + marchStep * fi + perpStep * ((jitter - 0.5) * spread);
+        // Outside-screen depth is unknown. Stop instead of letting the
+        // clamped depth sampler repeatedly reuse an unrelated border texel.
+        float2 halfTexel = ReShade::PixelSize * 0.5;
+        if (sampleUV.x <= halfTexel.x || sampleUV.y <= halfTexel.y
+            || sampleUV.x >= 1.0 - halfTexel.x || sampleUV.y >= 1.0 - halfTexel.y)
+            break;
         float sampleDepth = EFX_SampleDepth(sampleUV);
         float weight = saturate(1.0 - abs(sampleDepth - centerDepth) / depthWindowFloor);
         if (sampleDepth < centerDepth - EFX_AO_Bias)
@@ -1178,8 +1188,8 @@ float3 EFX_AO_SmoothedNormalAt(float2 uv)
 // caller's resolved frame-time guard budgets. Returns the occlusion in
 // [0,1]; bentNormal carries the least-occluded direction.
 // ---------------------------------------------------------------------------
-float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float falloffWindow,
-                            float2 pixelPos, float tanVG, float tanHG, float3 posCG, float3 vsNormal,
+float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float gtaoFalloffFractionInput,
+                            float2 gtaoNoise, float tanVG, float tanHG, float3 posCG, float3 vsNormal,
                             int quality, float edgeComplexity, int samplingPolicy,
                             float asTargetMs, float asMinRatio, out float3 bentNormal)
 {
@@ -1201,6 +1211,11 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // extra control-texel fetches per invocation - twice that under the
     // Multi-Layer dispatch, which runs this core twice. The frame-time guard
     // budgets ride the same contract (resolved once in the estimate pass).
+    // Adapt both azimuthal slices and radial steps. This reduces the
+    // quadratic worst-case workload under spatial or frame-time pressure,
+    // while Fixed Quality preserves the requested grid exactly.
+    gtaoSlices = max(EFX_AdaptiveSampleCount(gtaoSlices, 1, samplingPolicy,
+        edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
     gtaoSteps = max(EFX_AdaptiveSampleCount(gtaoSteps, 1, samplingPolicy,
         edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
     // The quality ladder and adaptive resolver request at least one sample;
@@ -1212,15 +1227,11 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     // reference's NDCToViewMul_x_PixelSize * viewspaceZ).
     float2 pixelViewSize = float2(2.0 * tanHG, 2.0 * tanVG) * pxG * max(centerDepth, 1.0e-3);
     float effectRadius = radiusUV * 2.0 * tanVG * max(centerDepth, 0.02);
-    // The reference's falloff derivation (the adaptive-thickness reference's
-    // horizon estimator): FalloffRange is a FRACTION of the effect radius,
-    // so the weight band spans falloffFrom = R*(1-f) to R and
-    // fades to exactly zero at the disc edge. The window value
-    // feeds both roles (fraction and, through the radius product,
-    // the band width) so the profile stays coherent; the 1e-6
-    // floor guards the division at degenerate radius x fraction
-    // products.
-    float falloffFraction = clamp(falloffWindow, 0.01, 1.0);
+    // GTAO Radius Falloff is a dimensionless fraction of the effect
+    // radius. The weight band spans R*(1-f) to R and fades to zero at
+    // the disc edge. It is independent of the shared receiver-scaled
+    // view-depth Depth Falloff window.
+    float falloffFraction = clamp(gtaoFalloffFractionInput, 0.01, 1.0);
     float falloffRange = max(falloffFraction * effectRadius, 1.0e-6);
     float falloffMul = -1.0 / falloffRange;
     float falloffFrom = effectRadius * (1.0 - falloffFraction);
@@ -1247,7 +1258,7 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
     if (EFX_AO_Implementation != 7)
         visibilityG += saturate((10.0 - screenspaceRadius) * 0.01) * 0.5;
     float minS = 1.3 / max(screenspaceRadius, 1.0e-3);
-    float2 noise2G = EFX_RT_SampleXi(EFX_RT_IGN(pixelPos), 0);
+    float2 noise2G = gtaoNoise;
     float3 viewVecG = EFX_SafeNormalize(-posCG);
     // Bent-normal accumulation (the arc-integral implementations): the
     // per-slice unoccluded arc's midpoint direction in the slice plane,
@@ -1700,12 +1711,11 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // (tunables, per draw).
     const bool aoActive = (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) || debugMode == 6;
     // Bent-normal bus payload (the Lighting-family cross-effect bus): the
-    // no-data sentinel by default; the GTAO dispatch fills the true bent
-    // normal (arc-integral implementations) or the geometric receiver
-    // normal, and the ray-traced path publishes its reconstructed geometric
-    // normal. Written to the shared EchelonFX_BentNormals MRT target at the
-    // pass end; GI/SSR consumers validate EFX_RT_AOBusFresh and their own
-    // guidance sliders before reading it.
+    // no-data sentinel by default; GTAO arc-integral estimators publish their
+    // least-occluded arc direction, while ray-traced estimators publish a
+    // confidence-blended primary-hemisphere visibility-weighted direction.
+    // The bitmask estimator retains its geometric-normal fallback. GI/SSR
+    // consumers validate EFX_RT_AOBusFresh before reading the bus.
     float2 bentBus = float2(2.0, 2.0);
     // The GTAO dispatch's bent normal (set by the branch below; oct-encoded
     // into bentBus at the branch exit).
@@ -1738,9 +1748,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float edgeComplexity = 1.0;
     if (aoActive && region > 0.0)
     {
-        // Resolve projection lazily: the RT sky fast path and screen-space
-        // HBAO+ path do not need view-space tangents. The first consumer
-        // resolves them; any later consumer in this pixel reuses the result.
+        // Resolve projection lazily: the RT sky fast path does not need
+        // view-space tangents. HBAO+, GTAO and ray tracing share the same
+        // camera model; the first active consumer resolves it for the pixel.
         float cameraTanV = 0.0;
         float cameraTanH = 0.0;
         bool cameraProjectionResolved = false;
@@ -1755,12 +1765,22 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         float2 px = ReShade::PixelSize;
         float dl = 0.0, dr = 0.0, du = 0.0, dd = 0.0;
         if (EFX_AO_IndoorOutdoor > 0.0 || rtEnableResolved || positionSpace == 1
-            || (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8))
+            || (EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
+            || EFX_AO_Implementation == 9)
         {
             dl = EFX_SampleDepth(uv - float2(px.x, 0));
             dr = EFX_SampleDepth(uv + float2(px.x, 0));
             du = EFX_SampleDepth(uv - float2(0, px.y));
             dd = EFX_SampleDepth(uv + float2(0, px.y));
+            // HBAO+ uses the same cardinal ring to drive its adaptive
+            // slice budget without introducing a second complexity pass.
+            if (EFX_AO_Implementation == 9
+                && (samplingPolicyResolved == 1 || samplingPolicyResolved == 3))
+            {
+                float hbaoDepthRange = max(max(abs(centerDepth - dl), abs(centerDepth - dr)),
+                                           max(abs(centerDepth - du), abs(centerDepth - dd)));
+                edgeComplexity = saturate(hbaoDepthRange * 32.0);
+            }
         }
         // Indoor/outdoor classifier (shared EFX_IndoorFactor): rtEmphasis gates
         // the RT occlusion and the Shadow Casting directional march in open
@@ -1814,6 +1834,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float3 posU = EFX_RT_ViewPos(uv - float2(0, px.y), du, tanV, tanH);
                 float3 posD = EFX_RT_ViewPos(uv + float2(0, px.y), dd, tanV, tanH);
                 float3 normalApprox = EFX_RT_NormalFromPositions(posC, posL, posR, posU, posD);
+                float3 rtBentAccum = 0.0.xxx;
+                float rtBentVisibilityWeight = 0.0;
                 // Normal Smoothing substitution (shared with the GTAO path
                 // above): the prepass's edge-preserving blended normal under
                 // the slider, always same-frame fresh (the prepass runs
@@ -2059,6 +2081,12 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         hzPrevUV = hzUV;
                     }
                     ao = hzOcclusion;
+                    // A single Hi-Z ray provides limited directional
+                    // evidence; confidence blending avoids trusting one
+                    // noisy sample as the entire bent-normal direction.
+                    float hzVisibility = 1.0 - saturate(hzOcclusion);
+                    rtBentAccum = hzRayDir * hzVisibility;
+                    rtBentVisibilityWeight = hzVisibility;
                 }
                 if (EFX_AO_RTImplementation != 4 && EFX_AO_RTImplementation != 6)
                 {
@@ -2078,6 +2106,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     float3 rayOrigin = posC + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
                     EFX_RT_MarchResult march = EFX_RT_MarchView(rayOrigin, rayDir, rayLen, rtSteps, thicknessZ,
                         tanV, tanH, 0, strideMode, 1);
+                    float primaryFalloff = 0.0;
                     if (march.hit && !march.sky)
                     {
                         // Distance falloff: the Stochastic, Long-Range and
@@ -2103,6 +2132,7 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         float falloff = (EFX_AO_RTImplementation == 3)
                             ? exp(-normalizedDist * 15.0)
                             : (1.0 - march.t) * (1.0 - march.t);
+                        primaryFalloff = falloff;
                         // Hemisphere Multi-Bounce (impl 5): spawn a secondary
                         // cosine ray at the hit surface and accumulate the
                         // combined multi-bounce visibility 1-(1-p)(1-s).
@@ -2134,9 +2164,27 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         }
                         occludedAccum += falloff;
                     }
+                    // The cosine-weighted ray direction already includes the
+                    // cosine term. Use primary visibility for the bent normal;
+                    // secondary bounce is separate indirect visibility.
+                    float rayVisibility = 1.0 - saturate(primaryFalloff);
+                    rtBentAccum += rayDir * rayVisibility;
+                    rtBentVisibilityWeight += rayVisibility;
                 }
                 float occlusion = occludedAccum / max((float)rtRays, 1.0);
                 ao = saturate(occlusion);
+                }
+                // Publish a visibility-weighted ray-traced bent direction.
+                // Confidence blending keeps low-ray-count estimates stable;
+                // fully occluded or degenerate samples retain the geometric
+                // receiver normal rather than normalizing a zero vector.
+                float rtBentLength2 = dot(rtBentAccum, rtBentAccum);
+                if (rtBentVisibilityWeight > 1.0e-4 && rtBentLength2 > 1.0e-8)
+                {
+                    float3 sampledBent = rtBentAccum * rsqrt(rtBentLength2);
+                    float bentConfidence = 1.0 - exp(-0.5 * rtBentVisibilityWeight);
+                    float3 stableBent = EFX_SafeNormalize(lerp(normalApprox, sampledBent, bentConfidence));
+                    bentBus = EFX_RT_OctEncode(stableBent);
                 }
                 // All RT implementations route through the shared motion-vector-
                 // validated history (not just impls 2 and 6) so every implementation
@@ -2264,6 +2312,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 float3 posUG = EFX_RT_ViewPos(uv - float2(0, pxG.y), duG, tanVG, tanHG);
                 float3 posDG = EFX_RT_ViewPos(uv + float2(0, pxG.y), ddG, tanVG, tanHG);
                 float3 vsNormal = EFX_RT_NormalFromPositions(posCG, posLG, posRG, posUG, posDG);
+                // Share one deterministic slice-noise sample between the broad
+                // and contact GTAO layers in the Multi-Layer implementation.
+                float2 gtaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);
                 // Normal Smoothing substitution (the prefiltered-depth
                 // lineage): replace the single-cross reconstruction with the
                 // mip-0 prepass's edge-preserving blended normal behind the
@@ -2302,17 +2353,17 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     // broad-scale least-occluded direction).
                     // -----------------------------------------------------
                     float3 bentCoarse, bentContact;
-                    float aoCoarse = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, falloffWindow,
-                        pos.xy, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
-                    float aoContact = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, falloffWindow,
-                        pos.xy, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
+                    float aoCoarse = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
+                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
+                    float aoContact = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, EFX_AO_GTAORadiusFalloff,
+                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
                     ao = 1.0 - (1.0 - aoCoarse) * (1.0 - aoContact);
                     gtaoBentNormal = bentCoarse;
                 }
                 else
                 {
-                    ao = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, falloffWindow,
-                        pos.xy, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
+                    ao = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
+                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
                 }
                 // Bent-normal bus: the GTAO dispatch's least-occluded
                 // direction (the true arc-integral bent normal under the
@@ -2330,8 +2381,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // lineage's multi-quad scheme that covers the full
                 // occlusion radius without a wasted zero-radius
                 // first sample), the horizon angle is recovered
-                // from the depth difference against the screen-space
-                // radius, the explicit view-bias subtracts from the
+                // from foreground depth rise over reconstructed view-space
+                // lateral distance, the explicit view-bias subtracts from the
                 // horizon sine to suppress the self-occlusion that
                 // plagues near-viewing angles, and the per-slice
                 // occlusion accumulates across the slices. Distinct
@@ -2339,17 +2390,22 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // contrasty) thanks to the explicit bias and the
                 // multi-quad radial distribution. Shares the
                 // view-relative radius and the shared depth-falloff
-                // window. Quality ladder: 1/2/3/4 slices at
-                // Performance / Balanced / Quality / Ultra, four
-                // taps per slice (4/8/12/16 total depth taps,
-                // matching the shared quality scale). Strength and
+                // window. Quality requests 1/2/3/4 slices at
+                // Performance / Balanced / Quality / Ultra, with adaptive
+                // policies allowed to reduce slices under complexity or
+                // frame-time pressure. Four radial taps remain fixed.
+                // Strength and
                 // Intensity are applied at the composite stage as
                 // for every other implementation; the estimator
                 // itself yields raw occlusion in [0,1].
                 // -----------------------------------------------------
-                int hbaoSlices = (quality == 0) ? 1
-                               : (quality == 1) ? 2
-                               : (quality == 2) ? 3 : 4;
+                int requestedHbaoSlices = (quality == 0) ? 1
+                                        : (quality == 1) ? 2
+                                        : (quality == 2) ? 3 : 4;
+                int hbaoSlices = max(EFX_AdaptiveSampleCount(
+                    requestedHbaoSlices, 1, samplingPolicyResolved,
+                    edgeComplexity, EFX_AO_FrameTimeMs,
+                    asTargetMs, asMinRatio), 1);
                 // Per-pixel deterministic jitter so the slice
                 // directions rotate per-pixel without temporal
                 // flicker (the shared IGN hash + R2 sequence the
@@ -2357,7 +2413,15 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 // the slice angle, the y channel is reserved for a
                 // future per-tap stride dither.
                 float2 hbaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);
-                float hbaoSliceInv = rcp((float)max(hbaoSlices, 1));
+                // HBAO+ now uses the shared camera model because a valid
+                // horizon angle requires consistent view-space distances.
+                if (!cameraProjectionResolved)
+                {
+                    EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                    cameraProjectionResolved = true;
+                }
+                float3 hbaoCenterPos = EFX_RT_ViewPos(uv, centerDepth, cameraTanV, cameraTanH);
+                float hbaoSliceInv = rcp(max((float)hbaoSlices, 1.0));
                 float hbaoAccum = 0.0;
                 [loop] for (int s = 0; s < 4; ++s)
                 {
@@ -2381,25 +2445,29 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         {
                             float sampleRadius = ((float)t + 0.5) * 0.25 * radiusUV * sliceFootprintScale;
                             float2 sampleUV = uv + sliceDir * sampleRadius;
-                            float sampleDepth = EFX_SampleDepth(sampleUV);
-                            // Horizon angle from the depth difference
-                            // and the screen-space radius (the HBAO+
-                            // lineage's geometric form). The depth-
-                            // delta carries the shared Depth Bias so
-                            // the horizon ignores the receiver's own
-                            // surface shell (the suite's shared self-
-                            // occlusion rejection).
-                            float dz = sampleDepth - centerDepth - EFX_AO_Bias;
-                            float horizon = atan2(dz, max(sampleRadius, EFX_EPSILON));
-                            // Soft depth window so far geometry fades
-                            // out of the estimate (the shared Depth
-                            // Falloff). The weight scales the horizon
-                            // so an out-of-window sample cannot raise
-                            // the slice's horizon over a real
-                            // occluder in the same slice.
-                            float falloffWeight = saturate(1.0 - abs(sampleDepth - centerDepth) / falloffWindowFloor);
-                            horizon *= falloffWeight;
-                            maxHorizon = max(maxHorizon, horizon);
+                            float2 hbaoHalfTexel = ReShade::PixelSize * 0.5;
+                            // Out-of-screen geometry is unknown; do not
+                            // synthesize an occluder from clamped border depth.
+                            if (sampleUV.x >= hbaoHalfTexel.x && sampleUV.y >= hbaoHalfTexel.y
+                                && sampleUV.x <= 1.0 - hbaoHalfTexel.x
+                                && sampleUV.y <= 1.0 - hbaoHalfTexel.y)
+                            {
+                                float sampleDepth = EFX_SampleDepth(sampleUV);
+                                float3 samplePos = EFX_RT_ViewPos(sampleUV, sampleDepth, cameraTanV, cameraTanH);
+                                float3 sampleDelta = samplePos - hbaoCenterPos;
+                                // Linear depth grows away from the camera,
+                                // so a nearer sample raises the horizon.
+                                // Measure rise and lateral distance in the
+                                // same reconstructed view-space coordinate system.
+                                float horizonRise = centerDepth - sampleDepth - EFX_AO_Bias;
+                                float lateralDistance = length(sampleDelta.xy);
+                                float horizon = atan2(horizonRise, max(lateralDistance, EFX_EPSILON));
+                                // Depth Falloff rejects unrelated far geometry
+                                // before it can influence the slice horizon.
+                                float falloffWeight = saturate(1.0 - abs(sampleDepth - centerDepth) / falloffWindowFloor);
+                                horizon *= falloffWeight;
+                                maxHorizon = max(maxHorizon, horizon);
+                            }
                         }
                         // Viewing-angle bias (the HBAO+ lineage's
                         // small constant): subtracting it from the
@@ -2569,21 +2637,16 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                                         cameraTanV, cameraTanH, rtState.rayLength);
             }
         }
-        // Physical payload: occlusion composed with the directional shadow
-        // term (a visibility estimate like the occlusion itself), BEFORE the
-        // artistic Strength - the composite applies Strength exactly once, so
-        // the slider never poisons the temporal history. shadowTerm stays
-        // exactly 1.0 whenever the march is skipped, so the composition is
-        // exact in every skipped configuration. The indoor/outdoor classifier
-        // gates both the RT occlusion (rtOcclusionGate) and the shadow application
-        // (lerp toward 1.0 outdoors) so ray-traced AO and the directional
-        // shadow march are pronounced indoors and limited in open areas. At
-        // IndoorOutdoor = 0 rtEmphasis is 1.0 and both factors collapse to the
-
-        // RT occlusion term (1.0 when RT is disabled); the shadow term is gated
-        // separately by rtEmphasis regardless of the RT toggle.
+        // Physical payload: AO is an occlusion signal, while shadowTerm is
+        // light visibility. Combine their visibility complements below,
+        // before the composite applies artistic Strength exactly once.
+        // A neutral shadowTerm of 1.0 leaves AO unchanged. Indoor/outdoor
+        // adaptation independently attenuates RT AO and blends directional
+        // shadow visibility back toward fully lit in open areas.
         float rtOcclusionGate = rtEnableResolved ? rtEmphasis : 1.0;
-        ao *= rtOcclusionGate * lerp(1.0, shadowTerm, rtEmphasis);
+        float baseVisibility = 1.0 - saturate(ao * rtOcclusionGate);
+        float shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);
+        ao = 1.0 - baseVisibility * shadowVisibility;
     }
     // The stored payload: ALWAYS the physical pre-Strength occlusion (the
     // composite applies Strength exactly once, so the slider never poisons
@@ -2774,17 +2837,12 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // bit-identical.
     float sourceAmbientGate = saturate(lumaC * 2.0 * EFX_AO_SourceAmbientRemoval);
     ao = saturate(ao + sourceAmbientGate * (1.0 - ao) * EFX_AO_SourceAmbientRemoval);
-    // Shadow Spread & Scattering: reduce the occlusion term in already-dark
-    // regions (prevents deep-shadow crushing and detail loss) while preserving
-    // full occlusion in midtones and bright regions where shadows are most
-    // visible. The attenuation ramps sharply in the dark band (smoothstep
-    // 0.0 -> 0.35): deep shadows (luma < 0.1) get AO reduced toward zero, the
-    // ramp tapers through the dark-to-mid transition (luma 0.1 -> 0.35), and
-
-    // taper half-darkened midtones, muddying the general environment. At
-    // ShadowSpread = 0 the attenuation is 1.0 (bit-identical). Applied after
-    // the Luminance Protection / Source Ambient Removal passes and before the
-    // pinned raw-layer reconstruction.
+    // Dark-Region AO Attenuation: reduce total AO in already-dark source
+    // regions to preserve existing shadow detail. The smoothstep profile
+    // fades through the dark-to-mid transition (luma 0.0-0.35) and leaves
+    // midtones and brighter regions unchanged. At zero, attenuation is 1.0
+    // (bit-identical). Applied after the Luminance Protection / Source
+    // Ambient Removal passes and before the pinned raw-layer reconstruction.
     ao *= lerp(1.0, smoothstep(0.0, 0.35, lumaC), EFX_AO_ShadowSpread);
     // Intensity: fine-grained occlusion multiplier (composes with Strength).
     // At the default 1.0 this is bit-identical (no-op multiply). Applied after
@@ -2913,18 +2971,18 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
 float3 EFX_AO_USRRNormalAt(float2 uv)
 {
-    // The smoothed-normal prepass deliberately writes (2,2) when Normal
-    // Smoothing is off. Preserve that sentinel instead of decoding it as a
-    // surface normal; the resolver falls back to depth-only compatibility
-    // while this optional normal field is unavailable.
-    const float2 encoded = tex2Dlod(EFX_AO_SmoothedNormalsPoint,
+    // USRR compatibility uses a dedicated geometric-normal field,
+    // independent of optional artistic Normal Smoothing.
+    const float2 encoded = tex2Dlod(EFX_USRR_NormalCurrentPoint,
                                     float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     if (any(abs(encoded) > 1.5))
         return 0.0.xxx;
     return EFX_RT_OctDecode(encoded);
 }
 
-float4 EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                         out float4 layerOut : SV_Target0,
+                         out float2 normalOut : SV_Target1)
 {
     float4 finalEffect;
     EFX_AO_CompositeBody(pos, uv, finalEffect);
@@ -2937,7 +2995,39 @@ float4 EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     const bool localPostProcess = EFX_AO_OverrideGrain || EFX_AO_OverrideDD;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
-    return float4(contribution, valid);
+    layerOut = float4(contribution, valid);
+    normalOut = float2(2.0, 2.0);
+
+    // Publish the geometric normal in the contribution MRT. This avoids an
+    // extra full-screen draw and performs the additional depth reads only for
+    // valid contributors while Framework reservoir reuse is enabled.
+    if (valid > 0.0)
+    {
+        const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
+        if (frameworkActive && settings0.x > 0.5
+            && (settings0.y > 0.0 || settings0.z > 0.0))
+        {
+            const float depth = EFX_SampleDepth(uv);
+            if (depth > 0.0 && depth < 0.99999)
+            {
+                const float4 fw7 = EFX_Kernel_Texel(7);
+                float tanV, tanH;
+                EFX_AO_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
+                const float2 px = ReShade::PixelSize;
+                const float3 pC = EFX_RT_ViewPos(uv, depth, tanV, tanH);
+                const float3 pL = EFX_RT_ViewPos(uv - float2(px.x, 0.0),
+                    EFX_SampleDepth(uv - float2(px.x, 0.0)), tanV, tanH);
+                const float3 pR = EFX_RT_ViewPos(uv + float2(px.x, 0.0),
+                    EFX_SampleDepth(uv + float2(px.x, 0.0)), tanV, tanH);
+                const float3 pU = EFX_RT_ViewPos(uv - float2(0.0, px.y),
+                    EFX_SampleDepth(uv - float2(0.0, px.y)), tanV, tanH);
+                const float3 pD = EFX_RT_ViewPos(uv + float2(0.0, px.y),
+                    EFX_SampleDepth(uv + float2(0.0, px.y)), tanV, tanH);
+                const float3 receiverNormal = EFX_RT_NormalFromPositions(pC, pL, pR, pU, pD);
+                normalOut = EFX_USRR_EncodeNormal(receiverNormal);
+            }
+        }
+    }
 }
 
 void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -2975,15 +3065,11 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         weightSum = 1.0;
         return;
     }
-    // Surface-normal validation is available only when the prepass has
-    // produced a real smoothed-normal field. At the default smoothing value
-    // of zero the prepass intentionally writes its no-data sentinel; in that
-    // mode depth compatibility remains active and invalid normals are neither
-    // sampled nor allowed to poison temporal/spatial candidate weights.
-    const bool useNormalValidation = EFX_AO_NormalSmoothing > 0.0;
-    float3 centerNormal = 0.0.xxx;
-    if (useNormalValidation)
-        centerNormal = EFX_AO_USRRNormalAt(uv);
+    // The dedicated AOUSRRNormal prepass writes geometric normals whenever
+    // reservoir temporal or spatial reuse is active. Validation is therefore
+    // independent of optional Normal Smoothing and always protects candidates.
+    const bool useNormalValidation = true;
+    float3 centerNormal = EFX_AO_USRRNormalAt(uv);
     const float4 motion = EFX_Motion_Sample(uv);
     const bool motionPublished = EFX_Motion_Published(EFX_AO_FrameCount);
     float4 previousReservoir = 0.0.xxxx;
@@ -3065,7 +3151,7 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         previousReservoir, previousMeta, previousNormal, motion, motionPublished,
         leftSample, leftDepth, leftNormal, rightSample, rightDepth, rightNormal,
         upSample, upDepth, upNormal, downSample, downDepth, downNormal,
-        settings0, settings1, useNormalValidation, true, weightSum);
+        settings0, settings1, true, true, weightSum);
 }
 
 float4 EFX_AO_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -3104,14 +3190,15 @@ void EFX_AO_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
     const float depth = EFX_SampleDepth(uv);
-    const bool useNormalValidation = EFX_AO_NormalSmoothing > 0.0;
-    float3 receiverNormal = 0.0.xxx;
-    if (useNormalValidation)
-        receiverNormal = EFX_AO_USRRNormalAt(uv);
+    const bool useNormalValidation = settings0.x > 0.5
+        && (settings0.y > 0.0 || settings0.z > 0.0);
+    float3 receiverNormal = useNormalValidation ? EFX_AO_USRRNormalAt(uv) : 0.0.xxx;
+    // Do not retain a depth-only record: otherwise enabling reuse later
+    // could accept this tagged history without a valid surface normal.
     const bool valid = EFX_AO_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
-        && depth < 0.99999
-        && (!useNormalValidation || dot(receiverNormal, receiverNormal) > 1.0e-4);
+        && useNormalValidation && depth > 0.0 && depth < 0.99999
+        && dot(receiverNormal, receiverNormal) > 1.0e-4;
     if (!valid)
     {
         historyOut = 0.0.xxxx;
@@ -3145,7 +3232,7 @@ technique EchelonFX_AmbientOcclusion <
     pass AOHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip4PS; RenderTarget = EchelonFX_HiZMip4; }
     pass AOHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip5PS; RenderTarget = EchelonFX_HiZMip5; }
     pass AOEstimate { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimatePS; RenderTarget0 = EFX_AO_Temporal; RenderTarget1 = EchelonFX_BentNormals; }
-    pass AOUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_AO_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
+    pass AOUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_AO_USRRLayerPS; RenderTarget0 = EchelonFX_USRR_Current; RenderTarget1 = EchelonFX_USRR_NormalCurrent; }
     pass AOStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_AO_StorePS; RenderTarget = EchelonFX_AOHistory; }
 
     pass AOUSRRResolve
