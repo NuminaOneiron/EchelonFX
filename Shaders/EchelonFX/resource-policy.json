@@ -1782,8 +1782,8 @@
           "format": "RG8",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 6,
-          "purpose": "Conservative SSR thickness/roughness payload (RG8). Written with min-depth Hi-Z mip 0 at pass 0; sampled by the hierarchical trace at pass 6 and by the composite path."
+          "lastPass": 7,
+          "purpose": "Conservative SSR thickness/roughness payload (RG8). Written with min-depth Hi-Z mip 0 at pass 0; sampled by the hierarchical trace at pass 6 and by the composite/USRR layer at pass 7."
         },
         {
           "name": "EFX_SSR_HitNormals",
