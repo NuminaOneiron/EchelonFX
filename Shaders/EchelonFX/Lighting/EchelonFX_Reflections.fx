@@ -3247,7 +3247,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // Confidence cull: drop the weak long-range / near-silhouette hits that carry
         // most of the visible noise. 0 keeps every hit the reference keeps.
         if (EFX_SSR_ConfidenceThreshold > 0.0
-            && (traced.hit > 0.0 || traced.skyFallback > 0.0)
+            && traced.hit > 0.0
             && EFX_SSR_GeometricHitConfidence(traced.hitUV) < EFX_SSR_ConfidenceThreshold)
         {
             traced.confidence = 0.0;
@@ -3277,7 +3277,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         }
         payload = traced.radiance;
         rtHitConfidence = traced.confidence;
-        if (traced.hit > 0.0 || traced.skyFallback > 0.0)
+        if (traced.hit > 0.0)
             ssrCurrentHitUV = traced.hitUV;
 
         // Environment fill for exhausted/missed rays. Applied only for an
