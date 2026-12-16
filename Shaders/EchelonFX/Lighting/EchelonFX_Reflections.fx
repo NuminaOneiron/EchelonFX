@@ -130,11 +130,21 @@ texture2D EFX_SSR_HitHistory < pooled = false; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
-    Format = RGBA16F; // RG: hit UV; B: frame tag; A: frame epoch
+    Format = RG16F; // RG: previous-frame reflected-source UV; (-1,-1) = invalid
 };
 sampler2D EFX_SSR_HitHistoryPoint
 {
     Texture = EFX_SSR_HitHistory;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
+texture2D EFX_SSR_HitHistoryMeta < pooled = false; >
+{
+    Width = 1; Height = 1; Format = RG16F; // exact writing frame tag and epoch
+};
+sampler2D EFX_SSR_HitHistoryMetaPoint
+{
+    Texture = EFX_SSR_HitHistoryMeta;
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
@@ -1064,7 +1074,7 @@ static const float SSR_GLOSSY_DEPTH_FADE               = 0.8;    // depthfade: F
 static const float SSR_GLOSSY_FRESNEL_EXPONENT         = 4.0;    // EXP (lerped to 0 by roughness, exactly as the reference)
 // ---- Hi-Z Conservative SSR (the conservative-DDA lineage) -----------------
 static const float SSR_CONSERVATIVE_HIZ_DEPTH_BIAS           = 0.001;  // keeps R16F min-depth conservative
-static const float SSR_CONSERVATIVE_HIZ_MIN_ADVANCE          = 0.01;   // prevents zero-progress cell-boundary steps
+static const float SSR_CONSERVATIVE_HIZ_MIN_ADVANCE          = 1.0e-5;   // prevents zero-progress cell-boundary steps
 static const float SSR_HIT_REPROJECTION_TOLERANCE_PIXELS      = 2.5;    // provider motion is pixel-quantized
 static const float SSR_CONSERVATIVE_LIFT_STEP                = 0.1;    // normalize(increment) * 0.1 (world units)
 static const float SSR_CONSERVATIVE_STEP_GROWTH              = 1.05;   // step > maxSteps: *= 1.05
@@ -2527,7 +2537,8 @@ float EFX_SSR_ReduceHiZMip5PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 // Exact projective distance to the next boundary of the selected 2^mip cell.
 // The rational projection is solved analytically so a depth leap cannot jump
 // across an untested screen-space tile.
-float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float correction, int mip)
+float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float correction, int mip,
+                                      out bool stationary)
 {
     float3 screen = EFX_SSR_PixelViewToScreen(position, correction);
     float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
@@ -2567,14 +2578,15 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
         }
     }
     float pixelSpeed = max(abs(pixelVelocity.x), abs(pixelVelocity.y));
-    if (pixelSpeed <= 1.0e-5)
+    stationary = pixelSpeed <= 1.0e-5;
+    if (stationary)
         return SSR_CONSERVATIVE_LIFT_STEP;
     float exitDistance = min(tX, tY);
     if (exitDistance >= 1.0e19)
         return SSR_CONSERVATIVE_LIFT_STEP;
     // Never force a larger stride than the analytically solved cell exit:
     // doing so could step across an untested tile at close camera distances.
-    return max(exitDistance, 1.0e-5);
+    return max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
 }
 
 // Static sampler chain avoids dynamic sampler indexing on SM3-class targets.
@@ -2713,6 +2725,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
         float sceneRough = 0.0;
         float sceneWindow = 0.0;
         bool skippedByHiZ = false;
+        bool terminateByHiZ = false;
 
         // Coarse-to-fine min-depth traversal. A ray in front of a tile's
         // minimum depth cannot intersect geometry in that tile. Advance only
@@ -2723,7 +2736,15 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
             float minimumDepth = EFX_SSR_HiZDepth(screen.xy, mip);
             if (screen.z < minimumDepth)
             {
-                float advance = EFX_SSR_HiZCellExitDistance(currentPos, refVector, correction, mip);
+                bool stationaryProjection;
+                float advance = EFX_SSR_HiZCellExitDistance(currentPos, refVector, correction, mip, stationaryProjection);
+                // A ray with no screen-space motion that travels toward the camera
+                // or remains at constant depth cannot meet a farther visible surface.
+                if (stationaryProjection && refVector.z <= 1.0e-6)
+                {
+                    terminateByHiZ = true;
+                    break;
+                }
                 if (refVector.z > 1.0e-6)
                 {
                     float depthAdvance = (minimumDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE
@@ -2732,12 +2753,12 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                         advance = min(advance, depthAdvance);
                 }
                 advance = max(advance, 1.0e-5);
-                previousWp = currentPos;
                 // Move a tiny epsilon into the next cell, then set the normal
-                // DDA increment to zero. The next iteration will classify the
-                // new tile before any further blind movement.
+                // DDA increment to zero. The next iteration classifies the new
+                // tile before any further blind movement.
                 float cellEpsilon = 1.0e-4;
                 currentPos += refVector * (advance + cellEpsilon);
+                previousWp = currentPos;
                 dist += advance + cellEpsilon;
                 incrementVector = 0.0.xxx;
                 stepBehind = 0;
@@ -2760,6 +2781,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
             }
         }
 
+        if (terminateByHiZ) break;
         if (!skippedByHiZ)
         {
             float3 swp = EFX_SSR_UVToPixelView(screen.xy, sceneDepth, correction);
@@ -2798,6 +2820,12 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                 float minD = min(dWp.x, dWp.y);
                 incrementVector = refVector * max(SSR_CONSERVATIVE_SNAP_FLOOR,
                                                    minD * (1.0 + sceneDepth * SSR_CONSERVATIVE_SNAP_GROWTH));
+            }
+            else if (dot(incrementVector, incrementVector) <= 1.0e-12)
+            {
+                // A post-skip candidate beyond the fine-step budget still needs
+                // forward progress; resume with the bounded reference stride.
+                incrementVector = refVector * SSR_CONSERVATIVE_LIFT_STEP;
             }
 
             if (!behind) stepBehind = 0;
@@ -3316,12 +3344,13 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             }
             if (sourceHistoryValid)
             {
-                float4 previousHit = tex2Dlod(EFX_SSR_HitHistoryPoint,
-                    float4(previousReceiverUV, 0.0, 0.0));
-                float2 previousHitUV = previousHit.rg;
+                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousReceiverUV, 0.0, 0.0)).rg;
+                float2 previousHitMeta = tex2Dlod(EFX_SSR_HitHistoryMetaPoint,
+                    float4(0.5, 0.5, 0.0, 0.0)).rg;
                 int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
-                bool previousHitFresh = abs(previousHit.b - EFX_FrameTag(previousFrame)) < 0.25
-                    && abs(previousHit.a - EFX_FrameEpoch(previousFrame)) < 0.25;
+                bool previousHitFresh = abs(previousHitMeta.x - EFX_FrameTag(previousFrame)) < 0.25
+                    && abs(previousHitMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
                 float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
                     * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
                 sourceHistoryValid = previousHitFresh
@@ -3613,17 +3642,22 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
 }
 
 
-float4 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 currentPayload = tex2Dlod(EFX_SSR_TemporalPoint,
                                      float4(EFX_ClampUV(uv), 0.0, 0.0));
     float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
-    float tag = EFX_FrameTag(EFX_SSR_FrameCount);
-    float epoch = EFX_FrameEpoch(EFX_SSR_FrameCount);
     bool validHit = EFX_SSR_FrameCount > 0 && currentPayload.a > 0.0
         && all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
-    return float4(validHit ? currentHitUV : float2(-1.0, -1.0), tag, epoch);
+    return validHit ? currentHitUV : float2(-1.0, -1.0);
+}
+
+// A separate 1x1 render target keeps frame/epoch identity global instead of
+// duplicating two metadata channels at every pixel.
+float2 EFX_SSR_StoreHitHistoryMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    return float2(EFX_FrameTag(EFX_SSR_FrameCount), EFX_FrameEpoch(EFX_SSR_FrameCount));
 }
 
 // ===========================================================================
@@ -3756,12 +3790,13 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             }
             if (sourceStable)
             {
-                float4 previousHit = tex2Dlod(EFX_SSR_HitHistoryPoint,
-                    float4(previousUV, 0.0, 0.0));
-                float2 previousHitUV = previousHit.rg;
+                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousUV, 0.0, 0.0)).rg;
+                float2 previousHitMeta = tex2Dlod(EFX_SSR_HitHistoryMetaPoint,
+                    float4(0.5, 0.5, 0.0, 0.0)).rg;
                 int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
-                bool previousHitFresh = abs(previousHit.b - EFX_FrameTag(previousFrame)) < 0.25
-                    && abs(previousHit.a - EFX_FrameEpoch(previousFrame)) < 0.25;
+                bool previousHitFresh = abs(previousHitMeta.x - EFX_FrameTag(previousFrame)) < 0.25
+                    && abs(previousHitMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
                 float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
                     * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
                 sourceStable = previousHitFresh
