@@ -791,7 +791,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 1,
-          "lastPass": 2,
+          "lastPass": 6,
           "purpose": "Shared Lighting-family scene mip pyramid declared in Core/EchelonFX_RayTracingSceneBus.fxh and written by GI's SSGISceneCopy pass. It is half-resolution RGBA16F with six generated mip levels; Reflections can consume it later in the effect chain when the frame-tag freshness check succeeds.",
           "mipLevels": 6
         },
@@ -801,9 +801,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 2,
-          "lastPass": 5,
-          "purpose": "Persistent RGBA16F history for Temporal Diffuse Rays and Glossy VNDF Rays. SSGIEstimate reads the previous frame and SSGIStoreHistory writes the current result. RGB stores indirect radiance; A stores the frame tag. Never pooled."
+          "firstPass": 4,
+          "lastPass": 9,
+          "purpose": "Persistent RGBA16F history for Temporal Diffuse Rays and Glossy VNDF Rays. Full, half and quarter estimators sample this full-resolution history at their representative receiver UV; the reconstructed full-resolution current estimate is written back by SSGIStoreHistory. RGB stores indirect radiance; A stores the frame tag. Never pooled."
         },
         {
           "name": "EFX_SSGI_Temporal",
@@ -811,9 +811,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 2,
+          "firstPass": 6,
           "lastPass": 9,
-          "purpose": "Pooled per-frame RGBA16F estimate handoff written by SSGIEstimate and consumed by the GI composite, normal and store passes. Previous-frame temporal input lives in EFX_SSGI_History, so this texture is technique-local scratch."
+          "purpose": "Pooled full-resolution RGBA16F estimate handoff. The selected Full/Half/Quarter estimator is reconstructed into this target before the full-resolution normal, USRR, history and composite stages consume it."
         },
         {
           "name": "EchelonFX_USRR_Resolved",
@@ -855,9 +855,9 @@
           "depth": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 2,
-          "lastPass": 6,
-          "purpose": "Persistent 1x1 RGBA16F metadata record for GatherDepthHistory: frame tag, epoch, Positioning Space and a valid-history flag. Read by SSGIEstimate and written by SSGIStoreGatherFrameMeta. Never pooled."
+          "firstPass": 4,
+          "lastPass": 10,
+          "purpose": "Persistent 1x1 RGBA16F metadata record for GatherDepthHistory: frame tag, epoch, Positioning Space and a valid-history flag. The Full/Half/Quarter estimate passes read it; SSGIStoreGatherFrameMeta writes it after estimate and composite consumers."
         },
         {
           "name": "EchelonFX_SSGI_USRR_History",
@@ -865,8 +865,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 7,
-          "lastPass": 9,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent GI reservoir history: selected signed indirect-radiance contribution X and accumulated candidate weight W. Represented sample mass is stored in the metadata plane. Read by the reservoir resolve and written by the persistent-store pass. Never pooled."
         },
         {
@@ -875,8 +875,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 7,
-          "lastPass": 9,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent GI receiver metadata: depth, frame tag, epoch, packed reservoir interface version and represented sample mass M. Read by temporal reservoir validation and written by the persistent-store pass. Never pooled."
         },
         {
@@ -885,8 +885,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 7,
-          "lastPass": 9,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent octahedral GI receiver-normal history for temporal and spatial surface-compatibility validation. Read by the reservoir resolve and written by the persistent-store pass. Never pooled."
         },
         {
@@ -898,8 +898,48 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 4,
+          "lastPass": 6,
           "purpose": "Pooled 1x1 per-frame openness and freshness record. SSGIEnvironmentOpenness writes it once and only the GI technique reads it for the gather and diagnostic; no later effect consumes it."
+        },
+        {
+          "name": "EFX_SSGI_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 6,
+          "purpose": "Half-resolution RGBA16F representative-depth guide. R stores the nearest source depth in each 2x2 footprint, G/B store the selected source-pixel offset from the coarse center in full-resolution pixel units, and A stores the footprint depth range. Written by SSGIDownsampleHalf; consumed by SSGIEstimateHalf and the full-resolution SSGIEstimate reconstruction."
+        },
+        {
+          "name": "EFX_SSGI_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 6,
+          "purpose": "Quarter-resolution RGBA16F representative-depth guide. R stores the nearest source depth in each 4x4 footprint, G/B store the selected source-pixel offset from the coarse center in full-resolution pixel units, and A stores the footprint depth range. Written by SSGIDownsampleQuarter; consumed by SSGIEstimateQuarter and the full-resolution SSGIEstimate reconstruction."
+        },
+        {
+          "name": "EFX_SSGI_TemporalHalf",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 4,
+          "lastPass": 6,
+          "purpose": "Half-resolution RGBA16F current GI estimate. Written only when Half is selected, then consumed by the full-resolution edge-aware reconstruction pass. Frame-local scratch; the persistent history and USRR interface remain full resolution."
+        },
+        {
+          "name": "EFX_SSGI_TemporalQuarter",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 5,
+          "lastPass": 6,
+          "purpose": "Quarter-resolution RGBA16F current GI estimate. Written only when Quarter is selected, then consumed by the full-resolution edge-aware reconstruction pass. Frame-local scratch; the persistent history and USRR interface remain full resolution."
         }
       ],
       "qualityProfiles": {
@@ -944,14 +984,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns one persistent full-resolution RGBA16F estimate history plus a pooled full-resolution RGBA16F current-frame temporal handoff, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee.",
+      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns one persistent full-resolution RGBA16F estimate history plus a pooled full-resolution RGBA16F current-frame temporal handoff, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee. Reduced-resolution estimator modes use ceil-sized half/quarter RGBA16F estimate and representative-depth guide targets. The selected coarse estimate is reconstructed into the existing full-resolution EFX_SSGI_Temporal handoff before persistent history, receiver-normal generation, USRR and compositing. Full is the local/Framework default; Quality remains independent of resolution.",
       "budgetMiBByResolution": {
-        "640x480": 24,
-        "1280x720": 67,
-        "1920x1080": 139,
-        "2560x1440": 251,
-        "3840x2160": 555,
-        "7681x4321": 2092
+        "640x480": 26,
+        "1280x720": 72,
+        "1920x1080": 149,
+        "2560x1440": 269,
+        "3840x2160": 595,
+        "7681x4321": 2251
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
