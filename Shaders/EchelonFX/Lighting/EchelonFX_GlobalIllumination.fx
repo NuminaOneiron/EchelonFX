@@ -2176,11 +2176,8 @@ int EFX_SSGI_ResolvedResolution()
 // The guide selects the nearest visible source sample in each coarse footprint.
 // G/B store that source sample's offset from the coarse pixel center in full-res
 // pixel units; A stores the footprint depth range for edge-aware reconstruction.
-float4 EFX_SSGI_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_SSGI_BuildDepthGuideHalf(float4 pos, float2 uv)
 {
-    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
-        return float4(1.0, 0.0, 0.0, 1.0);
-
     const float2 px = ReShade::PixelSize;
     const int2 coarseIndex = (int2)pos.xy;
     const int2 sourceBase = coarseIndex * 2;
@@ -2208,11 +2205,8 @@ float4 EFX_SSGI_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXC
     return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
 }
 
-float4 EFX_SSGI_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_SSGI_BuildDepthGuideQuarter(float4 pos, float2 uv)
 {
-    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
-        return float4(1.0, 0.0, 0.0, 1.0);
-
     const float2 px = ReShade::PixelSize;
     const int2 coarseIndex = (int2)pos.xy;
     const int2 sourceBase = coarseIndex * 4;
@@ -2243,24 +2237,38 @@ float4 EFX_SSGI_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : T
 // Coarse estimator passes evaluate only one representative receiver per
 // footprint. The estimate is still reconstructed to a full-resolution target
 // before any persistent history or reservoir stage consumes it.
-float4 EFX_SSGI_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_SSGI_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                             out float4 guideOut : SV_Target0,
+                             out float4 estimateOut : SV_Target1)
 {
     if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
-        return 0.0.xxxx;
-    const float4 guide = tex2Dlod(EFX_SSGI_HalfDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        estimateOut = 0.0.xxxx;
+        return;
+    }
+    // Build the guide and estimate in one MRT pass. This removes a separate
+    // full coarse-grid draw while retaining the guide for later full-res lift.
+    guideOut = EFX_SSGI_BuildDepthGuideHalf(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
-    return EFX_SSGI_EstimateCore(samplePos, sampleUV);
+    estimateOut = EFX_SSGI_EstimateCore(samplePos, sampleUV);
 }
 
-float4 EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                                out float4 guideOut : SV_Target0,
+                                out float4 estimateOut : SV_Target1)
 {
     if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
-        return 0.0.xxxx;
-    const float4 guide = tex2Dlod(EFX_SSGI_QuarterDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        estimateOut = 0.0.xxxx;
+        return;
+    }
+    guideOut = EFX_SSGI_BuildDepthGuideQuarter(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
-    return EFX_SSGI_EstimateCore(samplePos, sampleUV);
+    estimateOut = EFX_SSGI_EstimateCore(samplePos, sampleUV);
 }
 
 // Full-resolution publication. Full mode evaluates the original estimator
@@ -2868,10 +2876,20 @@ technique EchelonFX_GlobalIllumination <
 {
     pass SSGIEnvironmentOpenness { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EnvironmentOpennessPS; RenderTarget = EFX_SSGI_EnvironmentState; }
     pass SSGISceneCopy { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; GenerateMipMaps = true; }
-    pass SSGIDownsampleHalf { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_DownsampleDepthHalfPS; RenderTarget = EFX_SSGI_HalfDepthGuide; }
-    pass SSGIDownsampleQuarter { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_DownsampleDepthQuarterPS; RenderTarget = EFX_SSGI_QuarterDepthGuide; }
-    pass SSGIEstimateHalf { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimateHalfPS; RenderTarget = EFX_SSGI_TemporalHalf; }
-    pass SSGIEstimateQuarter { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimateQuarterPS; RenderTarget = EFX_SSGI_TemporalQuarter; }
+    pass SSGIEstimateHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_SSGI_EstimateHalfPS;
+        RenderTarget0 = EFX_SSGI_HalfDepthGuide;
+        RenderTarget1 = EFX_SSGI_TemporalHalf;
+    }
+    pass SSGIEstimateQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_SSGI_EstimateQuarterPS;
+        RenderTarget0 = EFX_SSGI_QuarterDepthGuide;
+        RenderTarget1 = EFX_SSGI_TemporalQuarter;
+    }
     pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget = EFX_SSGI_Temporal; }
     pass SSGIUSRRNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRNormalPS; RenderTarget = EchelonFX_USRR_NormalCurrent; }
     pass SSGIUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
