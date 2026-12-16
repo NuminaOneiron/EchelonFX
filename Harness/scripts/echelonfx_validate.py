@@ -5968,14 +5968,19 @@ def _main():
     # root (the same path class the catalog-tool --root fix documented).
     default_root = Path(__file__).resolve().parents[2]
     parser = _ap.ArgumentParser(description="EchelonFX structural validator")
-    parser.add_argument("root", nargs="?", default=None,
+    parser.add_argument("legacy_root", nargs="?", type=Path, default=None,
+                        help=_ap.SUPPRESS)
+    parser.add_argument("--root", dest="root_option", type=Path, default=None,
                         help="codebase root holding Shaders/ and Textures/ "
                              "(default: derived from this script's location)")
     parser.add_argument("--self-test", action="store_true", help="run the self-test suite")
     args = parser.parse_args()
-    # Both modes resolve the same tree: an explicit positional root always
-    # wins; otherwise the script-derived codebase root applies.
-    root = Path(args.root) if args.root else default_root
+    if args.root_option is not None and args.legacy_root is not None:
+        parser.error("specify the codebase root once, using --root")
+    # Preserve the positional form for existing callers while standardizing
+    # the preferred interface with the other EchelonFX validation tools.
+    requested_root = args.root_option if args.root_option is not None else args.legacy_root
+    root = requested_root if requested_root is not None else default_root
     # Root sanity guard (regression coverage for the cwd-default defect this
     # round fixed): a wrong root must fail with one actionable line instead
     # of a FileNotFoundError traceback deep inside the tree walk.
