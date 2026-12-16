@@ -513,6 +513,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(pass_names == spec["passes"],
               f"{name}: technique pass order/count changed: {pass_names}")
 
+        technique_match = re.search(
+            r"\\btechnique\\s+" + re.escape(spec["technique"]) + r"\\b", source
+        )
+        technique_open = (
+            source.find("{", technique_match.start())
+            if technique_match is not None else -1
+        )
+        technique_header = (
+            source[technique_match.start():technique_open]
+            if technique_match is not None and technique_open >= 0 else ""
+        )
+        technique_tooltip = metadata_string(technique_header, "ui_tooltip")
+        wide_technique_lines = [
+            (line_number, len(line))
+            for line_number, line in enumerate(technique_tooltip.splitlines(), 1)
+            if len(line) > 68
+        ]
+        check(
+            bool(technique_tooltip.strip()) and not wide_technique_lines,
+            f"{name}: technique tooltip must be present and keep lines within 68 characters: {wide_technique_lines[:4]}",
+        )
+
         for uniform, expected in spec["selectors"].items():
             declaration = uniforms.get(uniform)
             actual = selector_items(declaration[0]) if declaration else None
@@ -693,6 +715,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
         if name == "DepthOfField":
+            stale_comment_fragments = (
+                "CANearBoost slider",
+                "scatter blur it fed",
+                "leaked a residual dither/deband floor",
+                "equal perceived focus travel per equal rotation, which is the",
+            )
+            check(
+                not any(fragment in source for fragment in stale_comment_fragments),
+                "Depth of Field comments must not retain stale controls or malformed fix notes",
+            )
+            mouse_uv_start = code.find("float2 EFX_DOF_MouseUV(")
+            mouse_uv_body = (
+                braced_body(code, mouse_uv_start)
+                if mouse_uv_start >= 0 else ""
+            )
+            check(
+                "return saturate((EFX_DOF_MousePoint + 0.5) * ReShade::PixelSize);" in mouse_uv_body,
+                "Depth of Field mouse focus must convert window-pixel coordinates to clamped texel-centered UVs",
+            )
             ladder_start = code.find("void EFX_DOF_Ladder(")
             polygon_start = code.find("void EFX_DOF_PolygonLadder(")
             anamorphic_start = code.find("void EFX_DOF_AnamorphicLadder(")
