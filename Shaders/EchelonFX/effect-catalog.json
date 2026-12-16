@@ -111,6 +111,7 @@
         "EchelonFX_Diffusion",
         "EchelonFX_AtrousDenoiser",
         "EchelonFX_DepthOfField",
+        "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination"
       ],
