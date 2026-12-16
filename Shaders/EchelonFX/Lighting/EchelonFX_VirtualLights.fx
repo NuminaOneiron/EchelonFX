@@ -2338,11 +2338,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const int   caMode      = EFX_VL_OverrideCA ? EFX_VL_CA : 0;
     const float caStrength  = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;
     const float caSpread    = saturate(EFX_VL_CASpread);
-    // (There is no global CA Visibility gate anymore - replaced it
-    // with the per-light CA Visibility controls in the Color subgroups, applied
-    // as an ADDITIVE enhancement tier in the fringe computation below. The
-    // sole master gate for the whole effect is EFX_VL_Enable (combined with
-    // any-light-enabled).)
+    // Per-light CA Visibility controls weight each light's contribution
+    // to the local fringe. The effect enable and any-light-enabled state
+    // remain the master activity gates.
     if (!effectActive)
     {
         if (debugMode >= 6 && debugMode <= 9)
