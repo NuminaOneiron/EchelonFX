@@ -645,13 +645,6 @@ uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 5.0;
 
-uniform bool EFX_SSR_HighlightCompression < ui_category = "Reflections"; ui_label = "Highlight Compression"; ui_tooltip =
-        "Compresses reflected values above display white to reduce\n"
-        "clipping on display-referred backbuffers. Disable to preserve\n"
-        "values above 1 when the host frame buffer carries HDR / linear\n"
-        "headroom. Already tone-mapped game output cannot be recovered.\n"
-        ""; > = true;
-
 uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Base Reflectivity (F0)"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
     ui_tooltip =
@@ -3594,11 +3587,8 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
             // display range: compress only the headroom above white (values at or
             // below 1 untouched) so Intensity still lifts a dim reflection without
             // turning a bright one into a bloom.
-            if (EFX_SSR_HighlightCompression)
-            {
-                float3 overWhite = max(spec - 1.0, 0.0);
-                spec = min(spec, 1.0) + overWhite / (1.0 + overWhite);
-            }
+            float3 overWhite = max(spec - 1.0, 0.0);
+            spec = min(spec, 1.0) + overWhite / (1.0 + overWhite);
 
             // Blend by the reflection layer's own magnitude so the composite
             // preserves the source contribution:
