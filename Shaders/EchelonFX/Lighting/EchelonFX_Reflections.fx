@@ -1073,7 +1073,7 @@ static const float SSR_GLOSSY_DEPTH_FADE               = 0.8;    // depthfade: F
 static const float SSR_GLOSSY_FRESNEL_EXPONENT         = 4.0;    // EXP (lerped to 0 by roughness, exactly as the reference)
 // ---- Hi-Z Conservative SSR (the conservative-DDA lineage) -----------------
 static const float SSR_CONSERVATIVE_HIZ_DEPTH_BIAS           = 0.001;  // keeps R16F min-depth conservative
-static const float SSR_CONSERVATIVE_HIZ_MIN_ADVANCE          = 1.0e-5;   // prevents zero-progress cell-boundary steps
+static const float SSR_CONSERVATIVE_HIZ_MIN_ADVANCE          = 1.0e-7;   // prevents zero-progress cell-boundary steps
 static const float SSR_HIT_REPROJECTION_TOLERANCE_PIXELS      = 2.5;    // provider motion is pixel-quantized
 static const float SSR_CONSERVATIVE_LIFT_STEP                = 0.1;    // normalize(increment) * 0.1 (world units)
 static const float SSR_CONSERVATIVE_STEP_GROWTH              = 1.05;   // step > maxSteps: *= 1.05
@@ -2537,7 +2537,7 @@ float EFX_SSR_ReduceHiZMip5PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 // The rational projection is solved analytically so a depth leap cannot jump
 // across an untested screen-space tile.
 float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float correction, int mip,
-                                      out bool stationary)
+                                      out bool stationary, out float pixelSpeed)
 {
     float3 screen = EFX_SSR_PixelViewToScreen(position, correction);
     float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
@@ -2563,7 +2563,7 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
         if (abs(denominatorX) > 1.0e-7)
         {
             float candidateX = (kX * position.z - position.x) / denominatorX;
-            if (candidateX > 1.0e-4) tX = candidateX;
+            if (candidateX > 1.0e-7) tX = candidateX;
         }
     }
     if (abs(pixelVelocity.y) > 1.0e-5)
@@ -2573,16 +2573,19 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
         if (abs(denominatorY) > 1.0e-7)
         {
             float candidateY = (kY * position.z - position.y) / denominatorY;
-            if (candidateY > 1.0e-4) tY = candidateY;
+            if (candidateY > 1.0e-7) tY = candidateY;
         }
     }
-    float pixelSpeed = max(abs(pixelVelocity.x), abs(pixelVelocity.y));
+    pixelSpeed = max(abs(pixelVelocity.x), abs(pixelVelocity.y));
     stationary = pixelSpeed <= 1.0e-5;
     if (stationary)
         return SSR_CONSERVATIVE_LIFT_STEP;
     float exitDistance = min(tX, tY);
     if (exitDistance >= 1.0e19)
+    {
+        stationary = true;
         return SSR_CONSERVATIVE_LIFT_STEP;
+    }
     // Never force a larger stride than the analytically solved cell exit:
     // doing so could step across an untested tile at close camera distances.
     return max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
@@ -2736,7 +2739,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
             if (screen.z < minimumDepth)
             {
                 bool stationaryProjection;
-                float advance = EFX_SSR_HiZCellExitDistance(currentPos, refVector, correction, mip, stationaryProjection);
+                float pixelSpeed;
+                float advance = EFX_SSR_HiZCellExitDistance(currentPos, refVector, correction, mip,
+                                                              stationaryProjection, pixelSpeed);
                 // A ray with no screen-space motion that travels toward the camera
                 // or remains at constant depth cannot meet a farther visible surface.
                 if (stationaryProjection && refVector.z <= 1.0e-6)
@@ -2744,18 +2749,24 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                     terminateByHiZ = true;
                     break;
                 }
+                bool depthLimitedAdvance = false;
                 if (refVector.z > 1.0e-6)
                 {
                     float depthAdvance = (minimumDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE
                                           - currentPos.z) / refVector.z;
-                    if (depthAdvance > 1.0e-4)
-                        advance = min(advance, depthAdvance);
+                    if (depthAdvance > 0.0 && depthAdvance < advance)
+                    {
+                        advance = depthAdvance;
+                        depthLimitedAdvance = true;
+                    }
                 }
                 advance = max(advance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
-                // Move a tiny epsilon into the next cell, then set the normal
-                // DDA increment to zero. The next iteration classifies the new
-                // tile before any further blind movement.
-                float cellEpsilon = 1.0e-4;
+                // Cross only a tiny fraction of a screen pixel after a cell exit.
+                // A depth-limited advance uses a much smaller metric epsilon so it
+                // cannot jump beyond the conservative min-depth crossing.
+                float cellEpsilon = (!stationaryProjection && !depthLimitedAdvance)
+                    ? (1.0e-3 / max(pixelSpeed, 1.0e-5))
+                    : SSR_CONSERVATIVE_HIZ_MIN_ADVANCE;
                 currentPos += refVector * (advance + cellEpsilon);
                 previousWp = currentPos;
                 dist += advance + cellEpsilon;
