@@ -25,7 +25,6 @@ EFFECTS = {
         "prefix": "EFX_SSGI_",
         "passes": [
             "SSGIEnvironmentOpenness", "SSGISceneCopy",
-            "SSGIDownsampleHalf", "SSGIDownsampleQuarter",
             "SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
             "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIStoreHistory",
             "SSGIStoreGatherFrameMeta", "SSGIUSRRResolve",
@@ -55,10 +54,9 @@ EFFECTS = {
         "prefix": "EFX_AO_",
         "passes": [
             "AOHiZGenMip0", "AOHiZReduceMip1", "AOHiZReduceMip2", "AOHiZReduceMip3",
-            "AOHiZReduceMip4", "AOHiZReduceMip5", "AODownsampleHalf",
-            "AODownsampleQuarter", "AOEstimateHalf", "AOEstimateQuarter",
-            "AOEstimate", "AOUSRRLayer", "AOStoreHistory", "AOUSRRResolve",
-            "AOUSRRComposite", "AOUSRRStore",
+            "AOHiZReduceMip4", "AOHiZReduceMip5", "AOEstimateHalf",
+            "AOEstimateQuarter", "AOEstimate", "AOUSRRLayer", "AOStoreHistory",
+            "AOUSRRResolve", "AOUSRRComposite", "AOUSRRStore",
         ],
         "selectors": {
             "EFX_AO_Implementation": [
@@ -140,17 +138,17 @@ EXPECTED_STABLE_MAPS = {
 # producer and last consumer/store, not just checked to be in range.
 EXPECTED_GI_INTERVALS = {
     "EchelonFX_SceneMips": (1, 6),
-    "EFX_SSGI_History": (4, 9),
-    "EFX_SSGI_Temporal": (6, 9),
-    "EFX_SSGI_HalfDepthGuide": (2, 6),
-    "EFX_SSGI_QuarterDepthGuide": (3, 6),
-    "EFX_SSGI_TemporalHalf": (4, 6),
-    "EFX_SSGI_TemporalQuarter": (5, 6),
-    "EFX_SSGI_EnvironmentState": (0, 6),
-    "EFX_SSGI_GatherFrameMeta": (4, 10),
-    "EchelonFX_SSGI_USRR_History": (11, 13),
-    "EchelonFX_SSGI_USRR_HistoryMeta": (11, 13),
-    "EchelonFX_SSGI_USRR_HistoryNormal": (11, 13),
+    "EFX_SSGI_History": (2, 7),
+    "EFX_SSGI_Temporal": (4, 7),
+    "EFX_SSGI_HalfDepthGuide": (2, 4),
+    "EFX_SSGI_QuarterDepthGuide": (3, 4),
+    "EFX_SSGI_TemporalHalf": (2, 4),
+    "EFX_SSGI_TemporalQuarter": (3, 4),
+    "EFX_SSGI_EnvironmentState": (0, 4),
+    "EFX_SSGI_GatherFrameMeta": (2, 8),
+    "EchelonFX_SSGI_USRR_History": (9, 11),
+    "EchelonFX_SSGI_USRR_HistoryMeta": (9, 11),
+    "EchelonFX_SSGI_USRR_HistoryNormal": (9, 11),
 }
 
 
@@ -174,28 +172,28 @@ EXPECTED_SSR_INTERVALS = {
 
 
 EXPECTED_AO_INTERVALS = {
-    "EFX_AO_Temporal": (10, 12),
-    "EFX_AO_SmoothedNormals": (0, 10),
+    "EFX_AO_Temporal": (8, 10),
+    "EFX_AO_SmoothedNormals": (0, 8),
     "EchelonFX_AOHistory": (8, 12),
-    "EchelonFX_HiZMip0": (0, 10),
-    "EchelonFX_HiZMip1": (1, 10),
-    "EchelonFX_HiZMip2": (2, 10),
-    "EchelonFX_HiZMip3": (3, 10),
-    "EchelonFX_HiZMip4": (4, 10),
-    "EchelonFX_HiZMip5": (5, 10),
-    "EchelonFX_BentNormals": (10, 10),
-    "EFX_AO_HalfDepthGuide": (6, 10),
-    "EFX_AO_QuarterDepthGuide": (7, 10),
-    "EFX_AO_TemporalHalf": (8, 10),
-    "EFX_AO_TemporalQuarter": (9, 10),
-    "EFX_AO_BentNormalsHalf": (8, 10),
-    "EFX_AO_BentNormalsQuarter": (9, 10),
+    "EchelonFX_HiZMip0": (0, 8),
+    "EchelonFX_HiZMip1": (1, 8),
+    "EchelonFX_HiZMip2": (2, 8),
+    "EchelonFX_HiZMip3": (3, 8),
+    "EchelonFX_HiZMip4": (4, 8),
+    "EchelonFX_HiZMip5": (5, 8),
+    "EchelonFX_BentNormals": (8, 10),
+    "EFX_AO_HalfDepthGuide": (6, 8),
+    "EFX_AO_QuarterDepthGuide": (7, 8),
+    "EFX_AO_TemporalHalf": (6, 8),
+    "EFX_AO_TemporalQuarter": (7, 8),
+    "EFX_AO_BentNormalsHalf": (6, 8),
+    "EFX_AO_BentNormalsQuarter": (7, 8),
 }
 
 EXPECTED_AO_USRR_INTERVALS = {
-    "EchelonFX_AO_USRR_History": (13, 15),
-    "EchelonFX_AO_USRR_HistoryMeta": (13, 15),
-    "EchelonFX_AO_USRR_HistoryNormal": (13, 15),
+    "EchelonFX_AO_USRR_History": (11, 13),
+    "EchelonFX_AO_USRR_HistoryMeta": (11, 13),
+    "EchelonFX_AO_USRR_HistoryNormal": (11, 13),
 }
 
 EXPECTED_VL_USRR_INTERVALS = {
