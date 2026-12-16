@@ -4607,8 +4607,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             usrr_specs = {
                 "EchelonFX_GlobalIllumination": {
-                    "passes": ("SSGIDownsampleHalf", "SSGIDownsampleQuarter",
-                               "SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
+                    "passes": ("SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
                                "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIUSRRResolve",
                                "SSGIUSRRComposite", "SSGIUSRRStore"),
                     "history": "EchelonFX_SSGI_USRR_History",
@@ -4629,8 +4628,7 @@ def validate(root: Path) -> dict[str, Any]:
                     "signed": True,
                 },
                 "EchelonFX_AmbientOcclusion": {
-                    "passes": ("AODownsampleHalf", "AODownsampleQuarter",
-                               "AOEstimateHalf", "AOEstimateQuarter", "AOEstimate",
+                    "passes": ("AOEstimateHalf", "AOEstimateQuarter", "AOEstimate",
                                "AOUSRRLayer", "AOStoreHistory", "AOUSRRResolve",
                                "AOUSRRComposite", "AOUSRRStore"),
                     "history": "EchelonFX_AO_USRR_History",
@@ -5386,10 +5384,14 @@ def validate(root: Path) -> dict[str, Any]:
                   and "const int2 sourcePixel = min(sourceBase + int2(x, y)" in src
                   and "representativeOffset = (sampleUV - uv) / px;" in src,
                   f"{eid}: AO half/quarter resources must use ceil dimensions and source-pixel-centered depth guides for odd backbuffer sizes")
-            check("pass AODownsampleHalf" in src
-                  and "pass AODownsampleQuarter" in src
-                  and "pass AOEstimateHalf" in src
+            check("pass AOEstimateHalf" in src
                   and "pass AOEstimateQuarter" in src
+                  and "out float4 guideOut : SV_Target0" in src
+                  and "out float4 payloadOut : SV_Target1" in src
+                  and "out float2 bentOut : SV_Target2" in src
+                  and "RenderTarget0 = EFX_AO_HalfDepthGuide;" in src
+                  and "RenderTarget1 = EFX_AO_TemporalHalf;" in src
+                  and "RenderTarget2 = EFX_AO_BentNormalsHalf;" in src
                   and "RenderTarget1 = EchelonFX_BentNormals;" in src,
                   f"{eid}: coarse AO estimates must publish to separate scratch targets and reconstruct into the original full-resolution BentNormals bus")
             check("EFX_AO_Temporal < pooled = true" in src
@@ -5545,10 +5547,12 @@ def validate(root: Path) -> dict[str, Any]:
                   and "const int2 sourcePixel = min(sourceBase + int2(x, y)" in src
                   and "representativeOffset = (sampleUV - uv) / px;" in src,
                   f"{eid}: half/quarter targets must use ceil dimensions and depth guides must select real source-pixel centers for odd backbuffer sizes")
-            check("pass SSGIDownsampleHalf" in src
-                  and "pass SSGIDownsampleQuarter" in src
-                  and "pass SSGIEstimateHalf" in src
+            check("pass SSGIEstimateHalf" in src
                   and "pass SSGIEstimateQuarter" in src
+                  and "out float4 guideOut : SV_Target0" in src
+                  and "out float4 estimateOut : SV_Target1" in src
+                  and "RenderTarget0 = EFX_SSGI_HalfDepthGuide;" in src
+                  and "RenderTarget1 = EFX_SSGI_TemporalHalf;" in src
                   and "RenderTarget = EFX_SSGI_Temporal;" in src,
                   f"{eid}: half/quarter guide and estimator passes must feed the existing full-resolution temporal target")
             check("EFX_SSGI_Temporal < pooled = true" in src
