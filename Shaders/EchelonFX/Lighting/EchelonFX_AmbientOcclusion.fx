@@ -2861,7 +2861,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             EFX_AO_BentNormalsHalfPoint, EFX_AO_HalfDepthGuidePoint,
             coarseTexel, 0.02);
         // Keep thin silhouettes and disocclusions on the original estimator.
-        if (payloadOut.a < 0.0 || all(abs(bentOut) > 1.5))
+        if (payloadOut.a < 0.0
+            || (receiverDepth < 0.99999 && all(abs(bentOut) > 1.5)))
         {
             EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
         }
@@ -2875,7 +2876,8 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
         EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
         coarseTexel, 0.02);
-    if (payloadOut.a < 0.0 || all(abs(bentOut) > 1.5))
+    if (payloadOut.a < 0.0
+        || (receiverDepth < 0.99999 && all(abs(bentOut) > 1.5)))
     {
         EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
     }
