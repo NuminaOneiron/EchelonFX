@@ -107,3 +107,61 @@ float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoi
         return c11.rgb;
     return c00.rgb;
 }
+
+// RGBA reconstruction for reduced-resolution estimators that carry both a
+// signal and its active-region/confidence factor. The coarse guide stores the
+// representative linear depth in R and the footprint's depth range in A.
+// Depth-range attenuation reduces support from coarse cells that straddle
+// silhouettes; a deterministic strongest-depth fallback handles disocclusion.
+float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
+                                 sampler2D coarsePoint, sampler2D coarseGuidePoint,
+                                 float2 coarseTexel, float depthThreshold)
+{
+    float2 texelUV = uv / max(coarseTexel, EFX_EPSILON.xx) - 0.5;
+    float2 lower = floor(texelUV);
+    float2 fracPart = frac(texelUV);
+    float2 center00 = (lower + 0.5) * coarseTexel;
+    float2 uv00 = EFX_ClampUV(center00);
+    float2 uv10 = EFX_ClampUV(center00 + float2(coarseTexel.x, 0.0));
+    float2 uv01 = EFX_ClampUV(center00 + float2(0.0, coarseTexel.y));
+    float2 uv11 = EFX_ClampUV(center00 + coarseTexel);
+
+    float4 c00 = tex2Dlod(coarsePoint, float4(uv00, 0.0, 0.0));
+    float4 c10 = tex2Dlod(coarsePoint, float4(uv10, 0.0, 0.0));
+    float4 c01 = tex2Dlod(coarsePoint, float4(uv01, 0.0, 0.0));
+    float4 c11 = tex2Dlod(coarsePoint, float4(uv11, 0.0, 0.0));
+    float4 g00 = tex2Dlod(coarseGuidePoint, float4(uv00, 0.0, 0.0));
+    float4 g10 = tex2Dlod(coarseGuidePoint, float4(uv10, 0.0, 0.0));
+    float4 g01 = tex2Dlod(coarseGuidePoint, float4(uv01, 0.0, 0.0));
+    float4 g11 = tex2Dlod(coarseGuidePoint, float4(uv11, 0.0, 0.0));
+
+    float4 weights = float4((1.0 - fracPart.x) * (1.0 - fracPart.y),
+                            fracPart.x * (1.0 - fracPart.y),
+                            (1.0 - fracPart.x) * fracPart.y,
+                            fracPart.x * fracPart.y);
+    float depthScale = max(receiverDepth, 0.05);
+    float relativeThreshold = max(depthThreshold, 1.0e-4);
+    weights *= float4(
+        EFX_Upsample_DepthWeight(g00.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g10.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g01.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g11.r, receiverDepth, relativeThreshold));
+    weights *= exp2(-float4(g00.a, g10.a, g01.a, g11.a)
+                    / (depthScale * relativeThreshold));
+
+    float weightSum = dot(weights, 1.0);
+    if (weightSum >= 1.0e-4)
+        return (c00 * weights.x + c10 * weights.y
+              + c01 * weights.z + c11 * weights.w) / weightSum;
+
+    // Keep the fallback deterministic and choose the most depth-compatible
+    // footprint rather than blending unrelated foreground/background payloads.
+    if (weights.y >= weights.x && weights.y >= weights.z && weights.y >= weights.w)
+        return c10;
+    if (weights.z >= weights.x && weights.z >= weights.y && weights.z >= weights.w)
+        return c01;
+    if (weights.w >= weights.x && weights.w >= weights.y && weights.w >= weights.z)
+        return c11;
+    return c00;
+}
+
