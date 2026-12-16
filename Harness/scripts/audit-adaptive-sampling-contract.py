@@ -96,6 +96,7 @@ def audit(root: Path) -> int:
             errors.append(f"{effect}: source file is missing")
             continue
         source = path.read_text(encoding="utf-8")
+        source_flat = " ".join(source.split())
         direct_policy_texel = "float4 EFX_FW6AS = EFX_Kernel_Texel(6);" in source
         lazy_policy_texel = (
             effect in ("VolumetricDust", "VolumetricFog")
