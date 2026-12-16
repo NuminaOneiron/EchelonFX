@@ -1723,7 +1723,8 @@
           "height": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "notes": "shared-by-name control texture (texels 4-5 carry the Debanding & Dithering globals; texel 3 carries the Split Screen A/B side selector), declared once in Core/EchelonFX_Kernel.fxh"
+          "notes": "Shared-by-name 15x1 RGBA16F control texture, declared once in Core/EchelonFX_Kernel.fxh. Texel 8.x remains Jitter Pattern and texel 8.y publishes the Framework internal-resolution default (Full/Half/Quarter); texels 13-14 publish USRR settings.",
+          "purpose": "Shared-by-name 15x1 RGBA16F Framework controls."
         },
         {
           "name": "EchelonFX_FrameworkOriginal",
@@ -1849,7 +1850,7 @@
           "notes": "Framework-shared original high-pass-ranked dither tile (blue-noise-inspired, not a copied or spectrally certified STBP set); declared once in Core/EchelonFX_Common.fxh and consumed by the shared dithering stage of the Debanding & Dithering."
         }
       ],
-      "notes": "Publishes the shared 15x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata, and USRR controls in texels 13-14), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here.",
+      "notes": "Publishes the shared 15x1 RGBA16F control texture (global activity, quality, blending, depth presence and baseline, split-screen and debug state, debanding and dithering, adaptive sampling, ray tracing, chromatic aberration, film grain, screenshot status and freshness metadata, and USRR controls in texels 13-14), captures the shared full-resolution pristine-frame RGBA8 copy for the Split Screen A/B debug view, and owns the group's motion-vector provider: the published RGBA16F vector field and 1x1 meta record (persistent, shared by name through Core/EchelonFX_Motion.fxh), the persistent previous-frame color/depth history (unpooled by correctness), and five pooled scratch intermediates (full/quarter/sixteenth estimate and luma fields). All framework textures are declared once in Core/EchelonFX_Kernel.fxh or Core/EchelonFX_Motion.fxh and shared by name across the group, so they are accounted here. The Framework Resolution selector EFX_Framework_Resolution is published through texel 8.y (texel 8.x remains the existing Jitter Pattern); it selects only fixed-size internal estimator paths in effects that explicitly support Full/Half/Quarter rendering and does not resize the backbuffer or enable hardware VRS/MRS.",
       "defaultBudgetMiB": 60,
       "budgetMiBByResolution": {
         "640x480": 9,
@@ -2338,10 +2339,13 @@
         "EchelonFX_Bloom",
         "EchelonFX_Diffusion",
         "EchelonFX_AtrousDenoiser",
-        "EchelonFX_DepthOfField"
+        "EchelonFX_DepthOfField",
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_GlobalIllumination"
       ],
       "isHardwareMRS": false,
-      "textureDimensionsRuntimeConfigurableByFxUniform": false
+      "textureDimensionsRuntimeConfigurableByFxUniform": false,
+      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO and diffuse GI. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
     },
     "rendererOrDisplayIntegrationRequired": [
       "hardware VRS",
@@ -2350,6 +2354,55 @@
       "VRR",
       "DRR",
       "geometry occlusion culling"
-    ]
+    ],
+    "internalResolutionScaling": {
+      "modes": [
+        "Full",
+        "Half",
+        "Quarter"
+      ],
+      "horizontalVerticalScale": {
+        "Full": [
+          1,
+          1
+        ],
+        "Half": [
+          0.5,
+          0.5
+        ],
+        "Quarter": [
+          0.25,
+          0.25
+        ]
+      },
+      "pixelCount": {
+        "Full": 1,
+        "Half": 0.25,
+        "Quarter": 0.0625
+      },
+      "dimensionRounding": "ceil division; minimum dimension 1",
+      "frameworkSelector": "EFX_Framework_Resolution",
+      "frameworkControl": "EchelonFX_FrameworkControls texel 8.y; texel 8.x remains Jitter Pattern",
+      "localResolver": "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh",
+      "implementedEffects": [
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_GlobalIllumination"
+      ],
+      "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
+      "fullResolutionContracts": [
+        "final contribution reconstruction",
+        "receiver depth validation",
+        "receiver normal/bent-normal publication",
+        "persistent temporal histories",
+        "USRR current/resolve/history surfaces",
+        "regional compositing and local post-processing"
+      ],
+      "notImplementedAs": [
+        "backbuffer DRS",
+        "hardware VRS",
+        "hardware/renderer MRS"
+      ],
+      "notes": "Reduced-resolution estimate and guide targets are fixed-size pooled scratch declarations. The selected coarse estimator is reconstructed before full-resolution histories, USRR and compositing. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+    }
   }
 }
