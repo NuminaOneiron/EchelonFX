@@ -275,14 +275,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          $generatedManifestPath = Join-Path $env:RUNNER_TEMP "efx-generated-effect-catalog.json"
-          Copy-Item -LiteralPath "Shaders/EchelonFX/effect-catalog.json" -Destination $generatedManifestPath -Force
-          $generatedManifest = Get-Content $generatedManifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
-          $generatedCatalogVersion = [int]$generatedManifest.catalogTool.portableExecutable.binaryToolVersion
-          $generatedResizerVersion = [int]$generatedManifest.catalogTool.portableTextureResizer.binaryToolVersion
-          if ($generatedCatalogVersion -le 0 -or $generatedResizerVersion -le 0) {
-            throw "Generated manifest contains an invalid portable tool version."
-          }
           $paths = @(
             "Shaders/EchelonFX/Catalogs/EchelonFX_DirtCatalog.fxh",
             "Shaders/EchelonFX/Catalogs/EchelonFX_LUTCatalog.fxh",
@@ -302,6 +294,17 @@ jobs:
           # The native compiler build may leave tracked local build outputs
           # outside this asset allowlist. Keep those working-tree changes intact;
           # only the explicit generated EchelonFX paths below are ever staged.
+          # Preserve the generated provenance from this run separately: each
+          # retry will refresh the branch manifest, but should merge only these
+          # tool-specific scalar values into the latest hand-maintained catalog.
+          $generatedManifestPath = Join-Path $env:RUNNER_TEMP "efx-generated-effect-catalog.json"
+          Copy-Item -LiteralPath "Shaders/EchelonFX/effect-catalog.json" -Destination $generatedManifestPath -Force
+          $generatedManifest = Get-Content $generatedManifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+          $generatedCatalogVersion = [int]$generatedManifest.catalogTool.portableExecutable.binaryToolVersion
+          $generatedResizerVersion = [int]$generatedManifest.catalogTool.portableTextureResizer.binaryToolVersion
+          if ($generatedCatalogVersion -le 0 -or $generatedResizerVersion -le 0) {
+            throw "Generated manifest contains an invalid portable tool version."
+          }
           $pushSucceeded = $false
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             # Another workflow may have advanced the branch after checkout.
@@ -313,10 +316,9 @@ jobs:
             git reset --mixed FETCH_HEAD
             if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the checkout with $targetBranch while preserving generated outputs." }
 
-            # Merge generated provenance scalars into the newest checked-out
-            # manifest. The effect catalog is also hand-maintained, so staging
-            # the pre-fetch generated file wholesale would discard concurrent
-            # Framework, UI and resolution-contract edits.
+            # Merge portable-tool provenance into the latest branch manifest.
+            # Do not stage the pre-fetch manifest wholesale: it may contain
+            # stale hand-maintained Framework, UI or resolution metadata.
             $latestManifest = (& git show "FETCH_HEAD:Shaders/EchelonFX/effect-catalog.json" | Out-String)
             if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestManifest)) {
               throw "Could not read the latest effect-catalog.json from FETCH_HEAD."
@@ -328,7 +330,7 @@ jobs:
             }
             $catalogHash = (Get-FileHash $catalogExe -Algorithm SHA256).Hash.ToLowerInvariant()
             $resizerHash = (Get-FileHash $resizerExe -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($catalogHash -notmatch '^[0-9a-f]{64}            git add -- $paths
+            if ($catalogHash -notmatch '^[0-9a-f]{64}
             if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
             git diff --cached --quiet
             $diffExitCode = $LASTEXITCODE
@@ -354,7 +356,65 @@ jobs:
               Write-Host "Branch advanced during push (attempt $attempt); refreshing the ref and re-staging the generated outputs."
             }
           }
- -or $resizerHash -notmatch '^[0-9a-f]{64}            git add -- $paths
+          if (-not $pushSucceeded) { throw "Could not synchronize regenerated EchelonFX assets to $targetBranch after 3 attempts." }
+
+      # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
+      # The subsequent full Windows validation exercises its child-process
+      # profiling path for real compiler invocations; restricted outer Job
+      # Objects are handled by the documented direct-launch fallback.
+      - name: Build and self-test native Windows memory profiler
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
+
+      # --- Harness health checks ------------------------------------------
+      - name: Harness selftest
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness doctor
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # --- Full validation sweep vs ci/known-baseline.json -----------------
+      # run-local.* --skip-setup: environment is already prepared above
+      # (selftest and doctor ran as explicit steps). The local runners execute
+      # the EchelonFX source/resource checks, the Cinematic-family contract
+      # audit, and then the full shader-group compiler/permutation sweep.
+      - name: Validate all shader groups vs baseline (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: bash Harness/ci/run-local.sh --skip-setup
+
+      - name: Validate all shader groups vs baseline (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        env:
+          HARNESS_PROFILE_ENTRY_POINTS: '1'
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+ -or $resizerHash -notmatch '^[0-9a-f]{64}
             if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
             git diff --cached --quiet
             $diffExitCode = $LASTEXITCODE
@@ -380,15 +440,73 @@ jobs:
               Write-Host "Branch advanced during push (attempt $attempt); refreshing the ref and re-staging the generated outputs."
             }
           }
+          if (-not $pushSucceeded) { throw "Could not synchronize regenerated EchelonFX assets to $targetBranch after 3 attempts." }
+
+      # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
+      # The subsequent full Windows validation exercises its child-process
+      # profiling path for real compiler invocations; restricted outer Job
+      # Objects are handled by the documented direct-launch fallback.
+      - name: Build and self-test native Windows memory profiler
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
+
+      # --- Harness health checks ------------------------------------------
+      - name: Harness selftest
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness doctor
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # --- Full validation sweep vs ci/known-baseline.json -----------------
+      # run-local.* --skip-setup: environment is already prepared above
+      # (selftest and doctor ran as explicit steps). The local runners execute
+      # the EchelonFX source/resource checks, the Cinematic-family contract
+      # audit, and then the full shader-group compiler/permutation sweep.
+      - name: Validate all shader groups vs baseline (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: bash Harness/ci/run-local.sh --skip-setup
+
+      - name: Validate all shader groups vs baseline (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        env:
+          HARNESS_PROFILE_ENTRY_POINTS: '1'
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 ) {
               throw "Portable tool SHA-256 calculation returned an invalid digest."
             }
-            $catalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
-            $resizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
-            $catalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
-            $resizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
-            $catalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
-            $resizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $catalogHashPattern = [regex]::new('(?s)("(?:portableExecutable)"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $resizerHashPattern = [regex]::new('(?s)("(?:portableTextureResizer)"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $catalogVersionPattern = [regex]::new('(?s)("(?:portableExecutable)"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $resizerVersionPattern = [regex]::new('(?s)("(?:portableTextureResizer)"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $catalogRebuildPattern = [regex]::new('(?s)("(?:portableExecutable)"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $resizerRebuildPattern = [regex]::new('(?s)("(?:portableTextureResizer)"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
             foreach ($pattern in @($catalogHashPattern, $resizerHashPattern, $catalogVersionPattern, $resizerVersionPattern, $catalogRebuildPattern, $resizerRebuildPattern)) {
               if ($pattern.Matches($latestManifest).Count -ne 1) {
                 throw "Latest effect-catalog.json is missing or duplicates a portable-tool provenance field."
