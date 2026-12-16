@@ -758,6 +758,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "lightShaft": "Core/EchelonFX_LightShaftCore.fxh",
         "highlight": "Core/EchelonFX_HighlightCore.fxh",
         "rayTracingEstimators": "Core/EchelonFX_RayTracingEstimators.fxh",
+        "rayTracingAOBus": "Core/EchelonFX_RayTracingAOBus.fxh",
     }
     header_source: dict[str, str] = {}
     for key, relative in headers.items():
@@ -805,6 +806,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0" in header_source["adaptive"],
         "Adaptive Sampling override-off must inherit the Framework policy with Fixed Quality fallback",
+    )
+
+    ao_bus = re.sub(r"\\s+", " ", header_source["rayTracingAOBus"])
+    ao_source = re.sub(
+        r"\\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", ""))
+    )
+    check(
+        "abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25" in ao_bus
+        and "debugMode == 6 || stored2.g <= 0.0) ? -(tag + 1.0) : tag" in ao_source
+        and "valid = all(o > -1.5) && all(o < 1.5)" in ao_bus,
+        "AO bus freshness must accept signed technique-run tags while consumers independently reject per-pixel bent-normal no-data sentinels",
     )
 
     march_source = header_source["rayTracingEstimators"]
