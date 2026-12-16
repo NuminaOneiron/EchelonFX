@@ -220,13 +220,6 @@ uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "
 // Internal estimator resolution is independent of Quality. Only the expensive
 // GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
 // data, USRR and final composite remain full resolution.
-uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the indirect-light estimator. Half uses half\n"
-        "width and height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores the estimate to full\n"
-        "resolution before temporal history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Blend strength of the indirect lighting layer (the\n"
@@ -436,6 +429,14 @@ uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
 // main SSGI implementation (requires the main SSGI stage to be active:
 // Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
 // contribution is added to the indirect layer.
+uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the indirect-light estimator. Half uses half\n"
+        "width and height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores the estimate to full\n"
+        "resolution before temporal history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
+
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
         "depth-aware color gather that estimates one-bounce\n"
