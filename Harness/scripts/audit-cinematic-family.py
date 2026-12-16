@@ -79,6 +79,10 @@ EFFECTS: dict[str, dict[str, Any]] = {
                 "Anamorphic Bokeh", "Physically-based Bokeh",
             ],
             "EFX_DOF_Quality": QUALITY,
+            "EFX_DOF_CA": [
+                "None", "RGB Shift", "Radial Zoom",
+                "Spectral Dispersion", "Spectral Fringe", "Lens Profile",
+            ],
         },
         "prefix": "EFX_DOF_",
         "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
@@ -106,7 +110,13 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "ShaftResolve", "ShaftTemporal", "ShaftHistorySave", "ShaftHistoryMeta",
             "VignetteMotionResponse", "VignetteMotionHistory", "AdaptiveLens",
         ],
-        "selectors": {"EFX_AL_Quality": QUALITY},
+        "selectors": {
+            "EFX_AL_Quality": QUALITY,
+            "EFX_AL_CA": [
+                "None", "RGB Shift", "Radial Zoom",
+                "Spectral Dispersion", "Spectral Fringe", "Lens Profile",
+            ],
+        },
         "prefix": "EFX_AL_",
         "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
         "profiles": {
@@ -1458,6 +1468,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float grainPresence = (blendMode != 0) ? 1.0 : dofPresence;" in dof
         and not re.search(r"\bdepthScope\b", dof),
         "Depth of Field must not multiply partial presence into both region and opacity",
+    )
+    check(
+        "const int caMode = EFX_DOF_OverrideCA ? clamp(EFX_DOF_CA, 0, 5) : 0;" in dof
+        and "const float caStrength = EFX_DOF_OverrideCA ? saturate(EFX_DOF_CAStrength) : 0.0;" in dof
+        and "const float caSpread = EFX_DOF_OverrideCA ? max(EFX_DOF_CASpread, 0.0) : 0.0;" in dof
+        and "EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength" in dof
+        and "EFX_DOF_CA" in dof and "EFX_DOF_CAStrength" in dof,
+        "Depth of Field local CA controls must be consumed and bypass when Override CA is off",
     )
     check(
         "const float defocusGate = saturate(cocGate * coverage * fieldBlur);" in dof
