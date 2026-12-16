@@ -707,6 +707,10 @@ def _nested_unroll_sampling_loops(source: str) -> list[int]:
 
 def _function_body_text(source: str, function_name: str) -> str | None:
     """Return one shader function body with comments masked for structural checks."""
+    # Accept both bare function names and call-like names ending in '('.
+    function_name = function_name.strip()
+    if function_name.endswith("("):
+        function_name = function_name[:-1].rstrip()
     code = re.sub(r"/\*.*?\*/|//[^\n]*",
                   lambda match: re.sub(r"[^\n]", " ", match.group(0)),
                   source, flags=re.S)
