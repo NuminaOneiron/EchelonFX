@@ -2830,15 +2830,10 @@ float2 EFX_AO_BilateralUpsampleBent(float2 uv, float receiverDepth,
     if (weightSum >= 1.0e-4 && dot(normalAccum, normalAccum) >= 1.0e-6)
         return EFX_RT_OctEncode(normalAccum * rsqrt(dot(normalAccum, normalAccum)));
 
-    // The strongest compatible valid sample is a deterministic disocclusion
-    // fallback. If every coarse sample is invalid, retain the shared sentinel.
-    float bestWeight = -1.0;
-    float2 bestEncoded = float2(2.0, 2.0);
-    if (v00 && weights.x >= bestWeight) { bestWeight = weights.x; bestEncoded = e00; }
-    if (v10 && weights.y > bestWeight) { bestWeight = weights.y; bestEncoded = e10; }
-    if (v01 && weights.z > bestWeight) { bestWeight = weights.z; bestEncoded = e01; }
-    if (v11 && weights.w > bestWeight) { bestWeight = weights.w; bestEncoded = e11; }
-    return bestEncoded;
+    // No compatible coarse surface normal is available for this receiver.
+    // Preserve the shared no-data sentinel instead of borrowing a normal from
+    // a foreground/background surface across a disocclusion.
+    return float2(2.0, 2.0);
 }
 
 // Full-resolution publication keeps the existing history, Lighting-family
