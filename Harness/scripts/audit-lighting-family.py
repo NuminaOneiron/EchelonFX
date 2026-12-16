@@ -738,6 +738,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "grain": "Core/EchelonFX_FilmGrain.fxh",
         "compositing": "Core/EchelonFX_Compositing.fxh",
         "common": "Core/EchelonFX_Common.fxh",
+        "quality": "Core/EchelonFX_QualityScaling.fxh",
+        "lightShaft": "Core/EchelonFX_LightShaftCore.fxh",
+        "highlight": "Core/EchelonFX_HighlightCore.fxh",
     }
     header_source: dict[str, str] = {}
     for key, relative in headers.items():
@@ -864,6 +867,124 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     for tier, steps in expected_march_steps.items()),
                 "Virtual Lights visibility march budgets must remain 4/6/8/12",
             )
+        profiles = entry.get("qualityProfiles", {})
+        effect_code = re.sub(r"\s+", " ", strip_comments(sources.get(effect_id, "")))
+
+        if effect_id == "EchelonFX_AmbientOcclusion":
+            expected_profiles = {
+                "Performance": {"gatherSamples": 4, "rtRays": 1, "rtSteps": 8, "longRangeRtRays": 1, "longRangeRtSteps": 12, "hiZRtSteps": 4, "gtaoSlices": 2, "gtaoSteps": 2, "hbaoSlices": 1, "shadowSamples": 4, "radiusScale": 0.75},
+                "Balanced": {"gatherSamples": 8, "rtRays": 2, "rtSteps": 12, "longRangeRtRays": 1, "longRangeRtSteps": 14, "hiZRtSteps": 8, "gtaoSlices": 3, "gtaoSteps": 3, "hbaoSlices": 2, "shadowSamples": 8, "radiusScale": 1.0},
+                "Quality": {"gatherSamples": 12, "rtRays": 4, "rtSteps": 16, "longRangeRtRays": 2, "longRangeRtSteps": 18, "hiZRtSteps": 16, "gtaoSlices": 9, "gtaoSteps": 3, "hbaoSlices": 3, "shadowSamples": 12, "radiusScale": 1.25},
+                "Ultra": {"gatherSamples": 16, "rtRays": 8, "rtSteps": 24, "longRangeRtRays": 4, "longRangeRtSteps": 22, "hiZRtSteps": 32, "gtaoSlices": 9, "gtaoSteps": 9, "hbaoSlices": 4, "shadowSamples": 16, "radiusScale": 1.5},
+            }
+            source_contract = (
+                "int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));",
+                "int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));",
+                "rtRays = (int)max((float)rtRays * 0.5, 1.0);",
+                "rtSteps = (quality == 0) ? 12 : ((quality == 1) ? 14 : ((quality == 2) ? 18 : 22));",
+                "int hzSteps = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 16 : 32));",
+                "int requestedSamples = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));",
+                "int requestedHbaoSlices = (quality == 0) ? 1 : (quality == 1) ? 2 : (quality == 2) ? 3 : 4;",
+                "int shadowRequested = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));",
+                "if (quality == 0) { gtaoSlices = 2; gtaoSteps = 2; } else if (quality == 1) { gtaoSlices = 3; gtaoSteps = 3; } else if (quality == 2) { gtaoSlices = 9; gtaoSteps = 3; } else { gtaoSlices = 9; gtaoSteps = 9; }",
+            )
+            check(profiles == expected_profiles,
+                  "Ambient Occlusion quality profiles must pin the full estimator budgets for all four concrete tiers")
+            check(all(fragment in effect_code for fragment in source_contract),
+                  "Ambient Occlusion shader tier branches must match the resource-policy RT, long-range, Hi-Z, gather, HBAO, shadow and GTAO budgets")
+            quality_helper = re.sub(r"\s+", " ", header_source["quality"])
+            check("return (quality == 0) ? 0.75 : (quality == 2) ? 1.25 : (quality == 3) ? 1.50 : 1.0;" in quality_helper,
+                  "Ambient Occlusion radius scale must map Performance/Balanced/Quality/Ultra to 0.75/1.0/1.25/1.5")
+
+        elif effect_id == "EchelonFX_GlobalIllumination":
+            expected_profiles = {
+                "Performance": {"samples": 4, "rtRays": 1, "rtSteps": 8, "ssilRays": 4, "ssilSteps": 6, "combinedRayMarchSamples": 32},
+                "Balanced": {"samples": 6, "rtRays": 2, "rtSteps": 12, "ssilRays": 8, "ssilSteps": 10, "combinedRayMarchSamples": 64},
+                "Quality": {"samples": 8, "rtRays": 4, "rtSteps": 16, "ssilRays": 12, "ssilSteps": 14, "combinedRayMarchSamples": 128},
+                "Ultra": {"samples": 12, "rtRays": 8, "rtSteps": 24, "ssilRays": 16, "ssilSteps": 20, "combinedRayMarchSamples": 256},
+            }
+            source_contract = (
+                "int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));",
+                "int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));",
+                "int requestedSamples = (quality == 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));",
+                "int ssilRays = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));",
+                "int ssilSteps = (quality == 0) ? 6 : ((quality == 1) ? 10 : ((quality == 2) ? 14 : 20));",
+                "const int combinedMarchBudget = (quality == 0) ? 32 : ((quality == 1) ? 64 : ((quality == 2) ? 128 : 256));",
+                "ssilRays = min(ssilRays, remainingMarchBudget / max(ssilSteps, 1));",
+            )
+            check(profiles == expected_profiles,
+                  "Global Illumination quality profiles must pin the four-tier gather, RT and SSIL budgets")
+            check(all(fragment in effect_code for fragment in source_contract),
+                  "Global Illumination shader tier branches must match the policy and enforce the combined RT/SSIL march cap")
+
+        elif effect_id == "EchelonFX_Reflections":
+            expected_profiles = {
+                "Performance": {
+                    "linearTrace": {"maxSteps": 16, "binarySteps": 0},
+                    "exponentialTrace": {"maxSteps": 12, "binarySteps": 2},
+                    "stochastic": {"maxSteps": 16, "binarySteps": 2},
+                    "adaptiveThickness": {"maxSteps": 12, "binarySteps": 2},
+                    "glossyBlend": {"maxSteps": 17, "binarySteps": 0, "rayInc": 2.0},
+                    "hiZConservative": {"maxSteps": 128, "binarySteps": 0},
+                },
+                "Balanced": {
+                    "linearTrace": {"maxSteps": 32, "binarySteps": 0},
+                    "exponentialTrace": {"maxSteps": 20, "binarySteps": 3},
+                    "stochastic": {"maxSteps": 32, "binarySteps": 4},
+                    "adaptiveThickness": {"maxSteps": 32, "binarySteps": 2},
+                    "glossyBlend": {"maxSteps": 65, "binarySteps": 0, "rayInc": 1.14},
+                    "hiZConservative": {"maxSteps": 256, "binarySteps": 0},
+                },
+                "Quality": {
+                    "linearTrace": {"maxSteps": 32, "binarySteps": 2},
+                    "exponentialTrace": {"maxSteps": 28, "binarySteps": 4},
+                    "stochastic": {"maxSteps": 48, "binarySteps": 4},
+                    "adaptiveThickness": {"maxSteps": 64, "binarySteps": 2},
+                    "glossyBlend": {"maxSteps": 161, "binarySteps": 0, "rayInc": 1.045},
+                    "hiZConservative": {"maxSteps": 384, "binarySteps": 0},
+                },
+                "Ultra": {
+                    "linearTrace": {"maxSteps": 32, "binarySteps": 4},
+                    "exponentialTrace": {"maxSteps": 36, "binarySteps": 4},
+                    "stochastic": {"maxSteps": 64, "binarySteps": 4},
+                    "adaptiveThickness": {"maxSteps": 128, "binarySteps": 2},
+                    "glossyBlend": {"maxSteps": 321, "binarySteps": 0, "rayInc": 1.02},
+                    "hiZConservative": {"maxSteps": 512, "binarySteps": 0},
+                },
+            }
+            source_contract = (
+                "maxSteps = (quality == 0) ? 16 : ((quality == 1) ? 32 : ((quality == 2) ? 48 : 64));",
+                "maxSteps = (quality == 0) ? 12 : ((quality == 1) ? 32 : ((quality == 2) ? 64 : 128));",
+                "maxSteps = (quality == 0) ? 16 : 32;",
+                "maxSteps = (quality == 0) ? 12 : ((quality == 1) ? 20 : ((quality == 2) ? 28 : 36));",
+                "maxSteps = (quality == 0) ? 17 : ((quality == 1) ? 65 : ((quality == 2) ? 161 : 321));",
+                "maxSteps = (quality == 0) ? 128 : ((quality == 1) ? 256 : ((quality == 2) ? 384 : 512));",
+                "float tierRayInc = (quality == 0) ? 2.0 : ((quality == 1) ? 1.14 : ((quality == 2) ? 1.045 : 1.02));",
+            )
+            check(profiles == expected_profiles,
+                  "Reflections policy must pin every implementation's step/refinement and Glossy Blend stride values")
+            check(all(fragment in effect_code for fragment in source_contract),
+                  "Reflections source tier branches must match the complete policy table")
+
+        elif effect_id == "EchelonFX_VirtualLights":
+            expected_profiles = {
+                "Performance": {"perLightMarchSteps": 4, "shaftIntegrationTaps": 9, "highlightBaseDepthSamples": 4},
+                "Balanced": {"perLightMarchSteps": 6, "shaftIntegrationTaps": 13, "highlightBaseDepthSamples": 4},
+                "Quality": {"perLightMarchSteps": 8, "shaftIntegrationTaps": 17, "highlightBaseDepthSamples": 8},
+                "Ultra": {"perLightMarchSteps": 12, "shaftIntegrationTaps": 21, "highlightBaseDepthSamples": 8},
+            }
+            shaft_code = re.sub(r"\s+", " ", header_source["lightShaft"])
+            highlight_code = re.sub(r"\s+", " ", header_source["highlight"])
+            check(profiles == expected_profiles,
+                  "Virtual Lights quality profiles must pin march, shaft and highlight sample budgets")
+            check(
+                "const int baseSteps = (quality <= 0) ? 4 : ((quality == 1) ? 6 : ((quality == 2) ? 8 : 12));" in effect_code
+                and "return (qualityLadder <= 0) ? 9 : ((qualityLadder == 1) ? 13 : ((qualityLadder == 2) ? 17 : 21));" in shaft_code
+                and "if (cache.quality >= 2) cache.diagonalDepths = EFX_Highlight_LoadDiagonalDepths(uv);" in highlight_code
+                and "if (qualityLadder >= 2)" in highlight_code,
+                "Virtual Lights source and shared cores must match all four march/shaft/highlight quality tiers",
+            )
+
         notes = str(entry.get("notes", ""))
         if effect_id == "EchelonFX_GlobalIllumination":
             scene_mips = next((texture for texture in entry.get("textures", [])
