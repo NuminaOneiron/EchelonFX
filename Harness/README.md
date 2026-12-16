@@ -55,7 +55,7 @@ EchelonFX validation checks source/UI contracts, catalog freshness and declared 
 
 ### USRR scope
 
-Volumetric Fog and Volumetric Dust consume the shared USRR configuration and maintain separate persistent histories. Their integration is a conservative screen-space contribution-reservoir approximation, not path-level ReSTIR: ReShade does not expose the renderer's candidate PDFs, complete material/path state or off-screen scene geometry. The volumetric layers use depth-compatible neighboring contributions and motion-validated history; the current composite remains the fallback when reuse is unavailable or unsafe.
+Volumetric Fog and Volumetric Dust consume the shared USRR configuration and maintain separate persistent histories. Their integration is a conservative screen-space contribution-reservoir approximation, not path-level ReSTIR: ReShade does not expose the renderer's candidate PDFs, complete material/path state or off-screen scene geometry. The volumetric layers use depth-compatible neighboring contributions and motion-validated history. Reservoir eligibility requires the resolved Normal blend mode and local Film Grain/Debanding overrides to be off; otherwise the current composite remains the output and history is invalidated.
 
 Adaptive Lens intentionally does not consume USRR. Its light-shaft path already has a dedicated motion-reprojected temporal resolve with depth-edge confidence, velocity attenuation and neighborhood clamping. The dirt, vignette and flare paths are deterministic image-space filters rather than under-sampled volumetric radiance estimators. Adding a second reservoir would duplicate temporal state and could introduce ghosting or spread lens artifacts across pixels without a well-defined new candidate-sampling domain.
 
