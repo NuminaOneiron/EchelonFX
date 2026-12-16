@@ -63,13 +63,10 @@ uniform float EFX_DOF_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_DOF_FrameTime < source = "frametime"; hidden = true; >;
 uniform int EFX_DOF_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_DOF_DepthAvailable < source = "bufready_depth"; hidden = true; >;
-// The ReShade runtime publishes the "mousepoint" source in WINDOW PIXEL
-// coordinates (the same convention every reference mouse-focus shader
-// converts through BUFFER_PIXEL_SIZE / ReShade::PixelSize), not normalized
-
-// saturate(mousepoint) form read raw pixel values as UVs, which clamped
-// almost every cursor position to the bottom-right corner and pinned
-// mouse-driven focus there on any resolution above 1x1.
+// ReShade publishes mousepoint in window-pixel coordinates. Convert it
+// to normalized UVs with ReShade::PixelSize and offset by half a pixel
+// to address texel centers. Saturation keeps off-window coordinates
+// within the depth texture.
 uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 
 // ---------------------------------------------------------------------------
@@ -1444,15 +1441,9 @@ float4 EFX_DOF_FocusSolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     {
         float rate = lerp(30.0, 1.5, saturate(EFX_DOF_FocusSmoothing));
         float blend = 1.0 - exp(-rate * max(EFX_DOF_FrameTime, 1.0) * 0.001);
-        // The exponential glide runs in reciprocal-depth (diopter) space
-        // (the depth-of-field reference lineage): a real rack focus covers
-        // equal perceived focus travel per equal rotation, which is the
-
-        // through the far field (where small depth deltas are imperceptible)
-        // and snapped through the near field (where the same deltas carry
-        // the whole focus change). The epsilon floors guard the reciprocals
-        // of the near-plane values (focus 0 => 1/1e-4), and the result is
-        // saturated back into the normalized depth range on return.
+        // Smooth focus in reciprocal-depth (diopter) space for more
+        // even transitions through distant depths. Clamp the reciprocal
+        // inputs away from zero, then return to normalized depth.
         focus = saturate(rcp(lerp(rcp(max(prevFocus, 1.0e-4)), rcp(max(rawTarget, 1.0e-4)), blend)));
     }
     return float4(saturate(focus), EFX_FrameTag(EFX_DOF_FrameCount), rawTarget, EFX_FrameEpoch(EFX_DOF_FrameCount));
@@ -1520,13 +1511,8 @@ float4 EFX_DOF_FocusDebug(float2 uv, float focus, float depth)
 // streak" of anamorphic flares is the most visible expression of the same
 // anisotropy). The helper applies a horizontal-only RGB Shift-style
 // displacement using the resolved strength/spread settings, stretched by the
-// anamorphicStretch factor along x. At zero strength the
-// helper short-circuits to a zero delta (bit-identical to the framework CA's
-
-        // scatter blur it fed - the displaced fetches now do a direct
-        // back-buffer sample.)
-
-// direct back-buffer sample).
+// anamorphicStretch factor along x. Zero strength returns an exact
+// zero delta without evaluating displaced samples.
 float3 EFX_DOF_AnamorphicFringe(float3 plainSource, float2 uv, float strength,
                                 float spread, float anamorphicStretch)
 {
@@ -1800,9 +1786,8 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // OverrideCA is on - the framework CA path is unchanged when off):
     //   Fast Defocus (0): CA * 0.5 - minimal low-cost radial shift on the
     //     cheap mode (the cheapest implementation carries the cheapest fringe).
-    //   FG/BG Separated (1): standard CA at the baseline 1.0 multiplier. The
-    //     CANearBoost slider; the fringe is scoped to the far field by the
-    //     CoC gate below, so the near field carries no local fringe at all.
+    //   FG/BG Separated (1): standard-strength CA; the gate below confines
+    //     the fringe to the far field, leaving near-field blur unfringed.
     //   Soft CoC (2): standard CA at the defocus edges (the baseline).
     //   Polygonal Bokeh (3): CA * 1.2, concentrated at the polygon-vertex
     //     edges (the high-CoC mask emphasizes the defocus rim where the
@@ -1922,12 +1907,8 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         if (EFX_DOF_OverrideDD)
         {
-            // Override Debanding & Dithering ON: the shared stage is restricted to
-            // the areas or regions where the depth of field is active (the visible
-            // defocus region). Outside it the composite passes through untouched,
-
-            // leaked a residual dither/deband floor into in-focus pixels).
-            // Diagnostic views intentionally remain full-frame previews.
+            // Limit local debanding and dithering to the visible defocus
+            // region. Diagnostic views remain full-frame previews.
             // Normal output is scoped to both visible defocus and the resolved
             // local/global depth region. The depth sample is already available,
             // so this adds only the shared gate math, not another texture read.
@@ -1964,35 +1945,10 @@ technique EchelonFX_DepthOfField <
     enabled = false;
     ui_label = "EchelonFX | Depth of Field";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Depth of Field              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Simulates lens defocus from scene depth, with        *\n"
-        "* separate foreground and background blur.             *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Fast Defocus: Applies a low-cost depth-based      *\n"
-        "*    blur.                                             *\n"
-        "* 2. Foreground/Background Separated: Processes near   *\n"
-        "*    and far blur layers separately before compositing *\n"
-        "* 3. Soft Circle of Confusion: Uses a softened         *\n"
-        "*    circle-of-confusion field for gradual defocus.    *\n"
-        "* 4. Polygonal Bokeh: Shapes out-of-focus highlights   *\n"
-        "*    with a polygonal aperture.                        *\n"
-        "* 5. Anamorphic Bokeh: Stretches the aperture response *\n"
-        "*    into elongated highlights.                        *\n"
-        "* 6. Physically Based Bokeh: Uses aperture-shaped      *\n"
-        "*    sampling for highlight bokeh.                     *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable game depth. Autofocus selects the    *\n"
-        "* focus distance from scene depth; disable it to set   *\n"
-        "* Focus Distance manually.                             *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Uses scene depth to create foreground and background defocus\n"
+        "with soft or aperture-shaped bokeh.\n"
+        "Requires usable game depth. Autofocus selects the focus point;\n"
+        "disable it to set Focus Distance manually.";
     ui_category_order = "Depth of Field\0Focus System\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
