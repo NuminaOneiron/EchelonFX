@@ -46,9 +46,14 @@ A mutating `efx_catalog` run standardizes direct-child LensDirt PNGs through `ef
 Run from the repository root:
 
 ```sh
+python3 Harness/scripts/audit-lighting-family.py --self-test
+python3 Harness/scripts/audit-lighting-family.py --root .
+python3 Harness/scripts/audit-cinematic-family.py --self-test
+python3 Harness/scripts/audit-cinematic-family.py --root .
 python3 Harness/scripts/echelonfx_validate.py --self-test
+python3 Harness/scripts/echelonfx_validate.py --root .
 python3 Harness/scripts/echelonfx_resource_audit.py --self-test
-python3 Harness/scripts/echelonfx_resource_audit.py --width 1920 --height 1080 --check
+python3 Harness/scripts/echelonfx_resource_audit.py --root . --width 1920 --height 1080 --check
 Harness/tools/harness/bin/harness validate EchelonFX
 Harness/tools/harness/bin/harness test EchelonFX
 Harness/tools/harness/bin/harness stress EchelonFX
