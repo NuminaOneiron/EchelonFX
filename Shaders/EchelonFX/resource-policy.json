@@ -1771,9 +1771,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
-          "purpose": "Estimate pass output (the march + temporal resolve): RGB = reflection radiance, A = resolved region factor. Written by pass 1 (Estimate), read by pass 2 (Composite) and pass 3 (Store). Full-resolution (matches the reference's tSpec1/tSpec2)."
+          "firstPass": 6,
+          "lastPass": 12,
+          "purpose": "Estimate pass output: RGB = temporally resolved reflection radiance, A = resolved contribution region. Written at pass 6; read by the reflection-layer capture (7), shared history store (8), and reflected-hit history store (12)."
         },
         {
           "name": "EFX_SSR_RTF",
@@ -1782,18 +1782,18 @@
           "format": "RG8",
           "pooled": false,
           "firstPass": 0,
-          "lastPass": 2,
-          "purpose": "The Hi-Z Conservative implementation's per-pixel surface prepass (the uber-RT reference's RTFTex): R = the thickness-continuity walk output [0,1] (a frame-stable 4-pixel walk along a hashed direction, the reference's thicknessPass with its per-frame random walk and temporal smoothing replaced by a deterministic direction), G = the color-gradient roughness [0,1]. Written by pass 0 (the RTF prepass, early-outing to zero for every other implementation), read by the march at every step (its drtf window and roughness promotion) and by the composite (the reference's merging coefficients). RG8 carries both channels at a quarter of the RGBA16F payload cost."
+          "lastPass": 6,
+          "purpose": "Conservative SSR thickness/roughness payload (RG8). Written with min-depth Hi-Z mip 0 at pass 0; sampled by the hierarchical trace at pass 6 and by the composite path."
         },
         {
           "name": "EFX_SSR_HitNormals",
           "widthScale": 1,
           "heightScale": 1,
-          "format": "RG16F",
+          "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 6,
-          "purpose": "The estimate pass's MRT second target: octahedral-encoded (possibly bent-biased, bump-perturbed) trace normals - the normal-aware spatial filter's edge stop (EFX_RT_SpatialFilterNormalAware), which catches creases and corners where depth is continuous but orientation changes. Read only while Normal-Aware Filter is above 0 (the default keeps the plain depth+color bilateral, bit-identical)."
+          "firstPass": 6,
+          "lastPass": 12,
+          "purpose": "Estimate MRT: RG stores octahedral receiver normals for the spatial normal-stop filter and USRR; BA stores the current reflected-hit UV for temporal source-space validation and the final hit-history store."
         },
         {
           "name": "EchelonFX_ReflectionHistory",
@@ -1801,9 +1801,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
-          "purpose": "Persistent frame-tagged history of the reflections, shared Lighting-family cross-effect bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's store pass is the writer): RGB = accumulated reflection radiance, A = exact frame tag of the writing frame. The Global Illumination effect's Cross-Effect Bounce reads the accumulated reflections at its hit pixels as additional multi-bounce evidence, freshness-gated through EFX_RT_ReflectionBusFresh (a stale bus safely skips the term). Never pooled (contents deliberately reused across frames)."
+          "firstPass": 6,
+          "lastPass": 12,
+          "purpose": "Persistent frame-tagged Lighting-family reflection bus. The estimator reads previous-frame history at pass 6; current frame radiance/tag is published at pass 8; the final hit-history store validates that publication at pass 12. GI consumes the same shared bus later in the effect chain."
         },
         {
           "name": "EchelonFX_SSR_USRR_History",
@@ -1811,9 +1811,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 4,
-          "lastPass": 6,
-          "purpose": "Persistent reflection reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent USRR reservoir payload. Previous-frame candidate is read by USRRResolve at pass 9 and the resolved reservoir is stored at pass 11. Never pooled."
         },
         {
           "name": "EchelonFX_SSR_USRR_HistoryMeta",
@@ -1821,9 +1821,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 4,
-          "lastPass": 6,
-          "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. Read at pass 9; updated at pass 11. Never pooled."
         },
         {
           "name": "EchelonFX_SSR_USRR_HistoryNormal",
@@ -1831,9 +1831,91 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Persistent octahedral receiver-normal history for USRR temporal/spatial compatibility. Read at pass 9; written at pass 11. Never pooled."
+        },
+        {
+          "name": "EFX_SSR_HitHistory",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 6,
+          "lastPass": 12,
+          "purpose": "Persistent full-resolution previous-frame reflected-source UV. Read by main temporal validation at pass 6 and USRR source validation at pass 9; written after both consumers at pass 12. Never pooled."
+        },
+        {
+          "name": "EFX_SSR_HitHistoryMeta",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "format": "RG16F",
+          "pooled": false,
+          "firstPass": 6,
+          "lastPass": 13,
+          "purpose": "Persistent 1x1 frame tag and epoch for the reflected-hit UV history. Read by temporal consumers at passes 6 and 9; refreshed at pass 13 after the UV store. Never pooled."
+        },
+        {
+          "name": "EFX_SSR_HiZMip0",
+          "widthScale": 1,
+          "heightScale": 1,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 6,
+          "purpose": "Full-resolution conservative min-depth hierarchy base. Written as MRT with the RTF payload at pass 0; consumed by Hi-Z reductions and the hierarchical conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HiZMip1",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 6,
+          "purpose": "2x-reduced R16F min-depth hierarchy. Written at pass 1, reduced into mip 2 at pass 2, and sampled by the conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HiZMip2",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 6,
+          "purpose": "4x-reduced R16F min-depth hierarchy. Written at pass 2, reduced into mip 3 at pass 3, and sampled by the conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HiZMip3",
+          "widthScale": 0.125,
+          "heightScale": 0.125,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 6,
+          "purpose": "8x-reduced R16F min-depth hierarchy. Written at pass 3, reduced into mip 4 at pass 4, and sampled by the conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HiZMip4",
+          "widthScale": 0.0625,
+          "heightScale": 0.0625,
+          "format": "R16F",
+          "pooled": true,
           "firstPass": 4,
           "lastPass": 6,
-          "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
+          "purpose": "16x-reduced R16F min-depth hierarchy. Written at pass 4, reduced into mip 5 at pass 5, and sampled by the conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HiZMip5",
+          "widthScale": 0.03125,
+          "heightScale": 0.03125,
+          "format": "R16F",
+          "pooled": true,
+          "firstPass": 5,
+          "lastPass": 6,
+          "purpose": "32x-reduced R16F min-depth hierarchy. Written at pass 5 and sampled by the conservative trace at pass 6."
         }
       ],
       "qualityProfiles": {
@@ -1954,14 +2036,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The seven-pass chain runs the conservative thickness/roughness prepass, estimate, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite and persistent reservoir store. Hi-Z Conservative is its own direct-depth DDA and does not consume AO's min-depth pyramid. Persistent effect-specific histories remain unpooled; shared USRR scratch is accounted once at group level.",
+      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The fourteen-pass chain builds a per-effect six-level min-depth hierarchy from the conservative thickness/roughness prepass, estimates reflections, captures the contribution layer, publishes the shared reflection history, resolves/composites/stores the USRR reservoir, then writes reflected-hit UV and a 1x1 frame/epoch tag after all temporal consumers have read the previous frame. The Hi-Z Conservative implementation uses the effect-owned hierarchy; it no longer depends on the AO effect's optional pyramid. Persistent histories remain unpooled; reduction pyramids are frame-local pooled scratch.",
       "budgetMiBByResolution": {
-        "640x480": 14,
-        "1280x720": 42,
-        "1920x1080": 88,
-        "2560x1440": 159,
-        "3840x2160": 351,
-        "7681x4321": 1354
+        "640x480": 18,
+        "1280x720": 52,
+        "1920x1080": 110,
+        "2560x1440": 197,
+        "3840x2160": 436,
+        "7681x4321": 1692
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
