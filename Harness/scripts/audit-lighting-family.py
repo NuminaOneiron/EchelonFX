@@ -24,7 +24,9 @@ EFFECTS = {
         "file": "Lighting/EchelonFX_GlobalIllumination.fx",
         "prefix": "EFX_SSGI_",
         "passes": [
-            "SSGIEnvironmentOpenness", "SSGISceneCopy", "SSGIEstimate",
+            "SSGIEnvironmentOpenness", "SSGISceneCopy",
+            "SSGIDownsampleHalf", "SSGIDownsampleQuarter",
+            "SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
             "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIStoreHistory",
             "SSGIStoreGatherFrameMeta", "SSGIUSRRResolve",
             "SSGIUSRRComposite", "SSGIUSRRStore",
@@ -40,6 +42,7 @@ EFFECTS = {
                 "Glossy VNDF Rays",
             ],
             "EFX_SSGI_Quality": QUALITY_ITEMS,
+            "EFX_SSGI_Resolution": ["Full", "Half", "Quarter", "Global"],
         },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
         "depth_region": "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf)",
@@ -133,13 +136,17 @@ EXPECTED_STABLE_MAPS = {
 # Inclusive zero-based intervals. Pass indices are pinned to the actual
 # producer and last consumer/store, not just checked to be in range.
 EXPECTED_GI_INTERVALS = {
-    "EFX_SSGI_History": (2, 5),
-    "EFX_SSGI_Temporal": (2, 9),
-    "EFX_SSGI_EnvironmentState": (0, 4),
-    "EFX_SSGI_GatherFrameMeta": (2, 6),
-    "EchelonFX_SSGI_USRR_History": (7, 9),
-    "EchelonFX_SSGI_USRR_HistoryMeta": (7, 9),
-    "EchelonFX_SSGI_USRR_HistoryNormal": (7, 9),
+    "EFX_SSGI_History": (4, 9),
+    "EFX_SSGI_Temporal": (6, 9),
+    "EFX_SSGI_HalfDepthGuide": (2, 6),
+    "EFX_SSGI_QuarterDepthGuide": (3, 6),
+    "EFX_SSGI_TemporalHalf": (4, 6),
+    "EFX_SSGI_TemporalQuarter": (5, 6),
+    "EFX_SSGI_EnvironmentState": (0, 6),
+    "EFX_SSGI_GatherFrameMeta": (4, 10),
+    "EchelonFX_SSGI_USRR_History": (11, 13),
+    "EchelonFX_SSGI_USRR_HistoryMeta": (11, 13),
+    "EchelonFX_SSGI_USRR_HistoryNormal": (11, 13),
 }
 
 
@@ -179,7 +186,9 @@ EXPECTED_VL_USRR_INTERVALS = {
 # independently of resource-policy.json so source/policy drift is detected.
 EXPECTED_POOLING = {
     "EchelonFX_GlobalIllumination": {
-        "pooled": ("EFX_SSGI_Temporal", "EFX_SSGI_EnvironmentState"),
+        "pooled": ("EFX_SSGI_Temporal", "EFX_SSGI_EnvironmentState",
+                   "EFX_SSGI_HalfDepthGuide", "EFX_SSGI_QuarterDepthGuide",
+                   "EFX_SSGI_TemporalHalf", "EFX_SSGI_TemporalQuarter"),
         "unpooled": ("EFX_SSGI_History", "EFX_SSGI_GatherFrameMeta",
                      "EchelonFX_SceneMips", "EchelonFX_SSGI_USRR_History",
                      "EchelonFX_SSGI_USRR_HistoryMeta",
