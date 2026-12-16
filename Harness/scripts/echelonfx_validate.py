@@ -5230,12 +5230,28 @@ def validate(root: Path) -> dict[str, Any]:
             # unconditional still-going fallback.
             check("float EFX_SSR_PixelViewCorrection(float tanV)" in src,
                   f"{eid}: the Conservative core must derive its pixel-view FOV correction (corr = FAR / focal) so the space is isotropic metric view space")
+            check("float EFX_SSR_HiZDepth(float2 uv, int mip)" in src
+                  and "if (screen.z < minimumDepth)" in src
+                  and "EFX_SSR_HiZCellExitDistance" in src
+                  and "sceneDepth = EFX_SampleDepth(screen.xy);" in src,
+                  f"{eid}: Hi-Z traversal must conservatively skip min-depth-empty cells and revalidate candidate hits against full-resolution depth")
+            check("EFX_SSR_SampleGGXVNDF" in src
+                  and "float2 vndfXi = EFX_RT_SampleXi(noise.x, 1);" in src,
+                  f"{eid}: the stochastic implementation must use GGX visible-normal sampling from the deterministic R2 sequence")
+            check("EFX_SSR_HitHistoryMeta" in src
+                  and "previousHitFresh" in src
+                  and "sourceStable" in src
+                  and "SSRStoreHitHistoryMeta" in src,
+                  f"{eid}: temporal reuse must validate reflected-source reprojection and tagged previous-frame hit history")
             check("depth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE" in src,
                   f"{eid}: the Conservative pixel-view z must be in far-plane units (the normalized-z form degenerated every z-calibrated constant by ~FAR)")
             check("float3 EFX_SSR_PixelViewNormal(float2 uv, float correction)" in src,
                   f"{eid}: the Conservative core must reconstruct both disagreement-gate normals in its own pixel-view world")
-            check("pass SSRThickness" in src and "RenderTarget = EFX_SSR_RTF;" in src,
-                  f"{eid}: the technique must run the RTF prepass pass (the reference's PS_RTFS) before the estimate")
+            check("pass SSRThickness" in src
+                  and "RenderTarget0 = EFX_SSR_RTF;" in src
+                  and "RenderTarget1 = EFX_SSR_HiZMip0;" in src
+                  and "SSRHiZReduceMip5" in src,
+                  f"{eid}: the technique must write RTF and Hi-Z mip 0 together, then build the min-depth hierarchy before the estimate")
             check("ceil(currentPos.x + 1.0)" in src and "minD * (1.0 + sceneDepth * SSR_CONSERVATIVE_SNAP_GROWTH)" in src,
                   f"{eid}: the Conservative march must keep the reference's cell-snapping DDA stride law")
             check("sceneRough >= SSR_CONSERVATIVE_ROUGHNESS_PROMOTION" in src,
