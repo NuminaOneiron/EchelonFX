@@ -1031,7 +1031,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     # Keep the disabled/zero-magnitude path lazy: all three pixel shaders must
     # return a neutral result before any full-resolution or ping-pong samples.
     ambient_dirt_passes = re.findall(
-        r"\\bpass\\s+(AmbientDirt(?:BrightPass|[HV]\\d+))\\b", lens
+        r"\bpass\s+(AmbientDirt(?:BrightPass|[HV]\d+))\b", lens
     )
     expected_ambient_dirt_passes = ["AmbientDirtBrightPass"] + [
         pass_name
