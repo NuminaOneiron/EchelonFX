@@ -72,46 +72,11 @@ uniform int EFX_Framework_Quality <
     ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*                EchelonFX | Framework                 *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Provides shared controls and per-frame data used by  *\n"
-        "* EchelonFX effects.                                   *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Quality: Publishes the global quality tier for    *\n"
-        "*    effects set to Global.                            *\n"
-        "* 2. Blending: Provides shared blend mode and opacity  *\n"
-        "*    controls.                                         *\n"
-        "* 3. Film Grain: Generates the shared full-screen      *\n"
-        "*    film-grain layer.                                 *\n"
-        "* 4. Depth Buffer: Checks depth usability and          *\n"
-        "*    publishes shared depth controls.                  *\n"
-        "* 5. Ray Tracing: Provides shared ray length, camera   *\n"
-        "*    field of view, and jitter settings.               *\n"
-        "* 6. Adaptive Sampling: Publishes shared sample-budget *\n"
-        "*    and frame-time policies.                          *\n"
-        "* 7. Motion Vectors: Estimates and publishes motion    *\n"
-        "*    data for temporal effects.                        *\n"
-        "* 8. Radiance Reservoir: Manages temporal and spatial  *\n"
-        "*    radiance reuse for compatible lighting estimators *\n"
-        "* 9. Chromatic Aberration: Provides shared             *\n"
-        "*    screen-space color-fringe processing.             *\n"
-        "* 10. Debanding & Dithering: Reduces banding and       *\n"
-        "*    controls output dithering and bit depth.          *\n"
-        "* 11. Debug: Provides shared diagnostic and            *\n"
-        "*    split-screen views.                               *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Effects inherit shared settings unless a local       *\n"
-        "* override is enabled. Set local Quality to Global to  *\n"
-        "* use the Framework quality tier.                      *\n"
-        "*                                                      *\n"
-        "********************************************************";
- ui_category_closed = 1;> = 1;
+        "Shared quality tier used by effects whose local Quality\n"
+        "selector is set to Global. Performance minimizes GPU cost;\n"
+        "Balanced balances fidelity and speed; Quality increases\n"
+        "detail; Ultra selects the highest supported quality tier.\n"
+        ""; ui_category_closed = 1;> = 1;
 
 
 // 2. Global Blending. SECOND group. The global composite method and opacity
