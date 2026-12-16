@@ -2181,22 +2181,27 @@ float4 EFX_SSGI_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXC
         return float4(1.0, 0.0, 0.0, 1.0);
 
     const float2 px = ReShade::PixelSize;
-    const float2 o = px * 0.5;
-    const float2 offsets[4] = {
-        float2(-o.x, -o.y), float2(o.x, -o.y),
-        float2(-o.x, o.y), float2(o.x, o.y)
-    };
+    const int2 coarseIndex = (int2)pos.xy;
+    const int2 sourceBase = coarseIndex * 2;
     float minimumDepth = 1.0;
     float maximumDepth = 0.0;
     float2 representativeOffset = 0.0.xx;
-    [unroll] for (int i = 0; i < 4; ++i)
+    [unroll] for (int y = 0; y < 2; ++y)
     {
-        const float depth = EFX_SampleDepth(EFX_ClampUV(uv + offsets[i]));
-        maximumDepth = max(maximumDepth, depth);
-        if (depth < minimumDepth)
+        [unroll] for (int x = 0; x < 2; ++x)
         {
-            minimumDepth = depth;
-            representativeOffset = offsets[i] / px;
+            // Address source pixel centers by integer coordinates. This keeps
+            // odd-sized backbuffers aligned with ceil-half target dimensions.
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(EFX_ClampUV(sampleUV));
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
         }
     }
     return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
@@ -2208,6 +2213,8 @@ float4 EFX_SSGI_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : T
         return float4(1.0, 0.0, 0.0, 1.0);
 
     const float2 px = ReShade::PixelSize;
+    const int2 coarseIndex = (int2)pos.xy;
+    const int2 sourceBase = coarseIndex * 4;
     float minimumDepth = 1.0;
     float maximumDepth = 0.0;
     float2 representativeOffset = 0.0.xx;
@@ -2215,14 +2222,17 @@ float4 EFX_SSGI_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : T
     {
         [unroll] for (int x = 0; x < 4; ++x)
         {
-            const float2 offsetPixels = float2((float)x - 1.5, (float)y - 1.5);
-            const float2 offset = offsetPixels * px;
-            const float depth = EFX_SampleDepth(EFX_ClampUV(uv + offset));
+            // The final coarse cell may be partial at odd dimensions. Clamp
+            // to the last real source pixel instead of sampling outside it.
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(EFX_ClampUV(sampleUV));
             maximumDepth = max(maximumDepth, depth);
             if (depth < minimumDepth)
             {
                 minimumDepth = depth;
-                representativeOffset = offsetPixels;
+                representativeOffset = (sampleUV - uv) / px;
             }
         }
     }
