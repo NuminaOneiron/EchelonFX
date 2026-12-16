@@ -988,15 +988,42 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
 
     upsampling = header_source["upsampling"]
-    rgba_upsample = extract_braced_body(
-        upsampling, upsampling.find("float4 EFX_BilateralUpsampleRGBA("))
-    if upsampling.find("float4 EFX_BilateralUpsampleRGBA(") < 0:
-        rgba_upsample = ""
+    upsample_start = upsampling.find("float4 EFX_BilateralUpsampleRGBA(")
+    rgba_upsample = (
+        extract_braced_body(upsampling, upsample_start)
+        if upsample_start >= 0 else ""
+    )
     check(
         "EFX_Upsample_DepthWeight(" in rgba_upsample
         and "weights.x + weights.y + weights.z + weights.w" in rgba_upsample
         and "return 0.0.xxxx;" in rgba_upsample,
         "shared RGBA upsampling must use depth/range compatibility and return a neutral payload when no coarse sample is compatible",
+    )
+
+    gi_source = sources.get("EchelonFX_GlobalIllumination", "")
+    gi_resolution = uniform_meta(gi_source, "EFX_SSGI_Resolution", "int")
+    check(
+        gi_resolution is not None and gi_resolution[1] == "3"
+        and selector_items(gi_source, "EFX_SSGI_Resolution") == ["Full", "Half", "Quarter", "Global"]
+        and "EFX_SSGI_ResolvedResolution()" in gi_source
+        and "EFX_BilateralUpsampleRGBA(" in gi_source
+        and "EFX_SSGI_TemporalHalfPoint" in gi_source
+        and "EFX_SSGI_TemporalQuarterPoint" in gi_source,
+        "Global Illumination must expose Full/Half/Quarter/Global and reconstruct coarse GI into its full-resolution handoff",
+    )
+    check(
+        "Width = (BUFFER_WIDTH + 1) / 2" in gi_source
+        and "Height = (BUFFER_HEIGHT + 1) / 2" in gi_source
+        and "Width = (BUFFER_WIDTH + 3) / 4" in gi_source
+        and "Height = (BUFFER_HEIGHT + 3) / 4" in gi_source
+        and "const int2 sourcePixel = min(sourceBase + int2(x, y)" in gi_source,
+        "Global Illumination coarse targets must use ceil dimensions and integer source-pixel addressing for odd backbuffer sizes",
+    )
+    check(
+        "texture2D EFX_SSGI_Temporal < pooled = true; >" in gi_source
+        and "texture2D EFX_SSGI_History < pooled = false; >" in gi_source
+        and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in gi_source,
+        "Global Illumination temporal handoff and persistent USRR histories must remain full-resolution",
     )
 
 
