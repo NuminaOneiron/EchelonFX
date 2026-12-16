@@ -121,10 +121,10 @@ def audit(root: Path) -> int:
             )
             require(
                 "const bool screenshotStateNeeded = debugMode >= 2 && EFX_FWActive;" in source
-                and "float4 fw9 = screenshotStateNeeded ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);" in source
-                and "const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS" in source
-                and "&& EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;" in source
-                and "if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)" in source
+                and "float4 fw9 = screenshotStateNeeded ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);" in source_flat
+                and "const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS" in source_flat
+                and "&& EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;" in source_flat
+                and "if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)" in source_flat
                 and "fw9 = EFX_Kernel_Texel(9);" in source
                 and source.count("EFX_Kernel_Texel(9)") == 2,
                 f"{effect}: screenshot and adaptive budget consumers must share one cached texel-9 read with a guarded fallback fetch",
