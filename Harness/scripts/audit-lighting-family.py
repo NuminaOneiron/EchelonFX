@@ -139,6 +139,7 @@ EXPECTED_STABLE_MAPS = {
 # Inclusive zero-based intervals. Pass indices are pinned to the actual
 # producer and last consumer/store, not just checked to be in range.
 EXPECTED_GI_INTERVALS = {
+    "EchelonFX_SceneMips": (1, 6),
     "EFX_SSGI_History": (4, 9),
     "EFX_SSGI_Temporal": (6, 9),
     "EFX_SSGI_HalfDepthGuide": (2, 6),
