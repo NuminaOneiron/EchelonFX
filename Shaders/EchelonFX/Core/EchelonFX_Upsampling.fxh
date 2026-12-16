@@ -149,7 +149,7 @@ float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
     weights *= exp2(-float4(g00.a, g10.a, g01.a, g11.a)
                     / (depthScale * relativeThreshold));
 
-    float weightSum = dot(weights, 1.0);
+    float weightSum = weights.x + weights.y + weights.z + weights.w;
     if (weightSum >= 1.0e-4)
         return (c00 * weights.x + c10 * weights.y
               + c01 * weights.z + c11 * weights.w) / weightSum;
