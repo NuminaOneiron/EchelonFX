@@ -233,8 +233,8 @@ in opt-in modules imported only by their measured consumer sets.
 // effect other than the framework.
 // Texel 12 remains the freshness record (frame tag + epoch written every frame
 // the framework runs): EFX_Kernel_FrameworkActive validates it so disabling
-// the framework deactivates every framework-driven consumer. Texels 13-14
-// append the Framework-managed USRR settings; slots 0-12 retain their meanings.
+// the framework deactivates every framework-driven consumer. Texel 8.y carries
+// the global internal-resolution default; texels 13-14 append USRR settings.
 // ---------------------------------------------------------------------------
 texture EchelonFX_FrameworkControls < pooled = false; > { Width = 15; Height = 1; Format = RGBA16F; };
 sampler2D EFX_FrameworkControlsSampler { Texture = EchelonFX_FrameworkControls; };
@@ -303,6 +303,10 @@ static const int   EFX_KERNEL_DITHER_MODE      = 0; // Dithering system Off (pre
 static const float EFX_KERNEL_DITHER_STRENGTH  = 1.0; // full-scale: +/- 0.5 LSB peak
 static const int   EFX_KERNEL_BIT_DEPTH        = 0; // Auto (runtime macros)
 static const int   EFX_QUALITY_GLOBAL     = 4; // trailing "Global" quality entry
+static const int   EFX_KERNEL_RESOLUTION_FULL = 0;
+static const int   EFX_KERNEL_RESOLUTION_HALF = 1;
+static const int   EFX_KERNEL_RESOLUTION_QUARTER = 2;
+static const int   EFX_KERNEL_RESOLUTION_GLOBAL = 3;
 
 // ---------------------------------------------------------------------------
 // Helpers. Each composite pixel shader fetches the framework texels it
@@ -388,6 +392,21 @@ float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, fl
 int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)
 {
     return useLocal ? localValue : (frameworkActive ? globalValue : fallback);
+}
+
+// Resolution selection is independent of Quality: it chooses the fixed-size
+// render-target path, while Quality continues to control estimator budgets.
+// Local values 0-2 select Full/Half/Quarter; 3 inherits Framework Resolution.
+// Without an active Framework, Global safely resolves to Full resolution.
+int EFX_Kernel_Resolution(int localResolution, bool frameworkActive, int globalResolution)
+{
+    const int local = clamp(localResolution, EFX_KERNEL_RESOLUTION_FULL,
+                            EFX_KERNEL_RESOLUTION_GLOBAL);
+    if (local != EFX_KERNEL_RESOLUTION_GLOBAL)
+        return local;
+    return frameworkActive
+        ? clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER)
+        : EFX_KERNEL_RESOLUTION_FULL;
 }
 
 // Quality resolution: entries 0-3 are the effect's own level; the trailing
