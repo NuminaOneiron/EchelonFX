@@ -857,10 +857,6 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
     return saturate(shadow);
 }
 
-// Optional view-space shadow march. It maps the screen-space direction
-// through the shared camera tangents, converts the requested UV reach to
-// receiver-relative view distance, and uses the selected shared jitter phase.
-// The default UV march remains unchanged unless this alternate core is selected.
 // Shared AO camera projection keeps deterministic and ray-traced
 // reconstruction on the same FOV source. The Framework publishes vertical
 // FOV; the axis selector applies to a custom/local FOV.
@@ -882,6 +878,10 @@ float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
         return min(EFX_AO_Radius, 0.12) * EFX_AO_RadiusScaleFactor;
     return min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
 }
+// Optional view-space shadow march. It maps the screen-space direction
+// through the shared camera tangents, converts the requested UV reach to
+// receiver-relative view distance, and uses the selected shared jitter phase.
+// The default UV march remains unchanged unless this alternate core is selected.
 float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
                                  float tanV, float tanH, float rayLengthScale)
 {
