@@ -272,10 +272,10 @@ DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Diff
 # category declaration order, not the EchelonFX ui_category_order annotation,
 # determines the actual UI order. Keep the annotation as a checked mirror for
 # project tooling. The Framework and individual effects enforce their respective group-order contracts.
-FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Radiance Reservoir", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+FRAMEWORK_GROUP_ORDER = ["Quality", "Resolution", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Radiance Reservoir", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
 EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
 EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
-# Shared Debanding & Dithering catalogs (framework group nine).
+# Shared Debanding & Dithering catalogs (framework group eleven).
 DEBAND_MODES = ["Off", "Standard", "Advanced"]
 DITHER_MODES = ["Off", "Ordered", "Blue Noise"]
 DITHER_BIT_DEPTH_MODES = ["Auto", "6-bit", "8-bit", "10-bit", "16-bit"]
