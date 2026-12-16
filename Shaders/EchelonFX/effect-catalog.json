@@ -703,7 +703,7 @@
         "EchelonFX_AmbientOcclusion": "EFX_AO_Resolution",
         "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution"
       },
-      "default": "Full at Framework level; effect-local selectors default to Global.",
+      "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
       "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver validation, persistent histories, USRR and final compositing remain full resolution. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
       "nonGoals": [
         "does not resize the game backbuffer",
