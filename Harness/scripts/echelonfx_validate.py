@@ -2908,15 +2908,15 @@ def validate(root: Path) -> dict[str, Any]:
           and "twelve slots" not in framework_source,
           "Framework depth-probe comments must account for all fifteen publisher slots")
     check(selector_items(framework_source, "EFX_Framework_Resolution") == ["Full", "Half", "Quarter"]
-          and re.search(r"uniform\\s+int\\s+EFX_Framework_Resolution\\b[^>]*>\\s*=\\s*0\\s*;", framework_source, re.S) is not None
+          and re.search(r"uniform\s+int\s+EFX_Framework_Resolution\b[^>]*>\s*=\s*0\s*;", framework_source, re.S) is not None
           and "float(EFX_Framework_Resolution), 0.0, 0.0" in framework_source,
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
-    check("float4 EFX_Kernel_Resolution(int localResolution" in kernel_source
+    check("int EFX_Kernel_Resolution(int localResolution" in kernel_source
           and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
           and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
           and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
           and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
-          and "EFX_KERNEL_RESOLUTION_FULL;\\n}" in kernel_source,
+          and "return EFX_KERNEL_RESOLUTION_FULL;" in kernel_source,
           "Kernel resolution resolution must keep Global independent of Quality and fall back to Full when Framework is inactive")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
@@ -5440,7 +5440,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the bitmask union must run as the two integer-valued float bitmaps over the 32 sectors (the SM3-safe replacement for uint bitfield ops)")
         if eid == "EchelonFX_GlobalIllumination":
             check(selector_items(src, "EFX_SSGI_Resolution") == ["Full", "Half", "Quarter", "Global"]
-                  and re.search(r"uniform\\s+int\\s+EFX_SSGI_Resolution\\b[^>]*>\\s*=\\s*3\\s*;", src, re.S) is not None,
+                  and re.search(r"uniform\s+int\s+EFX_SSGI_Resolution\b[^>]*>\s*=\s*3\s*;", src, re.S) is not None,
                   f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
             check("EFX_SSGI_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
