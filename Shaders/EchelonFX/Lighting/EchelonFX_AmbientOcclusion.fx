@@ -873,10 +873,9 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 // transmittance blended toward fully-unshadowed by the Shadow Strength
 
 // product-form transmittance).
-// Shared AO camera projection: unlike the old RT-local FOV, this resolver
-// feeds deterministic and ray-traced reconstruction alike. Framework
-// always publishes a vertical FOV; the axis selector applies only to a
-// custom/local FOV (including the Framework-inactive fallback).
+// Shared AO camera projection keeps deterministic and ray-traced
+// reconstruction on the same FOV source. The Framework publishes vertical
+// FOV; the axis selector applies to a custom/local FOV.
 void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
                               out float tanV, out float tanH)
 {
@@ -1005,19 +1004,9 @@ bool EFX_AO_PyramidConsumed()
     // indistinguishable when no call site executes).
     if (EFX_AO_GTAOFarFieldMips > 0 && !rtEnabled
         && EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8) return true;
-    // The Hi-Z estimators are selected by the RAY-TRACING implementation
-    // selector (EFX_AO_RTImplementation 4 = Hi-Z Visibility Rays, 6 =
-    // Temporal Hi-Z Visibility Rays); the deterministic selector
-
-    // EFX_AO_Implementation test mis-gated both directions at once: with RT
-    // enabled and a Hi-Z estimator selected it left the pyramid zeroed (the
-    // march's conservative leaps degenerated - the min-depth floor of 0
-    // produced a bogus band target near the camera plane, terminating most
-    // rays after one sample), and with a non-Hi-Z RT estimator plus a
-    // deterministic impl in {4, 6} it regenerated six full-screen reduction
-    // passes nothing reads. No-op at the shipped defaults (OverrideRT off and
-    // the framework's global RT master off => rtEnabled false => the pyramid
-    // is zeroed either way and no Hi-Z estimator runs).
+    // The Hi-Z ray implementations consume this pyramid only when Ray
+    // Tracing resolves on. Deterministic GTAO far-field sampling is an
+    // independent consumer when Ray Tracing resolves off.
     return rtEnabled && (EFX_AO_RTImplementation == 4 || EFX_AO_RTImplementation == 6);
 }
 
@@ -2048,26 +2037,11 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         // floor as their z grows toward it; shallower-going
                         // rays (-z, the cosine-dominant direction) cross the
                         // floor as their z drops toward it. Both leap to the
-                        // same target - just inside the hit band's surface-side
-                        // edge (a 0.1 fraction of the thickness above the
-                        // min depth) - so the next
-                        // iteration's hit test resolves the crossing instead
-                        // of stepping past it. The leap fires whenever the
-                        // band target is AHEAD (leapZ > 0), landing exactly at
-                        // the band entry regardless of the step budget: a
-                        // coarse budget records the same 0.1-thickness entry
-                        // weight as a fine one (an earlier leapZ > baseStepZ
-                        // guard let coarse steps overshoot the target - deep-
-                        // edge near-zero weights or a full band tunnel - so
-                        // the same occluder darkened differently per quality
-                        // level). When the target lies behind the ray's
-                        // travel no footprint bound exists: take the
-
-                        // leapt forward by the distance to an UNREACHABLE
-                        // deeper surface on every -z ray - an arbitrary skip
-                        // with no surface bound that could cross nearer
-                        // occluders' hit bands untested (under-occlusion for
-                        // the Hi-Z implementations).
+                        // Surface-side band entry is 10% above the min-depth
+                        // floor. The leap lands at this same entry regardless
+                        // of the nominal step budget. If the target is behind
+                        // the ray, no conservative leap is available; advance
+                        // by the base interval.
                         float bandTarget = hzDepth + hzMaxThickness * 0.1;
                         float leapZ = (hzRayDir.z > 0.0)
                             ? (bandTarget - hzRayPos.z)
@@ -2793,19 +2767,9 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     if (rtEnableResolved && EFX_AO_RTSpatialFilter > 0.0 && region > 0.0)
     {
         float centerDepth = EFX_SampleDepth(uv);
-        // reference depth-adaptive bilateral threshold: the hardcoded 0.01 was a
-        // fixed compromise that over-blurred near-depth contact (where 0.01 is
-        // a large fraction of the receiver depth - the AO contact darkening
-        // smeared across the very silhouettes it is meant to sharpen) and
-        // under-accepted far-depth neighbors (where the depth buffer's
-        // precision is finer and the same world-distance produces a smaller
-        // depth step - distant occlusion averaged too aggressively). The
-        // depth-relative form max(centerDepth * 0.02, 0.005) keeps the
-
-        // tightens near edges (preserves contact sharpness where it is most
-        // visible) and widens far (accepts the precision-matched neighbors
-        // distant occlusion needs). Bit-identical at the mid-range default,
-        // better-conditioned at the extremes.
+        // Scale the bilateral tolerance with receiver depth: the relative
+        // term protects near contact edges, while the 0.005 floor keeps the
+        // comparison stable at very small normalized depths.
         float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
         // The scalar filter form: the RG16F handoff's green slot carries the
         // region factor, so the RGB form's per-channel color disagreement
