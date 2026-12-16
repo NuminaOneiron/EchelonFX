@@ -112,7 +112,7 @@ float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoi
 // signal and its active-region/confidence factor. The coarse guide stores the
 // representative linear depth in R and the footprint's depth range in A.
 // Depth-range attenuation reduces support from coarse cells that straddle
-// silhouettes; a deterministic strongest-depth fallback handles disocclusion.
+// silhouettes; unsupported disocclusions return a neutral, zero-coverage payload.
 float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
                                  sampler2D coarsePoint, sampler2D coarseGuidePoint,
                                  float2 coarseTexel, float depthThreshold)
