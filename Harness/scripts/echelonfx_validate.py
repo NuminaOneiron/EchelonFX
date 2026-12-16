@@ -5375,7 +5375,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "all(abs(bentOut) > 1.5)" in src
                   and "EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);" in src
                   and "EFX_AO_TemporalHalfPoint" in src
-                  and "EFX_AO_TemporalQuarterPoint" in src,
+                  and "EFX_AO_TemporalQuarterPoint" in src
+                  and re.search(r"texture2D\\s+EFX_AO_TemporalHalf\\s*<\\s*pooled\\s*=\\s*true;\\s*>\\s*\\{[^}]*Format\\s*=\\s*RGBA16F", src, re.S) is not None
+                  and re.search(r"texture2D\\s+EFX_AO_TemporalQuarter\\s*<\\s*pooled\\s*=\\s*true;\\s*>\\s*\\{[^}]*Format\\s*=\\s*RGBA16F", src, re.S) is not None,
                   f"{eid}: reduced AO payload and vector-valued bent normals must reconstruct through the shared resolution selector before full-resolution consumers")
             check("Width = (BUFFER_WIDTH + 1) / 2" in src
                   and "Height = (BUFFER_HEIGHT + 1) / 2" in src
