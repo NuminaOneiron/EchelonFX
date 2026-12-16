@@ -14,7 +14,7 @@ Implementation selectors are listed as numbered entries matching their `ui_items
 
 ## EchelonFX_Framework
 
-*Structural foundation of the EchelonFX group — hosts every shared/global system and publishes them, once per frame, into the shared 13×1 control texture.*
+*Structural foundation of the EchelonFX group — hosts every shared/global system and publishes them, once per frame, into the shared 15×1 control texture.*
 
 **Implementation selector** — `EFX_Motion_Implementation` — *Implementation*:
 0. Same-Pixel Validation — zero-search correspondence check of the same pixel against the previous frame; confidence from color agreement, modulated by local stability span. Cheapest; no search.
@@ -26,6 +26,9 @@ All four publish the identical versioned vector/confidence/validity contract; th
 
 ### Quality
 - **`EFX_Framework_Quality`** *(int/combo)* — **Quality**: Global quality level applied by every effect whose own quality selector is set to `Global`. Items: Performance / Balanced / Quality / Ultra.
+
+### Resolution
+- **`EFX_Framework_Resolution`** *(int/combo)* — **Default Effect Resolution**: Full / Half / Quarter. Half means half width and half height (25% of the pixels); Quarter means one-quarter width and height (6.25% of the pixels). Full is the default. The setting is published in control texel 8.y; texel 8.x remains Jitter Pattern. It selects only fixed-size reduced-resolution paths in effects that opt in; it does not resize the backbuffer or enable hardware VRS/MRS.
 
 ### Blending
 - **`EFX_Framework_Blend`** *(int/combo)* — **Blend Mode**: Global composite method for every effect that hasn't enabled its own Override. Normal keeps regional composition; Add–Hard Mix cover classic + Photoshop + W3C modes.
@@ -1489,6 +1492,7 @@ AmbientOcclusion exposes two implementation selectors. The deterministic selecto
 - **`EFX_AO_CameraResponse`** *(float/slider)* — **Camera Movement Response**: Scales motion-reprojected history for ray-traced AO in View Space and Receiver-Tangent modes; 0 uses the current-frame estimate and skips history sampling.
 
 ### Ambient Occlusion
+- **`EFX_AO_Resolution`** *(int/combo)* — **Internal Resolution**: Full / Half / Quarter / Global. Global inherits Framework Resolution and resolves to Full when the Framework is inactive. Half and Quarter evaluate AO on ceil-sized reduced targets using representative depth and footprint-range guides; AO visibility/region and vector-valued bent normals are reconstructed at full resolution. If no compatible depth support exists, the contribution is neutral and the bent normal is marked invalid. Temporal history, the Lighting-family bent-normal bus, USRR and final regional compositing remain full resolution.
 - **`EFX_AO_Implementation`** *(int/combo)* — **Implementation**: the ten deterministic screen-space occlusion variants listed above; source selector index maps through EFX_AO_Implementation_Stable to the intended internal estimator identifier.
 - **`EFX_AO_Quality`** *(int/combo)* — **Quality**: Deterministic gather taps are 4/8/12/16 from Performance through Ultra. GTAO requests 2×2, 3×3, 9×3 and 9×9 slice/step grids; adaptive policies can reduce both GTAO slices and steps, and can reduce HBAO+ slices. Ray-marched, Hi-Z and shadow estimators use their own tier budgets. Global follows Framework Quality, with the Balanced fallback when Framework is inactive.
 - **`EFX_AO_Radius`** *(float/slider)* — **Occlusion Radius**: View-relative occlusion radius; the screen-space kernel is derived as radius / pixel depth (capped near the camera).
@@ -1598,6 +1602,7 @@ The effect provides two distinct estimator families. Ray-traced options are scre
 
 ### Global Illumination
 
+- **EFX_SSGI_Resolution** *(int/combo)* — **Internal Resolution**: Full / Half / Quarter / Global. Global inherits Framework Resolution and resolves to Full when the Framework is inactive. Half and Quarter evaluate diffuse GI on ceil-sized reduced targets with representative-depth and footprint-range guides; the radiance and region factor are reconstructed into the full-resolution temporal handoff before history, receiver-normal generation, USRR and final compositing. If no coarse sample is depth-compatible, the reconstructed contribution is neutral. Temporal history and USRR remain full resolution.
 - **EFX_SSGI_Implementation** *(int/combo)* — **Implementation**: Selects one of the six deterministic gather variants above. The separate RT Implementation selector is used when ray tracing is active.
 - **EFX_SSGI_Quality** *(int/combo)* — **Quality**: Performance / Balanced / Quality / Ultra select 4 / 6 / 8 / 12 deterministic gather taps; 1 / 2 / 4 / 8 RT rays with 8 / 12 / 16 / 24 march steps; and, when SSIL is enabled, 4 / 8 / 12 / 16 rays with 6 / 10 / 14 / 20 steps. When both ray-marched estimators run, their combined march-sample work is capped at 32 / 64 / 128 / 256 respectively. Adaptive Sampling can reduce work further. Global follows Framework Quality.
 - **EFX_SSGI_Strength** *(float/slider)* — **Strength**: Composite opacity multiplier for the indirect layer. 0 bypasses the contribution.
