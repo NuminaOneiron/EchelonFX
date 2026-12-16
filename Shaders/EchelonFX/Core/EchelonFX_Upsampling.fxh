@@ -112,7 +112,8 @@ float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoi
 // signal and its active-region/confidence factor. The coarse guide stores the
 // representative linear depth in R and the footprint's depth range in A.
 // Depth-range attenuation reduces support from coarse cells that straddle
-// silhouettes; unsupported disocclusions return a neutral, zero-coverage payload.
+// silhouettes; unsupported disocclusions return a negative-alpha sentinel so
+// the owning effect can run its original full-resolution estimator at that pixel.
 float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
                                  sampler2D coarsePoint, sampler2D coarseGuidePoint,
                                  float2 coarseTexel, float depthThreshold)
@@ -155,9 +156,10 @@ float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
               + c01 * weights.z + c11 * weights.w) / weightSum;
 
     // No compatible support means a disocclusion or a coarse footprint
-    // that straddles unrelated surfaces. Return the neutral payload (including
-    // zero coverage) rather than leaking the strongest foreground/background
-    // sample into a receiver that failed the depth/range tests.
-    return 0.0.xxxx;
+    // that straddles unrelated surfaces. A negative alpha is an internal
+    // sentinel consumed by the effect wrapper, which reevaluates this receiver
+    // with its original full-resolution estimator instead of leaking an
+    // unrelated foreground/background sample.
+    return float4(0.0, 0.0, 0.0, -1.0);
 }
 
