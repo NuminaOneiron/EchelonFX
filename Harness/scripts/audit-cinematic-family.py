@@ -541,6 +541,27 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(actual == expected,
                   f"{name}: selector item order changed for {uniform}: {actual}")
 
+        implementation_tooltips = {
+            "DepthOfField": "EFX_DOF_Implementation",
+            "VolumetricFog": "EFX_Fog_Implementation",
+            "VolumetricDust": "EFX_Dust_Implementation",
+        }
+        implementation_uniform = implementation_tooltips.get(name)
+        if implementation_uniform:
+            implementation_declaration = uniforms.get(implementation_uniform)
+            implementation_tooltip = (
+                metadata_string(implementation_declaration[0], "ui_tooltip")
+                if implementation_declaration else ""
+            )
+            implementation_lines = implementation_tooltip.splitlines()
+            check(
+                bool(implementation_tooltip.strip())
+                and "*****" not in implementation_tooltip
+                and 1 <= len(implementation_lines) <= 5
+                and all(len(line) <= 68 for line in implementation_lines),
+                f"{name}: Implementation tooltip must be concise, readable and free of banner text",
+            )
+
         for uniform, (metadata, default) in uniforms.items():
             label = re.search(r'\bui_label\s*=\s*"([^"]*)"', metadata)
             if label and label.group(1).strip() == "Implementation":
