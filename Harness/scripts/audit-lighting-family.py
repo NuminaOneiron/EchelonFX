@@ -1129,8 +1129,8 @@ def self_test() -> int:
     expect(ui_control_contract_issues(valid_ui_sample) == [],
            "UI audit accepts bounded sliders, valid combo defaults, headers and hidden runtime sources")
     hidden_combo_sample = r'''
-        uniform int TEST_Timer < source = "timer"; hidden = true; ui_items = "Off\\0On\\0"; > = 0;
-        uniform int TEST_Unlabelled < ui_items = "Off\\0On\\0"; > = 0;
+        uniform int TEST_Timer < source = "timer"; hidden = true; ui_items = "Off\0On\0"; > = 0;
+        uniform int TEST_Unlabelled < ui_items = "Off\0On\0"; > = 0;
     '''
     expect(ui_control_contract_issues(hidden_combo_sample) == [],
            "UI audit ignores hidden and unlabelled runtime selectors")
