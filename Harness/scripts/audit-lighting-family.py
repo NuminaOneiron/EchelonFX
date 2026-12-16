@@ -932,6 +932,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "compositing": "Core/EchelonFX_Compositing.fxh",
         "common": "Core/EchelonFX_Common.fxh",
         "quality": "Core/EchelonFX_QualityScaling.fxh",
+        "upsampling": "Core/EchelonFX_Upsampling.fxh",
         "lightShaft": "Core/EchelonFX_LightShaftCore.fxh",
         "highlight": "Core/EchelonFX_HighlightCore.fxh",
         "rayTracingEstimators": "Core/EchelonFX_RayTracingEstimators.fxh",
@@ -984,6 +985,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0" in header_source["adaptive"],
         "Adaptive Sampling override-off must inherit the Framework policy with Fixed Quality fallback",
+    )
+
+    upsampling = header_source["upsampling"]
+    rgba_upsample = extract_braced_body(
+        upsampling, upsampling.find("float4 EFX_BilateralUpsampleRGBA("))
+    if upsampling.find("float4 EFX_BilateralUpsampleRGBA(") < 0:
+        rgba_upsample = ""
+    check(
+        "EFX_Upsample_DepthWeight(" in rgba_upsample
+        and "weights.x + weights.y + weights.z + weights.w" in rgba_upsample
+        and "return 0.0.xxxx;" in rgba_upsample,
+        "shared RGBA upsampling must use depth/range compatibility and return a neutral payload when no coarse sample is compatible",
     )
 
 
