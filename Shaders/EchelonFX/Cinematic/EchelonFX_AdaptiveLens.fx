@@ -4527,37 +4527,9 @@ technique EchelonFX_AdaptiveLens <
     enabled = false;
     ui_label = "EchelonFX | Adaptive Lens";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Adaptive Lens               *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Adds lens dirt, optical flares, anamorphic streaks,  *\n"
-        "* and vignette using bright scene content.             *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Ambient Dirt: Diffuses bright scene light through *\n"
-        "*    the selected dirt texture.                        *\n"
-        "* 2. Dirt Modulation: Uses the dirt pattern to         *\n"
-        "*    modulate scene and lens light.                    *\n"
-        "* 3. Ghost Flare: Creates displaced ghost images       *\n"
-        "*    around bright light sources.                      *\n"
-        "* 4. Chapman Flare: Adds colored ghost shapes and a    *\n"
-        "*    halo around bright sources.                       *\n"
-        "* 5. Anamorphic Flare: Creates horizontal diffraction  *\n"
-        "*    streaks around intense lights.                    *\n"
-        "* 6. Flare Shafts: Projects radial light shafts from a *\n"
-        "*    tracked bright source.                            *\n"
-        "* 7. Lens Vignette: Applies configurable edge falloff  *\n"
-        "*    with optional animation.                          *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Ghost and Chapman layers share the Flare Sprite      *\n"
-        "* source. Use the module toggles to enable the desired *\n"
-        "* layers.                                              *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Adds lens dirt, optical flares, anamorphic streaks and vignette\n"
+        "to bright scene content. Enable individual lens modules to\n"
+        "control which optical effects are active.";
     ui_category_order = "Adaptive Lens\0Lens Dirt\0Lens Flare\0Lens Vignette\0Blending\0Film Grain\0Depth Buffer\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
