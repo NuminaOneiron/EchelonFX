@@ -1990,12 +1990,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceLinear(EFX_SSR_TraceSetup s, float2 noise)
         if (dot(jitterDir, s.normal) > 0.0 && jitterDir.z > 0.0) reflectDir = jitterDir;
     }
 
-    // REFERENCE: rayPos += reflectDir * RayStepSize * (viewPos.z * 2.0). The
-    // reference's RayStepSize is the Ray Length neutral constant; the scale
-    // multiplier applies the slider exactly once, the same constant x scale
-
-    // slider in twice - a quadratic reach response that only matched the
-    // linear law at the neutral default).
+    // Scale the reference step by receiver depth, then apply Ray Length
+    // once to the step size so the slider remains a linear reach control.
     float stepBase = SSR_RAY_LENGTH_NEUTRAL * s.rayLengthScale * (s.startPos.z * SSR_LINEAR_STEP_SCALE);
     if (stepBase <= SSR_EPSILON) return result;
     float3 rayPos = s.startPos;
