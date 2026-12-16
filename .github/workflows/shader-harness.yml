@@ -305,6 +305,53 @@ jobs:
             git reset --mixed FETCH_HEAD
             if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the checkout with $targetBranch while preserving generated outputs." }
 
+            # The generated tool pair and its hashes were produced before this
+            # retry fetched the latest branch tip. Rebase only those provenance
+            # scalars onto the latest manifest; never stage a stale whole-file
+            # effect-catalog.json over newer hand-maintained resolution/UI data.
+            $latestManifest = (& git show "FETCH_HEAD:Shaders/EchelonFX/effect-catalog.json" | Out-String)
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestManifest)) {
+              throw "Could not read the latest effect-catalog.json from FETCH_HEAD."
+            }
+            $latestCatalogHashPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestResizerHashPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestCatalogVersionPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestResizerVersionPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestCatalogRebuildPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $latestResizerRebuildPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            foreach ($field in @(
+              @{ Name = "latest portable catalog SHA-256"; Pattern = $latestCatalogHashPattern },
+              @{ Name = "latest portable texture-resizer SHA-256"; Pattern = $latestResizerHashPattern },
+              @{ Name = "latest portable catalog version"; Pattern = $latestCatalogVersionPattern },
+              @{ Name = "latest portable texture-resizer version"; Pattern = $latestResizerVersionPattern },
+              @{ Name = "latest portable catalog rebuild flag"; Pattern = $latestCatalogRebuildPattern },
+              @{ Name = "latest portable texture-resizer rebuild flag"; Pattern = $latestResizerRebuildPattern }
+            )) {
+              if ($field.Pattern.Matches($latestManifest).Count -ne 1) {
+                throw "Expected exactly one $($field.Name) field in the latest effect-catalog.json."
+              }
+            }
+            $latestManifest = $latestCatalogHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $catalogHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestResizerHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $resizerHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestCatalogVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [string]$catalogToolVersion
+            }, 1)
+            $latestManifest = $latestResizerVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "3"
+            }, 1)
+            $latestManifest = $latestCatalogRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $latestManifest = $latestResizerRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $null = $latestManifest | ConvertFrom-Json -ErrorAction Stop
+            Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json") -Value $latestManifest -NoNewline -Encoding utf8
+
             git add -- $paths
             if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
             git diff --cached --quiet
