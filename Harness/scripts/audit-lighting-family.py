@@ -376,8 +376,8 @@ def dead_scalar_store_issues(source: str) -> list[str]:
     code = strip_comments(source)
     issues: list[str] = []
     declaration = re.compile(
-        r"(?m)^\s*(?:bool|int|uint|float)\s+"
-        r"(?P<name>[A-Za-z_]\w*)\s*=\s*[^;]+;"
+        r"(?m)^[ \t]*(?:const[ \t]+)?(?:bool|int|uint|float)[ \t]+"
+        r"(?P<name>[A-Za-z_]\w*)[ \t]*=[ \t]*[^;]+;"
     )
     for match in declaration.finditer(code):
         name = match.group("name")
