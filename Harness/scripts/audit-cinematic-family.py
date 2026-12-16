@@ -1439,11 +1439,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Depth of Field must not multiply partial presence into both region and opacity",
     )
     check(
+        "const float defocusGate = saturate(cocGate * coverage * fieldBlur);" in dof
+        and "const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);" in dof
+        and "const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);" in dof
+        and "caLens, caSpread, 0.0) * fringeCompositeScale;" in dof
+        and "caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;" in dof
+        and "fringeDelta = EFX_CA_Fringe(" in dof
+        and "* caGate;" not in dof,
+        "Depth of Field CA must apply defocus presence once across Normal and artistic blending",
+    )
+    check(
         "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
         and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
+        and "const float caPresenceScale = (blendMode != 0) ? 1.0 : lensPresenceMask;" in lens
+        and "rawRGB += (caDisplacedFlare - lensflareSample) * caPresenceScale;" in lens
+        and "fringeDelta = linearDelta * caPresenceScale;" in lens
+        and "fringeDelta = linearDelta * lensPresenceMask;" not in lens
         and "EFX_Kernel_DebandDitherScoped(" in lens
         and "saturate(region * lensPresence)" in lens,
-        "Adaptive Lens local Blend, CA, Grain and DD must follow lens presence",
+        "Adaptive Lens CA must share the compositor's single lens-presence scale",
     )
     check(
         re.search(r"if\s*\(\s*!EFX_AL_Enable\s*&&\s*debugMode\s*==\s*0\s*\)\s*return\s+src\s*;", lens) is not None,
