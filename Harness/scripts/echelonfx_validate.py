@@ -5235,6 +5235,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSR_HiZCellExitDistance" in src
                   and "sceneDepth = EFX_SampleDepth(screen.xy);" in src,
                   f"{eid}: Hi-Z traversal must conservatively skip min-depth-empty cells and revalidate candidate hits against full-resolution depth")
+            check("float kX = (boundary.x - dimensions.x * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;" in src
+                  and "float kY = (boundary.y - dimensions.y * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;" in src,
+                  f"{eid}: Hi-Z cell-exit distances must invert the pixel-view projection with both viewport dimensions")
             check("EFX_SSR_SampleGGXVNDF" in src
                   and "float2 vndfXi = EFX_RT_SampleXi(noise.x, 1);" in src,
                   f"{eid}: the stochastic implementation must use GGX visible-normal sampling from the deterministic R2 sequence")
