@@ -8,7 +8,7 @@
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "af4fc6d3b0d2a9fca0505b523ff0d836529a6a1e0b003939091738a4a4a52d87",
+      "sha256": "2ef4fb6dc83398874a3ac1249092a5bd1bb6ff9b7c53606469f2bba320d48b9c",
       "binaryToolVersion": 18,
       "rebuildRequired": false
     },
@@ -16,7 +16,7 @@
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "795dbec8d0f4360b573448d1744ae1fb9df12d1becce555a6d5818f42b56400c",
+      "sha256": "d8b0de868de11f7ea9915b5dd508d2aee53f288860f67181911dc0992f66dcc6",
       "binaryToolVersion": 3,
       "rebuildRequired": false
     },
@@ -473,10 +473,10 @@
         "consumer": "EFX_DebugOutput Split Screen A/B view only"
       },
       "motionVectorsGroup": {
-        "position": "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
+        "position": "seventh framework group (between Adaptive Sampling and Chromatic Aberration)",
         "firstSetting": "Implementation",
         "secondSetting": "Quality",
-        "controlTexel": "none - motion settings are consumed only by provider passes; the 15x1 texture dimensions are unchanged, while texel 8.y carries the independent Framework internal-resolution selector",
+        "controlTexel": "none - motion settings are consumed only by provider passes, so the 15x1 control layout is unchanged",
         "implementations": [
           "Same-Pixel Validation",
           "Nine-Point Local Match",
