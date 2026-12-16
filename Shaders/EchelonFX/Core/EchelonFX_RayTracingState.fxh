@@ -33,15 +33,14 @@ Framework control textures and general resolvers remain in Kernel.
 #include "ReShade.fxh"
 
 // Shared Ray Tracing global state. Every ray-tracing / ray-marching
-// implementation resolves its effective RT enable and the shared RT parameters
-// (Ray Length, Camera FOV, Jitter Pattern with derived temporal enable, Ray Spread,
-// Scatter, Dispersion) through this one call. The per-effect "Override Ray
-// Tracing" toggle implicitly enables RT for that effect regardless of the
-// framework's global toggle. Enabling this override also enables ray
-// tracing for the effect. When the override is off, the framework's
-// global toggle (texel 7.x) governs. The shared parameters are always
-// inherited from the framework (texels 7-8) when it is running, falling back
-// to the per-effect local RT parameter values otherwise.
+// implementation resolves its effective RT enable and shared parameters
+// (Ray Length, Camera FOV and Jitter Pattern with derived temporal enable)
+// through this one call. Jitter Pattern is read from texel 8.x only; texel 8.y
+// independently publishes Framework Resolution for opted-in effects. The
+// per-effect "Override Ray Tracing" toggle implicitly enables RT for that
+// effect regardless of the Framework master switch. When the override is off,
+// the Framework's global RT toggle (texel 7.x) and parameters (texel 7 plus
+// texel 8.x) apply; otherwise the effect's local RT parameters apply.
 // ---------------------------------------------------------------------------
 struct EFX_RTGlobalState
 {
