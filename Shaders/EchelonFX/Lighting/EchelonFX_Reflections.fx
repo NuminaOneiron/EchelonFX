@@ -2754,8 +2754,11 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                 {
                     float depthAdvance = (minimumDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE
                                           - currentPos.z) / refVector.z;
-                    if (depthAdvance > 0.0 && depthAdvance < advance)
+                    if (depthAdvance > 0.0 && (stationaryProjection || depthAdvance < advance))
                     {
+                        // With a stationary screen projection the ray remains in
+                        // this same tile, so jump directly to its nearest possible
+                        // depth crossing instead of repeating tiny metric steps.
                         advance = depthAdvance;
                         depthLimitedAdvance = true;
                     }
