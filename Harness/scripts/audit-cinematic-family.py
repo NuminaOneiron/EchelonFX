@@ -514,7 +514,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{name}: technique pass order/count changed: {pass_names}")
 
         technique_match = re.search(
-            r"\\btechnique\\s+" + re.escape(spec["technique"]) + r"\\b", source
+            r"\btechnique\s+" + re.escape(spec["technique"]) + r"\b", source
         )
         technique_open = (
             source.find("{", technique_match.start())
