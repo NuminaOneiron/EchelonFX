@@ -79,6 +79,22 @@ uniform int EFX_Framework_Quality <
         ""; ui_category_closed = 1;> = 1;
 
 
+// Global internal processing resolution. This selector controls only
+// effects that explicitly publish reduced-resolution estimator paths; it does
+// not change the game backbuffer or hardware variable-rate shading.
+uniform int EFX_Framework_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Default Effect Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0";
+    ui_tooltip =
+        "Default internal resolution for effects that support\n"
+        "reduced-resolution processing. Half uses half width and\n"
+        "height; Quarter uses one-quarter width and height.\n"
+        "Final compositing and receiver validation remain full\n"
+        "resolution. Effects may override this default.\n"
+        ""; ui_category_closed = 1;> = 0;
+
 // 2. Global Blending. SECOND group. The global composite method and opacity
 //    apply to every EchelonFX effect's regional composite across the entire
 //    screen (the aggregate of every effect's region is wherever an effect
@@ -957,14 +973,12 @@ float4 EFX_Framework_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         outColor = float4(float(EFX_Framework_RayTracingEnable),
                           EFX_Framework_RayLength, EFX_Framework_CameraFOV,
                           ((EFX_Framework_JitterPattern > 0) ? 1.0 : 0.0));
-    else if (slot == 8) // Ray Tracing globals continued: Jitter Pattern is published as Off (0), Interleaved Gradient (1) or Blue Noise (2). Ray Spread and Dispersion
-
-        // Scatter / Dispersion parameter of EFX_Kernel_RTState (no overload
-        // accepts them); the framework publishes 0.0 here so the channels
-        // stay reserved and inert for the backward-compatible texel layout.
+    else if (slot == 8) // Jitter Pattern and global internal-resolution default.
+        // .x preserves the existing Jitter Pattern selector; .y publishes
+        // Full (0), Half (1) or Quarter (2) for effects that support it.
+        // .z/.w remain reserved for backward-compatible consumers.
         outColor = float4(float(EFX_Framework_JitterPattern),
-                          0.0, 0.0,
-                          0.0);
+                          float(EFX_Framework_Resolution), 0.0, 0.0);
     else if (slot == 9) // CA globals continued (CA Spread in .x) plus the framework's
         // Adaptive Sampling global defaults (Minimum Sample Budget Ratio in
         // .y, Skip Low Depth-Weight Color in .z, published alongside the
