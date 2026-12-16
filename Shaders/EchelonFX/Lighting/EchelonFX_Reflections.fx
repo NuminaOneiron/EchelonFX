@@ -2761,7 +2761,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                 // A depth-limited advance uses a much smaller metric epsilon so it
                 // cannot jump beyond the conservative min-depth crossing.
                 float cellEpsilon = (!stationaryProjection && !depthLimitedAdvance)
-                    ? (1.0e-3 / max(pixelSpeed, 1.0e-5))
+                    ? min(1.0e-3 / max(pixelSpeed, 1.0e-5),
+                          1.0e-3 / max(abs(refVector.z), 1.0e-6))
                     : (1.0e-3 / max(abs(refVector.z), 1.0e-6));
                 currentPos += refVector * (advance + cellEpsilon);
                 previousWp = currentPos;
