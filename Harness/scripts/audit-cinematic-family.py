@@ -979,6 +979,38 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Global quality must resolve through Framework quality",
     )
 
+    # The shared Framework is a direct dependency of every effect's Global
+    # quality route. Keep its public tier order, default and UI description
+    # under the same deterministic source-contract audit as the four effects.
+    framework_path = base / "Core" / "EchelonFX_Framework.fx"
+    try:
+        framework_source = strip_comments(framework_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"shared Framework source unavailable: {exc}")
+        framework_source = ""
+    framework_uniforms = parse_uniforms(framework_source)
+    framework_quality = framework_uniforms.get("EFX_Framework_Quality")
+    framework_quality_tooltip = (
+        metadata_string(framework_quality[0], "ui_tooltip")
+        if framework_quality else ""
+    )
+    framework_quality_lines = framework_quality_tooltip.splitlines()
+    check(
+        framework_quality is not None
+        and selector_items(framework_quality[0])
+            == ["Performance", "Balanced", "Quality", "Ultra"]
+        and framework_quality[1] == "1"
+        and "Global" in framework_quality_tooltip,
+        "Framework Quality must publish the four shared tiers and document Global inheritance",
+    )
+    check(
+        bool(framework_quality_tooltip.strip())
+        and 1 <= len(framework_quality_lines) <= 6
+        and all(len(line) <= 68 for line in framework_quality_lines)
+        and "*****" not in framework_quality_tooltip,
+        "Framework Quality tooltip must be concise, readable and free of banner text",
+    )
+
     debug_cached_start = kernel.find("float4 EFX_DebugOutputCached(")
     debug_cached_body = braced_body(kernel, debug_cached_start) if debug_cached_start >= 0 else ""
     debug_wrapper_start = kernel.find("float4 EFX_DebugOutput(")
