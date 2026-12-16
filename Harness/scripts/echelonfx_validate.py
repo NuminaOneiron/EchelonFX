@@ -4580,8 +4580,9 @@ def validate(root: Path) -> dict[str, Any]:
                     "signed": True,
                 },
                 "EchelonFX_AmbientOcclusion": {
-                    "passes": ("AOEstimate", "AOUSRRLayer", "AOStoreHistory",
-                               "AOUSRRResolve", "AOUSRRComposite", "AOUSRRStore"),
+                    "passes": ("AOEstimateHalf", "AOEstimateQuarter", "AOEstimate",
+                               "AOUSRRLayer", "AOStoreHistory", "AOUSRRResolve",
+                               "AOUSRRComposite", "AOUSRRStore"),
                     "history": "EchelonFX_AO_USRR_History",
                     "history_meta": "EchelonFX_AO_USRR_HistoryMeta",
                     "normal_history": "EchelonFX_AO_USRR_HistoryNormal",
@@ -5313,6 +5314,33 @@ def validate(root: Path) -> dict[str, Any]:
             check("SSR_GLOSSY_RANDOM_Z_BIAS" not in src,
                   f"{eid}: the retired z-bias hemisphere hack must not return")
         if eid == "EchelonFX_AmbientOcclusion":
+            check(selector_items(src, "EFX_AO_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and re.search(r"uniform\s+int\s+EFX_AO_Resolution\b[^>]*>\s*=\s*3\s*;", src, re.S) is not None,
+                  f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
+            check("EFX_AO_ResolvedResolution()" in src
+                  and "EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y)" in src
+                  and "EFX_BilateralUpsampleRGBA(" in src
+                  and "EFX_AO_BilateralUpsampleBent(" in src
+                  and "EFX_AO_TemporalHalfPoint" in src
+                  and "EFX_AO_TemporalQuarterPoint" in src,
+                  f"{eid}: reduced AO payload and vector-valued bent normals must reconstruct through the shared resolution selector before full-resolution consumers")
+            check("Width = (BUFFER_WIDTH + 1) / 2" in src
+                  and "Height = (BUFFER_HEIGHT + 1) / 2" in src
+                  and "Width = (BUFFER_WIDTH + 3) / 4" in src
+                  and "Height = (BUFFER_HEIGHT + 3) / 4" in src
+                  and "const int2 sourcePixel = min(sourceBase + int2(x, y)" in src
+                  and "representativeOffset = (sampleUV - uv) / px;" in src,
+                  f"{eid}: AO half/quarter resources must use ceil dimensions and source-pixel-centered depth guides for odd backbuffer sizes")
+            check("pass AODownsampleHalf" in src
+                  and "pass AODownsampleQuarter" in src
+                  and "pass AOEstimateHalf" in src
+                  and "pass AOEstimateQuarter" in src
+                  and "RenderTarget1 = EchelonFX_BentNormals;" in src,
+                  f"{eid}: coarse AO estimates must publish to separate scratch targets and reconstruct into the original full-resolution BentNormals bus")
+            check("EFX_AO_Temporal < pooled = true" in src
+                  and "Width = BUFFER_WIDTH;" in src
+                  and "EchelonFX_AO_USRR_History < pooled = false" in src,
+                  f"{eid}: full-resolution temporal handoff and persistent USRR histories must remain unchanged by estimator scaling")
             check("float4 axisDepths" in src and "EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive edge complexity must reuse existing axial depth taps")
             check("EFX_AO_SamplingPolicy" in src and "depthRange * 32.0" in src, f"{eid}: depth/edge adaptive policy must be based on cached local depth variation")
             check("EFX_AO_Radius / max(centerDepth, 0.02)" in src, f"{eid}: occlusion radius must be view-relative (depth-proportional screen footprint) so enlarging it cannot inflate artificial shadows around near geometry")
