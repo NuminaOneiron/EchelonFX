@@ -1231,20 +1231,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         float gatherHistoryFeedbackCeiling = 0.0;
         float gatherHistoryValid = 0.0;
         // ---------------------------------------------------------------
-        // Shared estimator geometry (hoisted): the ray-traced branch, the
-        // deterministic gather and the SSIL sub-stage all reconstruct the
-        // same view-space setup from the same four 1px-neighborhood depth
-        // taps, the same FoV tangent pair, the same normal reconstruction,
-        // the same indoor/outdoor classifier and the same complexity probe.
-
-        // comment called the re-fetch "unavoidable given the pass structure"
-        // - only because the branch structure hid the taps from each other).
-        // Hoisting pays the block once for every consumer: identical
-        // operations on identical inputs keep every consumer's values
-        // bit-identical, and running SSIL alongside the RT/gather estimator
-        // no longer pays a second 4-fetch ring, ten view-space conversions,
-        // a second normal reconstruction and a second classifier pass.
-        // ---------------------------------------------------------------
+        // Shared per-pixel geometry is reused by the RT estimator, the
+        // deterministic gather, and the SSIL stage. The same axial depth
+        // taps, camera projection, receiver normal, indoor/outdoor factor,
+        // and complexity signal keep each estimator on consistent inputs
+        // without repeating the neighborhood analysis.
         float2 px = ReShade::PixelSize;
         // Aspect-correct view-space camera model (Ray-Tracing FoV control).
         // The in-file clamp keeps a hand-edited preset value outside the
