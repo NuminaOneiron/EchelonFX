@@ -75,35 +75,10 @@ uniform float2 EFX_DOF_MousePoint < source = "mousepoint"; hidden = true; >;
 // framework quality level), then the unified depth-of-field control contract.
 // ---------------------------------------------------------------------------
 uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Fast Defocus\0Foreground/Background Separated\0Soft Circle of Confusion\0Polygonal Bokeh\0Anamorphic Bokeh\0Physically-based Bokeh\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Depth of Field              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Simulates lens defocus from scene depth, with        *\n"
-        "* separate foreground and background blur.             *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Fast Defocus: Applies a low-cost depth-based      *\n"
-        "*    blur.                                             *\n"
-        "* 2. Foreground/Background Separated: Processes near   *\n"
-        "*    and far blur layers separately before compositing *\n"
-        "* 3. Soft Circle of Confusion: Uses a softened         *\n"
-        "*    circle-of-confusion field for gradual defocus.    *\n"
-        "* 4. Polygonal Bokeh: Shapes out-of-focus highlights   *\n"
-        "*    with a polygonal aperture.                        *\n"
-        "* 5. Anamorphic Bokeh: Stretches the aperture response *\n"
-        "*    into elongated highlights.                        *\n"
-        "* 6. Physically Based Bokeh: Uses aperture-shaped      *\n"
-        "*    sampling for highlight bokeh.                     *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable game depth. Autofocus selects the    *\n"
-        "* focus distance from scene depth; disable it to set   *\n"
-        "* Focus Distance manually.                             *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Six methods progress from fast defocus to aperture-shaped\n"
+        "physical bokeh. All require usable game depth. Use\n"
+        "Autofocus to track a scene point, or disable it to set\n"
+        "Focus Distance manually.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Blur radius stays fixed; quality changes tap density.\n"
