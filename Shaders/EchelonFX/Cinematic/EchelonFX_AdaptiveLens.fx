@@ -4347,10 +4347,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // region. Pre-scale CA only for Normal mode, whose region is depth-only,
     // so both CA paths apply the soft lens mask exactly once.
     const float caPresenceScale = (blendMode != 0) ? 1.0 : lensPresenceMask;
-    // Add a local CA delta to the flare buffer only when the sprite, Ghost or
-    // Chapman source, CA mode, visibility and lens presence are active.
-    // The displaced-sample result is multiplied by lensPresenceMask so it
-    // cannot create a fringe outside the optical contribution.
+    // Add a local CA delta only when the sprite, Ghost or Chapman source,
+    // CA mode, visibility and lens presence are active. The composite applies
+    // the final lens-region mask; only Normal mode needs presence pre-scaling.
     if (EFX_AL_OverrideCA && EFX_AL_UseFlareSprite
         && ghostChapmanActive
         && EFX_AL_SpriteCAVisibility > 0.0
