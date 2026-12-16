@@ -473,10 +473,10 @@
         "consumer": "EFX_DebugOutput Split Screen A/B view only"
       },
       "motionVectorsGroup": {
-        "position": "seventh framework group (between Adaptive Sampling and Chromatic Aberration)",
+        "position": "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
         "firstSetting": "Implementation",
         "secondSetting": "Quality",
-        "controlTexel": "none - motion settings are consumed only by provider passes, so the 15x1 control layout is unchanged",
+        "controlTexel": "none - motion settings are consumed only by provider passes; the 15x1 texture dimensions are unchanged, while texel 8.y carries the independent Framework internal-resolution selector",
         "implementations": [
           "Same-Pixel Validation",
           "Nine-Point Local Match",
