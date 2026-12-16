@@ -189,13 +189,13 @@ in opt-in modules imported only by their measured consumer sets.
  *             enabled bit in .w (1 when the Jitter Pattern is not Off).
  *             Framework-only; the EchelonFX_RayTracingState.fxh resolver fetches
  *             texels 7-8 together.
- *   texel 8 = (JitterPattern, Reserved, Reserved, Reserved) -
+ *   texel 8 = (JitterPattern, Resolution, Reserved, Reserved) -
  *             .x is the public selector index (0 = Off, 1 = Interleaved
- *             Gradient, 2 = Blue Noise). The resolver maps it to its internal
- *             0 = IGN / 1 = Blue Noise phase source and derives temporal enable.
- *             .y/.z/.w are reserved, remain zero, and are not sampled.
- *             Framework-only; local ray-tracing settings apply when the
- *             Framework is inactive.
+ *             Gradient, 2 = Blue Noise). Ray-tracing consumers read only .x.
+ *             .y publishes the global internal-resolution selector
+ *             (0 = Full, 1 = Half, 2 = Quarter) for opted-in effects.
+ *             .z/.w remain reserved. Global resolution falls back to Full
+ *             when the Framework is inactive.
  *   texel 9 = (CASpread, MinimumBudgetRatio, SkipLowDepthWeightColor, ScreenshotActive) -
  *             the framework-global CA Spread slider in .x (spatial spread of
  *             the chromatic-aberration fringe, 0-2, default 1.0), the
