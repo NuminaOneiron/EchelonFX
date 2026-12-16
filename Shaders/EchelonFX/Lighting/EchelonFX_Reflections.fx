@@ -1499,14 +1499,9 @@ float EFX_SSR_Bayer4x4(float2 pixel)
 // ===========================================================================
 void EFX_SSR_ResolveQuality(int quality, int impl, out int maxSteps, out int binarySteps)
 {
-    // TIER CONTRACT: Balanced (1) reproduces each reference's OWN default step count,
-    // and the tiers scale around it. The previous ladders sat 20-97% BELOW those
-    // defaults at Balanced (Stochastic 16 vs the stochastic reference's 32, Glossy 32 vs the glossy-blend reference's
-    // 65, Conservative 8 vs the conservative-DDA reference's 256), and the visible result of too few steps is
-    // step quantisation: the ray lands on a coarse grid of depth bands, which reads
-    // as banded stripes along the reflection wherever geometry fills the screen
-    // (near camera) and fades out as it shrinks with distance. Steps are the direct
-    // cure, so the faithful budget is the floor, not the ceiling.
+    // Balanced preserves each implementation's reference step budget.
+    // Performance reduces traversal work; Quality and Ultra add samples
+    // or hit refinement within that implementation's trace model.
     if (impl == 0)      // Stochastic: the stochastic reference's MAX_STEPS 32 / BINARY_SEARCH_STEPS 4.
     {
         maxSteps = (quality == 0) ? 16 : ((quality == 1) ? 32 : ((quality == 2) ? 48 : 64));
@@ -1814,13 +1809,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceAdaptiveThickness(EFX_SSR_TraceSetup s, float2 
 {
     EFX_SSR_TraceResult result = EFX_SSR_TraceResultEmpty();
     if (s.surfaceGate <= 0.0) return result; // Surface Target (folded into the region)
-    // REFERENCE: TraceRay2D(r, steps, SSR_MAX_DIST, ...). SSR_MAX_DIST is in
-    // normalized depth units (the reference's own space) and is NOT clamped:
-    // the reference bounds the march only through the in-loop screen break
-    // (`any(currUV < 0) || any(currUV > 1)`), and a depth-domain clamp of the
-    // segment end would truncate every ray by (1 - depth) - the earlier implementation's
-    // clamp bound on EVERY ray at default settings, cutting the K-range a
-    // grazing ray covers by ~80% and making Ray Length inert above ~0.005.
+    // Keep the maximum reach in normalized-depth units. Screen bounds
+    // terminate the march; clamping to 1 - receiverDepth would make the
+    // requested reach shrink with scene depth.
     float maxDist = SSR_ADAPTIVE_MAX_DIST * s.rayLengthScale;
     if (maxDist <= SSR_EPSILON) return result;
     float3 mirrorDir = reflect(-s.viewDir, s.normal);
@@ -2214,12 +2205,9 @@ EFX_SSR_TraceResult EFX_SSR_TraceExponential(EFX_SSR_TraceSetup s, float2 noise)
 //               pow(1 - (0.5*cos(raybias*PI) + 0.5), rsqrt(InvTonemapper(roughness))));
 //   exponential stride from `(1 + noise*STEPNOISE) * position.z * 0.01`,
 //   hit band `Check < bias && Check > -RAYDEPTH * max(steplength, 1)`.
-//   verbatim - including its two quirks: the hemisphere draw is THREE
-//   decorrelated channels (cube-uniform projected to the sphere, so the lobe
-//   carries toward/away-camera energy), and the lerped direction is NOT
-//   renormalized (a mid-blend ray takes shortened strides, down to cos(theta/2)
-//   of the mirror stride - the earlier implementation's renormalization and 2-channel
-//   screen-plane ring were both silent methodology changes).
+//   The hemisphere draw uses three decorrelated random channels. The
+//   interpolated direction remains unnormalized, preserving the reference's
+//   shortened mid-blend strides.
 //   Unit boundary: position.z / steplength / the one-metre floor are metric in
 //   the reference; every term is converted once through the named helpers.
 // ===========================================================================
@@ -3018,13 +3006,9 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // full coverage; otherwise a miss would contribute nothing.
             traced.confidence = 1.0;
         }
-        // The published alpha becomes the COMPOSITE COVERAGE - depth region x trace
-        // mask - not the depth region alone. The composite then blends the layer in
-        // proportion to coverage, which is what every reference does; the previous
-        // form had no mask available at composite time and approximated it with the
-        // layer's own magnitude, which lifted every dim-reflection area and added
-        // coloured luminance on top of the source (+38% on a 0.3 grey with a mid
-        // hit colour, measured).
+        // Publish composite coverage as depth-region times trace confidence.
+        // The compositor uses this mask so misses remain neutral and dim,
+        // valid reflections are not inferred from their radiance.
         region *= saturate(traced.confidence);
 
         // Temporal resolve through the shared motion-vector-validated history.
@@ -3056,22 +3040,12 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // helper's motion-decay normalization is the wider 256-px form).
             float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
             float motionFade = 1.0 - saturate(motionPixels / 16.0) * EFX_SSR_MotionFade;
-            // At-rest restoration (the History Weight tooltip's documented
-            // "applies in full where the reprojection holds at rest"): a pixel
-            // with sub-lattice motion (the provider's Nine-Point Match
-            // publishes integer-pixel offsets, so anything below 1 px is
-            // effectively zero flow with no bias to trail) lifts the 0.5
-            // estimated-flow bound back toward the control's full range - the
-
-            // half of the slider's documented 0..0.95 range dead on every
-            // pixel, moving or still.
+            // Below the provider's one-pixel quantization floor, motion is
+            // effectively at rest. Restore the history ceiling toward the
+            // control's 0.95 maximum; larger motion approaches the 0.5 bound.
             float hwCeil = lerp(0.95, 0.5, saturate(motionPixels));
-            // Distant receivers carry larger reprojection error per unit camera
-            // motion, so the history ceiling scales DOWN with depth (near
-            // receivers keep the full bound, far receivers are halved). The
-            // previous form was inverted - lerp(0.5, 1.0, depth) gave FAR
-            // receivers the maximum history and over-accumulated exactly the
-            // reflections with the largest reprojection error.
+            // Reduce the history ceiling with receiver depth because distant
+            // surfaces accumulate more reprojection error under camera motion.
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
             float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt;
             float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_RT_ReflectionHistoryPoint,
@@ -3082,17 +3056,10 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (EFX_SSR_OklabTemporal > 0.0)
                 payload = lerp(payload, EFX_OklabLerp(currentFramePayload, history.rgb, history.a), EFX_SSR_OklabTemporal);
         }
-        // NO UN-COMPENSATED ACCUMULATION. An earlier build blended a same-UV history
-        // when no motion vector was published, to fight noise. That is exactly the
-        // motion smearing / warping under camera movement: with no reprojection the
-        // history is misaligned by the camera delta and drags the previous frame's
-        // reflection across the new one. The references that accumulate all
-        // reproject (the stochastic and adaptive-thickness references with their own flow estimator, the glossy-blend reference
-        // with motion vectors); the ones that do not - the exponential-stride and linear-trace references - show a
-        // single frame and lean on a spatial filter instead. This does the same: a
-        // frame with no published vector shows the current-frame trace alone, and
-        // the frame-stable phase below means that trace is a fixed dither rather
-        // than shimmer.
+        // Reuse history only when the motion provider publishes a valid
+        // vector. Without reprojection, same-UV history is misaligned by
+        // camera motion and creates trails. Otherwise the current trace
+        // stands alone, with its frame-stable phase avoiding temporal shimmer.
     }
 
     // Diagnostic handoff (view 6): radiance magnitude + hit confidence + support.
@@ -3113,24 +3080,14 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 }
 
 // ===========================================================================
-// Radius-actuated spatial filter. The shared EFX_RT_SpatialFilter takes a blend
-// STRENGTH over a fixed 3x3 kernel, so routing the Filter Radius control into its
-// strength parameter made the slider look inert: it moved the mix from 5% to 10%
-// and never widened the kernel. This form scales the tap SPACING by the radius -
-// what the control promises, and what the exponential-stride reference's
-// SSR_FILTER_SIZE does - which also makes Roughness visible on every
-// implementation, including the ones whose reference expresses roughness through
-// its filter rather than through ray jitter.
-//
-// Coverage-weighted taps follow the reference family's principle: coverage lives in the
-// WEIGHT, never in the COLOR). A miss tap publishes radiance 0 with coverage 0;
-// the previous depth+color bilateral gave such taps their full depth weight, so
-// they dragged the neighborhood average toward black exactly where hits are
-// sparse - the hit/miss boundaries on far upper surfaces - which compounded the
-
-// coverage (alpha), so a miss contributes nothing to either sum, exactly like
-// the reference family's premultiplied blur.
-// ===========================================================================
+// ---------------------------------------------------------------------------
+// Spatial filter. The shared helper uses fixed 3x3 offsets, so SSR scales
+// tap spacing by Filter Radius to control the kernel footprint. A rotated
+// eight-point ring distributes taps across the disc without an axis-aligned
+// pattern. Coverage belongs in tap weights, not color: missed rays contribute
+// neither radiance nor weight. The depth tolerance scales with receiver depth
+// to protect near contact while remaining stable for distant receivers.
+// ---------------------------------------------------------------------------
 float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint,
                              float centerDepth, float radiusPixels, float strength, float normalStop)
 {
@@ -3149,16 +3106,8 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
     // cross-hatch of dots on the reflection - because the taps are sparse and their
     // positions are axis-aligned. Eight taps on a ring at 22.5 degrees sample the
     // disc without an axis-aligned residue, for the same eight fetches.
-    // reference depth-adaptive bilateral threshold: the hardcoded 0.01 was a fixed
-    // compromise that over-blurred near-depth edges (where 0.01 is a large
-    // fraction of the receiver depth) and under-accepted far-depth neighbors
-    // (where the depth buffer's precision is finer and the same world-distance
-    // produces a smaller depth step). The depth-relative form
-    // max(centerDepth * 0.02, 0.005) keeps the default 0.01 behavior at the
-    // mid-range (centerDepth = 0.5), tightens near edges (preserves contact
-    // sharpness where it is most visible) and widens far (accepts the
-    // precision-matched neighbors distant reflections need). Bit-identical at
-    // the mid-range default, better-conditioned at the extremes.
+    // Receiver-relative depth tolerance preserves contact edges while the
+    // minimum threshold stabilizes comparisons at very small depths.
     float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
     float3 accum = estimate;
     float weightSum = 1.0;
