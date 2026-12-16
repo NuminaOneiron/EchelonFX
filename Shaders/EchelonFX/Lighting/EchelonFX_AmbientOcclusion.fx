@@ -2687,10 +2687,8 @@ int EFX_AO_ResolvedResolution()
 // R = nearest depth, G/B = representative source-pixel offset from the coarse
 // center, A = min/max depth range across the source footprint. Integer source
 // coordinates keep partial edge blocks at odd sizes inside the backbuffer.
-float4 EFX_AO_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_AO_BuildDepthGuideHalf(float4 pos, float2 uv)
 {
-    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
-        return float4(1.0, 0.0, 0.0, 1.0);
     const float2 px = ReShade::PixelSize;
     const int2 sourceBase = (int2)pos.xy * 2;
     float minimumDepth = 1.0;
@@ -2716,10 +2714,8 @@ float4 EFX_AO_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXCOO
                   max(maximumDepth - minimumDepth, 0.0));
 }
 
-float4 EFX_AO_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_AO_BuildDepthGuideQuarter(float4 pos, float2 uv)
 {
-    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
-        return float4(1.0, 0.0, 0.0, 1.0);
     const float2 px = ReShade::PixelSize;
     const int2 sourceBase = (int2)pos.xy * 4;
     float minimumDepth = 1.0;
@@ -2749,33 +2745,39 @@ float4 EFX_AO_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : TEX
 // normals. The underlying estimator continues to read full-resolution depth,
 // Hi-Z and smoothed-normal guides at the representative receiver coordinate.
 void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
-                           out float4 payloadOut : SV_Target0,
-                           out float2 bentOut : SV_Target1)
+                           out float4 guideOut : SV_Target0,
+                           out float4 payloadOut : SV_Target1,
+                           out float2 bentOut : SV_Target2)
 {
     if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
     {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
         payloadOut = 0.0.xxxx;
         bentOut = float2(2.0, 2.0);
         return;
     }
-    const float4 guide = tex2Dlod(EFX_AO_HalfDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    // Guide generation and AO evaluation share one MRT draw at the selected
+    // coarse grid. The guide remains available for full-resolution lifting.
+    guideOut = EFX_AO_BuildDepthGuideHalf(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     EFX_AO_EstimateCore(samplePos, sampleUV, payloadOut, bentOut);
 }
 
 void EFX_AO_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
-                              out float4 payloadOut : SV_Target0,
-                              out float2 bentOut : SV_Target1)
+                              out float4 guideOut : SV_Target0,
+                              out float4 payloadOut : SV_Target1,
+                              out float2 bentOut : SV_Target2)
 {
     if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
     {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
         payloadOut = 0.0.xxxx;
         bentOut = float2(2.0, 2.0);
         return;
     }
-    const float4 guide = tex2Dlod(EFX_AO_QuarterDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    guideOut = EFX_AO_BuildDepthGuideQuarter(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     EFX_AO_EstimateCore(samplePos, sampleUV, payloadOut, bentOut);
 }
@@ -3417,10 +3419,22 @@ technique EchelonFX_AmbientOcclusion <
     pass AOHiZReduceMip3 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip3PS; RenderTarget = EchelonFX_HiZMip3; }
     pass AOHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip4PS; RenderTarget = EchelonFX_HiZMip4; }
     pass AOHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip5PS; RenderTarget = EchelonFX_HiZMip5; }
-    pass AODownsampleHalf { VertexShader = PostProcessVS; PixelShader = EFX_AO_DownsampleDepthHalfPS; RenderTarget = EFX_AO_HalfDepthGuide; }
-    pass AODownsampleQuarter { VertexShader = PostProcessVS; PixelShader = EFX_AO_DownsampleDepthQuarterPS; RenderTarget = EFX_AO_QuarterDepthGuide; }
-    pass AOEstimateHalf { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimateHalfPS; RenderTarget0 = EFX_AO_TemporalHalf; RenderTarget1 = EFX_AO_BentNormalsHalf; }
-    pass AOEstimateQuarter { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimateQuarterPS; RenderTarget0 = EFX_AO_TemporalQuarter; RenderTarget1 = EFX_AO_BentNormalsQuarter; }
+    pass AOEstimateHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_AO_EstimateHalfPS;
+        RenderTarget0 = EFX_AO_HalfDepthGuide;
+        RenderTarget1 = EFX_AO_TemporalHalf;
+        RenderTarget2 = EFX_AO_BentNormalsHalf;
+    }
+    pass AOEstimateQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_AO_EstimateQuarterPS;
+        RenderTarget0 = EFX_AO_QuarterDepthGuide;
+        RenderTarget1 = EFX_AO_TemporalQuarter;
+        RenderTarget2 = EFX_AO_BentNormalsQuarter;
+    }
     pass AOEstimate { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimatePS; RenderTarget0 = EFX_AO_Temporal; RenderTarget1 = EchelonFX_BentNormals; }
     pass AOUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_AO_USRRLayerPS; RenderTarget0 = EchelonFX_USRR_Current; RenderTarget1 = EchelonFX_USRR_NormalCurrent; }
     pass AOStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_AO_StorePS; RenderTarget = EchelonFX_AOHistory; }
