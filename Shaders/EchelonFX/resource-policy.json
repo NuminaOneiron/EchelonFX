@@ -555,8 +555,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": true,
-          "firstPass": 6,
-          "lastPass": 8,
+          "firstPass": 10,
+          "lastPass": 12,
           "purpose": "Per-frame RG16F handoff for every ray-traced AO estimator and effect diagnostics: R = accumulated physical occlusion before Strength, G = resolved effect-region factor. Written by AOEstimate and read by AOUSRRLayer/AOStoreHistory; diagnostic frames reuse the same two lanes and poison the persistent history tag."
         },
         {
@@ -566,7 +566,7 @@
           "format": "RG16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Edge-preserving smoothed-normal prepass target: written by the mip-0 depth prepass as its MRT second target whenever Normal Smoothing is enabled (four cross-section normals blended weighted by depth agreement - the prefiltered-depth lineage), read by the estimate pass's GTAO and ray-traced estimators behind the same slider. The prepass work is skipped entirely at the default 0 (the target then carries the no-data sentinel and no estimator reads it)."
         },
         {
@@ -575,8 +575,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 6,
-          "lastPass": 8,
+          "firstPass": 8,
+          "lastPass": 12,
           "purpose": "Persistent RG16F frame-tagged AO history shared across Lighting effects: R = motion-reprojected accumulated AO for all ray-traced AO estimators, G = exact frame tag of the writing frame. AOStoreHistory writes it each frame; EFX_RT_AOBusFresh uses the tag to validate the AO-owned Hi-Z and bent-normal buses for downstream GI/Reflections. Never pooled."
         },
         {
@@ -586,7 +586,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 0 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). Full-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -596,7 +596,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 1 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 2x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -606,7 +606,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 2,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 2 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 4x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -616,7 +616,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 3,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 3 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 8x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -626,7 +626,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 4,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 4 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 16x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -636,7 +636,7 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 5,
-          "lastPass": 6,
+          "lastPass": 10,
           "purpose": "Hi-Z min-depth pyramid level 5 of the shared Lighting-family depth acceleration structure (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's reduction passes are the writer). 32x reduced-resolution R16F min-depth. Consumers: the AO Hi-Z Visibility Rays estimators (RT implementations 4/6) and optional GTAO far-field mip taps. This pyramid is AO-specific; Reflections uses a separate direct-depth DDA. Base of the manual min-reduction chain (not auto-mip: GenerateMipMaps uses box-average, not min)."
         },
         {
@@ -645,8 +645,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 6,
-          "lastPass": 6,
+          "firstPass": 10,
+          "lastPass": 10,
           "purpose": "Shared Lighting-family bent-normal bus (declared once in Lighting/EchelonFX_RayTracing.fxh; this effect's estimate pass writes it as the MRT second target): RG = octahedral-encoded least-occluded direction - the true arc-integral bent normal under Ground-Truth and Solid-Angle GTAO, the geometric receiver normal under Bitmask GTAO, and a confidence-blended primary-hemisphere visibility-weighted direction under ray-traced AO. Consumers: Global Illumination Bent Normal Guidance and Reflections Bent Normal Bias, freshness-gated through EFX_RT_AOBusFresh."
         },
         {
@@ -655,8 +655,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 13,
+          "lastPass": 15,
           "purpose": "Persistent AO reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
         },
         {
@@ -665,8 +665,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 13,
+          "lastPass": 15,
           "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
         },
         {
@@ -675,9 +675,69 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 13,
+          "lastPass": 15,
           "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
+        },
+        {
+          "name": "EFX_AO_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 6,
+          "lastPass": 10,
+          "purpose": "Half-resolution RGBA16F representative-depth guide. R stores the nearest source depth in each 2x2 footprint, G/B store the selected source-pixel offset from the coarse center in full-resolution pixel units, and A stores the depth range. Written by AODownsampleHalf and consumed by AOEstimateHalf plus the full-resolution payload/bent-normal reconstruction."
+        },
+        {
+          "name": "EFX_AO_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 10,
+          "purpose": "Quarter-resolution RGBA16F representative-depth guide. R stores the nearest source depth in each 4x4 footprint, G/B store the selected source-pixel offset from the coarse center in full-resolution pixel units, and A stores the depth range. Written by AODownsampleQuarter and consumed by AOEstimateQuarter plus the full-resolution payload/bent-normal reconstruction."
+        },
+        {
+          "name": "EFX_AO_TemporalHalf",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 8,
+          "lastPass": 10,
+          "purpose": "Half-resolution current AO payload and region factor. Written by AOEstimateHalf, then sampled by the full-resolution AOEstimate publication pass. Frame-local scratch only; persistent AO and USRR histories remain full resolution."
+        },
+        {
+          "name": "EFX_AO_TemporalQuarter",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 9,
+          "lastPass": 10,
+          "purpose": "Quarter-resolution current AO payload and region factor. Written by AOEstimateQuarter, then sampled by the full-resolution AOEstimate publication pass. Frame-local scratch only; persistent AO and USRR histories remain full resolution."
+        },
+        {
+          "name": "EFX_AO_BentNormalsHalf",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 8,
+          "lastPass": 10,
+          "purpose": "Half-resolution octahedral bent-normal estimate written as AOEstimateHalf MRT output and decoded, depth/range-weighted, normalized and re-encoded during full-resolution AOEstimate publication."
+        },
+        {
+          "name": "EFX_AO_BentNormalsQuarter",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RG16F",
+          "pooled": true,
+          "firstPass": 9,
+          "lastPass": 10,
+          "purpose": "Quarter-resolution octahedral bent-normal estimate written as AOEstimateQuarter MRT output and decoded, depth/range-weighted, normalized and re-encoded during full-resolution AOEstimate publication."
         }
       ],
       "qualityProfiles": {
@@ -741,14 +801,14 @@
         "minimumSamples": 4,
         "frameTimeSource": "frametime"
       },
-      "notes": "The four quality tiers mirror the shader's independent estimator budgets: deterministic gather taps, standard and Long-Range ray counts/steps, Hi-Z march steps, GTAO slices/steps, HBAO slices, directional-shadow samples and radius scale. Adaptive Sampling can reduce supported taps, HBAO slices, GTAO slices/steps and ray-march steps; it does not alter the ray-count ladder. HBAO+ uses foreground depth rise over reconstructed view-space lateral distance; GTAO Radius Falloff is a separate dimensionless radius-edge fraction, while Depth Falloff remains a receiver-scaled view-depth window. AO combines its occlusion with directional shadow visibility using a visibility-complement union. Global follows Framework Quality, with the Balanced kernel tier used when Framework is inactive. The six-level min-depth pyramid feeds AO's Hi-Z visibility estimators and optional GTAO far-field sampling; Reflections does not consume this AO-specific pyramid. The AO temporal handoff, frame-tagged history and bent-normal output are written by the estimate/history passes. The AO contribution-layer MRT writes shared geometric normals only for valid contributors when Framework reservoir reuse is enabled, independently of Normal Smoothing. The final passes capture the contribution layer, resolve/composite the shared reservoir and store persistent reservoir history. Frame-local AO temporal handoff, smoothed normals and six AO-only Hi-Z levels are eligible for ReShade cross-effect pooling because their contents are consumed only within the AO technique. Shared USRR scratch is accounted once at group level; persistent AO/USRR histories and the downstream bent-normal bus remain unpooled. All ray-marched estimators remain screen-space approximations and cannot recover hidden or off-screen geometry.",
+      "notes": "The four quality tiers mirror the shader's independent estimator budgets: deterministic gather taps, standard and Long-Range ray counts/steps, Hi-Z march steps, GTAO slices/steps, HBAO slices, directional-shadow samples and radius scale. Adaptive Sampling can reduce supported taps, HBAO slices, GTAO slices/steps and ray-march steps; it does not alter the ray-count ladder. HBAO+ uses foreground depth rise over reconstructed view-space lateral distance; GTAO Radius Falloff is a separate dimensionless radius-edge fraction, while Depth Falloff remains a receiver-scaled view-depth window. AO combines its occlusion with directional shadow visibility using a visibility-complement union. Global follows Framework Quality, with the Balanced kernel tier used when Framework is inactive. The six-level min-depth pyramid feeds AO's Hi-Z visibility estimators and optional GTAO far-field sampling; Reflections does not consume this AO-specific pyramid. The AO temporal handoff, frame-tagged history and bent-normal output are written by the estimate/history passes. The AO contribution-layer MRT writes shared geometric normals only for valid contributors when Framework reservoir reuse is enabled, independently of Normal Smoothing. The final passes capture the contribution layer, resolve/composite the shared reservoir and store persistent reservoir history. Frame-local AO temporal handoff, smoothed normals and six AO-only Hi-Z levels are eligible for ReShade cross-effect pooling because their contents are consumed only within the AO technique. Shared USRR scratch is accounted once at group level; persistent AO/USRR histories and the downstream bent-normal bus remain unpooled. All ray-marched estimators remain screen-space approximations and cannot recover hidden or off-screen geometry. Half/quarter estimator modes use ceil-sized depth-guide, AO payload and bent-normal scratch targets. The selected coarse AO payload and vector-valued bent normals are reconstructed into the existing full-resolution AO Temporal and BentNormals buses before AO history, USRR, cross-effect Lighting consumers and compositing. Full is the local/Framework default; Quality and all persistent histories remain full-resolution and independent of estimator scale.",
       "budgetMiBByResolution": {
-        "640x480": 14,
-        "1280x720": 36,
-        "1920x1080": 80,
-        "2560x1440": 141,
-        "3840x2160": 319,
-        "7681x4321": 1274
+        "640x480": 16,
+        "1280x720": 41,
+        "1920x1080": 90,
+        "2560x1440": 159,
+        "3840x2160": 359,
+        "7681x4321": 1433
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
