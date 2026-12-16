@@ -8,7 +8,7 @@
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "2ef4fb6dc83398874a3ac1249092a5bd1bb6ff9b7c53606469f2bba320d48b9c",
+      "sha256": "d2889f8c848d0fae62dd66677c5e77587bf1728b3aeabb3305db0ff396dd93fb",
       "binaryToolVersion": 18,
       "rebuildRequired": false
     },
@@ -16,7 +16,7 @@
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "d8b0de868de11f7ea9915b5dd508d2aee53f288860f67181911dc0992f66dcc6",
+      "sha256": "5feb6e69afe428d3a4b7e6f0709e852216441f69a654836b7b33543f40f894e2",
       "binaryToolVersion": 3,
       "rebuildRequired": false
     },
@@ -473,10 +473,10 @@
         "consumer": "EFX_DebugOutput Split Screen A/B view only"
       },
       "motionVectorsGroup": {
-        "position": "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
+        "position": "seventh framework group (between Adaptive Sampling and Chromatic Aberration)",
         "firstSetting": "Implementation",
         "secondSetting": "Quality",
-        "controlTexel": "none - motion settings are consumed only by provider passes; the 15x1 texture dimensions are unchanged, while texel 8.y carries the independent Framework internal-resolution selector",
+        "controlTexel": "none - motion settings are consumed only by provider passes, so the 15x1 control layout is unchanged",
         "implementations": [
           "Same-Pixel Validation",
           "Nine-Point Local Match",
@@ -703,7 +703,7 @@
         "EchelonFX_AmbientOcclusion": "EFX_AO_Resolution",
         "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution"
       },
-      "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
+      "default": "Full at Framework level; effect-local selectors default to Global.",
       "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver validation, persistent histories, USRR and final compositing remain full resolution. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
       "nonGoals": [
         "does not resize the game backbuffer",
