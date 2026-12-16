@@ -79,8 +79,11 @@ EFFECTS = {
         "file": "Lighting/EchelonFX_Reflections.fx",
         "prefix": "EFX_SSR_",
         "passes": [
-            "SSRThickness", "SSREstimate", "SSRUSRRLayer", "SSRStoreHistory",
-            "SSRUSRRResolve", "SSRUSRRComposite", "SSRUSRRStore",
+            "SSRThickness", "SSRHiZReduceMip1", "SSRHiZReduceMip2",
+            "SSRHiZReduceMip3", "SSRHiZReduceMip4", "SSRHiZReduceMip5",
+            "SSREstimate", "SSRUSRRLayer", "SSRStoreHistory", "SSRUSRRResolve",
+            "SSRUSRRComposite", "SSRUSRRStore", "SSRStoreHitHistory",
+            "SSRStoreHitHistoryMeta",
         ],
         "selectors": {
             "EFX_SSR_Implementation": [
@@ -137,6 +140,25 @@ EXPECTED_GI_INTERVALS = {
     "EchelonFX_SSGI_USRR_History": (7, 9),
     "EchelonFX_SSGI_USRR_HistoryMeta": (7, 9),
     "EchelonFX_SSGI_USRR_HistoryNormal": (7, 9),
+}
+
+
+EXPECTED_SSR_INTERVALS = {
+    "EFX_SSR_Temporal": (6, 12),
+    "EFX_SSR_RTF": (0, 6),
+    "EFX_SSR_HitNormals": (6, 12),
+    "EFX_SSR_HitHistory": (6, 12),
+    "EFX_SSR_HitHistoryMeta": (6, 13),
+    "EFX_SSR_HiZMip0": (0, 6),
+    "EFX_SSR_HiZMip1": (1, 6),
+    "EFX_SSR_HiZMip2": (2, 6),
+    "EFX_SSR_HiZMip3": (3, 6),
+    "EFX_SSR_HiZMip4": (4, 6),
+    "EFX_SSR_HiZMip5": (5, 6),
+    "EchelonFX_ReflectionHistory": (6, 12),
+    "EchelonFX_SSR_USRR_History": (9, 11),
+    "EchelonFX_SSR_USRR_HistoryMeta": (9, 11),
+    "EchelonFX_SSR_USRR_HistoryNormal": (9, 11),
 }
 
 
@@ -893,6 +915,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(actual == expected_interval,
                   f"Global Illumination/{name}: lifetime {actual} must match producer/consumer interval {expected_interval}")
 
+    ssr_textures = {
+        texture.get("name"): texture
+        for texture in policies.get("EchelonFX_Reflections", {}).get("textures", [])
+        if isinstance(texture, dict)
+    }
+    for name, expected_interval in EXPECTED_SSR_INTERVALS.items():
+        check(name in ssr_textures,
+              f"Reflections: persistent/intermediate resource {name} is missing from resource-policy")
+        if name in ssr_textures:
+            actual = (ssr_textures[name].get("firstPass"), ssr_textures[name].get("lastPass"))
+            check(actual == expected_interval,
+                  f"Reflections/{name}: lifetime {actual} must match producer/consumer interval {expected_interval}")
+
     for effect_id in EFFECTS:
         entry = policies.get(effect_id, {})
         for issue in profile_metrics_are_monotonic(entry.get("qualityProfiles", {})):
@@ -1076,8 +1111,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check("six-pass technique" in virtual_lights_notes and "seven-pass technique" not in virtual_lights_notes,
           "Virtual Lights must be documented as a six-pass technique")
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
-    check("seven-pass chain" in reflections_notes,
-          "Reflections must remain documented as a seven-pass chain")
+    check("fourteen-pass chain" in reflections_notes,
+          "Reflections must be documented as a fourteen-pass chain with hit-history stores after temporal readers")
 
     return checks, errors
 
