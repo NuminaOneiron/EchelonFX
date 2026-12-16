@@ -55,8 +55,10 @@ EFFECTS = {
         "prefix": "EFX_AO_",
         "passes": [
             "AOHiZGenMip0", "AOHiZReduceMip1", "AOHiZReduceMip2", "AOHiZReduceMip3",
-            "AOHiZReduceMip4", "AOHiZReduceMip5", "AOEstimate", "AOUSRRLayer",
-            "AOStoreHistory", "AOUSRRResolve", "AOUSRRComposite", "AOUSRRStore",
+            "AOHiZReduceMip4", "AOHiZReduceMip5", "AODownsampleHalf",
+            "AODownsampleQuarter", "AOEstimateHalf", "AOEstimateQuarter",
+            "AOEstimate", "AOUSRRLayer", "AOStoreHistory", "AOUSRRResolve",
+            "AOUSRRComposite", "AOUSRRStore",
         ],
         "selectors": {
             "EFX_AO_Implementation": [
@@ -71,6 +73,7 @@ EFFECTS = {
                 "Temporal Hi-Z Visibility Rays",
             ],
             "EFX_AO_Quality": QUALITY_ITEMS,
+            "EFX_AO_Resolution": ["Full", "Half", "Quarter", "Global"],
         },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
         "depth_region": "EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0))",
@@ -169,10 +172,29 @@ EXPECTED_SSR_INTERVALS = {
 }
 
 
+EXPECTED_AO_INTERVALS = {
+    "EFX_AO_Temporal": (10, 12),
+    "EFX_AO_SmoothedNormals": (0, 10),
+    "EchelonFX_AOHistory": (8, 12),
+    "EchelonFX_HiZMip0": (0, 10),
+    "EchelonFX_HiZMip1": (1, 10),
+    "EchelonFX_HiZMip2": (2, 10),
+    "EchelonFX_HiZMip3": (3, 10),
+    "EchelonFX_HiZMip4": (4, 10),
+    "EchelonFX_HiZMip5": (5, 10),
+    "EchelonFX_BentNormals": (10, 10),
+    "EFX_AO_HalfDepthGuide": (6, 10),
+    "EFX_AO_QuarterDepthGuide": (7, 10),
+    "EFX_AO_TemporalHalf": (8, 10),
+    "EFX_AO_TemporalQuarter": (9, 10),
+    "EFX_AO_BentNormalsHalf": (8, 10),
+    "EFX_AO_BentNormalsQuarter": (9, 10),
+}
+
 EXPECTED_AO_USRR_INTERVALS = {
-    "EchelonFX_AO_USRR_History": (9, 11),
-    "EchelonFX_AO_USRR_HistoryMeta": (9, 11),
-    "EchelonFX_AO_USRR_HistoryNormal": (9, 11),
+    "EchelonFX_AO_USRR_History": (13, 15),
+    "EchelonFX_AO_USRR_HistoryMeta": (13, 15),
+    "EchelonFX_AO_USRR_HistoryNormal": (13, 15),
 }
 
 EXPECTED_VL_USRR_INTERVALS = {
@@ -193,6 +215,15 @@ EXPECTED_POOLING = {
                      "EchelonFX_SceneMips", "EchelonFX_SSGI_USRR_History",
                      "EchelonFX_SSGI_USRR_HistoryMeta",
                      "EchelonFX_SSGI_USRR_HistoryNormal"),
+    },
+    "EchelonFX_AmbientOcclusion": {
+        "pooled": ("EFX_AO_Temporal", "EFX_AO_SmoothedNormals",
+                   "EFX_AO_HalfDepthGuide", "EFX_AO_QuarterDepthGuide",
+                   "EFX_AO_TemporalHalf", "EFX_AO_TemporalQuarter",
+                   "EFX_AO_BentNormalsHalf", "EFX_AO_BentNormalsQuarter"),
+        "unpooled": ("EchelonFX_AOHistory", "EchelonFX_AO_USRR_History",
+                     "EchelonFX_AO_USRR_HistoryMeta",
+                     "EchelonFX_AO_USRR_HistoryNormal"),
     },
     "EchelonFX_Reflections": {
         "pooled": ("EFX_SSR_Temporal", "EFX_SSR_HitNormals", "EFX_SSR_RTF"),
@@ -1250,6 +1281,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(actual == expected_interval,
                   f"Reflections/{name}: lifetime {actual} must match producer/consumer interval {expected_interval}")
 
+
+    ao_textures = {
+        texture.get("name"): texture
+        for texture in policies.get("EchelonFX_AmbientOcclusion", {}).get("textures", [])
+        if isinstance(texture, dict)
+    }
+    for name, expected_interval in EXPECTED_AO_INTERVALS.items():
+        check(name in ao_textures,
+              f"Ambient Occlusion: resource {name} is missing from resource-policy")
+        if name in ao_textures:
+            actual = (ao_textures[name].get("firstPass"), ao_textures[name].get("lastPass"))
+            check(actual == expected_interval,
+                  f"Ambient Occlusion/{name}: lifetime {actual} must match producer/consumer interval {expected_interval}")
 
     ao_usrr_textures = {
         texture.get("name"): texture
