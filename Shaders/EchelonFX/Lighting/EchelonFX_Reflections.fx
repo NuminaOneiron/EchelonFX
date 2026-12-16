@@ -2816,7 +2816,6 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
     float3 payload = 0.0.xxx;
     float rtHitConfidence = 0.0;
-    float temporalSupport = 0.0;
     float2 ssrTraceNormalOct = float2(2.0, 2.0);
     bool ssrActiveNormalValid = false;
 
@@ -3079,7 +3078,6 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                 motion, (float)EFX_SSR_FrameCount, confidenceThreshold,
                 false, false, currentFramePayload, historyWeight,
                 EFX_SSR_AdaptiveFeedback, EFX_SSR_MotionDecay, EFX_SSR_CatmullRomHistory);
-            temporalSupport = history.a;
             payload = lerp(payload, history.rgb, history.a);
             if (EFX_SSR_OklabTemporal > 0.0)
                 payload = lerp(payload, EFX_OklabLerp(currentFramePayload, history.rgb, history.a), EFX_SSR_OklabTemporal);
