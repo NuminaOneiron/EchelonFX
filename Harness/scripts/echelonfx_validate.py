@@ -5238,6 +5238,9 @@ def validate(root: Path) -> dict[str, Any]:
             check("float kX = (boundary.x - dimensions.x * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;" in src
                   and "float kY = (boundary.y - dimensions.y * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;" in src,
                   f"{eid}: Hi-Z cell-exit distances must invert the pixel-view projection with both viewport dimensions")
+            check("min(1.0e-3 / max(pixelSpeed, 1.0e-5)," in src
+                  and "1.0e-3 / max(abs(refVector.z), 1.0e-6))" in src,
+                  f"{eid}: cell-boundary epsilon must be capped in screen and depth space to prevent a near-view-aligned leap")
             check("EFX_SSR_SampleGGXVNDF" in src
                   and "float2 vndfXi = EFX_RT_SampleXi(noise.x, 1);" in src,
                   f"{eid}: the stochastic implementation must use GGX visible-normal sampling from the deterministic R2 sequence")
