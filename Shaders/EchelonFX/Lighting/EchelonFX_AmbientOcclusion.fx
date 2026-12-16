@@ -392,6 +392,13 @@ uniform float EFX_AO_SourceAmbientRemoval < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "fully removes the source ambient from bright areas.\n"
         ""; > = 0.0;
 
+uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Dark-Region AO Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Reduces total AO darkening in already-dark source regions\n"
+        "to preserve detail and avoid crushing existing shadows.\n"
+        "This shapes the complete AO response, not just the\n"
+        "directional screen-space shadow contribution.\n"
+        "0 disables the attenuation.\n"
+        ""; > = 0.0;
 // Thickness-Aware Bitmask GTAO cluster (implementation-exclusive settings
 // stay inside the primary group under an inert radio text header, the
 // established preset-section convention - never a standalone category).
@@ -437,13 +444,6 @@ uniform float EFX_AO_Penumbra < __UNIFORM_SLIDER_FLOAT1 ui_category = "Shadow Ca
         "physically penumbral shadows. 0 gives hard contact\n"
         "shadows.\n"
         ""; > = 0.5;
-uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Dark-Region AO Attenuation"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Reduces total AO darkening in already-dark source regions\n"
-        "to preserve detail and avoid crushing existing shadows.\n"
-        "This shapes the complete AO response, not just the\n"
-        "directional screen-space shadow contribution.\n"
-        "0 disables the attenuation.\n"
-        ""; > = 0.0;
 // Tier 2 opt-in shadow-march cores (the shared EchelonFX_RayTracing.fxh
 // foundation set): the view-space march (EFX_RT_ScreenShadowMarch over the
 // shared EFX_RT_ShellBlocker contract) is the SIGMA/RTGI-lineage upgrade of
