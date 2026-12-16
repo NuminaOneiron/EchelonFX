@@ -4343,6 +4343,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (flareChainActive)
         lensPresenceMask = max(lensPresenceMask, saturate(EFX_Luma(lensflareSample) * 0.5));
     lensPresenceMask = max(lensPresenceMask, saturate((1.0 - vignetteDebug) * EFX_AL_VignettePresenceGain));
+    // Artistic blend modes already carry lens presence in the composite
+    // region. Pre-scale CA only for Normal mode, whose region is depth-only,
+    // so both CA paths apply the soft lens mask exactly once.
+    const float caPresenceScale = (blendMode != 0) ? 1.0 : lensPresenceMask;
     // Add a local CA delta to the flare buffer only when the sprite, Ghost or
     // Chapman source, CA mode, visibility and lens presence are active.
     // The displaced-sample result is multiplied by lensPresenceMask so it
@@ -4373,7 +4377,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                                                              caMode, effSpriteCAStrength, 1.0,
                                                              caLens, caSpread, 0.0,
                                                              lensflareSample);
-            rawRGB += (caDisplacedFlare - lensflareSample) * lensPresenceMask;
+            rawRGB += (caDisplacedFlare - lensflareSample) * caPresenceScale;
         }
     }
 
@@ -4449,11 +4453,12 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         && caMode != 0 && caStrength > 0.0)
     {
         // Convert the original and displaced source to linear HDR before
-        // subtraction. The signed color difference is scaled by lens presence.
+        // subtraction. The blend-aware scale leaves regional masking to the
+        // compositor for artistic modes and supplies it here for Normal mode.
         float3 plainLinear = EFX_ToLinearHDR(src.rgb);
         float3 displacedLinear = EFX_ToLinearHDR(EFX_CA_Source(uv, caMode, caStrength, caLens, src.rgb, caSpread, 0.0));
         float3 linearDelta = displacedLinear - plainLinear;
-        fringeDelta = linearDelta * lensPresenceMask;
+        fringeDelta = linearDelta * caPresenceScale;
     }
 
     float4 raw = float4(rawRGB, src.a);
