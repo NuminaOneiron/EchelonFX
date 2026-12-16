@@ -997,8 +997,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "EFX_Upsample_DepthWeight(" in rgba_upsample
         and "weights.x + weights.y + weights.z + weights.w" in rgba_upsample
-        and "return 0.0.xxxx;" in rgba_upsample,
-        "shared RGBA upsampling must use depth/range compatibility and return a neutral payload when no coarse sample is compatible",
+        and "return float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample
+        and "reevaluates this receiver" in rgba_upsample,
+        "shared RGBA upsampling must use depth/range compatibility and signal unsupported footprints for full-resolution fallback",
     )
 
     gi_source = sources.get("EchelonFX_GlobalIllumination", "")
@@ -1009,7 +1010,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_SSGI_ResolvedResolution()" in gi_source
         and "EFX_BilateralUpsampleRGBA(" in gi_source
         and "EFX_SSGI_TemporalHalfPoint" in gi_source
-        and "EFX_SSGI_TemporalQuarterPoint" in gi_source,
+        and "EFX_SSGI_TemporalQuarterPoint" in gi_source
+        and "reconstructed.a < 0.0" in gi_source
+        and "EFX_SSGI_EstimateCore(pos, uv)" in gi_source,
         "Global Illumination must expose Full/Half/Quarter/Global and reconstruct coarse GI into its full-resolution handoff",
     )
     check(
