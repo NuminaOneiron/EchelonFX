@@ -4607,7 +4607,8 @@ def validate(root: Path) -> dict[str, Any]:
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             usrr_specs = {
                 "EchelonFX_GlobalIllumination": {
-                    "passes": ("SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
+                    "passes": ("SSGIDownsampleHalf", "SSGIDownsampleQuarter",
+                               "SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
                                "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIUSRRResolve",
                                "SSGIUSRRComposite", "SSGIUSRRStore"),
                     "history": "EchelonFX_SSGI_USRR_History",
@@ -4628,7 +4629,8 @@ def validate(root: Path) -> dict[str, Any]:
                     "signed": True,
                 },
                 "EchelonFX_AmbientOcclusion": {
-                    "passes": ("AOEstimateHalf", "AOEstimateQuarter", "AOEstimate",
+                    "passes": ("AODownsampleHalf", "AODownsampleQuarter",
+                               "AOEstimateHalf", "AOEstimateQuarter", "AOEstimate",
                                "AOUSRRLayer", "AOStoreHistory", "AOUSRRResolve",
                                "AOUSRRComposite", "AOUSRRStore"),
                     "history": "EchelonFX_AO_USRR_History",
