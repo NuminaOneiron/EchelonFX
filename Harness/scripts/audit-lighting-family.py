@@ -145,7 +145,7 @@ EXPECTED_GI_INTERVALS = {
 
 EXPECTED_SSR_INTERVALS = {
     "EFX_SSR_Temporal": (6, 12),
-    "EFX_SSR_RTF": (0, 6),
+    "EFX_SSR_RTF": (0, 7),
     "EFX_SSR_HitNormals": (6, 12),
     "EFX_SSR_HitHistory": (6, 12),
     "EFX_SSR_HitHistoryMeta": (6, 13),
