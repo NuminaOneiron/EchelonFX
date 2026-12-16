@@ -2332,34 +2332,9 @@ technique EchelonFX_VolumetricDust <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Dust";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*             EchelonFX | Volumetric Dust              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Renders depth-aware dust haze and animated motes,    *\n"
-        "* with optional volumetric light scattering.           *\n"
-        "*                                                      *\n"
-                "* Dust Models:                                         *\n"
-        "* 1. Dust Haze: A depth-aware volumetric haze field.   *\n"
-        "* 2. Dust Motes: Animated particles with per-cell      *\n"
-        "* lifetime and motion.                                 *\n"
-        "* 3. Haze + Motes: Both elements share one volume      *\n"
-        "* march.                                               *\n"
-        "* Ray Tracing (separate Implementation control):       *\n"
-        "* Screen-Space Path March: Uniform depth-tested steps. *\n"
-        "* Exponential-Stride Path March: Short near, long far. *\n"
-        "* Long-Range Scatter Rays: Extended reach, fewer rays. *\n"
-        "* Hybrid Screen-Space + Volumetric: Adds analytic      *\n"
-        "* single scattering to screen-space evidence.          *\n"
-        "* Volumetric Path Tracing: Phase-sampled secondary     *\n"
-        "* scattering.                                          *\n"
-        "*                                                      *\n"        "* Usage:                                               *\n"
-        "* Depth-aware placement requires usable game depth.    *\n"
-        "* Volumetric lighting adds sampling cost.              *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Renders depth-aware dust haze and animated motes, with optional\n"
+        "volumetric light scattering. Select haze, motes or both.\n"
+        "Ray-traced lighting adds sampling cost.";
     ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
