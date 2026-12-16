@@ -905,8 +905,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check("EFX_Kernel_AdaptiveSamplingState(" + prefix + "OverrideAS" in code,
                   f"{name}: Adaptive Sampling must resolve local or Framework state")
         if spec.get("rt_map"):
-            check(stable_mapping(source, spec["rt_map"]) == RT_STABLE_IDS,
-                  f"{name}: RT selector IDs changed from the stable saved-preset mapping")
+            mapping_function = f"int {spec['rt_map']}()"
+            mapping_macro = f"#define {prefix}RTImplementation {spec['rt_map']}()"
+            function_position = code.find(mapping_function)
+            macro_position = code.find(mapping_macro)
+            check(
+                stable_mapping(source, spec["rt_map"]) == RT_STABLE_IDS
+                and function_position >= 0
+                and macro_position > function_position,
+                f"{name}: RT selector must preserve saved-preset IDs and apply the UI-to-internal mapping before later dispatch code",
+            )
 
     kernel_path = base / "Core" / "EchelonFX_Kernel.fxh"
     try:
