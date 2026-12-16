@@ -135,7 +135,7 @@ Write-Host "== EchelonFX source-contract and resource-budget validation =="
 # when no explicit root is passed (the same convention as the catalog tool's
 # exe-derived root), so these invocations are cwd-independent; the explicit
 # root is passed anyway for parity and self-documentation.
-& $PythonCommand.Source @PythonPrefix $SourceValidator $CodebaseRoot
+& $PythonCommand.Source @PythonPrefix $SourceValidator --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix $SourceValidator --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
