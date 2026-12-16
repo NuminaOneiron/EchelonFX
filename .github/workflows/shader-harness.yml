@@ -313,6 +313,32 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestManifest)) {
               throw "Could not read the latest effect-catalog.json from FETCH_HEAD."
             }
+
+            # Each workflow step gets a fresh PowerShell process. Recompute the
+            # generated binary hashes and read the catalog tool version here;
+            # variables from the earlier provenance step do not survive into
+            # this commit step.
+            $catalogExe = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_catalog.exe"
+            $resizerExe = Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/Tools/efx_texresize.exe"
+            if (-not (Test-Path $catalogExe) -or -not (Test-Path $resizerExe)) {
+              throw "Portable EchelonFX tool pair is missing in the commit step."
+            }
+            $latestCatalog = $latestManifest | ConvertFrom-Json -ErrorAction Stop
+            $catalogToolVersion = [int]$latestCatalog.catalogTool.toolVersion
+            if ($catalogToolVersion -le 0) {
+              throw "Latest branch manifest has an invalid catalogTool.toolVersion."
+            }
+            $catalogHash = (Get-FileHash $catalogExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $resizerHash = (Get-FileHash $resizerExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $catalogVersionText = (& $catalogExe --version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $catalogVersionText -ne "efx_catalog $catalogToolVersion") {
+              throw "Commit-step portable catalog version mismatch: $catalogVersionText (expected efx_catalog $catalogToolVersion)."
+            }
+            $resizerVersionText = (& $resizerExe --version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $resizerVersionText -ne "efx_texresize 3") {
+              throw "Commit-step portable texture-resizer version mismatch: $resizerVersionText."
+            }
+
             $latestCatalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
             $latestResizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
             $latestCatalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
