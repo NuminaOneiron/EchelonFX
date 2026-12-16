@@ -4364,15 +4364,11 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float effSpriteCAStrength = caStrength * saturate(EFX_AL_SpriteCAVisibility) * spritePresence;
         if (effSpriteCAStrength > 0.0)
         {
-            // Per-channel CA-displaced flare buffer fetch; the delta
-            // (displaced - plain) is the additive chromatic separation on the
-            // flare sprite. The helper internally clamps UVs and uses the
-            // centralized displacement math - the delta is
-            // multiplied by lensPresenceMask as a defensive outer gate so the
-            // CA never bleeds outside the lens region (the flare buffer can
-            // carry residual sprite signal in regions the lens effects do not
-            // otherwise touch; the lensPresenceMask confines the CA to the
-            // lens-active area).
+            // Per-channel CA-displaced flare fetch. The helper clamps UVs
+            // and uses the centralized displacement model. The final
+            // compositor confines this delta to the lens region; only Normal
+            // mode pre-scales it here because artistic modes already include
+            // lens presence in their composite region.
             float3 caDisplacedFlare = EFX_AL_BufferFetchCA(uv, EFX_AL_Flare1Sampler,
                                                              caMode, effSpriteCAStrength, 1.0,
                                                              caLens, caSpread, 0.0,
