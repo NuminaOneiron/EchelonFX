@@ -5446,10 +5446,15 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_TemporalPoint" in metadata_store_body
                   and "normalOut = normalValid" in metadata_store_body,
                   f"{eid}: persist per-pixel depth/tag/epoch/normal even when the shared reservoir is disabled")
-            check("EFX_SSGI_EnvironmentStatePoint" in src
-                  and "EFX_EnvironmentOpenness(uv, centerDepth)" not in src,
-                  f"{eid}: screen-global openness must be precomputed once rather than sampling five fixed depths per receiver")            check("GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
-                  f"{eid}: obsolete GatherOffset resource and control identifiers must not remain")
+            check(
+                "EFX_SSGI_EnvironmentStatePoint" in src
+                and "EFX_EnvironmentOpenness(uv, centerDepth)" not in src,
+                f"{eid}: screen-global openness must be precomputed once rather than sampling five fixed depths per receiver",
+            )
+            check(
+                "GatherOffset" not in src and "GatherOffsetResponseSpeed" not in src,
+                f"{eid}: obsolete GatherOffset resource and control identifiers must not remain",
+            )
             # Settings-group contract: primary controls first, then response,
             # camera projection, rejection and scene adaptation.
             ssgi_categorized = re.findall(r"uniform\s+\w+\s+(\w+)\s*<[^>]*ui_category\s*=", src)
