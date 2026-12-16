@@ -209,7 +209,7 @@ sampler2D EFX_SSR_HiZMip5Point { Texture = EFX_SSR_HiZMip5; AddressU = CLAMP; Ad
 
 uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hierarchical Conservative SSR\0";
+    ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
     ui_tooltip =
         "Selects the screen-space reflection traversal method.\n"
         "Linear and Exponential use deterministic depth marches;\n"
