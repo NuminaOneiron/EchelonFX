@@ -1397,6 +1397,16 @@ def self_test() -> int:
     expect('literal // and /* not comments */' in stripped and "actual comment" not in stripped,
            "comment stripper preserves comment-like tooltip text")
     expect(technique_passes(sample, "TEST") == ["First", "Second"], "technique pass parser")
+    function_sample = r'''
+        float4 TEST_Function(float2 uv) {
+            if (uv.x > 0.5) { return float4(1.0, 1.0, 1.0, 1.0); }
+            return 0.0.xxxx;
+        }
+    '''
+    function_body = shader_function_body(function_sample, "TEST_Function")
+    expect("if (uv.x > 0.5)" in function_body
+           and "return 0.0.xxxx;" in function_body,
+           "brace-balanced shader function parser")
     tooltip_sample = r'''
         technique TEST_TOOLTIP <
             ui_tooltip = "First concise line\n" "Second concise line";
