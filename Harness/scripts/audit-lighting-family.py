@@ -492,6 +492,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(bool(implementation_defaults) and all(value == 0 for value in implementation_defaults.values()),
               f"{effect_id}: every Implementation selector must default to its first item (index 0); got {implementation_defaults!r}")
 
+        quality_control = prefix + "Quality"
+        quality_meta = uniform_meta(source, quality_control, "int")
+        check(quality_meta is not None and quality_meta[1] == "1",
+              f"{effect_id}: local Quality must default to Balanced while Global remains user-selectable")
+        check(
+            re.search(
+                r"EFX_Kernel_Quality\\s*\\(\\s*" + re.escape(quality_control)
+                + r"\\s*,\\s*EFX_FWActive\\s*,\\s*\\(int\\)EFX_FW2\\.z\\s*,\\s*EFX_KERNEL_QUALITY\\s*\\)",
+                code,
+            ) is not None,
+            f"{effect_id}: Global Quality must resolve through the shared Framework-quality resolver",
+        )
+
         prefix = spec["prefix"]
         for suffix in spec["overrides"]:
             name = prefix + "Override" + suffix
@@ -752,6 +765,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             header_source[key] = ""
 
     kernel = header_source["kernel"]
+    kernel_normalized = re.sub(r"\\s+", " ", kernel)
+    check(
+        "#define EFX_KERNEL_QUALITY 1" in kernel_normalized
+        and "static const int EFX_QUALITY_GLOBAL = 4;" in kernel_normalized
+        and "if (local != EFX_QUALITY_GLOBAL) return local;" in kernel_normalized
+        and "return clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);" in kernel_normalized,
+        "Global Quality must inherit the Framework tier and use Balanced as its Framework-inactive fallback",
+    )
     check("return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel,
           "override-off shared controls must inherit Framework values, then use the documented fallback")
     scoped_dd_start = kernel.find("float4 EFX_Kernel_DebandDitherScoped(")
