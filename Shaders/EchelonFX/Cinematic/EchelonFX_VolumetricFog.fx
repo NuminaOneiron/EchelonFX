@@ -1892,34 +1892,10 @@ technique EchelonFX_VolumetricFog <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Fog";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Volumetric Fog              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Uses four technically distinct density models.       *\n"
-        "* Ray-traced lighting is a separate additive layer.     *\n"
-        "*                                                      *\n"
-                "* Density Models:                                      *\n"
-        "* 1. Distance Fog: Exponential extinction over depth.  *\n"
-        "* 2. Homogeneous Fog: Uniform volume-density response. *\n"
-        "* 3. Depth Band Fog: A soft selected depth interval.   *\n"
-        "* 4. Scattered Fog: A depth-gated bright-scene gather. *\n"
-        "* Ray Tracing (separate Implementation control):       *\n"
-        "* Screen-Space Path March: Uniform depth-tested steps. *\n"
-        "* Exponential-Stride Path March: Short near, long far. *\n"
-        "* Long-Range Scatter Rays: Extended reach, fewer rays. *\n"
-        "* Hybrid Screen-Space + Volumetric: Adds analytic      *\n"
-        "* single scattering to screen-space evidence.          *\n"
-        "* Volumetric Path Tracing: Phase-sampled secondary     *\n"
-        "* scattering.                                          *\n"
-        "*                                                      *\n"        "* Usage:                                               *\n"
-        "* Requires usable game depth to place fog relative to  *\n"
-        "* scene geometry. Higher ray and step budgets increase *\n"
-        "* sampling cost.                                       *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Applies depth-aware atmospheric fog with the selected density\n"
+        "model. Ray-traced scattering is a separate additive layer.\n"
+        "Requires usable game depth for scene-relative placement. Higher\n"
+        "ray and step budgets increase sampling cost.";
     ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
