@@ -126,6 +126,18 @@ texture2D EchelonFX_SSR_USRR_HistoryNormal < pooled = false; >
     Height = BUFFER_HEIGHT;
     Format = RG16F;
 };
+texture2D EFX_SSR_HitHistory < pooled = false; >
+{
+    Width = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = RG16F; // RG: previous-frame reflected-source UV; (-1,-1) = invalid
+};
+sampler2D EFX_SSR_HitHistoryPoint
+{
+    Texture = EFX_SSR_HitHistory;
+    AddressU = CLAMP; AddressV = CLAMP;
+    MagFilter = POINT; MinFilter = POINT;
+};
 sampler2D EFX_SSR_USRR_HistoryNormalPoint
 {
     Texture = EchelonFX_SSR_USRR_HistoryNormal;
@@ -152,8 +164,9 @@ sampler2D EFX_SSR_USRR_HistoryNormalPoint
 texture2D EFX_SSR_Temporal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_TemporalPoint { Texture = EFX_SSR_Temporal; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
-texture2D EFX_SSR_HitNormals < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RG16F; };
+texture2D EFX_SSR_HitNormals < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+// RG stores receiver-normal octahedral data; BA stores current reflected-hit UV.
 
 // The conservative-DDA reference's RTF prepass target (its RTFTex): R = the
 // thickness-continuity walk output [0,1], G = the color-gradient roughness
@@ -165,18 +178,34 @@ sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLA
 texture2D EFX_SSR_RTF < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RG8; };
 sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
+// Per-effect min-depth pyramid. All levels are frame-local and consumed only
+// by this technique, so pooling is safe and avoids persistent GPU allocation.
+texture2D EFX_SSR_HiZMip0 < pooled = true; > { Width = BUFFER_WIDTH;      Height = BUFFER_HEIGHT;      Format = R16F; };
+texture2D EFX_SSR_HiZMip1 < pooled = true; > { Width = BUFFER_WIDTH / 2;  Height = BUFFER_HEIGHT / 2;  Format = R16F; };
+texture2D EFX_SSR_HiZMip2 < pooled = true; > { Width = BUFFER_WIDTH / 4;  Height = BUFFER_HEIGHT / 4;  Format = R16F; };
+texture2D EFX_SSR_HiZMip3 < pooled = true; > { Width = BUFFER_WIDTH / 8;  Height = BUFFER_HEIGHT / 8;  Format = R16F; };
+texture2D EFX_SSR_HiZMip4 < pooled = true; > { Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = R16F; };
+texture2D EFX_SSR_HiZMip5 < pooled = true; > { Width = BUFFER_WIDTH / 32; Height = BUFFER_HEIGHT / 32; Format = R16F; };
+sampler2D EFX_SSR_HiZMip0Point { Texture = EFX_SSR_HiZMip0; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+sampler2D EFX_SSR_HiZMip1Point { Texture = EFX_SSR_HiZMip1; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+sampler2D EFX_SSR_HiZMip2Point { Texture = EFX_SSR_HiZMip2; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+sampler2D EFX_SSR_HiZMip3Point { Texture = EFX_SSR_HiZMip3; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+sampler2D EFX_SSR_HiZMip4Point { Texture = EFX_SSR_HiZMip4; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+sampler2D EFX_SSR_HiZMip5Point { Texture = EFX_SSR_HiZMip5; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+
 // ===========================================================================
 // Reflections group. Always visible as the technique's primary group
 
 uniform int EFX_SSR_Implementation <
     ui_category = "Reflections"; ui_label = "Implementation"; ui_type = "combo";
-    ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hi-Z Conservative SSR\0";
+    ui_items = "Linear Trace SSR\0Exponential Trace SSR\0Stochastic SSR\0Adaptive Thickness SSR\0Glossy Blend SSR\0Hierarchical Conservative SSR\0";
     ui_tooltip =
         "Selects the screen-space reflection traversal method.\n"
         "Linear and Exponential use deterministic depth marches;\n"
-        "Stochastic and Adaptive Thickness vary the hit search;\n"
-        "Glossy Blend supports rough reflections; Hi-Z Conservative\n"
-        "uses hierarchical depth traversal. Off-screen geometry is\n"
+        "Stochastic uses GGX visible-normal sampling; Adaptive Thickness\n"
+        "varies the hit search; Glossy Blend supports rough lobes;\n"
+        "Hierarchical Conservative uses a per-effect min-depth\n"
+        "pyramid. Off-screen geometry is\n"
         "unavailable, and temporal reuse requires valid motion data.\n"
         ""; ui_category_closed = 1;> = 0;
 
@@ -515,11 +544,10 @@ uniform int EFX_SSR_ConeTracing <
 uniform float EFX_SSR_SurfaceRoughness < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Surface Roughness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Normal-based surface roughness modulation: uses the\n"
-        "receiver normal's facing angle to distinguish between\n"
-        "sharp reflections on smooth surfaces (camera-facing\n"
-        "normals) and blurred light-bounce on rough surfaces\n"
-        "(grazing-angle normals).\n"
+        "Screen-space roughness proxy derived from receiver orientation,\n"
+        "not material roughness. It provides a controllable fallback\n"
+        "when no material G-buffer is available; it cannot recover\n"
+        "per-pixel material properties from a post-process frame.\n"
         "";
 > = 0.0;
 
@@ -558,12 +586,11 @@ uniform int EFX_SSR_HitResponseGroupHeader < ui_type = "radio"; ui_category = "R
 uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
-        "Discards a hit whose per-implementation confidence\n"
-        "(distance fade, edge fade, grazing fade, screen-edge fade)\n"
-        "is below this value. 0 (default) keeps every hit. Raise it\n"
-        "to cut the weak, long-range and near-silhouette hits that\n"
-        "carry most of the visible noise, at the cost of shorter\n"
-        "reflections.\n"
+        "Applies one normalized geometric confidence test to every\n"
+        "tracer: screen-border distance and local hit-depth\n"
+        "continuity. It is independent of each method's artistic\n"
+        "distance / fade response. 0 disables the extra depth taps;\n"
+        "higher values reject less reliable silhouette hits.\n"
         "";
 > = 0.0;
 
@@ -608,14 +635,20 @@ uniform float EFX_SSR_FresnelExponent < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 5.0;
 
+uniform bool EFX_SSR_HighlightCompression < ui_category = "Reflections"; ui_label = "Highlight Compression"; ui_tooltip =
+        "Compresses reflected values above display white to reduce\n"
+        "clipping on display-referred backbuffers. Disable to preserve\n"
+        "values above 1 when the host frame buffer carries HDR / linear\n"
+        "headroom. Already tone-mapped game output cannot be recovered.\n"
+        ""; > = true;
+
 uniform float EFX_SSR_F0 < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Base Reflectivity (F0)"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005;
     ui_tooltip =
-        "Normal-incidence reflectivity of the Schlick term shared\n"
-        "by every implementation. 0.04 is the dielectric default.\n"
-        "Typical values: Stochastic SSR 1.0 (mirror), Adaptive\n"
-        "Thickness SSR 0.5 (dielectric), Exponential Trace SSR\n"
-        "0.04, Glossy Blend SSR 0.05.\n"
+        "Uniform normal-incidence reflectivity for the Schlick term.\n"
+        "0.04 is a dielectric approximation. Without material\n"
+        "buffers this is not a per-pixel metallic F0 and cannot\n"
+        "represent different surface materials in one frame.\n"
         "";
 > = 0.04;
 
@@ -1030,6 +1063,9 @@ static const float SSR_GLOSSY_INV_TONEMAPPER_DENOM_FLOOR = 1.0e-3;
 static const float SSR_GLOSSY_DEPTH_FADE               = 0.8;    // depthfade: FadeFac = 1 - pow(depth, ITM(0.8))
 static const float SSR_GLOSSY_FRESNEL_EXPONENT         = 4.0;    // EXP (lerped to 0 by roughness, exactly as the reference)
 // ---- Hi-Z Conservative SSR (the conservative-DDA lineage) -----------------
+static const float SSR_CONSERVATIVE_HIZ_DEPTH_BIAS           = 0.001;  // keeps R16F min-depth conservative
+static const float SSR_CONSERVATIVE_HIZ_MIN_ADVANCE          = 0.01;   // prevents zero-progress cell-boundary steps
+static const float SSR_HIT_REPROJECTION_TOLERANCE_PIXELS      = 2.5;    // provider motion is pixel-quantized
 static const float SSR_CONSERVATIVE_LIFT_STEP                = 0.1;    // normalize(increment) * 0.1 (world units)
 static const float SSR_CONSERVATIVE_STEP_GROWTH              = 1.05;   // step > maxSteps: *= 1.05
 static const float SSR_CONSERVATIVE_THICKNESS_BASE           = 0.01;   // (0.01 + thickness)
@@ -1444,12 +1480,16 @@ float EFX_SSR_ResolveGeometryEdgeMask(float2 uv, float3 normal, float tanV, floa
     if (strength <= 0.0) return 1.0;
     float2 px = ReShade::PixelSize;
     float2 uvR = uv + float2(px.x, 0.0);
+    float2 uvL = uv - float2(px.x, 0.0);
     float2 uvD = uv + float2(0.0, px.y);
+    float2 uvU = uv - float2(0.0, px.y);
     float3 nR = EFX_SSR_ReconstructNormal(uvR, EFX_SampleDepth(uvR), tanV, tanH, nearRatio, diffRatio);
+    float3 nL = EFX_SSR_ReconstructNormal(uvL, EFX_SampleDepth(uvL), tanV, tanH, nearRatio, diffRatio);
     float3 nD = EFX_SSR_ReconstructNormal(uvD, EFX_SampleDepth(uvD), tanV, tanH, nearRatio, diffRatio);
-    // REFERENCE: geoMask = 1 - smoothstep(0.05, EDGE_MASK_THRESHOLD,
-    //                                     length(normal - nR) + length(normal - nD)).
-    float disagreement = length(normal - nR) + length(normal - nD);
+    float3 nU = EFX_SSR_ReconstructNormal(uvU, EFX_SampleDepth(uvU), tanV, tanH, nearRatio, diffRatio);
+    // Worst cardinal disagreement avoids the directional bias of a two-sided stencil.
+    float disagreement = max(max(length(normal - nR), length(normal - nL)),
+                             max(length(normal - nD), length(normal - nU)));
     float geoMask = 1.0 - smoothstep(SSR_ADAPTIVE_GEO_MASK_LOW, SSR_ADAPTIVE_GEO_MASK_THRESHOLD, disagreement);
     // The reference's EDGE_MASK_THRESHOLD is a constant; the shared slider is a
     // strength dial over the resulting mask so it stays neutral at 0.
@@ -1660,6 +1700,46 @@ void EFX_SSR_TraceResultFinalize(inout EFX_SSR_TraceResult result)
 //   mirror direction, negative origin bias, dynamic two-layer thickness,
 //   binary refinement, edge + distance fade.
 // ===========================================================================
+
+// Heitz GGX visible-normal sampling. It samples only microfacets visible from
+// the receiver view direction, avoiding wasted back-facing NDF samples. This
+// provides rough-ray directions, not a complete BRDF/PDF estimator: the
+// post-process has no material G-buffer from which to evaluate per-pixel F0.
+float3 EFX_SSR_SampleGGXVNDF(float2 xi, float3 viewDir, float3 normal, float roughness)
+{
+    float3 tangent, bitangent;
+    EFX_RT_TangentFrame(normal, tangent, bitangent);
+    float3 V = EFX_SafeNormalize(float3(dot(viewDir, tangent),
+                                        dot(viewDir, bitangent),
+                                        dot(viewDir, normal)));
+    if (V.z <= 1.0e-4)
+        return reflect(-viewDir, normal);
+
+    float alpha = max(roughness * roughness, 1.0e-3);
+    float3 Vh = EFX_SafeNormalize(float3(alpha * V.x, alpha * V.y, V.z));
+    float lensq = dot(Vh.xy, Vh.xy);
+    float3 T1 = (lensq > 1.0e-8)
+        ? float3(-Vh.y, Vh.x, 0.0) * rsqrt(lensq)
+        : float3(1.0, 0.0, 0.0);
+    float3 T2 = cross(Vh, T1);
+
+    float radius = sqrt(saturate(xi.x));
+    float phi = 6.28318530718 * frac(xi.y);
+    float diskX = radius * cos(phi);
+    float diskY = radius * sin(phi);
+    diskY = lerp(sqrt(max(0.0, 1.0 - diskX * diskX)),
+                 diskY, 0.5 * (1.0 + Vh.z));
+
+    float nhZ = sqrt(max(0.0, 1.0 - diskX * diskX - diskY * diskY));
+    float3 Nh = T1 * diskX + T2 * diskY + Vh * nhZ;
+    float3 Ne = EFX_SafeNormalize(float3(alpha * Nh.x, alpha * Nh.y, max(Nh.z, 0.0)));
+    float3 H = EFX_SafeNormalize(tangent * Ne.x + bitangent * Ne.y + normal * Ne.z);
+    float3 sampledDirection = reflect(-viewDir, H);
+    return (dot(sampledDirection, normal) > 1.0e-4)
+        ? EFX_SafeNormalize(sampledDirection)
+        : reflect(-viewDir, normal);
+}
+
 EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
 {
     EFX_SSR_TraceResult result = EFX_SSR_TraceResultEmpty();
@@ -2348,7 +2428,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceGlossyBlend(EFX_SSR_TraceSetup s, float4 noise)
 // and early-outs to zero for every other implementation (one uniform branch;
 // the debug view keeps it alive at Strength 0 exactly as the estimator).
 // ---------------------------------------------------------------------------
-float4 EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                   out float4 rtfOut : SV_Target0, out float hizOut : SV_Target1)
 {
     // Framework-resolved debug routing (the shared pattern): the prepass stays
     // alive at Strength 0 while the effect's diagnostic view needs it.
@@ -2356,13 +2437,20 @@ float4 EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    if (EFX_SSR_Implementation != 5) return float4(0.0, 0.0, 0.0, 0.0);
-    if (EFX_SSR_Strength <= 0.0 && debugMode != 6) return float4(0.0, 0.0, 0.0, 0.0);
+    if (EFX_SSR_Implementation != 5) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
+    if (EFX_SSR_Strength <= 0.0 && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     float depth = EFX_SampleDepth(uv);
+    // Down-bias the R16F minimum to prevent round-up from invalidating rejection.
+    // Candidate hits are revalidated against original full-resolution depth.
+    hizOut = max(depth - SSR_CONSERVATIVE_HIZ_DEPTH_BIAS, 0.0);
     // Sky carries no thickness information: treat it as a continuous surface
     // with zero roughness (the reference returns 1000 for its window).
     if (depth >= SSR_CONSERVATIVE_SKY_DEPTH)
-        return float4(1.0, 0.0, 0.0, 0.0);
+    {
+        hizOut = 1.0; // sky is not an occluding depth sample
+        rtfOut = float4(1.0, 0.0, 0.0, 0.0);
+        return;
+    }
     // REFERENCE (thicknessPass): walk up to 4 pixels along a hashed direction,
     // both ways, counting how far the surface stays continuous (per-step depth
     // rise <= refDepth * 0.015); the result is normalized to [0,1].
@@ -2404,7 +2492,94 @@ float4 EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float lR = EFX_Luma(EFX_SampleColor(uv + float2(px.x, 0.0)).rgb);
     float lU = EFX_Luma(EFX_SampleColor(uv - float2(0.0, px.y)).rgb);
     float roughnessOut = saturate((abs(lR - lC) + abs(lU - lC)) * SSR_CONSERVATIVE_ROUGHNESS_CONTRAST);
-    return float4(thicknessOut, roughnessOut, 0.0, 0.0);
+    rtfOut = float4(thicknessOut, roughnessOut, 0.0, 0.0);
+}
+
+// Five min-reduction passes complete the per-effect hierarchy. Inactive
+// configurations write the far-plane sentinel, never stale pooled contents.
+bool EFX_SSR_HiZBuildActive()
+{
+    if (EFX_SSR_Implementation != 5) return false;
+    if (EFX_SSR_Strength > 0.0) return true;
+    float4 fw0 = EFX_Kernel_Texel(0);
+    float4 fw2 = EFX_Kernel_Texel(2);
+    bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
+    return EFX_Kernel_Debug(EFX_SSR_Debug, fwActive, (int)fw2.a) == 6;
+}
+float EFX_SSR_ReduceHiZ(float2 uv, sampler2D previousMip, int previousLevel)
+{
+    if (!EFX_SSR_HiZBuildActive()) return 1.0;
+    float2 previousTexel = ReShade::PixelSize * pow(2.0, (float)previousLevel);
+    float2 offset = previousTexel * 0.25;
+    float d0 = tex2Dlod(previousMip, float4(uv + float2(-offset.x, -offset.y), 0.0, 0.0)).r;
+    float d1 = tex2Dlod(previousMip, float4(uv + float2( offset.x, -offset.y), 0.0, 0.0)).r;
+    float d2 = tex2Dlod(previousMip, float4(uv + float2(-offset.x,  offset.y), 0.0, 0.0)).r;
+    float d3 = tex2Dlod(previousMip, float4(uv + float2( offset.x,  offset.y), 0.0, 0.0)).r;
+    return min(min(d0, d1), min(d2, d3));
+}
+float EFX_SSR_ReduceHiZMip1PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip0Point, 0); }
+float EFX_SSR_ReduceHiZMip2PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip1Point, 1); }
+float EFX_SSR_ReduceHiZMip3PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip2Point, 2); }
+float EFX_SSR_ReduceHiZMip4PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip3Point, 3); }
+float EFX_SSR_ReduceHiZMip5PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip4Point, 4); }
+
+// Exact projective distance to the next boundary of the selected 2^mip cell.
+// The rational projection is solved analytically so a depth leap cannot jump
+// across an untested screen-space tile.
+float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float correction, int mip)
+{
+    float3 screen = EFX_SSR_PixelViewToScreen(position, correction);
+    float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+    float2 pixel = screen.xy * dimensions;
+    float cellSize = exp2((float)mip);
+    float2 cellOrigin = floor(pixel / cellSize) * cellSize;
+    float invZ2 = rcp(max(position.z * position.z, 1.0e-8));
+    float2 pixelVelocity = float2(
+        (direction.x * position.z - position.x * direction.z) * dimensions.x / correction,
+        (direction.y * position.z - position.y * direction.z) * dimensions.y / correction) * invZ2;
+    float2 boundary = cellOrigin;
+    boundary.x += (pixelVelocity.x > 0.0) ? cellSize : 0.0;
+    boundary.y += (pixelVelocity.y > 0.0) ? cellSize : 0.0;
+    if (pixelVelocity.x < 0.0 && abs(pixel.x - cellOrigin.x) < 1.0e-3) boundary.x -= cellSize;
+    if (pixelVelocity.y < 0.0 && abs(pixel.y - cellOrigin.y) < 1.0e-3) boundary.y -= cellSize;
+
+    float tX = 1.0e20;
+    float tY = 1.0e20;
+    if (abs(pixelVelocity.x) > 1.0e-5)
+    {
+        float kX = (boundary.x / dimensions.x - 0.5) * correction;
+        float denominatorX = direction.x - kX * direction.z;
+        if (abs(denominatorX) > 1.0e-7)
+        {
+            float candidateX = (kX * position.z - position.x) / denominatorX;
+            if (candidateX > 1.0e-4) tX = candidateX;
+        }
+    }
+    if (abs(pixelVelocity.y) > 1.0e-5)
+    {
+        float kY = (boundary.y / dimensions.y - 0.5) * correction;
+        float denominatorY = direction.y - kY * direction.z;
+        if (abs(denominatorY) > 1.0e-7)
+        {
+            float candidateY = (kY * position.z - position.y) / denominatorY;
+            if (candidateY > 1.0e-4) tY = candidateY;
+        }
+    }
+    float exitDistance = min(tX, tY);
+    if (exitDistance >= 1.0e19)
+        exitDistance = cellSize / max(max(abs(pixelVelocity.x), abs(pixelVelocity.y)), 1.0e-4);
+    return max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
+}
+
+// Static sampler chain avoids dynamic sampler indexing on SM3-class targets.
+float EFX_SSR_HiZDepth(float2 uv, int mip)
+{
+    return (mip >= 5) ? tex2Dlod(EFX_SSR_HiZMip5Point, float4(uv, 0.0, 0.0)).r
+        : (mip >= 4) ? tex2Dlod(EFX_SSR_HiZMip4Point, float4(uv, 0.0, 0.0)).r
+        : (mip >= 3) ? tex2Dlod(EFX_SSR_HiZMip3Point, float4(uv, 0.0, 0.0)).r
+        : (mip >= 2) ? tex2Dlod(EFX_SSR_HiZMip2Point, float4(uv, 0.0, 0.0)).r
+        : (mip >= 1) ? tex2Dlod(EFX_SSR_HiZMip1Point, float4(uv, 0.0, 0.0)).r
+        : tex2Dlod(EFX_SSR_HiZMip0Point, float4(uv, 0.0, 0.0)).r;
 }
 
 // ---------------------------------------------------------------------------
@@ -2528,55 +2703,98 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
         if (screen.x < 0.0 || screen.x > 1.0 || screen.y < 0.0 || screen.y > 1.0 ||
             screen.z < 0.0 || screen.z > 1.0) break;
 
-        float sceneDepth, sceneRough, sceneWindow, sceneDepthRaw;
-        EFX_SSR_ConservativeDRTF(screen.xy, s.thicknessScale, sceneDepth, sceneRough, sceneWindow, sceneDepthRaw);
-        float3 swp = EFX_SSR_UVToPixelView(screen.xy, sceneDepth, correction);
-        behind = currentPos.z > swp.z;
-        if (behind)
-        {
-            stepBehind++;
-            // REFERENCE: the FIRST behind step captures the surface the ray
-            // went behind and the ray's last in-front position.
-            if (stepBehind == 1) { behindWp = swp; beforeBehind = previousWp; }
-        }
+        float sceneDepth = 0.0;
+        float sceneRough = 0.0;
+        float sceneWindow = 0.0;
+        float sceneDepthRaw = 0.0;
+        bool skippedByHiZ = false;
 
-        if (EFX_SSR_ConservativeHit(currentPos, swp, sceneDepth, sceneWindow, behindWp))
+        // Coarse-to-fine min-depth traversal. A ray in front of a tile's
+        // minimum depth cannot intersect geometry in that tile. Advance only
+        // to the exact projective cell boundary (or the first possible depth
+        // crossing), then test candidate cells at finer levels.
+        [unroll] for (int mip = 5; mip >= 0; --mip)
         {
-            // REFERENCE: isHitBehind = stepBehind > 1 || (z >= swp.z + 50 &&
-            // window >= 50); a behind hit reports the PRE-CROSSING position and
-            // is REJECTED by the consumer - unless the surface is rough
-            // (drtf.y >= 0.1), the reference's roughness promotion, which
-            // accepts it back as a full hit (rough/cluttered surfaces reflect).
-            bool isHitBehind = (stepBehind > 1) ||
-                (currentPos.z >= swp.z + SSR_CONSERVATIVE_BEHIND_Z_WINDOW && sceneWindow >= SSR_CONSERVATIVE_BEHIND_Z_WINDOW);
-            if (!isHitBehind)
+            float minimumDepth = EFX_SSR_HiZDepth(screen.xy, mip);
+            if (screen.z < minimumDepth)
             {
-                hitFound = true;
-                hitWp = currentPos;
+                float advance = EFX_SSR_HiZCellExitDistance(currentPos, refVector, correction, mip);
+                if (refVector.z > 1.0e-6)
+                {
+                    float depthAdvance = (minimumDepth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE
+                                          - currentPos.z) / refVector.z;
+                    if (depthAdvance > 1.0e-4)
+                        advance = min(advance, depthAdvance);
+                }
+                advance = max(advance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
+                previousWp = currentPos;
+                currentPos += refVector * advance;
+                dist += advance;
+                incrementVector = refVector * SSR_CONSERVATIVE_LIFT_STEP;
+                stepBehind = 0;
+                behind = false;
+                skippedByHiZ = true;
+                break;
             }
-            else if (sceneRough >= SSR_CONSERVATIVE_ROUGHNESS_PROMOTION)
+
+            if (mip == 0)
             {
-                hitFound = true;
-                hitWp = beforeBehind;
+                // The pyramid is only a conservative rejection structure.
+                // Confirm potential hits using exact full-resolution depth.
+                sceneDepth = EFX_SampleDepth(screen.xy);
+                sceneDepthRaw = sceneDepth;
+                float2 rtf = tex2Dlod(EFX_SSR_RTFPoint, float4(EFX_ClampUV(screen.xy), 0.0, 0.0)).xy;
+                sceneRough = rtf.y;
+                sceneDepth += sceneDepth * sceneRough * SSR_CONSERVATIVE_ROUGHNESS_INFLATE;
+                sceneWindow = (SSR_CONSERVATIVE_THICKNESS_BASE + rtf.x) * sceneDepth
+                            * SSR_CONSERVATIVE_THICKNESS_SCALE
+                            * (SSR_CONSERVATIVE_THICKNESS_DEPTH_BIAS + sceneDepth) * s.thicknessScale;
             }
-            else break; // RT_HIT_BEHIND: the consumer rejects it; terminate.
-            if (hitFound) hitUV = EFX_SSR_PixelViewToScreen(hitWp, correction).xy;
-            break;
         }
 
-        // REFERENCE snapping branch (the conservative DDA): the next 1-unit
-        // cell boundary in x/y, then the stride is min(|dx|,|dy|) * (1 + depth*2.5).
-        if (step <= maxSteps)
+        if (!skippedByHiZ)
         {
-            float2 nextWp = float2(refVector.x > 0.0 ? ceil(currentPos.x + 1.0) : floor(currentPos.x - 1.0),
-                                   refVector.y > 0.0 ? ceil(currentPos.y + 1.0) : floor(currentPos.y - 1.0));
-            float2 dWp = abs(nextWp - currentPos.xy);
-            float minD = min(dWp.x, dWp.y);
-            incrementVector = refVector * max(SSR_CONSERVATIVE_SNAP_FLOOR, minD * (1.0 + sceneDepth * SSR_CONSERVATIVE_SNAP_GROWTH));
-        }
+            float3 swp = EFX_SSR_UVToPixelView(screen.xy, sceneDepth, correction);
+            behind = currentPos.z > swp.z;
+            if (behind)
+            {
+                stepBehind++;
+                if (stepBehind == 1) { behindWp = swp; beforeBehind = previousWp; }
+            }
 
-        if (!behind) stepBehind = 0;
-        previousWp = currentPos;
+            if (EFX_SSR_ConservativeHit(currentPos, swp, sceneDepth, sceneWindow, behindWp))
+            {
+                bool isHitBehind = (stepBehind > 1) ||
+                    (currentPos.z >= swp.z + SSR_CONSERVATIVE_BEHIND_Z_WINDOW && sceneWindow >= SSR_CONSERVATIVE_BEHIND_Z_WINDOW);
+                if (!isHitBehind)
+                {
+                    hitFound = true;
+                    hitWp = currentPos;
+                }
+                else if (sceneRough >= SSR_CONSERVATIVE_ROUGHNESS_PROMOTION)
+                {
+                    hitFound = true;
+                    hitWp = beforeBehind;
+                }
+                else break;
+                if (hitFound) hitUV = EFX_SSR_PixelViewToScreen(hitWp, correction).xy;
+                break;
+            }
+
+            // Retain the existing fine DDA step for candidate cells.
+            if (step <= maxSteps)
+            {
+                float2 nextWp = float2(refVector.x > 0.0 ? ceil(currentPos.x + 1.0) : floor(currentPos.x - 1.0),
+                                       refVector.y > 0.0 ? ceil(currentPos.y + 1.0) : floor(currentPos.y - 1.0));
+                float2 dWp = abs(nextWp - currentPos.xy);
+                float minD = min(dWp.x, dWp.y);
+                incrementVector = refVector * max(SSR_CONSERVATIVE_SNAP_FLOOR,
+                                                   minD * (1.0 + sceneDepth * SSR_CONSERVATIVE_SNAP_GROWTH));
+            }
+
+            if (!behind) stepBehind = 0;
+            previousWp = currentPos;
+        }
     }
 
     // ---- The still-going-into-the-scene fallback ----------------------------
@@ -2702,6 +2920,30 @@ float EFX_SSR_LocalDepthVariation(float2 uv, float centerDepth)
     return dMax - dMin;
 }
 
+
+float EFX_SSR_GeometricHitConfidence(float2 hitUV)
+{
+    float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+    float2 pixel = saturate(hitUV) * dimensions;
+    float edgePixels = min(min(pixel.x, pixel.y),
+                           min(dimensions.x - pixel.x, dimensions.y - pixel.y));
+    float screenConfidence = smoothstep(0.5, 4.0, edgePixels);
+
+    float hitDepth = EFX_SampleDepth(hitUV);
+    float2 px = ReShade::PixelSize;
+    float dR = EFX_SampleDepth(EFX_ClampUV(hitUV + float2(px.x, 0.0)));
+    float dL = EFX_SampleDepth(EFX_ClampUV(hitUV - float2(px.x, 0.0)));
+    float dD = EFX_SampleDepth(EFX_ClampUV(hitUV + float2(0.0, px.y)));
+    float dU = EFX_SampleDepth(EFX_ClampUV(hitUV - float2(0.0, px.y)));
+    float discontinuity = max(max(abs(dR - hitDepth), abs(dL - hitDepth)),
+                              max(abs(dD - hitDepth), abs(dU - hitDepth)));
+    float depthTolerance = max(hitDepth * 0.005, 0.001);
+    float depthConfidence = 1.0 - smoothstep(depthTolerance,
+                                              depthTolerance * 4.0,
+                                              discontinuity);
+    return saturate(screenConfidence * depthConfidence);
+}
+
 // ===========================================================================
 // Estimate pass: resolve the shared setup, dispatch, apply the optional
 // motion-validated temporal resolve, publish radiance + region.
@@ -2719,7 +2961,7 @@ void EFX_SSR_CameraTangentPair(bool frameworkActive, out float tanV, out float t
 
 void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         out float4 payloadOut : SV_Target0,
-                        out float2 normalOut : SV_Target1)
+                        out float4 normalOut : SV_Target1)
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -2785,7 +3027,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // Debug view 6 paints this path blue: a black diagnostic frame then means
         // "the march ran and missed", not "the effect never executed".
         payloadOut = float4(0.0, 0.0, (debugMode == 6) ? SSR_DEBUG_STATE_NO_DEPTH : 0.0, 0.0);
-        normalOut = float2(2.0, 2.0); // the octahedral no-data sentinel
+        normalOut = float4(2.0, 2.0, -1.0, -1.0); // no receiver normal / hit UV
         return;
     }
     // Depth-gate state with the framework baseline clamped into the reflection
@@ -2801,6 +3043,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float3 payload = 0.0.xxx;
     float rtHitConfidence = 0.0;
     float2 ssrTraceNormalOct = float2(2.0, 2.0);
+    float2 ssrCurrentHitUV = float2(-1.0, -1.0);
     bool ssrActiveNormalValid = false;
 
     if (ssrActive)
@@ -2840,7 +3083,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         {
             // Fully rejected receiver: no march, closed region, poisoned history.
             payloadOut = float4(0.0, 0.0, (debugMode == 6) ? SSR_DEBUG_STATE_GATED : 0.0, 0.0);
-            normalOut = EFX_RT_OctEncode(normal);
+            normalOut = float4(EFX_RT_OctEncode(normal), -1.0, -1.0);
             return;
         }
         // Geometry edge masking rides the same region factor as the Surface
@@ -2961,7 +3204,9 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
         // Confidence cull: drop the weak long-range / near-silhouette hits that carry
         // most of the visible noise. 0 keeps every hit the reference keeps.
-        if (traced.confidence < EFX_SSR_ConfidenceThreshold)
+        if (EFX_SSR_ConfidenceThreshold > 0.0
+            && (traced.hit > 0.0 || traced.skyFallback > 0.0)
+            && EFX_SSR_GeometricHitConfidence(traced.hitUV) < EFX_SSR_ConfidenceThreshold)
         {
             traced.confidence = 0.0;
             traced.hit = 0.0;
@@ -2990,6 +3235,8 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         }
         payload = traced.radiance;
         rtHitConfidence = traced.confidence;
+        if (traced.hit > 0.0 || traced.skyFallback > 0.0)
+            ssrCurrentHitUV = traced.hitUV;
 
         // Environment fill for exhausted/missed rays. Applied only for an
         // explicit exhausted-ray miss - never for a depth bypass or a rejected
@@ -3044,6 +3291,32 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // surfaces accumulate more reprojection error under camera motion.
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
             float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt;
+            // Receiver reprojection alone cannot detect a moving / disoccluded
+            // reflected source. Reproject the current hit independently and require
+            // it to match the hit coordinate stored at the previous receiver UV.
+            float2 previousReceiverUV = float2(0.0, 0.0);
+            float2 expectedPreviousHitUV = float2(0.0, 0.0);
+            bool sourceHistoryValid = all(ssrCurrentHitUV >= 0.0)
+                && all(ssrCurrentHitUV <= 1.0)
+                && EFX_Motion_ReprojectionInFrame(uv, motion, previousReceiverUV);
+            if (sourceHistoryValid)
+            {
+                float4 hitMotion = EFX_Motion_Sample(ssrCurrentHitUV);
+                sourceHistoryValid = EFX_Motion_IsValid(hitMotion)
+                    && EFX_Motion_Confidence(hitMotion) >= confidenceThreshold
+                    && EFX_Motion_ReprojectionInFrame(ssrCurrentHitUV, hitMotion, expectedPreviousHitUV);
+            }
+            if (sourceHistoryValid)
+            {
+                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousReceiverUV, 0.0, 0.0)).rg;
+                float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
+                    * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+                sourceHistoryValid = all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
+                    && dot(hitErrorPixels, hitErrorPixels)
+                       <= SSR_HIT_REPROJECTION_TOLERANCE_PIXELS * SSR_HIT_REPROJECTION_TOLERANCE_PIXELS;
+            }
+            historyWeight *= sourceHistoryValid ? 1.0 : 0.0;
             float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_RT_ReflectionHistoryPoint,
                 motion, (float)EFX_SSR_FrameCount, confidenceThreshold,
                 false, false, currentFramePayload, historyWeight,
@@ -3072,7 +3345,8 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         ? float3(saturate(EFX_Luma(payload) * 4.0), rtHitConfidence, stateCode)
         : payload;
     payloadOut = float4(diagnostic, region);
-    normalOut = ssrActiveNormalValid ? ssrTraceNormalOct : float2(2.0, 2.0);
+    normalOut = float4(ssrActiveNormalValid ? ssrTraceNormalOct : float2(2.0, 2.0),
+                       ssrCurrentHitUV);
 }
 
 // ===========================================================================
@@ -3107,6 +3381,9 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
     float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
     float3 accum = estimate;
     float weightSum = 1.0;
+    float centerLuma = EFX_Luma(estimate);
+    float lumaSum = centerLuma;
+    float lumaSquaredSum = centerLuma * centerLuma;
     [unroll] for (int tap = 0; tap < 8; ++tap)
     {
         // cos/sin of tap*45deg + 22.5deg, precomputed by the compiler from the
@@ -3129,9 +3406,16 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
                 weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapOct))), normalStop);
         }
         accum += sampleData.rgb * weight;
+        float sampleLuma = EFX_Luma(sampleData.rgb);
+        lumaSum += sampleLuma * weight;
+        lumaSquaredSum += sampleLuma * sampleLuma * weight;
         weightSum += weight;
     }
-    return lerp(estimate, accum / max(weightSum, EFX_EPSILON), saturate(strength));
+    float meanLuma = lumaSum / max(weightSum, EFX_EPSILON);
+    float variance = max(lumaSquaredSum / max(weightSum, EFX_EPSILON) - meanLuma * meanLuma, 0.0);
+    float varianceNeed = saturate(sqrt(variance) * 8.0);
+    float adaptiveStrength = saturate(strength * lerp(0.5, 1.0, varianceNeed));
+    return lerp(estimate, accum / max(weightSum, EFX_EPSILON), adaptiveStrength);
 }
 
 // ===========================================================================
@@ -3255,8 +3539,11 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
             // display range: compress only the headroom above white (values at or
             // below 1 untouched) so Intensity still lifts a dim reflection without
             // turning a bright one into a bloom.
-            float3 overWhite = max(spec - 1.0, 0.0);
-            spec = min(spec, 1.0) + overWhite / (1.0 + overWhite);
+            if (EFX_SSR_HighlightCompression)
+            {
+                float3 overWhite = max(spec - 1.0, 0.0);
+                spec = min(spec, 1.0) + overWhite / (1.0 + overWhite);
+            }
 
             // Blend by the reflection layer's own magnitude so the composite
             // preserves the source contribution:
@@ -3310,6 +3597,18 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     }
     return EFX_DebugOutput(src, raw, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
                            depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);
+}
+
+
+float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float4 currentPayload = tex2Dlod(EFX_SSR_TemporalPoint,
+                                     float4(EFX_ClampUV(uv), 0.0, 0.0));
+    float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
+                                   float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
+    bool validHit = currentPayload.a > 0.0
+        && all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
+    return validHit ? currentHitUV : float2(-1.0, -1.0);
 }
 
 // ===========================================================================
@@ -3427,6 +3726,36 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         previousMeta = tex2Dlod(EFX_SSR_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
         previousNormal = EFX_USRR_DecodeNormal(tex2Dlod(
             EFX_SSR_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg);
+        if (previousReservoir.a > 0.0)
+        {
+            float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
+                float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
+            bool sourceStable = all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
+            float2 expectedPreviousHitUV = float2(0.0, 0.0);
+            if (sourceStable)
+            {
+                float4 hitMotion = EFX_Motion_Sample(currentHitUV);
+                sourceStable = EFX_Motion_IsValid(hitMotion)
+                    && EFX_Motion_Confidence(hitMotion) >= settings1.y
+                    && EFX_Motion_ReprojectionInFrame(currentHitUV, hitMotion, expectedPreviousHitUV);
+            }
+            if (sourceStable)
+            {
+                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousUV, 0.0, 0.0)).rg;
+                float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
+                    * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
+                sourceStable = all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
+                    && dot(hitErrorPixels, hitErrorPixels)
+                       <= SSR_HIT_REPROJECTION_TOLERANCE_PIXELS * SSR_HIT_REPROJECTION_TOLERANCE_PIXELS;
+            }
+            if (!sourceStable)
+            {
+                previousReservoir = 0.0.xxxx;
+                previousMeta = 0.0.xxxx;
+                previousNormal = 0.0.xxx;
+            }
+        }
     }
 
     float4 leftSample = 0.0.xxxx, rightSample = 0.0.xxxx;
@@ -3548,15 +3877,20 @@ technique EchelonFX_Reflections <
     enabled = false;
     ui_label = "EchelonFX | Reflections";
     ui_tooltip =
-        "Screen-space reflections with six depth-traversal methods,\n"
-        "from linear marching to conservative direct-depth DDA.\n"
+        "Screen-space reflections with six traversal methods, including\n"
+        "a per-effect hierarchical min-depth conservative marcher.\n"
         "Requires scene color and usable depth. Reflections cannot\n"
         "show hidden or off-screen geometry; temporal reuse needs\n"
         "fresh Framework motion vectors.";
     ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
-    pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget = EFX_SSR_RTF; }
+    pass SSRThickness    { VertexShader = PostProcessVS; PixelShader = EFX_SSR_RTFPS;      RenderTarget0 = EFX_SSR_RTF; RenderTarget1 = EFX_SSR_HiZMip0; }
+    pass SSRHiZReduceMip1 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip1PS; RenderTarget = EFX_SSR_HiZMip1; }
+    pass SSRHiZReduceMip2 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip2PS; RenderTarget = EFX_SSR_HiZMip2; }
+    pass SSRHiZReduceMip3 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip3PS; RenderTarget = EFX_SSR_HiZMip3; }
+    pass SSRHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip4PS; RenderTarget = EFX_SSR_HiZMip4; }
+    pass SSRHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip5PS; RenderTarget = EFX_SSR_HiZMip5; }
     pass SSREstimate     { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimatePS;  RenderTarget0 = EFX_SSR_Temporal; RenderTarget1 = EFX_SSR_HitNormals; }
     pass SSRUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSR_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
     pass SSRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StorePS;      RenderTarget = EchelonFX_ReflectionHistory; }
