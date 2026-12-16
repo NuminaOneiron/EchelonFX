@@ -511,7 +511,7 @@ uniform float EFX_SSR_NormalAwareFilter < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Normal-Aware Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05;
     ui_tooltip =
         "Adds a normal-agreement edge stop to the composite's\n"
-        "spatial filter, fed by the estimate pass's stored trace\n"
+        "spatial filter, fed by the estimate pass's stored receiver\n"
         "normals (its MRT second target): catches creases and\n"
         "corners where depth is continuous but orientation changes,\n"
         "so rough-reflection noise smooths without bleeding across\n"
@@ -2535,8 +2535,8 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     float2 cellOrigin = floor(pixel / cellSize) * cellSize;
     float invZ2 = rcp(max(position.z * position.z, 1.0e-8));
     float2 pixelVelocity = float2(
-        (direction.x * position.z - position.x * direction.z) * dimensions.x / correction,
-        (direction.y * position.z - position.y * direction.z) * dimensions.y / correction) * invZ2;
+        (direction.x * position.z - position.x * direction.z) * dimensions.x * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction,
+        (direction.y * position.z - position.y * direction.z) * dimensions.y * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction) * invZ2;
     float2 boundary = cellOrigin;
     boundary.x += (pixelVelocity.x > 0.0) ? cellSize : 0.0;
     boundary.y += (pixelVelocity.y > 0.0) ? cellSize : 0.0;
@@ -2547,7 +2547,7 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     float tY = 1.0e20;
     if (abs(pixelVelocity.x) > 1.0e-5)
     {
-        float kX = (boundary.x / dimensions.x - 0.5) * correction;
+        float kX = (boundary.x / dimensions.x - 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
         float denominatorX = direction.x - kX * direction.z;
         if (abs(denominatorX) > 1.0e-7)
         {
@@ -2557,7 +2557,7 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     }
     if (abs(pixelVelocity.y) > 1.0e-5)
     {
-        float kY = (boundary.y / dimensions.y - 0.5) * correction;
+        float kY = (boundary.y / dimensions.y - 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
         float denominatorY = direction.y - kY * direction.z;
         if (abs(denominatorY) > 1.0e-7)
         {
@@ -2706,7 +2706,6 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
         float sceneDepth = 0.0;
         float sceneRough = 0.0;
         float sceneWindow = 0.0;
-        float sceneDepthRaw = 0.0;
         bool skippedByHiZ = false;
 
         // Coarse-to-fine min-depth traversal. A ray in front of a tile's
@@ -2742,7 +2741,6 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                 // The pyramid is only a conservative rejection structure.
                 // Confirm potential hits using exact full-resolution depth.
                 sceneDepth = EFX_SampleDepth(screen.xy);
-                sceneDepthRaw = sceneDepth;
                 float2 rtf = tex2Dlod(EFX_SSR_RTFPoint, float4(EFX_ClampUV(screen.xy), 0.0, 0.0)).xy;
                 sceneRough = rtf.y;
                 sceneDepth += sceneDepth * sceneRough * SSR_CONSERVATIVE_ROUGHNESS_INFLATE;
