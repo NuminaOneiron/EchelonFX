@@ -1026,6 +1026,43 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
 
+    # Adaptive Lens runs a fixed, 1/16-resolution bright-pass plus twelve
+    # separable Gaussian diffusion iterations for the ambient-dirt field.
+    # Keep the disabled/zero-magnitude path lazy: all three pixel shaders must
+    # return a neutral result before any full-resolution or ping-pong samples.
+    ambient_dirt_passes = re.findall(
+        r"\\bpass\\s+(AmbientDirt(?:BrightPass|[HV]\\d+))\\b", lens
+    )
+    expected_ambient_dirt_passes = ["AmbientDirtBrightPass"] + [
+        pass_name
+        for iteration in range(1, 13)
+        for pass_name in (f"AmbientDirtH{iteration}", f"AmbientDirtV{iteration}")
+    ]
+    check(
+        ambient_dirt_passes == expected_ambient_dirt_passes,
+        "Adaptive Lens ambient-dirt diffusion must retain its ordered bright-pass and 12 H/V iterations",
+    )
+    for function_name, sample_expression, zero_assignment in (
+        ("EFX_AL_AlDetectHigh", "EFX_SampleColor(texcoord)", "x = 0;"),
+        ("EFX_AL_AlHGB", "tex2D(EFX_AL_AlInSampler", "hgb = 0;"),
+        ("EFX_AL_AlVGB", "tex2D(EFX_AL_AlOutSampler", "vgb = 0;"),
+    ):
+        function_start = lens.find("void " + function_name + "(")
+        function_body = (
+            braced_body(lens, function_start) if function_start >= 0 else ""
+        )
+        bypass_position = function_body.find("EFX_AL_AmbientDirtLightInt <= 0.0 && debugMode != 7")
+        sample_position = function_body.find(sample_expression)
+        check(
+            function_start >= 0
+            and "if (!EFX_AL_Enable || !EFX_AL_UseAmbientDirt" in function_body
+            and bypass_position >= 0
+            and sample_position > bypass_position
+            and zero_assignment in function_body
+            and function_body.find(zero_assignment) < bypass_position,
+            f"Adaptive Lens {function_name} must zero-return before sampling when ambient dirt is inactive",
+        )
+
     lens_pixel_start = lens.find("float4 EFX_AL_Pixel(")
     lens_pixel_body = braced_body(lens, lens_pixel_start) if lens_pixel_start >= 0 else ""
     check(
