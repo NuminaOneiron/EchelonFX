@@ -371,6 +371,42 @@ def ui_control_contract_issues(source: str) -> list[str]:
     return issues
 
 
+def dead_scalar_store_issues(source: str) -> list[str]:
+    """Find obvious scalar locals that are only initialized and overwritten."""
+    code = strip_comments(source)
+    issues: list[str] = []
+    declaration = re.compile(
+        r"(?m)^\s*(?:bool|int|uint|float)\s+"
+        r"(?P<name>[A-Za-z_]\w*)\s*=\s*[^;]+;"
+    )
+    for match in declaration.finditer(code):
+        name = match.group("name")
+        occurrences = list(re.finditer(r"\b" + re.escape(name) + r"\b", code))
+        # Exactly two mentions means the declaration and one later use/store.
+        # Report only when that later mention is a plain assignment target.
+        # This intentionally avoids guessing about control flow, aliases,
+        # vector components, output parameters or multi-store dataflow.
+        if len(occurrences) != 2:
+            continue
+        later = occurrences[1]
+        line_start = code.rfind("\n", 0, later.start()) + 1
+        line_end = code.find("\n", later.end())
+        if line_end < 0:
+            line_end = len(code)
+        line = code[line_start:line_end]
+        assignment = re.search(
+            r"(?<![+\-*/])\b" + re.escape(name) + r"\s*=(?!=)",
+            line,
+        )
+        if assignment is not None:
+            line_number = code.count("\n", 0, later.start()) + 1
+            issues.append(
+                f"{name}: initialized at line {code.count(chr(10), 0, match.start()) + 1} "
+                f"and only overwritten at line {line_number}"
+            )
+    return issues
+
+
 def profile_metrics_are_monotonic(profiles: dict[str, Any]) -> list[str]:
     """Ensure the declared work budgets do not shrink as quality rises."""
     tiers = ["Performance", "Balanced", "Quality", "Ultra"]
@@ -438,6 +474,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         control_issues = ui_control_contract_issues(source)
         check(not control_issues,
               f"{effect_id}: invalid UI bounds, combo indices or unused visible controls: {control_issues[:8]!r}")
+        dead_stores = dead_scalar_store_issues(source)
+        check(not dead_stores,
+              f"{effect_id}: obvious dead scalar stores must be removed: {dead_stores[:8]!r}")
         if effect_id == "EchelonFX_GlobalIllumination":
             for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
@@ -930,6 +969,18 @@ def self_test() -> int:
     expect(any("TEST_BadRange" in issue for issue in ui_issues)
            and any("TEST_BadCombo" in issue for issue in ui_issues),
            "UI audit catches inverted slider bounds and out-of-range combo defaults")
+    dead_store_sample = r'''
+        void TEST_DeadStore() {
+            bool unusedHit = false;
+            unusedHit = true;
+            float liveValue = 0.0;
+            liveValue = 1.0;
+            float result = liveValue;
+        }
+    '''
+    dead_store_issues = dead_scalar_store_issues(dead_store_sample)
+    expect(len(dead_store_issues) == 1 and "unusedHit" in dead_store_issues[0],
+           "dead-store audit catches an assigned-but-never-read scalar without flagging a live value")
     for presence, visibility in ((0.2, 0.05), (0.65, 0.3), (1.0, 0.8)):
         region, opacity = 0.37, 0.82
         normal_ca_weight = (presence + visibility) * region * opacity
