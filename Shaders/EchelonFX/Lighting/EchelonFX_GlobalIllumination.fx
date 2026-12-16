@@ -2278,16 +2278,22 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     {
         const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
                                               (BUFFER_HEIGHT + 1) / 2));
-        return EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+        const float4 reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
             EFX_SSGI_TemporalHalfPoint, EFX_SSGI_HalfDepthGuidePoint,
             coarseTexel, 0.02);
+        // Reevaluate only receivers whose coarse footprint had no compatible
+        // depth support; this preserves thin silhouettes and disocclusions.
+        return (reconstructed.a < 0.0)
+            ? EFX_SSGI_EstimateCore(pos, uv) : reconstructed;
     }
 
     const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
                                           (BUFFER_HEIGHT + 3) / 4));
-    return EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+    const float4 reconstructed = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
         EFX_SSGI_TemporalQuarterPoint, EFX_SSGI_QuarterDepthGuidePoint,
         coarseTexel, 0.02);
+    return (reconstructed.a < 0.0)
+        ? EFX_SSGI_EstimateCore(pos, uv) : reconstructed;
 }
 
 float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
