@@ -2551,7 +2551,7 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     float tY = 1.0e20;
     if (abs(pixelVelocity.x) > 1.0e-5)
     {
-        float kX = (boundary.x / dimensions.x - 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
+        float kX = (boundary.x - dimensions.x * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
         float denominatorX = direction.x - kX * direction.z;
         if (abs(denominatorX) > 1.0e-7)
         {
@@ -2561,7 +2561,7 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     }
     if (abs(pixelVelocity.y) > 1.0e-5)
     {
-        float kY = (boundary.y / dimensions.y - 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
+        float kY = (boundary.y - dimensions.y * 0.5) * correction / RESHADE_DEPTH_LINEARIZATION_FAR_PLANE;
         float denominatorY = direction.y - kY * direction.z;
         if (abs(denominatorY) > 1.0e-7)
         {
@@ -2762,7 +2762,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                 // cannot jump beyond the conservative min-depth crossing.
                 float cellEpsilon = (!stationaryProjection && !depthLimitedAdvance)
                     ? (1.0e-3 / max(pixelSpeed, 1.0e-5))
-                    : SSR_CONSERVATIVE_HIZ_MIN_ADVANCE;
+                    : (1.0e-3 / max(abs(refVector.z), 1.0e-6));
                 currentPos += refVector * (advance + cellEpsilon);
                 previousWp = currentPos;
                 dist += advance + cellEpsilon;
