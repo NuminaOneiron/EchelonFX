@@ -1012,7 +1012,6 @@ static const float SSR_SURFACE_GATE_SOFTNESS  = 0.05;
 static const float SSR_STOCHASTIC_RAY_LENGTH_SCALE   = 9.0;    // RAY_LENGTH_SCALE
 static const float SSR_STOCHASTIC_ORIGIN_BIAS        = -0.0004;// RAY_ORIGIN_BIAS
 static const float SSR_STOCHASTIC_BIAS_DEPTH_SCALE   = 0.01;   // depth * RAY_ORIGIN_BIAS * 0.01
-static const float SSR_STOCHASTIC_JITTER_SCALE       = 0.2;    // ROUGHNESS * 0.2
 static const float SSR_STOCHASTIC_GATE_FRACTION      = 0.1;    // gateThreshold = reach * 0.1
 static const float SSR_STOCHASTIC_EXTRA_THICKNESS    = 0.01;   // extraThickness
 static const float SSR_STOCHASTIC_THICKNESS_SCALE    = 0.05;   // currentPos.z * 0.05
@@ -1777,7 +1776,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     // GGX visible-normal sampling avoids wasting rough-lobe rays on
     // back-facing microfacets. The R2 sequence reuses the existing per-pixel
     // phase and does not add a texture fetch.
-    float2 vndfXi = frac(EFX_RT_SampleXi(noise.x, 1) + noise.y);
+    float2 vndfXi = EFX_RT_SampleXi(noise.x, 1);
     float3 rayDir = (s.roughness > 1.0e-4)
         ? EFX_SSR_SampleGGXVNDF(vndfXi, s.viewDir, s.normal,
                                 saturate(s.roughness * s.scatterScale))
@@ -3648,7 +3647,11 @@ float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD)
                                      float4(EFX_ClampUV(uv), 0.0, 0.0));
     float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
-    bool validHit = EFX_SSR_FrameCount > 0 && currentPayload.a > 0.0
+    float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
+                                        float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
+    float expectedCurrentTag = EFX_FrameTag(EFX_SSR_FrameCount);
+    bool currentHistoryFresh = abs(currentHistoryTag - expectedCurrentTag) < 0.25;
+    bool validHit = EFX_SSR_FrameCount > 0 && currentPayload.a > 0.0 && currentHistoryFresh
         && all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
     return validHit ? currentHitUV : float2(-1.0, -1.0);
 }
