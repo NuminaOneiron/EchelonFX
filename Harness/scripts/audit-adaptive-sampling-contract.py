@@ -102,32 +102,54 @@ def audit(root: Path) -> int:
             and f"const bool asControlsNeeded = !{override_name} && EFX_FWActive;" in source
             and "float4 EFX_FW6AS = asControlsNeeded ? EFX_Kernel_Texel(6) : float4(0.0, 0.0, 0.0, 0.0);" in source
         )
+        cached_policy_texel = (
+            effect == "VirtualLights"
+            and f"float4 EFX_FW6AS = (!{override_name} && EFX_FWActive)" in source
+            and "? EFX_Kernel_Texel(6) : 0.0.xxxx;" in source
+        )
         require(
             "EFX_Kernel_AdaptiveSamplingState(" in source
-            and (direct_policy_texel or lazy_policy_texel),
+            and (direct_policy_texel or lazy_policy_texel or cached_policy_texel),
             f"{effect}: shared adaptive state and Framework policy texel must remain wired (directly or through the local-override guard)",
         )
-        require(
-            "float4 EFX_FW9AS = 0.0.xxxx;" in source
-            and source.count("EFX_FW9AS = EFX_Kernel_Texel(9);") == 1,
-            f"{effect}: adaptive-budget channel must default to neutral and have exactly one guarded assignment",
-        )
-        if kind == "budget":
-            condition = (
-                f"if (!{override_name} && EFX_FWActive && "
-                "EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)"
+
+        if effect == "VirtualLights" and kind == "budget":
+            require(
+                "const float4 EFX_FW9AS = needsFrameworkAdaptiveBudget ? fw9 : 0.0.xxxx;" in source,
+                f"{effect}: cached Framework budget data must become a neutral payload when the global budget is unused",
+            )
+            require(
+                "const bool screenshotStateNeeded = debugMode >= 2 && EFX_FWActive;" in source
+                and "float4 fw9 = screenshotStateNeeded ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.5, 0.0);" in source
+                and "const bool needsFrameworkAdaptiveBudget = !EFX_VL_OverrideAS" in source
+                and "&& EFX_FWActive && EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0;" in source
+                and "if (needsFrameworkAdaptiveBudget && !screenshotStateNeeded)" in source
+                and "fw9 = EFX_Kernel_Texel(9);" in source
+                and source.count("EFX_Kernel_Texel(9)") == 2,
+                f"{effect}: screenshot and adaptive budget consumers must share one cached texel-9 read with a guarded fallback fetch",
             )
         else:
-            condition = f"if (!{override_name} && EFX_FWActive)"
-        call = "EFX_FW9AS = EFX_Kernel_Texel(9);"
-        require(
-            condition in source and call in source and source.index(condition) < source.index(call),
-            f"{effect}: texel 9 read must be inside its exact uniform-coherent use guard",
-        )
-        require(
-            source.count(call) == 1,
-            f"{effect}: unexpected unguarded or duplicate texel 9 read",
-        )
+            require(
+                "float4 EFX_FW9AS = 0.0.xxxx;" in source
+                and source.count("EFX_FW9AS = EFX_Kernel_Texel(9);") == 1,
+                f"{effect}: adaptive-budget channel must default to neutral and have exactly one guarded assignment",
+            )
+            if kind == "budget":
+                condition = (
+                    f"if (!{override_name} && EFX_FWActive && "
+                    "EFX_FW6AS.y > 0.5 && EFX_FW6AS.z >= 2.0)"
+                )
+            else:
+                condition = f"if (!{override_name} && EFX_FWActive)"
+            call = "EFX_FW9AS = EFX_Kernel_Texel(9);"
+            require(
+                condition in source and call in source and source.index(condition) < source.index(call),
+                f"{effect}: texel 9 read must be inside its exact uniform-coherent use guard",
+            )
+            require(
+                source.count(call) == 1,
+                f"{effect}: unexpected unguarded or duplicate texel 9 read",
+            )
 
     if errors:
         for error in errors:
