@@ -161,11 +161,12 @@ sampler2D EFX_SSR_USRR_HistoryNormalPoint
 // Resources.
 //   EFX_SSR_Temporal     : per-frame handoff. RGB = resolved radiance,
 //                          A = resolved region factor.
-//   EFX_SSR_HitNormals   : MRT second target, octahedral trace normals for the
-//                          normal-aware spatial filter (RG16F).
-//   EFX_SSR_RTF          : the Conservative core's per-pixel thickness /
-//                          roughness prepass (RG8), written by the technique's
-//                          first pass (the reference's PS_RTFS).
+//   EFX_SSR_HitNormals   : receiver-normal octahedral data (RG) plus current
+//                          reflected-hit UV (BA, RGBA16F).
+//   EFX_SSR_HitHistory   : persistent reflected-source UV (RG16F).
+//   EFX_SSR_HitHistoryMeta: 1x1 frame tag / epoch, rejecting stale hit history.
+//   EFX_SSR_RTF          : thickness / roughness prepass (RG8), also writes Hi-Z
+//                          mip 0; five min-reduction passes build mips 1 through 5.
 //   EchelonFX_ReflectionHistory : the shared frame-tagged accumulation declared
 //                          once in EchelonFX_RayTracing.fxh so the GI
 //                          multi-bounce reader can consume it.
@@ -610,9 +611,8 @@ uniform float EFX_SSR_GeometryEdgeMask < __UNIFORM_SLIDER_FLOAT1
         "Fades reflections out tightly around object silhouettes,\n"
         "where a screen-space trace is most likely to be wrong (a\n"
         "strength dial over the edge-mask threshold). The mask\n"
-        "compares the receiver's trace normal with its two axial\n"
-        "neighbours; a disagreement means the pixel sits on a\n"
-        "depth/normal discontinuity.\n"
+        "compares receiver normals with all four axial neighbours;\n"
+        "a disagreement marks a depth / normal discontinuity.\n"
         "";
 > = 0.0;
 
@@ -2449,7 +2449,7 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
     if (EFX_SSR_Implementation != 5) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
-    if (EFX_SSR_Strength <= 0.0 && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
+    if ((EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0) && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     float depth = EFX_SampleDepth(uv);
     // Down-bias the R16F minimum to prevent round-up from invalidating rejection.
     // Candidate hits are revalidated against original full-resolution depth.
@@ -2752,7 +2752,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                     if (depthAdvance > 1.0e-4)
                         advance = min(advance, depthAdvance);
                 }
-                advance = max(advance, 1.0e-5);
+                advance = max(advance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
                 // Move a tiny epsilon into the next cell, then set the normal
                 // DDA increment to zero. The next iteration classifies the new
                 // tile before any further blind movement.
@@ -3966,5 +3966,9 @@ technique EchelonFX_Reflections <
         RenderTarget1 = EchelonFX_SSR_USRR_HistoryMeta;
         RenderTarget2 = EchelonFX_SSR_USRR_HistoryNormal;
     }
+
+    // Last: both temporal consumers above must read the previous frame first.
+    pass SSRStoreHitHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StoreHitHistoryPS; RenderTarget = EFX_SSR_HitHistory; }
+    pass SSRStoreHitHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StoreHitHistoryMetaPS; RenderTarget = EFX_SSR_HitHistoryMeta; }
 
 }
