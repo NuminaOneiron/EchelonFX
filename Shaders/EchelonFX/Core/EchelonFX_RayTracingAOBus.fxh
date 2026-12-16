@@ -86,6 +86,12 @@ float3 EFX_RT_OctDecode(float2 o)
     return EFX_SafeNormalize(n);
 }
 
+// This is a technique-run marker for the bent-normal bus, not a validity
+// test for the AO temporal payload. AOStoreHistory writes -(frameTag + 1)
+// for zero-region or diagnostic pixels so those payloads cannot be reused
+// temporally. Accept either signed encoding here: the AO pass still ran and
+// wrote the separate bent-normal target. Consumers must validate that target's
+// (2,2) no-data sentinel independently before using a per-pixel direction.
 bool EFX_RT_AOBusFresh(float frameCount)
 {
     if (frameCount <= 0.0) return false;
