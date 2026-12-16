@@ -341,7 +341,10 @@ def ui_control_contract_issues(source: str) -> list[str]:
             if step is not None and (not math.isfinite(step) or step <= 0.0):
                 issues.append(f"{name}: ui_step must be finite and greater than zero")
 
-        if re.search(r"\bui_items\s*=", meta):
+        label = re.search(r'\bui_label\s*=\s*"([^"]*)"', meta)
+        hidden = re.search(r"\bhidden\s*=\s*true\b", meta, re.I)
+        visible_control = label is not None and bool(label.group(1).strip()) and hidden is None
+        if visible_control and re.search(r"\bui_items\s*=", meta):
             items = selector_items(code, name)
             if not items or len(items) < 2:
                 issues.append(f"{name}: combo must expose at least two non-empty items")
@@ -1125,6 +1128,12 @@ def self_test() -> int:
     '''
     expect(ui_control_contract_issues(valid_ui_sample) == [],
            "UI audit accepts bounded sliders, valid combo defaults, headers and hidden runtime sources")
+    hidden_combo_sample = r'''
+        uniform int TEST_Timer < source = "timer"; hidden = true; ui_items = "Off\\0On\\0"; > = 0;
+        uniform int TEST_Unlabelled < ui_items = "Off\\0On\\0"; > = 0;
+    '''
+    expect(ui_control_contract_issues(hidden_combo_sample) == [],
+           "UI audit ignores hidden and unlabelled runtime selectors")
     invalid_ui_sample = r'''
         uniform float TEST_BadRange < ui_label = "Bad Range"; ui_min = 2.0; ui_max = 1.0; ui_step = 0.0; > = 3.0;
         uniform int TEST_BadCombo < ui_label = "Bad Combo"; ui_type = "combo"; ui_items = "Off\0On\0"; > = 2;
