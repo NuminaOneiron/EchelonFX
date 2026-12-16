@@ -3725,7 +3725,12 @@ float4 EFX_SSR_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
-    const bool localPostProcess = EFX_SSR_OverrideGrain || EFX_SSR_OverrideDD;
+    const bool localGrainActive = EFX_SSR_OverrideGrain
+        && EFX_SSR_Grain > 0 && EFX_SSR_GrainAmount > 0.0;
+    const bool localDDActive = EFX_SSR_OverrideDD
+        && ((EFX_SSR_DebandMode > 0 && EFX_SSR_DebandStrength > 0.0)
+            || (EFX_SSR_DitherMode > 0 && EFX_SSR_DitherStrength > 0.0));
+    const bool localPostProcess = localGrainActive || localDDActive;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     return float4(contribution, valid);

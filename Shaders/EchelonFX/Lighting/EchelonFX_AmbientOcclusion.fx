@@ -1037,75 +1037,75 @@ void EFX_AO_GenerateHiZMip0PS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     depthOut = pyramidConsumed ? centerDepthRaw : 0.0;
     normalOut = float2(2.0, 2.0); // the octahedral no-data sentinel
     if (EFX_AO_NormalSmoothing <= 0.0) return;
-    float2 px = ReShade::PixelSize;
-    float dC = centerDepthRaw;
-    float dL = EFX_SampleDepth(uv - float2(px.x, 0.0));
-    float dR = EFX_SampleDepth(uv + float2(px.x, 0.0));
-    float dU = EFX_SampleDepth(uv - float2(0.0, px.y));
-    float dD = EFX_SampleDepth(uv + float2(0.0, px.y));
-    float dTL = EFX_SampleDepth(uv - px);
-    float dBR = EFX_SampleDepth(uv + px);
-    float dTR = EFX_SampleDepth(uv + float2(px.x, -px.y));
-    float dBL = EFX_SampleDepth(uv + float2(-px.x, px.y));
+    const float2 px = ReShade::PixelSize;
+    const float2 uvCenter = EFX_ClampUV(uv);
+    const float2 uvL = EFX_ClampUV(uvCenter - float2(px.x, 0.0));
+    const float2 uvR = EFX_ClampUV(uvCenter + float2(px.x, 0.0));
+    const float2 uvU = EFX_ClampUV(uvCenter - float2(0.0, px.y));
+    const float2 uvD = EFX_ClampUV(uvCenter + float2(0.0, px.y));
+    const float2 uvTL = EFX_ClampUV(uvCenter - px);
+    const float2 uvBR = EFX_ClampUV(uvCenter + px);
+    const float2 uvTR = EFX_ClampUV(uvCenter + float2(px.x, -px.y));
+    const float2 uvBL = EFX_ClampUV(uvCenter + float2(-px.x, px.y));
+
+    // Pair every neighbor depth with its own screen coordinate. Reusing the
+    // center UV for both endpoints collapses each cross-section onto one ray.
+    const float dC = centerDepthRaw;
+    const float dL = EFX_SampleDepth(uvL);
+    const float dR = EFX_SampleDepth(uvR);
+    const float dU = EFX_SampleDepth(uvU);
+    const float dD = EFX_SampleDepth(uvD);
+    const float dTL = EFX_SampleDepth(uvTL);
+    const float dBR = EFX_SampleDepth(uvBR);
+    const float dTR = EFX_SampleDepth(uvTR);
+    const float dBL = EFX_SampleDepth(uvBL);
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW7RT = EFX_Kernel_Texel(7);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_AO_FrameCount);
-    // Reconstruct normals with the same AO-wide projection used by every estimator.
     float smTanV, smTanH;
     EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, smTanV, smTanH);
-    float3 pC = EFX_RT_ViewPos(uv, dC, smTanV, smTanH);
-    // Per-pair cross-section normals and depth-agreement weights. The
-    // agreement window is the receiver's own depth window (the shared
-    // Depth Falloff semantics): a pair whose depths drift from the center
-    // by more than the window sits across a silhouette and contributes
-    // (near) nothing.
-    float agree = max(EFX_AO_DepthFalloff * max(dC, 0.05), 1.0e-3);
+
+    // Reconstruct each 3D position once and reuse it across every pair.
+    const float3 pC = EFX_RT_ViewPos(uvCenter, dC, smTanV, smTanH);
+    const float3 pL = EFX_RT_ViewPos(uvL, dL, smTanV, smTanH);
+    const float3 pR = EFX_RT_ViewPos(uvR, dR, smTanV, smTanH);
+    const float3 pU = EFX_RT_ViewPos(uvU, dU, smTanV, smTanH);
+    const float3 pD = EFX_RT_ViewPos(uvD, dD, smTanV, smTanH);
+    const float3 pTL = EFX_RT_ViewPos(uvTL, dTL, smTanV, smTanH);
+    const float3 pBR = EFX_RT_ViewPos(uvBR, dBR, smTanV, smTanH);
+    const float3 pTR = EFX_RT_ViewPos(uvTR, dTR, smTanV, smTanH);
+    const float3 pBL = EFX_RT_ViewPos(uvBL, dBL, smTanV, smTanH);
+
+    // The receiver-relative agreement window reduces contributions from
+    // pairs that cross a depth discontinuity.
+    const float agree = max(EFX_AO_DepthFalloff * max(dC, 0.05), 1.0e-3);
     float3 nAccum = 0.0.xxx;
     float wAccum = 0.0;
-    // Four pair shapes (axis H, axis V, diagonal TL-BR, diagonal TR-BL);
-    // each reconstructs a cross-section normal from the center and its
-    // two opposing neighbors. The if-chain keeps the selection SM3-safe
-    // (no dynamic indexing of a coordinate array).
     [unroll] for (int pair = 0; pair < 4; ++pair)
     {
         float dA, dB;
-        if (pair == 0)      { dA = dL;  dB = dR; }
-        else if (pair == 1) { dA = dU;  dB = dD; }
-        else if (pair == 2) { dA = dTL; dB = dBR; }
-        else                { dA = dTR; dB = dBL; }
-        float3 pA = EFX_RT_ViewPos(uv, dA, smTanV, smTanH);
-        float3 pB = EFX_RT_ViewPos(uv, dB, smTanV, smTanH);
-        // The pair's cross-section normal: perpendicular to the line
-        // through the pair, in the plane through the center. The sign
-        // convention matches EFX_RT_NormalFromPositions (a camera-facing
-        // surface's cross product points back toward the camera).
-        // Normalized against its own length (the exact-normalize form with
-        // an exact-zero guard, matching the sibling fallback path): the
-        // SafeNormalize 1e-6 floor sat below every healthy 1-px cross
-        // (|v|^2 ~ 1e-14..1e-11), so the helper returned a constant
-        // ~1000x-scaled direction for all of them - benign while the scale
-        // stayed common (the octahedral encode divides the scale out), but
-        // a large-cross pair across an extreme depth discontinuity would
-        // silently mix a differently-scaled vector into the weighted sum.
-        // Own-length normalization keeps every pair a unit vector
-        // regardless of its cross magnitude; an exactly-cancelled cross
-        // contributes a zero vector (no direction evidence).
-        float3 pairCross = cross(pC - pA, pB - pC);
-        float pairCross2 = dot(pairCross, pairCross);
-        float3 nPair = (pairCross2 > 0.0) ? pairCross * rsqrt(pairCross2) : float3(0.0, 0.0, 0.0);
-        float wPair = exp2(-(abs(dA - dC) + abs(dB - dC)) / agree);
+        float3 pA, pB;
+        if (pair == 0)      { dA = dL;  dB = dR;  pA = pL;  pB = pR; }
+        else if (pair == 1) { dA = dU;  dB = dD;  pA = pU;  pB = pD; }
+        else if (pair == 2) { dA = dTL; dB = dBR; pA = pTL; pB = pBR; }
+        else                { dA = dTR; dB = dBL; pA = pTR; pB = pBL; }
+
+        // Normalize each pair before weighting so depth-gradient magnitude
+        // cannot dominate the blend; exact-zero pairs contribute no direction.
+        const float3 pairCross = cross(pC - pA, pB - pC);
+        const float pairCross2 = dot(pairCross, pairCross);
+        const float3 nPair = (pairCross2 > 0.0)
+            ? pairCross * rsqrt(pairCross2) : 0.0.xxx;
+        const float wPair = exp2(-(abs(dA - dC) + abs(dB - dC)) / agree);
         nAccum += nPair * wPair;
         wAccum += wPair;
     }
-    // Fall back to the plain cross normal when every pair disagreed (an
-    // isolated pixel) OR the agreeing pairs' direction evidence cancelled
-    // exactly (symmetric degenerate depth patterns): encoding a zero vector
-    // would divide 0/0 in the octahedral encode, so the fallback supplies
-    // the strongest same-surface evidence available instead.
-    float3 smoothed = (wAccum > 1.0e-4 && dot(nAccum, nAccum) > 0.0) ? EFX_SafeNormalize(nAccum) : EFX_RT_NormalFromPositions(
-        pC,
-        EFX_RT_ViewPos(uv, dL, smTanV, smTanH), EFX_RT_ViewPos(uv, dR, smTanV, smTanH),
-        EFX_RT_ViewPos(uv, dU, smTanV, smTanH), EFX_RT_ViewPos(uv, dD, smTanV, smTanH));
+
+    // Fall back to the four-axis differential when pair evidence is absent
+    // or cancels; the shared helper supplies its camera-facing degenerate case.
+    const float3 smoothed = (wAccum > 1.0e-4 && dot(nAccum, nAccum) > 0.0)
+        ? EFX_SafeNormalize(nAccum)
+        : EFX_RT_NormalFromPositions(pC, pL, pR, pU, pD);
     normalOut = EFX_RT_OctEncode(smoothed);
 }
 float EFX_AO_ReduceHiZMip1PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_AO_ReduceHiZ(uv, EFX_RT_HiZMip0Point, 0); }
@@ -2915,7 +2915,12 @@ void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
-    const bool localPostProcess = EFX_AO_OverrideGrain || EFX_AO_OverrideDD;
+    const bool localGrainActive = EFX_AO_OverrideGrain
+        && EFX_AO_Grain > 0 && EFX_AO_GrainAmount > 0.0;
+    const bool localDDActive = EFX_AO_OverrideDD
+        && ((EFX_AO_DebandMode > 0 && EFX_AO_DebandStrength > 0.0)
+            || (EFX_AO_DitherMode > 0 && EFX_AO_DitherStrength > 0.0));
+    const bool localPostProcess = localGrainActive || localDDActive;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     layerOut = float4(contribution, valid);

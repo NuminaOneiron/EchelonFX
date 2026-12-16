@@ -2434,7 +2434,12 @@ float4 EFX_SSGI_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
-    const bool localPostProcess = EFX_SSGI_OverrideGrain || EFX_SSGI_OverrideDD;
+    const bool localGrainActive = EFX_SSGI_OverrideGrain
+        && EFX_SSGI_Grain > 0 && EFX_SSGI_GrainAmount > 0.0;
+    const bool localDDActive = EFX_SSGI_OverrideDD
+        && ((EFX_SSGI_DebandMode > 0 && EFX_SSGI_DebandStrength > 0.0)
+            || (EFX_SSGI_DitherMode > 0 && EFX_SSGI_DitherStrength > 0.0));
+    const bool localPostProcess = localGrainActive || localDDActive;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     return float4(contribution, valid);
@@ -2621,7 +2626,13 @@ void EFX_SSGI_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 float4 EFX_SSGI_EnvironmentOpennessPS(float4 pos : SV_Position,
                                                 float2 uv : TEXCOORD) : SV_Target
 {
-    const float openness = EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0);
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;
+    const float openness = needsProbe
+        ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;
     return float4(saturate(openness), EFX_FrameTag(EFX_SSGI_FrameCount),
                   EFX_FrameEpoch(EFX_SSGI_FrameCount),
                   (EFX_SSGI_FrameCount > 0) ? 1.0 : 0.0);
@@ -2638,13 +2649,8 @@ float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     if (EFX_SSGI_HDRLightmap > 0.0)
     {
 
-        // blew up unbounded on HDR pixels (color > 1.1 made 1.1 - color
-        // negative, the max(.,0.001) floor then yielded color/0.001 = 1000x+
-        // lifts that swamped the GI gather). The floor at 0.0 keeps negative
-        // HDR values from pulling the lift negative, and the min(.,16.0) caps
-        // the gain so the tonemap white point (1.1) being exceeded stays
-        // meaningful; SDR bright pixels (color ~= 1.0, hdr ~= 10) are
-        // unchanged, so the opt-in behavior is bit-identical at the default 0.
+        // Keep negative inputs out of the conditioning curve and bound
+        // the result for display-range and HDR-like backbuffer values.
         float3 c = max(color, 0.0);
         float3 conditioned;
         if (EFX_SSGI_HDRCurve == 0)

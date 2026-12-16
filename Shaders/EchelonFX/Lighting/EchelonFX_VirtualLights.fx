@@ -2901,8 +2901,12 @@ void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // contribution across receiver pixels, so exclude it only while active.
     const bool localCAActive = EFX_VL_OverrideCA && EFX_VL_CA != 0
         && EFX_VL_CAStrength > 0.0;
-    const bool localPostProcess = EFX_VL_OverrideGrain || EFX_VL_OverrideDD
-        || localCAActive;
+    const bool localGrainActive = EFX_VL_OverrideGrain
+        && EFX_VL_Grain > 0 && EFX_VL_GrainAmount > 0.0;
+    const bool localDDActive = EFX_VL_OverrideDD
+        && ((EFX_VL_DebandMode > 0 && EFX_VL_DebandStrength > 0.0)
+            || (EFX_VL_DitherMode > 0 && EFX_VL_DitherStrength > 0.0));
+    const bool localPostProcess = localGrainActive || localDDActive || localCAActive;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     contributionOut = float4(contribution, valid);

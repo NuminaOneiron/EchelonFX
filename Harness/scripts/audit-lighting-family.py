@@ -237,6 +237,64 @@ def shader_function_body(source: str, function_name: str) -> str:
     return extract_braced_body(code, match.start()) if match else ""
 
 
+def ao_smoothed_normal_contract_issues(source: str) -> list[str]:
+    """Ensure AO smoothing reconstructs each endpoint at its sampled neighbor UV."""
+    body = shader_function_body(source, "EFX_AO_GenerateHiZMip0PS")
+    code = re.sub(r"\s+", " ", body)
+    required = (
+        "const float2 uvCenter = EFX_ClampUV(uv);",
+        "const float2 uvL = EFX_ClampUV(uvCenter - float2(px.x, 0.0));",
+        "const float2 uvR = EFX_ClampUV(uvCenter + float2(px.x, 0.0));",
+        "const float2 uvU = EFX_ClampUV(uvCenter - float2(0.0, px.y));",
+        "const float2 uvD = EFX_ClampUV(uvCenter + float2(0.0, px.y));",
+        "const float2 uvTL = EFX_ClampUV(uvCenter - px);",
+        "const float2 uvBR = EFX_ClampUV(uvCenter + px);",
+        "const float2 uvTR = EFX_ClampUV(uvCenter + float2(px.x, -px.y));",
+        "const float2 uvBL = EFX_ClampUV(uvCenter + float2(-px.x, px.y));",
+        "const float3 pC = EFX_RT_ViewPos(uvCenter, dC, smTanV, smTanH);",
+        "const float3 pL = EFX_RT_ViewPos(uvL, dL, smTanV, smTanH);",
+        "const float3 pR = EFX_RT_ViewPos(uvR, dR, smTanV, smTanH);",
+        "const float3 pU = EFX_RT_ViewPos(uvU, dU, smTanV, smTanH);",
+        "const float3 pD = EFX_RT_ViewPos(uvD, dD, smTanV, smTanH);",
+        "const float3 pTL = EFX_RT_ViewPos(uvTL, dTL, smTanV, smTanH);",
+        "const float3 pBR = EFX_RT_ViewPos(uvBR, dBR, smTanV, smTanH);",
+        "const float3 pTR = EFX_RT_ViewPos(uvTR, dTR, smTanV, smTanH);",
+        "const float3 pBL = EFX_RT_ViewPos(uvBL, dBL, smTanV, smTanH);",
+        "if (pair == 0) { dA = dL; dB = dR; pA = pL; pB = pR; }",
+        "else if (pair == 1) { dA = dU; dB = dD; pA = pU; pB = pD; }",
+        "else if (pair == 2) { dA = dTL; dB = dBR; pA = pTL; pB = pBR; }",
+        "else { dA = dTR; dB = dBL; pA = pTR; pB = pBL; }",
+        "EFX_RT_NormalFromPositions(pC, pL, pR, pU, pD)",
+    )
+    return [fragment for fragment in required if fragment not in code]
+
+
+def gi_openness_probe_contract_issues(source: str) -> list[str]:
+    """Ensure GI evaluates its scene-level openness probe only when consumed."""
+    body = shader_function_body(source, "EFX_SSGI_EnvironmentOpennessPS")
+    code = re.sub(r"\s+", " ", body)
+    required = (
+        "const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);",
+        "const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;",
+        "const float openness = needsProbe ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;",
+    )
+    return [fragment for fragment in required if fragment not in code]
+
+
+def usrr_local_postprocess_contract_issues(source: str, prefix: str,
+                                           includes_ca: bool = False) -> list[str]:
+    """Keep reservoir reuse disabled only when active local processing changes the layer."""
+    suffix = " || localCAActive" if includes_ca else ""
+    required = (
+        f"const bool localGrainActive = {prefix}_OverrideGrain && {prefix}_Grain > 0 && {prefix}_GrainAmount > 0.0;",
+        f"const bool localDDActive = {prefix}_OverrideDD && (({prefix}_DebandMode > 0 && {prefix}_DebandStrength > 0.0) || ({prefix}_DitherMode > 0 && {prefix}_DitherStrength > 0.0));",
+        f"const bool localPostProcess = localGrainActive || localDDActive{suffix};",
+    )
+    body = shader_function_body(source, f"{prefix}_USRRLayerPS")
+    code = re.sub(r"\s+", " ", body)
+    return [fragment for fragment in required if fragment not in code]
+
+
 def technique_passes(source: str, technique_name: str) -> list[str]:
     code = strip_comments(source)
     match = re.search(r"\btechnique\s+" + re.escape(technique_name) + r"\b", code)
@@ -551,6 +609,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         dead_stores = dead_scalar_store_issues(source)
         check(not dead_stores,
               f"{effect_id}: obvious dead scalar stores must be removed: {dead_stores[:8]!r}")
+        if effect_id == "EchelonFX_AmbientOcclusion":
+            smoothing_issues = ao_smoothed_normal_contract_issues(source)
+            check(not smoothing_issues,
+                  f"{effect_id}: smoothed-normal endpoint positions must match their sampled UVs: {smoothing_issues[:8]!r}")
+        elif effect_id == "EchelonFX_GlobalIllumination":
+            openness_issues = gi_openness_probe_contract_issues(source)
+            check(not openness_issues,
+                  f"{effect_id}: scene-level openness probes must be lazy unless adaptation or its diagnostic needs them: {openness_issues[:8]!r}")
         if effect_id == "EchelonFX_GlobalIllumination":
             for tooltip_name in ("EFX_SSGI_OklabTemporal", "EFX_SSGI_MotionDecay", "EFX_SSGI_HistoryWeight"):
                 tooltip_lines = uniform_tooltip_text(source, tooltip_name).splitlines()
@@ -984,6 +1050,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and f"EFX_{symbol}_OverrideDD" in layer_code,
             f"{effect_id}: USRR layer must capture the signed final contribution and bypass local grain/DD or diagnostic output",
         )
+        postprocess_issues = usrr_local_postprocess_contract_issues(
+            source, f"EFX_{symbol}", effect_id == "EchelonFX_VirtualLights")
+        check(not postprocess_issues,
+              f"{effect_id}: USRR eligibility must exclude active regional Grain/DD/CA, not no-op override toggles: {postprocess_issues!r}")
         check(
             bool(resolve_body)
             and "EFX_Kernel_Texel(13)" in resolve_body
@@ -1501,6 +1571,72 @@ def self_test() -> int:
     dead_store_issues = dead_scalar_store_issues(dead_store_sample)
     expect(len(dead_store_issues) == 1 and "unusedHit" in dead_store_issues[0],
            "dead-store audit catches an assigned-but-never-read scalar without flagging a live value")
+
+    ao_normal_sample = r'''
+        void EFX_AO_GenerateHiZMip0PS() {
+            const float2 uvCenter = EFX_ClampUV(uv);
+            const float2 uvL = EFX_ClampUV(uvCenter - float2(px.x, 0.0));
+            const float2 uvR = EFX_ClampUV(uvCenter + float2(px.x, 0.0));
+            const float2 uvU = EFX_ClampUV(uvCenter - float2(0.0, px.y));
+            const float2 uvD = EFX_ClampUV(uvCenter + float2(0.0, px.y));
+            const float2 uvTL = EFX_ClampUV(uvCenter - px);
+            const float2 uvBR = EFX_ClampUV(uvCenter + px);
+            const float2 uvTR = EFX_ClampUV(uvCenter + float2(px.x, -px.y));
+            const float2 uvBL = EFX_ClampUV(uvCenter + float2(-px.x, px.y));
+            const float3 pC = EFX_RT_ViewPos(uvCenter, dC, smTanV, smTanH);
+            const float3 pL = EFX_RT_ViewPos(uvL, dL, smTanV, smTanH);
+            const float3 pR = EFX_RT_ViewPos(uvR, dR, smTanV, smTanH);
+            const float3 pU = EFX_RT_ViewPos(uvU, dU, smTanV, smTanH);
+            const float3 pD = EFX_RT_ViewPos(uvD, dD, smTanV, smTanH);
+            const float3 pTL = EFX_RT_ViewPos(uvTL, dTL, smTanV, smTanH);
+            const float3 pBR = EFX_RT_ViewPos(uvBR, dBR, smTanV, smTanH);
+            const float3 pTR = EFX_RT_ViewPos(uvTR, dTR, smTanV, smTanH);
+            const float3 pBL = EFX_RT_ViewPos(uvBL, dBL, smTanV, smTanH);
+            if (pair == 0) { dA = dL; dB = dR; pA = pL; pB = pR; }
+            else if (pair == 1) { dA = dU; dB = dD; pA = pU; pB = pD; }
+            else if (pair == 2) { dA = dTL; dB = dBR; pA = pTL; pB = pBR; }
+            else { dA = dTR; dB = dBL; pA = pTR; pB = pBL; }
+            return EFX_RT_NormalFromPositions(pC, pL, pR, pU, pD);
+        }
+    '''
+    expect(not ao_smoothed_normal_contract_issues(ao_normal_sample),
+           "AO normal smoothing uses matching neighbor UV/depth pairs")
+    broken_ao_normal = ao_normal_sample.replace("pA = pL;", "pA = pC;", 1)
+    expect(bool(ao_smoothed_normal_contract_issues(broken_ao_normal)),
+           "AO normal-smoothing test catches a center-ray endpoint regression")
+
+    gi_openness_sample = r'''
+        float4 EFX_SSGI_EnvironmentOpennessPS() {
+            const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+            const bool needsProbe = EFX_SSGI_IndoorOutdoor > 0.0 || debugMode == 7;
+            const float openness = needsProbe
+                ? EFX_EnvironmentOpenness(float2(0.5, 0.5), 0.0) : 0.0;
+            return float4(openness, 0.0, 0.0, 1.0);
+        }
+    '''
+    expect(not gi_openness_probe_contract_issues(gi_openness_sample),
+           "GI openness probe is gated by adaptation or classifier diagnostics")
+    broken_gi_openness = gi_openness_sample.replace("|| debugMode == 7", "", 1)
+    expect(bool(gi_openness_probe_contract_issues(broken_gi_openness)),
+           "GI openness audit detects loss of the diagnostic lazy-probe path")
+
+    usrr_local_sample = r'''
+        void EFX_TEST_USRRLayerPS() {
+            const bool localGrainActive = EFX_TEST_OverrideGrain && EFX_TEST_Grain > 0 && EFX_TEST_GrainAmount > 0.0;
+            const bool localDDActive = EFX_TEST_OverrideDD && ((EFX_TEST_DebandMode > 0 && EFX_TEST_DebandStrength > 0.0) || (EFX_TEST_DitherMode > 0 && EFX_TEST_DitherStrength > 0.0));
+            const bool localPostProcess = localGrainActive || localDDActive;
+        }
+    '''
+    expect(not usrr_local_postprocess_contract_issues(usrr_local_sample, "EFX_TEST"),
+           "USRR preserves reuse when local Grain/DD overrides are functionally inactive")
+    vl_usrr_local_sample = usrr_local_sample.replace(
+        "EFX_TEST_", "EFX_VL_"
+    ).replace(
+        "const bool localPostProcess = localGrainActive || localDDActive;",
+        "const bool localCAActive = EFX_VL_OverrideCA && EFX_VL_CA != 0 && EFX_VL_CAStrength > 0.0; const bool localPostProcess = localGrainActive || localDDActive || localCAActive;"
+    )
+    expect(not usrr_local_postprocess_contract_issues(vl_usrr_local_sample, "EFX_VL", True),
+           "Virtual Lights retains the active local CA exclusion")
 
     pool_sample = r'''
         texture2D TEST_Scratch < pooled = true; >
