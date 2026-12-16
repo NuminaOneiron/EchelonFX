@@ -30,6 +30,7 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 
 #include "../Core/EchelonFX_RayTracing.fxh"
@@ -107,6 +108,29 @@ sampler2D EFX_SSGI_TemporalPoint
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
+
+// Reduced-resolution estimator targets. These are frame-local scratch; the
+// full-resolution EFX_SSGI_Temporal target remains the sole handoff consumed
+// by the existing history, normal, USRR and composite stages.
+texture2D EFX_SSGI_HalfDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSGI_HalfDepthGuidePoint
+{ Texture = EFX_SSGI_HalfDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_SSGI_QuarterDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSGI_QuarterDepthGuidePoint
+{ Texture = EFX_SSGI_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_SSGI_TemporalHalf < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSGI_TemporalHalfPoint
+{ Texture = EFX_SSGI_TemporalHalf; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_SSGI_TemporalQuarter < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSGI_TemporalQuarterPoint
+{ Texture = EFX_SSGI_TemporalQuarter; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 texture2D EFX_SSGI_History < pooled = false; >
 {
     Width = BUFFER_WIDTH;
@@ -191,6 +215,18 @@ uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality."; > = 1;
+
+
+// Internal estimator resolution is independent of Quality. Only the expensive
+// GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
+// data, USRR and final composite remain full resolution.
+uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the indirect-light estimator. Half uses half\n"
+        "width and height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores the estimate to full\n"
+        "resolution before temporal history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Blend strength of the indirect lighting layer (the\n"
@@ -1111,7 +1147,7 @@ float4 EFX_SSGI_ResolveGatherRadiance(float2 previousUV,
 // 6 hands its intermediates through the same payload slots, and the composite
 // pass renders them directly.
 // ---------------------------------------------------------------------------
-float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
 {
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -2113,7 +2149,9 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
             : float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF))
         : indirect;
     return float4(payload, region);
+
 }
+
 
 // ---------------------------------------------------------------------------
 // Composite pass: reconstructs the raw layer from the stored payload
@@ -2123,6 +2161,124 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 // compositor. A zero payload and zero region factor (the neutral contract)
 // reconstruct the source bit-exactly in every blend mode.
 // ---------------------------------------------------------------------------
+
+// Resolve local/Framework resolution once per pass invocation. Older Framework
+// publishers leave texel 8.y at zero, which is the Full-resolution fallback.
+int EFX_SSGI_ResolvedResolution()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    const float4 fw8 = EFX_Kernel_Texel(8);
+    return EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y);
+}
+
+// The guide selects the nearest visible source sample in each coarse footprint.
+// G/B store that source sample's offset from the coarse pixel center in full-res
+// pixel units; A stores the footprint depth range for edge-aware reconstruction.
+float4 EFX_SSGI_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+        return float4(1.0, 0.0, 0.0, 1.0);
+
+    const float2 px = ReShade::PixelSize;
+    const float2 o = px * 0.5;
+    const float2 offsets[4] = {
+        float2(-o.x, -o.y), float2(o.x, -o.y),
+        float2(-o.x, o.y), float2(o.x, o.y)
+    };
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int i = 0; i < 4; ++i)
+    {
+        const float depth = EFX_SampleDepth(EFX_ClampUV(uv + offsets[i]));
+        maximumDepth = max(maximumDepth, depth);
+        if (depth < minimumDepth)
+        {
+            minimumDepth = depth;
+            representativeOffset = offsets[i] / px;
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
+
+float4 EFX_SSGI_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+        return float4(1.0, 0.0, 0.0, 1.0);
+
+    const float2 px = ReShade::PixelSize;
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            const float2 offsetPixels = float2((float)x - 1.5, (float)y - 1.5);
+            const float2 offset = offsetPixels * px;
+            const float depth = EFX_SampleDepth(EFX_ClampUV(uv + offset));
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = offsetPixels;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
+
+// Coarse estimator passes evaluate only one representative receiver per
+// footprint. The estimate is still reconstructed to a full-resolution target
+// before any persistent history or reservoir stage consumes it.
+float4 EFX_SSGI_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+        return 0.0.xxxx;
+    const float4 guide = tex2Dlod(EFX_SSGI_HalfDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    return EFX_SSGI_EstimateCore(samplePos, sampleUV);
+}
+
+float4 EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+        return 0.0.xxxx;
+    const float4 guide = tex2Dlod(EFX_SSGI_QuarterDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    return EFX_SSGI_EstimateCore(samplePos, sampleUV);
+}
+
+// Full-resolution publication. Full mode evaluates the original estimator
+// unchanged; reduced modes lift the coarse RGBA payload using its matching
+// representative-depth guide. The alpha/region lane is reconstructed with the
+// radiance so the existing region gates and USRR eligibility remain coherent.
+float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    const int resolution = EFX_SSGI_ResolvedResolution();
+    if (resolution == EFX_KERNEL_RESOLUTION_FULL)
+        return EFX_SSGI_EstimateCore(pos, uv);
+
+    const float receiverDepth = EFX_SampleDepth(uv);
+    if (resolution == EFX_KERNEL_RESOLUTION_HALF)
+    {
+        const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
+                                              (BUFFER_HEIGHT + 1) / 2));
+        return EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+            EFX_SSGI_TemporalHalfPoint, EFX_SSGI_HalfDepthGuidePoint,
+            coarseTexel, 0.02);
+    }
+
+    const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
+                                          (BUFFER_HEIGHT + 3) / 4));
+    return EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+        EFX_SSGI_TemporalQuarterPoint, EFX_SSGI_QuarterDepthGuidePoint,
+        coarseTexel, 0.02);
+}
+
 float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 src = EFX_SampleColor(uv);
@@ -2690,11 +2846,15 @@ technique EchelonFX_GlobalIllumination <
         "geometry. Temporal ray modes require the Framework Motion\n"
         "Vectors provider and reject invalid or stale history.\n"
         "Optional SSIL shares a quality-tier march-sample budget with RT.\n";
-    ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Global Illumination\0Resolution\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSGIEnvironmentOpenness { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EnvironmentOpennessPS; RenderTarget = EFX_SSGI_EnvironmentState; }
     pass SSGISceneCopy { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; GenerateMipMaps = true; }
+    pass SSGIDownsampleHalf { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_DownsampleDepthHalfPS; RenderTarget = EFX_SSGI_HalfDepthGuide; }
+    pass SSGIDownsampleQuarter { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_DownsampleDepthQuarterPS; RenderTarget = EFX_SSGI_QuarterDepthGuide; }
+    pass SSGIEstimateHalf { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimateHalfPS; RenderTarget = EFX_SSGI_TemporalHalf; }
+    pass SSGIEstimateQuarter { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimateQuarterPS; RenderTarget = EFX_SSGI_TemporalQuarter; }
     pass SSGIEstimate { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EstimatePS; RenderTarget = EFX_SSGI_Temporal; }
     pass SSGIUSRRNormal { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRNormalPS; RenderTarget = EchelonFX_USRR_NormalCurrent; }
     pass SSGIUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
