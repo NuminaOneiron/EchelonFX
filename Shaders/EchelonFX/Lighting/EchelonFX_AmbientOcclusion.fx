@@ -1962,7 +1962,6 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         edgeComplexity, EFX_AO_FrameTimeMs, asTargetMs, asMinRatio), 1);
                     const float hzStepCount = max((float)hzSteps, 1.0);
                     float hzOcclusion = 0.0;
-                    bool hzHit = false;
                     float hzT = 0.0;
                     float2 hzPrevUV = uv;
                     // Loop-invariant: the z slope of the ray in parameter space
@@ -2039,7 +2038,6 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                 float hzW = (1.0 - hzDepthDiff / hzMaxThickness);
                                 hzW = hzW * hzW * pow(saturate(1.0 - hzT), 1.2) * 1.4;
                                 hzOcclusion = saturate(hzOcclusion + hzW);
-                                hzHit = true;
                                 break;
                             }
                         }
