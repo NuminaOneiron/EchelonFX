@@ -324,19 +324,265 @@ jobs:
               throw "Portable EchelonFX tool pair is missing in the commit step."
             }
             $latestCatalog = $latestManifest | ConvertFrom-Json -ErrorAction Stop
-            $catalogToolVersion = [int]$latestCatalog.catalogTool.toolVersion
-            if ($catalogToolVersion -le 0) {
-              throw "Latest branch manifest has an invalid catalogTool.toolVersion."
+            $catalogToolVersion = [int]$latestCatalog.catalogTool.portableExecutable.binaryToolVersion
+            $resizerToolVersion = [int]$latestCatalog.catalogTool.portableTextureResizer.binaryToolVersion
+            if ($catalogToolVersion -le 0 -or $resizerToolVersion -le 0) {
+              throw "Latest branch manifest has an invalid portable tool version."
             }
             $catalogHash = (Get-FileHash $catalogExe -Algorithm SHA256).Hash.ToLowerInvariant()
             $resizerHash = (Get-FileHash $resizerExe -Algorithm SHA256).Hash.ToLowerInvariant()
-            $catalogVersionText = (& $catalogExe --version | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or $catalogVersionText -ne "efx_catalog $catalogToolVersion") {
-              throw "Commit-step portable catalog version mismatch: $catalogVersionText (expected efx_catalog $catalogToolVersion)."
+            if ($catalogHash -notmatch '^[0-9a-f]{64}
+
+            $latestCatalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestResizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestCatalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestResizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestCatalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $latestResizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            foreach ($field in @(
+              @{ Name = "latest portable catalog SHA-256"; Pattern = $latestCatalogHashPattern },
+              @{ Name = "latest portable texture-resizer SHA-256"; Pattern = $latestResizerHashPattern },
+              @{ Name = "latest portable catalog version"; Pattern = $latestCatalogVersionPattern },
+              @{ Name = "latest portable texture-resizer version"; Pattern = $latestResizerVersionPattern },
+              @{ Name = "latest portable catalog rebuild flag"; Pattern = $latestCatalogRebuildPattern },
+              @{ Name = "latest portable texture-resizer rebuild flag"; Pattern = $latestResizerRebuildPattern }
+            )) {
+              if ($field.Pattern.Matches($latestManifest).Count -ne 1) {
+                throw "Expected exactly one $($field.Name) field in the latest effect-catalog.json."
+              }
             }
-            $resizerVersionText = (& $resizerExe --version | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or $resizerVersionText -ne "efx_texresize 3") {
-              throw "Commit-step portable texture-resizer version mismatch: $resizerVersionText."
+            $latestManifest = $latestCatalogHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $catalogHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestResizerHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $resizerHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestCatalogVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [string]$catalogToolVersion
+            }, 1)
+            $latestManifest = $latestResizerVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [string]$resizerToolVersion
+            }, 1)
+            $latestManifest = $latestCatalogRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $latestManifest = $latestResizerRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $null = $latestManifest | ConvertFrom-Json -ErrorAction Stop
+            Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json") -Value $latestManifest -NoNewline -Encoding utf8
+
+            git add -- $paths
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
+            git diff --cached --quiet
+            $diffExitCode = $LASTEXITCODE
+            if ($diffExitCode -eq 0) {
+              Write-Host "Generated EchelonFX assets and portable tools are already current."
+              $pushSucceeded = $true
+              break
+            }
+            if ($diffExitCode -ne 1) {
+              throw "Could not inspect staged EchelonFX generated-artifact changes (git diff exit $diffExitCode)."
+            }
+
+            git commit -m "Regenerate EchelonFX catalogs and portable tools"
+            if ($LASTEXITCODE -ne 0) { throw "Could not commit regenerated EchelonFX assets." }
+
+            git push origin "HEAD:$targetBranch"
+            $pushExitCode = $LASTEXITCODE
+            if ($pushExitCode -eq 0) {
+              $pushSucceeded = $true
+              break
+            }
+            if ($attempt -lt 3) {
+              Write-Host "Branch advanced during push (attempt $attempt); refreshing the ref and re-staging the generated outputs."
+            }
+          }
+          if (-not $pushSucceeded) { throw "Could not synchronize regenerated EchelonFX assets to $targetBranch after 3 attempts." }
+
+      # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
+      # The subsequent full Windows validation exercises its child-process
+      # profiling path for real compiler invocations; restricted outer Job
+      # Objects are handled by the documented direct-launch fallback.
+      - name: Build and self-test native Windows memory profiler
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
+
+      # --- Harness health checks ------------------------------------------
+      - name: Harness selftest
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness doctor
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # --- Full validation sweep vs ci/known-baseline.json -----------------
+      # run-local.* --skip-setup: environment is already prepared above
+      # (selftest and doctor ran as explicit steps). The local runners execute
+      # the EchelonFX source/resource checks, the Cinematic-family contract
+      # audit, and then the full shader-group compiler/permutation sweep.
+      - name: Validate all shader groups vs baseline (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: bash Harness/ci/run-local.sh --skip-setup
+
+      - name: Validate all shader groups vs baseline (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        env:
+          HARNESS_PROFILE_ENTRY_POINTS: '1'
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+ -or $resizerHash -notmatch '^[0-9a-f]{64}
+
+            $latestCatalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestResizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestCatalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestResizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestCatalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $latestResizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            foreach ($field in @(
+              @{ Name = "latest portable catalog SHA-256"; Pattern = $latestCatalogHashPattern },
+              @{ Name = "latest portable texture-resizer SHA-256"; Pattern = $latestResizerHashPattern },
+              @{ Name = "latest portable catalog version"; Pattern = $latestCatalogVersionPattern },
+              @{ Name = "latest portable texture-resizer version"; Pattern = $latestResizerVersionPattern },
+              @{ Name = "latest portable catalog rebuild flag"; Pattern = $latestCatalogRebuildPattern },
+              @{ Name = "latest portable texture-resizer rebuild flag"; Pattern = $latestResizerRebuildPattern }
+            )) {
+              if ($field.Pattern.Matches($latestManifest).Count -ne 1) {
+                throw "Expected exactly one $($field.Name) field in the latest effect-catalog.json."
+              }
+            }
+            $latestManifest = $latestCatalogHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $catalogHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestResizerHashPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + $resizerHash + $match.Groups[2].Value
+            }, 1)
+            $latestManifest = $latestCatalogVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + [string]$catalogToolVersion
+            }, 1)
+            $latestManifest = $latestResizerVersionPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "3"
+            }, 1)
+            $latestManifest = $latestCatalogRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $latestManifest = $latestResizerRebuildPattern.Replace($latestManifest, [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match) return $match.Groups[1].Value + "false"
+            }, 1)
+            $null = $latestManifest | ConvertFrom-Json -ErrorAction Stop
+            Set-Content -Path (Join-Path $env:GITHUB_WORKSPACE "Shaders/EchelonFX/effect-catalog.json") -Value $latestManifest -NoNewline -Encoding utf8
+
+            git add -- $paths
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage regenerated EchelonFX assets." }
+            git diff --cached --quiet
+            $diffExitCode = $LASTEXITCODE
+            if ($diffExitCode -eq 0) {
+              Write-Host "Generated EchelonFX assets and portable tools are already current."
+              $pushSucceeded = $true
+              break
+            }
+            if ($diffExitCode -ne 1) {
+              throw "Could not inspect staged EchelonFX generated-artifact changes (git diff exit $diffExitCode)."
+            }
+
+            git commit -m "Regenerate EchelonFX catalogs and portable tools"
+            if ($LASTEXITCODE -ne 0) { throw "Could not commit regenerated EchelonFX assets." }
+
+            git push origin "HEAD:$targetBranch"
+            $pushExitCode = $LASTEXITCODE
+            if ($pushExitCode -eq 0) {
+              $pushSucceeded = $true
+              break
+            }
+            if ($attempt -lt 3) {
+              Write-Host "Branch advanced during push (attempt $attempt); refreshing the ref and re-staging the generated outputs."
+            }
+          }
+          if (-not $pushSucceeded) { throw "Could not synchronize regenerated EchelonFX assets to $targetBranch after 3 attempts." }
+
+      # Build and self-test the native PROCESS_MEMORY_COUNTERS_EX helper.
+      # The subsequent full Windows validation exercises its child-process
+      # profiling path for real compiler invocations; restricted outer Job
+      # Objects are handled by the documented direct-launch fallback.
+      - name: Build and self-test native Windows memory profiler
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only process-profiler
+          if ($LASTEXITCODE -ne 0) { throw "Native process profiler build/self-test failed: $LASTEXITCODE" }
+
+      # --- Harness health checks ------------------------------------------
+      - name: Harness selftest
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts selftest --no-color
+
+      - name: Harness doctor
+        shell: bash
+        working-directory: Harness
+        run: bun tools/harness/bin/harness.ts doctor --no-color
+
+      # --- Full validation sweep vs ci/known-baseline.json -----------------
+      # run-local.* --skip-setup: environment is already prepared above
+      # (selftest and doctor ran as explicit steps). The local runners execute
+      # the EchelonFX source/resource checks, the Cinematic-family contract
+      # audit, and then the full shader-group compiler/permutation sweep.
+      - name: Validate all shader groups vs baseline (Linux)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: bash Harness/ci/run-local.sh --skip-setup
+
+      - name: Validate all shader groups vs baseline (Windows)
+        if: matrix.os == 'windows-2025'
+        shell: pwsh
+        env:
+          HARNESS_PROFILE_ENTRY_POINTS: '1'
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
+
+      # Upload on success as well as failure: the JSON report contains the
+      # per-compiler durationMs values needed for timing history.
+      - name: Upload reports, compile timings and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            Harness/reports/latest/
+            Harness/reports/history/
+            Harness/reports/baselines/
+            Harness/artifacts/logs/
+            Harness/artifacts/ci/
+            Harness/artifacts/metrics/
+            Harness/artifacts/compiler-output/**/entry-point-profiles/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+) {
+              throw "Commit-step portable tool SHA-256 calculation returned an invalid digest."
             }
 
             $latestCatalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
