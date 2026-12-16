@@ -1246,20 +1246,27 @@ def validate(root: Path) -> dict[str, Any]:
     check("shared 15x1 RGBA16F control texture" in framework_policy_notes
           and "shared 13x1 RGBA16F control texture" not in framework_policy_notes
           and "shared 10x1 RGBA16F control texture" not in framework_policy_notes
-          and "shared 12x1 RGBA16F control texture" not in framework_policy_notes,
-          "Framework resource-policy notes must describe the current 15x1 control texture, not an obsolete layout")
+          and "shared 12x1 RGBA16F control texture" not in framework_policy_notes
+          and "EFX_Framework_Resolution" in framework_policy_notes
+          and "texel 8.y" in framework_policy_notes,
+          "Framework resource-policy notes must describe the 15x1 layout and the new texel 8.y Resolution publication")
     framework_effect = next((entry for entry in effects
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_effect_notes = framework_effect.get("notes", "") if isinstance(framework_effect, dict) else ""
     motion_group_contract = catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("motionVectorsGroup", {})
+    framework_control_resource = next((item for item in framework_policy.get("textures", [])
+                                        if isinstance(item, dict) and item.get("name") == "EchelonFX_FrameworkControls"), {})
     check("15x1 RGBA16F control texture" in framework_effect_notes
           and "13x1 RGBA16F control texture" not in framework_effect_notes
           and "12x1 RGBA16F control texture" not in framework_effect_notes
           and "thirteen pixels" not in framework_effect_notes.lower()
+          and "EFX_Framework_Resolution" in framework_effect_notes
+          and "texel 8.y" in framework_effect_notes
           and "15x1 texture dimensions are unchanged" in motion_group_contract.get("controlTexel", "")
           and "texel 8.y" in motion_group_contract.get("controlTexel", "")
-          and motion_group_contract.get("position") == "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
-          "effect-catalog Framework notes and Motion Vectors metadata must describe the unchanged 15x1 dimensions, texel 8.y resolution field, and eighth group position")
+          and motion_group_contract.get("position") == "eighth framework group (between Adaptive Sampling and Radiance Reservoir)"
+          and "texel 8.y" in framework_control_resource.get("notes", ""),
+          "effect-catalog and resource-policy Framework metadata must describe the unchanged 15x1 dimensions, texel 8.y Resolution field, and updated group order")
     dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
     blue_noise_semantics = dither_contract.get("Blue Noise", "")
     check("blue-noise-inspired" in blue_noise_semantics
@@ -3122,6 +3129,41 @@ def validate(root: Path) -> dict[str, Any]:
     renderer_only = set(performance_contract.get("rendererOnlyFeatures", []))
     check({"hardware VRS", "true renderer MRS", "game-level DRS", "VRR", "DRR", "game geometry occlusion culling"}.issubset(renderer_only), "catalog must keep driver/renderer/display features explicitly outside ordinary FX")
     resource_performance = policy.get("performancePolicies", {})
+    resolution_policy = resource_performance.get("internalResolutionScaling", {})
+    resolution_examples = resource_performance.get("effectLocalMultiResolution", {})
+    resolution_contract = catalog.get("sharedContracts", {}).get("resolutionScaling", {})
+    expected_resolution_effects = [
+        "EchelonFX_AmbientOcclusion",
+        "EchelonFX_GlobalIllumination",
+    ]
+    check(resolution_policy.get("modes") == ["Full", "Half", "Quarter"]
+          and resolution_policy.get("frameworkSelector") == "EFX_Framework_Resolution"
+          and resolution_policy.get("frameworkControl") == "EchelonFX_FrameworkControls texel 8.y"
+          and resolution_policy.get("localResolver") == "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh"
+          and resolution_policy.get("implementedEffects") == expected_resolution_effects
+          and resolution_policy.get("default") == "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
+          "resource policy must define the Full/Half/Quarter selector, Framework channel, Global fallback and exactly the current AO/GI consumers")
+    check(resolution_policy.get("pixelCount") == {"Full": 1.0, "Half": 0.25, "Quarter": 0.0625}
+          and resolution_policy.get("dimensionRounding") == "ceil division; minimum dimension 1"
+          and resolution_policy.get("fullResolutionContracts") == [
+              "final contribution reconstruction", "receiver depth validation",
+              "receiver normal/bent-normal publication", "persistent temporal histories",
+              "USRR current/resolve/history surfaces", "regional compositing and local post-processing"
+          ],
+          "resource policy must pin the pixel-count and ceil-dimension semantics and preserve all full-resolution handoff/history contracts")
+    check(resolution_examples.get("examples") == performance_contract.get("effectLocalMultiResolutionExamples")
+          and resolution_examples.get("isHardwareMRS") is False
+          and resolution_examples.get("textureDimensionsRuntimeConfigurableByFxUniform") is False
+          and all(effect in resolution_examples.get("examples", []) for effect in expected_resolution_effects)
+          and "fixed in texture declarations" in resolution_examples.get("notes", ""),
+          "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
+    check(resolution_contract.get("modes") == resolution_policy.get("modes")
+          and resolution_contract.get("frameworkSelector") == resolution_policy.get("frameworkSelector")
+          and resolution_contract.get("frameworkControlTexel") == resolution_policy.get("frameworkControl")
+          and resolution_contract.get("localResolver") == resolution_policy.get("localResolver")
+          and resolution_contract.get("default") == resolution_policy.get("default")
+          and resolution_contract.get("nonGoals") == resolution_policy.get("notImplementedAs"),
+          "effect-catalog and resource-policy resolution-scaling contracts must remain synchronized")
     check(resource_performance.get("adaptiveSampling", {}).get("allocatesPrivateTextures") is False, "resource policy must confirm adaptive sampling allocates no private texture")
     check(resource_performance.get("adaptiveSampling", {}).get("changesBackbufferResolution") is False and resource_performance.get("adaptiveSampling", {}).get("dynamicVrs") is False, "resource policy must not claim FX can change backbuffer resolution or hardware VRS")
     seen_techniques: dict[str, str] = {}
