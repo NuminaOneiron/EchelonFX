@@ -51,7 +51,7 @@ harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit pins the lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The Cinematic-family audit pins the four cinematic technique graphs, UI/control coverage, quality tiers, regional override scope, temporal reuse and resource lifetimes. Run both audit scripts directly with Python as shown above; the shell and PowerShell local CI runners execute both audits automatically. Resource audits are static estimates, not VRAM profilers.
+EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit pins the lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The Cinematic-family audit pins the four cinematic technique graphs, UI/control coverage, shared Framework quality contract, implementation quality tiers, regional override scope, Adaptive Lens ambient-dirt early-outs, temporal reuse and resource lifetimes. Run both audit scripts directly with Python as shown above; the shell and PowerShell local CI runners execute both audits automatically. Resource audits are static estimates, not VRAM profilers.
 
 ## Backups
 
