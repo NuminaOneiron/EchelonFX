@@ -27,6 +27,7 @@ RT_IMPLEMENTATIONS = [
     "Volumetric Path Tracing",
 ]
 RT_STABLE_IDS = {0: 0, 1: 1, 2: 2, 3: 4, 4: 3}
+CA_STABLE_IDS = {0: 0, 1: 1, 2: 2, 3: 5, 4: 3, 5: 4}
 
 # Zero-based, inclusive technique-pass lifetimes. Intervals span from the
 # first pass that writes or reads persistent input to the final same-frame
@@ -81,11 +82,12 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "EFX_DOF_Quality": QUALITY,
             "EFX_DOF_CA": [
                 "None", "RGB Shift", "Radial Zoom",
-                "Spectral Dispersion", "Spectral Fringe", "Lens Profile",
+                "Lens Profile", "Spectral Dispersion", "Spectral Fringe",
             ],
         },
         "prefix": "EFX_DOF_",
         "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
+        "ca_map": "EFX_DOF_CA_Stable",
         "profiles": {
             "Performance": {"tapCount": 5},
             "Balanced": {"tapCount": 9},
@@ -945,6 +947,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and function_position >= 0
                 and macro_position > function_position,
                 f"{name}: RT selector must preserve saved-preset IDs and apply the UI-to-internal mapping before later dispatch code",
+            )
+
+        if spec.get("ca_map"):
+            mapping_function = f"int {spec['ca_map']}()"
+            mapping_macro = f"#define {prefix}CA {spec['ca_map']}()"
+            function_position = code.find(mapping_function)
+            macro_position = code.find(mapping_macro)
+            check(
+                stable_mapping(source, spec["ca_map"]) == CA_STABLE_IDS
+                and function_position >= 0
+                and macro_position > function_position,
+                f"{name}: CA selector must preserve saved-preset IDs and map them to the shared CA implementation order",
             )
 
     kernel_path = base / "Core" / "EchelonFX_Kernel.fxh"
