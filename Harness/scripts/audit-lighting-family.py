@@ -808,9 +808,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Adaptive Sampling override-off must inherit the Framework policy with Fixed Quality fallback",
     )
 
-    ao_bus = re.sub(r"\\s+", " ", header_source["rayTracingAOBus"])
+    ao_bus = re.sub(r"\s+", " ", header_source["rayTracingAOBus"])
     ao_source = re.sub(
-        r"\\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", ""))
+        r"\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", ""))
     )
     check(
         "abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25" in ao_bus
