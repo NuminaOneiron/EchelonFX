@@ -73,33 +73,10 @@ sampler2D EFX_Fog_USRR_HistoryMetaPoint
 //    the Volumetric Dust effect's element groups use)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Distance Fog\0Homogeneous Fog\0Depth Band Fog\0Scattered Fog\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*              EchelonFX | Volumetric Fog              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Uses four technically distinct density models.       *\n"
-        "* Ray-traced lighting is a separate additive layer.     *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Distance Fog: Uses exponential extinction over    *\n"
-        "*    linearized scene depth.                           *\n"
-        "* 2. Homogeneous Fog: Applies a uniform volume-density *\n"
-        "*    response.                                         *\n"
-        "* 3. Depth Band Fog: Restricts fog to a soft selected  *\n"
-        "*    depth interval.                                   *\n"
-        "* 4. Scattered Fog: Adds a depth-gated gather from     *\n"
-        "*    bright scene regions.                             *\n"
-        "* Ray Tracing uses a separate Implementation selector. *\n"
-        "* Configure ray methods in the Ray Tracing group.      *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Requires usable game depth to place fog relative to  *\n"
-        "* scene geometry. Higher ray and step budgets increase *\n"
-        "* sampling cost.                                       *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Four density models progress from exponential distance\n"
+        "extinction to depth-banded and scattered fog. Ray-traced\n"
+        "lighting is configured separately in the Ray Tracing\n"
+        "group. Requires usable game depth.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Processing fidelity. Scattered Fog scales its spiral\n"
