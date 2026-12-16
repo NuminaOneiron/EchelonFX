@@ -1256,8 +1256,10 @@ def validate(root: Path) -> dict[str, Any]:
           and "13x1 RGBA16F control texture" not in framework_effect_notes
           and "12x1 RGBA16F control texture" not in framework_effect_notes
           and "thirteen pixels" not in framework_effect_notes.lower()
-          and "15x1 control layout is unchanged" in motion_group_contract.get("controlTexel", ""),
-          "effect-catalog Framework notes and Motion Vectors group metadata must use the live 15x1 control layout")
+          and "15x1 texture dimensions are unchanged" in motion_group_contract.get("controlTexel", "")
+          and "texel 8.y" in motion_group_contract.get("controlTexel", "")
+          and motion_group_contract.get("position") == "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
+          "effect-catalog Framework notes and Motion Vectors metadata must describe the unchanged 15x1 dimensions, texel 8.y resolution field, and eighth group position")
     dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
     blue_noise_semantics = dither_contract.get("Blue Noise", "")
     check("blue-noise-inspired" in blue_noise_semantics
