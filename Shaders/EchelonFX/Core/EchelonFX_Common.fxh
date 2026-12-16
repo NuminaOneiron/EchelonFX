@@ -383,17 +383,11 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
 //   Ordered    - deterministic 8x8 Bayer matrix via the compact recursive
 //                construction (textbook clustered-dot ordered dither; stable
 //                spatial grid, no temporal component, no texture fetch).
-//   Blue Noise - the framework-shared original high-pass-ranked dither tile
-//                (Textures/EchelonFX/EFX_BlueNoise64.png, first produced for
-//                the HDR & Film Color effect's output dither and promoted to
-//                the framework-wide system), point-sampled and tiled, which
-//                is intended to produce a blue-noise-like high-pass spatial error pattern (not a spectrally certified STBP set).
-//                Both patterns are deterministic per pixel with no temporal
-//                term. A white-noise hash mode was evaluated and rejected:
-//                its unstructured spatial pattern was not selected and a temporal term would
-//                introduce the flicker this system must avoid; an Interleaved
-//                Gradient Noise stand-in was also evaluated and superseded by
-//                the in-project tile (no texture-free compromise is needed).
+//   Blue Noise - a framework-shared, high-pass-ranked 64x64 tile
+//                sampled with point filtering and repeated across the frame.
+//                It is blue-noise-like, not a spectrally certified STBP set.
+//                Both patterns are deterministic per pixel and have no
+//                temporal component.
 //
 // Amplitudes are computed from the RESOLVED output bit depth (EFX_Dither_LSB),
 // never from fixed offsets; Auto resolves through ReShade's documented
@@ -636,9 +630,6 @@ float EFX_Dither_Bayer8(float2 pixelPos)
     float2 a2 = 0.5 * a4;
     return (EFX_Dither_Bayer2(a2) * 0.25 + EFX_Dither_Bayer2(a4)) * 0.25 + EFX_Dither_Bayer2(a8);
 }
-
-// Interleaved Gradient Noise evaluated and superseded: the framework's Blue
-// Noise mode samples the shared original tile instead (see the sampler above).
 
 // Dither pattern for the selected mode (1 Ordered, 2 Blue Noise). The tile
 // mode returns the full R8 range [0,1] (the decoded texel 255 reads exactly
