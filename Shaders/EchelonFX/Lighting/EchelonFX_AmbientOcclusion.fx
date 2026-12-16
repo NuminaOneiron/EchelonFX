@@ -857,22 +857,10 @@ float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
     return saturate(shadow);
 }
 
-// Tier 2 wiring: the shared view-space screen-shadow march core
-// (EFX_RT_ScreenShadowMarch + EFX_RT_ShellBlocker, the SIGMA/RTGI lineage)
-// behind the opt-in Shadow March Core selector. The mapping keeps every
-
-// converts into the view-space lateral direction through the shared camera
-// model's tangents (dx*tanH, -dy*tanV - the exact axis law of
-// EFX_RT_ViewToUV, so the march tracks the same screen line), the Shadow
-// Distance dial converts to the view-space reach that covers the same
-// screen span at the receiver depth (the suite's view-relative footprint
-// law, scaled by the shared Ray Length multiplier like every RT consumer),
-// and the stride sampling phase comes from the shared dither (the
-// interleaved-gradient hash, or the opt-in blue-noise rank/offset pair).
-// The resolved term is the shared march's penetration-based soft
-// transmittance blended toward fully-unshadowed by the Shadow Strength
-
-// product-form transmittance).
+// Optional view-space shadow march. It maps the screen-space direction
+// through the shared camera tangents, converts the requested UV reach to
+// receiver-relative view distance, and uses the selected shared jitter phase.
+// The default UV march remains unchanged unless this alternate core is selected.
 // Shared AO camera projection keeps deterministic and ray-traced
 // reconstruction on the same FOV source. The Framework publishes vertical
 // FOV; the axis selector applies to a custom/local FOV.
@@ -898,28 +886,17 @@ float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
                                  float tanV, float tanH, float rayLengthScale)
 {
     float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
-    if (length(dirXY) < 1.0e-4) return 1.0;
-    // Screen direction -> view-space lateral direction (y flips: view +y is
-    // up, texture +y is down; the x/y tangent weights make the view-space
-
-    // along, at every receiver depth).
+    // Normalize the screen-space orientation once. Texture-space Y points
+    // down, so its sign is reversed when mapping into view-space Y.
+    const float directionLength = length(dirXY);
+    if (directionLength < 1.0e-4) return 1.0;
     float3 lightDirection = EFX_SafeNormalize(float3(dirXY.x * tanH, -dirXY.y * tanV, 0.0));
-    // Screen span -> view-space reach: the march must cover the same
-
-    // (UV delta per unit view offset = 1 / (2 * tan * z) per axis). The
-
-    // span regardless of the direction vector's magnitude - the Light
-    // Direction tooltips document "normalized together ... so only the
-    // orientation matters"), so the reach divides the tangent-weighted
-
-    // extra |dirXY| factor, under-covering the documented span at every
-    // non-unit direction (63.6% at the shipped (0.45, -0.45) default, and
-    // collapsing toward zero for small-but-valid magnitudes the >= 1e-4
-    // guard lets through). Unit-length directions are bit-identical (the
-    // division is by exactly 1.0).
+    // Convert the normalized UV reach to view distance at the receiver depth.
+    // Dividing by directionLength keeps the distance independent of the
+    // light-direction vector's magnitude; Ray Length scales it globally.
     float rayLength = EFX_AO_ShadowDistance * 2.0 * max(centerDepth, 0.02)
         * length(float2(dirXY.x * tanH, dirXY.y * tanV))
-        * rcp(max(length(dirXY), EFX_EPSILON)) * rayLengthScale;
+        * rcp(max(directionLength, EFX_EPSILON)) * rayLengthScale;
     // Stride sampling phase: the frame-stable interleaved-gradient hash, or
     // the opt-in blue-noise rank/offset pair (spatially blue-noise,
     // temporally rotated through the tile's 64-frame wrap).
@@ -2081,25 +2058,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                     float primaryFalloff = 0.0;
                     if (march.hit && !march.sky)
                     {
-                        // Distance falloff: the Stochastic, Long-Range and
-                        // Temporal estimators use the squared (1-t)^2 form;
-                        // the Exponential-March variant uses the exponential-AO
-                        // lineage's exp(-normalizedDistance*15) where
-                        // normalizedDistance = hitDistance / depth (the lineage's
-                        // own normalization). march.t is the t-fraction along
-                        // rayLen, so hitDistance ~= march.t * rayLen and
-                        // normalizedDistance = march.t * rayLen / depth; rayLen
-                        // already scales with depth (rayLen = radiusUV * 2 *
-                        // tanV * depth * RayLength), so the depth cancels and
-                        // the normalized distance reduces to march.t * radiusUV
-                        // * 2 * tanV * RayLength - a value around 0.1 at the ray
-                        // end for typical configs, giving exp(-1.5) ~= 0.22 there
-                        // (a mild near-field weight, as the lineage intends).
-
-                        // the normalized distance, which was ~10x too aggressive
-                        // (exp(-15) ~= 3e-7 at the ray end - near-zero
-                        // occlusion for any hit past the first few percent of
-                        // the march).
+                        // Normalize hit distance by receiver depth for the
+                        // exponential implementation. Other implementations
+                        // use a squared end-of-ray fade based on march.t.
                         float normalizedDist = march.t * rayLen / max(centerDepth, 0.02);
                         float falloff = (EFX_AO_RTImplementation == 3)
                             ? exp(-normalizedDist * 15.0)
