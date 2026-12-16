@@ -2909,7 +2909,9 @@ def validate(root: Path) -> dict[str, Any]:
           "Framework depth-probe comments must account for all fifteen publisher slots")
     check(selector_items(framework_source, "EFX_Framework_Resolution") == ["Full", "Half", "Quarter"]
           and re.search(r"uniform\s+int\s+EFX_Framework_Resolution\b[^>]*>\s*=\s*0\s*;", framework_source, re.S) is not None
-          and "float(EFX_Framework_Resolution), 0.0, 0.0" in framework_source,
+          and "float(EFX_Framework_Resolution), 0.0, 0.0" in framework_source
+          and r'ui_category_order = "Quality\0Resolution\0Blending' in framework_source
+          and 'ui_category = "Resolution"' in framework_source,
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
     check("int EFX_Kernel_Resolution(int localResolution" in kernel_source
           and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
@@ -5317,7 +5319,11 @@ def validate(root: Path) -> dict[str, Any]:
             check(selector_items(src, "EFX_AO_Resolution") == ["Full", "Half", "Quarter", "Global"]
                   and re.search(r"uniform\s+int\s+EFX_AO_Resolution\b[^>]*>\s*=\s*3\s*;", src, re.S) is not None,
                   f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
-            check("EFX_AO_ResolvedResolution()" in src
+
+            check("texture2D EFX_SSGI_Temporal < pooled = true; >" in src
+                  and "texture2D EFX_SSGI_History < pooled = false; >" in src
+                  and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in src,
+                  f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")            check("EFX_AO_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y)" in src
                   and "EFX_BilateralUpsampleRGBA(" in src
                   and "EFX_AO_BilateralUpsampleBent(" in src
