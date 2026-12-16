@@ -741,6 +741,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "quality": "Core/EchelonFX_QualityScaling.fxh",
         "lightShaft": "Core/EchelonFX_LightShaftCore.fxh",
         "highlight": "Core/EchelonFX_HighlightCore.fxh",
+        "rayTracingEstimators": "Core/EchelonFX_RayTracingEstimators.fxh",
     }
     header_source: dict[str, str] = {}
     for key, relative in headers.items():
@@ -780,6 +781,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0" in header_source["adaptive"],
         "Adaptive Sampling override-off must inherit the Framework policy with Fixed Quality fallback",
+    )
+
+    march_source = header_source["rayTracingEstimators"]
+    march_start = march_source.find("EFX_RT_MarchResult EFX_RT_MarchView(")
+    march_body = extract_braced_body(march_source, march_start) if march_start >= 0 else ""
+    exponential_init = march_body.find("growthI = EFX_RT_EXP_STRIDE_GROWTH;")
+    exponential_t = march_body.find(
+        "t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);"
+    )
+    exponential_advance = march_body.find("growthI *= EFX_RT_EXP_STRIDE_GROWTH;")
+    check(
+        "growthSteps = pow(EFX_RT_EXP_STRIDE_GROWTH, (float)steps);" in march_body
+        and exponential_init >= 0
+        and exponential_t > exponential_init
+        and exponential_advance > exponential_t
+        and march_body.count("growthI *= EFX_RT_EXP_STRIDE_GROWTH;") == 1,
+        "exponential march stride must initialize at g, sample g^i / (g^N - 1), and advance once after each sample so the final point is t=1",
     )
 
     try:
@@ -1102,6 +1120,19 @@ def self_test() -> int:
     dead_store_issues = dead_scalar_store_issues(dead_store_sample)
     expect(len(dead_store_issues) == 1 and "unusedHit" in dead_store_issues[0],
            "dead-store audit catches an assigned-but-never-read scalar without flagging a live value")
+
+    growth = 1.35
+    growth_denominator = max(growth ** 4 - 1.0, 1.0e-4)
+    exponential_positions = []
+    for _ in range(4):
+        exponential_positions.append((growth - 1.0) / growth_denominator)
+        growth *= 1.35
+    expect(
+        exponential_positions[0] > 0.0
+        and all(b > a for a, b in zip(exponential_positions, exponential_positions[1:]))
+        and abs(exponential_positions[-1] - 1.0) < 1.0e-9,
+        "exponential stride sequence is monotone and its final sample reaches the full ray endpoint",
+    )
     for presence, visibility in ((0.2, 0.05), (0.65, 0.3), (1.0, 0.8)):
         region, opacity = 0.37, 0.82
         normal_ca_weight = (presence + visibility) * region * opacity
