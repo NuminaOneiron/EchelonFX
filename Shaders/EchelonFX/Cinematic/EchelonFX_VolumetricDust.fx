@@ -72,30 +72,9 @@ sampler2D EFX_Dust_USRR_HistoryMetaPoint
 //    scene-aware responses both elements read)
 // ===========================================================================
 uniform int EFX_Dust_Implementation < ui_category = "Volumetric Dust"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Dust Haze\0Dust Motes\0Haze + Motes (Composite)\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*             EchelonFX | Volumetric Dust              *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Renders depth-aware dust haze and animated motes,    *\n"
-        "* with optional volumetric light scattering.           *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Dust Haze: Renders a depth-aware volumetric haze  *\n"
-        "*    field.                                            *\n"
-        "* 2. Dust Motes: Renders animated particles with       *\n"
-        "*    per-cell lifetime and motion.                     *\n"
-        "* 3. Haze + Motes (Composite): Evaluates haze and      *\n"
-        "*    motes in one shared volume march.                 *\n"
-        "* Ray Tracing uses a separate Implementation selector. *\n"
-        "* Configure ray methods in the Ray Tracing group.      *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Depth-aware placement requires usable game depth.    *\n"
-        "* Volumetric lighting adds sampling cost.              *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Choose haze, animated motes, or both in one shared\n"
+        "volume march. Ray-traced lighting is configured separately\n"
+        "in the Ray Tracing group. Requires usable game depth.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Base volume-march quality is 8/12/16/20 steps. When motes are\n"
