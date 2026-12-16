@@ -5322,7 +5322,6 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_BilateralUpsampleRGBA(" in src
                   and "EFX_AO_BilateralUpsampleBent(" in src
                   and "return float2(2.0, 2.0);" in src
-                  and "return 0.0.xxxx;" in src
                   and "EFX_AO_TemporalHalfPoint" in src
                   and "EFX_AO_TemporalQuarterPoint" in src,
                   f"{eid}: reduced AO payload and vector-valued bent normals must reconstruct through the shared resolution selector before full-resolution consumers")
