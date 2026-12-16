@@ -154,14 +154,10 @@ float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
         return (c00 * weights.x + c10 * weights.y
               + c01 * weights.z + c11 * weights.w) / weightSum;
 
-    // Keep the fallback deterministic and choose the most depth-compatible
-    // footprint rather than blending unrelated foreground/background payloads.
-    if (weights.y >= weights.x && weights.y >= weights.z && weights.y >= weights.w)
-        return c10;
-    if (weights.z >= weights.x && weights.z >= weights.y && weights.z >= weights.w)
-        return c01;
-    if (weights.w >= weights.x && weights.w >= weights.y && weights.w >= weights.z)
-        return c11;
-    return c00;
+    // No compatible support means a disocclusion or a coarse footprint
+    // that straddles unrelated surfaces. Return the neutral payload (including
+    // zero coverage) rather than leaking the strongest foreground/background
+    // sample into a receiver that failed the depth/range tests.
+    return 0.0.xxxx;
 }
 
