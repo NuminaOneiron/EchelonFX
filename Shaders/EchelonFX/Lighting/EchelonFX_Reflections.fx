@@ -1092,7 +1092,7 @@ static const float SSR_CONSERVATIVE_SKY_DEPTH                = 0.999;  // fSkyDe
 static const float3 SSR_CONSERVATIVE_PREFERRED_ORIENTATION   = float3(0.0, 0.89442719, -0.4472136); // normalize(0, up, toward-camera)
 static const float SSR_CONSERVATIVE_JITTER_SCALE             = 0.12;   // shared-Roughness approximation
 static const int   SSR_CONSERVATIVE_STEP_BUDGET_MULTIPLIER   = 2;      // step < maxSteps * 2
-static const int   SSR_CONSERVATIVE_LOOP_GUARD               = 1024;   // 2 * the 512-stride top budget
+static const int   SSR_CONSERVATIVE_LOOP_GUARD               = 1024;   // Absolute safety cap for the runtime-derived march budget.
 // The suite's shared Roughness default, the baseline the mirror-only lineages
 // (Adaptive Thickness, Linear Trace, Exponential, Conservative DDA) compensate
 // so their shipped state reproduces each reference's pure mirror.
@@ -2694,13 +2694,18 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     float maxDist = sqrt((float)BUFFER_WIDTH * (float)BUFFER_WIDTH +
                          (float)BUFFER_HEIGHT * (float)BUFFER_HEIGHT) * s.rayLengthScale;
     int maxSteps = s.maxSteps;
+    // Derive the loop bound from the selected ray budget instead of exposing
+    // the compiler to a fixed 1024-iteration loop. The cap and the step guard
+    // preserve the previous maximum traversal budget for every quality tier.
+    int maxIterations = min(maxSteps * SSR_CONSERVATIVE_STEP_BUDGET_MULTIPLIER + 1,
+                            SSR_CONSERVATIVE_LOOP_GUARD);
     float dist = 0.0;
     int step = -1;
     bool hitFound = false;
     float2 hitUV = s.uv;
     float3 hitWp = 0.0.xxx;
 
-    [loop] for (int guard = 0; guard < SSR_CONSERVATIVE_LOOP_GUARD; guard++)
+    [loop] for (int guard = 0; guard < maxIterations; guard++)
     {
         if (step >= maxSteps * SSR_CONSERVATIVE_STEP_BUDGET_MULTIPLIER || dist >= maxDist) break;
         step++;
