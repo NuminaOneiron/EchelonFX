@@ -1508,19 +1508,11 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // Oklab distance attenuation (the uber-RT lineage):
                         // divide the Oklab lightness channel by a distance-
                         // dependent factor for a perceptually uniform falloff.
-                        // Coefficient note: the divisor's distance term is
-                        // (coefficient - 1) * t, so attenuation engages only
-
-                        // pow(s, 8) * 30 curve stayed below 1 across the lower
-                        // two-thirds of the slider (s <~ 0.65) and those steps
-                        // did nothing. The remapped coefficient 1 + 29 * s^8
-                        // keeps both anchors (no attenuation at 0 - the
-                        // control stays off there - and the same coefficient
-                        // 30 at the maximum) and rises monotonically from the
-
-                        // upper range it reads at most one coefficient unit
-                        // (3% of the maximum) above the old curve, converging
-                        // exactly at the maximum.
+                        // The eighth-power curve remains subtle at low
+                        // settings and rises smoothly toward 30. The divisor
+                        // is 1 + (coefficient - 1) * hitDistance: it remains
+                        // neutral at control zero and reaches its maximum at
+                        // the far end of the ray.
                         float oklCoeff = 1.0 + 29.0 * pow(max(EFX_SSGI_OklabDistance, 0.0), 8.0);
                         float3 okl = EFX_RT_RGBtoOKL(hitColor);
                         okl.x /= max(1.0, oklCoeff * march.t + 1.0 - march.t);
