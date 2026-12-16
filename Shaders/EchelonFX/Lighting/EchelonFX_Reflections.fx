@@ -2705,8 +2705,12 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
     float2 hitUV = s.uv;
     float3 hitWp = 0.0.xxx;
 
-    [loop] for (int guard = 0; guard < maxIterations; guard++)
+    int guard = 0;
+    [loop] while (guard < maxIterations)
     {
+        // Explicit while avoids the FXC/ReShade for-loop lowering path while
+        // preserving the original bounded iteration count.
+        guard++;
         if (step >= maxSteps * SSR_CONSERVATIVE_STEP_BUDGET_MULTIPLIER || dist >= maxDist) break;
         step++;
         if (step > maxSteps) incrementVector *= SSR_CONSERVATIVE_STEP_GROWTH;
@@ -2729,7 +2733,11 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
         // minimum depth cannot intersect geometry in that tile. Advance only
         // to the exact projective cell boundary (or the first possible depth
         // crossing), then test candidate cells at finer levels.
-        [unroll] for (int mip = 5; mip >= 0; --mip)
+        // Keep the six-level hierarchy as flow control. Unrolling this
+        // texture-heavy scan inside the ray loop multiplies the generated
+        // instruction body and can make FXC fail its loop-expansion limit.
+        int mip = 5;
+        [loop] while (mip >= 0)
         {
             float minimumDepth = EFX_SSR_HiZDepth(screen.xy, mip);
             if (screen.z < minimumDepth)
@@ -2789,6 +2797,8 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                             * SSR_CONSERVATIVE_THICKNESS_SCALE
                             * (SSR_CONSERVATIVE_THICKNESS_DEPTH_BIAS + sceneDepth) * s.thicknessScale;
             }
+
+            mip--;
         }
 
         if (terminateByHiZ) break;
