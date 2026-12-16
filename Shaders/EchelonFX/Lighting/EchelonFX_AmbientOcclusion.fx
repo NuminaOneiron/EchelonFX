@@ -236,13 +236,6 @@ uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Qual
         "at higher GPU cost. Global follows Framework Quality.\n"
         ""; > = 1;
 
-uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the AO estimator. Half uses half width and\n"
-        "height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores AO and bent normals\n"
-        "to full resolution before history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 
 uniform float EFX_AO_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
@@ -450,6 +443,14 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 
 // Shadow Casting group (the screen-space-shadows-lineage directional visibility march; see the
 // scope note in the file header for why it is hosted here under a unique name).
+uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the AO estimator. Half uses half width and\n"
+        "height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores AO and bent normals\n"
+        "to full resolution before history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
+
 uniform bool EFX_AO_Shadows < ui_category = "Shadow Casting"; ui_label = "Enable Screen-Space Shadows"; ui_tooltip =
         "Marches toward a screen-space light direction and darkens\n"
         "pixels occluded in depth, like an inverted god-ray layer.\n"
