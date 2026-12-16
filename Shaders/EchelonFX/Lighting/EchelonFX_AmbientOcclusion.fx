@@ -31,6 +31,7 @@ estimators.
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_QualityScaling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
@@ -105,6 +106,41 @@ sampler2D EFX_AO_TemporalPoint
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
+
+
+// Reduced-resolution estimator targets. The final Temporal and BentNormals
+// buses remain full resolution; only estimator evaluation and its guide data
+// use the selected coarse grid. Coarse payload and bent-normal surfaces are
+// frame-local scratch and are safe for pooling within this technique.
+texture2D EFX_AO_HalfDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_AO_HalfDepthGuidePoint
+{ Texture = EFX_AO_HalfDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_AO_QuarterDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_AO_QuarterDepthGuidePoint
+{ Texture = EFX_AO_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_AO_TemporalHalf < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RG16F; };
+sampler2D EFX_AO_TemporalHalfPoint
+{ Texture = EFX_AO_TemporalHalf; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_AO_TemporalQuarter < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RG16F; };
+sampler2D EFX_AO_TemporalQuarterPoint
+{ Texture = EFX_AO_TemporalQuarter; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_AO_BentNormalsHalf < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RG16F; };
+sampler2D EFX_AO_BentNormalsHalfPoint
+{ Texture = EFX_AO_BentNormalsHalf; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
+texture2D EFX_AO_BentNormalsQuarter < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RG16F; };
+sampler2D EFX_AO_BentNormalsQuarterPoint
+{ Texture = EFX_AO_BentNormalsQuarter; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 // The persistent history is the shared EchelonFX_AOHistory texture
 // declared once in EchelonFX_RayTracing.fxh (RG16F: R = accumulated
 // occlusion, G = exact frame tag): sharing the declaration lets the
@@ -199,6 +235,15 @@ uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Qual
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality.\n"
         ""; > = 1;
+
+uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the AO estimator. Half uses half width and\n"
+        "height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores AO and bent normals\n"
+        "to full resolution before history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
+
 
 uniform float EFX_AO_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Maximum ambient occlusion darkening applied through the\n"
@@ -1560,9 +1605,8 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
 // form, which the composite uses verbatim - bit-exact with the single-pass
 // result). The diagnostic view 6 renders the stored slots directly.
 // ---------------------------------------------------------------------------
-void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
-                       out float4 payloadOut : SV_Target0,
-                       out float2 bentOut : SV_Target1)
+void EFX_AO_EstimateCore(float4 pos, float2 uv,
+                             out float4 payloadOut, out float2 bentOut)
 {
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -2624,7 +2668,214 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         ? float4(diagnostic, 0.0)
         : float4(payload, region, 0.0, 0.0);
     bentOut = bentBus;
+
 }
+
+
+// Resolve local/Framework resolution independently of Quality. The shared
+// resolver clamps hand-edited values and returns Full when Framework is absent.
+int EFX_AO_ResolvedResolution()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+    const float4 fw8 = EFX_Kernel_Texel(8);
+    return EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y);
+}
+
+// Downsample full-resolution depth into a representative surface guide.
+// R = nearest depth, G/B = representative source-pixel offset from the coarse
+// center, A = min/max depth range across the source footprint. Integer source
+// coordinates keep partial edge blocks at odd sizes inside the backbuffer.
+float4 EFX_AO_DownsampleDepthHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+        return float4(1.0, 0.0, 0.0, 1.0);
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 2;
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 2; ++y)
+    {
+        [unroll] for (int x = 0; x < 2; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset,
+                  max(maximumDepth - minimumDepth, 0.0));
+}
+
+float4 EFX_AO_DownsampleDepthQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+        return float4(1.0, 0.0, 0.0, 1.0);
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 4;
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset,
+                  max(maximumDepth - minimumDepth, 0.0));
+}
+
+// Coarse estimator wrappers publish both AO payload and octahedral bent
+// normals. The underlying estimator continues to read full-resolution depth,
+// Hi-Z and smoothed-normal guides at the representative receiver coordinate.
+void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                           out float4 payloadOut : SV_Target0,
+                           out float2 bentOut : SV_Target1)
+{
+    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+    {
+        payloadOut = 0.0.xxxx;
+        bentOut = float2(2.0, 2.0);
+        return;
+    }
+    const float4 guide = tex2Dlod(EFX_AO_HalfDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    EFX_AO_EstimateCore(samplePos, sampleUV, payloadOut, bentOut);
+}
+
+void EFX_AO_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                              out float4 payloadOut : SV_Target0,
+                              out float2 bentOut : SV_Target1)
+{
+    if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+    {
+        payloadOut = 0.0.xxxx;
+        bentOut = float2(2.0, 2.0);
+        return;
+    }
+    const float4 guide = tex2Dlod(EFX_AO_QuarterDepthGuidePoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const float2 sampleUV = EFX_ClampUV(uv + guide.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    EFX_AO_EstimateCore(samplePos, sampleUV, payloadOut, bentOut);
+}
+
+// Bent normals are vectors, not colors: decode each valid octahedral sample,
+// depth/range-weight the vectors, normalize, then re-encode the result.
+float2 EFX_AO_BilateralUpsampleBent(float2 uv, float receiverDepth,
+                                    sampler2D coarseBentPoint,
+                                    sampler2D coarseGuidePoint,
+                                    float2 coarseTexel, float depthThreshold)
+{
+    const float2 texelUV = uv / max(coarseTexel, EFX_EPSILON.xx) - 0.5;
+    const float2 lower = floor(texelUV);
+    const float2 f = frac(texelUV);
+    const float2 baseUV = (lower + 0.5) * coarseTexel;
+    const float2 uv00 = EFX_ClampUV(baseUV);
+    const float2 uv10 = EFX_ClampUV(baseUV + float2(coarseTexel.x, 0.0));
+    const float2 uv01 = EFX_ClampUV(baseUV + float2(0.0, coarseTexel.y));
+    const float2 uv11 = EFX_ClampUV(baseUV + coarseTexel);
+    const float2 e00 = tex2Dlod(coarseBentPoint, float4(uv00, 0.0, 0.0)).rg;
+    const float2 e10 = tex2Dlod(coarseBentPoint, float4(uv10, 0.0, 0.0)).rg;
+    const float2 e01 = tex2Dlod(coarseBentPoint, float4(uv01, 0.0, 0.0)).rg;
+    const float2 e11 = tex2Dlod(coarseBentPoint, float4(uv11, 0.0, 0.0)).rg;
+    const float4 g00 = tex2Dlod(coarseGuidePoint, float4(uv00, 0.0, 0.0));
+    const float4 g10 = tex2Dlod(coarseGuidePoint, float4(uv10, 0.0, 0.0));
+    const float4 g01 = tex2Dlod(coarseGuidePoint, float4(uv01, 0.0, 0.0));
+    const float4 g11 = tex2Dlod(coarseGuidePoint, float4(uv11, 0.0, 0.0));
+    const float4 spatial = float4((1.0 - f.x) * (1.0 - f.y),
+                                  f.x * (1.0 - f.y),
+                                  (1.0 - f.x) * f.y,
+                                  f.x * f.y);
+    const float depthScale = max(receiverDepth, 0.05);
+    const float relativeThreshold = max(depthThreshold, 1.0e-4);
+    float4 weights = spatial * float4(
+        EFX_Upsample_DepthWeight(g00.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g10.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g01.r, receiverDepth, relativeThreshold),
+        EFX_Upsample_DepthWeight(g11.r, receiverDepth, relativeThreshold));
+    weights *= exp2(-float4(g00.a, g10.a, g01.a, g11.a)
+                    / (depthScale * relativeThreshold));
+    const bool v00 = all(abs(e00) < 1.5);
+    const bool v10 = all(abs(e10) < 1.5);
+    const bool v01 = all(abs(e01) < 1.5);
+    const bool v11 = all(abs(e11) < 1.5);
+    weights *= float4(v00 ? 1.0 : 0.0, v10 ? 1.0 : 0.0,
+                      v01 ? 1.0 : 0.0, v11 ? 1.0 : 0.0);
+    const float weightSum = weights.x + weights.y + weights.z + weights.w;
+    float3 normalAccum = 0.0.xxx;
+    if (v00) normalAccum += EFX_RT_OctDecode(e00) * weights.x;
+    if (v10) normalAccum += EFX_RT_OctDecode(e10) * weights.y;
+    if (v01) normalAccum += EFX_RT_OctDecode(e01) * weights.z;
+    if (v11) normalAccum += EFX_RT_OctDecode(e11) * weights.w;
+    if (weightSum >= 1.0e-4 && dot(normalAccum, normalAccum) >= 1.0e-6)
+        return EFX_RT_OctEncode(normalAccum * rsqrt(dot(normalAccum, normalAccum)));
+
+    // The strongest compatible valid sample is a deterministic disocclusion
+    // fallback. If every coarse sample is invalid, retain the shared sentinel.
+    float bestWeight = -1.0;
+    float2 bestEncoded = float2(2.0, 2.0);
+    if (v00 && weights.x >= bestWeight) { bestWeight = weights.x; bestEncoded = e00; }
+    if (v10 && weights.y > bestWeight) { bestWeight = weights.y; bestEncoded = e10; }
+    if (v01 && weights.z > bestWeight) { bestWeight = weights.z; bestEncoded = e01; }
+    if (v11 && weights.w > bestWeight) { bestWeight = weights.w; bestEncoded = e11; }
+    return bestEncoded;
+}
+
+// Full-resolution publication keeps the existing history, Lighting-family
+// bent-normal bus, USRR and composite contracts unchanged.
+void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                       out float4 payloadOut : SV_Target0,
+                       out float2 bentOut : SV_Target1)
+{
+    const int resolution = EFX_AO_ResolvedResolution();
+    if (resolution == EFX_KERNEL_RESOLUTION_FULL)
+    {
+        EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);
+        return;
+    }
+    const float receiverDepth = EFX_SampleDepth(uv);
+    if (resolution == EFX_KERNEL_RESOLUTION_HALF)
+    {
+        const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2,
+                                              (BUFFER_HEIGHT + 1) / 2));
+        payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+            EFX_AO_TemporalHalfPoint, EFX_AO_HalfDepthGuidePoint,
+            coarseTexel, 0.02);
+        bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
+            EFX_AO_BentNormalsHalfPoint, EFX_AO_HalfDepthGuidePoint,
+            coarseTexel, 0.02);
+        return;
+    }
+    const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4,
+                                          (BUFFER_HEIGHT + 3) / 4));
+    payloadOut = EFX_BilateralUpsampleRGBA(uv, receiverDepth,
+        EFX_AO_TemporalQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
+        coarseTexel, 0.02);
+    bentOut = EFX_AO_BilateralUpsampleBent(uv, receiverDepth,
+        EFX_AO_BentNormalsQuarterPoint, EFX_AO_QuarterDepthGuidePoint,
+        coarseTexel, 0.02);
+}
+
 
 // ---------------------------------------------------------------------------
 // Composite pass: applies the Strength mapping to the stored payload (the
@@ -3150,7 +3401,7 @@ technique EchelonFX_AmbientOcclusion <
         "Temporal ray-marched modes also need fresh Framework\n"
         "motion vectors. Screen-space methods cannot see hidden\n"
         "or off-screen geometry.";
-    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Ambient Occlusion\0Resolution\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass AOHiZGenMip0   { VertexShader = PostProcessVS; PixelShader = EFX_AO_GenerateHiZMip0PS; RenderTarget0 = EchelonFX_HiZMip0; RenderTarget1 = EFX_AO_SmoothedNormals; }
@@ -3159,6 +3410,10 @@ technique EchelonFX_AmbientOcclusion <
     pass AOHiZReduceMip3 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip3PS; RenderTarget = EchelonFX_HiZMip3; }
     pass AOHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip4PS; RenderTarget = EchelonFX_HiZMip4; }
     pass AOHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_AO_ReduceHiZMip5PS; RenderTarget = EchelonFX_HiZMip5; }
+    pass AODownsampleHalf { VertexShader = PostProcessVS; PixelShader = EFX_AO_DownsampleDepthHalfPS; RenderTarget = EFX_AO_HalfDepthGuide; }
+    pass AODownsampleQuarter { VertexShader = PostProcessVS; PixelShader = EFX_AO_DownsampleDepthQuarterPS; RenderTarget = EFX_AO_QuarterDepthGuide; }
+    pass AOEstimateHalf { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimateHalfPS; RenderTarget0 = EFX_AO_TemporalHalf; RenderTarget1 = EFX_AO_BentNormalsHalf; }
+    pass AOEstimateQuarter { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimateQuarterPS; RenderTarget0 = EFX_AO_TemporalQuarter; RenderTarget1 = EFX_AO_BentNormalsQuarter; }
     pass AOEstimate { VertexShader = PostProcessVS; PixelShader = EFX_AO_EstimatePS; RenderTarget0 = EFX_AO_Temporal; RenderTarget1 = EchelonFX_BentNormals; }
     pass AOUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_AO_USRRLayerPS; RenderTarget0 = EchelonFX_USRR_Current; RenderTarget1 = EchelonFX_USRR_NormalCurrent; }
     pass AOStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_AO_StorePS; RenderTarget = EchelonFX_AOHistory; }
