@@ -92,7 +92,7 @@ sampler2D EFX_VL_USRR_HistoryNormalPoint
 // copies it back (the suite's pivot-tracker ping-pong - a pass never samples
 // its own render target).
 // ===========================================================================
-texture EFX_VL_AnchorTex { Width = 3; Height = 1; Format = RGBA16F; };
+texture EFX_VL_AnchorTex < pooled = true; > { Width = 3; Height = 1; Format = RGBA16F; };
 texture EFX_VL_AnchorHistTex { Width = 3; Height = 1; Format = RGBA16F; };
 sampler2D EFX_VL_AnchorSampler { Texture = EFX_VL_AnchorTex; AddressU = Clamp; AddressV = Clamp; };
 sampler2D EFX_VL_AnchorHistSampler { Texture = EFX_VL_AnchorHistTex; AddressU = Clamp; AddressV = Clamp; };

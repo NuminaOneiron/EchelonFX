@@ -88,13 +88,14 @@ sampler2D EFX_SSGI_USRR_HistoryNormalPoint
 };
 
 // ---------------------------------------------------------------------------
-// Temporal storage shared by the estimate, composite and history passes.
-// The RGBA16F pair stores current radiance/region and previous radiance/frame
-// tag. Deterministic gather depth/tag/epoch are packed into the existing USRR
-// metadata history, so no separate full-resolution R16F depth target is
-// needed. These persistent targets remain unpooled across frames.
+// Per-frame estimate handoff and persistent temporal history.
+// Temporal stores the current radiance/region result only within this
+// technique and is eligible for cross-effect pooling. History is read from
+// the previous frame and remains unpooled. Gather depth/tag/epoch are packed
+// into the existing USRR metadata history, avoiding a separate full-res
+// R16F depth target.
 // ---------------------------------------------------------------------------
-texture2D EFX_SSGI_Temporal < pooled = false; >
+texture2D EFX_SSGI_Temporal < pooled = true; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
@@ -134,7 +135,8 @@ sampler2D EFX_SSGI_GatherFrameMetaPoint
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
-texture2D EFX_SSGI_EnvironmentState < pooled = false; >
+// A per-frame, GI-local openness/freshness handoff; no later effect reads it.
+texture2D EFX_SSGI_EnvironmentState < pooled = true; >
 {
     Width = 1;
     Height = 1;

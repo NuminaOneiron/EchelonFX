@@ -159,23 +159,22 @@ sampler2D EFX_SSR_USRR_HistoryNormalPoint
 
 // ---------------------------------------------------------------------------
 // Resources.
-//   EFX_SSR_Temporal     : per-frame handoff. RGB = resolved radiance,
-//                          A = resolved region factor.
-//   EFX_SSR_HitNormals   : receiver-normal octahedral data (RG) plus current
-//                          reflected-hit UV (BA, RGBA16F).
-//   EFX_SSR_HitHistory   : persistent reflected-source UV (RG16F).
-//   EFX_SSR_HitHistoryMeta: 1x1 frame tag / epoch, rejecting stale hit history.
-//   EFX_SSR_RTF          : thickness / roughness prepass (RG8), also writes Hi-Z
-//                          mip 0; five min-reduction passes build mips 1 through 5.
-//   EchelonFX_ReflectionHistory : the shared frame-tagged accumulation declared
-//                          once in EchelonFX_RayTracing.fxh so the GI
-//                          multi-bounce reader can consume it.
-// Neither payload texture may be pooled: contents are reused across frames.
+//   EFX_SSR_Temporal      : current-frame radiance/region handoff.
+//   EFX_SSR_HitNormals    : current receiver normal (RG) and reflected-hit UV
+//                           (BA) from the estimate MRT.
+//   EFX_SSR_RTF           : current-frame thickness/roughness prepass payload.
+//   EFX_SSR_HitHistory    : persistent previous-frame reflected-source UV.
+//   EFX_SSR_HitHistoryMeta: persistent 1x1 frame tag / epoch for hit history.
+//   EchelonFX_ReflectionHistory: shared persistent frame-tagged accumulation
+//                           consumed by the GI multi-bounce reader.
+// The three current-frame intermediates are consumed entirely by this
+// technique and are eligible for cross-effect pooling; frame histories remain
+// unpooled.
 // ---------------------------------------------------------------------------
-texture2D EFX_SSR_Temporal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
+texture2D EFX_SSR_Temporal < pooled = true; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_TemporalPoint { Texture = EFX_SSR_Temporal; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
-texture2D EFX_SSR_HitNormals < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
+texture2D EFX_SSR_HitNormals < pooled = true; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 // RG stores receiver-normal octahedral data; BA stores current reflected-hit UV.
 
@@ -183,10 +182,9 @@ sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLA
 // thickness-continuity walk output [0,1], G = the color-gradient roughness
 // [0,1]. Written by the technique's first pass, sampled by the march at every
 // step (its drtf) and by the composite (its merging coefficients). RG8
-// carries both channels at a quarter of the RGBA16F payload cost. Never
-// pooled (contents are consumed within the same frame but declared for the
-// technique's lifetime).
-texture2D EFX_SSR_RTF < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RG8; };
+// carries both channels at a quarter of the RGBA16F payload cost. It is
+// frame-local scratch and is eligible for cross-effect pooling.
+texture2D EFX_SSR_RTF < pooled = true; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RG8; };
 sampler2D EFX_SSR_RTFPoint { Texture = EFX_SSR_RTF; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
 // Per-effect min-depth pyramid. All levels are frame-local and consumed only

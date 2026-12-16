@@ -810,10 +810,10 @@
           "widthScale": 1,
           "heightScale": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 2,
           "lastPass": 9,
-          "purpose": "Per-frame RGBA16F handoff written by SSGIEstimate and consumed by SSGIComposite. RGB stores the current or temporally resolved GI radiance; A carries the contribution-region factor and diagnostic payload. Never pooled."
+          "purpose": "Pooled per-frame RGBA16F estimate handoff written by SSGIEstimate and consumed by the GI composite, normal and store passes. Previous-frame temporal input lives in EFX_SSGI_History, so this texture is technique-local scratch."
         },
         {
           "name": "EchelonFX_USRR_Resolved",
@@ -896,10 +896,10 @@
           "height": 1,
           "depth": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 0,
           "lastPass": 4,
-          "purpose": "Unpooled 1x1 per-frame openness and frame/epoch record. Five fixed screen-depth probes run once in SSGIEnvironmentOpenness and are reused by Estimate and the classifier diagnostic."
+          "purpose": "Pooled 1x1 per-frame openness and freshness record. SSGIEnvironmentOpenness writes it once and only the GI technique reads it for the gather and diagnostic; no later effect consumes it."
         }
       ],
       "qualityProfiles": {
@@ -944,7 +944,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns two full-resolution RGBA16F estimate/history surfaces, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee.",
+      "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns one persistent full-resolution RGBA16F estimate history plus a pooled full-resolution RGBA16F current-frame temporal handoff, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee.",
       "budgetMiBByResolution": {
         "640x480": 24,
         "1280x720": 67,
@@ -1770,30 +1770,30 @@
           "widthScale": 1,
           "heightScale": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 6,
           "lastPass": 12,
-          "purpose": "Estimate pass output: RGB = temporally resolved reflection radiance, A = resolved contribution region. Written at pass 6; read by the reflection-layer capture (7), shared history store (8), and reflected-hit history store (12)."
+          "purpose": "Pooled current-frame RGBA16F reflection handoff: written by SSREstimate and read by the reflection-layer capture, history publication and hit-history store. All readers complete inside the Reflections technique; persistent cross-frame radiance is held in EchelonFX_ReflectionHistory."
         },
         {
           "name": "EFX_SSR_RTF",
           "widthScale": 1,
           "heightScale": 1,
           "format": "RG8",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 0,
           "lastPass": 7,
-          "purpose": "Conservative SSR thickness/roughness payload (RG8). Written with min-depth Hi-Z mip 0 at pass 0; sampled by the hierarchical trace at pass 6 and by the composite/USRR layer at pass 7."
+          "purpose": "Pooled current-frame RG8 thickness/roughness payload. Written with Hi-Z mip 0, then sampled by the hierarchical trace and composite/USRR capture; no cross-frame reader exists."
         },
         {
           "name": "EFX_SSR_HitNormals",
           "widthScale": 1,
           "heightScale": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 6,
           "lastPass": 12,
-          "purpose": "Estimate MRT: RG stores octahedral receiver normals for the spatial normal-stop filter and USRR; BA stores the current reflected-hit UV for temporal source-space validation and the final hit-history store."
+          "purpose": "Pooled current-frame estimate MRT: RG stores receiver normals for spatial filtering/USRR and BA stores reflected-hit UV for source-space validation and hit-history publication. All readers complete inside the Reflections technique."
         },
         {
           "name": "EchelonFX_ReflectionHistory",
@@ -2036,7 +2036,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The fourteen-pass chain builds a per-effect six-level min-depth hierarchy from the conservative thickness/roughness prepass, estimates reflections, captures the contribution layer, publishes the shared reflection history, resolves/composites/stores the USRR reservoir, then writes reflected-hit UV and a 1x1 frame/epoch tag after all temporal consumers have read the previous frame. The Hi-Z Conservative implementation uses the effect-owned hierarchy; it no longer depends on the AO effect's optional pyramid. Persistent histories remain unpooled; reduction pyramids are frame-local pooled scratch.",
+      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The fourteen-pass chain builds a per-effect six-level min-depth hierarchy from the conservative thickness/roughness prepass, estimates reflections, captures the contribution layer, publishes the shared reflection history, resolves/composites/stores the USRR reservoir, then writes reflected-hit UV and a 1x1 frame/epoch tag after all temporal consumers have read the previous frame. The Hi-Z Conservative implementation uses the effect-owned hierarchy; it no longer depends on the AO effect's optional pyramid. Persistent frame-tagged histories remain unpooled; reduction pyramids and current-frame radiance, hit-normal and thickness/roughness handoffs are pooled scratch.",
       "budgetMiBByResolution": {
         "640x480": 18,
         "1280x720": 52,
@@ -2058,10 +2058,10 @@
           "width": 3,
           "height": 1,
           "format": "RGBA16F",
-          "pooled": false,
+          "pooled": true,
           "firstPass": 0,
           "lastPass": 2,
-          "purpose": "Per-frame virtual-light anchor records: one RGBA16F texel per light. Written by the anchor update pass, then consumed by anchor-history publication and the lighting composite."
+          "purpose": "Pooled 3x1 current-frame anchor handoff. The anchor update pass writes the three light offsets and the later composite reads them; cross-frame state is held separately in the unpooled EFX_VL_AnchorHistTex."
         },
         {
           "name": "EFX_VL_AnchorHistTex",

@@ -174,6 +174,32 @@ EXPECTED_VL_USRR_INTERVALS = {
     "EchelonFX_VL_USRR_HistoryNormal": (3, 5),
 }
 
+# Cross-effect pooling is safe only for current-frame intermediates whose
+# complete reader set is inside the owning technique. Pin these resource roles
+# independently of resource-policy.json so source/policy drift is detected.
+EXPECTED_POOLING = {
+    "EchelonFX_GlobalIllumination": {
+        "pooled": ("EFX_SSGI_Temporal", "EFX_SSGI_EnvironmentState"),
+        "unpooled": ("EFX_SSGI_History", "EFX_SSGI_GatherFrameMeta",
+                     "EchelonFX_SceneMips", "EchelonFX_SSGI_USRR_History",
+                     "EchelonFX_SSGI_USRR_HistoryMeta",
+                     "EchelonFX_SSGI_USRR_HistoryNormal"),
+    },
+    "EchelonFX_Reflections": {
+        "pooled": ("EFX_SSR_Temporal", "EFX_SSR_HitNormals", "EFX_SSR_RTF"),
+        "unpooled": ("EchelonFX_ReflectionHistory", "EFX_SSR_HitHistory",
+                     "EFX_SSR_HitHistoryMeta", "EchelonFX_SSR_USRR_History",
+                     "EchelonFX_SSR_USRR_HistoryMeta",
+                     "EchelonFX_SSR_USRR_HistoryNormal"),
+    },
+    "EchelonFX_VirtualLights": {
+        "pooled": ("EFX_VL_AnchorTex",),
+        "unpooled": ("EFX_VL_AnchorHistTex", "EchelonFX_VL_USRR_History",
+                     "EchelonFX_VL_USRR_HistoryMeta",
+                     "EchelonFX_VL_USRR_HistoryNormal"),
+    },
+}
+
 
 def strip_comments(source: str) -> str:
     """Remove shader comments without stripping comment-like text in strings."""
@@ -1070,6 +1096,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         for entry in policy.get("effects", [])
         if isinstance(entry, dict)
     }
+    for effect_id, roles in EXPECTED_POOLING.items():
+        effect_policy = policies.get(effect_id, {})
+        policy_textures = {
+            texture.get("name"): texture
+            for texture in effect_policy.get("textures", [])
+            if isinstance(texture, dict)
+        }
+        for role, expected_pooled in (("pooled", True), ("unpooled", False)):
+            for name in roles[role]:
+                texture = policy_textures.get(name)
+                check(texture is not None,
+                      f"{effect_id}/{name}: {role} resource is missing from resource-policy")
+                if texture is not None:
+                    check(texture.get("pooled") is expected_pooled,
+                          f"{effect_id}/{name}: {role} resource must declare pooled={str(expected_pooled).lower()}")
+
     for effect_id, spec in EFFECTS.items():
         entry = policies.get(effect_id)
         check(entry is not None, f"{effect_id}: resource-policy entry is missing")
@@ -1459,6 +1501,17 @@ def self_test() -> int:
     dead_store_issues = dead_scalar_store_issues(dead_store_sample)
     expect(len(dead_store_issues) == 1 and "unusedHit" in dead_store_issues[0],
            "dead-store audit catches an assigned-but-never-read scalar without flagging a live value")
+
+    pool_sample = r'''
+        texture2D TEST_Scratch < pooled = true; >
+        { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
+        texture2D TEST_History < pooled = false; >
+        { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
+    '''
+    expect(local_texture_declarations(pool_sample) == {
+        "TEST_Scratch": ("RGBA16F", "true"),
+        "TEST_History": ("RGBA16F", "false"),
+    }, "resource pooling parser distinguishes transient scratch from persistent history")
 
     growth = 1.35
     growth_denominator = max(growth ** 4 - 1.0, 1.0e-4)
