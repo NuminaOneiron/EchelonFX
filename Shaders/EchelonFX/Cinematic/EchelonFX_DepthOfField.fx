@@ -418,11 +418,10 @@ uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_categ
         "chromatic-aberration settings within its active region.\n"
         "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
 
-uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0"; ui_tooltip =
-        "Selects the chromatic-aberration style for this effect.\n"
-        "The order progresses from channel offsets and radial\n"
-        "scaling through the lens-profile model to multi-sample\n"
-        "spectral dispersion and fringe reconstruction."; > = 0;
+uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
+        "Uses the shared model order: channel and radial shifts,\n"
+        "multi-wavelength spectral dispersion, spectral fringe,\n"
+        "then the lens-profile model."; > = 0;
 
 uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Displacement magnitude of the selected\n"
@@ -1635,8 +1634,10 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // Chromatic aberration is local to the active DOF fringe contribution.
     // Resolve local CA values only while the local override is enabled; the
     // shared lens profile remains the framework's fixed neutral contract.
-    const float3 caLens     = EFX_KERNEL_CA_LENS;
-    const float caSpread    = EFX_DOF_CASpread;
+    const int caMode = EFX_DOF_OverrideCA ? clamp(EFX_DOF_CA, 0, 5) : 0;
+    const float caStrength = EFX_DOF_OverrideCA ? saturate(EFX_DOF_CAStrength) : 0.0;
+    const float3 caLens = EFX_KERNEL_CA_LENS;
+    const float caSpread = EFX_DOF_OverrideCA ? max(EFX_DOF_CASpread, 0.0) : 0.0;
     // Global DD controls are needed only for a Framework diagnostic preview.
     // With local Override DD enabled, the resolver reads local uniforms;
     // normal output inherits the Framework's already-applied full-screen pass.
