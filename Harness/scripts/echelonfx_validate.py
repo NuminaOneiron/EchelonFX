@@ -2907,6 +2907,17 @@ def validate(root: Path) -> dict[str, Any]:
           and "11/12" not in framework_source
           and "twelve slots" not in framework_source,
           "Framework depth-probe comments must account for all fifteen publisher slots")
+    check(selector_items(framework_source, "EFX_Framework_Resolution") == ["Full", "Half", "Quarter"]
+          and re.search(r"uniform\\s+int\\s+EFX_Framework_Resolution\\b[^>]*>\\s*=\\s*0\\s*;", framework_source, re.S) is not None
+          and "float(EFX_Framework_Resolution), 0.0, 0.0" in framework_source,
+          "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
+    check("float4 EFX_Kernel_Resolution(int localResolution" in kernel_source
+          and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
+          and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
+          and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
+          and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
+          and "EFX_KERNEL_RESOLUTION_FULL;\\n}" in kernel_source,
+          "Kernel resolution resolution must keep Global independent of Quality and fall back to Full when Framework is inactive")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
@@ -4548,8 +4559,9 @@ def validate(root: Path) -> dict[str, Any]:
                       "Ambient Occlusion: the Hi-Z resources must be declared before the Hi-Z consumer helpers")
             usrr_specs = {
                 "EchelonFX_GlobalIllumination": {
-                    "passes": ("SSGIEstimate", "SSGIUSRRNormal", "SSGIUSRRLayer",
-                               "SSGIUSRRResolve", "SSGIUSRRComposite", "SSGIUSRRStore"),
+                    "passes": ("SSGIEstimateHalf", "SSGIEstimateQuarter", "SSGIEstimate",
+                               "SSGIUSRRNormal", "SSGIUSRRLayer", "SSGIUSRRResolve",
+                               "SSGIUSRRComposite", "SSGIUSRRStore"),
                     "history": "EchelonFX_SSGI_USRR_History",
                     "history_meta": "EchelonFX_SSGI_USRR_HistoryMeta",
                     "normal_history": "EchelonFX_SSGI_USRR_HistoryNormal",
@@ -5427,6 +5439,32 @@ def validate(root: Path) -> dict[str, Any]:
             check("covered * 0.03125" in src and "maskLo" in src and "maskHi" in src,
                   f"{eid}: the bitmask union must run as the two integer-valued float bitmaps over the 32 sectors (the SM3-safe replacement for uint bitfield ops)")
         if eid == "EchelonFX_GlobalIllumination":
+            check(selector_items(src, "EFX_SSGI_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and re.search(r"uniform\\s+int\\s+EFX_SSGI_Resolution\\b[^>]*>\\s*=\\s*3\\s*;", src, re.S) is not None,
+                  f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
+            check("EFX_SSGI_ResolvedResolution()" in src
+                  and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
+                  and "return EFX_BilateralUpsampleRGBA(" in src
+                  and "EFX_SSGI_TemporalHalfPoint" in src
+                  and "EFX_SSGI_TemporalQuarterPoint" in src,
+                  f"{eid}: reduced estimator variants must reconstruct to the full-resolution temporal handoff through the shared Kernel selector and bilateral RGBA upsampler")
+            check("Width = (BUFFER_WIDTH + 1) / 2" in src
+                  and "Height = (BUFFER_HEIGHT + 1) / 2" in src
+                  and "Width = (BUFFER_WIDTH + 3) / 4" in src
+                  and "Height = (BUFFER_HEIGHT + 3) / 4" in src
+                  and "const int2 sourcePixel = min(sourceBase + int2(x, y)" in src
+                  and "representativeOffset = (sampleUV - uv) / px;" in src,
+                  f"{eid}: half/quarter targets must use ceil dimensions and depth guides must select real source-pixel centers for odd backbuffer sizes")
+            check("pass SSGIDownsampleHalf" in src
+                  and "pass SSGIDownsampleQuarter" in src
+                  and "pass SSGIEstimateHalf" in src
+                  and "pass SSGIEstimateQuarter" in src
+                  and "RenderTarget = EFX_SSGI_Temporal;" in src,
+                  f"{eid}: half/quarter guide and estimator passes must feed the existing full-resolution temporal target")
+            check("EFX_SSGI_Temporal < pooled = true" in src
+                  and "Width = BUFFER_WIDTH;" in src
+                  and "EFX_SSGI_History < pooled = false" in src,
+                  f"{eid}: GI temporal and persistent history resources must remain full resolution while estimator scratch is reduced")
             check("EFX_SSGI_DepthRejectThreshold" in src and src.count("if (depthWeight >= depthRejectResolved)") == 2
                   and "if (depthWeight < depthRejectResolved) continue;" not in src
                   and "const float depthRejectResolved = adaptiveState.skipLowDepthWeightThreshold;" in src,
