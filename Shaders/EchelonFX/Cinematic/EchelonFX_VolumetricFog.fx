@@ -1666,8 +1666,15 @@ float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
+    const int blendMode = EFX_Kernel_PickI(
+        EFX_Fog_OverrideBlend, EFX_Fog_Blend, frameworkActive,
+        (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool localPostProcess = EFX_Fog_OverrideGrain || EFX_Fog_OverrideDD;
-    const float valid = (debugMode == 0 && !localPostProcess
+    // The stored value is a source-relative contribution. Reusing it after
+    // an artistic blend would transplant a delta that depends on a different
+    // source pixel. Keep the current composite, but make it ineligible for
+    // temporal/spatial reservoir reuse unless the resolved blend is Normal.
+    const float valid = (debugMode == 0 && !localPostProcess && blendMode == 0
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     return float4(contribution, valid);
 }
