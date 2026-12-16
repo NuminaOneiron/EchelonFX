@@ -1052,14 +1052,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             braced_body(lens, function_start) if function_start >= 0 else ""
         )
         bypass_position = function_body.find("EFX_AL_AmbientDirtLightInt <= 0.0 && debugMode != 7")
+        zero_position = function_body.find(zero_assignment)
+        return_position = function_body.find("return;", zero_position)
         sample_position = function_body.find(sample_expression)
         check(
             function_start >= 0
             and "if (!EFX_AL_Enable || !EFX_AL_UseAmbientDirt" in function_body
             and bypass_position >= 0
-            and sample_position > bypass_position
-            and zero_assignment in function_body
-            and function_body.find(zero_assignment) < bypass_position,
+            and zero_position > bypass_position
+            and return_position > zero_position
+            and sample_position > return_position,
             f"Adaptive Lens {function_name} must zero-return before sampling when ambient dirt is inactive",
         )
 
