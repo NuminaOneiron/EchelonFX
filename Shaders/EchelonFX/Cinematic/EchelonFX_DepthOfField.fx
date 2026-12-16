@@ -418,10 +418,10 @@ uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_categ
         "chromatic-aberration settings within its active region.\n"
         "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
 
-uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
-        "Uses the shared model order: channel and radial shifts,\n"
-        "multi-wavelength spectral dispersion, spectral fringe,\n"
-        "then the lens-profile model."; > = 0;
+uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0"; ui_tooltip =
+        "Selects the local CA style: channel and radial shifts,\n"
+        "the Lens Profile model, then spectral dispersion and\n"
+        "spectral fringe reconstruction."; > = 0;
 
 uniform float EFX_DOF_CAStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chromatic Aberration"; ui_label = "CA Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Displacement magnitude of the selected\n"
@@ -465,6 +465,25 @@ uniform float EFX_DOF_CABladeEdgeGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "C
         "Polygonal Bokeh only, while Override Chromatic Aberration\n"
         "is enabled: scales the local CA gain with the circle of\n"
         "confusion."; > = 1.0;
+
+// Preserve the original DoF CA combo indices used by saved presets while
+// routing the selector to the shared chromatic-aberration implementation IDs.
+// The shared order is 0 None, 1 RGB Shift, 2 Radial Zoom, 3 Spectral
+// Dispersion, 4 Spectral Fringe, 5 Lens Profile.
+int EFX_DOF_CA_Stable()
+{
+    switch (EFX_DOF_CA)
+    {
+        case 0: return 0;
+        case 1: return 1;
+        case 2: return 2;
+        case 3: return 5; // Lens Profile
+        case 4: return 3; // Spectral Dispersion
+        case 5: return 4; // Spectral Fringe
+        default: return EFX_DOF_CA;
+    }
+}
+#define EFX_DOF_CA EFX_DOF_CA_Stable()
 
 // ---------------------------------------------------------------------------
 // Debanding & Dithering group - the per-effect counterpart of the
@@ -1628,12 +1647,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                                depthState.cull, depthState.usable);
     }
 
-    // CA resolution: the fringe applies ONLY while Override Chromatic
-    // Aberration is enabled (when it is off the framework applies its CA
-    // full-screen and the local fringe must stay zeroed to avoid double-
-    // Chromatic aberration is local to the active DOF fringe contribution.
-    // Resolve local CA values only while the local override is enabled; the
-    // shared lens profile remains the framework's fixed neutral contract.
+    // Resolve local CA only while its override is enabled. When the override
+    // is off, the Framework has already applied global full-screen CA, so
+    // this effect must not add a second fringe.
     const int caMode = EFX_DOF_OverrideCA ? clamp(EFX_DOF_CA, 0, 5) : 0;
     const float caStrength = EFX_DOF_OverrideCA ? saturate(EFX_DOF_CAStrength) : 0.0;
     const float3 caLens = EFX_KERNEL_CA_LENS;
