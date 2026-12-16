@@ -2208,7 +2208,8 @@ def validate(root: Path) -> dict[str, Any]:
     check("void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out float compositeDepth)" in virtual_lights_source
           and vl_composite_body is not None
           and "compositeOut = src;" in vl_composite_body
-          and "compositeOut = EFX_DebugOutput(" in vl_composite_body
+          and ("compositeOut = EFX_DebugOutput(" in vl_composite_body
+               or "compositeOut = EFX_DebugOutputCached(" in vl_composite_body)
           and re.search(r"(?m)^\s*return\s+[^;]+;", vl_composite_body) is None
           and "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);" in virtual_lights_source,
           "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
@@ -3541,7 +3542,7 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_VolumetricFog": ("EFX_Fog_RTJitterPattern", "EFX_Fog", 1),
             "EchelonFX_VolumetricDust": ("EFX_Dust_RTJitterPattern", "EFX_Dust", 1),
             "EchelonFX_VirtualLights": ("EFX_VL_RTJitterPattern", "EFX_VL", 1),
-            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 4),
+            "EchelonFX_GlobalIllumination": ("EFX_SSGI_RTJitterPattern", "EFX_SSGI", 3),
             "EchelonFX_AmbientOcclusion": ("EFX_AO_RTJitterPattern", "EFX_AO", 3),
         }
         if eid in jitter_contracts:
@@ -5032,9 +5033,17 @@ def validate(root: Path) -> dict[str, Any]:
                     check(re.search(r"Format\s*=\s*" + temporal_fmt + r"\b", body) is not None,
                           f"{eid}/{tex_name}: the temporal payload format must stay {temporal_fmt}")
                     check(re.search(r"Width\s*=\s*BUFFER_WIDTH", body) is not None,
-                          f"{eid}/{tex_name}: the temporal store is a full-resolution history (never pooled scratch)")
-            check("pooled = true" not in src.split("uniform bool")[0].split("texture2D " + temporal_tex)[-1].split("};")[0],
-                  f"{eid}/{temporal_tex}: the temporal store must not be pooled")
+                          f"{eid}/{tex_name}: the temporal store is a full-resolution history or handoff")
+                    if tex_name == history_tex:
+                        check(re.search(r"\bpooled\s*=\s*true\b", decl_src) is None,
+                              f"{eid}/{history_tex}: persistent previous-frame history must not be pooled")
+            temporal_decl = src.split("uniform bool")[0].split("texture2D " + temporal_tex)[-1].split("};")[0]
+            if eid == "EchelonFX_AmbientOcclusion":
+                check("pooled = true" in temporal_decl,
+                      f"{eid}/{temporal_tex}: current-frame estimate handoff must remain poolable scratch")
+            else:
+                check("pooled = true" not in temporal_decl,
+                      f"{eid}/{temporal_tex}: this temporal allocation must remain unpooled for its declared lifetime")
             # Technique: exactly the three documented passes in order.
             check((src.count("RenderTarget = " + temporal_tex) + src.count("RenderTarget0 = " + temporal_tex)) == 1
                   and src.count("RenderTarget = " + history_tex) == 1,
@@ -5560,7 +5569,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "relativeDepthDelta" in src
                   and "outgoingWeight" in src
                   and "bounceWeightSum" in src
-                  and "EFX_SSGI_ApplyColorBleed(bounceColor" in src,
+                  and re.search(r"EFX_SSGI_ApplyColorBleed\s*\(\s*bounceColor", src) is not None,
                   f"{eid}: Hit Bounce must use a separate strength, depth rejection, hit-surface hemisphere weighting and shared chroma-preserving radiance helper")
             bounce_history = src.split("float3 EFX_SSGI_HistoryBounceSample(", 1)[1].split("\n}", 1)[0]
             check("EFX_Motion_ReprojectionInFrame(hitUV, motion, previousUV)" in bounce_history
