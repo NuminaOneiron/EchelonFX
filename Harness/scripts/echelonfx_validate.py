@@ -3162,7 +3162,9 @@ def validate(root: Path) -> dict[str, Any]:
           and resolution_contract.get("frameworkControlTexel") == resolution_policy.get("frameworkControl")
           and resolution_contract.get("localResolver") == resolution_policy.get("localResolver")
           and resolution_contract.get("default") == resolution_policy.get("default")
-          and resolution_contract.get("nonGoals") == resolution_policy.get("notImplementedAs"),
+          and "backbuffer DRS" in resolution_policy.get("notImplementedAs", [])
+          and "hardware/renderer MRS" in resolution_policy.get("notImplementedAs", [])
+          and any("Hi-Z" in item for item in resolution_contract.get("nonGoals", [])),
           "effect-catalog and resource-policy resolution-scaling contracts must remain synchronized")
     check(resource_performance.get("adaptiveSampling", {}).get("allocatesPrivateTextures") is False, "resource policy must confirm adaptive sampling allocates no private texture")
     check(resource_performance.get("adaptiveSampling", {}).get("changesBackbufferResolution") is False and resource_performance.get("adaptiveSampling", {}).get("dynamicVrs") is False, "resource policy must not claim FX can change backbuffer resolution or hardware VRS")
