@@ -5366,10 +5366,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_AO_Resolution\b[^>]*>\s*=\s*3\s*;", src, re.S) is not None,
                   f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
 
-            check("texture2D EFX_SSGI_Temporal < pooled = true; >" in src
-                  and "texture2D EFX_SSGI_History < pooled = false; >" in src
-                  and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in src,
-                  f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")            check("EFX_AO_ResolvedResolution()" in src
+            check("EFX_AO_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y)" in src
                   and "EFX_BilateralUpsampleRGBA(" in src
                   and "EFX_AO_BilateralUpsampleBent(" in src
@@ -5523,6 +5520,11 @@ def validate(root: Path) -> dict[str, Any]:
             check(selector_items(src, "EFX_SSGI_Resolution") == ["Full", "Half", "Quarter", "Global"]
                   and re.search(r"uniform\s+int\s+EFX_SSGI_Resolution\b[^>]*>\s*=\s*3\s*;", src, re.S) is not None,
                   f"{eid}: local Resolution must expose Full/Half/Quarter/Global and default to Global")
+            check("texture2D EFX_SSGI_Temporal < pooled = true; >" in src
+                  and "Width = BUFFER_WIDTH;" in src
+                  and "texture2D EFX_SSGI_History < pooled = false; >" in src
+                  and "texture2D EchelonFX_SSGI_USRR_History < pooled = false; >" in src,
+                  f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")
             check("EFX_SSGI_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
                   and "return EFX_BilateralUpsampleRGBA(" in src
