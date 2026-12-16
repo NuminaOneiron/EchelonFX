@@ -2024,17 +2024,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // Effective strength — max of the two elements (preserves whichever is
     // active when only one is deployed).
     const float effectiveStrength = max(hazeStrength, moteStrength);
-    // The raw dust layer: the scene darkened by the combined dust amount,
-    // plus the additive haze + mote radiance. The effectiveStrength gates
-    // the dust contribution so a low strength fades the dust toward the
-    // source.
-    // The dust layer is src * (1 - amount) + radiance (the amount already
-    // weighs the radiance through the per-step density); the strength fades
-
-    // lerp weight applied the amount a second time: darkening went quadratic
-    // (a = 0.5, strength 1 -> 25% instead of 50%) and the glow was scaled by
-    // the amount again (half the modeled radiance at a = 0.5), so the
-    // diagnostic view 6 (the amount) never matched what the composite applied.
+    // Apply extinction to the source once, then add the haze/mote and
+    // path-traced radiance. Strength blends the complete volume contribution
+    // from the unchanged source to the fully evaluated dust result.
     float3 rawDust = lerp(src.rgb, dustResult + src.rgb * (1.0 - dustAmount), saturate(effectiveStrength));
     float4 raw = float4(rawDust, src.a);
     float region = EFX_Kernel_DepthGateD(dustDepth, depthState, 1.0);
@@ -2044,23 +2036,15 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // are disabled, the global full-screen settings from
     // EchelonFX_Framework.fx apply (the dustPresence factor is unused).
     float dustPresence = saturate(dustAmount * 4.0);
-    // The user's opacity applies as-is: the raw layer already carries the
-    // dust's own extinction fade exactly once, and folding the presence into
-    // the opacity as well re-applied it (a cubic 16 a^3 mix weight below a
-    // quarter dust whenever both overrides were on). The presence scopes the
-    // composite REGION under the artistic blend modes only - a raw layer that
-    // equals the source (no dust) would otherwise be blended with itself
-    // (Add doubles the dust-free frame, Difference blacks it); under Normal
-    // the raw layer IS the source wherever there is no dust, so no scoping is
-    // needed. Depth-range gating keeps applying through the region in every mode.
+    // Keep opacity independent from dust presence. The raw layer already
+    // contains extinction; artistic blend modes fold presence into the region
+    // so untouched source pixels are not blended with themselves. Normal mode
+    // needs only the depth region because its raw layer is the source at zero
+    // density.
     float effectiveOpacity = opacity;
     float effectiveRegion = (blendMode != 0) ? region * dustPresence : region;
-    // Grain presence: applied exactly once (the Fog composite's form). Under
-    // the artistic blend modes the region term already carries the dust
-    // presence and EFX_CompositeMasked scales the grain delta by it, so the
-    // delta must not pre-scale by the presence again (quadratic fade at
-    // partial coverage); under Normal the region carries no presence and the
-    // delta keeps its own scale.
+    // Artistic blend modes already carry dust presence in the region;
+    // Normal mode uses a depth-only region, so its grain delta is scaled here.
     const float grainPresence = (blendMode != 0) ? 1.0 : dustPresence;
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Dust_OverrideGrain, grainState, pos.xy, raw.rgb, grainPresence, EFX_Dust_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, grainDelta);

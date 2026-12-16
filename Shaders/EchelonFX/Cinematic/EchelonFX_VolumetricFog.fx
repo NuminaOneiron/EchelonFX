@@ -1617,14 +1617,8 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     // themselves; Normal mode already returns the source where fog is absent.
     float effectiveOpacity = opacity;
     float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;
-    // Grain presence: applied exactly once. Under the artistic blend modes
-    // the composite's region term already carries the fog presence (the
-    // line above), and EFX_CompositeMasked scales the grain delta by that
-    // region - pre-scaling the delta by the presence again would fade the
-    // grain quadratically (presence squared) wherever the fog partially
-    // covers the pixel. Under Normal the region carries no presence, so the
-    // delta keeps its own presence scale (the grain rides exactly the areas
-    // where the fog actively contributes - the shared kernel contract).
+    // Artistic blend modes already carry fog presence in the region;
+    // Normal mode uses a depth-only region, so its grain delta is scaled here.
     const float grainPresence = (blendMode != 0) ? 1.0 : fogPresence;
     float3 grainDelta = EFX_Kernel_FilmGrainDelta(EFX_Fog_OverrideGrain, grainState, pos.xy, rawFog.rgb, grainPresence, EFX_Fog_Timer * 0.001, debugMode);
     float4 finalColor = EFX_CompositeMasked(src, rawFog, blendMode, effectiveOpacity, effectiveRegion, grainDelta);

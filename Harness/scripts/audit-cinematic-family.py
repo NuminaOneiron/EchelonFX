@@ -747,6 +747,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust mote lighting must document and use the bounded dual-lobe phase approximation",
             )
 
+        if name == "VolumetricDust":
+            stale_composite_comment_fragments = (
+                "lerp weight applied the amount a second time",
+                "the diagnostic view 6 (the amount) never matched what the composite applied",
+            )
+            check(
+                not any(fragment in source for fragment in stale_composite_comment_fragments),
+                "Volumetric Dust comments must describe the current extinction/radiance composite, not obsolete fix history",
+            )
+
         if name == "DepthOfField":
             stale_comment_fragments = (
                 "CANearBoost slider",
@@ -1025,6 +1035,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     dof = strip_comments(sources.get("DepthOfField", ""))
     lens = strip_comments(sources.get("AdaptiveLens", ""))
+    dof_source = sources.get("DepthOfField", "")
+    check(
+        '#include "../Core/EchelonFX_RadianceReservoir.fxh"' not in dof_source
+        and "USRR" not in dof
+        and "EFX_DOF_Ladder(" in dof
+        and "EFX_DOF_PolygonLadder(" in dof,
+        "Depth of Field must retain deterministic CoC gather kernels without allocating radiance-reservoir history",
+    )
 
     # Adaptive Lens runs a fixed, 1/16-resolution bright-pass plus twelve
     # separable Gaussian diffusion iterations for the ambient-dirt field.
