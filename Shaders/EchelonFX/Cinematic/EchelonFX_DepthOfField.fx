@@ -1771,11 +1771,18 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // more, so the band's soft feather narrows slightly at its very edge -
     // strictly inside-band fringing, the documented intent.)
     float fieldBlur = lerp(saturate(EFX_DOF_FarBlur), saturate(EFX_DOF_NearBlur), nearW);
-    float fringeGate = EFX_Kernel_DepthGateD(depth, depthState, saturate(cocGate * coverage * fieldBlur));
+    const float defocusGate = saturate(cocGate * coverage * fieldBlur);
+    const float depthRegion = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+    const float fringeGate = depthRegion * defocusGate;
     // Defocus presence is shared by local post-process overrides and artistic
     // compositing. The raw layer already contains its CoC/coverage fade, so
     // presence is used only where an explicit active-region mask is required.
-    float dofPresence = saturate(cocGate * coverage * fieldBlur * 4.0);
+    const float dofPresence = saturate(defocusGate * 4.0);
+    // Normal blending has no presence term in the compositor region, so its
+    // fringe receives the defocus gate here. Artistic modes already include
+    // DoF presence in that region; applying it here as well would square the
+    // partial-coverage fade. Keep the extra depth feather from fringeGate.
+    const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);
     // Local DoF fringe is active only when Override CA is enabled. Its
     // strength follows circle-of-confusion magnitude, while `caGate` below
     // restricts it to defocused pixels in the selected depth region.
@@ -1848,7 +1855,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // Radial Zoom, Spectral Dispersion, Spectral Fringe or Lens Profile).
         // The DoF implementation only modifies the spatial gate and gain.
         fringeDelta = EFX_CA_Fringe(src.rgb, uv, caMode, dofCaStrength,
-                                     caLens, caSpread, 0.0) * caGate;
+                                     caLens, caSpread, 0.0) * fringeCompositeScale;
         // Anamorphic Bokeh adds a directional streak on top of the selected
         // CA fringe for Implementation 4 only. The CA Streak Axis controls
         // its horizontal displacement along the aperture's squeeze axis.
@@ -1858,7 +1865,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         if (EFX_DOF_Implementation == 4 && caMode > 0)
         {
             fringeDelta += EFX_DOF_AnamorphicFringe(src.rgb, uv, dofCaStrength,
-                                                    caSpread, EFX_DOF_CAStreakAxis) * caGate;
+                                                    caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;
         }
     }
     // The raw layer already contains the CoC/coverage fade. Normal mode
