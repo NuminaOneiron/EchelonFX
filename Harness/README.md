@@ -53,6 +53,12 @@ harness benchmark EchelonFX
 
 EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit pins the lighting pass graphs, implementation/quality ordering, override scope and local resource declarations/lifetimes. The Cinematic-family audit pins the four cinematic technique graphs, UI/control coverage, shared Framework quality contract, implementation quality tiers, regional override scope, Adaptive Lens ambient-dirt early-outs, temporal reuse and resource lifetimes. Run both audit scripts directly with Python as shown above; the shell and PowerShell local CI runners execute both audits automatically. Resource audits are static estimates, not VRAM profilers.
 
+### USRR scope
+
+Volumetric Fog and Volumetric Dust consume the shared USRR configuration and maintain separate persistent histories. Their integration is a conservative screen-space contribution-reservoir approximation, not path-level ReSTIR: ReShade does not expose the renderer's candidate PDFs, complete material/path state or off-screen scene geometry. The volumetric layers use depth-compatible neighboring contributions and motion-validated history; the current composite remains the fallback when reuse is unavailable or unsafe.
+
+Adaptive Lens intentionally does not consume USRR. Its light-shaft path already has a dedicated motion-reprojected temporal resolve with depth-edge confidence, velocity attenuation and neighborhood clamping. The dirt, vignette and flare paths are deterministic image-space filters rather than under-sampled volumetric radiance estimators. Adding a second reservoir would duplicate temporal state and could introduce ghosting or spread lens artifacts across pixels without a well-defined new candidate-sampling domain.
+
 ## Backups
 
 `harness backup` creates a compact versioned ZIP. The default retains production shaders/textures, Harness source/config/docs/fixtures/tests/native rebuild sources, active goldens and performance baselines. It excludes sandbox runs, generated artifacts/reports, scratch files, build intermediates and optional GPU runtime binaries. Use `harness backup --with-gpu` to include lavapipe, vkexec, glslang and SPIR-V tools for offline execution/cross-validation. `promote --apply` creates a full backup with the compact default profile. External captures under `sandbox/input/` and `artifacts/captures/` are not included; retain them separately. See [VERSIONING-AND-BACKUPS.md](docs/VERSIONING-AND-BACKUPS.md).
