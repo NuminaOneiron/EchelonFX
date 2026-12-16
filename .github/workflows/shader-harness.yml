@@ -313,12 +313,12 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestManifest)) {
               throw "Could not read the latest effect-catalog.json from FETCH_HEAD."
             }
-            $latestCatalogHashPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
-            $latestResizerHashPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
-            $latestCatalogVersionPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
-            $latestResizerVersionPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
-            $latestCatalogRebuildPattern = [regex]::new('(?s)("[portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
-            $latestResizerRebuildPattern = [regex]::new('(?s)("[portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $latestCatalogHashPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestResizerHashPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"sha256"\s*:\s*")[0-9a-f]{64}(")')
+            $latestCatalogVersionPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestResizerVersionPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"binaryToolVersion"\s*:\s*)\d+')
+            $latestCatalogRebuildPattern = [regex]::new('(?s)("portableExecutable"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
+            $latestResizerRebuildPattern = [regex]::new('(?s)("portableTextureResizer"\s*:\s*\{[^}]*?"rebuildRequired"\s*:\s*)(?:true|false)')
             foreach ($field in @(
               @{ Name = "latest portable catalog SHA-256"; Pattern = $latestCatalogHashPattern },
               @{ Name = "latest portable texture-resizer SHA-256"; Pattern = $latestResizerHashPattern },
