@@ -130,7 +130,7 @@ texture2D EFX_SSR_HitHistory < pooled = false; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
-    Format = RG16F; // RG: previous-frame reflected-source UV; (-1,-1) = invalid
+    Format = RGBA16F; // RG: hit UV; B: frame tag; A: frame epoch
 };
 sampler2D EFX_SSR_HitHistoryPoint
 {
@@ -590,7 +590,7 @@ uniform float EFX_SSR_ConfidenceThreshold < __UNIFORM_SLIDER_FLOAT1
         "tracer: screen-border distance and local hit-depth\n"
         "continuity. It is independent of each method's artistic\n"
         "distance / fade response. 0 disables the extra depth taps;\n"
-        "higher values reject less reliable silhouette hits.\n"
+        "higher values reject more low-confidence silhouette hits.\n"
         "";
 > = 0.0;
 
@@ -1764,14 +1764,15 @@ EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
     float3 mirrorDir = reflect(-s.viewDir, s.normal);
     if (dot(mirrorDir, mirrorDir) < SSR_MIRROR_VALID_EPSILON) return result;
 
-    // REFERENCE: jitterN = normalize(normal + float3((noise*2-1) * ROUGHNESS * 0.2, 0.0)).
-    // Roughness reaches the surface through TWO channels here, as it does in the
-    // reference: the reflection-normal jitter below, and the exponential core's
-    // stride modulation. The shared filter also widens with it, so the control has
-    // a visible effect on this implementation rather than only retiming the march.
-    float3 jitterN = normalize(s.normal + float3((noise * 2.0 - 1.0) * (s.roughness * s.scatterScale * SSR_STOCHASTIC_JITTER_SCALE), 0.0));
-    float3 rayDir = reflect(-s.viewDir, jitterN);
-    if (dot(rayDir, s.normal) < 0.0) rayDir = mirrorDir;
+    // GGX visible-normal sampling avoids wasting rough-lobe rays on
+    // back-facing microfacets. The R2 sequence reuses the existing per-pixel
+    // phase and does not add a texture fetch.
+    float2 vndfXi = frac(EFX_RT_SampleXi(noise.x, 1) + noise.y);
+    float3 rayDir = (s.roughness > 1.0e-4)
+        ? EFX_SSR_SampleGGXVNDF(vndfXi, s.viewDir, s.normal,
+                                saturate(s.roughness * s.scatterScale))
+        : mirrorDir;
+    if (dot(rayDir, s.normal) <= 0.0) rayDir = mirrorDir;
 
     // REFERENCE: biasedOffset = RAY_ORIGIN_BIAS + (depth * RAY_ORIGIN_BIAS * 0.01);
     //            biasedStartPos = StartPos - (normal * biasedOffset);
@@ -2500,7 +2501,7 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 bool EFX_SSR_HiZBuildActive()
 {
     if (EFX_SSR_Implementation != 5) return false;
-    if (EFX_SSR_Strength > 0.0) return true;
+    if (EFX_SSR_Strength > 0.0 && EFX_SSR_Intensity > 0.0) return true;
     float4 fw0 = EFX_Kernel_Texel(0);
     float4 fw2 = EFX_Kernel_Texel(2);
     bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
@@ -2535,8 +2536,8 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     float2 cellOrigin = floor(pixel / cellSize) * cellSize;
     float invZ2 = rcp(max(position.z * position.z, 1.0e-8));
     float2 pixelVelocity = float2(
-        (direction.x * position.z - position.x * direction.z) * dimensions.x * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction,
-        (direction.y * position.z - position.y * direction.z) * dimensions.y * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction) * invZ2;
+        (direction.x * position.z - position.x * direction.z) * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction,
+        (direction.y * position.z - position.y * direction.z) * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE / correction) * invZ2;
     float2 boundary = cellOrigin;
     boundary.x += (pixelVelocity.x > 0.0) ? cellSize : 0.0;
     boundary.y += (pixelVelocity.y > 0.0) ? cellSize : 0.0;
@@ -2565,10 +2566,15 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
             if (candidateY > 1.0e-4) tY = candidateY;
         }
     }
+    float pixelSpeed = max(abs(pixelVelocity.x), abs(pixelVelocity.y));
+    if (pixelSpeed <= 1.0e-5)
+        return SSR_CONSERVATIVE_LIFT_STEP;
     float exitDistance = min(tX, tY);
     if (exitDistance >= 1.0e19)
-        exitDistance = cellSize / max(max(abs(pixelVelocity.x), abs(pixelVelocity.y)), 1.0e-4);
-    return max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
+        return SSR_CONSERVATIVE_LIFT_STEP;
+    // Never force a larger stride than the analytically solved cell exit:
+    // doing so could step across an untested tile at close camera distances.
+    return max(exitDistance, 1.0e-5);
 }
 
 // Static sampler chain avoids dynamic sampler indexing on SM3-class targets.
@@ -2725,11 +2731,15 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
                     if (depthAdvance > 1.0e-4)
                         advance = min(advance, depthAdvance);
                 }
-                advance = max(advance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
+                advance = max(advance, 1.0e-5);
                 previousWp = currentPos;
-                currentPos += refVector * advance;
-                dist += advance;
-                incrementVector = refVector * SSR_CONSERVATIVE_LIFT_STEP;
+                // Move a tiny epsilon into the next cell, then set the normal
+                // DDA increment to zero. The next iteration will classify the
+                // new tile before any further blind movement.
+                float cellEpsilon = 1.0e-4;
+                currentPos += refVector * (advance + cellEpsilon);
+                dist += advance + cellEpsilon;
+                incrementVector = 0.0.xxx;
                 stepBehind = 0;
                 behind = false;
                 skippedByHiZ = true;
@@ -3306,11 +3316,16 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             }
             if (sourceHistoryValid)
             {
-                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
-                    float4(previousReceiverUV, 0.0, 0.0)).rg;
+                float4 previousHit = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousReceiverUV, 0.0, 0.0));
+                float2 previousHitUV = previousHit.rg;
+                int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
+                bool previousHitFresh = abs(previousHit.b - EFX_FrameTag(previousFrame)) < 0.25
+                    && abs(previousHit.a - EFX_FrameEpoch(previousFrame)) < 0.25;
                 float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
                     * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
-                sourceHistoryValid = all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
+                sourceHistoryValid = previousHitFresh
+                    && all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
                     && dot(hitErrorPixels, hitErrorPixels)
                        <= SSR_HIT_REPROJECTION_TOLERANCE_PIXELS * SSR_HIT_REPROJECTION_TOLERANCE_PIXELS;
             }
@@ -3598,15 +3613,17 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
 }
 
 
-float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float4 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 currentPayload = tex2Dlod(EFX_SSR_TemporalPoint,
                                      float4(EFX_ClampUV(uv), 0.0, 0.0));
     float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
-    bool validHit = currentPayload.a > 0.0
+    float tag = EFX_FrameTag(EFX_SSR_FrameCount);
+    float epoch = EFX_FrameEpoch(EFX_SSR_FrameCount);
+    bool validHit = EFX_SSR_FrameCount > 0 && currentPayload.a > 0.0
         && all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
-    return validHit ? currentHitUV : float2(-1.0, -1.0);
+    return float4(validHit ? currentHitUV : float2(-1.0, -1.0), tag, epoch);
 }
 
 // ===========================================================================
@@ -3739,11 +3756,16 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             }
             if (sourceStable)
             {
-                float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
-                    float4(previousUV, 0.0, 0.0)).rg;
+                float4 previousHit = tex2Dlod(EFX_SSR_HitHistoryPoint,
+                    float4(previousUV, 0.0, 0.0));
+                float2 previousHitUV = previousHit.rg;
+                int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
+                bool previousHitFresh = abs(previousHit.b - EFX_FrameTag(previousFrame)) < 0.25
+                    && abs(previousHit.a - EFX_FrameEpoch(previousFrame)) < 0.25;
                 float2 hitErrorPixels = (previousHitUV - expectedPreviousHitUV)
                     * float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
-                sourceStable = all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
+                sourceStable = previousHitFresh
+                    && all(previousHitUV >= 0.0) && all(previousHitUV <= 1.0)
                     && dot(hitErrorPixels, hitErrorPixels)
                        <= SSR_HIT_REPROJECTION_TOLERANCE_PIXELS * SSR_HIT_REPROJECTION_TOLERANCE_PIXELS;
             }
