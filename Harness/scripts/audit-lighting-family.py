@@ -162,6 +162,19 @@ EXPECTED_SSR_INTERVALS = {
 }
 
 
+EXPECTED_AO_USRR_INTERVALS = {
+    "EchelonFX_AO_USRR_History": (9, 11),
+    "EchelonFX_AO_USRR_HistoryMeta": (9, 11),
+    "EchelonFX_AO_USRR_HistoryNormal": (9, 11),
+}
+
+EXPECTED_VL_USRR_INTERVALS = {
+    "EchelonFX_VL_USRR_History": (3, 5),
+    "EchelonFX_VL_USRR_HistoryMeta": (3, 5),
+    "EchelonFX_VL_USRR_HistoryNormal": (3, 5),
+}
+
+
 def strip_comments(source: str) -> str:
     """Remove shader comments without stripping comment-like text in strings."""
     token = re.compile(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
@@ -186,6 +199,16 @@ def extract_braced_body(source: str, start: int) -> str:
             if depth == 0:
                 return source[opening + 1:index]
     return ""
+
+
+def shader_function_body(source: str, function_name: str) -> str:
+    """Return one shader function's brace-balanced body, excluding comments."""
+    code = strip_comments(source)
+    match = re.search(
+        r"\b(?:void|bool|float(?:[234])?)\s+" + re.escape(function_name) + r"\s*\(",
+        code,
+    )
+    return extract_braced_body(code, match.start()) if match else ""
 
 
 def technique_passes(source: str, technique_name: str) -> list[str]:
@@ -781,6 +804,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "highlight": "Core/EchelonFX_HighlightCore.fxh",
         "rayTracingEstimators": "Core/EchelonFX_RayTracingEstimators.fxh",
         "rayTracingAOBus": "Core/EchelonFX_RayTracingAOBus.fxh",
+        "reservoir": "Core/EchelonFX_RadianceReservoir.fxh",
     }
     header_source: dict[str, str] = {}
     for key, relative in headers.items():
@@ -829,6 +853,183 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "frameworkActive && texel6.y > 0.5 ? clamp((int)texel6.z, 0, 3) : 0" in header_source["adaptive"],
         "Adaptive Sampling override-off must inherit the Framework policy with Fixed Quality fallback",
     )
+
+
+    # Unified Spatiotemporal Radiance Reservoir (USRR): the Framework owns
+    # configuration, the shared header owns selection/validation, and each
+    # surface consumer owns its isolated persistent history.
+    reservoir = header_source["reservoir"]
+    reservoir_normalized = re.sub(r"\s+", " ", reservoir)
+    shared_scratch = local_texture_declarations(reservoir)
+    expected_shared_scratch = {
+        "EchelonFX_USRR_Current": ("RGBA16F", "true"),
+        "EchelonFX_USRR_NormalCurrent": ("RG16F", "true"),
+        "EchelonFX_USRR_Resolved": ("RGBA16F", "true"),
+        "EchelonFX_USRR_Weights": ("R16F", "true"),
+    }
+    for name, expected in expected_shared_scratch.items():
+        check(shared_scratch.get(name) == expected,
+              f"USRR shared scratch {name} must retain its expected pooled format")
+
+    check(
+        "static const float EFX_USRR_MAX_RESERVOIR_MASS = 8.0;" in reservoir_normalized
+        and "static const float EFX_USRR_HISTORY_INTERFACE_VERSION = 2.0;" in reservoir_normalized
+        and "EFX_USRR_DepthCompatibility(" in reservoir_normalized
+        and "EFX_USRR_NormalCompatibility(" in reservoir_normalized
+        and "EFX_USRR_ResolveCandidates(" in reservoir_normalized
+        and "EFX_USRR_EstimateMode(" in reservoir_normalized,
+        "USRR core must retain bounded mass, versioned histories, depth/normal rejection and signed-estimate support",
+    )
+    check(
+        "const float temporalReuse = saturate(settings0.y);" in reservoir_normalized
+        and "const float spatialReuse = saturate(settings0.z);" in reservoir_normalized
+        and "const float relativeDepthThreshold = max(settings1.x, 0.001);" in reservoir_normalized
+        and "const float motionConfidenceThreshold = saturate(settings1.y);" in reservoir_normalized,
+        "USRR core must consume temporal, spatial, relative-depth and motion-confidence controls from Framework slots 13-14",
+    )
+
+    framework_usrr_controls = {
+        "EFX_Framework_USRREnable": ("bool", "false"),
+        "EFX_Framework_USRRTemporalReuse": ("float", "0.65"),
+        "EFX_Framework_USRRSpatialReuse": ("float", "0.35"),
+        "EFX_Framework_USRRRadius": ("float", "2.0"),
+        "EFX_Framework_USRRDepthThreshold": ("float", "0.02"),
+        "EFX_Framework_USRRMotionConfidence": ("float", "0.25"),
+    }
+    for name, (kind, expected_default) in framework_usrr_controls.items():
+        control = uniform_meta(framework_source, name, kind) if framework_source else None
+        check(
+            control is not None
+            and 'ui_category = "Radiance Reservoir"' in control[0]
+            and control[1].lower() == expected_default,
+            f"Framework {name} must remain in Radiance Reservoir with its documented default",
+        )
+
+    framework_usrr_code = re.sub(r"\s+", " ", strip_comments(framework_source))
+    check(
+        "outColor = float4(EFX_Framework_USRREnable ? 1.0 : 0.0, EFX_Framework_USRRTemporalReuse, EFX_Framework_USRRSpatialReuse, EFX_Framework_USRRRadius);" in framework_usrr_code
+        and "outColor = float4(EFX_Framework_USRRDepthThreshold, EFX_Framework_USRRMotionConfidence, 0.0, 0.0);" in framework_usrr_code,
+        "Framework control texels 13-14 must publish all six USRR controls in the documented channel order",
+    )
+
+    usrr_consumers = {
+        "EchelonFX_AmbientOcclusion": {
+            "symbol": "AO",
+            "normal_function": "EFX_AO_USRRLayerPS",
+            "normal_contract": "EFX_USRR_EncodeNormal(receiverNormal)",
+        },
+        "EchelonFX_GlobalIllumination": {
+            "symbol": "SSGI",
+            "normal_function": "EFX_SSGI_USRRNormalPS",
+            "normal_contract": "EFX_USRR_EncodeNormal(normal)",
+        },
+        "EchelonFX_Reflections": {
+            "symbol": "SSR",
+            "normal_function": "EFX_SSR_USRRNormalAt",
+            "normal_contract": "EFX_SSR_HitNormalsPoint",
+        },
+        "EchelonFX_VirtualLights": {
+            "symbol": "VL",
+            "normal_function": "EFX_VL_USRRNormalFromDepth",
+            "normal_contract": "EFX_RT_NormalFromPositions",
+        },
+    }
+    for effect_id, consumer in usrr_consumers.items():
+        source = sources.get(effect_id, "")
+        code = strip_comments(source)
+        normalized_source = re.sub(r"\s+", " ", code)
+        symbol = consumer["symbol"]
+        layer_body = shader_function_body(source, f"EFX_{symbol}_USRRLayerPS")
+        resolve_body = shader_function_body(source, f"EFX_{symbol}_USRRResolvePS")
+        composite_body = shader_function_body(source, f"EFX_{symbol}_USRRCompositePS")
+        store_body = shader_function_body(source, f"EFX_{symbol}_USRRStorePS")
+        layer_code = re.sub(r"\s+", " ", layer_body)
+        resolve_code = re.sub(r"\s+", " ", resolve_body)
+        composite_code = re.sub(r"\s+", " ", composite_body)
+        store_code = re.sub(r"\s+", " ", store_body)
+
+        check('#include "../Core/EchelonFX_RadianceReservoir.fxh"' in code,
+              f"{effect_id}: must include the shared USRR implementation")
+        check(
+            bool(layer_body)
+            and "finalEffect.rgb - source.rgb" in layer_code
+            and "debugMode == 0 && !localPostProcess" in layer_code
+            and f"EFX_{symbol}_OverrideGrain" in layer_code
+            and f"EFX_{symbol}_OverrideDD" in layer_code,
+            f"{effect_id}: USRR layer must capture the signed final contribution and bypass local grain/DD or diagnostic output",
+        )
+        check(
+            bool(resolve_body)
+            and "EFX_Kernel_Texel(13)" in resolve_body
+            and "EFX_Kernel_Texel(14)" in resolve_body
+            and "if (settings0.x <= 0.5)" in resolve_code
+            and "max(settings0.w, 1.0)" in resolve_code
+            and re.search(
+                r"EFX_USRR_ResolveCandidates\s*\(.*?settings0\s*,\s*settings1\s*,\s*true\s*,\s*true\s*,\s*weightSum\s*\)",
+                resolve_body,
+                re.S,
+            ) is not None,
+            f"{effect_id}: resolve must consume Framework enable/radius/settings and validate signed surface candidates",
+        )
+        check(
+            bool(composite_body)
+            and "frameworkActive && current.a > 0.0" in composite_code
+            and "settings0.x > 0.5" in composite_code
+            and "EFX_USRR_EstimateMode(state, weight, true)" in composite_code
+            and "source.rgb + contribution" in composite_code,
+            f"{effect_id}: composite must preserve the current contribution fallback and use the signed USRR estimate only when enabled",
+        )
+        check(
+            bool(store_body)
+            and "EFX_FrameTag(" in store_body
+            and "EFX_FrameEpoch(" in store_body
+            and "historyOut = float4(state.rgb, weight);" in store_code
+            and "EFX_USRR_EncodeHistoryMeta(state.a)" in store_code
+            and "EFX_USRR_EncodeNormal(receiverNormal)" in store_code,
+            f"{effect_id}: store must persist a tagged, versioned weighted reservoir and receiver normal",
+        )
+
+        history_prefix = f"EchelonFX_{symbol}_USRR"
+        declared = local_texture_declarations(source)
+        for suffix, expected_format in (
+            ("History", "RGBA16F"),
+            ("HistoryMeta", "RGBA16F"),
+            ("HistoryNormal", "RG16F"),
+        ):
+            name = f"{history_prefix}_{suffix}"
+            check(declared.get(name) == (expected_format, "false"),
+                  f"{effect_id}/{name}: persistent USRR history must use {expected_format} and pooled=false")
+
+        normal_body = (
+            layer_body if symbol == "AO"
+            else shader_function_body(source, consumer["normal_function"])
+        )
+        normal_code = re.sub(r"\s+", " ", normal_body)
+        check(bool(normal_body) and consumer["normal_contract"] in normal_code,
+              f"{effect_id}: receiver normals must be written/reconstructed from the current receiver surface")
+
+        if symbol == "GI":
+            check(
+                "pass SSGIUSRRNormal" in normalized_source
+                and "RenderTarget = EchelonFX_USRR_NormalCurrent" in normalized_source,
+                "Global Illumination must publish its receiver-normal prepass before USRR layer/resolve",
+            )
+        elif symbol == "SSR":
+            estimate_body = shader_function_body(source, "EFX_SSR_EstimatePS")
+            estimate_code = re.sub(r"\s+", " ", estimate_body)
+            check(
+                "ssrTraceNormalOct" in estimate_code
+                and "normalOut = float4(ssrActiveNormalValid ? ssrTraceNormalOct" in estimate_code
+                and "previousHitFresh" in resolve_body
+                and "hitErrorPixels" in resolve_body,
+                "Reflections must use receiver normals and retain reflected-source reprojection validation before temporal reuse",
+            )
+        elif symbol == "VL":
+            check(
+                "const bool localCAActive = EFX_VL_OverrideCA && EFX_VL_CA != 0 && EFX_VL_CAStrength > 0.0;" in layer_code
+                and "|| localCAActive" in layer_code,
+                "Virtual Lights must bypass USRR while its region-local Chromatic Aberration contribution is active",
+            )
 
     ao_bus = re.sub(r"\s+", " ", header_source["rayTracingAOBus"])
     ao_source = re.sub(
@@ -927,6 +1128,52 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             actual = (ssr_textures[name].get("firstPass"), ssr_textures[name].get("lastPass"))
             check(actual == expected_interval,
                   f"Reflections/{name}: lifetime {actual} must match producer/consumer interval {expected_interval}")
+
+
+    ao_usrr_textures = {
+        texture.get("name"): texture
+        for texture in policies.get("EchelonFX_AmbientOcclusion", {}).get("textures", [])
+        if isinstance(texture, dict)
+    }
+    for name, expected_interval in EXPECTED_AO_USRR_INTERVALS.items():
+        check(name in ao_usrr_textures,
+              f"Ambient Occlusion: persistent resource {name} is missing from resource-policy")
+        if name in ao_usrr_textures:
+            actual = (ao_usrr_textures[name].get("firstPass"), ao_usrr_textures[name].get("lastPass"))
+            check(actual == expected_interval and ao_usrr_textures[name].get("pooled") is False,
+                  f"Ambient Occlusion/{name}: persistent history lifetime/pooling must match {expected_interval}")
+
+    vl_usrr_textures = {
+        texture.get("name"): texture
+        for texture in policies.get("EchelonFX_VirtualLights", {}).get("textures", [])
+        if isinstance(texture, dict)
+    }
+    for name, expected_interval in EXPECTED_VL_USRR_INTERVALS.items():
+        check(name in vl_usrr_textures,
+              f"Virtual Lights: persistent resource {name} is missing from resource-policy")
+        if name in vl_usrr_textures:
+            actual = (vl_usrr_textures[name].get("firstPass"), vl_usrr_textures[name].get("lastPass"))
+            check(actual == expected_interval and vl_usrr_textures[name].get("pooled") is False,
+                  f"Virtual Lights/{name}: persistent history lifetime/pooling must match {expected_interval}")
+
+    shared_policy_textures = {
+        texture.get("name"): texture
+        for texture in policies.get("EchelonFX_GlobalIllumination", {}).get("textures", [])
+        if isinstance(texture, dict)
+    }
+    for name, expected_format in {
+        "EchelonFX_USRR_Current": "RGBA16F",
+        "EchelonFX_USRR_NormalCurrent": "RG16F",
+        "EchelonFX_USRR_Resolved": "RGBA16F",
+        "EchelonFX_USRR_Weights": "R16F",
+    }.items():
+        tracked = shared_policy_textures.get(name)
+        check(
+            tracked is not None
+            and tracked.get("format") == expected_format
+            and tracked.get("pooled") is True,
+            f"Shared USRR scratch {name} must be accounted once with its source format and pooling",
+        )
 
     for effect_id in EFFECTS:
         entry = policies.get(effect_id, {})

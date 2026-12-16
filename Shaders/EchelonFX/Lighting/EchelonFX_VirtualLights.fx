@@ -2897,7 +2897,12 @@ void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const int debugMode = EFX_Kernel_Debug(EFX_VL_Debug, frameworkActive, (int)fw2.a);
-    const bool localPostProcess = EFX_VL_OverrideGrain || EFX_VL_OverrideDD;
+    // Local CA is part of the region-masked fringe. Reuse would carry that
+    // contribution across receiver pixels, so exclude it only while active.
+    const bool localCAActive = EFX_VL_OverrideCA && EFX_VL_CA != 0
+        && EFX_VL_CAStrength > 0.0;
+    const bool localPostProcess = EFX_VL_OverrideGrain || EFX_VL_OverrideDD
+        || localCAActive;
     const float valid = (debugMode == 0 && !localPostProcess
                          && dot(contribution, contribution) > 1.0e-10) ? 1.0 : 0.0;
     contributionOut = float4(contribution, valid);
