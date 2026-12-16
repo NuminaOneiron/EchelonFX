@@ -4323,7 +4323,7 @@ def validate(root: Path) -> dict[str, Any]:
         # consumer imports its one shared implementation, and non-consumers
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
-            "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField"},
+            "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
             "EchelonFX_RayTracingOptical.fxh": set(),
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
@@ -5373,6 +5373,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_BilateralUpsampleRGBA(" in src
                   and "EFX_AO_BilateralUpsampleBent(" in src
                   and "return float2(2.0, 2.0);" in src
+                  and "payloadOut.a < 0.0" in src
+                  and "all(abs(bentOut) > 1.5)" in src
+                  and "EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);" in src
                   and "EFX_AO_TemporalHalfPoint" in src
                   and "EFX_AO_TemporalQuarterPoint" in src,
                   f"{eid}: reduced AO payload and vector-valued bent normals must reconstruct through the shared resolution selector before full-resolution consumers")
@@ -5529,7 +5532,9 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: reconstructed GI handoff and persistent temporal/USRR histories must remain full-resolution")
             check("EFX_SSGI_ResolvedResolution()" in src
                   and "EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y)" in src
-                  and "return EFX_BilateralUpsampleRGBA(" in src
+                  and "const float4 reconstructed = EFX_BilateralUpsampleRGBA(" in src
+                  and "reconstructed.a < 0.0" in src
+                  and "EFX_SSGI_EstimateCore(pos, uv)" in src
                   and "EFX_SSGI_TemporalHalfPoint" in src
                   and "EFX_SSGI_TemporalQuarterPoint" in src,
                   f"{eid}: reduced estimator variants must reconstruct to the full-resolution temporal handoff through the shared Kernel selector and bilateral RGBA upsampler")
