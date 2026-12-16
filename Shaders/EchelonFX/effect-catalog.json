@@ -8,15 +8,15 @@
     "portableExecutable": {
       "path": "Shaders/EchelonFX/Tools/efx_catalog.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "5352e4c4e001fcedca642e99adf43a9cd4c656331967202a7fe4de843964a230",
-      "binaryToolVersion": 18,
+      "sha256": "",
+      "binaryToolVersion": ,
       "rebuildRequired": false
     },
     "contract": "C99 cross-platform catalog generator. Mutating runs preflight every direct-child LensDirt PNG and every unpaired LUT PNG, standardize all LensDirt images to 1920x1080 with efx_texresize, losslessly optimize PNG IDAT streams while preserving every non-IDAT chunk, convert each CUBE into an optimized RGBA8 slice-grid PNG, and regenerate both selector headers. Every direct-child LUT PNG is optimized; recognized slice-grid PNGs become LUT options, while unsupported PNG artwork is retained but not exposed as a LUT. Optional _<size> PNG/CUBE suffixes must match detected LUT quality, and same-family PNG tiers are grouped in ascending order. --check generates expected headers and optimized PNG copies in scratch, validates all source PNGs, compares live LUT/dirt PNGs against optimized expectations, and does not modify runtime assets.",
     "portableTextureResizer": {
       "path": "Shaders/EchelonFX/Tools/efx_texresize.exe",
       "target": "Windows x86-64 console, statically linked (kernel32 + Universal CRT only, built into Windows 10+)",
-      "sha256": "3c0ea99c42aac820d6dfbef1755574233281a978253ad3ae73f222859efeea2c",
+      "sha256": "",
       "binaryToolVersion": 3,
       "rebuildRequired": false
     },
