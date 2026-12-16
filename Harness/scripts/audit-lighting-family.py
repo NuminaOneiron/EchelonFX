@@ -977,6 +977,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "maxSteps = (quality == 0) ? 12 : ((quality == 1) ? 20 : ((quality == 2) ? 28 : 36));",
                 "maxSteps = (quality == 0) ? 17 : ((quality == 1) ? 65 : ((quality == 2) ? 161 : 321));",
                 "maxSteps = (quality == 0) ? 128 : ((quality == 1) ? 256 : ((quality == 2) ? 384 : 512));",
+                "binarySteps = (quality == 0) ? 2 : ((quality == 1) ? 4 : 4);",
+                "binarySteps = 2;",
+                "binarySteps = (quality == 0) ? 0 : ((quality == 1) ? 0 : ((quality == 2) ? 2 : 4));",
+                "binarySteps = (quality == 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 4));",
+                "binarySteps = 0;",
                 "float tierRayInc = (quality == 0) ? 2.0 : ((quality == 1) ? 1.14 : ((quality == 2) ? 1.045 : 1.02));",
             )
             check(profiles == expected_profiles,
