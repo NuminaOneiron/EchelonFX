@@ -1675,8 +1675,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and reservoir_valid > blend_resolver
             and f"{prefix}OverrideBlend" in layer_body
             and f"{prefix}Blend" in layer_body
+            and f"const bool localPostProcess = {prefix}OverrideGrain || {prefix}OverrideDD;" in layer_body
             and "debugMode == 0 && !localPostProcess && blendMode == 0" in layer_body,
-            f"{name}: source-relative USRR contributions must bypass reuse for artistic blend modes",
+            f"{name}: source-relative USRR contributions must bypass reuse for artistic blend modes and local grain/DD overrides",
         )
         check(
             "settings0.x > 0.5" in usrr_composite_body
@@ -1743,6 +1744,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and "EFX_USRR_EncodeHistoryMeta(state.a)" in code,
             f"{name}: composite/store must preserve the signed estimate and represented mass contract",
         )
+
+    check(
+        '#include "../Core/EchelonFX_RadianceReservoir.fxh"' not in lens
+        and "void EFX_AL_ShaftTemporalPS(" in lens
+        and "EFX_LightShaft_TemporalResolve(" in lens
+        and "EFX_LightShaft_TemporalEdgeConfidence(" in lens
+        and "EFX_Motion_Published(" in lens,
+        "Adaptive Lens should retain its motion-validated temporal shaft resolver rather than duplicate it with volumetric USRR",
+    )
 
     for name, source, prefix, low, high in (
         ("VolumetricFog", fog, "EFX_Fog_", 10, 12),
