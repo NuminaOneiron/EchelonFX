@@ -123,12 +123,12 @@ sampler2D EFX_AO_QuarterDepthGuidePoint
 { Texture = EFX_AO_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 
 texture2D EFX_AO_TemporalHalf < pooled = true; >
-{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RG16F; };
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
 sampler2D EFX_AO_TemporalHalfPoint
 { Texture = EFX_AO_TemporalHalf; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 
 texture2D EFX_AO_TemporalQuarter < pooled = true; >
-{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RG16F; };
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
 sampler2D EFX_AO_TemporalQuarterPoint
 { Texture = EFX_AO_TemporalQuarter; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
 
