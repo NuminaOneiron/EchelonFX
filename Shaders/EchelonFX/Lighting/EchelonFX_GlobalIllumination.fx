@@ -1501,9 +1501,8 @@ float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
                         // dependent factor for a perceptually uniform falloff.
                         // The eighth-power curve remains subtle at low
                         // settings and rises smoothly toward 30. The divisor
-                        // is 1 + (coefficient - 1) * hitDistance: it remains
-                        // neutral at control zero and reaches its maximum at
-                        // the far end of the ray.
+                        // is 1 + (coefficient - 1) * march.t, so it is neutral
+                        // at control zero and grows with the hit's ray fraction.
                         float oklCoeff = 1.0 + 29.0 * pow(max(EFX_SSGI_OklabDistance, 0.0), 8.0);
                         float3 okl = EFX_RT_RGBtoOKL(hitColor);
                         okl.x /= max(1.0, oklCoeff * march.t + 1.0 - march.t);
