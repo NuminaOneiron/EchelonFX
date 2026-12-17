@@ -4274,9 +4274,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // core keeps its flare punch) and can never subtract light. The Shaft
     // Near Depth Floor, Shaft Highlights (Shaft Clarity), Shaft Highlight
     // Depth Bias / Falloff, the per-light highlight shaping
-    // controls (Thickness / Occlusion / Gloss) and Shaft Response (Task
-    // 3.4) shape the shaft composite inside EFX_AL_LightShafts (see that
-    // function). Skipped entirely when the Flare Sprite is off,
+    // controls (Thickness / Occlusion / Gloss) and Shaft Response shape
+    // the shaft composite inside EFX_AL_LightShafts (see that function).
+    // Skipped entirely when the Flare Sprite is off,
     // Shaft Intensity is 0, or the flare chain is inactive (no sprite signal).
     // Gated on ghostChapmanActive (NOT flareChainActive) so the
     // shaft system stays dormant when only the Anamorphic Flares category is
