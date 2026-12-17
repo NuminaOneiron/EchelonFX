@@ -2485,6 +2485,17 @@ def validate(root: Path) -> dict[str, Any]:
           "Film Grain application wrapper must live in the optional Film Grain module")
     check(not re.search(r"\bEFX_Grain_Apply\s*\(", kernel_source),
           "Kernel must not hard-depend on the optional Film Grain synthesis implementation")
+    grain_dispatch = re.search(
+        r"int\s+EFX_Grain_ResolveImplementation\s*\(\s*int\s+selected\s*\)\s*\{(.*?)\n\}",
+        film_grain_source, re.S)
+    grain_mapping = ({int(k): int(v) for k, v in re.findall(
+        r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;", grain_dispatch.group(1))}
+        if grain_dispatch else {})
+    check(grain_mapping == {
+              0: 0, 1: 1, 2: 3, 3: 2, 4: 5,
+              5: 4, 6: 6, 7: 8, 8: 7, 9: 9,
+          } and "implementation = EFX_Grain_ResolveImplementation(implementation);" in film_grain_source,
+          "Film Grain UI order must map every selector entry to its intended synthesis implementation")
     for effect_path in fx_files:
         effect_source = effect_path.read_text(encoding="utf-8")
         if "EFX_Kernel_FilmGrainDelta(" in effect_source:
