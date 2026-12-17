@@ -149,6 +149,7 @@ uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Ca
         "Framework is active; Custom uses the local Camera Field of\n"
         "View and Field of View Axis controls. If the Framework is\n"
         "inactive, the local values are used as the fallback.\n"
+        "This choice is independent of the Ray Tracing override.\n"
         ""; > = 0;
 
 uniform float EFX_Dust_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
