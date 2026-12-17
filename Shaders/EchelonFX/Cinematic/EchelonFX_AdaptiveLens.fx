@@ -2636,7 +2636,6 @@ void EFX_AL_AnamSoftPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
 {
     softOut = 0.0.xxxx;
     const float4 EFX_FW0Soft = EFX_Kernel_Texel(0);
-    float4 EFX_FW1Soft = EFX_Kernel_Texel(1);
     const float4 EFX_FW2Soft = EFX_Kernel_Texel(2);
     const bool fwActiveSoft = EFX_Kernel_FrameworkActive(EFX_FW0Soft, EFX_AL_FrameCount);
     const int debugModeSoft = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveSoft, (int)EFX_FW2Soft.a);
@@ -2703,7 +2702,6 @@ void EFX_AL_ChapmanSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
     // diagnostic, including when Chapman intensity is zero. Read the framework
     // control trio once and use its freshness-aware active state for routing.
     const float4 EFX_FW0Chapman = EFX_Kernel_Texel(0);
-    float4 EFX_FW1Chapman = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2Chapman = EFX_Kernel_Texel(2);
     const bool fwActiveChapman = EFX_Kernel_FrameworkActive(EFX_FW0Chapman, EFX_AL_FrameCount);
     const int debugModeChapman = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveChapman, (int)EFX_FW2Chapman.a);
@@ -2787,7 +2785,6 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     // intensity is zero. The framework control trio is read once; the active
     // state is frame-freshness checked before global debug routing is used.
     const float4 EFX_FW0Flare = EFX_Kernel_Texel(0);
-    float4 EFX_FW1Flare = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2Flare = EFX_Kernel_Texel(2);
     const bool fwActiveFlare = EFX_Kernel_FrameworkActive(EFX_FW0Flare, EFX_AL_FrameCount);
     const int debugModeFlare = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveFlare, (int)EFX_FW2Flare.a);
@@ -3101,7 +3098,6 @@ void EFX_AL_FlareBlurV(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     // this pass when that view is active even if the visible flare intensity
     // is zero. Read the framework control trio once for consistent routing.
     const float4 EFX_FW0BlurV = EFX_Kernel_Texel(0);
-    float4 EFX_FW1BlurV = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2BlurV = EFX_Kernel_Texel(2);
     // Use the frame-freshness-aware Framework active state.
     const bool fwActiveBlurV = EFX_Kernel_FrameworkActive(EFX_FW0BlurV, EFX_AL_FrameCount);
@@ -3138,7 +3134,6 @@ void EFX_AL_FlareBlurH(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     // including the flare/streak diagnostic keep-alive exemption and the
     // framework uniform-trio contract: texels 0 and 1 exactly once).
     const float4 EFX_FW0BlurH = EFX_Kernel_Texel(0);
-    float4 EFX_FW1BlurH = EFX_Kernel_Texel(1); // the uniform-trio pairing invariant; unused locally
     float4 EFX_FW2BlurH = EFX_Kernel_Texel(2);
     // Freshness-aware verdict (see FlareBlurV).
     const bool fwActiveBlurH = EFX_Kernel_FrameworkActive(EFX_FW0BlurH, EFX_AL_FrameCount);
