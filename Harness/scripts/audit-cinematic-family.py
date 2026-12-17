@@ -1018,6 +1018,48 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,
                   f"{name}/EFX_AL_SpriteTex: source sprite asset must not be pooled")
 
+            # Keep the source-backed sprite atlas, shader address mapping and
+            # resource-policy descriptor on one explicit 4x4 layout contract.
+            sprite_asset = next(
+                (asset for asset in resource_entry.get("assets", [])
+                 if asset.get("name") == "EFX_AL_SpriteTex"),
+                None,
+            )
+            sprite_cell_start = code.find("float3 EFX_AL_SpriteCell(")
+            sprite_cell_body = (
+                braced_body(code, sprite_cell_start)
+                if sprite_cell_start >= 0 else ""
+            )
+            check(
+                sprite_asset is not None
+                and sprite_asset.get("source") == "EchelonFX/EFX_LensSpriteSet.png"
+                and sprite_asset.get("width") == 1920
+                and sprite_asset.get("height") == 1080
+                and sprite_asset.get("depth") == 1
+                and sprite_asset.get("format") == "RGBA8"
+                and sprite_asset.get("pooled") is False
+                and (sprite_asset.get("firstPass"), sprite_asset.get("lastPass")) == (27, 27),
+                "Adaptive Lens sprite asset must be the unpooled 1920x1080 RGBA8 source used by the final composite",
+            )
+            check(
+                "cellU % 4u" in sprite_cell_body
+                and "cellU / 4u" in sprite_cell_body
+                and "0.25" in sprite_cell_body
+                and "4x4" in source
+                and "sixteen 480x270 cells" in (sprite_asset or {}).get("notes", ""),
+                "Adaptive Lens shader addressing and resource metadata must agree on sixteen 480x270 cells in a 4x4 atlas",
+            )
+            check(
+                (root / "Textures" / "EchelonFX" / "EFX_LensSpriteSet.png").is_file(),
+                "Adaptive Lens source-backed sprite atlas must exist under Textures/EchelonFX",
+            )
+
+        if name == "VolumetricDust":
+            check(
+                (root / "Textures" / "EchelonFX" / "EFX_DustMoteSet.png").is_file(),
+                "Volumetric Dust source-backed mote atlas must exist under Textures/EchelonFX",
+            )
+
         prefix = spec["prefix"]
         for suffix in spec["overrides"]:
             control = uniforms.get(prefix + "Override" + suffix)
