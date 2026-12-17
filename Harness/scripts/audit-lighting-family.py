@@ -764,6 +764,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and re.search(r"EFX_Kernel_FilmGrainDelta\s*\(\s*" + re.escape(prefix) + r"OverrideGrain", code) is not None,
             f"{effect_id}: local Film Grain must use the shared resolver and region-scoped delta",
         )
+        if "Grain" in spec["overrides"]:
+            check(
+                "float4 EFX_FW10 = 0.0.xxxx;" in code
+                and "float4 EFX_FW11 = 0.0.xxxx;" in code
+                and "EFX_Kernel_Texel(10)" not in code
+                and "EFX_Kernel_Texel(11)" not in code,
+                f"{effect_id}: local Film Grain must use local controls and avoid redundant Framework grain-texel reads",
+            )
         check(
             re.search(r"EFX_Kernel_DebandDitherState\s*\(\s*" + re.escape(prefix) + r"OverrideDD", code) is not None
             and "EFX_Kernel_DebandDitherScoped(" in code
