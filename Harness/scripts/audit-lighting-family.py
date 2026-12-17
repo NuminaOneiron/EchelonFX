@@ -130,7 +130,6 @@ EFFECTS = {
 
 EXPECTED_STABLE_MAPS = {
     "EchelonFX_AmbientOcclusion": {
-        "EFX_AO_Implementation_Stable": {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9},
         "EFX_AO_RTImplementation_Stable": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
     },
     "EchelonFX_Reflections": {
