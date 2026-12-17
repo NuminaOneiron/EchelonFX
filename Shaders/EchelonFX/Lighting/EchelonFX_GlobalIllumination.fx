@@ -2320,7 +2320,6 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // the framework's global Enable Ray Tracing master switch. Without the
     // local override, the framework switch gates the ray-traced estimator;
     // without the framework the local Override Ray Tracing toggle applies.
-    float4 EFX_FW5 = EFX_Kernel_Texel(5);
     const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
     const float4 EFX_FW7RT = rtControlsNeeded
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
@@ -2342,7 +2341,13 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // inactive the guard is inert.
     if (debugMode >= 2 && EFX_FWActive && EFX_Kernel_Texel(9).w > 0.5)
         debugMode = 0;
-    float4 EFX_FW4 = EFX_Kernel_Texel(4);
+    // Framework DD controls are needed only for the shared DD diagnostic
+    // preview. Normal output already inherits the Framework's full-screen
+    // pass; the local override resolves from this effect's own uniforms.
+    const bool ddNeedsFramework = !EFX_SSGI_OverrideDD && EFX_FWActive
+        && depthState.usable && debugMode >= 8 && debugMode <= 10;
+    float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4) : 0.0.xxxx;
+    float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSGI_OverrideDD, EFX_SSGI_DebandMode, EFX_SSGI_DebandStrength, EFX_SSGI_DebandThreshold, EFX_SSGI_DebandSampling, EFX_SSGI_DitherMode, EFX_SSGI_DitherStrength, EFX_SSGI_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Lazy grain texels: provably dead in BOTH override states (the suite-
     // wide proof - GrainState reads only locals under the override;
