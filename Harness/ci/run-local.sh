@@ -406,6 +406,10 @@ echo "== source-audit deterministic self-tests (include hygiene / dead functions
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-include-hygiene.ts" --self-test || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-shader-dead-functions.ts" --self-test || GATE_RC=1
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-duplicate-code.ts" --self-test || GATE_RC=1
+echo "== EchelonFX source hygiene scans (read-only candidate reports) =="
+"$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-include-hygiene.ts" --group EchelonFX || GATE_RC=1
+"$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-shader-dead-functions.ts" --group EchelonFX || GATE_RC=1
+"$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-duplicate-code.ts" --group EchelonFX || GATE_RC=1
 echo "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
 "$JS_RUNNER" "${JS_RUNNER_ARGS[@]}" "$ROOT/scripts/audit-ui-annotations.ts"
 echo "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
