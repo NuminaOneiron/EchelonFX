@@ -1458,9 +1458,9 @@ uniform bool EFX_VL_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";
+        "Adds this effect's local Film Grain within its active\n"
+        "region, after the Framework's full-screen grain pass.\n"
+        "Disabled: no local grain is added.";
  ui_category_closed = 1;> = false;
 uniform int EFX_VL_Grain <
     ui_category = "Film Grain";
@@ -1633,9 +1633,9 @@ uniform float EFX_VL_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "M
 // 14. Chromatic Aberration (the CA framework integration)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideCA     < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
-        "When enabled, this effect uses its local\n"
-        "chromatic-aberration settings within its active region.\n"
-        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "Adds local chromatic aberration within this effect's\n"
+        "active region, after the Framework's full-screen CA pass.\n"
+        "Disabled: no local CA is added.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_CA             < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Spectral Dispersion\0Spectral Fringe\0Lens Profile\0"; ui_tooltip =
         "Selects the chromatic-aberration style for this effect.\n"
         "The order progresses from channel offsets and radial\n"
@@ -1658,9 +1658,9 @@ uniform float EFX_VL_CASpread       < __UNIFORM_SLIDER_FLOAT1 ui_category = "Chr
 // 15. Debanding & Dithering (centralized EchelonFX DD + local override)
 // ===========================================================================
 uniform bool  EFX_VL_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
-        "When enabled, this effect uses its local debanding and\n"
-        "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "Adds local debanding and dithering within this effect's\n"
+        "active region, after the Framework's full-screen pass.\n"
+        "Disabled: no local DD is applied.";  ui_category_closed = 1;> = false;
 uniform int   EFX_VL_DebandMode        < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
