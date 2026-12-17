@@ -287,7 +287,7 @@ static const float EFX_KERNEL_OPACITY     = 1.0;
 #if EFX_KERNEL_QUALITY < 0 || EFX_KERNEL_QUALITY > 3
     #error EFX_KERNEL_QUALITY must be a concrete quality tier from 0 to 3
 #endif
-static const bool  EFX_KERNEL_GRAIN_ENABLE = false; // Film Grain master switch off (pre-feature default)
+static const bool  EFX_KERNEL_GRAIN_ENABLE = false; // Disabled Framework-off fallback
 static const int   EFX_KERNEL_GRAIN_IMPLEMENTATION = 0; // None
 static const float EFX_KERNEL_GRAIN_AMOUNT = 0.0;
 static const float EFX_KERNEL_GRAIN_SIZE   = 1.0;
