@@ -2415,17 +2415,9 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         // conditioned at the extremes (the shared scale-invariant form).
         payload = EFX_RT_SpatialFilter(uv, payload, EFX_SSGI_TemporalPoint, centerDepth, EFX_SSGI_RTSpatialFilter, max(centerDepth * 0.02, 0.005));
     }
-    // Albedo-modulated GI (the albedo-modulated GI lineage): modulates
-    // the GI payload by the surface albedo confidence so flat regions get full
-    // GI and textured/edge regions get reduced GI. 0 = bit-identical (full GI).
-    // (Pinned contract form: the modulation multiplies the payload exactly
-    // once, here. The confidence FETCH is gated on region > 0: the estimate
-    // pass guarantees the stored payload is exactly zero wherever the region
-    // gate closed (sky, outside the depth range, the Intensity-0 bypass), so
-    // the factor multiplies into a zero payload and the raw layer reduces to
-    // src.rgb either way - skipping the five back-buffer fetches on inactive
-    // pixels is bit-identical, the same region-gate contract the spatial
-    // filter above follows.)
+    // Albedo confidence reduces indirect light on textured or edge-rich
+    // surfaces. Sample it only inside the active region: outside that region
+    // the stored payload is zero, so the raw layer is already the source.
     float albedoConf = 1.0;
     if (EFX_SSGI_AlbedoExtraction > 0.0 && region > 0.0)
         albedoConf = lerp(1.0, EFX_AlbedoConfidence(src.rgb, uv), EFX_SSGI_AlbedoExtraction);
@@ -2438,30 +2430,16 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // slider; 0 (the default) is bit-identical (no gate applied).
     float brightnessGate = 1.0 - saturate((srcLuma - 0.5) * 2.0 * EFX_SSGI_BrightnessProtection);
     payload *= brightnessGate;
-    // Spread & Scattering: push GI into dark regions so light penetrates
-    // shadows and unlit corners. The boost is dark-targeted (smoothstep
-    // 0.2 -> 0.6) so it lifts genuinely dark areas most, tapers smoothly
-    // through the dark-to-mid transition, and never touches midtones,
-
-    // leaked boost into near-bright midtones and dim light sources. The 0.8
-    // cap (extended from 0.6) gives more pronounced shadow penetration while
-    // the sharp dark gate confines the headroom to dark pixels so the
-    // scene-wide average barely moves even at the extended 1.5 slider
-    // maximum. Composes with the Brightness Protection gate. At Spread = 0
-    // the boost is 1.0 (bit-identical). Applied before the pinned raw-layer
-    // reconstruction so the existing composite contract is untouched.
+    // Spread & Scattering applies a bounded, luminance-dependent boost after
+    // Brightness Protection. It is strongest in dark regions, fades through
+    // the dark-to-mid transition, and is neutral when Spread is zero.
     float spreadBoost = 1.0 + EFX_SSGI_Spread * 0.8 * (1.0 - smoothstep(0.2, 0.6, srcLuma));
     payload *= spreadBoost;
     float4 raw = float4(src.rgb + albedoConf * payload * EFX_SSGI_Intensity, src.a);
-    // Composite scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only, the grain presence pre-scales the delta
-
-    // the region's artistic-mode presence fold into a presence-squared grain
-    // at partial coverage), and the user's opacity applies as-is - with the
-    // GI's deliberate master-scale fold on top (the raw layer carries the
-    // full-strength indirect light; opacity x Strength is the single
-    // strength apply, exactly as Reflections composes its own).
+    // Shared compositing scopes artistic blend modes to GI presence and
+    // scales local grain once for Normal blending. User opacity remains
+    // unchanged; Strength is applied once to the composite opacity because
+    // the raw layer carries the full-strength indirect-light result.
     float giPresence = saturate(EFX_Luma(payload) * EFX_SSGI_Intensity * 4.0);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, giPresence,
