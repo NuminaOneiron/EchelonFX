@@ -1752,12 +1752,17 @@ float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qua
     settings.anisotropy = EFX_AL_ShaftAnisotropy;
     settings.extinction = EFX_AL_ShaftExtinction;
     const float4 framework0 = EFX_Kernel_Texel(0);
-    const float4 framework7 = EFX_Kernel_Texel(7);
     settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
-    settings.frameworkFov = framework7.z;
     settings.fovSource = EFX_AL_ShaftFOVSource;
     settings.customFov = EFX_AL_ShaftCustomFOV;
     settings.fovAxis = EFX_AL_ShaftFOVAxis;
+    // Texel 7 is shared by Framework FOV and the global RT enable. Read it
+    // only when the selected FOV or the active depth-occlusion march consumes it.
+    const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;
+    const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;
+    const float4 framework7 = (frameworkFovNeeded || frameworkOcclusionNeeded)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    settings.frameworkFov = framework7.z;
 
     const bool allowDepthMarch = settings.occlusionThickness > 0.0
         && (!settings.frameworkActive || framework7.x > 0.5);
