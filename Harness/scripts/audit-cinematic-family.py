@@ -912,6 +912,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if resource_entry is not None:
             check(resource_entry.get("qualityProfiles") == spec["profiles"],
                   f"{name}: resource-policy qualityProfiles differ from the audited workload tiers")
+            quality_notes = str(resource_entry.get("notes", ""))
+            check(
+                "Global follows Framework Quality" in quality_notes
+                and "Balanced" in quality_notes,
+                f"{name}: resource notes must document Global inheritance and the inactive-Framework Balanced fallback",
+            )
             declared_textures = texture_descriptors(source)
             policy_texture_entries = (
                 list(resource_entry.get("textures", []))
