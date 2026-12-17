@@ -2435,8 +2435,11 @@ def validate(root: Path) -> dict[str, Any]:
     check("EFX_RTGlobalState" not in kernel_source
           and "EFX_Kernel_RTState(" not in kernel_source
           and "EFX_RTGlobalState" in ray_tracing_state_source
-          and "EFX_Kernel_RTState(" in ray_tracing_state_source,
-          "Ray Tracing state belongs to the optional five-consumer module, not the all-effect Kernel")
+          and "EFX_Kernel_RTState(" in ray_tracing_state_source
+          and "cameraFov" not in ray_tracing_state_source
+          and "localCameraFov" not in ray_tracing_state_source
+          and "float localRayLength, int localJitterSelection" in ray_tracing_state_source,
+          "Ray Tracing state must expose only enable, ray length and jitter; camera FOV belongs to the independent projection module")
     check('#include "EchelonFX_LinearHDR.fxh"' in film_grain_source,
           "Film Grain's linear-light color path must explicitly import the optional Linear HDR helpers")
     check("float3 EFX_ToLinearHDR(" not in core_source
@@ -3811,9 +3814,6 @@ def validate(root: Path) -> dict[str, Any]:
                               and "EFX_SSGI_CameraTangentPair(" in src
                               and "EFX_SSGI_RTCameraFOV" not in src,
                               f"{eid}: the resolved Framework/Custom projection must feed every deterministic and ray-traced GI view-space reconstruction")
-                    else:
-                        check("rtState.cameraFov" in src,
-                              f"{eid}: the resolved camera FOV must feed view-space reconstruction for every technique")
                 if eid == "EchelonFX_AmbientOcclusion":
                     check("const bool aoJitterRotates = rtState.temporalJitter" in src
                           and "EFX_AO_RTImplementation == 2 || EFX_AO_RTImplementation == 6" in src,
