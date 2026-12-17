@@ -299,7 +299,8 @@ uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label =
         "inherits the shared vertical field of view; Custom uses\n"
         "the local Camera Field of View and Field of View Axis\n"
         "controls. If the Framework is inactive, local values are\n"
-        "used as the fallback."; > = 0;
+        "used as the fallback. This choice is independent of the\n"
+        "Ray Tracing override."; > = 0;
 uniform float EFX_SSGI_FieldOfView < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0; ui_tooltip =
         "Local camera field of view in degrees. Used when Camera\n"
         "Field of View Source is Custom, or when the Framework is\n"
