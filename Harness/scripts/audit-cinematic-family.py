@@ -425,7 +425,7 @@ def kernel_texel1_read_contract_issues(source: str, function_names: tuple[str, .
         body = braced_body(code, start) if start >= 0 else ""
         if start < 0:
             issues.append(f"{function_name}: shader function is missing")
-        elif re.search(r"EFX_Kernel_Texel\\s*\\(\\s*1\\s*\\)", body):
+        elif re.search(r"EFX_Kernel_Texel\s*\(\s*1\s*\)", body):
             issues.append(
                 f"{function_name}: texel 1 is unused by this shader and must not be fetched"
             )
