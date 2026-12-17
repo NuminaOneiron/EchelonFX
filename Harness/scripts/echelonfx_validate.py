@@ -3744,8 +3744,9 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: every RT state resolution must use Jitter Pattern (expected {expected_rt_calls} call sites)")
                 rt_calls = re.findall(r"EFX_Kernel_RTState\s*\(([^;]+?)\);", src, re.S)
                 check(len(rt_calls) == expected_rt_calls
+                      and all(len(call.split(",")) == 6 for call in rt_calls)
                       and all(re.search(r",\s*" + re.escape(jitter_selector) + r"\s*$", call.strip()) for call in rt_calls),
-                      f"{eid}: each RT-state call must route Jitter Pattern as its final argument")
+                      f"{eid}: each RT-state call must pass the six-argument enable/ray-length/jitter contract")
                 check("rtState.rayLength" in src and "rtState.temporalJitter" in src
                       and "rtState.jitterPattern" in src,
                       f"{eid}: ray length and both derived jitter fields must feed the implementation")
