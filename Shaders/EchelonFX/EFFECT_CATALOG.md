@@ -1470,17 +1470,17 @@ The retired None entry and the removed kernels (Falloff Wide Gather, Orton Soft 
 
 AmbientOcclusion exposes two implementation selectors. The deterministic selector in the primary group chooses the screen-space occlusion variant; the Ray Tracing selector (gated by *Enable Ray Tracing*) chooses the ray-marched visibility estimator.
 
-**Deterministic Implementation selector** — `EFX_AO_Implementation` — *Implementation* (10 variants):
+**Deterministic Implementation selector** — `EFX_AO_Implementation` — *Implementation* (10 variants, ordered from the compact baseline toward more involved horizon and GTAO estimators):
 0. Compact SSAO
 1. Horizon-Weighted SSAO
-2. Short-Range Contact AO
+2. Multi-Radius SSAO
 3. Depth-Bilateral AO
-4. Multi-Radius SSAO
+4. Short-Range Contact AO
 5. Ground-Truth GTAO (the GTAO slice estimator)
-6. HBAO+ (horizon-based occlusion with per-slice view bias)
-7. Thickness-Aware Bitmask GTAO (the bitmask-GTAO lineage)
-8. Solid-Angle GTAO (integrates the subtended horizon angle directly as (h1 - h0)/PI rather than the cosine-weighted arc form; smoother, less contrasty occlusion)
-9. Multi-Layer GTAO (composes broad-radius ambient and scaled near-field contact estimates as 1 - (1 - coarse) x (1 - contact)).
+6. Thickness-Aware Bitmask GTAO (the bitmask-GTAO lineage)
+7. Solid-Angle GTAO (integrates the subtended horizon angle directly as (h1 - h0)/PI rather than the cosine-weighted arc form; smoother, less contrasty occlusion)
+8. Multi-Layer GTAO (composes broad-radius ambient and scaled near-field contact estimates as 1 - (1 - coarse) x (1 - contact))
+9. HBAO+ (horizon-based occlusion with per-slice view bias).
 
 **Ray Tracing Implementation selector** — `EFX_AO_RTImplementation` — *Implementation* (7 RT estimators):
 0. Stochastic Contact Rays — the ray reach matches the Occlusion Radius footprint, with a linear stride; tight contact occlusion in the ray-traced-AO lineage.
