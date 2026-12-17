@@ -1608,7 +1608,7 @@ def validate(root: Path) -> dict[str, Any]:
           "Reflections ranked UI choices must map to the intended stable internal estimator identifiers")
 
     check(selector_items(reflection_source, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
-          and re.search(r"uniform\\s+int\\s+EFX_SSR_RoughResolution\\b[\\s\\S]*?>\\s*=\\s*3\\s*;", reflection_source) is not None,
+          and re.search(r"uniform\s+int\s+EFX_SSR_RoughResolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None,
           "Reflections Rough Filter Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
     check("EFX_SSR_RoughFilterHalfPS" in reflection_source and "EFX_SSR_RoughFilterQuarterPS" in reflection_source
           and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
@@ -3160,7 +3160,7 @@ def validate(root: Path) -> dict[str, Any]:
           and resolution_policy.get("localResolver") == "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh"
           and resolution_policy.get("implementedEffects") == expected_resolution_effects
           and resolution_policy.get("default") == "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-          "resource policy must define the Full/Half/Quarter selector, Framework channel, Global fallback and exactly the current AO/GI consumers")
+          "resource policy must define the Full/Half/Quarter selector, Framework channel, Global fallback and all registered effect-local resolution consumers")
     check(resolution_policy.get("pixelCount") == {"Full": 1.0, "Half": 0.25, "Quarter": 0.0625}
           and resolution_policy.get("dimensionRounding") == "ceil division; minimum dimension 1"
           and resolution_policy.get("fullResolutionContracts") == [
