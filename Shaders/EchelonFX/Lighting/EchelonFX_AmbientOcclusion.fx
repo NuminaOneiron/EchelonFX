@@ -557,10 +557,9 @@ uniform float EFX_AO_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending";
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
 uniform bool EFX_AO_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.\n"
-        "";  ui_category_closed = 1;> = false;
+        "Adds this effect's local Film Grain within its active\n"
+        "region, after the Framework's full-screen grain pass.\n"
+        "Disabled: no local grain is added.";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
         "Selects the grain pattern used by this effect when\n"
         "Override Film Grain is enabled. The available patterns\n"
@@ -783,10 +782,9 @@ uniform float EFX_AO_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 
 // Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
 uniform bool EFX_AO_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
-        "When enabled, this effect uses its local debanding and\n"
-        "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.\n"
-        "";  ui_category_closed = 1;> = false;
+        "Adds local debanding and dithering within this effect's\n"
+        "active region, after the Framework's full-screen pass.\n"
+        "Disabled: no local DD is applied.";  ui_category_closed = 1;> = false;
 uniform int EFX_AO_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
