@@ -4300,37 +4300,24 @@ def validate(root: Path) -> dict[str, Any]:
                   and "!pyramidNearExact" in _estq.group(0)
                   and "if (!EFX_Motion_AdaptiveSearch || bestCost > EFX_MOTION_NEAR_EXACT_COST)" in _estq.group(0),
                   f"{eid}: the pyramid (seed match) and quantized (zero-offset match) implementations must honor the Adaptive-search early-out through the shared bound, like the Nine-Point candidates")
-            # CORE-NEW-1 regression pin (round 12 revision): the depth-history
-            # store gates on the framework's degenerate-depth verdict (texel
-            # The Framework's texel 1.y depth scan is authoritative for depth-
-            # history writes when Framework is active. Per-effect bufready_depth
-            # uniforms remain available for the Framework-off fallback, but
-            # source availability alone cannot establish useful depth content.
-            # A bound-but-constant depth plane must also be rejected; otherwise
-            # stale values can create a large temporal depth mismatch when
-            # valid depth returns and suppress confidence for a frame.
+            # Depth-history writes require the Framework's texel 1.y depth-
+            # content verdict. Per-effect bufready_depth uniforms remain for
+            # the Framework-off fallback; rejecting constant depth protects
+            # temporal history when a scene transitions back to live depth.
             motion_store_depth = _function_body_text(src, "EFX_Framework_MotionStoreDepthPixel") or ""
             check("if (EFX_Kernel_Texel(1).y > 0.5)" in motion_store_depth
                   and "depth = EFX_SampleDepth(uv);" in motion_store_depth
                   and "EFX_Framework_DepthReady" not in motion_store_depth,
                   f"{eid}: MotionStoreDepthPixel must write sampled depth only when the Framework's depth-content verdict is valid")
-            # Task 52 CORE-NEW-6 regression pin: HistoryFresh must use the
-            # EFX_PreviousFrameIndex helper for BOTH the epoch check and the
-            # tag check (the helper centralizes the max(., 0) guard). The
-            # prior form used the helper for the epoch but raw subtraction
-            # for the tag - stylistically inconsistent (both are equivalent
-            # given the early-out guarantees FrameCount >= 1, but the helper
-            # documents the intent and centralizes the guard pattern).
+            # HistoryFresh uses the shared previous-frame helper for both
+            # epoch and tag checks, keeping frame-index bounds consistent.
             check("EFX_Motion_MetaFresh(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in src,
                   f"{eid}: HistoryFresh must use the EFX_PreviousFrameIndex helper for the tag check (consistency with the epoch check; the helper centralizes the max(., 0) guard)")
             check("EFX_FrameTag(EFX_Motion_FrameCount - 1)" not in src,
                   f"{eid}: HistoryFresh must not use raw subtraction for the tag check (use the EFX_PreviousFrameIndex helper for consistency)")
-            # Task 54 CORE-NEW-5 regression pins: the FineCost function must
-            # accept the pre-fetched EFX_Motion_FineLuma struct (the 5
-            # current-luma values are pixel-invariant; pre-fetching once per
-            # EstimateQPixel eliminates up to 80 redundant quarter-res
-            # fetches/pixel at Pyramid/Ultra where FineCost is called up to
-            # 16x per pixel).
+            # FineCost reuses the pre-fetched EFX_Motion_FineLuma window.
+            # Its five current-frame samples are invariant across candidate
+            # offsets, so fetching them once avoids repeated quarter-res reads.
             check("struct EFX_Motion_FineLuma" in src
                   and "EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(float2 uv)" in src,
                   f"{eid}: the FineCost refactor must define the EFX_Motion_FineLuma struct and the EFX_Motion_FetchFineLuma pre-fetch helper")
@@ -4338,20 +4325,17 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the FineCost function must accept the pre-fetched EFX_Motion_FineLuma struct (no internal current-luma fetches)")
             check("EFX_Motion_FineLuma fineLuma = EFX_Motion_FetchFineLuma(uv);" in src,
                   f"{eid}: the EstimateQPixel must pre-fetch the FineLuma window ONCE at the top (after the impl-2/3 early-out) and pass it to every FineCost/FineCandidate call")
-            # Task 54 CORE-NEW-8: EstimateFPixel must use EFX_PreviousFrameIndex
-            # helper for the epoch check (consistency with CORE-NEW-6's
-            # HistoryFresh helper usage).
+            # EstimateFPixel uses the same previous-frame helper for its
+            # history epoch lookup.
             check("EFX_FrameEpoch(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in src,
                   f"{eid}: EstimateFPixel must use the EFX_PreviousFrameIndex helper for the epoch check (consistency with HistoryFresh; the prior raw max(FrameCount - 1, 0) was stylistically inconsistent)")
-            # Task 56 CORE-NEW-9: the FineLuma struct n/s labels must match the
-            # codebase convention (ReShade +y is down, so -texelQ.y is north/up,
-            # +texelQ.y is south/down). The prior labels were inverted (n=+y, s=-y);
-            # the math was unaffected (5-tap window is symmetric) but the comments
-            # were misleading.
+            # FineLuma's north/south labels follow screen coordinates: ReShade
+            # +Y points down, so negative texelQ.y is north and positive Y is south.
             check("float n;  // north (-texelQ.y" in src
                   and "float s;  // south (+texelQ.y" in src,
                   f"{{eid}}: the FineLuma struct n/s labels must match the codebase convention (n=north/-texelQ.y/up, s=south/+texelQ.y/down; ReShade +y is down)")
-            # Task 56 CORE-NEW-11: the tournament comment must say "five" not "four".
+            # The fine-search tournament considers the center candidate and
+            # four axial neighbors (five candidates total).
             check("five nearest coarse-texel (center + 4 axial)" in src,
                   f"{{eid}}: the tournament comment must say 'five nearest coarse-texel (center + 4 axial)' not 'four' (the code makes 5 FineCandidate calls: center + 4 axial; the technique comment already correctly says '5-candidate fine tournament')")
             # Chromatic Aberration: the group carries the six published styles
