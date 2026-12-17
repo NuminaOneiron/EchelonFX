@@ -415,6 +415,21 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
     return issues
 
 
+def usrr_local_postprocess_contract_issues(source: str, prefix: str) -> list[str]:
+    """Require USRR reuse to be disabled only by functionally active local processing."""
+    code = strip_comments(source)
+    signature = f"float4 {prefix}_USRRLayerPS("
+    start = code.find(signature)
+    body = braced_body(code, start) if start >= 0 else ""
+    normalized = re.sub(r"\s+", " ", body)
+    required = (
+        f"const bool localGrainActive = {prefix}_OverrideGrain && {prefix}_Grain > 0 && {prefix}_GrainAmount > 0.0;",
+        f"const bool localDDActive = {prefix}_OverrideDD && (({prefix}_DebandMode > 0 && {prefix}_DebandStrength > 0.0) || ({prefix}_DitherMode > 0 && {prefix}_DitherStrength > 0.0));",
+        "const bool localPostProcess = localGrainActive || localDDActive;",
+    )
+    return [fragment for fragment in required if fragment not in normalized]
+
+
 def technique_passes(source: str, technique: str) -> list[str]:
     """Return the technique's declared passes in execution order."""
     code = strip_comments(source)
@@ -1923,9 +1938,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and reservoir_valid > blend_resolver
             and f"{prefix}OverrideBlend" in layer_body
             and f"{prefix}Blend" in layer_body
-            and f"const bool localPostProcess = {prefix}OverrideGrain || {prefix}OverrideDD;" in layer_body
+            and "const bool localPostProcess = localGrainActive || localDDActive;" in layer_body
             and "debugMode == 0 && !localPostProcess && blendMode == 0" in layer_body,
             f"{name}: source-relative USRR contributions must bypass reuse for artistic blend modes and local grain/DD overrides",
+        )
+        local_postprocess_issues = usrr_local_postprocess_contract_issues(source, prefix)
+        check(
+            not local_postprocess_issues,
+            f"{name}: USRR eligibility must ignore no-op local Grain/DD overrides: {local_postprocess_issues!r}",
         )
         check(
             "settings0.x > 0.5" in usrr_composite_body
@@ -2208,6 +2228,25 @@ def self_test() -> int:
     )
     if not ambient_dirt_texel_contract_issues(mismatched_ambient_dirt):
         print("self-test failed: ambient-dirt fractional-dimension regression", file=sys.stderr)
+        return 1
+
+    usrr_local_sample = r"""
+        float4 EFX_TEST_USRRLayerPS() {
+            const bool localGrainActive = EFX_TEST_OverrideGrain && EFX_TEST_Grain > 0 && EFX_TEST_GrainAmount > 0.0;
+            const bool localDDActive = EFX_TEST_OverrideDD && ((EFX_TEST_DebandMode > 0 && EFX_TEST_DebandStrength > 0.0) || (EFX_TEST_DitherMode > 0 && EFX_TEST_DitherStrength > 0.0));
+            const bool localPostProcess = localGrainActive || localDDActive;
+        }
+    """
+    if usrr_local_postprocess_contract_issues(usrr_local_sample, "EFX_TEST"):
+        print("self-test failed: no-op-aware USRR local post-process contract", file=sys.stderr)
+        return 1
+    toggle_only_usrr_sample = usrr_local_sample.replace(
+        "const bool localPostProcess = localGrainActive || localDDActive;",
+        "const bool localPostProcess = EFX_TEST_OverrideGrain || EFX_TEST_OverrideDD;",
+        1,
+    )
+    if not usrr_local_postprocess_contract_issues(toggle_only_usrr_sample, "EFX_TEST"):
+        print("self-test failed: toggle-only USRR invalidation regression", file=sys.stderr)
         return 1
 
     # Fog Height is a screen-space opacity fade, not a camera/volume transform.
