@@ -1331,6 +1331,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_AL_ShaftTemporalPS" in lens,
         "Adaptive Lens must consume shared shaft sampling and resolve via half-resolution/temporal passes",
     )
+    check(
+        "const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;" in shaft_adapter
+        and "const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;" in shaft_adapter
+        and "frameworkFovNeeded || frameworkOcclusionNeeded" in shaft_adapter
+        and "settings.frameworkFov = framework7.z;" in shaft_adapter
+        and "(!settings.frameworkActive || framework7.x > 0.5)" in shaft_adapter,
+        "Adaptive Lens must fetch Framework texel 7 only for inherited FOV or active Framework-controlled depth occlusion",
+    )
     highlight_core_path = base / "Core" / "EchelonFX_HighlightCore.fxh"
     try:
         highlight_core = strip_comments(highlight_core_path.read_text(encoding="utf-8"))
