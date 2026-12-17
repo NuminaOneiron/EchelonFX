@@ -28,6 +28,7 @@ controls.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
@@ -82,6 +83,44 @@ sampler2D EFX_VL_USRR_HistoryNormalPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
+/*
+ * Reduced shaft-source integration scratch. Only per-light radial scene
+ * source taps are evaluated here; receiver depth, visibility, Light Shaft Core
+ * resolve, light cores, highlights, regional composition and USRR stay full res.
+ */
+texture2D EFX_VL_HalfDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_VL_HalfDepthGuidePoint
+{ Texture = EFX_VL_HalfDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_HalfLight1Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_VL_HalfLight1SourcePoint
+{ Texture = EFX_VL_HalfLight1Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_HalfLight2Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_VL_HalfLight2SourcePoint
+{ Texture = EFX_VL_HalfLight2Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_HalfLight3Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_VL_HalfLight3SourcePoint
+{ Texture = EFX_VL_HalfLight3Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_QuarterDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_VL_QuarterDepthGuidePoint
+{ Texture = EFX_VL_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_QuarterLight1Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_VL_QuarterLight1SourcePoint
+{ Texture = EFX_VL_QuarterLight1Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_QuarterLight2Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_VL_QuarterLight2SourcePoint
+{ Texture = EFX_VL_QuarterLight2Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_VL_QuarterLight3Source < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_VL_QuarterLight3SourcePoint
+{ Texture = EFX_VL_QuarterLight3Source; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
 
 
 // ===========================================================================
@@ -122,6 +161,18 @@ uniform bool EFX_VL_Enable <
         "Depth-based visibility requires usable game depth; volumetric\n"
         "raymarching also gathers in-scattered scene light.";
  ui_category_closed = 1;> = false;
+
+uniform int EFX_VL_Resolution <
+    ui_category = "Virtual Lights";
+    ui_label = "Shaft Source Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the three radial shaft source-integration fields.\n"
+        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
+        "receiver-depth shaping, highlights, composition and temporal\n"
+        "histories stay full resolution. Global follows Framework Resolution.\n";
+> = 3;
 
 uniform int EFX_VL_Quality <
     ui_category = "Virtual Lights";
@@ -1835,104 +1886,217 @@ float EFX_VL_OcclusionMarch(
 
 // ===========================================================================
 // ===========================================================================
- // Shared screen-space shaft adapter for one virtual light. Samples run from
- // the animated emitter toward the receiver, with a soft virtual source term.
- // ===========================================================================
- float3 EFX_VL_LightShaftField(
-     float2 uv, float pixelDepth, float2 lightUV, float sourceDepth,
-     float3 lightColor, float haloRadiusPixels, float rayReach, float curveStops,
-     bool brightPass, float sourceThreshold, float sourceSoftKnee,
-     float nearDepthFloor, float anisotropy, float extinction,
-     int qualityLadder, bool frameworkActive, float frameworkFov,
-     int fovSource, float customFov, int fovAxis, float frameIndex)
- {
-     const int tapCount = EFX_LightShaft_QualityTapCount(qualityLadder);
-     float3 weightedRadiance = 0.0.xxx;
-     float weightSum = 0.0;
+// Reduced-grid radial source gather. Only the 9/13/17/21 scene-source
+// taps move to the coarse grid; receiver-sensitive operations remain full res.
+float3 EFX_VL_LightShaftSource(
+    float2 uv, float2 lightUV, float3 lightColor,
+    float haloRadiusPixels, float rayReach,
+    bool brightPass, float sourceThreshold, float sourceSoftKnee,
+    int qualityLadder)
+{
+    const int tapCount = EFX_LightShaft_QualityTapCount(qualityLadder);
+    float3 weightedRadiance = 0.0.xxx;
+    float weightSum = 0.0;
+    [loop]
+    for (int i = 0; i < tapCount; ++i)
+    {
+        const float sampleT = ((float)i + 0.5) / (float)tapCount;
+        const float2 sampleUV = EFX_LightShaft_RaySampleUV(
+            lightUV, uv, sampleT * saturate(rayReach));
+        float3 sampleRadiance = max(EFX_SampleColor(sampleUV).rgb, 0.0);
+        if (brightPass)
+            sampleRadiance = EFX_LightShaft_ExtractBrightSource(
+                sampleRadiance, sourceThreshold, sourceSoftKnee);
+        const float2 emitterDelta =
+            (sampleUV - lightUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+        const float emitterRadiusPixels = max(haloRadiusPixels * 0.12, 2.0);
+        const float emitterFalloff = exp2(
+            -dot(emitterDelta, emitterDelta)
+            * rcp(max(2.0 * emitterRadiusPixels * emitterRadiusPixels
+                     * 1.442695, 1.0)));
+        sampleRadiance = max(
+            sampleRadiance, max(lightColor, 0.0) * emitterFalloff);
+        const float sampleWeight = lerp(1.0, 0.35, sampleT);
+        weightedRadiance += sampleRadiance * sampleWeight;
+        weightSum += sampleWeight;
+    }
+    return weightedRadiance / max(weightSum, 1.0e-5);
+}
 
-     // Uniform loop bounds make the selected quality budget deterministic.
-     [loop]
-     for (int i = 0; i < tapCount; ++i)
-     {
-         const float sampleT = ((float)i + 0.5) / (float)tapCount;
-         const float2 sampleUV = EFX_LightShaft_RaySampleUV(
-             lightUV, uv, sampleT * saturate(rayReach));
-         float3 sampleRadiance = max(EFX_SampleColor(sampleUV).rgb, 0.0);
+// Full-resolution receiver resolve: near-depth suppression, phase/extinction
+// shaping and the exact receiver/light depth relationship stay in the shared core.
+float3 EFX_VL_LightShaftField(
+    float2 uv, float pixelDepth, float2 lightUV, float sourceDepth,
+    float3 lightColor, float3 averagedRadiance, float curveStops,
+    float nearDepthFloor, float anisotropy, float extinction,
+    int qualityLadder, bool frameworkActive, float frameworkFov,
+    int fovSource, float customFov, int fovAxis, float frameIndex)
+{
+    EFX_LightShaft_Settings settings;
+    settings.curveStops = curveStops;
+    settings.shaftNearDepthFloor = saturate(nearDepthFloor);
+    settings.highlightNearDepthFloor = 0.0;
+    settings.highlightQuality = qualityLadder;
+    settings.highlightPixelScale = 1.0;
+    settings.highlightDepthSensitivity = 0.0;
+    settings.highlightSurfaceResponse = 0.0;
+    settings.highlightStrength = 0.0;
+    settings.highlightResponse = 0.0;
+    settings.highlightSpread = 0.0;
+    settings.highlightScattering = 0.0;
+    settings.highlightThickness = 0.0;
+    settings.highlightBlur = 0.0;
+    settings.highlightBloom = 0.0;
+    settings.highlightDepthBias = 0.0;
+    settings.highlightDepthFalloff = 1.0;
+    settings.highlightOcclusion = 0.5;
+    settings.highlightGloss = 0.5;
+    settings.highlightThreshold = 0.0;
+    settings.occlusionThickness = 0.0;
+    settings.occlusionDensity = 0.0;
+    settings.occlusionBias = 0.0;
+    settings.occlusionSteps = 0;
+    settings.frameIndex = frameIndex;
+    settings.tintColor = max(lightColor, 0.0);
+    settings.tintStrength = 1.0;
+    settings.anisotropy = anisotropy;
+    settings.extinction = max(extinction, 0.0);
+    settings.frameworkActive = frameworkActive;
+    settings.frameworkFov = frameworkFov;
+    settings.fovSource = fovSource;
+    settings.customFov = customFov;
+    settings.fovAxis = fovAxis;
+    return EFX_LightShaft_ResolveField(
+        uv, pixelDepth, lightUV, sourceDepth, averagedRadiance,
+        0.0, settings, false);
+}
 
-         if (brightPass)
-             sampleRadiance = EFX_LightShaft_ExtractBrightSource(
-                 sampleRadiance, sourceThreshold, sourceSoftKnee);
+int EFX_VL_ResolvedResolution()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
+    const float4 fw8 = EFX_Kernel_Texel(8);
+    return EFX_Kernel_Resolution(EFX_VL_Resolution, frameworkActive, (int)fw8.y);
+}
 
-         // Keep the virtual emitter visible even without a bright scene texel.
-         const float2 emitterDelta =
-             (sampleUV - lightUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
-         const float emitterRadiusPixels = max(haloRadiusPixels * 0.12, 2.0);
-         const float emitterFalloff = exp2(
-             -dot(emitterDelta, emitterDelta)
-             * rcp(max(2.0 * emitterRadiusPixels * emitterRadiusPixels
-                      * 1.442695, 1.0)));
-         sampleRadiance = max(
-             sampleRadiance, max(lightColor, 0.0) * emitterFalloff);
+float4 EFX_VL_BuildDepthGuideHalf(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 basePixel = (int2)pos.xy * 2;
+    float minimumDepth = 1.0, maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 2; ++y)
+    {
+        [unroll] for (int x = 0; x < 2; ++x)
+        {
+            const int2 sourcePixel = min(basePixel + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = EFX_ClampUV((float2(sourcePixel) + 0.5) * px);
+            const float sampleDepth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, sampleDepth);
+            if (sampleDepth < minimumDepth)
+            {
+                minimumDepth = sampleDepth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
 
-         // Favor the emitter end and normalize to avoid tier-dependent gain.
-         const float sampleWeight = lerp(1.0, 0.35, sampleT);
-         weightedRadiance += sampleRadiance * sampleWeight;
-         weightSum += sampleWeight;
-     }
+float4 EFX_VL_BuildDepthGuideQuarter(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 basePixel = (int2)pos.xy * 4;
+    float minimumDepth = 1.0, maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            const int2 sourcePixel = min(basePixel + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = EFX_ClampUV((float2(sourcePixel) + 0.5) * px);
+            const float sampleDepth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, sampleDepth);
+            if (sampleDepth < minimumDepth)
+            {
+                minimumDepth = sampleDepth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
 
-     const float3 averagedRadiance =
-         weightedRadiance / max(weightSum, 1.0e-5);
+float3 EFX_VL_SampleShaftSourceForLight(
+    int lightIndex, float2 uv, float3 sourceColor, float3 localChroma,
+    float tanV, float tanH, float timeSeconds, int qualityLadder,
+    float2 anchor1, float2 anchor2, float2 anchor3)
+{
+    const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
+    const float intensity = lightIndex == 0 ? EFX_VL_Light1Intensity : lightIndex == 1 ? EFX_VL_Light2Intensity : EFX_VL_Light3Intensity;
+    const bool shaftsEnable = lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable;
+    const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
+    if (!enable || intensity <= 0.0 || !shaftsEnable || shaftsIntensity <= 0.0)
+        return 0.0.xxx;
 
-     EFX_LightShaft_Settings settings;
-     settings.curveStops = curveStops;
-     settings.shaftNearDepthFloor = saturate(nearDepthFloor);
-     settings.highlightNearDepthFloor = 0.0;
-     settings.highlightQuality = qualityLadder;
-     settings.highlightPixelScale = 1.0;
-     settings.highlightDepthSensitivity = 0.0;
-     settings.highlightSurfaceResponse = 0.0;
-     settings.highlightStrength = 0.0;
-     settings.highlightResponse = 0.0;
-     settings.highlightSpread = 0.0;
-     settings.highlightScattering = 0.0;
-     settings.highlightThickness = 0.0;
-     settings.highlightBlur = 0.0;
-     settings.highlightBloom = 0.0;
-     settings.highlightDepthBias = 0.0;
-     settings.highlightDepthFalloff = 1.0;
-     settings.highlightOcclusion = 0.5;
-     settings.highlightGloss = 0.5;
-     settings.highlightThreshold = 0.0;
+    const int space = lightIndex == 0 ? EFX_VL_Light1Space : lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space;
+    const float3 basePosition = lightIndex == 0 ? EFX_VL_Light1Position : lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position;
+    const float bloom = lightIndex == 0 ? EFX_VL_Light1Bloom : lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom;
+    const float scale = lightIndex == 0 ? EFX_VL_Light1Scale : lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale;
+    const int animMode = lightIndex == 0 ? EFX_VL_Light1AnimMode : lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode;
+    const float animSpeed = lightIndex == 0 ? EFX_VL_Light1AnimSpeed : lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed;
+    const float animStrength = lightIndex == 0 ? EFX_VL_Light1AnimStrength : lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength;
+    const float turbulence = lightIndex == 0 ? EFX_VL_Light1Turbulence : lightIndex == 1 ? EFX_VL_Light2Turbulence : EFX_VL_Light3Turbulence;
+    const float gusts = lightIndex == 0 ? EFX_VL_Light1Gusts : lightIndex == 1 ? EFX_VL_Light2Gusts : EFX_VL_Light3Gusts;
+    const bool brightPass = lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass;
+    const float threshold = lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold;
+    const float softKnee = lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee;
+    const float reach = lightIndex == 0 ? EFX_VL_Light1ShaftsReach : lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach;
+    const int colorPreset = lightIndex == 0 ? EFX_VL_Light1ColorPreset : lightIndex == 1 ? EFX_VL_Light2ColorPreset : EFX_VL_Light3ColorPreset;
+    const float3 customColor = lightIndex == 0 ? EFX_VL_Light1Color : lightIndex == 1 ? EFX_VL_Light2Color : EFX_VL_Light3Color;
+    const float3 naturalColor = lightIndex == 0 ? float3(1.0, 0.85, 0.6)
+                               : lightIndex == 1 ? float3(0.6, 0.8, 1.0)
+                                                 : float3(1.0, 0.6, 0.8);
+    const float3 color = EFX_ResolveColorPreset(colorPreset, naturalColor, customColor, sourceColor, localChroma);
 
-     // This light's existing view-space march handles occlusion, so a second
-     // core depth march here would duplicate samples for the same path.
-     settings.occlusionThickness = 0.0;
-     settings.occlusionDensity = 0.0;
-     settings.occlusionBias = 0.0;
-     settings.occlusionSteps = 0;
-     settings.frameIndex = frameIndex;
-     settings.tintColor = max(lightColor, 0.0);
-     settings.tintStrength = 1.0;
-     settings.anisotropy = anisotropy;
-     settings.extinction = max(extinction, 0.0);
-     settings.frameworkActive = frameworkActive;
-     settings.frameworkFov = frameworkFov;
-     settings.fovSource = fovSource;
-     settings.customFov = customFov;
-     settings.fovAxis = fovAxis;
+    float3 animatedPosition;
+    float animatedIntensity;
+    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, intensity,
+        timeSeconds, turbulence, gusts, (float)(lightIndex + 1), animatedPosition, animatedIntensity);
+    if (animatedIntensity <= 0.0)
+        return 0.0.xxx;
 
-     return EFX_LightShaft_ResolveField(
-         uv, pixelDepth, lightUV, sourceDepth, averagedRadiance,
-         0.0, settings, false);
- }
+    const float2 anchorOffset = space == 1
+        ? (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3)
+        : 0.0.xx;
+    const float2 lightUV = EFX_VL_LightAnchor(space, animatedPosition, anchorOffset, tanV, tanH);
+    const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
+    return EFX_VL_LightShaftSource(uv, lightUV, color, haloRadiusPixels, reach,
+        brightPass, threshold, softKnee, qualityLadder);
+}
 
-// ===========================================================================
+bool EFX_VL_CoarseShaftsAllowed()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
+    const int debugMode = EFX_Kernel_Debug(EFX_VL_Debug, frameworkActive, (int)fw2.a);
+    const int blendMode = EFX_Kernel_PickI(EFX_VL_OverrideBlend, EFX_VL_Blend,
+        frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+    const bool anyShafts =
+        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsEnable && EFX_VL_Light1ShaftsIntensity > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsEnable && EFX_VL_Light2ShaftsIntensity > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsEnable && EFX_VL_Light3ShaftsIntensity > 0.0);
+    return EFX_VL_Enable && anyShafts && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
+}
+
 // Helper: one virtual light's contribution at a pixel (the shared
 // implementation consumed identically by all three lights)
 // ===========================================================================
 void EFX_VL_EvaluateLight(
     bool enable, int space, float3 basePos, float2 anchorOffset,
     float3 color, float intensity, float size, float bloom, float scale,
+    float3 coarseShaftSource, bool coarseShaftSourceValid,
     float softness, float luminescence, float attenuation,
     float brightThreshold, float lightingContrast, float luminanceResponse, float ambientResponse,
     float scattering, float glow, float anisotropy, float depthPerception,
@@ -2103,13 +2267,18 @@ void EFX_VL_EvaluateLight(
             * falloff * depthBand * atmosFade);
         if (shaftVisibility > 0.0)
         {
+            const float3 shaftSource = coarseShaftSourceValid
+                ? coarseShaftSource
+                : EFX_VL_LightShaftSource(
+                    uv, anchorUV, color, haloRadiusPx, shaftsReach,
+                    shaftsBrightPass, shaftsThreshold, shaftsSoftKnee,
+                    qualityLadder);
             const float3 shaftRadiance = EFX_VL_LightShaftField(
-                uv, pixelDepth, anchorUV, lz, color, haloRadiusPx,
-                shaftsReach, shaftsCurve, shaftsBrightPass,
-                shaftsThreshold, shaftsSoftKnee, shaftsNearDepthFloor,
-                anisotropy, shaftsExtinction, qualityLadder,
-                frameworkActive, frameworkFov, fovSource, customFov,
-                fovAxis, (float)EFX_VL_FrameCount);
+                uv, pixelDepth, anchorUV, lz, color, shaftSource,
+                shaftsCurve, shaftsNearDepthFloor, anisotropy,
+                shaftsExtinction, qualityLadder, frameworkActive,
+                frameworkFov, fovSource, customFov, fovAxis,
+                (float)EFX_VL_FrameCount);
             const float3 shaftContribution =
                 shaftRadiance * (shaftVisibility * shaftsIntensity);
             fieldOut += shaftContribution;
@@ -2556,6 +2725,45 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const float3 light3Color = EFX_ResolveColorPreset(EFX_VL_Light3ColorPreset, float3(1.0, 0.6, 0.8),
                                                       EFX_VL_Light3Color, src.rgb, lightLocalChroma);
 
+    // Reconstruct only radial source gathers; all receiver-sensitive work below
+    // continues to run on the original full-resolution grid.
+    const int shaftResolution = EFX_Kernel_Resolution(
+        EFX_VL_Resolution, EFX_FWActive, (int)EFX_Kernel_Texel(8).y);
+    const bool requestCoarseShafts = debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
+        && (shaftResolution == EFX_KERNEL_RESOLUTION_HALF
+            || shaftResolution == EFX_KERNEL_RESOLUTION_QUARTER);
+    float3 coarseShaftSource1 = 0.0.xxx;
+    float3 coarseShaftSource2 = 0.0.xxx;
+    float3 coarseShaftSource3 = 0.0.xxx;
+    bool coarseShaftSourcesValid = false;
+    if (requestCoarseShafts)
+    {
+        float4 reconstructed1, reconstructed2, reconstructed3;
+        if (shaftResolution == EFX_KERNEL_RESOLUTION_HALF)
+        {
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+            reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight1SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+            reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight2SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+            reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_HalfLight3SourcePoint, EFX_VL_HalfDepthGuidePoint, coarseTexel, 0.02);
+        }
+        else
+        {
+            const float2 coarseTexel = rcp(float2((BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+            reconstructed1 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight1SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            reconstructed2 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight2SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            reconstructed3 = EFX_BilateralUpsampleRGBA(uv, depth, EFX_VL_QuarterLight3SourcePoint, EFX_VL_QuarterDepthGuidePoint, coarseTexel, 0.02);
+        }
+        coarseShaftSourcesValid = reconstructed1.a >= 0.0
+            && reconstructed2.a >= 0.0 && reconstructed3.a >= 0.0;
+        if (coarseShaftSourcesValid)
+        {
+            coarseShaftSource1 = reconstructed1.rgb;
+            coarseShaftSource2 = reconstructed2.rgb;
+            coarseShaftSource3 = reconstructed3.rgb;
+        }
+    }
+
+
     // The three lights: one identical implementation, three parameter sets.
     // Each light consumes its own scene-response controls (Brightness
     // Threshold / Luminance Response / Ambient Response / Scattering
@@ -2590,6 +2798,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         float evaluatedPresence = 0.0;
         float evaluatedVisibility = 1.0;
         float3 evaluatedGlow = 0.0.xxx;
+        const float3 selectedCoarseShaftSource = lightIndex == 0
+            ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
         EFX_VL_EvaluateLight(
             selectedEnable,
             (lightIndex == 0 ? EFX_VL_Light1Space : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)),
@@ -2634,6 +2844,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : (lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsNearDepthFloor : (lightIndex == 1 ? EFX_VL_Light2ShaftsNearDepthFloor : EFX_VL_Light3ShaftsNearDepthFloor)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsExtinction : (lightIndex == 1 ? EFX_VL_Light2ShaftsExtinction : EFX_VL_Light3ShaftsExtinction)),
+            selectedCoarseShaftSource, coarseShaftSourcesValid,
             (lightIndex == 0 ? EFX_VL_Light1AnimMode : (lightIndex == 1 ? EFX_VL_Light2AnimMode : EFX_VL_Light3AnimMode)),
             (lightIndex == 0 ? EFX_VL_Light1AnimSpeed : (lightIndex == 1 ? EFX_VL_Light2AnimSpeed : EFX_VL_Light3AnimSpeed)),
             (lightIndex == 0 ? EFX_VL_Light1AnimStrength : (lightIndex == 1 ? EFX_VL_Light2AnimStrength : EFX_VL_Light3AnimStrength)),
@@ -2884,6 +3095,71 @@ float2 EFX_VL_USRRNormalFromDepth(float2 uv, float centerDepth, bool frameworkAc
     return EFX_USRR_EncodeNormal(EFX_RT_NormalFromPositions(centerPos, posL, posR, posU, posD));
 }
 
+void EFX_VL_ShaftEstimatePS(
+    float4 pos : SV_Position, float2 uv : TEXCOORD,
+    out float4 guideOut : SV_Target0,
+    out float4 light1Out : SV_Target1,
+    out float4 light2Out : SV_Target2,
+    out float4 light3Out : SV_Target3,
+    bool quarterResolution)
+{
+    const float4 neutralSource = float4(0.0, 0.0, 0.0, 1.0);
+    const int selectedResolution = quarterResolution ? EFX_KERNEL_RESOLUTION_QUARTER : EFX_KERNEL_RESOLUTION_HALF;
+    if (EFX_VL_ResolvedResolution() != selectedResolution || !EFX_VL_CoarseShaftsAllowed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        light1Out = neutralSource;
+        light2Out = neutralSource;
+        light3Out = neutralSource;
+        return;
+    }
+    guideOut = quarterResolution ? EFX_VL_BuildDepthGuideQuarter(pos, uv) : EFX_VL_BuildDepthGuideHalf(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
+    const float3 sourceColor = EFX_SampleColor(sampleUV).rgb;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const float4 fw7 = EFX_Kernel_Texel(7);
+    const int quality = EFX_Kernel_Quality(EFX_VL_Quality, frameworkActive, (int)fw2.z, EFX_KERNEL_QUALITY);
+    float tanV, tanH;
+    EFX_VL_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
+    const float timeSeconds = EFX_VL_Timer * 0.001;
+    const bool anyPresetChroma =
+        EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA
+        || EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA
+        || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
+    const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
+    const bool anyWorld =
+        (EFX_VL_Light1Enable && EFX_VL_Light1Space == 1)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2Space == 1)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3Space == 1);
+    float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
+    if (anyWorld)
+    {
+        anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
+        anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;
+        anchor3 = tex2Dlod(EFX_VL_AnchorSampler, float4(5.0 / 6.0, 0.5, 0.0, 0.0)).xy;
+    }
+    light1Out = float4(EFX_VL_SampleShaftSourceForLight(0, sampleUV, sourceColor, localChroma, tanV, tanH, timeSeconds, quality, anchor1, anchor2, anchor3), 1.0);
+    light2Out = float4(EFX_VL_SampleShaftSourceForLight(1, sampleUV, sourceColor, localChroma, tanV, tanH, timeSeconds, quality, anchor1, anchor2, anchor3), 1.0);
+    light3Out = float4(EFX_VL_SampleShaftSourceForLight(2, sampleUV, sourceColor, localChroma, tanV, tanH, timeSeconds, quality, anchor1, anchor2, anchor3), 1.0);
+}
+
+void EFX_VL_ShaftEstimateHalfPS(
+    float4 pos : SV_Position, float2 uv : TEXCOORD,
+    out float4 guideOut : SV_Target0, out float4 light1Out : SV_Target1,
+    out float4 light2Out : SV_Target2, out float4 light3Out : SV_Target3)
+{
+    EFX_VL_ShaftEstimatePS(pos, uv, guideOut, light1Out, light2Out, light3Out, false);
+}
+void EFX_VL_ShaftEstimateQuarterPS(
+    float4 pos : SV_Position, float2 uv : TEXCOORD,
+    out float4 guideOut : SV_Target0, out float4 light1Out : SV_Target1,
+    out float4 light2Out : SV_Target2, out float4 light3Out : SV_Target3)
+{
+    EFX_VL_ShaftEstimatePS(pos, uv, guideOut, light1Out, light2Out, light3Out, true);
+}
+
 void EFX_VL_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                           out float4 contributionOut : SV_Target0,
                           out float2 normalOut : SV_Target1)
@@ -3098,11 +3374,29 @@ technique EchelonFX_VirtualLights <
         "in-scattering, and motion-aware world-space anchors.\n"
         "Requires usable game depth. Local post-process overrides\n"
         "apply only where an enabled light contributes.";
-    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Resolution\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }
     pass VirtualLightsAnchorSave { RenderTarget = EFX_VL_AnchorHistTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorSavePS; }
+    pass VirtualLightsShaftEstimateHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_VL_ShaftEstimateHalfPS;
+        RenderTarget0 = EFX_VL_HalfDepthGuide;
+        RenderTarget1 = EFX_VL_HalfLight1Source;
+        RenderTarget2 = EFX_VL_HalfLight2Source;
+        RenderTarget3 = EFX_VL_HalfLight3Source;
+    }
+    pass VirtualLightsShaftEstimateQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_VL_ShaftEstimateQuarterPS;
+        RenderTarget0 = EFX_VL_QuarterDepthGuide;
+        RenderTarget1 = EFX_VL_QuarterLight1Source;
+        RenderTarget2 = EFX_VL_QuarterLight2Source;
+        RenderTarget3 = EFX_VL_QuarterLight3Source;
+    }
     pass VLUSRRLayer
     {
         VertexShader = PostProcessVS;

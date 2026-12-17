@@ -2201,7 +2201,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 2,
+          "lastPass": 4,
           "purpose": "Pooled 3x1 current-frame anchor handoff. The anchor update pass writes the three light offsets and the later composite reads them; cross-frame state is held separately in the unpooled EFX_VL_AnchorHistTex."
         },
         {
@@ -2221,8 +2221,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 3,
-          "lastPass": 5,
+          "firstPass": 5,
+          "lastPass": 7,
           "purpose": "Persistent virtual-light reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
         },
         {
@@ -2231,8 +2231,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 3,
-          "lastPass": 5,
+          "firstPass": 5,
+          "lastPass": 7,
           "purpose": "Persistent receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
         },
         {
@@ -2241,20 +2241,100 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 3,
-          "lastPass": 5,
+          "firstPass": 5,
+          "lastPass": 7,
           "purpose": "Persistent octahedral receiver-normal history for temporal and spatial surface-compatibility validation. Never pooled."
+        },
+        {
+          "name": "EFX_VL_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 4,
+          "purpose": "Half-res guide: nearest depth R, representative source-pixel offset G/B, footprint depth range A."
+        },
+        {
+          "name": "EFX_VL_HalfLight1Source",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 4,
+          "purpose": "Half-res Light 1 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
+        },
+        {
+          "name": "EFX_VL_HalfLight2Source",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 4,
+          "purpose": "Half-res Light 2 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
+        },
+        {
+          "name": "EFX_VL_HalfLight3Source",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 2,
+          "lastPass": 4,
+          "purpose": "Half-res Light 3 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
+        },
+        {
+          "name": "EFX_VL_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 4,
+          "purpose": "Quarter-res guide: nearest depth R, representative source-pixel offset G/B, footprint depth range A."
+        },
+        {
+          "name": "EFX_VL_QuarterLight1Source",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 4,
+          "purpose": "Quarter-res Light 1 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
+        },
+        {
+          "name": "EFX_VL_QuarterLight2Source",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 4,
+          "purpose": "Quarter-res Light 2 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
+        },
+        {
+          "name": "EFX_VL_QuarterLight3Source",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 3,
+          "lastPass": 4,
+          "purpose": "Quarter-res Light 3 radial source-integration radiance RGB; payload alpha is valid. Receiver resolve remains full resolution."
         }
       ],
       "budgetMiBByResolution": {
-        "640x480": 10,
-        "1280x720": 22,
-        "1920x1080": 44,
-        "2560x1440": 75,
-        "3840x2160": 163,
-        "7681x4321": 638
+        "640x480": 13,
+        "1280x720": 31,
+        "1920x1080": 64,
+        "2560x1440": 111,
+        "3840x2160": 243,
+        "7681x4321": 955
       },
-      "notes": "Virtual Lights uses two fixed 3x1 RGBA16F anchor textures for per-light motion-aware world-space positions, plus three persistent effect-specific reservoir histories. Performance, Balanced, Quality and Ultra set each enabled light's base visibility-march budget to 4, 6, 8 or 12 steps. Adaptive Sampling may reduce this budget to a minimum of three steps; it does not change light count or emitted intensity. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The six-pass technique updates anchors, prepares receiver normals, captures the contribution layer, resolves/composites the shared reservoir and stores persistent history. Local grain, chromatic aberration and debanding/dithering are scoped to active light contribution; override-off paths inherit the corresponding Framework full-screen systems. Anchor and reservoir histories are never pooled; shared USRR scratch is accounted once at group level. Per-light Light Shafts reuse the existing visibility march and shared Light Shaft Core; they allocate no additional textures or technique passes. Shaft integration uses 9/13/17/21 taps from Performance through Ultra; Global inherits Framework Quality. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads; no extra textures or passes are allocated. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one.",
+      "notes": "Virtual Lights uses two fixed 3x1 RGBA16F anchor textures for per-light motion-aware world-space positions, plus three persistent effect-specific reservoir histories. Performance, Balanced, Quality and Ultra set each enabled light's base visibility-march budget to 4, 6, 8 or 12 steps. Adaptive Sampling may reduce this budget to a minimum of three steps; it does not change light count or emitted intensity. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The eight-pass technique updates anchors, gathers per-light shaft-source radiance on optional Half/Quarter targets, captures the full-resolution contribution layer and receiver normals, resolves/composites the shared reservoir and stores persistent history. Local grain, chromatic aberration and debanding/dithering are scoped to active light contribution; override-off paths inherit the corresponding Framework full-screen systems. Anchor and reservoir histories are never pooled; shared USRR scratch is accounted once at group level. Per-light Light Shafts reuse the existing visibility march and shared Light Shaft Core. Their 9/13/17/21 radial scene-source taps can be gathered at Full/Half/Quarter/Global resolution using independent per-light source fields and representative-depth guides. The receiver-depth resolve, visibility march, light cores, highlights, depth-region mask and final composite remain full resolution. Unsupported coarse footprints rerun the original full-resolution source gather. Global resolution inherits Framework Resolution; shaft tap count continues to follow Framework Quality. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads; no extra textures or passes are allocated. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one.",
       "qualityProfiles": {
         "Performance": {
           "perLightMarchSteps": 4,
@@ -2424,11 +2504,12 @@
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
         "EchelonFX_VolumetricFog",
-        "EchelonFX_VolumetricDust"
+        "EchelonFX_VolumetricDust",
+        "EchelonFX_VirtualLights"
       ],
       "isHardwareMRS": false,
       "textureDimensionsRuntimeConfigurableByFxUniform": false,
-      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance; Dust Motes remain full resolution. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
+      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects with selectable internal estimator/source resolution predeclare Full/Half/Quarter targets and select the matching pass path. Current consumers: AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration. Dust Motes, Virtual Lights visibility/light cores/highlights and receiver-sensitive temporal resolve remain full resolution. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is effect-local multi-resolution rendering, not hardware VRS, renderer MRS or backbuffer DRS."
     },
     "rendererOrDisplayIntegrationRequired": [
       "hardware VRS",
@@ -2470,6 +2551,7 @@
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
       ],
@@ -2487,7 +2569,7 @@
         "hardware VRS",
         "hardware/renderer MRS"
       ],
-      "notes": "Reduced-resolution estimate and representative-depth guide targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance reconstruct into their full-resolution handoff before histories, USRR and compositing. Dust Motes remain full resolution; its resolution selector never reduces particle geometry, path-traced lighting, receiver validation, USRR or persistent histories. Unsupported coarse footprints reevaluate the original full-resolution haze estimator. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+      "notes": "Reduced-resolution estimate/source and representative-depth targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into their full-resolution handoff before receiver-sensitive resolve, histories, USRR and compositing. Virtual Lights keeps visibility marches, shaft receiver-depth shaping, light cores and highlights full resolution. Unsupported coarse footprints reevaluate the original full-resolution gather. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
     }
   }
 }

@@ -115,7 +115,8 @@
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
         "EchelonFX_VolumetricFog",
-        "EchelonFX_VolumetricDust"
+        "EchelonFX_VolumetricDust",
+        "EchelonFX_VirtualLights"
       ],
       "rendererOnlyFeatures": [
         "hardware VRS",
@@ -125,7 +126,7 @@
         "DRR",
         "game geometry occlusion culling"
       ],
-      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. Separately, AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance expose fixed-target Full/Half/Quarter estimator resolution. Each reduced estimate is reconstructed into its full-resolution handoff before histories, USRR and final composition; Dust Mote detail remains full resolution."
+      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration expose fixed-target Full/Half/Quarter estimation. Reduced source fields reconstruct into their full-resolution handoff before receiver-sensitive resolve, histories, USRR and final composition; Dust Motes and Virtual Lights cores/highlights remain full resolution."
     },
     "depthBufferControl": {
       "presets": [
@@ -706,10 +707,11 @@
         "EchelonFX_AmbientOcclusion": "EFX_AO_Resolution",
         "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution",
         "EchelonFX_VolumetricFog": "EFX_Fog_Resolution",
-        "EchelonFX_VolumetricDust": "EFX_Dust_Resolution"
+        "EchelonFX_VolumetricDust": "EFX_Dust_Resolution",
+        "EchelonFX_VirtualLights": "EFX_VL_Resolution"
       },
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-      "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance opt into Full/Half/Quarter estimation. Dust Motes, mote geometry/radiance and path-traced dust lighting remain full resolution; coarse haze is reconstructed depth/range-aware and unsupported footprints rerun the full-resolution haze estimator. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
+      "contract": "Only opted-in estimator/source passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration opt into Full/Half/Quarter estimation. Virtual Lights visibility, receiver-sensitive shaft shaping, light cores and highlights remain full resolution. Unsupported coarse footprints rerun the original full-resolution shaft-source gather. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
       "nonGoals": [
         "does not resize the game backbuffer",
         "does not implement hardware VRS or MRS",
@@ -718,8 +720,7 @@
       "deferredConsumers": {
         "EchelonFX_DepthOfField": "Already has dedicated half-resolution near/far layers and edge-aware reconstruction; retain its independently tuned path.",
         "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales.",
-        "EchelonFX_Reflections": "Keep sharp reflection tracing full resolution; do not upsample reflected-hit UV metadata as ordinary color.",
-        "EchelonFX_VirtualLights": "Only broad shaft integration is a candidate; keep full-resolution highlight edges, regional masks and compositing."
+        "EchelonFX_Reflections": "Keep sharp reflection tracing full resolution; do not upsample reflected-hit UV metadata as ordinary color."
       }
     }
   },
@@ -1792,9 +1793,17 @@
       "privateTextures": [
         "EFX_VL_AnchorTex",
         "EFX_VL_AnchorHistTex",
-        "EFX_VL_USRR_History",
-        "EFX_VL_USRR_HistoryMeta",
-        "EFX_VL_USRR_HistoryNormal"
+        "EchelonFX_VL_USRR_History",
+        "EchelonFX_VL_USRR_HistoryMeta",
+        "EchelonFX_VL_USRR_HistoryNormal",
+        "EFX_VL_HalfDepthGuide",
+        "EFX_VL_HalfLight1Source",
+        "EFX_VL_HalfLight2Source",
+        "EFX_VL_HalfLight3Source",
+        "EFX_VL_QuarterDepthGuide",
+        "EFX_VL_QuarterLight1Source",
+        "EFX_VL_QuarterLight2Source",
+        "EFX_VL_QuarterLight3Source"
       ],
       "assetTextures": [],
       "uniformPrefix": "EFX_VL_",
@@ -1809,7 +1818,7 @@
         "Occlusion"
       ],
       "systemGroupOrder": "primary-camera-projection-subgroup-then-per-light-groups-then-blending-film-depth-raytracing-adaptive-motion-ca-debanding",
-      "notes": "Three identical, fully-configurable virtual light sources, each organized into its own complete 'Virtual Light N' group: the 'Enable Virtual Light N' toggle opens the group, then the Positioning, Lighting, Color and Animation sections follow as radio header subgroups inside the group (each light carries its own Turbulence and Gust envelopes in its Animation section - the former shared 'Virtual Lights: Air Motion' group was dissolved into per-light controls). Each light manages its own scene response (Scattering Intensity, Brightness Threshold, Luminance Response, Ambient Response, Anisotropy, Depth Perception - all sourced from the shared EFX_VCore_ cores) inside its Lighting section above the Highlights controls, and its own atmospheric coloring (Color Scattering, Ambient Color Response, Saturation - the shared EFX_VCore_ color cores: the EFX_VCore_AmbientColor environment ring fetched once per frame-pixel while any light carries a response, the EFX_VCore_ScatteringTint luminance-preserving tint and the chroma shaping) inside its Color section; the former shared 'Virtual Lights: Scene Response' and 'Virtual Lights: Atmosphere' radio header sections were dissolved into the per-light controls, mirroring the shared Air Motion dissolution. The primary group keeps the two shared scene responses every volumetric lighting effect carries in the same primary-group position (Atmospheric Perspective and Scene Luminance Adaptation), followed by the radio subgroup 'Virtual Lights : Camera Projection' for the shared FOV source/value/axis. Each light exposes View Space, Motion-Anchored (2D Approximation), and Screen Space with X/Y/Z coordinates, size, scale and a camera-movement response. Motion-Anchored adds validated Framework screen-motion offsets through the shared EFX_Spatial_MotionAnchorOffset / EFX_Spatial_IntegrateAnchor contract and a 3x1 ping-pong anchor texture (one texel per light); it is not absolute 3D World Space. The local Motion Vectors group follows the complete Adaptive Sampling group and immediately precedes Chromatic Aberration; it optionally applies a consumer-side confidence threshold to Motion-Anchored 2D updates, and its default inherits the provider's valid/current-frame publication. The scene-lighting awareness, depth perception, atmospheric coloring and the Drift + Turbulence + Gusts motion taxonomy follow the Volumetric Fog / Dust principles. The occlusion system integrates the shared Ray Tracing components: Binary Occlusion Rays (the deterministic default), the EFX_RT_LightShaftOcclusion light-shaft gather (Standard Ray Tracing) and the volumetric raymarch with Beer-Lambert in-scattered scene-light collection (Volumetric Raymarching), all scaled through the shared Adaptive Sampling policy. Each light exposes a Light Shafts subgroup immediately before Highlights. Radial integration uses the shared Light Shaft Core, bright-source extraction, animated or motion-anchored source, and the same per-light visibility march; no shaft-specific texture or technique pass is added. The separate Highlights subgroup uses quality-scaled Scharr depth gradients, depth-relative noise rejection, optional depth-reconstructed surface normals, a pooled base edge cache for compatible zero-spread configurations, and a secondary edge-glow lobe independent of primary highlight strength. Highlights are applied after radial shaft integration so the full per-light emission is enhanced. The shared override groups follow Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Chromatic Aberration, Debanding & Dithering, then Debug.",
+      "notes": "Three identical, fully-configurable virtual light sources, each organized into its own complete 'Virtual Light N' group: the 'Enable Virtual Light N' toggle opens the group, then the Positioning, Lighting, Color and Animation sections follow as radio header subgroups inside the group (each light carries its own Turbulence and Gust envelopes in its Animation section - the former shared 'Virtual Lights: Air Motion' group was dissolved into per-light controls). Each light manages its own scene response (Scattering Intensity, Brightness Threshold, Luminance Response, Ambient Response, Anisotropy, Depth Perception - all sourced from the shared EFX_VCore_ cores) inside its Lighting section above the Highlights controls, and its own atmospheric coloring (Color Scattering, Ambient Color Response, Saturation - the shared EFX_VCore_ color cores: the EFX_VCore_AmbientColor environment ring fetched once per frame-pixel while any light carries a response, the EFX_VCore_ScatteringTint luminance-preserving tint and the chroma shaping) inside its Color section; the former shared 'Virtual Lights: Scene Response' and 'Virtual Lights: Atmosphere' radio header sections were dissolved into the per-light controls, mirroring the shared Air Motion dissolution. The primary group keeps the two shared scene responses every volumetric lighting effect carries in the same primary-group position (Atmospheric Perspective and Scene Luminance Adaptation), followed by the radio subgroup 'Virtual Lights : Camera Projection' for the shared FOV source/value/axis. Each light exposes View Space, Motion-Anchored (2D Approximation), and Screen Space with X/Y/Z coordinates, size, scale and a camera-movement response. Motion-Anchored adds validated Framework screen-motion offsets through the shared EFX_Spatial_MotionAnchorOffset / EFX_Spatial_IntegrateAnchor contract and a 3x1 ping-pong anchor texture (one texel per light); it is not absolute 3D World Space. The local Motion Vectors group follows the complete Adaptive Sampling group and immediately precedes Chromatic Aberration; it optionally applies a consumer-side confidence threshold to Motion-Anchored 2D updates, and its default inherits the provider's valid/current-frame publication. The scene-lighting awareness, depth perception, atmospheric coloring and the Drift + Turbulence + Gusts motion taxonomy follow the Volumetric Fog / Dust principles. The occlusion system integrates the shared Ray Tracing components: Binary Occlusion Rays (the deterministic default), the EFX_RT_LightShaftOcclusion light-shaft gather (Standard Ray Tracing) and the volumetric raymarch with Beer-Lambert in-scattered scene-light collection (Volumetric Raymarching), all scaled through the shared Adaptive Sampling policy. Each light exposes a Light Shafts subgroup immediately before Highlights. Radial integration uses the shared Light Shaft Core, bright-source extraction, animated or motion-anchored source, and the same per-light visibility march; shaft source fields use pooled Half/Quarter targets; the full-resolution receiver resolve remains unchanged. The separate Highlights subgroup uses quality-scaled Scharr depth gradients, depth-relative noise rejection, optional depth-reconstructed surface normals, a pooled base edge cache for compatible zero-spread configurations, and a secondary edge-glow lobe independent of primary highlight strength. Highlights are applied after radial shaft integration so the full per-light emission is enhanced. The shared override groups follow Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Chromatic Aberration, Debanding & Dithering, then Debug. Half/Quarter resolution applies only to the three per-light radial shaft scene-source gathers. Their raw source radiance is independently reconstructed with depth/range-aware guides, then the original full-resolution receiver-depth/near-depth/Light Shaft Core resolve applies. Visibility marching, light cores, per-light highlights and region/compositing paths remain full resolution. Unsupported coarse footprints rerun the full-resolution source gather; reduced targets remain declared in Full mode and count toward declared-memory budgets.",
       "toggleLedFeatureGroups": true,
       "algorithms": [
         "Gaussian Bloom Halo",
@@ -1855,6 +1864,29 @@
         "complexitySignal": "depth-edge complexity from cached depth samples",
         "minimumSamples": 3,
         "frameTimeSource": "frametime"
+      },
+      "resolution": {
+        "control": "EFX_VL_Resolution",
+        "options": [
+          "Full",
+          "Half",
+          "Quarter",
+          "Global"
+        ],
+        "default": "Global",
+        "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
+        "dimensions": "ceil division; minimum dimension 1",
+        "scaledComponent": "Per-light radial scene-source integration taps only",
+        "reconstruction": "EFX_BilateralUpsampleRGBA using representative-depth and depth-range guides",
+        "fallback": "Rerun the original full-resolution radial source gather when the depth-aware upsampler returns its negative-alpha unsupported-footprint sentinel",
+        "remainsFullResolution": [
+          "per-light visibility/occlusion march",
+          "shaft receiver-depth, near-depth-floor and Light Shaft Core resolve",
+          "light cores and bloom",
+          "per-light highlight and surface response",
+          "depth-region gating and local post-processing",
+          "shared USRR contribution, resolve and persistent temporal histories"
+        ]
       }
     },
     {

@@ -106,10 +106,12 @@ EFFECTS = {
         "file": "Lighting/EchelonFX_VirtualLights.fx",
         "prefix": "EFX_VL_",
         "passes": [
-            "VirtualLightsAnchor", "VirtualLightsAnchorSave", "VLUSRRLayer",
-            "VLUSRRResolve", "VLUSRRComposite", "VLUSRRStore",
+            "VirtualLightsAnchor", "VirtualLightsAnchorSave",
+            "VirtualLightsShaftEstimateHalf", "VirtualLightsShaftEstimateQuarter",
+            "VLUSRRLayer", "VLUSRRResolve", "VLUSRRComposite", "VLUSRRStore",
         ],
         "selectors": {
+            "EFX_VL_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_VL_RTImplementation": [
                 "Binary Occlusion Rays", "Standard Ray Tracing (Light-Shaft Occlusion)",
                 "Volumetric Raymarching",
@@ -196,10 +198,26 @@ EXPECTED_AO_USRR_INTERVALS = {
     "EchelonFX_AO_USRR_HistoryNormal": (11, 13),
 }
 
+EXPECTED_VL_INTERVALS = {
+    "EFX_VL_AnchorTex": (0, 4),
+    "EFX_VL_AnchorHistTex": (0, 1),
+    "EFX_VL_HalfDepthGuide": (2, 4),
+    "EFX_VL_HalfLight1Source": (2, 4),
+    "EFX_VL_HalfLight2Source": (2, 4),
+    "EFX_VL_HalfLight3Source": (2, 4),
+    "EFX_VL_QuarterDepthGuide": (3, 4),
+    "EFX_VL_QuarterLight1Source": (3, 4),
+    "EFX_VL_QuarterLight2Source": (3, 4),
+    "EFX_VL_QuarterLight3Source": (3, 4),
+    "EchelonFX_VL_USRR_History": (5, 7),
+    "EchelonFX_VL_USRR_HistoryMeta": (5, 7),
+    "EchelonFX_VL_USRR_HistoryNormal": (5, 7),
+}
+
 EXPECTED_VL_USRR_INTERVALS = {
-    "EchelonFX_VL_USRR_History": (3, 5),
-    "EchelonFX_VL_USRR_HistoryMeta": (3, 5),
-    "EchelonFX_VL_USRR_HistoryNormal": (3, 5),
+    "EchelonFX_VL_USRR_History": (5, 7),
+    "EchelonFX_VL_USRR_HistoryMeta": (5, 7),
+    "EchelonFX_VL_USRR_HistoryNormal": (5, 7),
 }
 
 # Cross-effect pooling is safe only for current-frame intermediates whose
@@ -232,7 +250,11 @@ EXPECTED_POOLING = {
                      "EchelonFX_SSR_USRR_HistoryNormal"),
     },
     "EchelonFX_VirtualLights": {
-        "pooled": ("EFX_VL_AnchorTex",),
+        "pooled": ("EFX_VL_AnchorTex", "EFX_VL_HalfDepthGuide",
+                   "EFX_VL_HalfLight1Source", "EFX_VL_HalfLight2Source",
+                   "EFX_VL_HalfLight3Source", "EFX_VL_QuarterDepthGuide",
+                   "EFX_VL_QuarterLight1Source", "EFX_VL_QuarterLight2Source",
+                   "EFX_VL_QuarterLight3Source"),
         "unpooled": ("EFX_VL_AnchorHistTex", "EchelonFX_VL_USRR_History",
                      "EchelonFX_VL_USRR_HistoryMeta",
                      "EchelonFX_VL_USRR_HistoryNormal"),
@@ -784,22 +806,35 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     f"Virtual Lights: Light {light_index} shaft controls must exist",
                 )
 
+            shaft_source_start = code.find("float3 EFX_VL_LightShaftSource(")
+            shaft_source_body = extract_braced_body(code, shaft_source_start) if shaft_source_start >= 0 else ""
             shaft_start = code.find("float3 EFX_VL_LightShaftField(")
             shaft_body = extract_braced_body(code, shaft_start) if shaft_start >= 0 else ""
             evaluate_start = code.find("void EFX_VL_EvaluateLight(")
             evaluate_body = extract_braced_body(code, evaluate_start) if evaluate_start >= 0 else ""
             check(
                 '#include "../Core/EchelonFX_LightShaftCore.fxh"' in code
-                and "EFX_LightShaft_RaySampleUV(" in shaft_body
-                and "EFX_LightShaft_ExtractBrightSource(" in shaft_body
+                and "EFX_LightShaft_RaySampleUV(" in shaft_source_body
+                and "EFX_LightShaft_ExtractBrightSource(" in shaft_source_body
                 and "EFX_LightShaft_ResolveField(" in shaft_body,
-                "Virtual Lights must consume the reusable Light Shaft Core",
+                "Virtual Lights must split radial source gathering from the reusable full-resolution Light Shaft Core resolve",
             )
             check(
-                "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_body
-                and "for (int i = 0; i < tapCount; ++i)" in shaft_body
+                "EFX_LightShaft_QualityTapCount(qualityLadder)" in shaft_source_body
+                and "for (int i = 0; i < tapCount; ++i)" in shaft_source_body
                 and all(token in shaft_core for token in ("? 9", "? 13", "? 17 : 21")),
                 "Virtual Lights shaft taps must map Performance/Balanced/Quality/Ultra to 9/13/17/21",
+            )
+            check(
+                "EFX_VL_ShaftEstimateHalfPS" in code and "EFX_VL_ShaftEstimateQuarterPS" in code
+                and "EFX_BilateralUpsampleRGBA(" in code
+                and "reconstructed1.a >= 0.0" in code,
+                "Virtual Lights must depth/range-reconstruct half/quarter source fields and use full-resolution fallback",
+            )
+            check(
+                selector_items(code, "EFX_VL_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                and 'ui_category_order = "Virtual Lights\\0Resolution\\0Virtual Light 1' in code,
+                "Virtual Lights must expose its independent Full/Half/Quarter/Global source-resolution selector",
             )
             check(
                 "const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;" in evaluate_body
@@ -1355,6 +1390,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         for texture in policies.get("EchelonFX_VirtualLights", {}).get("textures", [])
         if isinstance(texture, dict)
     }
+    for name, expected_interval in EXPECTED_VL_INTERVALS.items():
+        actual = policy_textures.get(name)
+        check(actual is not None
+              and (actual.get("firstPass"), actual.get("lastPass")) == expected_interval,
+              f"Virtual Lights: resource {name} lifetime does not match the audited producer/consumer interval")
+
     for name, expected_interval in EXPECTED_VL_USRR_INTERVALS.items():
         check(name in vl_usrr_textures,
               f"Virtual Lights: persistent resource {name} is missing from resource-policy")

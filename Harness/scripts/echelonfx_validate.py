@@ -3135,6 +3135,7 @@ def validate(root: Path) -> dict[str, Any]:
     expected_resolution_effects = [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog",
     ]
@@ -3159,7 +3160,8 @@ def validate(root: Path) -> dict[str, Any]:
           and all(effect in resolution_examples.get("examples", []) for effect in expected_resolution_effects)
           and "fixed in texture declarations" in resolution_examples.get("notes", ""),
           "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
-    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
+    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VirtualLights") == "EFX_VL_Resolution"
+          and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
           and resolution_contract.get("modes") == resolution_policy.get("modes")
           and resolution_contract.get("frameworkSelector") == resolution_policy.get("frameworkSelector")
@@ -3318,6 +3320,35 @@ def validate(root: Path) -> dict[str, Any]:
                   and src.find("EFX_Fog_LightPulseHeader") < src.find("EFX_Fog_PulseEnable"),
                   f"{eid}: each fog subsystem header must immediately precede its own controls")
 
+        if eid == "EchelonFX_VirtualLights":
+            check(selector_items(src, "EFX_VL_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and re.search(r"uniform\s+int\s+EFX_VL_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
+                  f"{eid}: shaft source resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+            check("EFX_VL_ResolvedResolution()" in src
+                  and "EFX_Kernel_Resolution(EFX_VL_Resolution, EFX_FWActive" in src,
+                  f"{eid}: shaft-source resolution must use the shared Framework/global selector")
+            check("EFX_VL_ShaftEstimateHalfPS" in src and "EFX_VL_ShaftEstimateQuarterPS" in src
+                  and "pass VirtualLightsShaftEstimateHalf" in src
+                  and "pass VirtualLightsShaftEstimateQuarter" in src,
+                  f"{eid}: reduced source-gather passes must precede the full-resolution contribution layer")
+            check("EFX_VL_LightShaftSource(" in src and "coarseShaftSourceValid" in src
+                  and "EFX_BilateralUpsampleRGBA(" in src and "reconstructed1.a >= 0.0" in src,
+                  f"{eid}: radial source taps must reconstruct with depth-aware fallback")
+            check("EFX_LightShaft_ResolveField(" in src
+                  and "settings.shaftNearDepthFloor = saturate(nearDepthFloor)" in src
+                  and src.find("const float3 shaftSource = coarseShaftSourceValid")
+                      < src.find("// Apply Highlights after radial shaft integration"),
+                  f"{eid}: receiver-sensitive shaft shaping and per-light highlights must remain full resolution")
+            check("EFX_VL_OcclusionMarch(" in src and "EFX_Highlight_SampleEdge(" in src
+                  and "EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in src,
+                  f"{eid}: visibility, highlights and depth-region gating must remain full resolution")
+            check(all(name in src for name in (
+                "EFX_VL_HalfDepthGuide","EFX_VL_HalfLight1Source","EFX_VL_HalfLight2Source","EFX_VL_HalfLight3Source",
+                "EFX_VL_QuarterDepthGuide","EFX_VL_QuarterLight1Source","EFX_VL_QuarterLight2Source","EFX_VL_QuarterLight3Source")),
+                  f"{eid}: Half/Quarter shaft-source targets and guides must be declared")
+            check("EchelonFX_VL_USRR_History" in src and "EchelonFX_VL_USRR_HistoryMeta" in src
+                  and "EchelonFX_VL_USRR_HistoryNormal" in src,
+                  f"{eid}: all persistent Virtual Lights histories must remain full resolution")
         if eid == "EchelonFX_VolumetricDust":
             check("dustPresetChroma" in src and "dustEnvChroma" in src and "EFX_Dust_Haze_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             check(selector_items(src, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
