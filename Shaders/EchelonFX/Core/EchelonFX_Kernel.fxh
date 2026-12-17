@@ -752,9 +752,10 @@ EFX_DebandDitherState EFX_Kernel_DebandDitherState(bool overrideDD,
 struct EFX_GrainState
 {
     bool  enable;          // resolved master enable (framework group; informational for local-override consumers)
-    int   implementation;  // 0 None, 1 Emulsion, 2 Digital Sensor, 3 Energy Conservative,
-                           // 4 Rotated Perlin, 5 Gaussian Multiplicative, 6 Density Perlin,
-                           // 7 Quantized Halide, 8 Simplex Gradient
+    int   implementation;  // UI selector order: 0 None, 1 Emulsion, 2 Energy Conservative,
+                           // 3 Digital Sensor, 4 Gaussian Multiplicative, 5 Rotated Perlin,
+                           // 6 Density Perlin, 7 Simplex Gradient, 8 Quantized Halide,
+                           // 9 Correlated Grain (remapped to synthesis IDs by EFX_Grain_Apply)
     float amount;          // resolved Film Grain Amount in [0,1]
     float size;            // resolved Film Grain Size in pixels
     float anchor;          // resolved Grain Anchor (luma the response is centered on)
