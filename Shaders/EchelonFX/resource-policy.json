@@ -2587,7 +2587,7 @@
       },
       "dimensionRounding": "ceil division; minimum dimension 1",
       "frameworkSelector": "EFX_Framework_Resolution",
-      "frameworkControl": "EchelonFX_FrameworkControls texel 8.y; texel 8.x remains Jitter Pattern",
+      "frameworkControl": "EchelonFX_FrameworkControls texel 8.y",
       "localResolver": "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh",
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
@@ -2611,7 +2611,7 @@
         "hardware VRS",
         "hardware/renderer MRS"
       ],
-      "notes": "Reduced-resolution estimate, filter and representative-depth targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections keeps ray tracing, receiver normals, reflected-hit UV metadata, Hi-Z and the temporal path full resolution; only optional rough-reflection spatial-filter output can run Half/Quarter. Unsupported coarse footprints use the original full-resolution filter. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+      "notes": "Reduced-resolution estimate, filter and representative-depth targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections keeps ray tracing, receiver normals, reflected-hit UV metadata, Hi-Z and the temporal path full resolution; only optional rough-reflection spatial-filter output can run Half/Quarter. Unsupported coarse footprints use the original full-resolution filter. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings. Framework control texel 8.y carries Resolution; texel 8.x remains the Jitter Pattern selector."
     }
   }
 }

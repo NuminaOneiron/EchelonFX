@@ -109,18 +109,7 @@ uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Qual
         "Global follows the shared Framework quality level.\n"
         ""; > = 1;
 
-uniform int EFX_Dust_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Internal Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the Dust Haze estimator only. Half and Quarter\n"
-        "reduce the haze march; particle detail and the mote march,\n"
-        "path-traced lighting, receiver validation, USRR and temporal\n"
-        "histories stay full resolution. Global follows Framework.\n";
-    ui_category_closed = 1;
-> = 3;
+
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
@@ -177,6 +166,19 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
         ""; > = 0;
 
 // ===========================================================================
+uniform int EFX_Dust_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Internal Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the Dust Haze estimator only. Half and Quarter\n"
+        "reduce the haze march; particle detail and the mote march,\n"
+        "path-traced lighting, receiver validation, USRR and temporal\n"
+        "histories stay full resolution. Global follows Framework.\n";
+    ui_category_closed = 1;
+> = 3;
+
 // 2. Dust Haze (the haze element's own group: every section a radio header
 //    subgroup inside the "Dust Haze" group - Spatial Response, Structure,
 //    Noise Field, Lighting, Color, Animation, in that order)

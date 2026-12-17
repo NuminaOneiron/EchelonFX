@@ -162,17 +162,7 @@ uniform bool EFX_VL_Enable <
         "raymarching also gathers in-scattered scene light.";
  ui_category_closed = 1;> = false;
 
-uniform int EFX_VL_Resolution <
-    ui_category = "Virtual Lights";
-    ui_label = "Shaft Source Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the three radial shaft source-integration fields.\n"
-        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
-        "receiver-depth shaping, highlights, composition and temporal\n"
-        "histories stay full resolution. Global follows Framework Resolution.\n";
-> = 3;
+
 
 uniform int EFX_VL_Quality <
     ui_category = "Virtual Lights";
@@ -247,6 +237,18 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
 
 
 // ===========================================================================
+uniform int EFX_VL_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Shaft Source Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the three radial shaft source-integration fields.\n"
+        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
+        "receiver-depth shaping, highlights, composition and temporal\n"
+        "histories stay full resolution. Global follows Framework Resolution.\n";
+> = 3;
+
 // 2. Virtual Light 1 (one parent group per light: the enable toggle
 //    first, then the Positioning / Lighting / Color / Animation radio header
 //    sections inside the group; the Lighting section opens with this light's

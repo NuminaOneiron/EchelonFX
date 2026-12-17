@@ -755,7 +755,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "stepCount = max(requestedSteps, moteCoverageSteps)" in code,
                 "Volumetric Dust must adapt shared march coverage to particle size with a bounded 32-step cap",
             )
-            check(selector_items(code, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
+            check(selector_items(uniforms["EFX_Dust_Resolution"][0]) == ["Full", "Half", "Quarter", "Global"]
                   and "EFX_Dust_EstimateHalfPS" in code
                   and "EFX_Dust_EstimateQuarterPS" in code,
                   "Volumetric Dust must expose the shared resolution choices and both coarse Haze estimators")

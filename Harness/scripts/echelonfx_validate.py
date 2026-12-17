@@ -1624,7 +1624,8 @@ def validate(root: Path) -> dict[str, Any]:
           and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
           "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
     check("EFX_SSR_BilateralUpsampleRough(" in reflection_source
-          and "coarseFiltered.a > 1.0e-4" in reflection_source and "EFX_SSR_SpatialFilter(" in reflection_source,
+          and re.search(r"coarseFiltered\\.a\\s*>\\s*1\\.0e-4", reflection_source) is not None
+          and re.search(r"else\\s+payload\\s*=\\s*EFX_SSR_SpatialFilter\\s*\\(", reflection_source) is not None,
           "Reflections must use depth/range/normal reconstruction with full-resolution filter fallback")
     check("EFX_SSR_HalfRoughGuide" in reflection_source and "EFX_SSR_HalfRoughRadiance" in reflection_source
           and "EFX_SSR_QuarterRoughGuide" in reflection_source and "EFX_SSR_QuarterRoughRadiance" in reflection_source
@@ -2946,13 +2947,17 @@ def validate(root: Path) -> dict[str, Any]:
           and r'ui_category_order = "Quality\0Resolution\0Blending' in framework_source
           and 'ui_category = "Resolution"' in framework_source,
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
+    kernel_resolution_body = _function_body_text(kernel_source, "EFX_Kernel_Resolution") or ""
     check("int EFX_Kernel_Resolution(int localResolution" in kernel_source
           and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
           and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
           and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
           and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
-          and "return EFX_KERNEL_RESOLUTION_FULL;" in kernel_source,
-          "Kernel resolution resolution must keep Global independent of Quality and fall back to Full when Framework is inactive")
+          and "if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
+          and "return local;" in kernel_resolution_body
+          and "return frameworkActive" in kernel_resolution_body
+          and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body,
+          "Kernel resolution must keep Global independent of Quality, preserve explicit local Full/Half/Quarter, and fall back to Full when Framework is inactive")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
@@ -3363,8 +3368,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_VL_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: shaft source resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             check("EFX_VL_ResolvedResolution()" in src
-                  and "EFX_Kernel_Resolution(EFX_VL_Resolution, EFX_FWActive" in src,
-                  f"{eid}: shaft-source resolution must use the shared Framework/global selector")
+                  and re.search(r"EFX_Kernel_Resolution\\s*\\(\\s*EFX_VL_Resolution\\s*,\\s*frameworkActive\\s*,\\s*\\(int\\)fw8\\.y\\s*\\)", src) is not None,
+                  f"{eid}: shaft-source resolution must use the shared Framework/global selector and Framework Resolution channel")
             check("EFX_VL_ShaftEstimateHalfPS" in src and "EFX_VL_ShaftEstimateQuarterPS" in src
                   and "pass VirtualLightsShaftEstimateHalf" in src
                   and "pass VirtualLightsShaftEstimateQuarter" in src,
@@ -3393,7 +3398,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_Dust_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             check("EFX_Dust_ResolvedResolution()" in src
-                  and "EFX_Kernel_Resolution(EFX_Dust_Resolution, EFX_FWActive, (int)EFX_FW8Resolution.y)" in src,
+                  and "EFX_Kernel_Texel(8).y" in src
+                  and re.search(r"EFX_Kernel_Resolution\\s*\\(\\s*EFX_Dust_Resolution\\s*,\\s*frameworkActive\\s*,\\s*frameworkResolution\\s*\\)", src) is not None,
                   f"{eid}: Dust must use the shared Framework/global selector and Framework Resolution channel")
             check("EFX_Dust_EstimateHalfPS" in src and "EFX_Dust_EstimateQuarterPS" in src
                   and "pass DustEstimateHalf" in src and "pass DustEstimateQuarter" in src,
@@ -4426,7 +4432,7 @@ def validate(root: Path) -> dict[str, Any]:
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
-            "EchelonFX_RayTracingOptical.fxh": set(),
+            "EchelonFX_LightShaftCore.fxh": {"EchelonFX_AdaptiveLens"},
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
             "EchelonFX_RayTracingHiZ.fxh": {"EchelonFX_AmbientOcclusion"},
@@ -4548,43 +4554,36 @@ def validate(root: Path) -> dict[str, Any]:
         check(rt_fxh.is_file(), "the shared ray-tracing contract header must exist (Core/EchelonFX_RayTracing.fxh)")
         if rt_fxh.is_file():
             rt_src = rt_fxh.read_text(encoding="utf-8")
-            rt_optical_path = group / "Core" / "EchelonFX_RayTracingOptical.fxh"
-            rt_optical_src = rt_optical_path.read_text(encoding="utf-8") if rt_optical_path.is_file() else ""
             rt_temporal_path = group / "Core" / "EchelonFX_RayTracingTemporal.fxh"
             rt_temporal_src = rt_temporal_path.read_text(encoding="utf-8") if rt_temporal_path.is_file() else ""
             rt_color_path = group / "Core" / "EchelonFX_RayTracingColor.fxh"
             rt_color_src = rt_color_path.read_text(encoding="utf-8") if rt_color_path.is_file() else ""
-            check(rt_optical_path.is_file(), "focused Ray Tracing optical module must exist")
             noise_path = group / "Core" / "EchelonFX_Noise.fxh"
             noise_src = noise_path.read_text(encoding="utf-8") if noise_path.is_file() else ""
             check(noise_path.is_file() and "#pragma once" in noise_src
                   and "float EFX_RT_IGN(float2 pixelPos)" in noise_src
-                  and "#include \"EchelonFX_Noise.fxh\"" in rt_src
-                  and "#include \"EchelonFX_Noise.fxh\"" in rt_optical_src
-                  and "float EFX_RT_IGN(float2 pixelPos)" not in rt_src
-                  and "float EFX_RT_IGN(float2 pixelPos)" not in rt_optical_src,
-                  "single-source Noise core must export IGN and be imported by the base and optional optical contracts")
+                  and '#include "EchelonFX_Noise.fxh"' in rt_src
+                  and "float EFX_RT_IGN(float2 pixelPos)" not in rt_src,
+                  "single-source Noise core must export IGN and be imported by the base ray-tracing contract")
             rt_depth_path = group / "Core" / "EchelonFX_RayTracingDepth.fxh"
             rt_depth_src = rt_depth_path.read_text(encoding="utf-8") if rt_depth_path.is_file() else ""
             check(rt_depth_path.is_file() and "#pragma once" in rt_depth_src
                   and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_depth_src
                   and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_src
-                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_optical_src
-                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_src
-                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_optical_src,
-                  "single-source Ray-Tracing Depth core must provide the shared shell blocker to base and optional optical contracts")
-            check("#pragma once" in rt_optical_src
-                  and "float EFX_RT_IGN(float2 pixelPos)" not in rt_optical_src
-                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_optical_src
-                  and "float EFX_RT_LightShaftOcclusion(float2 uv, float receiverDepth, float2 lightUV," in rt_optical_src,
-                  "focused optical module must own only the optional radial light-shaft gather")
+                  and "float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" not in rt_src,
+                  "single-source Ray-Tracing Depth core must provide the shared shell blocker to the base ray-tracing contract")
+            light_shaft_path = group / "Core" / "EchelonFX_LightShaftCore.fxh"
+            light_shaft_src = light_shaft_path.read_text(encoding="utf-8") if light_shaft_path.is_file() else ""
+            check(light_shaft_path.is_file() and "#pragma once" in light_shaft_src
+                  and "float3 EFX_LightShaft_ResolveField(" in light_shaft_src
+                  and "float EFX_LightShaft_PathOcclusion(" in light_shaft_src,
+                  "the reusable Light Shaft Core must own path occlusion and source-field reconstruction")
             check("float EFX_RT_IGN(float2 pixelPos)" in noise_src
-                  and '#include "EchelonFX_RayTracingOptical.fxh"' not in rt_src,
-                  "the shared IGN implementation belongs to the single Noise core; optical helpers must remain optional")
+                  and '#include "EchelonFX_Noise.fxh"' in rt_src,
+                  "the shared IGN implementation belongs to the single Noise core")
             check("float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)" in rt_depth_src
-                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_src
-                  and '#include "EchelonFX_RayTracingOptical.fxh"' not in rt_src,
-                  "the shared depth-shell predicate belongs to its focused core, not the optical-only module")
+                  and '#include "EchelonFX_RayTracingDepth.fxh"' in rt_src,
+                  "the shared depth-shell predicate belongs to its focused depth core")
             check(rt_temporal_path.is_file(), "focused Ray Tracing temporal-history module must exist")
             check("EFX_RT_TEMPORAL_MOTION_PIXELS" in rt_temporal_src and "#pragma once" in rt_temporal_src,
                   "focused temporal-history module must provide the shared motion-distance decay and its include guard")
@@ -6050,10 +6049,12 @@ def validate(root: Path) -> dict[str, Any]:
             # immediately after Ray Tracing).
             check('ui_items = "Distance Fog\\0Homogeneous Fog\\0Depth Band Fog\\0Scattered Fog\\0"' in src,
                   f"{eid}: the implementation combo must carry the four documented density models (Distance, Homogeneous, Depth Band, Scattered; the Height Fog and God Rays implementations are retired - the light shaft belongs outside this fog-only effect)")
-            # The fog body exposes four density models; its independent Ray
-            # Tracing subgroup provides five lighting estimators.
-            check("four technically distinct density models" in src,
-                  f"{eid}: the header and technique tooltips must document the four density models")
+            # Both user-facing descriptions must identify the four models.
+            fog_technique_start = src.find("technique EchelonFX_VolumetricFog")
+            fog_technique_header = src[fog_technique_start:fog_technique_start + 900] if fog_technique_start >= 0 else ""
+            check(all(name in fog_technique_header for name in (
+                      "Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog")),
+                  f"{eid}: the technique tooltip must name all four selectable density models")
             check("4. God Rays" not in src and "EFX_Fog_GodRay" not in src,
                   f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
             check("Global follows Framework Quality." in src,
@@ -6076,14 +6077,21 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_Fog_EstimateHalfPS" in src and "EFX_Fog_EstimateQuarterPS" in src
                   and "pass FogEstimateHalf" in src and "pass FogEstimateQuarter" in src,
                   f"{eid}: both reduced Fog estimators must be declared before full-resolution contribution publication")
-            check("physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount))" in src
-                  and "if (physicalOnly)" in src and "EFX_BilateralUpsampleRGBA(" in src
-                  and "if (coarseLayer.a >= 0.0)" in src,
-                  f"{eid}: Fog must reconstruct only the physical scattering/opacity layer and reject unsupported coarse footprints")
-            check("EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer)" in src
-                  and "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer)" in src
-                  and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in src,
-                  f"{eid}: coarse Fog evaluation must stay separate from full-resolution region validation and composition")
+            fog_core_start = src.find("float4 EFX_Fog_CompositeCore(")
+            fog_core = _function_body_text(src, "EFX_Fog_CompositeCore") or ""
+            fog_wrapper = _function_body_text(src, "EFX_Fog_CompositeBody") or ""
+            check(bool(fog_core)
+                  and "physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount))" in fog_core
+                  and "if (physicalOnly)" in fog_core
+                  and "EFX_BilateralUpsampleRGBA(" not in fog_core,
+                  f"{eid}: Fog estimator core must publish the physical layer without sampling its own Half/Quarter MRTs")
+            check(bool(fog_wrapper)
+                  and "EFX_BilateralUpsampleRGBA(" in fog_wrapper
+                  and "coarseLayer.a >= 0.0" in fog_wrapper
+                  and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in fog_wrapper
+                  and "return EFX_Fog_CompositeCore(" in fog_wrapper
+                  and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in src,
+                  f"{eid}: coarse Fog estimators must use the sampler-free core while full-resolution resolve owns reconstruction, region validation and fallback")
             check("texture2D EchelonFX_Fog_USRR_History" in src
                   and "texture2D EchelonFX_Fog_USRR_HistoryMeta" in src
                   and "Width = BUFFER_WIDTH;" in src,
