@@ -5175,14 +5175,10 @@ def validate(root: Path) -> dict[str, Any]:
         if eid in temporal_contracts and isinstance(src, str):
             temporal_tex, history_tex, temporal_fmt, framecount_u, temporal_item, diag_view, clamp_items = temporal_contracts[eid]
             pfx = str(effect.get("uniformPrefix") or "")
-            # Textures: declared with the documented format and never pooled
-            # (the policy mirror and the budget gate verify the rest). The
-            # per-effect payload texture declares in the effect source; the
-            # shared bus histories (the EchelonFX_* names) declare once in
-            # EchelonFX_RayTracing.fxh, so their declaration check reads the
-            # shared header (the include chain guarantees every consumer sees
-            # the identical declaration - the merged-by-name mechanism the
-            # motion-vector contract uses).
+            # The current-frame payload is reusable pooled scratch; its
+            # previous-frame history is persistent and explicitly unpooled.
+            # AO and SSR history declarations live in their focused shared
+            # bus headers; GI keeps its history beside its consumer.
             rt_header_src = rt_src if isinstance(rt_src, str) else ""
             bus_header_by_texture = {
                 "EchelonFX_AOHistory": rt_aobus_source,
@@ -5191,12 +5187,12 @@ def validate(root: Path) -> dict[str, Any]:
             for tex_name in (temporal_tex, history_tex):
                 shared_bus_src = bus_header_by_texture.get(tex_name, rt_header_src)
                 decl_src = src if tex_name == temporal_tex else (src if f"texture2D {tex_name}" in src else shared_bus_src)
-                found = re.search(r"\btexture2D\s+" + tex_name + r"\s*[<\{]", decl_src)
-                body = None
-                if found:
-                    body_match = re.search(r"\btexture2D\s+" + tex_name + r"\s*(?:<[^>]*>)?\s*\{(?P<body>.*?)\};", decl_src, re.S)
-                    if body_match:
-                        body = body_match.group("body")
+                texture_decl = re.search(
+                    r"\btexture2D\s+" + re.escape(tex_name)
+                    + r"\s*(?:<(?P<attributes>[^>]*)>)?\s*\{(?P<body>.*?)\};",
+                    decl_src, re.S,
+                )
+                body = texture_decl.group("body") if texture_decl else None
                 check(body is not None, f"{eid}: temporal texture {tex_name} must be declared (in the effect source or its focused shared-bus header)")
                 if body is not None:
                     check(re.search(r"Format\s*=\s*" + temporal_fmt + r"\b", body) is not None,
@@ -5204,8 +5200,9 @@ def validate(root: Path) -> dict[str, Any]:
                     check(re.search(r"Width\s*=\s*BUFFER_WIDTH", body) is not None,
                           f"{eid}/{tex_name}: the temporal store is a full-resolution history or handoff")
                     if tex_name == history_tex:
-                        check(re.search(r"\bpooled\s*=\s*true\b", decl_src) is None,
-                              f"{eid}/{history_tex}: persistent previous-frame history must not be pooled")
+                        history_attributes = texture_decl.group("attributes") if texture_decl else ""
+                        check(re.search(r"\bpooled\s*=\s*false\b", history_attributes) is not None,
+                              f"{eid}/{history_tex}: persistent previous-frame history must explicitly remain unpooled")
             temporal_decl = src.split("uniform bool")[0].split("texture2D " + temporal_tex)[-1].split("};")[0]
             check("pooled = true" in temporal_decl,
                   f"{eid}/{temporal_tex}: current-frame estimate handoff must remain poolable scratch")
