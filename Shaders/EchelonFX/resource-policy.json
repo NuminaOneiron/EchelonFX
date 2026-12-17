@@ -2297,8 +2297,8 @@
           "height": 256,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 2,
+          "lastPass": 2,
           "purpose": "Dust mote sprite sheet (the 4x4 textured-mote atlas, source-backed EFX_DustMoteSet.png): the composite's textured-mote pathway samples it per march step while the procedural radial falloff is not selected. Unpooled: source-backed static content.",
           "dimensionType": "fixed2d",
           "depth": 1
@@ -2309,8 +2309,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent dust reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
         },
         {
@@ -2319,9 +2319,49 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent volumetric receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        },
+        {
+          "name": "EFX_Dust_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Half-resolution haze representative-depth guide: nearest source depth in R, representative source-pixel offset in G/B (full-resolution pixel units), and footprint depth range in A. Used by full-resolution depth/range-aware haze reconstruction."
+        },
+        {
+          "name": "EFX_Dust_HalfHazeLayer",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Half-resolution Dust Haze-only layer: RGB final palette-tinted haze scattering radiance, A haze transmittance. Mote geometry/radiance, path-traced lighting, blend/depth-region composition and temporal stages remain full resolution."
+        },
+        {
+          "name": "EFX_Dust_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Quarter-resolution haze representative-depth guide: nearest source depth in R, representative source-pixel offset in G/B (full-resolution pixel units), and footprint depth range in A. Used by full-resolution depth/range-aware haze reconstruction."
+        },
+        {
+          "name": "EFX_Dust_QuarterHazeLayer",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Quarter-resolution Dust Haze-only layer: RGB final palette-tinted haze scattering radiance, A haze transmittance. Mote geometry/radiance, path-traced lighting, blend/depth-region composition and temporal stages remain full resolution."
         }
       ],
       "qualityProfiles": {
@@ -2345,14 +2385,14 @@
         "appliesTo": "Ray Tracing path-traced layer only (ray and step budgets; the haze and mote marches keep the quality-ladder step count)",
         "frameTimeSource": "frametime"
       },
-      "notes": "Dust Haze and Dust Motes are evaluated in one full-resolution layer march. The main quality ladder scales steps 8/12/16/20; the ray-traced path layer adds shared-estimator rays 2/2/3/4 and steps 3/4/6/8. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. The additional source-backed 256x256 RGBA8 mote sprite atlas is sampled only when textured-mote mode is selected. Wind and gust animation are procedural (hash-based value noise and trigonometry) and require no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect.",
+      "notes": "Dust Haze can be estimated on selectable Full/Half/Quarter targets while Dust Motes retain their original full-resolution march; the shared output/composite and path-traced light remain full resolution. The main quality ladder scales steps 8/12/16/20; the ray-traced path layer adds shared-estimator rays 2/2/3/4 and steps 3/4/6/8. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. The additional source-backed 256x256 RGBA8 mote sprite atlas is sampled only when textured-mote mode is selected. Wind and gust animation are procedural (hash-based value noise and trigonometry) and require no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect. The optional Half/Quarter Haze paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus final tinted haze-radiance/transmittance payloads). The two haze estimator passes precede the original four-pass Layer/Resolve/Composite/Store USRR chain; both are gated internally because every ReShade FX pass is still dispatched. The selected coarse haze is reconstructed with the shared depth/range-aware upsampler; unsupported footprints rerun the original full-resolution haze estimator. Particle geometry, mote sprite-alpha coverage, glints, mote extinction/radiance, path-traced lighting, receiver-region validation, signed contribution publication, USRR and persistent histories remain full resolution. The mote atlas lifetime begins at the full-resolution layer pass; histories follow their shifted pass indices. All four reduced targets remain declared in Full mode and count toward declared-memory budgets; pooling savings are not credited.",
       "budgetMiBByResolution": {
-        "640x480": 9,
-        "1280x720": 19,
-        "1920x1080": 36,
-        "2560x1440": 61,
-        "3840x2160": 131,
-        "7681x4321": 511
+        "640x480": 11,
+        "1280x720": 24,
+        "1920x1080": 46,
+        "2560x1440": 79,
+        "3840x2160": 171,
+        "7681x4321": 670
       }
     }
   ],
@@ -2383,11 +2423,12 @@
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
-        "EchelonFX_VolumetricFog"
+        "EchelonFX_VolumetricFog",
+        "EchelonFX_VolumetricDust"
       ],
       "isHardwareMRS": false,
       "textureDimensionsRuntimeConfigurableByFxUniform": false,
-      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO, diffuse GI and the separated physical Fog scattering/transmittance layer. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
+      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance; Dust Motes remain full resolution. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
     },
     "rendererOrDisplayIntegrationRequired": [
       "hardware VRS",
@@ -2429,6 +2470,7 @@
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
       ],
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
@@ -2445,7 +2487,7 @@
         "hardware VRS",
         "hardware/renderer MRS"
       ],
-      "notes": "Reduced-resolution estimate and representative-depth guide targets are fixed-size pooled scratch declarations. AO, diffuse GI and the separated physical Fog scattering/transmittance layer reconstruct into their full-resolution handoff before histories, USRR and compositing. Fog scales only the physical field; receiver validation, depth-region gating, signed contribution publication, USRR and persistent histories remain full resolution. Unsupported coarse footprints reevaluate the original full-resolution Fog estimator. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+      "notes": "Reduced-resolution estimate and representative-depth guide targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance reconstruct into their full-resolution handoff before histories, USRR and compositing. Dust Motes remain full resolution; its resolution selector never reduces particle geometry, path-traced lighting, receiver validation, USRR or persistent histories. Unsupported coarse footprints reevaluate the original full-resolution haze estimator. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
     }
   }
 }

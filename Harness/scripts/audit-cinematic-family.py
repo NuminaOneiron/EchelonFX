@@ -66,9 +66,13 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EchelonFX_Fog_USRR_HistoryMeta": (3, 5),
     },
     "EchelonFX_VolumetricDust": {
-        "EFX_Dust_MoteTex": (0, 0),
-        "EchelonFX_Dust_USRR_History": (1, 3),
-        "EchelonFX_Dust_USRR_HistoryMeta": (1, 3),
+        "EFX_Dust_HalfDepthGuide": (0, 2),
+        "EFX_Dust_HalfHazeLayer": (0, 2),
+        "EFX_Dust_QuarterDepthGuide": (1, 2),
+        "EFX_Dust_QuarterHazeLayer": (1, 2),
+        "EFX_Dust_MoteTex": (2, 2),
+        "EchelonFX_Dust_USRR_History": (3, 5),
+        "EchelonFX_Dust_USRR_HistoryMeta": (3, 5),
     },
 }
 
@@ -169,8 +173,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
     "VolumetricDust": {
         "file": "Cinematic/EchelonFX_VolumetricDust.fx",
         "technique": "EchelonFX_VolumetricDust",
-        "passes": ["DustUSRRLayer", "DustUSRRResolve", "DustUSRRComposite", "DustUSRRStore"],
+        "passes": ["DustEstimateHalf", "DustEstimateQuarter", "DustUSRRLayer", "DustUSRRResolve", "DustUSRRComposite", "DustUSRRStore"],
         "selectors": {
+            "EFX_Dust_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_Dust_Implementation": [
                 "Dust Haze", "Dust Motes", "Haze + Motes (Composite)",
             ],
@@ -708,6 +713,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "stepCount = max(requestedSteps, moteCoverageSteps)" in code,
                 "Volumetric Dust must adapt shared march coverage to particle size with a bounded 32-step cap",
             )
+            check(selector_items(code, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and "EFX_Dust_EstimateHalfPS" in code
+                  and "EFX_Dust_EstimateQuarterPS" in code,
+                  "Volumetric Dust must expose the shared resolution choices and both coarse Haze estimators")
+            check("hazeOnlyEstimate" in code
+                  and "hazeColor * hazeRadiance * hazeVisibility" in code
+                  and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in code,
+                  "Volumetric Dust reduced resolution must isolate final tinted haze radiance/transmittance and retain fallback")
+            check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in code
+                  and "moteSpriteSample.a" in code
+                  and "EFX_Dust_RTImplementation" in code,
+                  "Volumetric Dust must retain full-resolution mote density/sprite coverage and path-traced lighting")
             check(
                 "effectiveThreshold = lerp" not in code
                 and "moteD *= sceneLumaAdapt" not in code

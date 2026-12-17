@@ -114,7 +114,8 @@
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
-        "EchelonFX_VolumetricFog"
+        "EchelonFX_VolumetricFog",
+        "EchelonFX_VolumetricDust"
       ],
       "rendererOnlyFeatures": [
         "hardware VRS",
@@ -124,7 +125,7 @@
         "DRR",
         "game geometry occlusion culling"
       ],
-      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. Separately, AO, diffuse GI and the separated physical Fog scattering/transmittance layer expose fixed-target Full/Half/Quarter estimator resolution. Each reconstructs the reduced estimate into its full-resolution handoff before persistent history, USRR and final composition."
+      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. Separately, AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance expose fixed-target Full/Half/Quarter estimator resolution. Each reduced estimate is reconstructed into its full-resolution handoff before histories, USRR and final composition; Dust Mote detail remains full resolution."
     },
     "depthBufferControl": {
       "presets": [
@@ -704,10 +705,11 @@
       "localSelectors": {
         "EchelonFX_AmbientOcclusion": "EFX_AO_Resolution",
         "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution",
-        "EchelonFX_VolumetricFog": "EFX_Fog_Resolution"
+        "EchelonFX_VolumetricFog": "EFX_Fog_Resolution",
+        "EchelonFX_VolumetricDust": "EFX_Dust_Resolution"
       },
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-      "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI and the separated physical Fog scattering/transmittance layer opt into Full/Half/Quarter estimation. Fog reconstructs only physical scattering color and opacity; unsupported coarse footprints rerun the original full-resolution Fog estimator. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
+      "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI, physical Fog scattering/transmittance and Dust Haze-only scattering/transmittance opt into Full/Half/Quarter estimation. Dust Motes, mote geometry/radiance and path-traced dust lighting remain full resolution; coarse haze is reconstructed depth/range-aware and unsupported footprints rerun the full-resolution haze estimator. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
       "nonGoals": [
         "does not resize the game backbuffer",
         "does not implement hardware VRS or MRS",
@@ -717,8 +719,7 @@
         "EchelonFX_DepthOfField": "Already has dedicated half-resolution near/far layers and edge-aware reconstruction; retain its independently tuned path.",
         "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales.",
         "EchelonFX_Reflections": "Keep sharp reflection tracing full resolution; do not upsample reflected-hit UV metadata as ordinary color.",
-        "EchelonFX_VirtualLights": "Only broad shaft integration is a candidate; keep full-resolution highlight edges, regional masks and compositing.",
-        "EchelonFX_VolumetricDust": "Haze may be reduced after separation; retain full-resolution mote detail and regional compositing."
+        "EchelonFX_VirtualLights": "Only broad shaft integration is a candidate; keep full-resolution highlight edges, regional masks and compositing."
       }
     }
   },
@@ -1882,14 +1883,44 @@
       "adaptiveSampling": true,
       "systemGroupOrder": "primary-then-per-element-haze-mote-groups-then-raytracing",
       "assetTextures": [],
-      "privateTextures": [],
+      "privateTextures": [
+        "EchelonFX_Dust_USRR_History",
+        "EchelonFX_Dust_USRR_HistoryMeta",
+        "EFX_Dust_HalfDepthGuide",
+        "EFX_Dust_HalfHazeLayer",
+        "EFX_Dust_QuarterDepthGuide",
+        "EFX_Dust_QuarterHazeLayer"
+      ],
       "algorithms": [
         "Dust Haze",
         "Dust Motes",
         "Haze + Motes (Composite)"
       ],
-      "notes": "Volumetric dust built from two distinct elements - the dust haze (a fine clinging fog that gathers around bright scene areas) and the dust motes (3D hash-cell particles with lifecycle, 3D wander and glint) - deployable individually or together as a single-pass composite through the Implementation selector (Dust Haze / Dust Motes / Haze + Motes (Composite); the former Layered/Fine/Dense/Textured presets and the retired dust plume concentrator (removed with the per-system restructure: it never produced the suite's quality bar) are gone). Each element owns its complete visual system in its own group, with every section a radio header subgroup INSIDE the element group: the 'Dust Haze' group carries Spatial Response (Camera Movement Response), Structure (Strength/Density/Max Distance), Noise Field (Scale/Strength/Cluster/Dark Floor), Lighting, Color and Animation, in that order; the 'Dust Mote' group carries Spatial Response (Camera Movement Response, 3D Wander, Wander Speed), Structure (Strength/Density/Max Distance/Size/Threshold/Radius pair), Sprite & Lifecycle, Lighting (including the glint pair and Light Emission), Color and Animation (including the Float Speed/Strength pair - wired into the mote cell field so the dancing flake drift genuinely advects the particles; the former shared Animation group computed it but never consumed it). The primary 'Volumetric Dust' group keeps the shared selectors (Implementation, Quality, Positioning Space - the shared three-space contract through Core/EchelonFX_RayTracing.fxh: View Space (Camera-Relative) / Motion-Anchored (2D Approximation, adds validated Framework screen-motion offsets through EFX_Spatial_MotionAnchorOffset with sub-pixel ease-in and far-field damping; it does not reconstruct true 3D World Space) / Screen Space (Display-Fixed); the group's former dedicated Camera Field of View and World-Space Grounding controls were superseded - the shared reconstruction FOV resolves through the Ray Tracing group's Camera Field of View contract and each element scales the Motion-Anchored 2D screen-motion compensation through its own Camera Movement Response) and shared scene responses (Atmospheric Perspective, Scene Luminance Adaptation). The retired shared Lighting/Color/Animation groups were split per element (the retired haze depth-blur pair, mote density weight, width/shape variation pair, glint color shift and phase-coupled brightness subsystem remain folded into documented heritage constants preserving the shipped look). Single-pass estimate+composite (one view ray, per-element lighting gates/winds/palettes, independent per-element transmittances so neither element occludes the other's radiance). Ray Tracing group: five implementations through the shared estimator family in Core/EchelonFX_RayTracing.fxh (the Screen-Space/Exponential-Stride/Long-Range single-scatter path marches, the volumetric path tracer with its Scattering Albedo ladder control, and the hybrid screen-space + volumetric merge with its Hybrid Weight control); budgets scale through the Adaptive Sampling group.",
-      "diagnostic": "Debug views 6-11: dust opacity, scattering radiance, density field, haze subsystem, mote subsystem, path-traced light (view 11; the retired plume-field slot now carries the Ray Tracing layer's collected radiance)."
+      "notes": "Volumetric dust built from two distinct elements - the dust haze (a fine clinging fog that gathers around bright scene areas) and the dust motes (3D hash-cell particles with lifecycle, 3D wander and glint) - deployable individually or together as a single-pass composite through the Implementation selector (Dust Haze / Dust Motes / Haze + Motes (Composite); the former Layered/Fine/Dense/Textured presets and the retired dust plume concentrator (removed with the per-system restructure: it never produced the suite's quality bar) are gone). Each element owns its complete visual system in its own group, with every section a radio header subgroup INSIDE the element group: the 'Dust Haze' group carries Spatial Response (Camera Movement Response), Structure (Strength/Density/Max Distance), Noise Field (Scale/Strength/Cluster/Dark Floor), Lighting, Color and Animation, in that order; the 'Dust Mote' group carries Spatial Response (Camera Movement Response, 3D Wander, Wander Speed), Structure (Strength/Density/Max Distance/Size/Threshold/Radius pair), Sprite & Lifecycle, Lighting (including the glint pair and Light Emission), Color and Animation (including the Float Speed/Strength pair - wired into the mote cell field so the dancing flake drift genuinely advects the particles; the former shared Animation group computed it but never consumed it). The primary 'Volumetric Dust' group keeps the shared selectors (Implementation, Quality, Positioning Space - the shared three-space contract through Core/EchelonFX_RayTracing.fxh: View Space (Camera-Relative) / Motion-Anchored (2D Approximation, adds validated Framework screen-motion offsets through EFX_Spatial_MotionAnchorOffset with sub-pixel ease-in and far-field damping; it does not reconstruct true 3D World Space) / Screen Space (Display-Fixed); the group's former dedicated Camera Field of View and World-Space Grounding controls were superseded - the shared reconstruction FOV resolves through the Ray Tracing group's Camera Field of View contract and each element scales the Motion-Anchored 2D screen-motion compensation through its own Camera Movement Response) and shared scene responses (Atmospheric Perspective, Scene Luminance Adaptation). The retired shared Lighting/Color/Animation groups were split per element (the retired haze depth-blur pair, mote density weight, width/shape variation pair, glint color shift and phase-coupled brightness subsystem remain folded into documented heritage constants preserving the shipped look). Single-pass estimate+composite (one view ray, per-element lighting gates/winds/palettes, independent per-element transmittances so neither element occludes the other's radiance). Ray Tracing group: five implementations through the shared estimator family in Core/EchelonFX_RayTracing.fxh (the Screen-Space/Exponential-Stride/Long-Range single-scatter path marches, the volumetric path tracer with its Scattering Albedo ladder control, and the hybrid screen-space + volumetric merge with its Hybrid Weight control); budgets scale through the Adaptive Sampling group. Optional Half/Quarter resolution applies only to the Dust Haze scattering/transmittance estimator. The guide stores nearest depth and footprint depth range; the payload stores final tinted haze radiance and transmittance to prevent double color application after reconstruction. Mote geometry, sprite alpha, glints, mote march/radiance and path-traced lighting remain full resolution. A negative-alpha unsupported-footprint result reruns the original full-resolution haze estimator. Two conditional haze passes are always declared and write neutral scratch when not selected; four pooled scratch targets are included in declared-memory accounting.",
+      "diagnostic": "Debug views 6-11: dust opacity, scattering radiance, density field, haze subsystem, mote subsystem, path-traced light (view 11; the retired plume-field slot now carries the Ray Tracing layer's collected radiance).",
+      "resolution": {
+        "control": "EFX_Dust_Resolution",
+        "options": [
+          "Full",
+          "Half",
+          "Quarter",
+          "Global"
+        ],
+        "default": "Global",
+        "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
+        "dimensions": "ceil division; minimum dimension 1",
+        "scaledComponent": "Dust Haze-only final tinted scattering radiance and transmittance; Dust Motes are never reduced",
+        "reconstruction": "EFX_BilateralUpsampleRGBA using representative-depth and depth-range guides",
+        "fallback": "Reevaluate the original full-resolution haze estimator when the depth-aware upsampler returns its negative-alpha unsupported-footprint sentinel",
+        "remainsFullResolution": [
+          "Dust Mote geometry, sprite alpha coverage, glints, extinction and radiance",
+          "path-traced dust lighting",
+          "shared full-resolution ray domain and receiver depth validation",
+          "depth-region gating and source-relative contribution publication",
+          "USRR current/resolve/history surfaces and persistent temporal histories",
+          "regional compositing and local post-processing"
+        ]
+      }
     }
   ]
 }

@@ -28,6 +28,7 @@ lighting.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
@@ -65,6 +66,30 @@ sampler2D EFX_Dust_USRR_HistoryMetaPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
+/*
+ * Reduced-resolution haze-only scratch. The guide stores representative
+ * nearest depth in R and footprint depth range in A; the haze payload stores
+ * final tinted scattering radiance in RGB and transmittance in A. Mote
+ * geometry, mote extinction/radiance, path-traced lighting and all temporal
+ * surfaces remain full resolution.
+ */
+texture2D EFX_Dust_HalfDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_Dust_HalfDepthGuidePoint
+{ Texture = EFX_Dust_HalfDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Dust_QuarterDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_Dust_QuarterDepthGuidePoint
+{ Texture = EFX_Dust_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Dust_HalfHazeLayer < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_Dust_HalfHazeLayerPoint
+{ Texture = EFX_Dust_HalfHazeLayer; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Dust_QuarterHazeLayer < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_Dust_QuarterHazeLayerPoint
+{ Texture = EFX_Dust_QuarterHazeLayer; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
 
 
 // ===========================================================================
@@ -83,6 +108,19 @@ uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Qual
         "Ray Tracing budget remains 2/2/3/4 rays and 3/4/6/8 steps.\n"
         "Global follows the shared Framework quality level.\n"
         ""; > = 1;
+
+uniform int EFX_Dust_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Internal Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the Dust Haze estimator only. Half and Quarter\n"
+        "reduce the haze march; particle detail and the mote march,\n"
+        "path-traced lighting, receiver validation, USRR and temporal\n"
+        "histories stay full resolution. Global follows Framework.\n";
+    ui_category_closed = 1;
+> = 3;
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
@@ -1291,8 +1329,10 @@ void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_Dust_FieldOfViewAxis, tanV, tanH);
 }
 
-float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
+float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src, bool hazeOnlyEstimate, bool allowReducedHaze, out float4 hazeLayerOut)
 {
+    // Haze payload is neutral until an eligible coarse estimator publishes it.
+    hazeLayerOut = float4(0.0, 0.0, 0.0, 1.0);
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -1335,6 +1375,9 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     const bool rtControlsNeeded = !EFX_Dust_OverrideRT && EFX_FWActive;
     float4 EFX_FW7RT = rtControlsNeeded ? EFX_Kernel_Texel(7) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : float4(0.0, 0.0, 0.0, 0.0);
+    const float4 EFX_FW8Resolution = rtControlsNeeded ? EFX_FW8RT
+        : ((EFX_FWActive && EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+            ? EFX_Kernel_Texel(8) : 0.0.xxxx);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Dust_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Dust_RTRayLength,
                                                          EFX_Dust_FieldOfView, EFX_Dust_RTJitterPattern);
@@ -1399,6 +1442,12 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
         enableMote = true;
     }
 
+    if (hazeOnlyEstimate)
+    {
+        enableHaze = true;
+        enableMote = false;
+    }
+
     const float hazeStrength = enableHaze ? saturate(EFX_Dust_Haze_Strength) : 0.0;
     const float moteStrength = enableMote ? saturate(EFX_Dust_Mote_Strength) : 0.0;
 
@@ -1419,6 +1468,19 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // their zero diagnostic signal).
     const bool anyActive = (hazeStrength > 0.0 && hazeDensity > 0.0) ||
                            (moteStrength > 0.0 && moteDensity > 0.0);
+    int coarseHazeResolution = EFX_KERNEL_RESOLUTION_FULL;
+    bool coarseHazeCandidate = false;
+    if (allowReducedHaze && !hazeOnlyEstimate && enableHaze
+        && hazeStrength > 0.0 && hazeDensity > 0.0
+        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
+        && !EFX_Dust_OverrideGrain && !EFX_Dust_OverrideDD)
+    {
+        coarseHazeResolution = EFX_Kernel_Resolution(
+            EFX_Dust_Resolution, EFX_FWActive, (int)EFX_FW8Resolution.y);
+        coarseHazeCandidate =
+            coarseHazeResolution == EFX_KERNEL_RESOLUTION_HALF
+            || coarseHazeResolution == EFX_KERNEL_RESOLUTION_QUARTER;
+    }
     if (!anyActive)
     {
         if (debugMode >= 6 && debugMode <= 11)
@@ -1437,6 +1499,36 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     }
 
     const float dustDepth = EFX_SampleDepth(uv);
+
+    float4 coarseHazeLayer = float4(0.0, 0.0, 0.0, 1.0);
+    bool useReducedHaze = false;
+    if (coarseHazeCandidate)
+    {
+        if (coarseHazeResolution == EFX_KERNEL_RESOLUTION_HALF)
+        {
+            const float2 coarseTexel = rcp(float2(
+                (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                uv, dustDepth, EFX_Dust_HalfHazeLayerPoint,
+                EFX_Dust_HalfDepthGuidePoint, coarseTexel, 0.02);
+        }
+        else
+        {
+            const float2 coarseTexel = rcp(float2(
+                (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                uv, dustDepth, EFX_Dust_QuarterHazeLayerPoint,
+                EFX_Dust_QuarterDepthGuidePoint, coarseTexel, 0.02);
+        }
+        useReducedHaze = coarseHazeLayer.a >= 0.0;
+    }
+
+    // Preserve the original shared ray extent: full-resolution mote samples
+    // still march across max(haze distance, mote distance), even when haze
+    // itself is supplied by the reduced-resolution payload.
+    const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;
+    const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
+
     const float lumaC = EFX_Luma(src.rgb);
 
     // Scene luminance adaptation (shared: both elements read the same
@@ -1478,7 +1570,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
-    [flatten] if (positionSpace == 1)
+    [flatten] if (positionSpace == 1 && (hazeEvalEnabled || moteEvalEnabled))
     {
         motionSample = EFX_Motion_Sample(uv);
         motionValid = EFX_Motion_IsValid(motionSample)
@@ -1495,7 +1587,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // base value the march never consumes).
     float3 hazeWindOffset = 0.0.xxx;
     float3 moteWindOffset = 0.0.xxx;
-    [flatten] if (hazeStrength > 0.0 && hazeDensity > 0.0)
+    [flatten] if (hazeEvalEnabled)
     {
         EFX_VCore_ComputeWind(EFX_Dust_Haze_WindEnable, EFX_Dust_Haze_WindBehavior,
                               EFX_Dust_Haze_WindSpeed, EFX_Dust_Haze_WindStrength,
@@ -1531,7 +1623,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // The selected implementation and each element's strength/density pair
     // determine whether its color chain can reach the output. Disabled
     // elements skip preset resolution and all optional neighborhood work.
-    const bool hazeColorActive = hazeStrength > 0.0 && hazeDensity > 0.0;
+    const bool hazeColorActive = hazeEvalEnabled;
     const bool moteColorActive = moteStrength > 0.0 && moteDensity > 0.0;
     const bool hazeUsesChromaPreset = hazeColorActive && EFX_Dust_Haze_ColorPreset == EFX_PRESET_CHROMA;
     const bool moteUsesChromaPreset = moteColorActive && EFX_Dust_Mote_ColorPreset == EFX_PRESET_CHROMA;
@@ -1604,7 +1696,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // multipliers.
     const float hazeExtinctionCoef = max(EFX_Dust_Haze_Extinction, 0.0);
     const float hazeScatteringCoef = max(EFX_Dust_Haze_Scattering, 0.0);
-    const float hazeVisibility     = max(EFX_Dust_Haze_Visibility, 0.0);
+    float hazeVisibility           = max(EFX_Dust_Haze_Visibility, 0.0);
     const float moteExtinctionCoef = max(EFX_Dust_Mote_Extinction, 0.0);
     const float moteScatteringCoef = max(EFX_Dust_Mote_Scattering, 0.0);
     const float moteVisibility     = max(EFX_Dust_Mote_Visibility, 0.0);
@@ -1612,7 +1704,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // Quality-scaled march step count.
     int requestedSteps = (quality == 0) ? 8 : (quality == 1 ? 12 : (quality == 2 ? 16 : 20));
     int stepCount = requestedSteps;
-    if (moteStrength > 0.0 && moteDensity > 0.0)
+    if (moteEvalEnabled)
     {
         const float nearSizeScale = max(EFX_Dust_Mote_NearSize, 0.25);
         const float farSizeScale = max(EFX_Dust_Mote_FarSize, 0.25);
@@ -1655,7 +1747,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     float hazeBrightGate = 0.0;
     float hazeLightResponseVal = 0.0;
     float moteLightResponseVal = 0.0;
-    [flatten] if (hazeStrength > 0.0)
+    [flatten] if (hazeEvalEnabled)
     {
         hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold), EFX_Dust_Haze_LightingContrast);
         hazeLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
@@ -1699,7 +1791,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
     // transmittance accumulation is unchanged (the step LENGTH is uniform
     // regardless of where inside the step the sample sits).
     const float marchJitter = EFX_Deband_Hash12(floor(uv / ReShade::PixelSize));
-    [loop] for (int i = 0; i < stepCount; ++i)
+    [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
     {
         float stepT = ((float)i + marchJitter) / float(stepCount);
         float stepDepth = stepT * marchDistance;
@@ -1718,15 +1810,14 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
         // EFX_Spatial_MotionAnchorOffset calls on every iteration.
         if (positionSpace == 1)
         {
-            // Motion-Anchored (2D Approximation): compensate the noise sample
-            // positions for camera motion so the dust pattern is partially stabilized against screen motion,
-            // with each element scaled by its Camera Movement
-            // Response (the centralized EFX_Spatial_MotionAnchorOffset carries
-            // the sub-pixel ease-in and the far-field damping).
-            hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
+            // Resolve motion compensation only for elements still marched at
+            // full resolution. Reduced haze already carries its own anchor.
+            if (hazeEvalEnabled)
+                hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Haze_CameraResponse);
-            moteMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
+            if (moteEvalEnabled)
+                moteMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Mote_CameraResponse);
         }
@@ -1758,7 +1849,7 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
         // resolved from per-draw uniforms, so a disabled haze element skips
         // its density-field evaluation instead of predicating it.
         [branch]
-        if (hazeStrength > 0.0 && hazeDensity > 0.0)
+        if (hazeEvalEnabled)
         {
             hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
                 hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
@@ -1838,6 +1929,24 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
                 * glintBoost * moteContribution * radianceStepWeight;
             moteTransmittance *= moteStepT;
         }
+    }
+
+    if (hazeOnlyEstimate)
+    {
+        // Store final tinted haze radiance plus transmittance. Reapplying the
+        // haze palette after reconstruction would double-tint the payload.
+        hazeLayerOut = float4(
+            max(hazeColor * hazeRadiance * hazeVisibility, 0.0.xxx),
+            saturate(hazeTransmittance));
+        return float4(0.0.xxx, src.a);
+    }
+
+    if (useReducedHaze)
+    {
+        hazeRadiance = max(coarseHazeLayer.rgb, 0.0.xxx);
+        hazeTransmittance = saturate(coarseHazeLayer.a);
+        hazeColor = 1.0.xxx;
+        hazeVisibility = 1.0;
     }
 
     // -------------------------------------------------------------------------
@@ -2083,10 +2192,136 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src)
 // Technique
 // ===========================================================================
 
+// ---------------------------------------------------------------------------
+// Reduced-resolution Dust Haze estimator and representative-depth guides.
+// ---------------------------------------------------------------------------
+int EFX_Dust_ResolvedResolution()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    int frameworkResolution = 0;
+    if (frameworkActive && EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+        frameworkResolution = (int)EFX_Kernel_Texel(8).y;
+    return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);
+}
+
+bool EFX_Dust_CoarseHazeAllowed()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
+    const int blendMode = EFX_Kernel_PickI(
+        EFX_Dust_OverrideBlend, EFX_Dust_Blend, frameworkActive,
+        (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+    const float hazeDensity = max(
+        EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
+    return EFX_Dust_Implementation != 1
+        && saturate(EFX_Dust_Haze_Strength) > 0.0
+        && hazeDensity > 0.0
+        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
+        && !EFX_Dust_OverrideGrain && !EFX_Dust_OverrideDD;
+}
+
+float4 EFX_Dust_BuildDepthGuideHalf(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 2;
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 2; ++y)
+    {
+        [unroll] for (int x = 0; x < 2; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = EFX_ClampUV((float2(sourcePixel) + 0.5) * px);
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset,
+                  max(maximumDepth - minimumDepth, 0.0));
+}
+
+float4 EFX_Dust_BuildDepthGuideQuarter(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 4;
+    float minimumDepth = 1.0;
+    float maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y),
+                int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = EFX_ClampUV((float2(sourcePixel) + 0.5) * px);
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset,
+                  max(maximumDepth - minimumDepth, 0.0));
+}
+
+void EFX_Dust_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                              out float4 guideOut : SV_Target0,
+                              out float4 hazeOut : SV_Target1)
+{
+    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF
+        || !EFX_Dust_CoarseHazeAllowed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        hazeOut = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    guideOut = EFX_Dust_BuildDepthGuideHalf(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    const float4 source = EFX_SampleColor(sampleUV);
+    float4 hazeLayer;
+    EFX_Dust_CompositeBody(samplePos, sampleUV, source, true, false, hazeLayer);
+    hazeOut = hazeLayer;
+}
+
+void EFX_Dust_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                                out float4 guideOut : SV_Target0,
+                                out float4 hazeOut : SV_Target1)
+{
+    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER
+        || !EFX_Dust_CoarseHazeAllowed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        hazeOut = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    guideOut = EFX_Dust_BuildDepthGuideQuarter(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    const float4 source = EFX_SampleColor(sampleUV);
+    float4 hazeLayer;
+    EFX_Dust_CompositeBody(samplePos, sampleUV, source, true, false, hazeLayer);
+    hazeOut = hazeLayer;
+}
+
 float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 source = EFX_SampleColor(uv);
-    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv, source);
+    float4 hazeLayer;
+    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv, source, false, true, hazeLayer);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
@@ -2305,9 +2540,23 @@ technique EchelonFX_VolumetricDust <
         "Renders depth-aware dust haze and animated motes, with optional\n"
         "volumetric light scattering. Select haze, motes or both.\n"
         "Ray-traced lighting adds sampling cost.";
-    ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Dust\0Resolution\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
+    pass DustEstimateHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Dust_EstimateHalfPS;
+        RenderTarget0 = EFX_Dust_HalfDepthGuide;
+        RenderTarget1 = EFX_Dust_HalfHazeLayer;
+    }
+    pass DustEstimateQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Dust_EstimateQuarterPS;
+        RenderTarget0 = EFX_Dust_QuarterDepthGuide;
+        RenderTarget1 = EFX_Dust_QuarterHazeLayer;
+    }
     pass DustUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_Dust_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
 
     pass DustUSRRResolve

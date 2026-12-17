@@ -3135,6 +3135,7 @@ def validate(root: Path) -> dict[str, Any]:
     expected_resolution_effects = [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog",
     ]
     check(resolution_policy.get("modes") == ["Full", "Half", "Quarter"]
@@ -3158,7 +3159,8 @@ def validate(root: Path) -> dict[str, Any]:
           and all(effect in resolution_examples.get("examples", []) for effect in expected_resolution_effects)
           and "fixed in texture declarations" in resolution_examples.get("notes", ""),
           "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
-    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
+    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
+          and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
           and resolution_contract.get("modes") == resolution_policy.get("modes")
           and resolution_contract.get("frameworkSelector") == resolution_policy.get("frameworkSelector")
           and resolution_contract.get("frameworkControlTexel") == resolution_policy.get("frameworkControl")
@@ -3318,6 +3320,33 @@ def validate(root: Path) -> dict[str, Any]:
 
         if eid == "EchelonFX_VolumetricDust":
             check("dustPresetChroma" in src and "dustEnvChroma" in src and "EFX_Dust_Haze_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
+            check(selector_items(src, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and re.search(r"uniform\s+int\s+EFX_Dust_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
+                  f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+            check("EFX_Dust_ResolvedResolution()" in src
+                  and "EFX_Kernel_Resolution(EFX_Dust_Resolution, EFX_FWActive, (int)EFX_FW8Resolution.y)" in src,
+                  f"{eid}: Dust must use the shared Framework/global selector and Framework Resolution channel")
+            check("EFX_Dust_EstimateHalfPS" in src and "EFX_Dust_EstimateQuarterPS" in src
+                  and "pass DustEstimateHalf" in src and "pass DustEstimateQuarter" in src,
+                  f"{eid}: Half/Quarter haze estimators must run before the original full-resolution USRR layer pass")
+            check("hazeOnlyEstimate" in src and "enableMote = false;" in src
+                  and "hazeLayerOut = float4(" in src
+                  and "hazeColor * hazeRadiance * hazeVisibility" in src,
+                  f"{eid}: coarse passes must publish final tinted haze radiance and transmittance without evaluating motes")
+            check("EFX_BilateralUpsampleRGBA(" in src and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in src
+                  and "if (useReducedHaze)" in src and "hazeColor = 1.0.xxx;" in src,
+                  f"{eid}: full-resolution composition must reconstruct haze, avoid double tinting and fall back on unsupported footprints")
+            check("hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze" in src
+                  and "if (moteEvalEnabled)" in src,
+                  f"{eid}: reduced haze must skip only the full-resolution haze march while preserving independent mote evaluation")
+            check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in src
+                  and "EFX_Dust_MoteSampler" in src and "EFX_Dust_RTImplementation" in src
+                  and "dustAmount = saturate(1.0 - hazeTransmittance * moteTransmittance)" in src,
+                  f"{eid}: mote density/sprite work, path-traced lighting and combined transmittance must remain full resolution")
+            check("EchelonFX_Dust_USRR_History" in src
+                  and "EchelonFX_Dust_USRR_HistoryMeta" in src
+                  and "Width = BUFFER_WIDTH;" in src,
+                  f"{eid}: persistent Dust histories must remain full resolution")
         if eid == "EchelonFX_VirtualLights":
             check("lightLocalChroma" in src and "lightEnvChroma" in src and "anyAdaptation" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             # Repeated light slots share the same intensity/scattering contract.
