@@ -1581,9 +1581,9 @@ def validate(root: Path) -> dict[str, Any]:
     ]
     gi_rt_items = ["Diffuse Rays", "Diffuse Rays + Hit Bounce", "Temporal Diffuse Rays", "Glossy VNDF Rays"]
     ao_items = [
-        "Compact SSAO", "Horizon-Weighted SSAO", "Short-Range Contact AO",
-        "Depth-Bilateral AO", "Multi-Radius SSAO", "Ground-Truth GTAO",
-        "HBAO+", "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO", "Multi-Layer GTAO",
+        "Compact SSAO", "Horizon-Weighted SSAO", "Multi-Radius SSAO",
+        "Depth-Bilateral AO", "Short-Range Contact AO", "Ground-Truth GTAO",
+        "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO", "Multi-Layer GTAO", "HBAO+",
     ]
     grain_items = [
         "None", "Emulsion", "Energy Conservative", "Digital Sensor",
@@ -1598,7 +1598,7 @@ def validate(root: Path) -> dict[str, Any]:
     check(selector_items(gi_source_for_selectors, "EFX_SSGI_Quality") == quality_items,
           "Global Illumination Quality must retain Performance/Balanced/Quality/Ultra/Global tiers")
     check(selector_items(ao_source_for_selectors, "EFX_AO_Implementation") == ao_items,
-          "Ambient Occlusion selector must retain the ten source-ordered deterministic implementation choices")
+          "Ambient Occlusion selector must progress from compact SSAO through multi-radius and depth-aware GTAO to Multi-Layer GTAO and HBAO+")
     check(selector_items(ao_source_for_selectors, "EFX_AO_RTImplementation") == [
               "Stochastic Contact Rays", "Long-Range Visibility Rays", "Exponential-March Contact Rays",
               "Hi-Z Visibility Rays", "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays",
@@ -1625,7 +1625,7 @@ def validate(root: Path) -> dict[str, Any]:
         return "".join(piece.replace(r"\n", "\n") for piece in pieces)
 
     check(stable_mapping(ao_source_for_selectors, "EFX_AO_Implementation_Stable") ==
-          {0: 0, 1: 1, 2: 4, 3: 3, 4: 2, 5: 5, 6: 9, 7: 6, 8: 7, 9: 8},
+          {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9},
           "Ambient Occlusion's ranked UI choices must map to the intended stable internal estimator identifiers")
     check(stable_mapping(ao_source_for_selectors, "EFX_AO_RTImplementation_Stable") ==
           {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
