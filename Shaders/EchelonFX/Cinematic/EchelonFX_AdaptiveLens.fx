@@ -1779,30 +1779,18 @@ float3 EFX_AL_FlareSpriteMask(float2 uv, float3 field)
     // The light-source dimension response: the sprite zoom scales with the
     // field's own magnitude (the source-size proxy).
     const float zoom = lerp(0.95, 1.2, bright);
-    // Radial drift: a 2D positional wobble driven directly by the Starburst
-    // Range slider (the hand-held camera shake). The amplitude doubled from
-
-    // slider positions; the default remains 0 = no drift).
-    // The saturate(slider) * amplitude * sin(...) pattern naturally produces
-    // a zero contribution when the slider is 0 — efficient bypass
-    // (verified zero-cost).
-    // Starburst Rotation a slow continuous rotation of the sprite
-    // pattern around the flare center, driven directly by the Starburst
-    // Rotation slider. 0 (the default) = angle exactly zero, so sin 0 / cos 1
-    // collapses the transform to the identity (bit-identical). The FlarePS
-    // halo-pattern gate consumes the SAME animated angle (its rotation
-    // argument), so the Star Geometry ray contrast pattern and the sprite
-    // texture cells rotate in lockstep and never diverge.
+    // Starburst Range adds a small animated positional drift to the sprite.
+    // A zero value leaves its position fixed.
+    // Starburst Rotation turns the sprite around the flare center. The same
+    // angle drives the flare's star geometry so both patterns remain aligned.
     const float sbAngle = EFX_AL_Timer * 0.00025 * saturate(EFX_AL_StarburstRotation);
     const float2 sbBase = uv - 0.5;
     float2 c = float2(sbBase.x * cos(sbAngle) - sbBase.y * sin(sbAngle),
                       sbBase.x * sin(sbAngle) + sbBase.y * cos(sbAngle))
              + float2(sin(EFX_AL_Timer * 0.0007), cos(EFX_AL_Timer * 0.0009)) * saturate(EFX_AL_StarburstRange) * 0.025;
-    // Zoom pulsation: the sprite pattern breathes in scale, driven directly
-    // by the Starburst Range slider (the diffraction spikes breathe in
-    // length). The amplitude increased from 0.08 to 0.18 so the spike
-    // breathing stays clearly visible across the meaningful slider positions
-    // (the slider default remains 0 = static scale).
+    // Starburst Range also modulates sprite scale over time, matching the
+    // length variation in the diffraction-spike pattern. A zero value keeps
+    // the sprite scale steady.
     const float zoomPulse = 1.0 + saturate(EFX_AL_StarburstRange) * 0.18 * sin(EFX_AL_Timer * 0.0011);
 
     const float2 zuv = saturate(c / (zoom * zoomPulse) + 0.5);
@@ -1814,13 +1802,9 @@ float3 EFX_AL_FlareSpriteMask(float2 uv, float3 field)
     float3 masked = lerp(baseBlend, ext, saturate((bright - 0.6) * 2.5));
     float3 veil = EFX_AL_SpriteCell(zuv, 15);
     float3 sprite = lerp(veil, masked, saturate(bright * 2.5));
-    // Brightness pulsation: multi-frequency temporal variation driven directly
-    // by the Starburst Pulsation and Starburst Flickering sliders. 0 (the
-    // default) = steady brightness (bit-identical); Pulsation reaches +/-50%%
-    // and Flickering +/-10%% at full amplitude. The saturate(slider) *
-    // amplitude * sin(...) pattern naturally produces a zero contribution when
-    // either slider is 0 — the single sin() is the only op and is folded by
-    // The *0; no early-out guard needed (verified zero-cost).
+    // Starburst Pulsation and Starburst Flickering add independent temporal
+    // brightness modulation. Each control contributes zero when disabled;
+    // their bounded sine terms require no separate sampling or early-out.
     const float breathe = 1.0 + saturate(EFX_AL_StarburstPulsation) * 0.5 * sin(EFX_AL_Timer * 0.0015) + saturate(EFX_AL_StarburstFlickering) * 0.1 * sin(EFX_AL_Timer * 0.012);
     // The Sprite Tint Mode, resolved through the centralized Color Preset
     // table in EchelonFX_SceneColor.fxh: Natural is the sprite's own tailored
