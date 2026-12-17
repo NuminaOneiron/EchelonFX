@@ -1029,13 +1029,13 @@ uniform float EFX_AL_AnamorphicNighttimeThreshold < __UNIFORM_SLIDER_FLOAT1 ui_c
 // presence (the sprite's luminance). The fringe lands only where the flare
 // sprite actually contributes. The light shafts are DECOUPLED from this
 // slider (the shafts have their own Shaft Intensity / Scale / Curve
-// controls) so the sprite CA never bleeds into the shaft composite. Only
+// controls) so the sprite CA never bleeds into the shaft composite.
 
 // Frame count supports the Vignette Animation first-frame guard, which
 // initializes motion history without comparing against stale prior samples.
-// These per-effect runtime uniforms provide timing, frame-count and legacy
-// depth-availability inputs. The Framework publishes the live depth verdict
-// on current ReShade versions.
+// These per-effect runtime uniforms provide timing and frame count. The local
+// depth-availability source is retained for the Framework-off fallback;
+// when Framework is active, its shared depth probe supplies the verdict.
 uniform float EFX_AL_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_AL_FrameTime < source = "frametime"; hidden = true; >;
 uniform int   EFX_AL_FrameCount < source = "framecount"; hidden = true; >;
