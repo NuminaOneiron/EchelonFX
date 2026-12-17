@@ -1006,6 +1006,30 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float4 fw7 = (frameworkActive && EFX_SSGI_FOVSource == 0)" in gi_code,
         "Global Illumination must separate Framework RT and FOV dependencies across estimator, composite, store and USRR normal paths",
     )
+
+    # Composite and temporal-store passes only need the effective RT enable
+    # flag. The estimator owns shared Ray Length, FOV and jitter consumption,
+    # so these lightweight passes must not fetch the Framework jitter texel.
+    ao_composite_body = shader_function_body(
+        sources.get("EchelonFX_AmbientOcclusion", ""), "EFX_AO_CompositeBody")
+    ao_store_body = shader_function_body(
+        sources.get("EchelonFX_AmbientOcclusion", ""), "EFX_AO_StorePS")
+    gi_composite_body = shader_function_body(
+        sources.get("EchelonFX_GlobalIllumination", ""), "EFX_SSGI_CompositePS")
+    gi_store_body = shader_function_body(
+        sources.get("EchelonFX_GlobalIllumination", ""), "EFX_SSGI_StorePS")
+    for label, body in (
+        ("AO composite", ao_composite_body),
+        ("AO temporal store", ao_store_body),
+        ("GI composite", gi_composite_body),
+        ("GI temporal store", gi_store_body),
+    ):
+        check(
+            bool(body)
+            and "EFX_FW8RT = 0.0.xxxx;" in body
+            and "EFX_Kernel_Texel(8)" not in body,
+            f"{label}: must not fetch Framework RT jitter/shape parameters when only RT enable is consumed",
+        )
     check(
         "frameworkActive && EFX_AO_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL" in ao_code
         and "frameworkActive && EFX_SSGI_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL" in gi_code
