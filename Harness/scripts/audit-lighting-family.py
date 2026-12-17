@@ -654,6 +654,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             continue
 
         code = strip_comments(source)
+        meta_comment_lines = [
+            line_number
+            for line_number, line in enumerate(source.splitlines(), 1)
+            if line.lstrip().startswith("//")
+            and re.search(r"\b(?:Task|Round|Revision)\b", line)
+        ]
+        check(
+            not meta_comment_lines,
+            f"{effect_id}: shader comments must not retain task/round/revision metadata: {meta_comment_lines[:8]}",
+        )
         normalized = re.sub(r"\s+", " ", code)
         check(technique_passes(source, effect_id) == spec["passes"],
               f"{effect_id}: technique pass order/count differs from the reviewed graph")
