@@ -672,6 +672,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ]
         check(bool(control_tooltips) and not long_tooltip_lines,
               f"{effect_id}: every uniform tooltip must use readable lines of at most 68 characters; violations={long_tooltip_lines[:8]!r}")
+        # Framework Film Grain/DD/CA run full-screen before effect passes.
+        # Per-effect overrides therefore add a regional stage; they do not
+        # remove or replace the already-applied Framework result.
+        if "Grain" in spec["overrides"]:
+            check(
+                "after the Framework's full-screen grain pass." in control_tooltips.get(prefix + "OverrideGrain", ""),
+                f"{effect_id}: Film Grain tooltip must describe the local regional stage as additional to Framework grain",
+            )
+        if "DD" in spec["overrides"]:
+            check(
+                "after the Framework's full-screen pass." in control_tooltips.get(prefix + "OverrideDD", ""),
+                f"{effect_id}: Debanding/Dithering tooltip must describe the local regional stage as additional to Framework DD",
+            )
+        if "CA" in spec["overrides"]:
+            check(
+                "after the Framework's full-screen CA pass." in control_tooltips.get(prefix + "OverrideCA", ""),
+                f"{effect_id}: Chromatic Aberration tooltip must describe the local regional stage as additional to Framework CA",
+            )
         control_issues = ui_control_contract_issues(source)
         check(not control_issues,
               f"{effect_id}: invalid UI bounds, combo indices or unused visible controls: {control_issues[:8]!r}")
