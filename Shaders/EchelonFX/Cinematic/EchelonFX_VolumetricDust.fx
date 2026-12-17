@@ -1386,7 +1386,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Dust_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Dust_RTRayLength,
-                                                         EFX_Dust_FieldOfView, EFX_Dust_RTJitterPattern);
+                                                         EFX_Dust_RTJitterPattern);
     // Adaptive Sampling resolution (the shared override contract): texel
     // 6.y carries the framework's global Adaptive Sampling master switch,
     // texel 6.z the global policy. Without the local override a framework
