@@ -31,12 +31,11 @@ itself remains centralized in EchelonFX_Kernel.fxh.
 #pragma once
 #include "EchelonFX_Kernel.fxh"
 
-// The bool-only verdict is distinct from EFX_DepthState because these sites
-// intentionally fetch only control texel 1 rather than resolving the full
-// depth range. When the framework runs, its variation scan is authoritative.
-// Without the framework, the local bufready_depth source remains the 4.x
-// fallback; modern ReShade may silently drop that source, so no local-only
-// availability check may replace this combined rule.
+// The bool-only verdict is distinct from EFX_DepthState because these
+// sites intentionally fetch only control texel 1 rather than resolving the
+// full depth range. When the Framework runs, its shared depth-content verdict
+// is authoritative. Without it, the local bufready_depth source supplies the
+// availability fallback; both paths still require the shared validity test.
 bool EFX_Kernel_DepthUsable(bool localDepthReady, bool frameworkActive, float4 texel1)
 {
     return (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);
