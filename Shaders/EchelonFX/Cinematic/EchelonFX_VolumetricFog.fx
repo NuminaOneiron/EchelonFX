@@ -1195,13 +1195,10 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         fogCurve = lerp(fogCurve, max(fogCurve * 0.7, 0.25), fogHumidity);
     }
 
-    // Inverted-span normalization, applied ONCE for every implementation (the
-    // same contract the shared Depth Range system applies to the Custom Range
-    // and the Depth Band model applies to its own slice): an inverted Fog
-    // Start/Fog End produces a band of the same width everywhere instead of
-
-    // divergence turned the same user input into a hard fog cliff on
-    // Distance, Homogeneous and Scattered while Depth Band normalized).
+    // Inverted-span normalization is shared by every density model. Sort
+    // the bounds once, then use an epsilon-bounded span for the continuous
+    // extinction models. This keeps inverted or nearly equal bounds stable
+    // and prevents the implementations from diverging at the same settings.
     // Runs after the wind's boundary breathing, so a transient inversion
     // near equal boundaries cannot survive into the dispatch either. Equal
     // boundaries keep the 0.001 hairline span (the extinction models need a
