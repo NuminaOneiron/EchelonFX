@@ -973,6 +973,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float4 fw7 = (frameworkActive && EFX_SSGI_FOVSource == 0)" in gi_code,
         "Global Illumination must separate Framework RT and FOV dependencies across estimator, composite, store and USRR normal paths",
     )
+    check(
+        "frameworkActive && EFX_AO_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL" in ao_code
+        and "frameworkActive && EFX_SSGI_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL" in gi_code
+        and "return EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y);" in ao_code
+        and "return EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y);" in gi_code,
+        "Ambient Occlusion and Global Illumination must fetch Framework resolution only for an active Global selector",
+    )
 
     # The Framework owns the full-screen defaults inherited by the local
     # override resolvers. Keep its publication/capture/post-process sequence
