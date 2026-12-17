@@ -205,8 +205,9 @@ static const float EFX_AO_RadiusScaleFactor = 0.15;
 
 uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Multi-Radius SSAO\0Depth-Bilateral AO\0Short-Range Contact AO\0Ground-Truth GTAO\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0HBAO+\0"; ui_tooltip =
         "Selects the screen-space ambient-occlusion estimator.\n"
-        "Options progress from compact and horizon-based SSAO to\n"
-        "multi-radius, depth-aware and higher-order GTAO methods.\n"
+        "Options progress from compact and horizon-based SSAO through\n"
+        "multi-radius and depth-bilateral estimators to GTAO variants\n"
+        "and HBAO+. Ray-traced estimators are in the Ray Tracing group."
         "Ray-traced estimators are selected in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
 // Keep the UI order aligned with the stable estimator IDs and the catalog.
