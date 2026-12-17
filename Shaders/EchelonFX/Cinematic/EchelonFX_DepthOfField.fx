@@ -54,11 +54,10 @@ texture2D EFX_DOF_FocusStoreTex { Width = 1; Height = 1; Format = RGBA16F; };
 sampler2D EFX_DOF_FocusSampler      { Texture = EFX_DOF_FocusTex; };
 sampler2D EFX_DOF_FocusStoreSampler { Texture = EFX_DOF_FocusStoreTex; };
 
-// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
-// each effect declares its own hidden source uniforms - ReShade merges nothing;
-// bufready_depth is silently dropped on ReShade 5.0+, so EFX_DOF_DepthAvailable is
-// only the 4.x framework-off fallback - the live depth-presence verdict comes
-// from the framework control texture).
+// Hidden source uniforms are declared by each effect; ReShade does not merge
+// declarations between effects. The depth-availability source is retained for
+// the Framework-off fallback. With Framework active, depth validity comes from
+// the shared control texture.
 uniform float EFX_DOF_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_DOF_FrameTime < source = "frametime"; hidden = true; >;
 uniform int EFX_DOF_FrameCount < source = "framecount"; hidden = true; >;
@@ -1303,9 +1302,8 @@ float4 EFX_DOF_NearLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 
 float4 EFX_DOF_FarLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Framework triplet (see the near layer pass: the unified depth-presence
-
-    // ReShade 5.0+ where bufready_depth is silently dropped).
+    // Load the Framework control triplet before resolving quality, debug,
+    // and the shared depth-contribution region for the far layer.
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
