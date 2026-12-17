@@ -97,10 +97,11 @@ sampler2D EFX_Fog_QuarterLayerPoint
 //    the Volumetric Dust effect's element groups use)
 // ---------------------------------------------------------------------------
 uniform int EFX_Fog_Implementation < ui_category = "Volumetric Fog"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Distance Fog\0Homogeneous Fog\0Depth Band Fog\0Scattered Fog\0"; ui_tooltip =
-        "Four density models progress from exponential distance\n"
-        "extinction to depth-banded and scattered fog. Ray-traced\n"
-        "lighting is configured separately in the Ray Tracing\n"
-        "group. Requires usable game depth.";  ui_category_closed = 1;> = 0;
+        "Distance Fog uses exponential extinction; Homogeneous Fog\n"
+        "uses uniform density; Depth Band Fog limits fog to a\n"
+        "selected depth interval; Scattered Fog adds a scene-light\n"
+        "gather. Ray-traced illumination is configured separately.\n"
+        "Requires usable game depth.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Processing fidelity. Scattered Fog scales its spiral\n"
@@ -111,18 +112,7 @@ uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Qualit
         "3/4/6/8). Global follows Framework Quality.\n"
         ""; > = 1;
 
-uniform int EFX_Fog_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Internal Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the physical fog scattering/transmittance estimate.\n"
-        "Half and Quarter reduce only the volumetric estimation grid.\n"
-        "Depth validation, regional composition and temporal histories\n"
-        "remain full resolution. Global follows Framework Resolution.\n";
-    ui_category_closed = 1;
-> = 3;
+
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Depth-shaped scattering glow: the fog's luminous\n"
@@ -499,6 +489,19 @@ uniform float3 EFX_Fog_PulseColor < ui_category = "Volumetric Fog"; ui_label = "
         ""; > = float3(1.0, 0.85, 0.6);
 
 // ---------------------------------------------------------------------------
+uniform int EFX_Fog_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Internal Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the physical fog scattering/transmittance estimate.\n"
+        "Half and Quarter reduce only the volumetric estimation grid.\n"
+        "Depth validation, regional composition and temporal histories\n"
+        "remain full resolution. Global follows Framework Resolution.\n";
+    ui_category_closed = 1;
+> = 3;
+
 // 5. Blending (centralized EchelonFX blending + standardized local override)
 // ---------------------------------------------------------------------------
 uniform bool EFX_Fog_OverrideBlend < ui_category = "Blending"; ui_category_toggle = 1; ui_label = "Override Blending Mode"; ui_tooltip =
@@ -2084,10 +2087,11 @@ technique EchelonFX_VolumetricFog <
     enabled = false;
     ui_label = "EchelonFX | Volumetric Fog";
     ui_tooltip =
-        "Applies depth-aware atmospheric fog with the selected density\n"
-        "model. Ray-traced scattering is a separate additive layer.\n"
-        "Requires usable game depth for scene-relative placement. Higher\n"
-        "ray and step budgets increase sampling cost.";
+        "Distance Fog uses exponential extinction; Homogeneous Fog\n"
+        "uses uniform density; Depth Band Fog limits fog to a selected\n"
+        "depth interval; Scattered Fog adds a scene-light gather.\n"
+        "Ray-traced illumination is a separate additive layer.\n"
+        "Requires usable game depth.";
     ui_category_order = "Volumetric Fog\0Resolution\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {

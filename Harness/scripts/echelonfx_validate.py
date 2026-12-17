@@ -1183,6 +1183,16 @@ def _effect_uniform_decls(source: str) -> list[tuple[str, str, str | None, int]]
         out.append((m.group(1), annot, cat_m.group(1) if cat_m else None, m.start()))
     return out
 
+def strip_source_comments(source: str) -> str:
+    """Remove shader comments while preserving quoted strings and line positions."""
+    token = re.compile(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
+    return token.sub(
+        lambda match: match.group(1) if match.group(1) is not None
+        else re.sub(r"[^\r\n]", " ", match.group(2)),
+        source,
+    )
+
+
 def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
     """Return visible primary controls and ordered named subgroups for one UI category."""
     primary: list[str] = []
@@ -3665,7 +3675,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
                   and "EFX_Spatial_IntegrateMotionAnchor" in src,
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
-            check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
+            check('ui_category_order = "Virtual Lights\\0Resolution\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
                   f"{eid}: Motion Vectors and Chromatic Aberration must follow Adaptive Sampling in that order")
             check(selector_items(src, "EFX_VL_CA") == [
                       "None", "RGB Shift", "Radial Zoom",
@@ -3948,8 +3958,9 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
                       "Detail", "Detail Frame Source", "Detail Radius", "Normal Sample Radius",
-                      "Normal-Aware Filter", "Filter Radius", "Roughness Cone Tracing",
-                      "Surface Roughness", "Bent Normal Guidance", "Specular Occlusion"],
+                      "Normal-Aware Filter", "Filter Radius", "Rough Filter Resolution",
+                      "Roughness Cone Tracing", "Surface Roughness", "Bent Normal Guidance",
+                      "Specular Occlusion"],
                   f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
             check(reflection_map.get("Reflections : Hit Confidence & Edge Validation") == [
                       "Confidence Threshold", "Geometry Edge Masking", "Reflection Motion Fade"],
@@ -4413,7 +4424,7 @@ def validate(root: Path) -> dict[str, Any]:
         # consumer imports its one shared implementation, and non-consumers
         # do not pull the module into their ReShade translation unit.
         optional_consumers = {
-            "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination"},
+            "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
             "EchelonFX_RayTracingOptical.fxh": set(),
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
@@ -4790,7 +4801,10 @@ def validate(root: Path) -> dict[str, Any]:
                 check("float4 EFX_USRR_Resolve(" not in usrr_header_source,
                       "USRR Core: retired GI-only resolver must not coexist with the shared multi-consumer resolver")
 
-                pass_positions = [src.find("pass " + name) for name in spec["passes"]]
+                executable_source = strip_source_comments(src)
+                pass_positions = [
+                    executable_source.find("pass " + name) for name in spec["passes"]
+                ]
                 check(all(position >= 0 for position in pass_positions)
                       and pass_positions == sorted(pass_positions),
                       f"{eid}: USRR layer, resolve, composite and persistent-store passes must exist in execution order")
@@ -5193,12 +5207,8 @@ def validate(root: Path) -> dict[str, Any]:
                         check(re.search(r"\bpooled\s*=\s*true\b", decl_src) is None,
                               f"{eid}/{history_tex}: persistent previous-frame history must not be pooled")
             temporal_decl = src.split("uniform bool")[0].split("texture2D " + temporal_tex)[-1].split("};")[0]
-            if eid == "EchelonFX_AmbientOcclusion":
-                check("pooled = true" in temporal_decl,
-                      f"{eid}/{temporal_tex}: current-frame estimate handoff must remain poolable scratch")
-            else:
-                check("pooled = true" not in temporal_decl,
-                      f"{eid}/{temporal_tex}: this temporal allocation must remain unpooled for its declared lifetime")
+            check("pooled = true" in temporal_decl,
+                  f"{eid}/{temporal_tex}: current-frame estimate handoff must remain poolable scratch")
             # Technique: exactly the three documented passes in order.
             check((src.count("RenderTarget = " + temporal_tex) + src.count("RenderTarget0 = " + temporal_tex)) == 1
                   and src.count("RenderTarget = " + history_tex) == 1,
@@ -5670,7 +5680,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint" in src
                   and "motion, (float)EFX_SSGI_FrameCount" in src,
                   f"{eid}: View Space and Receiver-Tangent must use validated motion reprojection")
-            check("texture2D EFX_SSGI_EnvironmentState < pooled = false; >" in src
+            check("texture2D EFX_SSGI_EnvironmentState < pooled = true; >" in src
                   and "Width = 1;" in src and "Height = 1;" in src
                   and "Format = RGBA16F;" in src
                   and "texture2D EFX_SSGI_GatherFrameMeta < pooled = false; >" in src

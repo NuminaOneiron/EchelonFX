@@ -1801,17 +1801,22 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float stepHazeDebug = 0.0;
         float stepMoteDebug = 0.0;
 
-        // Uniform-coherent guard: the element strength/density pair is
-        // resolved from per-draw uniforms, so a disabled haze element skips
-        // its density-field evaluation instead of predicating it.
+        // The strength/density test is draw-uniform and skips the entire
+        // haze density path when the element is disabled. The nested test
+        // suppresses density evaluation when a coarse haze payload already
+        // supplies this receiver.
         [branch]
-        if (hazeEvalEnabled)
+        if (hazeStrength > 0.0 && hazeDensity > 0.0)
         {
-            hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
-                hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
-                hazeWindOffset,
-                stepHazeDebug);
-            hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
+            [branch]
+            if (!useReducedHaze)
+            {
+                hazeD = EFX_Dust_HazeDensity(hazePos, stepDepth, marchDistance,
+                    hazeBrightGate, hazeLightResponseVal, sceneLumaAdapt, atmosphericPerspective,
+                    hazeWindOffset,
+                    stepHazeDebug);
+                hazeDensityDebug = max(hazeDensityDebug, stepHazeDebug);
+            }
         }
 
         // Uniform-coherent guard (the haze form above): a disabled mote

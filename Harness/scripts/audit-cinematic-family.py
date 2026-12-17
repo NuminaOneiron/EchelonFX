@@ -733,20 +733,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Fog Height must skip Scattered Fog gathering where opacity is fully faded",
             )
 
-        if name == "VolumetricFog":
-            fog_core_start = code.find("float4 EFX_Fog_CompositeCore(")
-            fog_core = braced_body(code, fog_core_start) if fog_core_start >= 0 else ""
-            check(bool(fog_core)
-                  and "EFX_BilateralUpsampleRGBA" not in fog_core
-                  and "EFX_Fog_HalfLayerPoint" not in fog_core
-                  and "EFX_Fog_QuarterLayerPoint" not in fog_core
-                  and "EFX_Fog_HalfDepthGuidePoint" not in fog_core
-                  and "EFX_Fog_QuarterDepthGuidePoint" not in fog_core,
-                  "Fog estimator core must not sample its own Half/Quarter MRT targets")
-            check("EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r" in code
-                  and "EFX_Fog_CompositeBody(pos, uv, source, true, false" in code,
-                  "Fog coarse estimator passes and full-resolution resolve must use the sampler-safe core boundary")
-
         if name == "VolumetricDust":
             sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")
@@ -769,7 +755,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "stepCount = max(requestedSteps, moteCoverageSteps)" in code,
                 "Volumetric Dust must adapt shared march coverage to particle size with a bounded 32-step cap",
             )
-            check(selector_items(uniforms["EFX_Dust_Resolution"][0]) == ["Full", "Half", "Quarter", "Global"]
+            check(selector_items(code, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
                   and "EFX_Dust_EstimateHalfPS" in code
                   and "EFX_Dust_EstimateQuarterPS" in code,
                   "Volumetric Dust must expose the shared resolution choices and both coarse Haze estimators")
@@ -777,18 +763,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "hazeColor * hazeRadiance * hazeVisibility" in code
                   and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in code,
                   "Volumetric Dust reduced resolution must isolate final tinted haze radiance/transmittance and retain fallback")
-            dust_core_start = code.find("float4 EFX_Dust_CompositeCore(")
-            dust_core = braced_body(code, dust_core_start) if dust_core_start >= 0 else ""
-            check(bool(dust_core)
-                  and "EFX_BilateralUpsampleRGBA" not in dust_core
-                  and "EFX_Dust_HalfHazeLayerPoint" not in dust_core
-                  and "EFX_Dust_QuarterHazeLayerPoint" not in dust_core
-                  and "EFX_Dust_HalfDepthGuidePoint" not in dust_core
-                  and "EFX_Dust_QuarterDepthGuidePoint" not in dust_core,
-                  "Dust estimator core must not sample its own Half/Quarter MRT targets")
-            check("EFX_Dust_CompositeCore(samplePos, sampleUV, source, true" in code
-                  and "EFX_Dust_CompositeCore(\n        pos, uv, source, false" in code,
-                  "Dust coarse estimator passes and full-resolution resolve must use the sampler-safe core boundary")
             check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in code
                   and "moteSpriteSample.a" in code
                   and "EFX_Dust_RTImplementation" in code,

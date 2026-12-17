@@ -765,7 +765,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "EFX_SSR_RoughFilterHalfPS" in code and "EFX_SSR_RoughFilterQuarterPS" in code,
                   "Reflections must expose Half/Quarter rough-filter reconstruction")
             check("EFX_SSR_BilateralUpsampleRough(" in code
-                  and "coarseFiltered.a > 1.0e-4" in code and "EFX_SSR_SpatialFilter(" in code,
+                  and re.search(r"coarseFiltered\.a\s*>\s*1\.0e-4", code) is not None
+                  and re.search(r"else\s+payload\s*=\s*EFX_SSR_SpatialFilter\s*\(", code) is not None,
                   "Reflections must use depth/range/normal reconstruction with full-resolution fallback")
             check("EFX_SSR_TraceStochastic(setup, noise)" in code
                   and "EFX_SSR_TraceHiZConservative(setup, noise)" in code
@@ -1062,8 +1063,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "EFX_Upsample_DepthWeight(" in rgba_upsample
         and "weights.x + weights.y + weights.z + weights.w" in rgba_upsample
-        and "return float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample
-        and "reevaluates this receiver" in rgba_upsample,
+        and "exp2(-float4(g00.a, g10.a, g01.a, g11.a)" in rgba_upsample
+        and "return float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample,
         "shared RGBA upsampling must use depth/range compatibility and signal unsupported footprints for full-resolution fallback",
     )
 
