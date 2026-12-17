@@ -2997,17 +2997,15 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         // compares the occlusion channel only - see EFX_RT_SpatialFilterScalar).
         payload = EFX_RT_SpatialFilterScalar(uv, payload, EFX_AO_TemporalPoint, centerDepth, EFX_AO_RTSpatialFilter, bilateralDepthThreshold);
     }
-    // All paths store pre-Strength occlusion (RT temporal + deterministic);
-
-    // non-temporal Strength-scaled store + verbatim read at default).
+    // Temporal and deterministic paths share a pre-Strength occlusion
+    // payload. Apply Strength once here before the remaining response controls.
     float ao = saturate(payload * EFX_AO_Strength);
     // Scene luminance protection (the uber-RT lineage): reduce the
     // occlusion term in extreme-luminance regions so AO does not over-darken
     // already-dark scenes (crushed blacks) or already-bright highlights
     // (false muddy shading). lumExtreme is the squared distance from the
-    // midtone: 0 at midtone 0.5 (the occlusion term passes unchanged, as the
-
-    // 50 percent at full protection), 1 at pure black or pure white.
+    // midtone: 0 at luminance 0.5 (no reduction), reaching 1 at pure black
+    // and pure white. Full protection therefore removes AO at those extremes.
     // 0 (the default) is bit-identical (no reduction).
     float lumaC = EFX_Luma(src.rgb);
     float lumExtreme = (2.0 * lumaC - 1.0) * (2.0 * lumaC - 1.0);
@@ -3019,12 +3017,10 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // bit-identical.
     float sourceAmbientGate = saturate(lumaC * 2.0 * EFX_AO_SourceAmbientRemoval);
     ao = saturate(ao + sourceAmbientGate * (1.0 - ao) * EFX_AO_SourceAmbientRemoval);
-    // Dark-Region AO Attenuation: reduce total AO in already-dark source
-    // regions to preserve existing shadow detail. The smoothstep profile
-    // fades through the dark-to-mid transition (luma 0.0-0.35) and leaves
-    // midtones and brighter regions unchanged. At zero, attenuation is 1.0
-    // (bit-identical). Applied after the Luminance Protection / Source
-    // Ambient Removal passes and before the pinned raw-layer reconstruction.
+    // Dark-Region AO Attenuation reduces occlusion in already-dark source
+    // regions. It fades across luminance 0.0-0.35 and leaves midtones and
+    // brighter regions unchanged. At zero, attenuation is neutral. Applied
+    // after Luminance Protection and Source Ambient Removal.
     ao *= lerp(1.0, smoothstep(0.0, 0.35, lumaC), EFX_AO_ShadowSpread);
     // Intensity: fine-grained occlusion multiplier (composes with Strength).
     // At the default 1.0 this is bit-identical (no-op multiply). Applied after
@@ -3034,23 +3030,9 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     // zero payload multiplies nothing); the active path is src.rgb * (1 - ao)
     // as before.
     float4 raw = float4(src.rgb * (1.0 - ao), src.a);
-    // Composite scoping (the suite-wide rule): the user's opacity applies
-    // as-is - the raw layer already carries the effect's own fade - and the
-    // presence factor scopes the composite REGION under the artistic blend
-    // modes only, where a raw layer equal to the source (no contribution)
-    // would otherwise be blended with itself (Add doubles the untouched
-    // frame, Difference blacks it). Under Normal the raw layer IS the source
-
-    // folded the presence into the opacity under the override as well
-    // (a squared presence whenever both overrides were on) and left the
-    // artistic modes blending the source with itself outside the effect.
-    // Composite scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only, the user's opacity applies as-is, and
-    // the grain presence pre-scales the delta under Normal only. The grain
-
-    // aoPresence pre-scale composed with the region's artistic-mode
-    // presence fold into a presence-squared grain at partial coverage.
+    // AO presence scopes artistic blend modes and local grain without
+    // changing user opacity. The shared compositing helper applies presence
+    // once to the blend region and scales grain only for Normal blending.
     float aoPresence = saturate(ao * 4.0);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, aoPresence,
