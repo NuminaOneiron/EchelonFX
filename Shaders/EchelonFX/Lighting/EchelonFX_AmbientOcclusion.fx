@@ -1333,12 +1333,8 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 int lodG = 1;
                 if (EFX_AO_GTAOFarFieldMips > 0)
                 {
-                    // True pixel-space distance: convert the UV offset per
-                    // axis through the pixel size, then take the length (the
-
-                    // pixel size, overestimating y-dominant taps' stride by
-                    // the aspect ratio - up to ~1.78x at 16:9 - and biasing
-                    // their mip selection up to ~0.83 levels coarser).
+                    // Convert the UV offset to pixel units before measuring
+                    // the stride, keeping mip selection aspect-ratio aware.
                     float distPix = length(sampleOffset / max(pxG, float2(1.0e-6, 1.0e-6)));
                     if (distPix > 4.0)
                     {
@@ -1501,12 +1497,8 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                     // N_angle = -sign(dot(projN, T)) * acos(cosN) where T is the
                     // slice tangent; EchelonFX's n = +sign(dot(orthoDir, projN)) *
                     // FastACos(cosNorm) with orthoDir == T, so n_EFX = -N_angle.
-                    // The lineage's extent is (side*-fbh - N_angle + HALF_PI)/PI,
-                    // which substituting -N_angle = +n becomes (side*-fbh + n +
-
-                    // flip that mirrored the bitmask wedge across the half-circle
-                    // midline for any tilted normal; bit-identical at n=0, i.e.
-                    // camera-facing normals, but wrong at grazing angles.)
+                    // The signed-angle form below preserves the slice wedge
+                    // orientation for tilted and grazing receiver normals.
                     float2 extent = saturate(((sideSign * -float2(phiF, phiB)) + n + 1.57079632679) / 3.14159265359);
                     float weight = (sampleDepth >= EFX_RT_SKY_Z)
                         ? 0.0
@@ -1883,14 +1875,9 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 float rayLen = radiusUV * 2.0 * tanV * max(centerDepth, 0.02) * rtState.rayLength;
                 // reference ray/step ladder: power-of-2 ray counts (1/2/4/8) exploit
                 // the R2 stratification of EFX_RT_SampleXi at dyadic sample
-                // counts (the lattice's optimal stratification points), so each
-                // tier's added rays halve the per-pixel variance instead of
-                // just adding one more direction. Step counts 8/12/16/24 keep
-                // the front-load near-origin density while extending the far
-
-                // march could not reach. The Hi-Z estimators (4/6) keep their
-                // own hzSteps ladder below; this only governs the t-march
-                // estimators (0/1/2/3/5).
+                // Ray count grows with quality for better angular coverage;
+                // step count extends the march while retaining dense
+                // near-origin sampling. Hi-Z estimators use their own ladder.
                 int rtRays = (quality == 0) ? 1 : ((quality == 1) ? 2 : ((quality == 2) ? 4 : 8));
                 int rtSteps = (quality == 0) ? 8 : ((quality == 1) ? 12 : ((quality == 2) ? 16 : 24));
                 int strideMode = 0;
@@ -1990,19 +1977,9 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         if (hzRayPos.z <= 1.0e-4) break;
                         float2 hzUV = EFX_RT_ViewToUV(hzRayPos, tanV, tanH);
                         if (hzUV.x <= px.x * 0.5 || hzUV.y <= px.y * 0.5 || hzUV.x >= 1.0 - px.x * 0.5 || hzUV.y >= 1.0 - px.y * 0.5) break;
-                        // Mip selection: the PIXEL distance traveled since
-                        // the last position determines the pyramid level
-                        // (log2 of the pixel stride, clamped to [0, 5]). A
-                        // leap that covers many pixels reads a coarser mip.
-                        // The delta is taken in UV space (screen footprint),
-
-                        // multiplied a view-space distance by the buffer size
-                        // without the perspective division, biasing the
-                        // selected level by log2(2·tan·z) — up to ~2 mips too
-                        // coarse in the background (leap targets landed
-                        // deeper than the true band entry, weakening the
-                        // position-anchored hit band) and too fine near the
-                        // camera (wasted fine-mip fetches, weaker leaps).
+                        // Select the Hi-Z level from the projected screen-space
+                        // stride in pixels; larger steps use coarser levels while
+                        // preserving the view-space hit interval.
                         float2 hzStepDelta = (hzUV - hzPrevUV) * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
                         float hzStepPix = max(length(hzStepDelta), 1.0);
                         int hzMip = (int)clamp(log2(hzStepPix), 0.0, 5.0);
@@ -2268,13 +2245,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 // over this one scaffolding.
                 //
                 float2 pxG = ReShade::PixelSize;
-                // The 1 px cardinal ring reuses the estimator's hoisted fetches
-                // above (identical sampler, identical UV expression, identical
-
-                // paid 4 duplicate depth fetches per pixel whenever the
-                // indoor/outdoor adaptation was active alongside a GTAO
-                // implementation. The hoist guard includes the GTAO dispatch
-                // (implementations 5-8) for exactly this consumer.
+                // Reuse the four cardinal depths fetched for the shared
+                // estimator setup; the GTAO ring requires no extra depth reads.
                 float dlG = dl;
                 float drG = dr;
                 float duG = du;
@@ -2496,21 +2468,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 float depthResponse = (EFX_AO_Implementation == 1) ? 80.0 : lerp(55.0, 125.0, contactMode);
                 float avgWeight = (EFX_AO_Implementation == 1) ? 0.65 : ((EFX_AO_Implementation == 4) ? 1.25 : 1.0);
                 float horizonWeight = (EFX_AO_Implementation == 1) ? 0.45 : ((EFX_AO_Implementation == 2) ? 0.3 : ((EFX_AO_Implementation == 3) ? 0.2 : ((EFX_AO_Implementation == 4) ? 0.15 : 0.0)));
-                // View-space receiver position for the geometric horizon (the
-                // HBAO lineage): aoPosC anchors the per-sample view-space
-                // distance the geometricHorizon term divides by. The receiver
-                // normal is NOT reconstructed for the deterministic gather: the
-
-                // multiplicative weight crushed valid occluders on camera-facing
-                // surfaces (where the normal points at the camera and lateral
-                // occluders gave nDotD ~= 0), which is why Compact SSAO (impl 0,
-                // no horizon-accumulation boost) rendered invisible without ray
-                // tracing. Normal-awareness stays in the geometricHorizon term
-                // (depthDelta / view-space distance = the horizon sine), and
-                // non-occluders are already excluded by the depthDelta sign, so
-                // the nDotD weight was redundant as well as harmful. Removing it
-                // also drops the 4 neighbor depth fetches + 4 ViewPos calls the
-                // normal reconstruction cost per deterministic-gather pixel.
+                // The geometric horizon uses receiver-relative view-space
+                // distance. The depth-delta sign rejects samples in front of
+                // the receiver, so a separate normal-agreement factor is not
+                // needed for this deterministic gather.
                 if (!cameraProjectionResolved)
                 {
                     EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
@@ -2600,11 +2561,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             int shadowCount = EFX_AdaptiveSampleCount(shadowRequested, min(4, shadowRequested),
                 samplingPolicyResolved, edgeComplexity, EFX_AO_FrameTimeMs,
                 asTargetMs, asMinRatio);
-            // Tier 2 wiring: the march core is opt-in (default = the
-
-            // view-space core runs through the same quality ladder, the same
-            // adaptive policy and the same shared Ray Length multiplier as
-            // every RT consumer.
+            // The optional view-space core shares this estimator's quality
+            // ladder, adaptive-sampling policy and resolved Ray Length.
             if (EFX_AO_ShadowMarchCore == 0)
                 shadowTerm = EFX_AO_ShadowTerm(uv, centerDepth, min(shadowCount, 16));
             else
