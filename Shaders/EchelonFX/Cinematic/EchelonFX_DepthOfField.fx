@@ -1284,10 +1284,9 @@ float4 EFX_DOF_NearLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // fetch per pixel saved in both layer passes).
         return 0.0.xxxx;
     // Unified depth-presence early-out (state.usable from the resolver
-    // above): the framework's variation verdict when the framework runs, the
-    // local *_DepthAvailable when it doesn't. Skips both half-resolution
-    // kernel evaluations when depth is unusable (cinematics, menus, or the
-    // 5.0+ framework-off path where bufready_depth stays false).
+    // above): the Framework's content-validity verdict when active, otherwise
+    // the local depth-availability fallback. Both paths reject unusable depth
+    // before either half-resolution blur kernel is evaluated.
     if (!depthState.usable)
         return 0.0.xxxx;
     return EFX_DOF_FilterLayer(uv, true, quality, depthState, debugMode);
