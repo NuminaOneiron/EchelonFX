@@ -4807,7 +4807,7 @@ def validate(root: Path) -> dict[str, Any]:
                 pass_positions = []
                 for pass_name in spec["passes"]:
                     declaration = re.search(
-                        r"\\bpass\\s+" + re.escape(pass_name) + r"\\s*\\{",
+                        r"\bpass\s+" + re.escape(pass_name) + r"\s*\{",
                         executable_source,
                     )
                     pass_positions.append(declaration.start() if declaration else -1)
