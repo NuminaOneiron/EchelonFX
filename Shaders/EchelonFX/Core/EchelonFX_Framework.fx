@@ -1233,14 +1233,11 @@ bool EFX_Motion_HistoryFresh()
     return EFX_Motion_MetaFresh(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
 }
 
-// Depth-assist gate: the user toggle folded with the framework's own depth-
-// presence verdict (texel 1.y, the 24-probe variation scan published by the
-// FrameworkControls pass earlier in this technique). The variation scan
-// samples the always-bound DepthBufferTex directly, so it is authoritative on
-
-// dropped in ReShade 5.0; the per-effect *_DepthAvailable uniform is retained
-// for the 4.x framework-off fallback but is no longer a hard gate when the
-// framework runs - see EFX_Kernel_DepthState).
+// Depth-assist gate: combine the user toggle with the Framework's depth
+// presence verdict (texel 1.y), published by FrameworkControls. That verdict
+// comes from probing the bound depth texture directly, so the active
+// Framework does not depend on a per-effect bufready_depth source uniform.
+// Per-effect *_DepthAvailable uniforms remain for the Framework-off fallback.
 bool EFX_Motion_DepthValid()
 {
     // This switch is uniform across the provider draw. Return before reading
@@ -1805,20 +1802,12 @@ float4 EFX_Framework_MotionStoreColorPixel(float4 pos : SV_Position, float2 uv :
 
 float2 EFX_Framework_MotionStoreDepthPixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // Gate on the framework's degenerate-content verdict (texel 1.y: the 24-
-    // probe variation scan above). A bound-but-constant depth buffer
-    // (cinematics, menus, loading screens) must NOT poison the depth history
-    // with the constant value: at the next frame, when real depth returns,
-    // MatchCost would activate the depth term against the constant
-    // (previousDepth.r > 0 passes), produce a large depthDelta, contribute
-    // 0.35 to the cost and zero out confidence for one frame. The sentinel
-    // (depth = 0) keeps the depth term dormant through the transition. The
-    // variation scan samples the always-bound DepthBufferTex directly, so it
-
-    // source string was silently dropped in ReShade 5.0 and is no longer a
-    // reliable gate - the framework's own scan subsumes both the availability
-    // check and the degenerate-content check: a cleared or dummy depth plane
-    // has zero variation and reads as unusable).
+    // Gate depth-history writes on the Framework's content-validity verdict.
+    // A cleared or constant depth plane must not seed history: when valid
+    // depth returns, stale constant values would create a large temporal
+    // depth mismatch and suppress confidence for a frame. The variation scan
+    // reads the bound depth texture directly and rejects both unavailable
+    // depth and depth content with no useful variation.
     float depth = 0.0;
     if (EFX_Kernel_Texel(1).y > 0.5)
         depth = EFX_SampleDepth(uv);
