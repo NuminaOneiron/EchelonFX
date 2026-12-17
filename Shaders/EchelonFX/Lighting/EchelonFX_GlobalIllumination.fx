@@ -1163,8 +1163,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // the framework's global Enable Ray Tracing master switch. Without the
     // local override, the framework switch gates the ray-traced estimator;
     // without the framework the local Override Ray Tracing toggle applies.
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
+    const bool frameworkFovNeeded = EFX_FWActive && EFX_SSGI_FOVSource == 0;
+    const float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    const float4 EFX_FW8RT = rtControlsNeeded
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     // Invalid hand-edited selector values degrade to camera-relative View Space.
@@ -2316,8 +2320,11 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     // local override, the framework switch gates the ray-traced estimator;
     // without the framework the local Override Ray Tracing toggle applies.
     float4 EFX_FW5 = EFX_Kernel_Texel(5);
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
+    const float4 EFX_FW7RT = rtControlsNeeded
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    const float4 EFX_FW8RT = rtControlsNeeded
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
@@ -2512,8 +2519,11 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // the framework's global Enable Ray Tracing master switch. Without the
     // local override, the framework switch gates the ray-traced estimator;
     // without the framework the local Override Ray Tracing toggle applies.
-    float4 EFX_FW7RT = EFX_Kernel_Texel(7);
-    float4 EFX_FW8RT = EFX_Kernel_Texel(8);
+    const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
+    const float4 EFX_FW7RT = rtControlsNeeded
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    const float4 EFX_FW8RT = rtControlsNeeded
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
@@ -2594,7 +2604,8 @@ float2 EFX_SSGI_USRRNormalPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         && (settings0.y > 0.0 || settings0.z > 0.0);
     if (!reservoirNeedsNormal && EFX_SSGI_MultiBounce <= 0.0)
         return float2(2.0, 2.0);
-    const float4 fw7 = EFX_Kernel_Texel(7);
+    const float4 fw7 = (frameworkActive && EFX_SSGI_FOVSource == 0)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     float tanV, tanH;
     EFX_SSGI_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
     float depth, valid;
