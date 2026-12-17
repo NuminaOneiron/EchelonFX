@@ -733,6 +733,32 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Fog Height must skip Scattered Fog gathering where opacity is fully faded",
             )
 
+            # The reduced estimator call graph must not sample its own Half/
+            # Quarter MRTs. Reconstruction belongs exclusively to the
+            # full-resolution receiver wrapper.
+            fog_core_start = code.find("float4 EFX_Fog_CompositeCore(")
+            fog_core = braced_body(code, fog_core_start) if fog_core_start >= 0 else ""
+            fog_wrapper_start = code.find("float4 EFX_Fog_CompositeBody(")
+            fog_wrapper = braced_body(code, fog_wrapper_start) if fog_wrapper_start >= 0 else ""
+            check(
+                bool(fog_core)
+                and "EFX_BilateralUpsampleRGBA(" not in fog_core
+                and "EFX_Fog_HalfLayerPoint" not in fog_core
+                and "EFX_Fog_QuarterLayerPoint" not in fog_core
+                and "EFX_Fog_HalfDepthGuidePoint" not in fog_core
+                and "EFX_Fog_QuarterDepthGuidePoint" not in fog_core,
+                "Volumetric Fog estimator core must not sample its own Half/Quarter MRTs",
+            )
+            check(
+                bool(fog_wrapper)
+                and "EFX_BilateralUpsampleRGBA(" in fog_wrapper
+                and "coarseLayer.a >= 0.0" in fog_wrapper
+                and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in fog_wrapper
+                and "return EFX_Fog_CompositeCore(" in fog_wrapper
+                and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in code,
+                "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
+            )
+
         if name == "VolumetricDust":
             sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")
@@ -763,6 +789,26 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "hazeColor * hazeRadiance * hazeVisibility" in code
                   and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in code,
                   "Volumetric Dust reduced resolution must isolate final tinted haze radiance/transmittance and retain fallback")
+            dust_core_start = code.find("float4 EFX_Dust_CompositeCore(")
+            dust_core = braced_body(code, dust_core_start) if dust_core_start >= 0 else ""
+            dust_layer_start = code.find("float4 EFX_Dust_USRRLayerPS(")
+            dust_layer = braced_body(code, dust_layer_start) if dust_layer_start >= 0 else ""
+            check(
+                bool(dust_core)
+                and "EFX_BilateralUpsampleRGBA(" not in dust_core
+                and "EFX_Dust_HalfHazeLayerPoint" not in dust_core
+                and "EFX_Dust_QuarterHazeLayerPoint" not in dust_core
+                and "EFX_Dust_HalfDepthGuidePoint" not in dust_core
+                and "EFX_Dust_QuarterDepthGuidePoint" not in dust_core,
+                "Volumetric Dust estimator core must not sample its own Half/Quarter MRTs",
+            )
+            check(
+                bool(dust_layer)
+                and "EFX_BilateralUpsampleRGBA(" in dust_layer
+                and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in dust_layer
+                and "EFX_Dust_CompositeCore(" in dust_layer,
+                "Volumetric Dust full-resolution layer must own coarse reconstruction and the fallback decision",
+            )
             check("EFX_Dust_MoteDensity(motePos, effectiveMoteSize" in code
                   and "moteSpriteSample.a" in code
                   and "EFX_Dust_RTImplementation" in code,
