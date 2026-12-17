@@ -373,6 +373,48 @@ def texture_descriptors(source: str) -> dict[str, dict[str, Any]]:
     return descriptors
 
 
+def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
+    """Ensure ambient-dirt offsets match the integer dimensions of both 1/16 targets."""
+    code = strip_comments(source)
+    issues: list[str] = []
+
+    for texture_name in ("EFX_AL_AlInTex", "EFX_AL_AlOutTex"):
+        match = re.search(
+            r"\\btexture(?:1D|2D|3D|Cube)?\\s+" + re.escape(texture_name)
+            + r"\\s*(?:<[^>]*>)?\\s*\\{(?P<body>[^}]*)\\}\\s*;",
+            code,
+            re.S,
+        )
+        if not match:
+            issues.append(f"{texture_name}: texture declaration is missing")
+            continue
+        body = match.group("body")
+        for axis, dimension in (("Width", "BUFFER_WIDTH"), ("Height", "BUFFER_HEIGHT")):
+            if not re.search(
+                r"\\b" + axis + r"\\s*=\\s*" + dimension + r"\\s*/\\s*16\\s*;",
+                body,
+            ):
+                issues.append(
+                    f"{texture_name}: {axis} must use the same integer / 16 dimension as its texel offset"
+                )
+
+    macro = re.search(
+        r"^\\s*#define\\s+EFX_AL_AL_TEXEL\\s+(?P<value>.+)$",
+        code,
+        re.M,
+    )
+    expected = (
+        "float2(1.0/max((float)(BUFFER_WIDTH/16),1.0),"
+        "1.0/max((float)(BUFFER_HEIGHT/16),1.0))"
+    )
+    actual = re.sub(r"\\s+", "", macro.group("value")) if macro else ""
+    if actual != expected:
+        issues.append(
+            "EFX_AL_AL_TEXEL must use reciprocal integer target dimensions for both axes"
+        )
+    return issues
+
+
 def technique_passes(source: str, technique: str) -> list[str]:
     """Return the technique's declared passes in execution order."""
     code = strip_comments(source)
@@ -1082,6 +1124,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ambient_dirt_passes == expected_ambient_dirt_passes,
         "Adaptive Lens ambient-dirt diffusion must retain its ordered bright-pass and 12 H/V iterations",
     )
+    for issue in ambient_dirt_texel_contract_issues(lens):
+        check(False, f"Adaptive Lens: {issue}")
     for function_name, sample_expression, zero_assignment in (
         ("EFX_AL_AlDetectHigh", "EFX_SampleColor(texcoord)", "x = 0;"),
         ("EFX_AL_AlHGB", "tex2D(EFX_AL_AlInSampler", "hgb = 0;"),
@@ -1981,6 +2025,25 @@ def self_test() -> int:
     descriptors = texture_descriptors(example)
     if descriptors.get("Scratch") != {"format": "RGBA16F", "pooled": True}:
         print("self-test failed: texture descriptor parser", file=sys.stderr)
+        return 1
+
+    ambient_dirt_sample = r"""
+        texture EFX_AL_AlInTex < pooled = true; > {
+            Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F;
+        };
+        texture EFX_AL_AlOutTex < pooled = true; > {
+            Width = BUFFER_WIDTH / 16; Height = BUFFER_HEIGHT / 16; Format = RGBA32F;
+        };
+        #define EFX_AL_AL_TEXEL float2(1.0 / max((float)(BUFFER_WIDTH / 16), 1.0), 1.0 / max((float)(BUFFER_HEIGHT / 16), 1.0))
+    """
+    if ambient_dirt_texel_contract_issues(ambient_dirt_sample):
+        print("self-test failed: ambient-dirt texel dimensions", file=sys.stderr)
+        return 1
+    mismatched_ambient_dirt = ambient_dirt_sample.replace(
+        "BUFFER_HEIGHT / 16), 1.0)", "BUFFER_HEIGHT / 16.0), 1.0)"
+    )
+    if not ambient_dirt_texel_contract_issues(mismatched_ambient_dirt):
+        print("self-test failed: ambient-dirt fractional-dimension regression", file=sys.stderr)
         return 1
 
     # Fog Height is a screen-space opacity fade, not a camera/volume transform.
