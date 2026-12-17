@@ -38,7 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Harness\ci\run-local.ps1 -Qu
 
 Exit codes: `0` = selftest passed and no regressions vs the baseline;
 `1` = new failures / regressions / environment error; `2` = usage error.
-The full local CI scripts additionally require Python >= 3.10 for EchelonFX manifest/source/resource checks. The setup and sweep scripts also follow the harness exit-code convention
+The full local CI scripts additionally require Python >= 3.10 for EchelonFX manifest/source/resource checks. Both sweep launchers require Bun or Node.js >= 22.6 for the TypeScript tree and GPU gates; a missing runtime is a hard error, not a skipped validation set. The setup and sweep scripts also follow the harness exit-code convention
 (`3` = environment missing, `4` = internal error) where applicable.
 
 If `../Shaders` is absent (harness checked out alone), the CI run reduces to
