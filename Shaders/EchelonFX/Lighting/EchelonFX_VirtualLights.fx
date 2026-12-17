@@ -2586,7 +2586,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     float4 EFX_FW8RT = frameworkRayTracing ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_VL_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_VL_RTRayLength,
-                                                         EFX_VL_FieldOfView, EFX_VL_RTJitterPattern);
+                                                         EFX_VL_RTJitterPattern);
     // Adaptive Sampling resolution (the shared override contract): texel
     // 6.y carries the framework's global Adaptive Sampling master switch,
     // texel 6.z the global policy. Without the local override a framework
