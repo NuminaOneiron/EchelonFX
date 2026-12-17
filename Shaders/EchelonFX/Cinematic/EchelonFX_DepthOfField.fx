@@ -355,9 +355,9 @@ uniform float EFX_DOF_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"
 // own output inside its region while ON - the framework's global full-screen
 // grain pass covers the frame while OFF).
 uniform bool EFX_DOF_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.";  ui_category_closed = 1;> = false;
+        "Adds this effect's local Film Grain within its active\n"
+        "region, after the Framework's full-screen grain pass.\n"
+        "Disabled: no local grain is added.";  ui_category_closed = 1;> = false;
 uniform int EFX_DOF_Grain < ui_category = "Film Grain"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0Emulsion\0Energy Conservative\0Digital Sensor\0Gaussian Multiplicative\0Rotated Perlin\0Density Perlin\0Simplex Gradient\0Quantized Halide\0Correlated Grain\0"; ui_tooltip =
         "Selects the shared grain family. The order groups emulsion,\n"
         "energy-conservative and sensor-domain noise, structured\n"
@@ -413,9 +413,9 @@ uniform float EFX_DOF_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth B
         "boundaries so the gate never shows as a visible edge."; > = 0.02;
 
 uniform bool EFX_DOF_OverrideCA < ui_category = "Chromatic Aberration"; ui_category_toggle = 1; ui_label = "Override Chromatic Aberration"; ui_tooltip =
-        "When enabled, this effect uses its local\n"
-        "chromatic-aberration settings within its active region.\n"
-        "Otherwise, it follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "Adds local chromatic aberration within this effect's\n"
+        "active region, after the Framework's full-screen CA pass.\n"
+        "Disabled: no local CA is added.";  ui_category_closed = 1;> = false;
 
 uniform int EFX_DOF_CA < ui_category = "Chromatic Aberration"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "None\0RGB Shift\0Radial Zoom\0Lens Profile\0Spectral Dispersion\0Spectral Fringe\0"; ui_tooltip =
         "Selects the local CA style: channel and radial shifts,\n"
@@ -491,9 +491,9 @@ int EFX_DOF_CA_Stable()
 // while OFF; stored values survive switching in either direction).
 // ---------------------------------------------------------------------------
 uniform bool EFX_DOF_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
-        "When enabled, this effect uses its local debanding and\n"
-        "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.";  ui_category_closed = 1;> = false;
+        "Adds local debanding and dithering within this effect's\n"
+        "active region, after the Framework's full-screen pass.\n"
+        "Disabled: no local DD is applied.";  ui_category_closed = 1;> = false;
 uniform int EFX_DOF_DebandMode < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
