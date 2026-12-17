@@ -60,9 +60,9 @@ EFFECTS = {
         ],
         "selectors": {
             "EFX_AO_Implementation": [
-                "Compact SSAO", "Horizon-Weighted SSAO", "Short-Range Contact AO",
-                "Depth-Bilateral AO", "Multi-Radius SSAO", "Ground-Truth GTAO",
-                "HBAO+", "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO", "Multi-Layer GTAO",
+                "Compact SSAO", "Horizon-Weighted SSAO", "Multi-Radius SSAO",
+                "Depth-Bilateral AO", "Short-Range Contact AO", "Ground-Truth GTAO",
+                "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO", "Multi-Layer GTAO", "HBAO+",
             ],
             "EFX_AO_RTImplementation": [
                 "Stochastic Contact Rays", "Long-Range Visibility Rays",
@@ -130,7 +130,7 @@ EFFECTS = {
 
 EXPECTED_STABLE_MAPS = {
     "EchelonFX_AmbientOcclusion": {
-        "EFX_AO_Implementation_Stable": {0: 0, 1: 1, 2: 4, 3: 3, 4: 2, 5: 5, 6: 9, 7: 6, 8: 7, 9: 8},
+        "EFX_AO_Implementation_Stable": {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9},
         "EFX_AO_RTImplementation_Stable": {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
     },
     "EchelonFX_Reflections": {
