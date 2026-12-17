@@ -677,17 +677,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         # remove or replace the already-applied Framework result.
         if "Grain" in spec["overrides"]:
             check(
-                "after the Framework's full-screen grain pass." in control_tooltips.get(prefix + "OverrideGrain", ""),
+                "after the Framework's full-screen grain pass." in control_tooltips.get(spec["prefix"] + "OverrideGrain", ""),
                 f"{effect_id}: Film Grain tooltip must describe the local regional stage as additional to Framework grain",
             )
         if "DD" in spec["overrides"]:
             check(
-                "after the Framework's full-screen pass." in control_tooltips.get(prefix + "OverrideDD", ""),
+                "after the Framework's full-screen pass." in control_tooltips.get(spec["prefix"] + "OverrideDD", ""),
                 f"{effect_id}: Debanding/Dithering tooltip must describe the local regional stage as additional to Framework DD",
             )
         if "CA" in spec["overrides"]:
             check(
-                "after the Framework's full-screen CA pass." in control_tooltips.get(prefix + "OverrideCA", ""),
+                "after the Framework's full-screen CA pass." in control_tooltips.get(spec["prefix"] + "OverrideCA", ""),
                 f"{effect_id}: Chromatic Aberration tooltip must describe the local regional stage as additional to Framework CA",
             )
         control_issues = ui_control_contract_issues(source)
