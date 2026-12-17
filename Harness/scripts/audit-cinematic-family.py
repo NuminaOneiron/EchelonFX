@@ -504,6 +504,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             continue
         sources[name] = source
         code = strip_comments(source)
+        meta_comment_lines = [
+            line_number
+            for line_number, line in enumerate(source.splitlines(), 1)
+            if line.lstrip().startswith("//")
+            and re.search(r"\b(?:Task|Round|Revision)\b", line)
+        ]
+        check(
+            not meta_comment_lines,
+            f"{name}: shader comments must not retain task/round/revision metadata: {meta_comment_lines[:8]}",
+        )
         source_path = base / spec["file"]
         unresolved_includes = []
         for include in re.findall(r'^\s*#include\s+"([^"]+)"', code, re.M):
