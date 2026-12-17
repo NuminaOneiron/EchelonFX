@@ -1048,6 +1048,60 @@ def _resolve_include(include: str, file_path: Path, shaders_root: Path) -> Path 
             return path.resolve()
     return None
 
+
+def _include_graph_issues(entry_points: list[Path], shaders_root: Path) -> list[str]:
+    """Resolve every nested shader include reachable from the selected effects.
+
+    ReShade owns the two runtime headers listed below; all other includes must
+    resolve to repository files. Comments are removed before scanning so
+    examples in documentation cannot masquerade as active dependencies.
+    """
+    external_headers = {"ReShade.fxh", "ReShadeUI.fxh"}
+    root = shaders_root.resolve()
+    visited: set[Path] = set()
+    visiting: set[Path] = set()
+    issues: list[str] = []
+
+    def visit(file_path: Path) -> None:
+        resolved = file_path.resolve()
+        if resolved in visiting:
+            issues.append("include cycle involving " + str(resolved.relative_to(root)))
+            return
+        if resolved in visited:
+            return
+        try:
+            source = resolved.read_text(encoding="utf-8")
+        except OSError as exc:
+            issues.append(f"cannot read include {resolved}: {exc}")
+            return
+
+        visiting.add(resolved)
+        code = re.sub(r"/\\*.*?\\*/|//[^\\n]*", "", source, flags=re.S)
+        for include in re.findall(r'^\\s*#\\s*include\\s+["<]([^">]+)[">]', code, re.M):
+            if include in external_headers:
+                continue
+            target = _resolve_include(include, resolved, root)
+            if target is None:
+                issues.append(f"{resolved.relative_to(root)}: unresolved nested include {include!r}")
+                continue
+            try:
+                target.relative_to(root)
+            except ValueError:
+                issues.append(f"{resolved.relative_to(root)}: include escapes Shaders/: {include!r}")
+                continue
+            visit(target)
+
+        visiting.remove(resolved)
+        visited.add(resolved)
+
+    for entry in entry_points:
+        if not entry.is_file():
+            issues.append(f"missing include-graph entry point: {entry}")
+            continue
+        visit(entry)
+
+    return issues
+
 def _declared_texture_names(source: str) -> list[str]:
     """Return actual texture declaration names, ignoring comments and prose."""
     code = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
@@ -1245,6 +1299,25 @@ def validate(root: Path) -> dict[str, Any]:
     check(isinstance(resources, list) and len(resources) > 0, "resource-policy effects must be a non-empty list")
     if not isinstance(effects, list) or not isinstance(resources, list):
         return {"checks": checks, "issues": issues, "effects": 0}
+
+    # Walk the complete transitive dependency closure for the eight effects
+    # under review and their shared Framework. Direct-only checks miss nested
+    # headers introduced by Core modules and optional algorithm families.
+    include_entry_points = [
+        group / "Lighting" / "EchelonFX_AmbientOcclusion.fx",
+        group / "Lighting" / "EchelonFX_GlobalIllumination.fx",
+        group / "Lighting" / "EchelonFX_Reflections.fx",
+        group / "Lighting" / "EchelonFX_VirtualLights.fx",
+        group / "Cinematic" / "EchelonFX_DepthOfField.fx",
+        group / "Cinematic" / "EchelonFX_AdaptiveLens.fx",
+        group / "Cinematic" / "EchelonFX_VolumetricFog.fx",
+        group / "Cinematic" / "EchelonFX_VolumetricDust.fx",
+        group / "Core" / "EchelonFX_Framework.fx",
+    ]
+    include_issues = _include_graph_issues(include_entry_points, shaders_root)
+    check(not include_issues,
+          "target effects have an invalid transitive include graph: " + "; ".join(include_issues[:12]))
+
     catalog_ids = [e.get("id") for e in effects if isinstance(e, dict)]
     policy_ids = [e.get("id") for e in resources if isinstance(e, dict)]
     check(len(catalog_ids) == len(set(catalog_ids)), "catalog effect IDs must be unique")
