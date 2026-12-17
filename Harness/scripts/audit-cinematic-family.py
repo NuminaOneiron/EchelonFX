@@ -1103,13 +1103,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check("EFX_Kernel_RTState(" + prefix + "OverrideRT" in code,
                   f"{name}: Ray Tracing must resolve local or Framework state")
         if name in {"VolumetricFog", "VolumetricDust"}:
+            fov_source_control = uniforms.get(prefix + "FOVSource")
+            fov_source_tooltip = (
+                metadata_string(fov_source_control[0], "ui_tooltip")
+                if fov_source_control else ""
+            )
+            camera_helper = (
+                "EFX_Fog_CameraTangentPair"
+                if name == "VolumetricFog" else "EFX_Dust_CameraTangentPair"
+            )
             check(
                 f"const bool rtControlsNeeded = !{prefix}OverrideRT && EFX_FWActive;" in code
                 and f"const bool frameworkFovNeeded = EFX_FWActive && {prefix}FOVSource == 0;" in code
                 and "float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)" in code
                 and "float4 EFX_FW8RT = rtControlsNeeded ?" in code
-                and f"EFX_{'Fog' if name == 'VolumetricFog' else 'Dust'}_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z" in code,
-                f"{name}: Framework FOV inheritance must remain available when local RT override is enabled",
+                and f"{camera_helper}(EFX_FWActive, EFX_FW7RT.z" in code
+                and "independent of the Ray Tracing override." in fov_source_tooltip,
+                f"{name}: Framework FOV inheritance must remain available and documented when local RT override is enabled",
             )
         if "AS" in spec["overrides"]:
             check("EFX_Kernel_AdaptiveSamplingState(" + prefix + "OverrideAS" in code,
