@@ -3726,15 +3726,9 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
             float fresnelExponent = max(EFX_SSR_FresnelExponent, 1.0);
             if (EFX_SSR_Implementation == 4)
                 fresnelExponent = lerp(SSR_GLOSSY_FRESNEL_EXPONENT, 0.0, saturate(EFX_SSR_Roughness));
-            // NaN guard: at Roughness 1.0 the glossy exponent resolves to
-            // exactly 0, and a camera-facing pixel reconstructs NdotV == 1.0 -
-            // the base hits exactly 0, so pow(0, 0) = exp2(0 * log2(0)) fed
-            // -inf * 0 = NaN into the composite weight. The 1e-6 base floor
-            // keeps the exponent-0 form at exactly F0 (= 1.0 - f0 * 0 when the
-            // base is floored... precisely: pow(eps, 0) = 1, so fresnel = 1)
-            // while every other configuration is bit-identical (the floor
-
-            // was NaN).
+            // Keep the Fresnel base positive so the zero-exponent case is
+            // defined at maximum roughness and NdotV = 1:
+            // pow(epsilon, 0) evaluates to 1 without producing NaN.
             float fresnel = f0 + (1.0 - f0) * pow(max(1.0 - NdotV, 1.0e-6), fresnelExponent);
 
             // The layer is the reflection itself (unmasked radiance x Intensity x
