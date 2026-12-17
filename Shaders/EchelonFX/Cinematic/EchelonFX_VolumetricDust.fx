@@ -1377,8 +1377,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // and the framework's global Enable Ray Tracing master switch governs
     // the layer's enable state (the override IS the enable when on).
     const bool rtControlsNeeded = !EFX_Dust_OverrideRT && EFX_FWActive;
-    float4 EFX_FW7RT = rtControlsNeeded ? EFX_Kernel_Texel(7) : float4(0.0, 0.0, 0.0, 0.0);
-    float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : float4(0.0, 0.0, 0.0, 0.0);
+    // FOV inheritance is independent of the Ray Tracing override: when the
+    // source selector is Framework, CameraTangentPair still needs texel 7.z.
+    const bool frameworkFovNeeded = EFX_FWActive && EFX_Dust_FOVSource == 0;
+    float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+    float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Dust_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Dust_RTRayLength,
                                                          EFX_Dust_FieldOfView, EFX_Dust_RTJitterPattern);
