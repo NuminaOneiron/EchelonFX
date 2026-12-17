@@ -1808,29 +1808,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // weight and a radial falloff across the disc; the estimate is
             // the plain mean over the taps, so non-emitter taps contribute
             // exactly zero instead of re-normalizing the result.
-            // Ported deviations, each deliberate and documented:
-            //   - the reference's random-angle/random-radius disc becomes
-            //     the shared 12-direction ring with a golden-ratio radial
-            //     distribution (bias-free first moment, deterministic,
-            //     bounded - no per-pixel rand() hash);
-            //   - the reference's per-sample normal agreement is now provided
-            //     via the shared receiver normal reconstruction (the giNormal
-            //     computed above) projected onto each emitter direction — the
-
-            //     approximation by the bilateral depth weight;
-            //   - the reference gates the RECEIVER by brightness and
-            //     spreads the seeded buffer with two separable blur
-            //     cascades; the single-pass architecture replaces both with
-            //     the direct emitter gather plus the shared region/depth
-            //     gating, and the ray-traced Hit Bounce supplies the second bounce.
-            // The ring jitter reuses the shared interleaved gradient noise
-            // (frame-stable - a fixed dither, no shimmer). The rejection rate
-            // reuses the enclosing depthFalloff directly: at impl 5 the base
-            // is the soft 18.0 (impl 5 is outside the sharp {1,3,4} set) and
-            // the shared indoor modulation (the same lerp form the hoisted
-            // classifier applies to every estimator) keeps the identity, so
-
-            // bit-exact duplicate (one exp2 + two lerps saved per pixel).
+            // A deterministic 12-direction ring uses golden-ratio radial
+            // placement. Receiver normals and bilateral depth weights shape
+            // valid emitter taps; region gating is applied before accumulation.
+            // Optional Hit Bounce adds a secondary neighborhood contribution.
             float ringJitter = EFX_RT_IGN(pos.xy);
             [loop] for (int i = 0; i < count; ++i)
             {
@@ -1959,18 +1940,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 }
                 float weight = depthWeight * giNDotD * giDistFalloff / (1.0 + (float)i * 0.08);
                 weight *= lerp(1.0, lumaEdgeWeight, max(edgeAware, 0.5));
-                // Gather absolute neighbor radiance (brightness-weighted, the
-                // reference SSIL/SSGI lineage): allows color bleed between
-
-                // form which only gathered light from neighbors brighter than the
-                // receiver (a white wall next to a red wall of the same brightness
-                // got zero red bleed). The brightness weighting (neighbor x luma)
-                // naturally limits dark-neighbor contributions.
-                // Color Bleed: a proper saturation control (0 = achromatic / luma-
-
-                // too subtle (chromaticRatio ~1 for most colors) and gated off for
-                // the first two implementations. This lerp from luma to full color
-                // is a true saturation blend with perceptible impact at every value.
+                // Gather absolute neighbor radiance with luminance weighting.
+                // This permits color bleed between similarly bright surfaces
+                // while naturally limiting contributions from dark neighbors.
+                // Color Bleed blends from achromatic luminance to full chroma.
                 float3 radiance = EFX_SSGI_ApplyColorBleed(
                     neighbor, EFX_SSGI_ColorBleed);
                 radiance = lerp(radiance, min(radiance, max(neighborLuma, 0.0).xxx * 1.25), edgeAware);
