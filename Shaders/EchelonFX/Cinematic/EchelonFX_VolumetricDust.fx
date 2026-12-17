@@ -1067,11 +1067,10 @@ uniform int EFX_Dust_Debug <
 // ===========================================================================
 // Hidden source uniforms
 // ===========================================================================
-// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
-// each effect declares its own hidden source uniforms - ReShade merges nothing;
-// bufready_depth is silently dropped on ReShade 5.0+, so EFX_Dust_DepthAvailable is
-// only the 4.x framework-off fallback - the live depth-presence verdict comes
-// from the framework control texture).
+// Hidden source uniforms are declared by each effect; ReShade does not merge
+// declarations between effects. The depth-availability source is retained for
+// the Framework-off fallback. With Framework active, depth validity comes from
+// the shared control texture.
 uniform float EFX_Dust_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_Dust_FrameTime < source = "frametime"; hidden = true; >;
 uniform int   EFX_Dust_FrameCount < source = "framecount"; hidden = true; >;
