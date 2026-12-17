@@ -1629,7 +1629,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
@@ -2916,7 +2916,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_AO_OverrideDepth, EFX_AO_DepthLayer, EFX_AO_DepthNear, EFX_AO_DepthFar, EFX_AO_DepthCull, EFX_AO_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_AO_OverrideBlend, EFX_AO_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -3105,7 +3105,7 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_FieldOfView, EFX_AO_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
     const bool cameraHistoryActive = positionSpace != 2
