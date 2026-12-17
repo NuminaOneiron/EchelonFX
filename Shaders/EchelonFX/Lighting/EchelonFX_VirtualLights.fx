@@ -2423,11 +2423,9 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // applied once at integration time, the +-2 clamp - bit-identical to the
 
     const float4 motion = EFX_Motion_Sample(anchorUV);
-    // Canonical two-part motion trust verdict (the shared contract form):
-    // EFX_Motion_IsValid alone reads the vector's flag, which persists in the
-    // motion texture after the provider stops publishing - the anchor then
-    // kept counter-shifting by the same stale vector every frame until it
-    // pinned at the clamp. The publication freshness check rejects that.
+    // Require both a valid vector and a fresh Framework publication. This
+    // prevents an old motion field from being reused after the provider stops
+    // publishing new vectors.
     const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
         && EFX_Motion_IsValid(motion)
         && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
