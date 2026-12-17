@@ -354,10 +354,9 @@ if (-not $Quick) {
 #     bounds, UI annotations, GPU smoke/fuzz. Mirrors run-local.sh section
 #     7b so both CI runners execute the same gate set. Each tool carries its
 #     own written-declines allowlist; a NEW finding fails CI.
-#     Capability-gated: the TS scripts need Bun or Node.js >= 22.6 (the same
-#     runtime classes run-local.sh requires); without one, the block is
-#     skipped with an honest note (parity with the sh runner's hard error is
-#     relaxed here because the sweep itself already ran through harness.cmd).
+#     Required consistently by both launchers: Bun or Node.js >= 22.6 is
+#     needed for the TypeScript tree gates. Missing runtimes fail the sweep
+#     instead of silently reducing the validation set.
 # ---------------------------------------------------------------------------
 $JsRunner = $null
 $JsRunnerArgs = @()
@@ -376,9 +375,10 @@ if (Get-Command bun -ErrorAction SilentlyContinue) {
     }
 }
 if ($null -eq $JsRunner) {
-    Write-Host "note: no bun / Node 22.6+ found - skipping the round-8/9/10 tree gates (install Bun or Node 22.6+ for full parity with run-local.sh)."
-} else {
-    Write-Host "== round-8 tree gates (provenance/freshness/warnings/defaults/graph/bounds/cross-validate) =="
+    Write-Host "error: Bun or Node.js >= 22.6 is required for the round-8/9/10 tree gates."
+    exit 1
+}
+Write-Host "== round-8 tree gates (provenance/freshness/warnings/defaults/graph/bounds/cross-validate) =="
     $GateRc = 0
     $ProvenanceManifest = Join-Path $Root "artifacts\provenance-manifest.json"
     if (Test-Path -LiteralPath $ProvenanceManifest) {
@@ -415,10 +415,9 @@ if ($null -eq $JsRunner) {
     Write-Host "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
     & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --fuzz --ci
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    if ($GateRc -ne 0) {
-        Write-Host "error: round-8/9/10 tree gate(s) failed."
-        $ErrorCount++
-    }
+if ($GateRc -ne 0) {
+    Write-Host "error: round-8/9/10 tree gate(s) failed."
+    $ErrorCount++
 }
 Write-Host ""
 
