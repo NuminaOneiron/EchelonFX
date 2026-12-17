@@ -3289,6 +3289,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and neutral_dd_passthroughs[eid] in src,
                 f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override",
             )
+        if eid == "EchelonFX_VirtualLights":
             signature_start = src.find("void EFX_VL_EvaluateLight(")
             signature_end = src.find(")", signature_start)
             call_start = src.find("EFX_VL_EvaluateLight(\\n", src.find("void EFX_VL_CompositeBody("))
@@ -3301,7 +3302,6 @@ def validate(root: Path) -> dict[str, Any]:
                 and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, coarseShaftSourcesValid")
                 and call.find("selectedCoarseShaftSource, coarseShaftSourcesValid") < call.find("EFX_VL_Light1Softness"),
                 f"{eid}: coarse shaft source arguments must match the evaluator declaration directly after light scale")
-        if eid == "EchelonFX_VirtualLights":
             check("EFX_Kernel_DebandDitherScoped(" in src
                   and "debugMode, 10, saturate(region * lightPresence))" in src,
                   f"{eid}: local DD must be scoped to active light contribution")
