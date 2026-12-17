@@ -1624,9 +1624,11 @@ def validate(root: Path) -> dict[str, Any]:
         pieces = re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
         return "".join(piece.replace(r"\n", "\n") for piece in pieces)
 
-    check(stable_mapping(ao_source_for_selectors, "EFX_AO_Implementation_Stable") ==
-          {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9},
-          "Ambient Occlusion's ranked UI choices must map to the intended stable internal estimator identifiers")
+    check(
+        "EFX_AO_Implementation_Stable" not in ao_source_for_selectors
+        and "#define EFX_AO_Implementation " not in ao_source_for_selectors,
+        "Ambient Occlusion's catalog-ordered selector must dispatch directly without an identity adapter",
+    )
     check(stable_mapping(ao_source_for_selectors, "EFX_AO_RTImplementation_Stable") ==
           {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 2, 6: 6},
           "Ambient Occlusion's ranked ray-tracing choices must map to the intended stable internal estimator identifiers")
