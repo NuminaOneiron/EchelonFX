@@ -33,15 +33,12 @@ Provides shared controls and per-frame data used by EchelonFX effects.
 #include "EchelonFX_Motion.fxh"
 
 
-// uniform has no read site in the EchelonFX tree (the 24-probe variation scan
-// is the authoritative depth-presence signal on every ReShade version - it
-// samples the always-bound DepthBufferTex directly and subsumes both the
-// availability check and the degenerate-content check). It is kept because
-// ReShade's runtime may gate the depth-buffer binding for a technique on the
-// presence of a bufready_depth uniform declared in that technique (version-
-// dependent semantics); removing it without verifying 4.x runtime depth-
-// loading could regress the framework's own variation scan. Harmless on 5.0+
-// (stays false, never read).
+// This compatibility declaration has no shader-code read site. The
+// Framework's 24-probe variation scan is the authoritative depth-presence
+// signal: it samples the shared depth texture and detects degenerate content.
+// Keep the annotation for runtimes whose depth-binding behavior depends on a
+// technique declaring a depth-availability source; the scan remains the
+// actual validity test on every supported path.
 uniform bool EFX_Framework_DepthReady < source = "bufready_depth"; hidden = true; >;
 uniform int EFX_Motion_FrameCount < source = "framecount"; hidden = true; >;
 // True only while ReShade is capturing a screenshot. Published into control
