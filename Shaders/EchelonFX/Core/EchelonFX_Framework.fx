@@ -692,32 +692,11 @@ uniform float EFX_Framework_USRRMotionConfidence < __UNIFORM_SLIDER_FLOAT1
 
 
 // ---------------------------------------------------------------------------
-// 10. Global Chromatic Aberration. Consumed only by the chromatic-aberration
-//    capable effects (color- and light-transport effects); structural,
-//    restorative and detail effects (denoisers, anti-aliasing,
-//    local contrast, sharpening, relief, clarity, temporal stabilization)
-//    deliberately do not incorporate the chromatic-aberration system, and
-//    neither does the HDR color effect (a color-grading effect, not a
-//    chromatic one) nor the Lighting effects (ambient occlusion, SSGI, SSR
-
-//
-//    The Lens Profile shape parameters (red/blue amplitudes and radial
-//    power) are now hardcoded sentinels (1.0, 1.0, 2.0) published into
-//    control texel 3 .y/.z/.w - the lens description is one physical
-//    constant, not a user-tunable global, so the three Lens Profile
-//    sliders (Lens Red Amplitude, Lens Blue Amplitude, Lens Radial Power)
-
-//    displaced-source fetches now do a direct back-buffer sample instead of
-//    the Gaussian scatter blur); the texel 9 .y channel it once occupied now
-//    carries the adaptive-sampling minimum budget ratio
-//    (EFX_Framework_MinimumBudgetRatio, published alongside the spread in
-//    .x and the reserved depth-weight color threshold in .z).
-//
-//    The global CA application is this effect's own full-screen CAPS pass
-//    (between the pristine capture and the motion estimation below): the
-//    resolved style is painted across the entire frame, and an effect's
-//    'Override Chromatic Aberration' toggle layers the LOCAL style only
-//    inside that effect's active region on top of it. TENTH group.
+// 10. Global Chromatic Aberration. The Framework applies its resolved
+// style once across the full frame before effect compositing. CA-capable
+// effects may add local overrides within their own contribution regions;
+// AO, GI and Reflections do not expose local CA controls. Lens Profile uses
+// fixed optical shape constants rather than user-adjustable global values.
 // ---------------------------------------------------------------------------
 uniform int EFX_Framework_CA <
     ui_category = "Chromatic Aberration";
