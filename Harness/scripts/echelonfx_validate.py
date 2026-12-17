@@ -1076,8 +1076,8 @@ def _include_graph_issues(entry_points: list[Path], shaders_root: Path) -> list[
             return
 
         visiting.add(resolved)
-        code = re.sub(r"/\\*.*?\\*/|//[^\\n]*", "", source, flags=re.S)
-        for include in re.findall(r'^\\s*#\\s*include\\s+["<]([^">]+)[">]', code, re.M):
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
+        for include in re.findall(r'^\s*#\s*include\s+["<]([^">]+)[">]', code, re.M):
             if include in external_headers:
                 continue
             target = _resolve_include(include, resolved, root)
