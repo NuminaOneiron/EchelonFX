@@ -740,10 +740,9 @@ uniform bool EFX_Dust_OverrideGrain <
     ui_category_toggle = 1;
     ui_label = "Override Film Grain";
     ui_tooltip =
-        "When enabled, this effect uses its local Film Grain\n"
-        "settings within its active region. Otherwise, it follows\n"
-        "the Framework grain settings.\n"
-        "";
+        "Adds this effect's local Film Grain within its active\n"
+        "region, after the Framework's full-screen grain pass.\n"
+        "Disabled: no local grain is added.";
  ui_category_closed = 1;> = false;
 uniform int EFX_Dust_Grain <
     ui_category = "Film Grain";
@@ -985,10 +984,9 @@ uniform float EFX_Dust_MinimumBudgetRatio < __UNIFORM_SLIDER_FLOAT1 ui_category 
 //    EchelonFX_Framework.fx apply.
 // ===========================================================================
 uniform bool  EFX_Dust_OverrideDD        < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
-        "When enabled, this effect uses its local debanding and\n"
-        "dithering settings within its active region. Otherwise, it\n"
-        "follows the Framework settings.\n"
-        "";  ui_category_closed = 1;> = false;
+        "Adds local debanding and dithering within this effect's\n"
+        "active region, after the Framework's full-screen pass.\n"
+        "Disabled: no local DD is applied.";  ui_category_closed = 1;> = false;
 uniform int   EFX_Dust_DebandMode        < ui_category = "Debanding & Dithering"; ui_label = "Debanding System"; ui_type = "combo"; ui_items = "Off\0Standard\0Advanced\0"; ui_tooltip =
         "Per-effect counterpart of the framework's 'Debanding\n"
         "system' selector, applied to this effect's composite\n"
