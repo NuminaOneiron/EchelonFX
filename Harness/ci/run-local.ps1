@@ -68,10 +68,9 @@ if (-not $SkipSetup) {
 }
 
 if (-not $ShadersRoot -or -not (Test-Path $ShadersRoot)) {
-    Write-Host "note: ..\Shaders not found - real shader groups cannot be validated."
-    Write-Host "  The selftest above already covers the fixture groups (MinimalValid,"
-    Write-Host "  BrokenKitchen) end-to-end; nothing else to do for this CI run."
-    exit 0
+    Write-Host "error: ..\Shaders not found - refusing to report a passing source validation."
+    Write-Host "  Restore the EchelonFX Shaders tree and rerun the local validation."
+    exit 1
 }
 
 # EchelonFX-specific source/manifest and declared-resource checks. Python is
