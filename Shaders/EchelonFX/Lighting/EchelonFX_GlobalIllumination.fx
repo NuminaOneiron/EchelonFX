@@ -2173,7 +2173,8 @@ int EFX_SSGI_ResolvedResolution()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
-    const float4 fw8 = EFX_Kernel_Texel(8);
+    const float4 fw8 = (frameworkActive && EFX_SSGI_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     return EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y);
 }
 
