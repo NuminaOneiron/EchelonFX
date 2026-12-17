@@ -980,6 +980,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "return EFX_Kernel_Resolution(EFX_SSGI_Resolution, frameworkActive, (int)fw8.y);" in gi_code,
         "Ambient Occlusion and Global Illumination must fetch Framework resolution only for an active Global selector",
     )
+    check(
+        "const bool ddNeedsFramework = !EFX_SSGI_OverrideDD && EFX_FWActive" in gi_code
+        and "depthState.usable && debugMode >= 8 && debugMode <= 10;" in gi_code
+        and "float4 EFX_FW4 = ddNeedsFramework ? EFX_Kernel_Texel(4)" in gi_code
+        and "float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5)" in gi_code
+        and "float4 EFX_FW4 = EFX_Kernel_Texel(4);" not in gi_code
+        and "float4 EFX_FW5 = EFX_Kernel_Texel(5);" not in gi_code,
+        "Global Illumination must fetch Framework Debanding/Dithering controls only for valid shared diagnostic previews",
+    )
 
     # The Framework owns the full-screen defaults inherited by the local
     # override resolvers. Keep its publication/capture/post-process sequence
