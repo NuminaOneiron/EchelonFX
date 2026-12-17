@@ -395,6 +395,11 @@ if ($null -eq $JsRunner) {
     }
     & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\backend-cross-validate.ts") --self-test
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+    Write-Host "== source-audit deterministic self-tests (include hygiene / dead functions / duplicate code) =="
+    foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts", "audit-duplicate-code.ts")) {
+        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Audit") --self-test
+        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+    }
     Write-Host "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
     & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\audit-ui-annotations.ts")
     Write-Host "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
