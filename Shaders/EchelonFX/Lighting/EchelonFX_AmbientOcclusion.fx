@@ -779,7 +779,8 @@ uniform float EFX_AO_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "temporal softening. This is not Catmull-Rom filtering.\n"
         ""; > = 0.0;
 
-// Debanding & Dithering group (Override toggle first; inherits the framework globals while OFF).
+// Debanding & Dithering group. The Framework pass remains full-screen;
+// this toggle adds local processing only within the AO contribution region.
 uniform bool EFX_AO_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "Adds local debanding and dithering within this effect's\n"
         "active region, after the Framework's full-screen pass.\n"
