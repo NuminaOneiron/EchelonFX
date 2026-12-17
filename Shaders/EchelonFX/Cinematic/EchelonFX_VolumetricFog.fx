@@ -869,7 +869,7 @@ void EFX_Fog_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_Fog_FieldOfViewAxis, tanV, tanH);
 }
 
-float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src, bool allowCoarse, bool physicalOnly, out float4 physicalLayerOut)
+float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnly, float receiverDepth, out float4 physicalLayerOut)
 {
     // Every early exit publishes a neutral physical layer.
     physicalLayerOut = float4(src.rgb, 0.0);
@@ -961,54 +961,6 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src, bool allowCoarse
                                depthState.cull, depthState.usable);
     }
 
-    // Reconstruct only the physical scattering/transmittance layer. Receiver
-    // depth, regional gating, blend opacity and temporal contribution
-    // publication remain full resolution.
-    if (allowCoarse && debugMode == 0 && blendMode == 0
-        && !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD)
-    {
-        const float4 fw8Resolution = EFX_Kernel_Texel(8);
-        const int resolvedResolution = EFX_Kernel_Resolution(
-            EFX_Fog_Resolution, EFX_FWActive, (int)fw8Resolution.y);
-        if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF
-            || resolvedResolution == EFX_KERNEL_RESOLUTION_QUARTER)
-        {
-            const float receiverDepth = EFX_SampleDepth(uv);
-            float4 coarseLayer;
-            if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
-            {
-                const float2 coarseTexel = rcp(float2(
-                    (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-                coarseLayer = EFX_BilateralUpsampleRGBA(
-                    uv, receiverDepth, EFX_Fog_HalfLayerPoint,
-                    EFX_Fog_HalfDepthGuidePoint, coarseTexel, 0.02);
-            }
-            else
-            {
-                const float2 coarseTexel = rcp(float2(
-                    (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
-                coarseLayer = EFX_BilateralUpsampleRGBA(
-                    uv, receiverDepth, EFX_Fog_QuarterLayerPoint,
-                    EFX_Fog_QuarterDepthGuidePoint, coarseTexel, 0.02);
-            }
-            // Unsupported coarse footprints rerun the original full-res body.
-            if (coarseLayer.a >= 0.0)
-            {
-                physicalLayerOut = coarseLayer;
-                const float3 fogColor = max(coarseLayer.rgb, 0.0.xxx);
-                const float fogOpacity = saturate(coarseLayer.a * saturate(EFX_Fog_Strength));
-                const float4 rawFog = float4(lerp(src.rgb, fogColor, fogOpacity), src.a);
-                const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
-                const float4 finalColor = EFX_CompositeMasked(
-                    src, rawFog, blendMode, opacity, region, 0.0.xxx);
-                return EFX_DebugOutput(
-                    src, rawFog, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
-                    depthState.layer, depthState.nearBound, depthState.farBound,
-                    depthState.cull, depthState.usable);
-            }
-        }
-    }
-
     const float strength = saturate(EFX_Fog_Strength);
     // The shared fog parameters as mutable locals: the Atmospheric Motion
     // animation strategically modulates them (density patches, boundary
@@ -1061,7 +1013,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src, bool allowCoarse
     // in the neutral configuration. fogDepth is reused by the depth gate
     // below through EFX_Kernel_DepthGateD, so the gate never re-fetches the
     // texel it already holds.
-    const float fogDepth = EFX_SampleDepth(uv);
+    const float fogDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
     const float lumaC = EFX_Luma(src.rgb);
     // Scene-brightness gate: pixels brighter than the threshold illuminate
     // the fog; the response controls how strongly the fog glows near them.
@@ -1824,7 +1776,7 @@ void EFX_Fog_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 physicalLayer;
-    EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer);
+    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer);
     layerOut = physicalLayer;
 }
 void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -1839,8 +1791,77 @@ void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 physicalLayer;
-    EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer);
+    EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer);
     layerOut = physicalLayer;
+}
+
+// Full-resolution receiver wrapper. Estimator cores must never sample their own MRTs.
+float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
+                            bool allowCoarse, bool physicalOnly,
+                            out float4 physicalLayerOut)
+{
+    float receiverDepth = -1.0;
+    if (allowCoarse && EFX_Fog_CoarsePathAllowed())
+    {
+        const int resolvedResolution = EFX_Fog_ResolvedResolution();
+        if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF
+            || resolvedResolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        {
+            const float4 fw0 = EFX_Kernel_Texel(0);
+            const float4 fw1 = EFX_Kernel_Texel(1);
+            const float4 fw2 = EFX_Kernel_Texel(2);
+            const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+            const EFX_DepthState depthState = EFX_Kernel_DepthState(
+                EFX_Fog_OverrideDepth, EFX_Fog_DepthLayer, EFX_Fog_DepthNear,
+                EFX_Fog_DepthFar, EFX_Fog_DepthCull, EFX_Fog_DepthAvailable,
+                frameworkActive, fw0, fw1);
+            if (depthState.usable)
+            {
+                receiverDepth = EFX_SampleDepth(uv);
+                float4 coarseLayer;
+                if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
+                {
+                    const float2 coarseTexel = rcp(float2(
+                        (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+                    coarseLayer = EFX_BilateralUpsampleRGBA(
+                        uv, receiverDepth, EFX_Fog_HalfLayerPoint,
+                        EFX_Fog_HalfDepthGuidePoint, coarseTexel, 0.02);
+                }
+                else
+                {
+                    const float2 coarseTexel = rcp(float2(
+                        (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+                    coarseLayer = EFX_BilateralUpsampleRGBA(
+                        uv, receiverDepth, EFX_Fog_QuarterLayerPoint,
+                        EFX_Fog_QuarterDepthGuidePoint, coarseTexel, 0.02);
+                }
+                if (coarseLayer.a >= 0.0)
+                {
+                    const int blendMode = EFX_Kernel_PickI(
+                        EFX_Fog_OverrideBlend, EFX_Fog_Blend,
+                        frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+                    const float opacity = EFX_Kernel_PickF(
+                        EFX_Fog_OverrideBlend, EFX_Fog_Opacity,
+                        frameworkActive, fw2.y, EFX_KERNEL_OPACITY);
+                    const int debugMode = EFX_Kernel_Debug(
+                        EFX_Fog_Debug, frameworkActive, (int)fw2.a);
+                    physicalLayerOut = coarseLayer;
+                    const float3 fogColor = max(coarseLayer.rgb, 0.0.xxx);
+                    const float fogOpacity = saturate(coarseLayer.a * saturate(EFX_Fog_Strength));
+                    const float4 rawFog = float4(lerp(src.rgb, fogColor, fogOpacity), src.a);
+                    const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
+                    const float4 finalColor = EFX_CompositeMasked(
+                        src, rawFog, blendMode, opacity, region, 0.0.xxx);
+                    return EFX_DebugOutput(
+                        src, rawFog, finalColor, debugMode, 0.0.xxx, uv,
+                        frameworkActive, depthState.layer, depthState.nearBound,
+                        depthState.farBound, depthState.cull, depthState.usable);
+                }
+            }
+        }
+    }
+    return EFX_Fog_CompositeCore(
+        pos, uv, src, physicalOnly, receiverDepth, physicalLayerOut);
 }
 
 float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target

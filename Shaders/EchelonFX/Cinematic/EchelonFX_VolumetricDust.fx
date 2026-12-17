@@ -1329,7 +1329,10 @@ void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_Dust_FieldOfViewAxis, tanV, tanH);
 }
 
-float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src, bool hazeOnlyEstimate, bool allowReducedHaze, out float4 hazeLayerOut)
+float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
+                              bool hazeOnlyEstimate, float4 coarseHazeLayer,
+                              bool useReducedHaze, float receiverDepth,
+                              out float4 hazeLayerOut)
 {
     // Haze payload is neutral until an eligible coarse estimator publishes it.
     hazeLayerOut = float4(0.0, 0.0, 0.0, 1.0);
@@ -1375,9 +1378,6 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src, bool hazeOnlyEs
     const bool rtControlsNeeded = !EFX_Dust_OverrideRT && EFX_FWActive;
     float4 EFX_FW7RT = rtControlsNeeded ? EFX_Kernel_Texel(7) : float4(0.0, 0.0, 0.0, 0.0);
     float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : float4(0.0, 0.0, 0.0, 0.0);
-    const float4 EFX_FW8Resolution = rtControlsNeeded ? EFX_FW8RT
-        : ((EFX_FWActive && EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
-            ? EFX_Kernel_Texel(8) : 0.0.xxxx);
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Dust_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Dust_RTRayLength,
                                                          EFX_Dust_FieldOfView, EFX_Dust_RTJitterPattern);
@@ -1468,29 +1468,11 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src, bool hazeOnlyEs
     // their zero diagnostic signal).
     const bool anyActive = (hazeStrength > 0.0 && hazeDensity > 0.0) ||
                            (moteStrength > 0.0 && moteDensity > 0.0);
-    int coarseHazeResolution = EFX_KERNEL_RESOLUTION_FULL;
-    bool coarseHazeCandidate = false;
-    if (allowReducedHaze && !hazeOnlyEstimate && enableHaze
-        && hazeStrength > 0.0 && hazeDensity > 0.0
-        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
-        && !EFX_Dust_OverrideGrain && !EFX_Dust_OverrideDD)
-    {
-        coarseHazeResolution = EFX_Kernel_Resolution(
-            EFX_Dust_Resolution, EFX_FWActive, (int)EFX_FW8Resolution.y);
-        coarseHazeCandidate =
-            coarseHazeResolution == EFX_KERNEL_RESOLUTION_HALF
-            || coarseHazeResolution == EFX_KERNEL_RESOLUTION_QUARTER;
-    }
     if (!anyActive)
     {
         if (debugMode >= 6 && debugMode <= 11)
             return float4(0.0.xxx, 1.0);
         float4 finalOff = EFX_CompositeMasked(src, src, blendMode, opacity, 0.0, 0.0.xxx);
-        // The override-OFF contract: the framework's own full-screen
-        // DebandDither pass has already applied the shared global systems
-        // across the entire frame exactly once (before any EchelonFX effect
-        // runs), so this neutral path passes through untouched and only the
-        // shared DD diagnostic previews remain.
         if (debugMode >= 12 && debugMode <= 14)
             finalOff = EFX_Kernel_DebandDither(finalOff, uv, pos.xy, ddState, debugMode, 12);
         return EFX_DebugOutput(src, src, finalOff, debugMode, 0.0.xxx, uv, EFX_FWActive,
@@ -1498,37 +1480,11 @@ float4 EFX_Dust_CompositeBody(float4 pos, float2 uv, float4 src, bool hazeOnlyEs
                                depthState.cull, depthState.usable);
     }
 
-    const float dustDepth = EFX_SampleDepth(uv);
-
-    float4 coarseHazeLayer = float4(0.0, 0.0, 0.0, 1.0);
-    bool useReducedHaze = false;
-    if (coarseHazeCandidate)
-    {
-        if (coarseHazeResolution == EFX_KERNEL_RESOLUTION_HALF)
-        {
-            const float2 coarseTexel = rcp(float2(
-                (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
-                uv, dustDepth, EFX_Dust_HalfHazeLayerPoint,
-                EFX_Dust_HalfDepthGuidePoint, coarseTexel, 0.02);
-        }
-        else
-        {
-            const float2 coarseTexel = rcp(float2(
-                (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
-            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
-                uv, dustDepth, EFX_Dust_QuarterHazeLayerPoint,
-                EFX_Dust_QuarterDepthGuidePoint, coarseTexel, 0.02);
-        }
-        useReducedHaze = coarseHazeLayer.a >= 0.0;
-    }
-
-    // Preserve the original shared ray extent: full-resolution mote samples
-    // still march across max(haze distance, mote distance), even when haze
-    // itself is supplied by the reduced-resolution payload.
+    const float dustDepth = (receiverDepth >= 0.0) ? receiverDepth : EFX_SampleDepth(uv);
     const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;
     const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
 
+    // Reduced haze is reconstructed only by the full-resolution owner pass.
     const float lumaC = EFX_Luma(src.rgb);
 
     // Scene luminance adaptation (shared: both elements read the same
@@ -2208,8 +2164,15 @@ int EFX_Dust_ResolvedResolution()
 bool EFX_Dust_CoarseHazeAllowed()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw1 = EFX_Kernel_Texel(1);
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+    const EFX_DepthState depthState = EFX_Kernel_DepthState(
+        EFX_Dust_OverrideDepth, EFX_Dust_DepthLayer, EFX_Dust_DepthNear,
+        EFX_Dust_DepthFar, EFX_Dust_DepthCull, EFX_Dust_DepthAvailable,
+        frameworkActive, fw0, fw1);
+    if (!depthState.usable)
+        return false;
     const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
     const int blendMode = EFX_Kernel_PickI(
         EFX_Dust_OverrideBlend, EFX_Dust_Blend, frameworkActive,
@@ -2293,7 +2256,7 @@ void EFX_Dust_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 hazeLayer;
-    EFX_Dust_CompositeBody(samplePos, sampleUV, source, true, false, hazeLayer);
+    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer);
     hazeOut = hazeLayer;
 }
 
@@ -2313,15 +2276,47 @@ void EFX_Dust_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 hazeLayer;
-    EFX_Dust_CompositeBody(samplePos, sampleUV, source, true, false, hazeLayer);
+    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer);
     hazeOut = hazeLayer;
 }
 
 float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 source = EFX_SampleColor(uv);
+    // Coarse texture reads are owned by this full-resolution pass.
+    float4 coarseHazeLayer = float4(0.0, 0.0, 0.0, 1.0);
+    bool useReducedHaze = false;
+    float receiverDepth = -1.0;
+    if (EFX_Dust_CoarseHazeAllowed())
+    {
+        const int resolution = EFX_Dust_ResolvedResolution();
+        if (resolution == EFX_KERNEL_RESOLUTION_HALF
+            || resolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        {
+            receiverDepth = EFX_SampleDepth(uv);
+            if (resolution == EFX_KERNEL_RESOLUTION_HALF)
+            {
+                const float2 coarseTexel = rcp(float2(
+                    (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+                coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                    uv, receiverDepth, EFX_Dust_HalfHazeLayerPoint,
+                    EFX_Dust_HalfDepthGuidePoint, coarseTexel, 0.02);
+            }
+            else
+            {
+                const float2 coarseTexel = rcp(float2(
+                    (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+                coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                    uv, receiverDepth, EFX_Dust_QuarterHazeLayerPoint,
+                    EFX_Dust_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            }
+            useReducedHaze = coarseHazeLayer.a >= 0.0;
+        }
+    }
     float4 hazeLayer;
-    const float4 finalEffect = EFX_Dust_CompositeBody(pos, uv, source, false, true, hazeLayer);
+    const float4 finalEffect = EFX_Dust_CompositeCore(
+        pos, uv, source, false, coarseHazeLayer, useReducedHaze,
+        receiverDepth, hazeLayer);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
