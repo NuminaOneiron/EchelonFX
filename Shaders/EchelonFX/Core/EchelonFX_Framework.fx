@@ -48,10 +48,8 @@ uniform int EFX_Motion_FrameCount < source = "framecount"; hidden = true; >;
 // Buffer / effect-specific diagnostic view that was left selected. The Split
 // Screen A/B view (1) and Normal output (0) are deliberately unaffected - a
 // deliberately framed A/B comparison screenshot stays valid. Framework-only:
-// when the framework effect is disabled the flag never publishes and the
-// debug views behave exactly as before. On ReShade versions older than the
-// development pin the 'screenshot' source is unknown, the uniform never sets
-// and the behavior is likewise identical.
+// when the Framework is disabled or the runtime does not publish screenshot
+// state, the flag remains false and normal diagnostic routing is preserved.
 uniform bool EFX_Framework_ScreenshotActive < source = "screenshot"; hidden = true; >;
 // Millisecond timer salt for the film-grain implementations whose lineage
 // carries a temporal signature (the Rotated Perlin drift). The remaining
