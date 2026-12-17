@@ -210,27 +210,6 @@ uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label 
         "and HBAO+. Ray-traced estimators are in the Ray Tracing group."
         "Ray-traced estimators are selected in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
-// Keep the UI order aligned with the stable estimator IDs and the catalog.
-int EFX_AO_Implementation_Stable()
-{
-    const int selected = EFX_AO_Implementation;
-    switch (selected)
-    {
-        case 0: return 0; // Compact SSAO
-        case 1: return 1; // Horizon-Weighted SSAO
-        case 2: return 2; // Multi-Radius SSAO
-        case 3: return 3; // Depth-Bilateral AO
-        case 4: return 4; // Short-Range Contact AO
-        case 5: return 5; // Ground-Truth GTAO
-        case 6: return 6; // Thickness-Aware Bitmask GTAO
-        case 7: return 7; // Solid-Angle GTAO
-        case 8: return 8; // Multi-Layer GTAO
-        case 9: return 9; // HBAO+
-        default: return selected;
-    }
-}
-#define EFX_AO_Implementation EFX_AO_Implementation_Stable()
-
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
