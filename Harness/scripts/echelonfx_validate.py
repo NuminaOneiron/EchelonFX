@@ -4801,9 +4801,15 @@ def validate(root: Path) -> dict[str, Any]:
                       "USRR Core: retired GI-only resolver must not coexist with the shared multi-consumer resolver")
 
                 executable_source = strip_source_comments(src)
-                pass_positions = [
-                    executable_source.find("pass " + name) for name in spec["passes"]
-                ]
+                # Match complete declarations, not prefixes: "AOEstimate"
+                # must not resolve to the earlier "AOEstimateHalf" pass.
+                pass_positions = []
+                for pass_name in spec["passes"]:
+                    declaration = re.search(
+                        r"\\bpass\\s+" + re.escape(pass_name) + r"\\s*\\{",
+                        executable_source,
+                    )
+                    pass_positions.append(declaration.start() if declaration else -1)
                 check(all(position >= 0 for position in pass_positions)
                       and pass_positions == sorted(pass_positions),
                       f"{eid}: USRR layer, resolve, composite and persistent-store passes must exist in execution order")
