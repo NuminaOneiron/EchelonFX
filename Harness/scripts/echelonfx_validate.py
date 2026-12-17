@@ -1607,6 +1607,20 @@ def validate(root: Path) -> dict[str, Any]:
           {0: 2, 1: 3, 2: 0, 3: 1, 4: 4, 5: 5},
           "Reflections ranked UI choices must map to the intended stable internal estimator identifiers")
 
+    check(selector_items(reflection_source, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
+          and re.search(r"uniform\\s+int\\s+EFX_SSR_RoughResolution\\b[\\s\\S]*?>\\s*=\\s*3\\s*;", reflection_source) is not None,
+          "Reflections Rough Filter Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+    check("EFX_SSR_RoughFilterHalfPS" in reflection_source and "EFX_SSR_RoughFilterQuarterPS" in reflection_source
+          and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
+          "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
+    check("EFX_SSR_BilateralUpsampleRough(" in reflection_source
+          and "coarseFiltered.a > 1.0e-4" in reflection_source and "EFX_SSR_SpatialFilter(" in reflection_source,
+          "Reflections must use depth/range/normal reconstruction with full-resolution filter fallback")
+    check("EFX_SSR_HalfRoughGuide" in reflection_source and "EFX_SSR_HalfRoughRadiance" in reflection_source
+          and "EFX_SSR_QuarterRoughGuide" in reflection_source and "EFX_SSR_QuarterRoughRadiance" in reflection_source
+          and "EFX_SSR_HiZMip5Point" in reflection_source,
+          "Reflections must retain full-resolution Hi-Z and declare the rough-filter target pairs")
+
     expected_reflection_groups = {
         "Primary": [
             "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Strength", "EFX_SSR_Intensity",
@@ -1627,7 +1641,7 @@ def validate(root: Path) -> dict[str, Any]:
         "Reflections : Surface Reconstruction & Filtering": [
             "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame", "EFX_SSR_DetailRadius",
             "EFX_SSR_NormalRadius", "EFX_SSR_NormalAwareFilter", "EFX_SSR_FilterRadius",
-            "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness", "EFX_SSR_BentNormalBias",
+            "EFX_SSR_RoughResolution", "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness", "EFX_SSR_BentNormalBias",
             "EFX_SSR_SpecularOcclusion",
         ],
         "Reflections : Hit Confidence & Edge Validation": [
@@ -3135,6 +3149,7 @@ def validate(root: Path) -> dict[str, Any]:
     expected_resolution_effects = [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_Reflections",
         "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog",
@@ -3160,7 +3175,8 @@ def validate(root: Path) -> dict[str, Any]:
           and all(effect in resolution_examples.get("examples", []) for effect in expected_resolution_effects)
           and "fixed in texture declarations" in resolution_examples.get("notes", ""),
           "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
-    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VirtualLights") == "EFX_VL_Resolution"
+    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_Reflections") == "EFX_SSR_RoughResolution"
+          and resolution_contract.get("localSelectors", {}).get("EchelonFX_VirtualLights") == "EFX_VL_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
           and resolution_contract.get("modes") == resolution_policy.get("modes")

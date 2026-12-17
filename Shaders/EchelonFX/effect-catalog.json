@@ -107,16 +107,17 @@
       },
       "noAdditionalPrivateTexturesForAdaptiveSampling": true,
       "effectLocalMultiResolutionExamples": [
-        "EchelonFX_Bloom",
-        "EchelonFX_Diffusion",
-        "EchelonFX_AtrousDenoiser",
-        "EchelonFX_DepthOfField",
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
+        "EchelonFX_AtrousDenoiser",
+        "EchelonFX_Bloom",
+        "EchelonFX_DepthOfField",
+        "EchelonFX_Diffusion",
         "EchelonFX_GlobalIllumination",
-        "EchelonFX_VolumetricFog",
+        "EchelonFX_Reflections",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
-        "EchelonFX_VirtualLights"
+        "EchelonFX_VolumetricFog"
       ],
       "rendererOnlyFeatures": [
         "hardware VRS",
@@ -126,7 +127,7 @@
         "DRR",
         "game geometry occlusion culling"
       ],
-      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration expose fixed-target Full/Half/Quarter estimation. Reduced source fields reconstruct into their full-resolution handoff before receiver-sensitive resolve, histories, USRR and final composition; Dust Motes and Virtual Lights cores/highlights remain full resolution."
+      "description": "Adaptive sample count approximates workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance, Virtual Lights radial shaft-source integration and Reflections rough-reflection spatial filtering expose fixed-target Full/Half/Quarter paths. Full-resolution tracing, receiver metadata, histories, USRR and final composition remain intact where required."
     },
     "depthBufferControl": {
       "presets": [
@@ -708,10 +709,11 @@
         "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution",
         "EchelonFX_VolumetricFog": "EFX_Fog_Resolution",
         "EchelonFX_VolumetricDust": "EFX_Dust_Resolution",
-        "EchelonFX_VirtualLights": "EFX_VL_Resolution"
+        "EchelonFX_VirtualLights": "EFX_VL_Resolution",
+        "EchelonFX_Reflections": "EFX_SSR_RoughResolution"
       },
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-      "contract": "Only opted-in estimator/source passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration opt into Full/Half/Quarter estimation. Virtual Lights visibility, receiver-sensitive shaft shaping, light cores and highlights remain full resolution. Unsupported coarse footprints rerun the original full-resolution shaft-source gather. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
+      "contract": "Only explicitly opted-in estimate/source/filter passes run on fixed-size reduced targets. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections keeps ray tracing, Hi-Z, receiver normals, reflected-hit UV metadata, temporal reprojection and persistent histories full resolution; its optional rough-reflection spatial-filter output alone can be reduced and reconstructed with depth/range/normal guidance. Unsupported footprints fall back to the original full-resolution path. A missing or inactive Framework resolves Global to Full.",
       "nonGoals": [
         "does not resize the game backbuffer",
         "does not implement hardware VRS or MRS",
@@ -719,8 +721,7 @@
       ],
       "deferredConsumers": {
         "EchelonFX_DepthOfField": "Already has dedicated half-resolution near/far layers and edge-aware reconstruction; retain its independently tuned path.",
-        "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales.",
-        "EchelonFX_Reflections": "Keep sharp reflection tracing full resolution; do not upsample reflected-hit UV metadata as ordinary color."
+        "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales."
       }
     }
   },
@@ -1724,7 +1725,11 @@
         "EchelonFX_ReflectionHistory",
         "EchelonFX_SSR_USRR_History",
         "EchelonFX_SSR_USRR_HistoryMeta",
-        "EchelonFX_SSR_USRR_HistoryNormal"
+        "EchelonFX_SSR_USRR_HistoryNormal",
+        "EFX_SSR_HalfRoughGuide",
+        "EFX_SSR_HalfRoughRadiance",
+        "EFX_SSR_QuarterRoughGuide",
+        "EFX_SSR_QuarterRoughRadiance"
       ],
       "assetTextures": [],
       "adaptiveSampling": {
@@ -1780,8 +1785,30 @@
         "constants": "The march constants are declared in one reference constant register at the top of the effect, one block per implementation, each entry carrying the reference's own shipped default behind a generic implementation prefix (SSR_STOCHASTIC_* / SSR_ADAPTIVE_* / SSR_LINEAR_* / SSR_EXPONENTIAL_* / SSR_GLOSSY_* / SSR_CONSERVATIVE_*). No constant is shared between implementations that merely happen to use the same number; the only cross-implementation constants are the receiver cutoff, the depth fade start, the tail feathering, the dielectric F0, the mirror-validation epsilon and the Ray Length neutral. Every march body therefore reads as the reference line it was ported from.",
         "sharedDerivedSettings": "Four settings exist because one reference owns each and every implementation benefits: Reflection Exponent (the exponential-stride / glossy-blend lineages; the composite's Schlick power, default 5), Override Base Reflectivity + Base Reflectivity (F0) (replaces the per-implementation reference F0 on demand), Filter Radius (the exponential-stride lineage filter size; scales the shared spatial filter and disables it at 0) and Geometry Edge Masking (the adaptive-thickness lineage edge-mask threshold; silhouette fade resolved once per pixel from two neighbour trace normals and folded into the published region, zero-cost at its 0 default). All four are neutral at their shipped defaults, so the reference-faithful output is unchanged."
       },
-      "notes": "Six screen-space reflection traversals are available: Linear, Exponential, Stochastic, Adaptive Thickness, Glossy Blend and Hi-Z Conservative. Each retains its own reach, hit validation and tier-specific march/refinement ladder. Temporal accumulation uses fresh Framework motion publication and depth-rejected history validation. The seven-pass technique runs the conservative RTF prepass, estimate, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite and persistent reservoir store. Hi-Z Conservative is a direct-depth DDA and does not consume AO's min-depth pyramid. Reflections require visible scene depth and color, so geometry outside or hidden from the current frame cannot appear. Local post-process overrides are limited to reflection contribution; override-off paths inherit Framework full-screen processing.",
-      "sharedDerivedSettings": ""
+      "notes": "Six screen-space reflection traversals are available: Linear, Exponential, Stochastic, Adaptive Thickness, Glossy Blend and Hi-Z Conservative. Each retains its own reach, hit validation and tier-specific march/refinement ladder. Temporal accumulation uses fresh Framework motion publication and depth-rejected history validation. The seven-pass technique runs the conservative RTF prepass, estimate, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite and persistent reservoir store. Hi-Z Conservative is a direct-depth DDA and does not consume AO's min-depth pyramid. Reflections require visible scene depth and color, so geometry outside or hidden from the current frame cannot appear. Local post-process overrides are limited to reflection contribution; override-off paths inherit Framework full-screen processing. Optional Half/Quarter resolution applies only to the post-trace rough-reflection spatial filter. Ray marching, sharp reflection detail, receiver normals, reflected-hit UV metadata, the six-level Hi-Z pyramid, temporal reprojection and all persistent histories remain full resolution. Coarse filtered radiance is premultiplied by trace region/confidence coverage, reconstructed with depth-range and receiver-normal agreement, and unpremultiplied only when valid support exists; otherwise the original full-resolution filter runs.",
+      "sharedDerivedSettings": "",
+      "resolution": {
+        "control": "EFX_SSR_RoughResolution",
+        "options": [
+          "Full",
+          "Half",
+          "Quarter",
+          "Global"
+        ],
+        "default": "Global",
+        "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
+        "dimensions": "ceil division; minimum dimension 1",
+        "scaledComponent": "post-trace rough-reflection spatial filtering only",
+        "reconstruction": "Depth-range and receiver-normal-aware reconstruction of premultiplied radiance/coverage",
+        "fallback": "Original full-resolution spatial filter when coarse depth/normal/coverage support is insufficient",
+        "remainsFullResolution": [
+          "all six reflection ray-tracing implementations and per-pixel trace budgets",
+          "receiver normals and reflected-hit UV metadata",
+          "full-resolution six-level Hi-Z and conservative thickness/roughness prepass",
+          "trace confidence, source-space hit validation and temporal reprojection",
+          "persistent reflection and hit histories, USRR and final compositing"
+        ]
+      }
     },
     {
       "id": "EchelonFX_VirtualLights",

@@ -1913,7 +1913,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 6,
-          "lastPass": 12,
+          "lastPass": 14,
           "purpose": "Pooled current-frame RGBA16F reflection handoff: written by SSREstimate and read by the reflection-layer capture, history publication and hit-history store. All readers complete inside the Reflections technique; persistent cross-frame radiance is held in EchelonFX_ReflectionHistory."
         },
         {
@@ -1923,7 +1923,7 @@
           "format": "RG8",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 7,
+          "lastPass": 9,
           "purpose": "Pooled current-frame RG8 thickness/roughness payload. Written with Hi-Z mip 0, then sampled by the hierarchical trace and composite/USRR capture; no cross-frame reader exists."
         },
         {
@@ -1933,7 +1933,7 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 6,
-          "lastPass": 12,
+          "lastPass": 14,
           "purpose": "Pooled current-frame estimate MRT: RG stores receiver normals for spatial filtering/USRR and BA stores reflected-hit UV for source-space validation and hit-history publication. All readers complete inside the Reflections technique."
         },
         {
@@ -1943,7 +1943,7 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 12,
+          "lastPass": 14,
           "purpose": "Persistent frame-tagged Lighting-family reflection bus. The estimator reads previous-frame history at pass 6; current frame radiance/tag is published at pass 8; the final hit-history store validates that publication at pass 12. GI consumes the same shared bus later in the effect chain."
         },
         {
@@ -1952,8 +1952,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent USRR reservoir payload. Previous-frame candidate is read by USRRResolve at pass 9 and the resolved reservoir is stored at pass 11. Never pooled."
         },
         {
@@ -1962,8 +1962,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. Read at pass 9; updated at pass 11. Never pooled."
         },
         {
@@ -1972,8 +1972,8 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 9,
-          "lastPass": 11,
+          "firstPass": 11,
+          "lastPass": 13,
           "purpose": "Persistent octahedral receiver-normal history for USRR temporal/spatial compatibility. Read at pass 9; written at pass 11. Never pooled."
         },
         {
@@ -1983,7 +1983,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 12,
+          "lastPass": 14,
           "purpose": "Persistent full-resolution previous-frame reflected-source UV. Read by main temporal validation at pass 6 and USRR source validation at pass 9; written after both consumers at pass 12. Never pooled."
         },
         {
@@ -1995,7 +1995,7 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 13,
+          "lastPass": 15,
           "purpose": "Persistent 1x1 frame tag and epoch for the reflected-hit UV history. Read by temporal consumers at passes 6 and 9; refreshed at pass 13 after the UV store. Never pooled."
         },
         {
@@ -2057,6 +2057,46 @@
           "firstPass": 5,
           "lastPass": 6,
           "purpose": "32x-reduced R16F min-depth hierarchy. Written at pass 5 and sampled by the conservative trace at pass 6."
+        },
+        {
+          "name": "EFX_SSR_HalfRoughGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 9,
+          "purpose": "Half-resolution representative-depth guide: nearest depth R, representative pixel offset G/B and footprint depth range A."
+        },
+        {
+          "name": "EFX_SSR_HalfRoughRadiance",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 9,
+          "purpose": "Half-resolution rough-filter radiance, RGB coverage-premultiplied by trace region/confidence in A; ray tracing and hit metadata remain full resolution."
+        },
+        {
+          "name": "EFX_SSR_QuarterRoughGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 8,
+          "lastPass": 9,
+          "purpose": "Quarter-resolution representative-depth guide: nearest depth R, representative pixel offset G/B and footprint depth range A."
+        },
+        {
+          "name": "EFX_SSR_QuarterRoughRadiance",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 8,
+          "lastPass": 9,
+          "purpose": "Quarter-resolution rough-filter radiance, RGB coverage-premultiplied by trace region/confidence in A; ray tracing and hit metadata remain full resolution."
         }
       ],
       "qualityProfiles": {
@@ -2177,14 +2217,14 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "Six screen-space traversal implementations use distinct quality ladders. Performance, Balanced, Quality and Ultra set each implementation's march-step and hit-refinement budgets; Glossy Blend also selects its per-tier ray-increment factor. Adaptive Sampling can reduce march steps to its configured floor without changing the tier's refinement count. Global follows Framework Quality, with the Balanced kernel tier as the Framework-inactive fallback. The fourteen-pass chain builds a per-effect six-level min-depth hierarchy from the conservative thickness/roughness prepass, estimates reflections, captures the contribution layer, publishes the shared reflection history, resolves/composites/stores the USRR reservoir, then writes reflected-hit UV and a 1x1 frame/epoch tag after all temporal consumers have read the previous frame. The Hi-Z Conservative implementation uses the effect-owned hierarchy; it no longer depends on the AO effect's optional pyramid. Persistent frame-tagged histories remain unpooled; reduction pyramids and current-frame radiance, hit-normal and thickness/roughness handoffs are pooled scratch.",
+      "notes": "All six screen-space traversal implementations retain their original full-resolution ray estimate, receiver-normal and reflected-hit UV metadata, six-level Hi-Z hierarchy, confidence validation, temporal reprojection and persistent histories. The optional Rough Filter Resolution selector applies only after the full-resolution estimate and temporal resolve: rough-reflection spatially filtered radiance is generated at Full/Half/Quarter/Global fixed targets, then reconstructed using representative-depth, depth-range and receiver-normal guidance. Unsupported footprints fall back to the original full-resolution spatial filter. The two extra passes run after SSREstimate and before contribution/USRR capture; pooled guide/radiance scratch is accounted even when Full is selected. Sharp tracing, reflected-hit UVs, receiver normals, Hi-Z, source-history validation, frame/epoch metadata, USRR and final composition remain full resolution.",
       "budgetMiBByResolution": {
-        "640x480": 18,
-        "1280x720": 52,
-        "1920x1080": 110,
-        "2560x1440": 197,
-        "3840x2160": 436,
-        "7681x4321": 1692
+        "640x480": 20,
+        "1280x720": 57,
+        "1920x1080": 120,
+        "2560x1440": 215,
+        "3840x2160": 476,
+        "7681x4321": 1851
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
@@ -2496,20 +2536,21 @@
     },
     "effectLocalMultiResolution": {
       "examples": [
-        "EchelonFX_Bloom",
-        "EchelonFX_Diffusion",
-        "EchelonFX_AtrousDenoiser",
-        "EchelonFX_DepthOfField",
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
+        "EchelonFX_AtrousDenoiser",
+        "EchelonFX_Bloom",
+        "EchelonFX_DepthOfField",
+        "EchelonFX_Diffusion",
         "EchelonFX_GlobalIllumination",
-        "EchelonFX_VolumetricFog",
+        "EchelonFX_Reflections",
+        "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
-        "EchelonFX_VirtualLights"
+        "EchelonFX_VolumetricFog"
       ],
       "isHardwareMRS": false,
       "textureDimensionsRuntimeConfigurableByFxUniform": false,
-      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects with selectable internal estimator/source resolution predeclare Full/Half/Quarter targets and select the matching pass path. Current consumers: AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration. Dust Motes, Virtual Lights visibility/light cores/highlights and receiver-sensitive temporal resolve remain full resolution. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is effect-local multi-resolution rendering, not hardware VRS, renderer MRS or backbuffer DRS."
+      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize a target dynamically. Effects with selectable internal estimate/source/filter resolution predeclare Full/Half/Quarter targets and select the matching pass path. Current consumers: AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance, Virtual Lights radial shaft-source integration and Reflections rough-reflection spatial filtering. Dust Motes, Virtual Lights visibility/light cores/highlights, the complete SSR trace/Hi-Z/hit-metadata/temporal path and receiver-sensitive temporal resolve remain full resolution. Existing DOF and Adaptive Lens retain their independent fixed multi-resolution chains. This is effect-local multi-resolution rendering, not hardware VRS, renderer MRS or backbuffer DRS."
     },
     "rendererOrDisplayIntegrationRequired": [
       "hardware VRS",
@@ -2551,6 +2592,7 @@
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_Reflections",
         "EchelonFX_VirtualLights",
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog"
@@ -2569,7 +2611,7 @@
         "hardware VRS",
         "hardware/renderer MRS"
       ],
-      "notes": "Reduced-resolution estimate/source and representative-depth targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into their full-resolution handoff before receiver-sensitive resolve, histories, USRR and compositing. Virtual Lights keeps visibility marches, shaft receiver-depth shaping, light cores and highlights full resolution. Unsupported coarse footprints reevaluate the original full-resolution gather. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+      "notes": "Reduced-resolution estimate, filter and representative-depth targets are fixed-size pooled scratch declarations. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections keeps ray tracing, receiver normals, reflected-hit UV metadata, Hi-Z and the temporal path full resolution; only optional rough-reflection spatial-filter output can run Half/Quarter. Unsupported coarse footprints use the original full-resolution filter. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
     }
   }
 }

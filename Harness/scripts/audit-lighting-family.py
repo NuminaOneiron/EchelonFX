@@ -85,11 +85,13 @@ EFFECTS = {
         "passes": [
             "SSRThickness", "SSRHiZReduceMip1", "SSRHiZReduceMip2",
             "SSRHiZReduceMip3", "SSRHiZReduceMip4", "SSRHiZReduceMip5",
-            "SSREstimate", "SSRUSRRLayer", "SSRStoreHistory", "SSRUSRRResolve",
+            "SSREstimate", "SSRRoughFilterHalf", "SSRRoughFilterQuarter",
+            "SSRUSRRLayer", "SSRStoreHistory", "SSRUSRRResolve",
             "SSRUSRRComposite", "SSRUSRRStore", "SSRStoreHitHistory",
             "SSRStoreHitHistoryMeta",
         ],
         "selectors": {
+            "EFX_SSR_RoughResolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_SSR_Implementation": [
                 "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
                 "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
@@ -155,21 +157,25 @@ EXPECTED_GI_INTERVALS = {
 
 
 EXPECTED_SSR_INTERVALS = {
-    "EFX_SSR_Temporal": (6, 12),
-    "EFX_SSR_RTF": (0, 7),
-    "EFX_SSR_HitNormals": (6, 12),
-    "EFX_SSR_HitHistory": (6, 12),
-    "EFX_SSR_HitHistoryMeta": (6, 13),
+    "EFX_SSR_Temporal": (6, 14),
+    "EFX_SSR_RTF": (0, 9),
+    "EFX_SSR_HitNormals": (6, 14),
+    "EFX_SSR_HitHistory": (6, 14),
+    "EFX_SSR_HitHistoryMeta": (6, 15),
     "EFX_SSR_HiZMip0": (0, 6),
     "EFX_SSR_HiZMip1": (1, 6),
     "EFX_SSR_HiZMip2": (2, 6),
     "EFX_SSR_HiZMip3": (3, 6),
     "EFX_SSR_HiZMip4": (4, 6),
     "EFX_SSR_HiZMip5": (5, 6),
-    "EchelonFX_ReflectionHistory": (6, 12),
-    "EchelonFX_SSR_USRR_History": (9, 11),
-    "EchelonFX_SSR_USRR_HistoryMeta": (9, 11),
-    "EchelonFX_SSR_USRR_HistoryNormal": (9, 11),
+    "EFX_SSR_HalfRoughGuide": (7, 9),
+    "EFX_SSR_HalfRoughRadiance": (7, 9),
+    "EFX_SSR_QuarterRoughGuide": (8, 9),
+    "EFX_SSR_QuarterRoughRadiance": (8, 9),
+    "EchelonFX_ReflectionHistory": (6, 14),
+    "EchelonFX_SSR_USRR_History": (11, 13),
+    "EchelonFX_SSR_USRR_HistoryMeta": (11, 13),
+    "EchelonFX_SSR_USRR_HistoryNormal": (11, 13),
 }
 
 
@@ -243,7 +249,9 @@ EXPECTED_POOLING = {
                      "EchelonFX_AO_USRR_HistoryNormal"),
     },
     "EchelonFX_Reflections": {
-        "pooled": ("EFX_SSR_Temporal", "EFX_SSR_HitNormals", "EFX_SSR_RTF"),
+        "pooled": ("EFX_SSR_Temporal", "EFX_SSR_HitNormals", "EFX_SSR_RTF",
+                   "EFX_SSR_HalfRoughGuide", "EFX_SSR_HalfRoughRadiance",
+                   "EFX_SSR_QuarterRoughGuide", "EFX_SSR_QuarterRoughRadiance"),
         "unpooled": ("EchelonFX_ReflectionHistory", "EFX_SSR_HitHistory",
                      "EFX_SSR_HitHistoryMeta", "EchelonFX_SSR_USRR_History",
                      "EchelonFX_SSR_USRR_HistoryMeta",
@@ -752,6 +760,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
         check("EFX_CompositeMasked(" in code,
               f"{effect_id}: final output must use the shared region-masked compositor")
+        if effect_id == "EchelonFX_Reflections":
+            check(selector_items(code, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
+                  and "EFX_SSR_RoughFilterHalfPS" in code and "EFX_SSR_RoughFilterQuarterPS" in code,
+                  "Reflections must expose Half/Quarter rough-filter reconstruction")
+            check("EFX_SSR_BilateralUpsampleRough(" in code
+                  and "coarseFiltered.a > 1.0e-4" in code and "EFX_SSR_SpatialFilter(" in code,
+                  "Reflections must use depth/range/normal reconstruction with full-resolution fallback")
+            check("EFX_SSR_TraceStochastic(setup, noise)" in code
+                  and "EFX_SSR_TraceHiZConservative(setup, noise)" in code
+                  and "EFX_SSR_StoreHitHistoryPS" in code and "EFX_SSR_HiZMip5" in code,
+                  "Reflections ray tracing, hit metadata and Hi-Z must remain full resolution")
         if effect_id == "EchelonFX_VirtualLights":
             composite_start = code.find("void EFX_VL_CompositeBody(")
             composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""

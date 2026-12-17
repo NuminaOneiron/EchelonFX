@@ -84,6 +84,7 @@ methods.
 // ===========================================================================
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
@@ -176,6 +177,24 @@ sampler2D EFX_SSR_TemporalPoint { Texture = EFX_SSR_Temporal; AddressU = CLAMP; 
 
 texture2D EFX_SSR_HitNormals < pooled = true; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+
+/* Reduced rough-filter scratch; ray tracing, hit metadata and histories stay full resolution. */
+texture2D EFX_SSR_HalfRoughGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSR_HalfRoughGuidePoint
+{ Texture = EFX_SSR_HalfRoughGuide; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+texture2D EFX_SSR_HalfRoughRadiance < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSR_HalfRoughRadiancePoint
+{ Texture = EFX_SSR_HalfRoughRadiance; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+texture2D EFX_SSR_QuarterRoughGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSR_QuarterRoughGuidePoint
+{ Texture = EFX_SSR_QuarterRoughGuide; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+texture2D EFX_SSR_QuarterRoughRadiance < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSR_QuarterRoughRadiancePoint
+{ Texture = EFX_SSR_QuarterRoughRadiance; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 // RG stores receiver-normal octahedral data; BA stores current reflected-hit UV.
 
 // The conservative-DDA reference's RTF prepass target (its RTFTex): R = the
@@ -537,6 +556,18 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
         "Roughness alone (no filter and no cost at Roughness 0).\n"
         "";
 > = 0.0;
+
+uniform int EFX_SSR_RoughResolution <
+    ui_category = "Reflections"; ui_label = "Rough Filter Resolution"; ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the post-trace rough-reflection spatial filter.\n"
+        "Ray tracing, sharp detail, normals, hit UV metadata, Hi-Z and\n"
+        "all temporal histories remain full resolution. Half/Quarter\n"
+        "reconstruct filtered radiance with depth/range/normal guidance.\n"
+        "Global follows Framework Resolution; unsupported footprints\n"
+        "use the full-resolution filter.\n";
+> = 3;
 
 uniform int EFX_SSR_ConeTracing <
     ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
@@ -3481,6 +3512,123 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
 }
 
 // ===========================================================================
+
+float EFX_SSR_RoughFilterKernelPixels(float receiverDepth)
+{
+    const float boundary=EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation);
+    const float halfBoundary=max(boundary*0.5,1.0e-4);
+    const float depthWiden=1.0+3.0*saturate((receiverDepth-halfBoundary)/halfBoundary);
+    return clamp((2.5*EFX_SSR_Roughness+2.0*EFX_SSR_FilterRadius)*depthWiden,0.0,8.0);
+}
+float EFX_SSR_RoughFilterStrength()
+{
+    return saturate(0.25+0.75*saturate(EFX_SSR_Roughness*2.0));
+}
+int EFX_SSR_ResolveRoughResolution(bool frameworkActive)
+{
+    int frameworkResolution=0;
+    if(frameworkActive&&EFX_SSR_RoughResolution==EFX_KERNEL_RESOLUTION_GLOBAL)
+        frameworkResolution=(int)EFX_Kernel_Texel(8).y;
+    return EFX_Kernel_Resolution(EFX_SSR_RoughResolution,frameworkActive,frameworkResolution);
+}
+
+/* Reconstruct premultiplied filtered radiance with depth-range and receiver-normal guidance. */
+float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
+    sampler2D coarseRadiance,sampler2D coarseGuide,float2 coarseTexel,
+    float depthThreshold,float normalStop)
+{
+    const float2 p=uv/max(coarseTexel,EFX_EPSILON.xx)-0.5;
+    const float2 lo=floor(p),f=frac(p);
+    const float2 c=(lo+0.5)*coarseTexel;
+    const float2 u00=EFX_ClampUV(c),u10=EFX_ClampUV(c+float2(coarseTexel.x,0.0));
+    const float2 u01=EFX_ClampUV(c+float2(0.0,coarseTexel.y)),u11=EFX_ClampUV(c+coarseTexel);
+    const float4 c00=tex2Dlod(coarseRadiance,float4(u00,0.0,0.0));
+    const float4 c10=tex2Dlod(coarseRadiance,float4(u10,0.0,0.0));
+    const float4 c01=tex2Dlod(coarseRadiance,float4(u01,0.0,0.0));
+    const float4 c11=tex2Dlod(coarseRadiance,float4(u11,0.0,0.0));
+    const float4 g00=tex2Dlod(coarseGuide,float4(u00,0.0,0.0));
+    const float4 g10=tex2Dlod(coarseGuide,float4(u10,0.0,0.0));
+    const float4 g01=tex2Dlod(coarseGuide,float4(u01,0.0,0.0));
+    const float4 g11=tex2Dlod(coarseGuide,float4(u11,0.0,0.0));
+    float4 w=float4((1.0-f.x)*(1.0-f.y),f.x*(1.0-f.y),(1.0-f.x)*f.y,f.x*f.y);
+    const float threshold=max(depthThreshold,1.0e-4),depthScale=max(receiverDepth,0.05);
+    w*=float4(EFX_Upsample_DepthWeight(g00.r,receiverDepth,threshold),
+              EFX_Upsample_DepthWeight(g10.r,receiverDepth,threshold),
+              EFX_Upsample_DepthWeight(g01.r,receiverDepth,threshold),
+              EFX_Upsample_DepthWeight(g11.r,receiverDepth,threshold));
+    w*=exp2(-float4(g00.a,g10.a,g01.a,g11.a)/(depthScale*threshold));
+    if(normalStop>0.0)
+    {
+        const float2 centerOct=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(uv),0.0,0.0)).rg;
+        if(all(abs(centerOct)<=1.5))
+        {
+            const float3 centerNormal=EFX_RT_OctDecode(centerOct);
+            const float2 px=ReShade::PixelSize;
+            const float2 n00=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u00+g00.gb*px),0.0,0.0)).rg;
+            const float2 n10=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u10+g10.gb*px),0.0,0.0)).rg;
+            const float2 n01=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u01+g01.gb*px),0.0,0.0)).rg;
+            const float2 n11=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u11+g11.gb*px),0.0,0.0)).rg;
+            if(all(abs(n00)<=1.5))w.x*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n00))),normalStop);
+            if(all(abs(n10)<=1.5))w.y*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n10))),normalStop);
+            if(all(abs(n01)<=1.5))w.z*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n01))),normalStop);
+            if(all(abs(n11)<=1.5))w.w*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n11))),normalStop);
+        }
+    }
+    const float sum=w.x+w.y+w.z+w.w;
+    if(sum<1.0e-4)return float4(0.0,0.0,0.0,-1.0);
+    return (c00*w.x+c10*w.y+c01*w.z+c11*w.w)/sum;
+}
+float4 EFX_SSR_BuildRoughDepthGuide(float4 pos,float2 uv,bool quarter)
+{
+    const int footprint=quarter?4:2;
+    const float2 px=ReShade::PixelSize;
+    const int2 base=(int2)pos.xy*footprint;
+    float minimumDepth=1.0,maximumDepth=0.0;
+    float2 representativeOffset=0.0.xx;
+    [unroll]for(int y=0;y<4;++y)
+    {
+        [unroll]for(int x=0;x<4;++x)
+        {
+            if(x<footprint&&y<footprint)
+            {
+                const int2 pixel=min(base+int2(x,y),int2(BUFFER_WIDTH-1,BUFFER_HEIGHT-1));
+                const float2 sampleUV=EFX_ClampUV((float2(pixel)+0.5)*px);
+                const float d=EFX_SampleDepth(sampleUV);
+                maximumDepth=max(maximumDepth,d);
+                if(d<minimumDepth){minimumDepth=d;representativeOffset=(sampleUV-uv)/px;}
+            }
+        }
+    }
+    return float4(minimumDepth,representativeOffset,max(maximumDepth-minimumDepth,0.0));
+}
+void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
+    out float4 guideOut:SV_Target0,out float4 radianceOut:SV_Target1,bool quarter)
+{
+    const int requested=quarter?EFX_KERNEL_RESOLUTION_QUARTER:EFX_KERNEL_RESOLUTION_HALF;
+    const float4 fw0=EFX_Kernel_Texel(0),fw2=EFX_Kernel_Texel(2);
+    const bool fwActive=EFX_Kernel_FrameworkActive(fw0,EFX_SSR_FrameCount);
+    const int debugMode=EFX_Kernel_Debug(EFX_SSR_Debug,fwActive,(int)fw2.a);
+    if(EFX_SSR_ResolveRoughResolution(fwActive)!=requested||debugMode!=0
+       ||EFX_SSR_Strength<=0.0||EFX_SSR_Intensity<=0.0)
+    {guideOut=float4(1.0,0.0,0.0,1.0);radianceOut=0.0.xxxx;return;}
+    guideOut=EFX_SSR_BuildRoughDepthGuide(pos,uv,quarter);
+    const float2 sampleUV=EFX_ClampUV(uv+guideOut.gb*ReShade::PixelSize);
+    const float4 source=tex2Dlod(EFX_SSR_TemporalPoint,float4(sampleUV,0.0,0.0));
+    if(source.a<=1.0e-5){radianceOut=0.0.xxxx;return;}
+    const float receiverDepth=EFX_SampleDepth(sampleUV);
+    const float kernelPixels=EFX_SSR_RoughFilterKernelPixels(receiverDepth);
+    if(kernelPixels<=0.4){radianceOut=0.0.xxxx;return;}
+    const float3 filtered=EFX_SSR_SpatialFilter(sampleUV,source.rgb,EFX_SSR_TemporalPoint,
+        receiverDepth,kernelPixels,EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter);
+    radianceOut=float4(filtered*source.a,source.a);
+}
+void EFX_SSR_RoughFilterHalfPS(float4 pos:SV_Position,float2 uv:TEXCOORD,
+    out float4 guideOut:SV_Target0,out float4 radianceOut:SV_Target1)
+{EFX_SSR_RoughFilterEstimatePS(pos,uv,guideOut,radianceOut,false);}
+void EFX_SSR_RoughFilterQuarterPS(float4 pos:SV_Position,float2 uv:TEXCOORD,
+    out float4 guideOut:SV_Target0,out float4 radianceOut:SV_Target1)
+{EFX_SSR_RoughFilterEstimatePS(pos,uv,guideOut,radianceOut,true);}
+
 // Composite pass: Fresnel (per-implementation F0) + Intensity + conservation
 // blend, routed through EFX_CompositeMasked with Strength as the opacity.
 // ===========================================================================
@@ -3532,13 +3680,28 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
         // jump more pixels per camera delta. Widen the kernel with receiver
         // depth so distant reflections get spatially stabilized without
         // forcing the user to raise Roughness or FilterRadius globally.
-        float depthWiden = 1.0 + 3.0 * saturate((depth - EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation) * 0.5) / (EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation) * 0.5));
-        float kernelPixels = clamp((2.5 * EFX_SSR_Roughness + 2.0 * EFX_SSR_FilterRadius) * depthWiden, 0.0, 8.0);
+        const float kernelPixels = EFX_SSR_RoughFilterKernelPixels(depth);
         if (kernelPixels > 0.4)
         {
-            float filterBlend = saturate(0.25 + 0.75 * saturate(EFX_SSR_Roughness * 2.0));
-            payload = EFX_SSR_SpatialFilter(uv, payload, EFX_SSR_TemporalPoint, depth,
-                                            kernelPixels, filterBlend, EFX_SSR_NormalAwareFilter);
+            float4 coarseFiltered=float4(0.0,0.0,0.0,-1.0);
+            const int roughResolution=EFX_SSR_ResolveRoughResolution(EFX_FWActive);
+            if(debugMode==0&&roughResolution==EFX_KERNEL_RESOLUTION_HALF)
+            {
+                const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+1)/2,(BUFFER_HEIGHT+1)/2));
+                coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
+                    EFX_SSR_HalfRoughRadiancePoint,EFX_SSR_HalfRoughGuidePoint,
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
+            }
+            else if(debugMode==0&&roughResolution==EFX_KERNEL_RESOLUTION_QUARTER)
+            {
+                const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+3)/4,(BUFFER_HEIGHT+3)/4));
+                coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
+                    EFX_SSR_QuarterRoughRadiancePoint,EFX_SSR_QuarterRoughGuidePoint,
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
+            }
+            if(coarseFiltered.a>1.0e-4)payload=coarseFiltered.rgb/coarseFiltered.a;
+            else payload=EFX_SSR_SpatialFilter(uv,payload,EFX_SSR_TemporalPoint,depth,
+                kernelPixels,EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter);
         }
         if (dot(payload, payload) > 0.0)
         {
@@ -3973,6 +4136,20 @@ technique EchelonFX_Reflections <
     pass SSRHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip4PS; RenderTarget = EFX_SSR_HiZMip4; }
     pass SSRHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip5PS; RenderTarget = EFX_SSR_HiZMip5; }
     pass SSREstimate     { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimatePS;  RenderTarget0 = EFX_SSR_Temporal; RenderTarget1 = EFX_SSR_HitNormals; }
+    pass SSRRoughFilterHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_SSR_RoughFilterHalfPS;
+        RenderTarget0 = EFX_SSR_HalfRoughGuide;
+        RenderTarget1 = EFX_SSR_HalfRoughRadiance;
+    }
+    pass SSRRoughFilterQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_SSR_RoughFilterQuarterPS;
+        RenderTarget0 = EFX_SSR_QuarterRoughGuide;
+        RenderTarget1 = EFX_SSR_QuarterRoughRadiance;
+    }
     pass SSRUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_SSR_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
     pass SSRStoreHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StorePS;      RenderTarget = EchelonFX_ReflectionHistory; }
 
