@@ -1102,6 +1102,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if "RT" in spec["overrides"]:
             check("EFX_Kernel_RTState(" + prefix + "OverrideRT" in code,
                   f"{name}: Ray Tracing must resolve local or Framework state")
+        if name in {"VolumetricFog", "VolumetricDust"}:
+            check(
+                f"const bool rtControlsNeeded = !{prefix}OverrideRT && EFX_FWActive;" in code
+                and f"const bool frameworkFovNeeded = EFX_FWActive && {prefix}FOVSource == 0;" in code
+                and "float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)" in code
+                and "float4 EFX_FW8RT = rtControlsNeeded ?" in code
+                and f"EFX_{'Fog' if name == 'VolumetricFog' else 'Dust'}_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z" in code,
+                f"{name}: Framework FOV inheritance must remain available when local RT override is enabled",
+            )
         if "AS" in spec["overrides"]:
             check("EFX_Kernel_AdaptiveSamplingState(" + prefix + "OverrideAS" in code,
                   f"{name}: Adaptive Sampling must resolve local or Framework state")
