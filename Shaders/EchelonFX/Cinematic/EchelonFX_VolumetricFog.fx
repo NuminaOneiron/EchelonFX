@@ -926,7 +926,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float4 EFX_FW8RT = rtControlsNeeded ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_Fog_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT,
                                                          EFX_Fog_RTRayLength,
-                                                         EFX_Fog_FieldOfView, EFX_Fog_RTJitterPattern);
+                                                         EFX_Fog_RTJitterPattern);
     float4 EFX_FW9AS = 0.0.xxxx;
     // The global minimum-budget floor is consumed only by Frame-Time Guard
     // and Hybrid Adaptive. Local override and fixed/depth-edge policies do
