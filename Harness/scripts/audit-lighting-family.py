@@ -944,6 +944,36 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(stable_mapping(source, function_name) == expected,
                   f"{effect_id}: {function_name} no longer maps UI choices to stable estimator IDs")
 
+    # RT parameters and camera FOV are independent Framework dependencies.
+    # When a local RT override is active, texels 7/8 must not be fetched merely
+    # for RT state; texel 7 remains necessary only when FOV Source inherits the
+    # Framework. This preserves projection while avoiding redundant reads.
+    ao_code = re.sub(r"\\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", "")))
+    gi_code = re.sub(r"\\s+", " ", strip_comments(sources.get("EchelonFX_GlobalIllumination", "")))
+    check(
+        "if (frameworkActive && !EFX_AO_OverrideRT)" in ao_code
+        and "const bool rtControlsNeeded = EFX_FWActive && !EFX_AO_OverrideRT;" in ao_code
+        and ao_code.count("const bool rtControlsNeeded = EFX_FWActive && !EFX_AO_OverrideRT;") == 3,
+        "Ambient Occlusion must skip Framework RT-state reads under local override in its Hi-Z probe, composite and store paths",
+    )
+    check(
+        "const bool frameworkFovNeeded = EFX_FWActive && EFX_AO_FOVSource == 0;" in ao_code
+        and "const float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)" in ao_code
+        and "const float4 EFX_FW8RT = rtControlsNeeded" in ao_code
+        and "const float4 EFX_FW7RT = (EFX_FWActive && EFX_AO_FOVSource == 0)" in ao_code
+        and "const float4 fw7 = (frameworkActive && EFX_AO_FOVSource == 0)" in ao_code,
+        "Ambient Occlusion must fetch Framework FOV independently, only for FOV Source=Framework",
+    )
+    check(
+        "const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;" in gi_code
+        and gi_code.count("const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;") == 3
+        and "const bool frameworkFovNeeded = EFX_FWActive && EFX_SSGI_FOVSource == 0;" in gi_code
+        and "const float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)" in gi_code
+        and "const float4 EFX_FW8RT = rtControlsNeeded" in gi_code
+        and "const float4 fw7 = (frameworkActive && EFX_SSGI_FOVSource == 0)" in gi_code,
+        "Global Illumination must separate Framework RT and FOV dependencies across estimator, composite, store and USRR normal paths",
+    )
+
     # The Framework owns the full-screen defaults inherited by the local
     # override resolvers. Keep its publication/capture/post-process sequence
     # deterministic so each global system runs once before Lighting consumers.
