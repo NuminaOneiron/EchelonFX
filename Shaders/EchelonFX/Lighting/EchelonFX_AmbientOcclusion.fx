@@ -203,28 +203,28 @@ sampler2D EFX_AO_SmoothedNormalsPoint
 // radius: min(0.06 / 0.5, 0.12) * 0.15 = 0.018 screen units at depth 0.5.
 static const float EFX_AO_RadiusScaleFactor = 0.15;
 
-uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Short-Range Contact AO\0Depth-Bilateral AO\0Multi-Radius SSAO\0Ground-Truth GTAO\0HBAO+\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0"; ui_tooltip =
+uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Compact SSAO\0Horizon-Weighted SSAO\0Multi-Radius SSAO\0Depth-Bilateral AO\0Short-Range Contact AO\0Ground-Truth GTAO\0Thickness-Aware Bitmask GTAO\0Solid-Angle GTAO\0Multi-Layer GTAO\0HBAO+\0"; ui_tooltip =
         "Selects the screen-space ambient-occlusion estimator.\n"
-        "Options progress from compact SSAO to horizon-based,\n"
-        "thickness-aware, solid-angle and multi-layer GTAO methods.\n"
+        "Options progress from compact and horizon-based SSAO to\n"
+        "multi-radius, depth-aware and higher-order GTAO methods.\n"
         "Ray-traced estimators are selected in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
-// Translate the ranked UI selection to the original shader implementation ID.
+// Keep the UI order aligned with the stable estimator IDs and the catalog.
 int EFX_AO_Implementation_Stable()
 {
     const int selected = EFX_AO_Implementation;
     switch (selected)
     {
-        case 0: return 0;
-        case 1: return 1;
-        case 2: return 4;
-        case 3: return 3;
-        case 4: return 2;
-        case 5: return 5;
-        case 6: return 9;
-        case 7: return 6;
-        case 8: return 7;
-        case 9: return 8;
+        case 0: return 0; // Compact SSAO
+        case 1: return 1; // Horizon-Weighted SSAO
+        case 2: return 2; // Multi-Radius SSAO
+        case 3: return 3; // Depth-Bilateral AO
+        case 4: return 4; // Short-Range Contact AO
+        case 5: return 5; // Ground-Truth GTAO
+        case 6: return 6; // Thickness-Aware Bitmask GTAO
+        case 7: return 7; // Solid-Angle GTAO
+        case 8: return 8; // Multi-Layer GTAO
+        case 9: return 9; // HBAO+
         default: return selected;
     }
 }
