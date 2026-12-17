@@ -2684,7 +2684,8 @@ int EFX_AO_ResolvedResolution()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
-    const float4 fw8 = EFX_Kernel_Texel(8);
+    const float4 fw8 = (frameworkActive && EFX_AO_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     return EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y);
 }
 
