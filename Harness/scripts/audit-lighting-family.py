@@ -852,8 +852,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             signature_start = code.find("void EFX_VL_EvaluateLight(")
             signature_end = code.find(")", signature_start)
-            call_start = code.find("EFX_VL_EvaluateLight(\\n", code.find("void EFX_VL_CompositeBody("))
-            call_end = code.find("\\n        );", call_start)
+            call_start = code.find("EFX_VL_EvaluateLight(\n", code.find("void EFX_VL_CompositeBody("))
+            call_end = code.find("\n        );", call_start)
             signature = code[signature_start:signature_end]
             call = code[call_start:call_end] if call_start >= 0 and call_end >= 0 else ""
             check(

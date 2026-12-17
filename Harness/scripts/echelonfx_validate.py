@@ -3292,8 +3292,8 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_VirtualLights":
             signature_start = src.find("void EFX_VL_EvaluateLight(")
             signature_end = src.find(")", signature_start)
-            call_start = src.find("EFX_VL_EvaluateLight(\\n", src.find("void EFX_VL_CompositeBody("))
-            call_end = src.find("\\n        );", call_start)
+            call_start = src.find("EFX_VL_EvaluateLight(\n", src.find("void EFX_VL_CompositeBody("))
+            call_end = src.find("\n        );", call_start)
             signature = src[signature_start:signature_end]
             call = src[call_start:call_end] if call_start >= 0 and call_end >= 0 else ""
             check(
