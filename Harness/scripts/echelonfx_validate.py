@@ -2974,7 +2974,7 @@ def validate(root: Path) -> dict[str, Any]:
           "the local scoped Debanding & Dithering path, including diagnostic views, must bypass zero-contribution pixels before sampling and blend partial output only inside the active region")
     for helper in ("float4 EFX_Kernel_Texel(int index)", "bool EFX_Kernel_Active(float4 texel0)", "bool EFX_Kernel_DepthValid(float4 texel1, bool frameworkActive)", "bool EFX_Kernel_DebugSplitLeft(float4 texel3, bool frameworkActive)", "float EFX_Kernel_PickF(bool useLocal, float localValue, bool frameworkActive, float globalValue, float fallback)", "int EFX_Kernel_PickI(bool useLocal, int localValue, bool frameworkActive, int globalValue, int fallback)", "int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)", "int EFX_Kernel_Debug(int localDebug, bool frameworkActive, int globalDebug)", "struct EFX_DepthState", "EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float localNear, float localFar,", "float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)", "float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)", "float4 EFX_DebugOutput(float4 sourceColor, float4 rawColor, float4 finalColor, int debugMode, float3 diagnostic,"):
         check(helper in kernel_source, f"framework resolution helper missing from the kernel header: {helper!r}")
-    check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must let the framework's variation verdict stand alone when the framework runs (the legacy per-effect bufready_depth source was silently dropped in ReShade 5.0 and stays false on 5.0+, so a hard AND would silently disable every depth-dependent feature on modern ReShade; localDepthReady remains the 4.x framework-off fallback)")
+    check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must use the Framework variation verdict when active, while retaining localDepthReady for the Framework-off fallback")
     check("state.baseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : EFX_KERNEL_DEPTH_BASELINE;" in kernel_source, "the shared depth-state resolver must fetch the framework-only depth-buffer baseline from texel 6 (gated by the framework-active check; the split-screen side uses the same internal-fetch precedent for texel 3)")
     check("if (!state.usable) return p;" in kernel_source and "if (state.baseline <= 0.0 && state.layer <= 0) return p;" in kernel_source, "the shared depth gate must collapse to full screen when depth is unusable, and skip the depth fetch when the baseline is 0 AND the Full Screen preset is selected (the standard whole-depth behavior at baseline 0)")
     check("range.x = min(max(range.x, state.baseline), range.y);" in kernel_source, "the shared depth gate must floor the resolved near boundary at the depth-buffer baseline (clamped back to the far edge so a baseline beyond the preset's far edge empties the band instead of re-normalizing the inverted pair) so depth-buffer effects do not apply to UI elements below the threshold")
@@ -4302,23 +4302,13 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the pyramid (seed match) and quantized (zero-offset match) implementations must honor the Adaptive-search early-out through the shared bound, like the Nine-Point candidates")
             # CORE-NEW-1 regression pin (round 12 revision): the depth-history
             # store gates on the framework's degenerate-depth verdict (texel
-            # 1.y, the 24-probe variation scan) alone. ReShade silently
-            # dropped the legacy bufready_depth source string in 5.0; the
-            # per-effect *_DepthAvailable uniform that reads it stays false
-            # on 5.0+, so a hard AND on EFX_Framework_DepthReady would disable
-            # the depth history (and every depth-dependent motion feature)
-            # on modern ReShade. The variation scan samples the always-bound
-            # DepthBufferTex directly and subsumes both the availability
-            # check (a bound-but-empty plane has zero variation) and the
-            # degenerate-content check, so it is the single reliable gate.
-            # A bound-but-constant depth buffer (cinematics, menus, loading
-            # screens) still must NOT poison the depth history: at the next
-            # frame, when real depth returns, MatchCost would activate the
-            # depth term against the constant (previousDepth.r > 0 passes),
-            # produce a large depthDelta, contribute 0.35 to the cost and
-            # zero out confidence for one frame on the cinematic->gameplay
-            # transition - the zero-variation rejection the scan now applies
-            # prevents that.
+            # The Framework's texel 1.y depth scan is authoritative for depth-
+            # history writes when Framework is active. Per-effect bufready_depth
+            # uniforms remain available for the Framework-off fallback, but
+            # source availability alone cannot establish useful depth content.
+            # A bound-but-constant depth plane must also be rejected; otherwise
+            # stale values can create a large temporal depth mismatch when
+            # valid depth returns and suppress confidence for a frame.
             check("if (EFX_Kernel_Texel(1).y > 0.5)" in src
                   and "EFX_Framework_DepthReady && EFX_Kernel_Texel(1).y" not in src,
                   f"{eid}: the depth-history store (MotionStoreDepthPixel) must gate on the framework's variation verdict (texel 1.y) alone, not the legacy bufready_depth source (dropped in ReShade 5.0), so cinematics do not poison the depth history and depth works on ReShade 5.0+")
