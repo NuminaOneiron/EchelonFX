@@ -1169,7 +1169,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     // Invalid hand-edited selector values degrade to camera-relative View Space.
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
@@ -2325,7 +2325,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int blendMode = EFX_Kernel_PickI(EFX_SSGI_OverrideBlend, EFX_SSGI_Blend, EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
@@ -2530,7 +2530,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const float4 EFX_FW8RT = rtControlsNeeded
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
-    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_FieldOfView, EFX_SSGI_RTJitterPattern);
+    const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
