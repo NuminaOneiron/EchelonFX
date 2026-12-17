@@ -428,12 +428,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 }
 
 // Local film-grain application for the per-effect Override Film Grain contract.
-// Returns the grain delta to add to the effect's raw layer; exactly zero when
-// the override is off (the framework's own full-screen FilmGrain pass already
-// covers the frame - a second global application would double the grain), when
-// an effect-specific diagnostic view (6 and above) is selected, or when the
-// resolved
-// implementation/amount is inert (EFX_Grain_Apply bypasses before any hash).
+// Returns the grain delta for the effect's raw layer. It is zero when the
+// override is off (the Framework already applies grain full-screen), an
+// effect-specific diagnostic view is selected, or the resolved implementation
+// or amount is inactive. EFX_Grain_Apply bypasses inactive synthesis.
 // The delta is scaled by the effect's presence factor so the local grain rides
 // exactly the areas where the effect actively contributes.
 float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float2 pixelPos,
