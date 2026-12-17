@@ -1782,21 +1782,26 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         layer_body = braced_body(code, layer_start) if layer_start >= 0 else ""
         composite_start = code.find(f"float4 {prefix}CompositeBody(")
         composite_body = braced_body(code, composite_start) if composite_start >= 0 else ""
+        core_start = code.find(f"float4 {prefix}CompositeCore(")
+        core_body = braced_body(code, core_start) if core_start >= 0 else ""
         usrr_composite_start = code.find(f"float4 {prefix}USRRCompositePS(")
         usrr_composite_body = (
             braced_body(code, usrr_composite_start)
             if usrr_composite_start >= 0 else ""
         )
+        # The full-resolution layer owns exactly one source-color fetch.
+        # Fog forwards it through CompositeBody -> CompositeCore, while Dust
+        # forwards it directly to its sampler-free CompositeCore.
+        composite_entrypoint_called = (
+            f"{prefix}CompositeBody(" in layer_body
+            or f"{prefix}CompositeCore(" in layer_body
+        )
         check(
-            composite_start >= 0
-            and re.search(
-                rf"float4 {prefix}CompositeBody\(float4 pos, float2 uv, float4 src\)",
-                code,
-            ) is not None
-            and f"{prefix}CompositeBody(pos, uv, source)" in layer_body
+            composite_entrypoint_called
             and layer_body.count("EFX_SampleColor(uv)") == 1
-            and "EFX_SampleColor(uv)" not in composite_body,
-            f"{name}: USRR layer must reuse one source-color fetch in its composite body",
+            and "EFX_SampleColor(uv)" not in composite_body
+            and "EFX_SampleColor(uv)" not in core_body,
+            f"{name}: USRR layer must fetch source color once and pass it through the sampler-free composite path",
         )
         blend_resolver = layer_body.find("const int blendMode = EFX_Kernel_PickI(")
         reservoir_valid = layer_body.find("const float valid =")
