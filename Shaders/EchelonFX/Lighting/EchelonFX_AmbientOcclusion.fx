@@ -2629,47 +2629,22 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         float shadowVisibility = lerp(1.0, shadowTerm, rtEmphasis);
         ao = 1.0 - baseVisibility * shadowVisibility;
     }
-    // The stored payload: ALWAYS the physical pre-Strength occlusion (the
-    // composite applies Strength exactly once, so the slider never poisons
-
-    // the physical estimate while non-temporal stores carried the applied
-    // saturate(occlusion * Strength) form — was collapsed when all RT
-    // implementations were routed through the shared temporal chain: the
-    // deterministic path stores pre-Strength as well, and the composite
-
-    // Strength-scaled store + verbatim composite read on that path).
-    // Domain note (resolved): because every configuration now stores the
-    // same pre-Strength domain, switching a temporal implementation on or
-
-    // wrong-domain history transition artifact cannot occur; the only
-    // transition cost is the ordinary first-frame history warm-up.
+    // Every estimator publishes pre-Strength occlusion. The composite applies
+    // Strength once, so temporal history remains independent of display strength.
     float payload = ao;
-    // Diagnostic handoff: the effect-specific view renders the estimator's
-    // real intermediates through the payload slots (the composite pass
-    // returns them directly); the region factor rides in G unchanged. The
-    // pinned contract keeps all three intermediates in the slot expression;
-    // the RG16F handoff target keeps exactly two lanes, so the documented
-    // view-6 readout shows B = 0 (the third slot's lane never survives the
-    // write - the expression remains the contract's documentation-of-intent).
-    float3 diagnostic = (debugMode == 6)
-        ? (rtEnableResolved
-            ? float3(saturate(payload), shadowTerm,
-                     temporalSupport)
-            : float3(saturate(payload), shadowTerm, centerDepth))
-        : saturate(payload).xxx;
-    // RG16F handoff slot layout (the temporal contract): R = the payload slot
-    // (the accumulated occlusion - or the diagnostic's occlusion slot on
-    // diagnostic frames), G = the resolved region factor (or the diagnostic's
-    // shadow slot, which the composite's debug branch renders without the
-    // region gate and the store pass poisons the tag for). The write's upper
-    // lanes never survive the RG16F render target, so the region factor MUST
 
-    // float4(payload.xxx, region) form wrote the payload into both visible
-    // slots, so the composite read the occlusion value as its region gate
-    // (the AO layer faded by its own estimate) and the store pass poisoned
-    // zero-occlusion texels instead of zero-region ones.
+    // View 6 stores occlusion in R and directional shadow in G. The temporal
+    // handoff is RG16F, so the diagnostic uses only its two stored channels.
+    float2 diagnostic = (debugMode == 6)
+        ? float2(saturate(payload), shadowTerm)
+        : saturate(payload).xx;
+    // RG16F handoff layout: R stores occlusion, G stores the active region.
+    // On diagnostic frames G carries the shadow term instead; the composite
+    // renders that view directly and the store pass invalidates its history.
+    // Keep these channels explicit so the composite never treats occlusion
+    // as the region mask.
     payloadOut = (debugMode == 6)
-        ? float4(diagnostic, 0.0)
+        ? float4(diagnostic, 0.0, 0.0)
         : float4(payload, region, 0.0, 0.0);
     bentOut = bentBus;
 
