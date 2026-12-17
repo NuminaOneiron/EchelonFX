@@ -28,6 +28,7 @@ scattering.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
@@ -64,6 +65,29 @@ sampler2D EFX_Fog_USRR_HistoryMetaPoint
     MagFilter = POINT; MinFilter = POINT;
 };
 
+/*
+ * Reduced-resolution physical fog layers. RGB stores resolved scattering
+ * color and A stores opacity (1 - transmittance). Receiver validation,
+ * regional composition, local post-processing and persistent histories
+ * remain full resolution.
+ */
+texture2D EFX_Fog_HalfDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_Fog_HalfDepthGuidePoint
+{ Texture = EFX_Fog_HalfDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Fog_QuarterDepthGuide < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_Fog_QuarterDepthGuidePoint
+{ Texture = EFX_Fog_QuarterDepthGuide; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Fog_HalfLayer < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_Fog_HalfLayerPoint
+{ Texture = EFX_Fog_HalfLayer; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+texture2D EFX_Fog_QuarterLayer < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_Fog_QuarterLayerPoint
+{ Texture = EFX_Fog_QuarterLayer; AddressU = CLAMP; AddressV = CLAMP; MagFilter = POINT; MinFilter = POINT; };
+
 
 
 // ---------------------------------------------------------------------------
@@ -86,6 +110,19 @@ uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Qualit
         "budgets through the same ladder (rays 2/2/3/4, steps\n"
         "3/4/6/8). Global follows Framework Quality.\n"
         ""; > = 1;
+
+uniform int EFX_Fog_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Internal Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the physical fog scattering/transmittance estimate.\n"
+        "Half and Quarter reduce only the volumetric estimation grid.\n"
+        "Depth validation, regional composition and temporal histories\n"
+        "remain full resolution. Global follows Framework Resolution.\n";
+    ui_category_closed = 1;
+> = 3;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Depth-shaped scattering glow: the fog's luminous\n"
@@ -832,8 +869,10 @@ void EFX_Fog_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_Fog_FieldOfViewAxis, tanV, tanH);
 }
 
-float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
+float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src, bool allowCoarse, bool physicalOnly, out float4 physicalLayerOut)
 {
+    // Every early exit publishes a neutral physical layer.
+    physicalLayerOut = float4(src.rgb, 0.0);
 
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
@@ -920,6 +959,54 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
         return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound,
                                depthState.cull, depthState.usable);
+    }
+
+    // Reconstruct only the physical scattering/transmittance layer. Receiver
+    // depth, regional gating, blend opacity and temporal contribution
+    // publication remain full resolution.
+    if (allowCoarse && debugMode == 0 && blendMode == 0
+        && !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD)
+    {
+        const float4 fw8Resolution = EFX_Kernel_Texel(8);
+        const int resolvedResolution = EFX_Kernel_Resolution(
+            EFX_Fog_Resolution, EFX_FWActive, (int)fw8Resolution.y);
+        if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF
+            || resolvedResolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        {
+            const float receiverDepth = EFX_SampleDepth(uv);
+            float4 coarseLayer;
+            if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
+            {
+                const float2 coarseTexel = rcp(float2(
+                    (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+                coarseLayer = EFX_BilateralUpsampleRGBA(
+                    uv, receiverDepth, EFX_Fog_HalfLayerPoint,
+                    EFX_Fog_HalfDepthGuidePoint, coarseTexel, 0.02);
+            }
+            else
+            {
+                const float2 coarseTexel = rcp(float2(
+                    (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+                coarseLayer = EFX_BilateralUpsampleRGBA(
+                    uv, receiverDepth, EFX_Fog_QuarterLayerPoint,
+                    EFX_Fog_QuarterDepthGuidePoint, coarseTexel, 0.02);
+            }
+            // Unsupported coarse footprints rerun the original full-res body.
+            if (coarseLayer.a >= 0.0)
+            {
+                physicalLayerOut = coarseLayer;
+                const float3 fogColor = max(coarseLayer.rgb, 0.0.xxx);
+                const float fogOpacity = saturate(coarseLayer.a * saturate(EFX_Fog_Strength));
+                const float4 rawFog = float4(lerp(src.rgb, fogColor, fogOpacity), src.a);
+                const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
+                const float4 finalColor = EFX_CompositeMasked(
+                    src, rawFog, blendMode, opacity, region, 0.0.xxx);
+                return EFX_DebugOutput(
+                    src, rawFog, finalColor, debugMode, 0.0.xxx, uv, EFX_FWActive,
+                    depthState.layer, depthState.nearBound, depthState.farBound,
+                    depthState.cull, depthState.usable);
+            }
+        }
     }
 
     const float strength = saturate(EFX_Fog_Strength);
@@ -1586,6 +1673,12 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
     // once alongside the rest of the fog color.
     fogColor = saturate(fogColor + EFX_Fog_PulseColor * pulseBright);
 
+    // RGB is physical scattering; A is opacity (one minus transmittance).
+    // Publish before regional blending and post-processing.
+    physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount));
+    if (physicalOnly)
+        return physicalLayerOut;
+
     // -------------------------------------------------------------------------
     // Composite through the shared systems (identical contract for every
     // implementation): region gate, artistic blending, DD stage, debug routing.
@@ -1651,10 +1744,110 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src)
 }
 
 
+// ---------------------------------------------------------------------------
+// Resolution selection and representative-depth guides.
+// ---------------------------------------------------------------------------
+int EFX_Fog_ResolvedResolution()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+    const float4 fw8 = EFX_Kernel_Texel(8);
+    return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, (int)fw8.y);
+}
+bool EFX_Fog_CoarsePathAllowed()
+{
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
+    const int blendMode = EFX_Kernel_PickI(EFX_Fog_OverrideBlend, EFX_Fog_Blend,
+                                            frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+    return debugMode == 0 && blendMode == 0
+        && !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD
+        && EFX_Fog_Strength > 0.0 && EFX_Fog_Density > 0.0;
+}
+float4 EFX_Fog_BuildDepthGuideHalf(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 2;
+    float minimumDepth = 1.0, maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 2; ++y)
+    {
+        [unroll] for (int x = 0; x < 2; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
+float4 EFX_Fog_BuildDepthGuideQuarter(float4 pos, float2 uv)
+{
+    const float2 px = ReShade::PixelSize;
+    const int2 sourceBase = (int2)pos.xy * 4;
+    float minimumDepth = 1.0, maximumDepth = 0.0;
+    float2 representativeOffset = 0.0.xx;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            const int2 sourcePixel = min(sourceBase + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+            const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+            const float depth = EFX_SampleDepth(sampleUV);
+            maximumDepth = max(maximumDepth, depth);
+            if (depth < minimumDepth)
+            {
+                minimumDepth = depth;
+                representativeOffset = (sampleUV - uv) / px;
+            }
+        }
+    }
+    return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+}
+void EFX_Fog_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                            out float4 guideOut : SV_Target0, out float4 layerOut : SV_Target1)
+{
+    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF || !EFX_Fog_CoarsePathAllowed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
+    }
+    guideOut = EFX_Fog_BuildDepthGuideHalf(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    const float4 source = EFX_SampleColor(sampleUV);
+    float4 physicalLayer;
+    EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer);
+    layerOut = physicalLayer;
+}
+void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                              out float4 guideOut : SV_Target0, out float4 layerOut : SV_Target1)
+{
+    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER || !EFX_Fog_CoarsePathAllowed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
+    }
+    guideOut = EFX_Fog_BuildDepthGuideQuarter(pos, uv);
+    const float2 sampleUV = EFX_ClampUV(uv + guideOut.gb * ReShade::PixelSize);
+    const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
+    const float4 source = EFX_SampleColor(sampleUV);
+    float4 physicalLayer;
+    EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer);
+    layerOut = physicalLayer;
+}
+
 float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     const float4 source = EFX_SampleColor(uv);
-    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source);
+    float4 physicalLayer;
+    const float4 finalEffect = EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer);
     const float3 contribution = finalEffect.rgb - source.rgb;
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
@@ -1874,9 +2067,23 @@ technique EchelonFX_VolumetricFog <
         "model. Ray-traced scattering is a separate additive layer.\n"
         "Requires usable game depth for scene-relative placement. Higher\n"
         "ray and step budgets increase sampling cost.";
-    ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Fog\0Resolution\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
+    pass FogEstimateHalf
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Fog_EstimateHalfPS;
+        RenderTarget0 = EFX_Fog_HalfDepthGuide;
+        RenderTarget1 = EFX_Fog_HalfLayer;
+    }
+    pass FogEstimateQuarter
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_Fog_EstimateQuarterPS;
+        RenderTarget0 = EFX_Fog_QuarterDepthGuide;
+        RenderTarget1 = EFX_Fog_QuarterLayer;
+    }
     pass FogUSRRLayer { VertexShader = PostProcessVS; PixelShader = EFX_Fog_USRRLayerPS; RenderTarget = EchelonFX_USRR_Current; }
 
     pass FogUSRRResolve

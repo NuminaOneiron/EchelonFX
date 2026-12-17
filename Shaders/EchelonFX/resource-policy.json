@@ -1136,8 +1136,8 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent fog reservoir history: RGB selected signed contribution X, A accumulated candidate weight W; represented mass M is stored in the metadata plane. Never pooled."
         },
         {
@@ -1146,9 +1146,49 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 1,
-          "lastPass": 3,
+          "firstPass": 3,
+          "lastPass": 5,
           "purpose": "Persistent volumetric receiver metadata: depth, frame tag, epoch, packed interface version and represented mass M. Never pooled."
+        },
+        {
+          "name": "EFX_Fog_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Half-resolution representative-depth guide: nearest source depth in R, representative source-pixel offset in G/B (full-resolution pixel units), and footprint depth range in A. Consumed during full-resolution Fog reconstruction."
+        },
+        {
+          "name": "EFX_Fog_HalfLayer",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 0,
+          "lastPass": 2,
+          "purpose": "Half-resolution physical Fog layer: RGB scattering color after lighting/color adaptation/pulse; A Fog opacity (1 - transmittance) before Strength and source composition. Unsupported receivers rerun the original full-resolution estimator."
+        },
+        {
+          "name": "EFX_Fog_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Quarter-resolution representative-depth guide: nearest source depth in R, representative source-pixel offset in G/B (full-resolution pixel units), and footprint depth range in A. Consumed during full-resolution Fog reconstruction."
+        },
+        {
+          "name": "EFX_Fog_QuarterLayer",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 1,
+          "lastPass": 2,
+          "purpose": "Quarter-resolution physical Fog layer: RGB scattering color after lighting/color adaptation/pulse; A Fog opacity (1 - transmittance) before Strength and source composition. Unsupported receivers rerun the original full-resolution estimator."
         }
       ],
       "qualityProfiles": {
@@ -1172,14 +1212,14 @@
         "appliesTo": "Scattered Fog spiral gather and the Ray Tracing path-march budgets (ray and step counts of every path-traced implementation); the analytic density models are loop-free and unaffected",
         "frameTimeSource": "frametime"
       },
-      "notes": "All density and scattering models evaluate their per-pixel volume body in one full-resolution layer pass; Scattered Fog uses a bounded 4-16 tap spiral gather, not a separate density pass. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. Wind, pulse and wave animation is procedural (hash-based value noise and trigonometry) and requires no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect.",
+      "notes": "All density and scattering models evaluate their per-pixel volume body in the selected Full/Half/Quarter estimator path; Scattered Fog uses a bounded 4-16 tap spiral gather, not a separate density pass. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. Wind, pulse and wave animation is procedural (hash-based value noise and trigonometry) and requires no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect. The optional Half/Quarter paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus physical scattering/opacity layers). The two coarse estimator passes precede the existing four-pass Layer/Resolve/Composite/Store USRR chain; their shaders gate inactive modes internally because ReShade FX techniques still dispatch every declared pass. The coarse physical layer is depth/range-aware reconstructed to full resolution, with the original estimator recomputed wherever no compatible coarse support exists. Depth-region validation, source-relative contribution, USRR scratch and persistent histories remain full resolution. All four reduced targets remain allocated when Full is selected and are counted in declared-memory budgets; pooling savings are not credited.",
       "budgetMiBByResolution": {
-        "640x480": 9,
-        "1280x720": 19,
-        "1920x1080": 36,
-        "2560x1440": 61,
-        "3840x2160": 131,
-        "7681x4321": 511
+        "640x480": 11,
+        "1280x720": 24,
+        "1920x1080": 46,
+        "2560x1440": 79,
+        "3840x2160": 171,
+        "7681x4321": 670
       }
     },
     {
@@ -2342,11 +2382,12 @@
         "EchelonFX_DepthOfField",
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
-        "EchelonFX_GlobalIllumination"
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricFog"
       ],
       "isHardwareMRS": false,
       "textureDimensionsRuntimeConfigurableByFxUniform": false,
-      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO and diffuse GI. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
+      "notes": "ReShade FX render-target dimensions are fixed in texture declarations; a UI selector cannot resize an allocated target. Effects that support selectable internal estimator resolution predeclare Full/Half/Quarter targets and select the matching pass path. The current selectable implementation is AO, diffuse GI and the separated physical Fog scattering/transmittance layer. Existing DOF and Adaptive Lens retain their own fixed multi-resolution chains. This is ordinary effect-local multi-resolution rendering, not hardware VRS, renderer MRS, or backbuffer DRS."
     },
     "rendererOrDisplayIntegrationRequired": [
       "hardware VRS",
@@ -2387,7 +2428,8 @@
       "localResolver": "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh",
       "implementedEffects": [
         "EchelonFX_AmbientOcclusion",
-        "EchelonFX_GlobalIllumination"
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricFog"
       ],
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
       "fullResolutionContracts": [
@@ -2403,7 +2445,7 @@
         "hardware VRS",
         "hardware/renderer MRS"
       ],
-      "notes": "Reduced-resolution estimate and guide targets are fixed-size pooled scratch declarations. The selected coarse estimator is reconstructed before full-resolution histories, USRR and compositing. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
+      "notes": "Reduced-resolution estimate and representative-depth guide targets are fixed-size pooled scratch declarations. AO, diffuse GI and the separated physical Fog scattering/transmittance layer reconstruct into their full-resolution handoff before histories, USRR and compositing. Fog scales only the physical field; receiver validation, depth-region gating, signed contribution publication, USRR and persistent histories remain full resolution. Unsupported coarse footprints reevaluate the original full-resolution Fog estimator. Fixed-size targets remain declared when Full is selected; declared-memory accounting includes all targets and does not credit pooling savings."
     }
   }
 }

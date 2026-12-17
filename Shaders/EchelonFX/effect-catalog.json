@@ -113,7 +113,8 @@
         "EchelonFX_DepthOfField",
         "EchelonFX_AdaptiveLens",
         "EchelonFX_AmbientOcclusion",
-        "EchelonFX_GlobalIllumination"
+        "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricFog"
       ],
       "rendererOnlyFeatures": [
         "hardware VRS",
@@ -123,7 +124,7 @@
         "DRR",
         "game geometry occlusion culling"
       ],
-      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. Separately, AO and diffuse GI expose fixed-target Full/Half/Quarter estimator resolution. This selector does not change backbuffer dimensions or hardware shading rate; each effect reconstructs its reduced estimate into its full-resolution handoff before persistent history, USRR and final composition."
+      "description": "Adaptive sample count approximates some workload trade-offs only; it does not alter rasterization shading rate or backbuffer resolution. Separately, AO, diffuse GI and the separated physical Fog scattering/transmittance layer expose fixed-target Full/Half/Quarter estimator resolution. Each reconstructs the reduced estimate into its full-resolution handoff before persistent history, USRR and final composition."
     },
     "depthBufferControl": {
       "presets": [
@@ -702,10 +703,11 @@
       "localResolver": "EFX_Kernel_Resolution in Core/EchelonFX_Kernel.fxh",
       "localSelectors": {
         "EchelonFX_AmbientOcclusion": "EFX_AO_Resolution",
-        "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution"
+        "EchelonFX_GlobalIllumination": "EFX_SSGI_Resolution",
+        "EchelonFX_VolumetricFog": "EFX_Fog_Resolution"
       },
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-      "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver validation, persistent histories, USRR and final compositing remain full resolution. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
+      "contract": "Only opted-in estimator passes run on fixed-size reduced targets. Full-resolution contribution reconstruction, receiver depth validation, persistent histories, USRR and final compositing remain full resolution. AO, diffuse GI and the separated physical Fog scattering/transmittance layer opt into Full/Half/Quarter estimation. Fog reconstructs only physical scattering color and opacity; unsupported coarse footprints rerun the original full-resolution Fog estimator. A missing or inactive Framework resolves Global to Full. Explicit local Half/Quarter remains available without the Framework.",
       "nonGoals": [
         "does not resize the game backbuffer",
         "does not implement hardware VRS or MRS",
@@ -716,7 +718,6 @@
         "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales.",
         "EchelonFX_Reflections": "Keep sharp reflection tracing full resolution; do not upsample reflected-hit UV metadata as ordinary color.",
         "EchelonFX_VirtualLights": "Only broad shaft integration is a candidate; keep full-resolution highlight edges, regional masks and compositing.",
-        "EchelonFX_VolumetricFog": "Scale only a separated physical scattering/transmittance layer; do not downsample the current composite body.",
         "EchelonFX_VolumetricDust": "Haze may be reduced after separation; retain full-resolution mote detail and regional compositing."
       }
     }
@@ -1442,7 +1443,14 @@
         "Scattered Fog"
       ],
       "diagnostic": "Fog Amount; Fog Color; Animation Signal; Motion Field; Path-Traced Light; shared Debanding & Dithering diagnostics",
-      "privateTextures": [],
+      "privateTextures": [
+        "EchelonFX_Fog_USRR_History",
+        "EchelonFX_Fog_USRR_HistoryMeta",
+        "EFX_Fog_HalfDepthGuide",
+        "EFX_Fog_HalfLayer",
+        "EFX_Fog_QuarterDepthGuide",
+        "EFX_Fog_QuarterLayer"
+      ],
       "assetTextures": [],
       "adaptiveSampling": {
         "control": "EFX_Fog_SamplingPolicy",
@@ -1495,8 +1503,31 @@
         "timeSource": "timer",
         "motionVectors": "opt-in through Positioning Space: World Space (Motion-Anchored) samples the framework's published motion-vector field to world-anchor the noise domains (the atmospheric motion and the organic boundaries) through the centralized EFX_Spatial_ contract; View Space (the default) animates by clock with the depth-anchored phase and consumes no motion data, Screen Space keys the noise on the display"
       },
-      "notes": "Screen-space volumetric fog behind one shared settings contract: four density models (Distance Fog: exponential extinction over linearized depth; Homogeneous Fog: Koschmieder-style exponent extinction with highlight protection; Depth Band Fog: a soft fog slice through the shared EFX_DepthBandMask rules; Scattered Fog: bounded golden-angle spiral diffusion of bright scene color, depth-gated per tap with the quality-scaled 4/8/12/16 budget) plus an opt-in screen-space path-traced light layer (the Ray Tracing group, additive to every base model): jittered depth-screened rays collect the in-scattered scene light and absorb it through the Beer-Lambert body - five implementations (Screen-Space Path March, Exponential-Stride Path March, Long-Range Scatter Rays, Volumetric Path Tracing with the Scattering Albedo ladder, Hybrid Screen-Space + Volumetric with the Hybrid Weight control) through the shared estimator family in Core/EchelonFX_RayTracing.fxh that also serves the volumetric dust. Every effect-specific section lives as a radio header subgroup INSIDE the single primary 'Volumetric Fog' group (the Volumetric Dust element-group parity): the shared selectors and scene responses (Implementation, Quality, Positioning Space - the shared three-space contract: View Space (Camera-Relative, the bit-identical default with the depth-anchored noise phase) / Motion-Anchored (2D Approximation, adds validated Framework screen-motion compensation to the View-Space noise domain through EFX_Spatial_MotionAnchorOffset, scaled by Camera Movement Response; it does not reconstruct true 3D World Space) / Screen Space (Display-Fixed, the noise keys on display coordinates); Atmospheric Perspective, the span-normalized aerial-perspective fade of the luminous scattering response; Scene Luminance Adaptation through the shared EFX_VCore_SceneLumaAdapt core - both default 0 = bit-identical), then the Spatial Response, Structure (Strength, Fog Density, Fog Radius, Fog Start/End, Fog Curve, Edge Protection), Lighting, Color and Animation sections. One consolidated tangent pair (the Ray Tracing group's Camera Field of View contract) drives the noise positioning and the path-traced rays alike. The Atmospheric Motion derives exclusively from the fog's own inherent shared settings (density patches plus gust fronts, boundary breathing, response warping) across the Drift / Turbulence / Gusts behavior layers; the organic boundary irregularity follows the same positioning selection. Zero strength or zero density bypasses the fog computation entirely; unusable depth returns the untouched frame with the magenta diagnostic. The Ray Tracing override IS the enable (the framework master switch governs while the override is off); the Adaptive Sampling override scales the spiral and path-march budgets. Single pass, zero private textures.",
-      "systemGroupOrder": "primary-with-radio-sections-then-raytracing"
+      "notes": "Screen-space volumetric fog behind one shared settings contract: four density models (Distance Fog: exponential extinction over linearized depth; Homogeneous Fog: Koschmieder-style exponent extinction with highlight protection; Depth Band Fog: a soft fog slice through the shared EFX_DepthBandMask rules; Scattered Fog: bounded golden-angle spiral diffusion of bright scene color, depth-gated per tap with the quality-scaled 4/8/12/16 budget) plus an opt-in screen-space path-traced light layer (the Ray Tracing group, additive to every base model): jittered depth-screened rays collect the in-scattered scene light and absorb it through the Beer-Lambert body - five implementations (Screen-Space Path March, Exponential-Stride Path March, Long-Range Scatter Rays, Volumetric Path Tracing with the Scattering Albedo ladder, Hybrid Screen-Space + Volumetric with the Hybrid Weight control) through the shared estimator family in Core/EchelonFX_RayTracing.fxh that also serves the volumetric dust. Every effect-specific section lives as a radio header subgroup INSIDE the single primary 'Volumetric Fog' group (the Volumetric Dust element-group parity): the shared selectors and scene responses (Implementation, Quality, Positioning Space - the shared three-space contract: View Space (Camera-Relative, the bit-identical default with the depth-anchored noise phase) / Motion-Anchored (2D Approximation, adds validated Framework screen-motion compensation to the View-Space noise domain through EFX_Spatial_MotionAnchorOffset, scaled by Camera Movement Response; it does not reconstruct true 3D World Space) / Screen Space (Display-Fixed, the noise keys on display coordinates); Atmospheric Perspective, the span-normalized aerial-perspective fade of the luminous scattering response; Scene Luminance Adaptation through the shared EFX_VCore_SceneLumaAdapt core - both default 0 = bit-identical), then the Spatial Response, Structure (Strength, Fog Density, Fog Radius, Fog Start/End, Fog Curve, Edge Protection), Lighting, Color and Animation sections. One consolidated tangent pair (the Ray Tracing group's Camera Field of View contract) drives the noise positioning and the path-traced rays alike. The Atmospheric Motion derives exclusively from the fog's own inherent shared settings (density patches plus gust fronts, boundary breathing, response warping) across the Drift / Turbulence / Gusts behavior layers; the organic boundary irregularity follows the same positioning selection. Zero strength or zero density bypasses the fog computation entirely; unusable depth returns the untouched frame with the magenta diagnostic. The Ray Tracing override IS the enable (the framework master switch governs while the override is off); the Adaptive Sampling override scales the spiral and path-march budgets. The physical scattering/transmittance layer has selectable Full/Half/Quarter/Global estimator resolution. Half/Quarter passes write pooled ceil-sized RGBA16F representative-depth guides and physical scattering/opacity layers, reconstructed by the shared depth/range-aware upsampler. Only this physical layer is reduced: full-resolution receiver depth and regional validation, source-relative contribution publication, USRR and persistent histories remain unchanged. A negative-alpha unsupported-footprint result reruns the original full-resolution estimator. The two conditional estimator passes remain scheduled even when Full is selected; they write neutral scratch without evaluating the coarse estimator. Four reduced-resolution scratch textures are predeclared and included in declared-memory accounting.",
+      "systemGroupOrder": "primary-with-radio-sections-then-raytracing",
+      "resolution": {
+        "control": "EFX_Fog_Resolution",
+        "options": [
+          "Full",
+          "Half",
+          "Quarter",
+          "Global"
+        ],
+        "default": "Global",
+        "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
+        "dimensions": "ceil division; minimum dimension 1",
+        "scaledComponent": "physical Fog scattering color and opacity (1 - transmittance), before Strength, source composition and regional blending",
+        "reconstruction": "EFX_BilateralUpsampleRGBA using representative-depth and depth-range guides",
+        "fallback": "Reevaluate the original full-resolution Fog estimator when the depth-aware upsampler returns its negative-alpha unsupported-footprint sentinel",
+        "remainsFullResolution": [
+          "receiver depth validation",
+          "depth-region gating",
+          "source-relative contribution publication",
+          "USRR current/resolve/history surfaces",
+          "persistent temporal histories",
+          "regional compositing and local post-processing"
+        ]
+      }
     },
     {
       "id": "EchelonFX_AtrousDenoiser",

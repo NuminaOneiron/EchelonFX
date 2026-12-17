@@ -58,8 +58,12 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_MotionMetricTex": (39, 41),
     },
     "EchelonFX_VolumetricFog": {
-        "EchelonFX_Fog_USRR_History": (1, 3),
-        "EchelonFX_Fog_USRR_HistoryMeta": (1, 3),
+        "EFX_Fog_HalfDepthGuide": (0, 2),
+        "EFX_Fog_HalfLayer": (0, 2),
+        "EFX_Fog_QuarterDepthGuide": (1, 2),
+        "EFX_Fog_QuarterLayer": (1, 2),
+        "EchelonFX_Fog_USRR_History": (3, 5),
+        "EchelonFX_Fog_USRR_HistoryMeta": (3, 5),
     },
     "EchelonFX_VolumetricDust": {
         "EFX_Dust_MoteTex": (0, 0),
@@ -143,8 +147,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
     "VolumetricFog": {
         "file": "Cinematic/EchelonFX_VolumetricFog.fx",
         "technique": "EchelonFX_VolumetricFog",
-        "passes": ["FogUSRRLayer", "FogUSRRResolve", "FogUSRRComposite", "FogUSRRStore"],
+        "passes": ["FogEstimateHalf", "FogEstimateQuarter", "FogUSRRLayer", "FogUSRRResolve", "FogUSRRComposite", "FogUSRRStore"],
         "selectors": {
+            "EFX_Fog_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_Fog_Implementation": [
                 "Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog",
             ],

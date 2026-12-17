@@ -3135,6 +3135,7 @@ def validate(root: Path) -> dict[str, Any]:
     expected_resolution_effects = [
         "EchelonFX_AmbientOcclusion",
         "EchelonFX_GlobalIllumination",
+        "EchelonFX_VolumetricFog",
     ]
     check(resolution_policy.get("modes") == ["Full", "Half", "Quarter"]
           and resolution_policy.get("frameworkSelector") == "EFX_Framework_Resolution"
@@ -3157,7 +3158,8 @@ def validate(root: Path) -> dict[str, Any]:
           and all(effect in resolution_examples.get("examples", []) for effect in expected_resolution_effects)
           and "fixed in texture declarations" in resolution_examples.get("notes", ""),
           "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
-    check(resolution_contract.get("modes") == resolution_policy.get("modes")
+    check(resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
+          and resolution_contract.get("modes") == resolution_policy.get("modes")
           and resolution_contract.get("frameworkSelector") == resolution_policy.get("frameworkSelector")
           and resolution_contract.get("frameworkControlTexel") == resolution_policy.get("frameworkControl")
           and resolution_contract.get("localResolver") == resolution_policy.get("localResolver")
@@ -5961,6 +5963,45 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the retired God Rays implementation must not return (removed with its preset subgroup and uniforms)")
             check("Global follows Framework Quality." in src,
                   f"{eid}: the Quality control must expose the Framework Global fallback")
+
+            # Reduced-resolution Fog evaluates only the separable physical
+            # scattering/opacity layer; receiver checks, signed contribution,
+            # USRR and persistent history remain on the original full-res path.
+            check(selector_items(src, "EFX_Fog_Resolution") == ["Full", "Half", "Quarter", "Global"]
+                  and re.search(r"uniform\s+int\s+EFX_Fog_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
+                  f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+            check("EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, (int)fw8.y)" in src,
+                  f"{eid}: Fog resolution must use the shared Framework/global selector contract")
+            check(all(name in src for name in (
+                      "EFX_Fog_HalfDepthGuide", "EFX_Fog_QuarterDepthGuide",
+                      "EFX_Fog_HalfLayer", "EFX_Fog_QuarterLayer"))
+                  and "(BUFFER_WIDTH + 1) / 2" in src and "(BUFFER_HEIGHT + 1) / 2" in src
+                  and "(BUFFER_WIDTH + 3) / 4" in src and "(BUFFER_HEIGHT + 3) / 4" in src,
+                  f"{eid}: Half/Quarter Fog scratch must use ceil-sized guide and physical-layer targets")
+            check("EFX_Fog_EstimateHalfPS" in src and "EFX_Fog_EstimateQuarterPS" in src
+                  and "pass FogEstimateHalf" in src and "pass FogEstimateQuarter" in src,
+                  f"{eid}: both reduced Fog estimators must be declared before full-resolution contribution publication")
+            check("physicalLayerOut = float4(max(fogColor, 0.0.xxx), saturate(fogAmount))" in src
+                  and "if (physicalOnly)" in src and "EFX_BilateralUpsampleRGBA(" in src
+                  and "if (coarseLayer.a >= 0.0)" in src,
+                  f"{eid}: Fog must reconstruct only the physical scattering/opacity layer and reject unsupported coarse footprints")
+            check("EFX_Fog_CompositeBody(samplePos, sampleUV, source, false, true, physicalLayer)" in src
+                  and "EFX_Fog_CompositeBody(pos, uv, source, true, false, physicalLayer)" in src
+                  and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in src,
+                  f"{eid}: coarse Fog evaluation must stay separate from full-resolution region validation and composition")
+            check("texture2D EchelonFX_Fog_USRR_History" in src
+                  and "texture2D EchelonFX_Fog_USRR_HistoryMeta" in src
+                  and "Width = BUFFER_WIDTH;" in src,
+                  f"{eid}: temporal/USRR history must remain full resolution")
+            fog_group_order = [
+                'ui_category = "Volumetric Fog"',
+                'ui_category = "Resolution"',
+                'ui_category = "Blending"',
+            ]
+            fog_group_positions = [src.find(item) for item in fog_group_order]
+            check(all(position >= 0 for position in fog_group_positions)
+                  and fog_group_positions == sorted(fog_group_positions),
+                  f"{eid}: Resolution must follow the primary Volumetric Fog group and precede Blending")
         implementation_pattern = re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Implementation"
         implementation_uniform = re.search(r"uniform\s+int\s+(" + implementation_pattern + r")\s*<", src)
         if effect.get("motionVectorConsumer") is True or effect.get("toggleLedFeatureGroups") is True:
