@@ -1111,6 +1111,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Kernel_GrainState(" in code and "EFX_Kernel_FilmGrainDelta(" in code,
                 f"{name}: Film Grain must use the shared state and delta resolvers",
             )
+            check(
+                "float4 EFX_FW10 = 0.0.xxxx;" in code
+                and "float4 EFX_FW11 = 0.0.xxxx;" in code
+                and "EFX_Kernel_Texel(10)" not in code
+                and "EFX_Kernel_Texel(11)" not in code,
+                f"{name}: local Film Grain must use local controls and avoid redundant Framework grain-texel reads",
+            )
         if "DD" in spec["overrides"]:
             check(
                 "EFX_Kernel_DebandDitherState(" in code
