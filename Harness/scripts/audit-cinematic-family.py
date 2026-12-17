@@ -537,6 +537,27 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{name}: labelled controls without tooltips: {missing[:8]}")
         check(not too_wide,
               f"{name}: tooltip lines exceed 68 characters: {too_wide[:8]}")
+        # These Framework stages are full-screen and run before this effect.
+        # A local override adds processing only inside the effect region.
+        prefix = spec["prefix"]
+        if "Grain" in spec["overrides"]:
+            grain = metadata_string(uniforms[prefix + "OverrideGrain"][0], "ui_tooltip")
+            check(
+                "after the Framework's full-screen grain pass." in grain,
+                f"{name}: Film Grain tooltip must describe the local regional stage as additional to Framework grain",
+            )
+        if "DD" in spec["overrides"]:
+            dd = metadata_string(uniforms[prefix + "OverrideDD"][0], "ui_tooltip")
+            check(
+                "after the Framework's full-screen pass." in dd,
+                f"{name}: Debanding/Dithering tooltip must describe the local regional stage as additional to Framework DD",
+            )
+        if "CA" in spec["overrides"]:
+            ca = metadata_string(uniforms[prefix + "OverrideCA"][0], "ui_tooltip")
+            check(
+                "after the Framework's full-screen CA pass." in ca,
+                f"{name}: Chromatic Aberration tooltip must describe the local regional stage as additional to Framework CA",
+            )
 
         functional_controls = {
             uniform: metadata for uniform, metadata in labelled.items()
