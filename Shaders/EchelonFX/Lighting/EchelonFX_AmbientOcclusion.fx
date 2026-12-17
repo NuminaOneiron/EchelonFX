@@ -1460,12 +1460,8 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
                 int lodG = 1;
                 if (EFX_AO_GTAOFarFieldMips > 0)
                 {
-                    // True pixel-space distance: convert the UV offset per
-                    // axis through the pixel size, then take the length (the
-
-                    // pixel size, overestimating y-dominant taps' stride by
-                    // the aspect ratio - up to ~1.78x at 16:9 - and biasing
-                    // their mip selection up to ~0.83 levels coarser).
+                    // Convert the UV offset to pixel units before measuring
+                    // the stride, keeping mip selection aspect-ratio aware.
                     float distPix = length(sampleOffset / max(pxG, float2(1.0e-6, 1.0e-6)));
                     if (distPix > 4.0)
                     {
