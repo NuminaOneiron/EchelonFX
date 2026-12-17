@@ -966,8 +966,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     # When a local RT override is active, texels 7/8 must not be fetched merely
     # for RT state; texel 7 remains necessary only when FOV Source inherits the
     # Framework. This preserves projection while avoiding redundant reads.
-    ao_code = re.sub(r"\\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", "")))
-    gi_code = re.sub(r"\\s+", " ", strip_comments(sources.get("EchelonFX_GlobalIllumination", "")))
+    ao_code = re.sub(r"\s+", " ", strip_comments(sources.get("EchelonFX_AmbientOcclusion", "")))
+    gi_code = re.sub(r"\s+", " ", strip_comments(sources.get("EchelonFX_GlobalIllumination", "")))
     check(
         "if (frameworkActive && !EFX_AO_OverrideRT)" in ao_code
         and "const bool rtControlsNeeded = EFX_FWActive && !EFX_AO_OverrideRT;" in ao_code
