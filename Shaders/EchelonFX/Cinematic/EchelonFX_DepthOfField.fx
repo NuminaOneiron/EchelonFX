@@ -351,9 +351,8 @@ uniform float EFX_DOF_Opacity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Blending"
         "by the defocus presence, so it never leaks into sharp\n"
         "pixels."; > = 1.0;
 
-// Film Grain group (Override toggle first; the local grain rides this effect's
-// own output inside its region while ON - the framework's global full-screen
-// grain pass covers the frame while OFF).
+// Film Grain group. The Framework grain pass remains full-screen; this
+// toggle adds a local grain stage only within the defocus contribution region.
 uniform bool EFX_DOF_OverrideGrain < ui_category = "Film Grain"; ui_category_toggle = 1; ui_label = "Override Film Grain"; ui_tooltip =
         "Adds this effect's local Film Grain within its active\n"
         "region, after the Framework's full-screen grain pass.\n"
