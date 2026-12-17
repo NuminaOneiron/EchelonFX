@@ -658,15 +658,9 @@ struct EFX_DOF_LayerCtx
                           // COLOR through the excess-gated lerp in the
                           // accumulation. 1.0 (Source) keeps each tap's own
                           // scene color - the neutral multiplier.
-    float  colorScale;    // per-tap COLOR scale: multiplies the accumulated
-                          // color only, never the weight sum. The optical
-                          // cat's-eye darkens the bokeh disc rim WITHOUT
-
-                          // scaled the tap weights, so weightSum shrank at
-                          // the screen edges and the composite blended the
-                          // sharp source back in - the blur vanished toward
-                          // the frame edges instead of only dimming the rim).
-                          // 1.0 everywhere else.
+    float  colorScale;    // Per-tap color multiplier. Cat-eye aperture shading
+                          // darkens the disc rim without changing normalized
+                          // tap weights. 1.0 preserves the accumulated color.
 };
 
 // One accumulation tap. Depth-aware kernels sample the tap depth and run the
