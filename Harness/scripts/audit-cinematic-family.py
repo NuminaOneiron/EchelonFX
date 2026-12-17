@@ -415,6 +415,23 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
     return issues
 
 
+def kernel_texel1_read_contract_issues(source: str, function_names: tuple[str, ...]) -> list[str]:
+    """Reject unused Framework depth-presence reads in shaders that do not gate depth."""
+    code = strip_comments(source)
+    issues: list[str] = []
+    for function_name in function_names:
+        signature = f"void {function_name}("
+        start = code.find(signature)
+        body = braced_body(code, start) if start >= 0 else ""
+        if start < 0:
+            issues.append(f"{function_name}: shader function is missing")
+        elif re.search(r"EFX_Kernel_Texel\\s*\\(\\s*1\\s*\\)", body):
+            issues.append(
+                f"{function_name}: texel 1 is unused by this shader and must not be fetched"
+            )
+    return issues
+
+
 def usrr_local_postprocess_contract_issues(source: str, prefix: str) -> list[str]:
     """Require USRR reuse to be disabled only by functionally active local processing."""
     code = strip_comments(source)
@@ -1291,6 +1308,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Adaptive Lens ambient-dirt diffusion must retain its ordered bright-pass and 12 H/V iterations",
     )
     for issue in ambient_dirt_texel_contract_issues(lens):
+        check(False, f"Adaptive Lens: {issue}")
+    no_depth_texel1_functions = (
+        "EFX_AL_AlDetectHigh", "EFX_AL_AlHGB", "EFX_AL_AlVGB",
+        "EFX_AL_AnamSoftPS", "EFX_AL_ChapmanSourcePS", "EFX_AL_FlarePS",
+        "EFX_AL_FlareBlurV", "EFX_AL_FlareBlurH",
+    )
+    for issue in kernel_texel1_read_contract_issues(lens, no_depth_texel1_functions):
         check(False, f"Adaptive Lens: {issue}")
     for function_name, sample_expression, zero_assignment in (
         ("EFX_AL_AlDetectHigh", "EFX_SampleColor(texcoord)", "x = 0;"),
@@ -2209,6 +2233,24 @@ def self_test() -> int:
     descriptors = texture_descriptors(example)
     if descriptors.get("Scratch") != {"format": "RGBA16F", "pooled": True}:
         print("self-test failed: texture descriptor parser", file=sys.stderr)
+        return 1
+
+    kernel_texel_sample = r"""
+        void NoDepthPS() {
+            float4 fw0 = EFX_Kernel_Texel(0);
+            float4 fw2 = EFX_Kernel_Texel(2);
+        }
+        void DepthPS() {
+            float4 fw0 = EFX_Kernel_Texel(0);
+            float4 fw1 = EFX_Kernel_Texel(1);
+            float4 fw2 = EFX_Kernel_Texel(2);
+        }
+    """
+    if kernel_texel1_read_contract_issues(kernel_texel_sample, ("NoDepthPS",)):
+        print("self-test failed: depth-free shader must not fetch Framework texel 1", file=sys.stderr)
+        return 1
+    if not kernel_texel1_read_contract_issues(kernel_texel_sample, ("DepthPS",)):
+        print("self-test failed: depth-gated shader may fetch Framework texel 1", file=sys.stderr)
         return 1
 
     ambient_dirt_sample = r"""
