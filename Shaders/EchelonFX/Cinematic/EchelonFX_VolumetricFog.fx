@@ -1879,7 +1879,9 @@ float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     const int blendMode = EFX_Kernel_PickI(
         EFX_Fog_OverrideBlend, EFX_Fog_Blend, frameworkActive,
         (int)fw2.x, EFX_KERNEL_BLEND_MODE);
-    const bool localPostProcess = EFX_Fog_OverrideGrain || EFX_Fog_OverrideDD;
+    const bool localGrainActive = EFX_Fog_OverrideGrain && EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0;
+    const bool localDDActive = EFX_Fog_OverrideDD && ((EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0) || (EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0));
+    const bool localPostProcess = localGrainActive || localDDActive;
     // The stored value is a source-relative contribution. Reusing it after
     // an artistic blend would transplant a delta that depends on a different
     // source pixel. Keep the current composite, but make it ineligible for
