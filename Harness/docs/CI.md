@@ -38,8 +38,11 @@ Both runners:
    fail the sweep; known failures are reported, and a known failure that now
    passes prompts a baseline update.
 4. Run deterministic tree gates (provenance, freshness, warning trend,
-   uniform defaults, technique graph, array bounds and backend cross-validation)
-   plus capability-gated lavapipe smoke/fuzz checks. The UI-annotation audit is
+   uniform defaults, technique graph, array bounds and backend cross-validation),
+   plus the include-hygiene, shader dead-function and duplicate-code audit
+   self-tests. These audit tools remain informational when run against the tree;
+   only their deterministic self-test failures block CI.
+5. Run capability-gated lavapipe smoke/fuzz checks. The UI-annotation audit is
    informational, not a gate.
 
 `--quick` limits the shader sweep to SweetFX, iMMERSE and qUINT. It does not
