@@ -2323,8 +2323,9 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
     const float4 EFX_FW7RT = rtControlsNeeded
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-    const float4 EFX_FW8RT = rtControlsNeeded
-        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
+    // This pass consumes only the resolved RT enable flag; shared
+    // ray length, camera FOV and jitter are resolved in the estimate pass.
+    const float4 EFX_FW8RT = 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
@@ -2506,8 +2507,9 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const bool rtControlsNeeded = EFX_FWActive && !EFX_SSGI_OverrideRT;
     const float4 EFX_FW7RT = rtControlsNeeded
         ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-    const float4 EFX_FW8RT = rtControlsNeeded
-        ? EFX_Kernel_Texel(8) : 0.0.xxxx;
+    // This pass consumes only the resolved RT enable flag; shared
+    // ray length, camera FOV and jitter are resolved in the estimate pass.
+    const float4 EFX_FW8RT = 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
