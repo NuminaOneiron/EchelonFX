@@ -477,12 +477,11 @@ uniform float EFX_SSGI_Spread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Indirect 
 // ===========================================================================
 // Hidden source uniforms
 // ===========================================================================
-// Per-effect runtime source uniforms (the suite-wide frame-sources contract:
-// each effect declares its own hidden source uniforms - ReShade merges nothing;
-// bufready_depth is silently dropped on ReShade 5.0+, so EFX_SSGI_DepthAvailable is
-// only the 4.x framework-off fallback - the live depth-presence verdict comes
-// from the framework control texture). The adaptive-sampling frame-time input
-// is EFX_SSGI_FrameTimeMs (the documented ReShade frametime source, milliseconds).
+// Hidden source uniforms are declared by each effect; ReShade does not merge
+// declarations between effects. The depth-availability source is retained for
+// the Framework-off fallback. With Framework active, depth validity comes from
+// the shared control texture. Frame-time input uses ReShade's frametime source
+// in milliseconds.
 uniform float EFX_SSGI_Timer < source = "timer"; hidden = true; >;
 uniform float EFX_SSGI_FrameTimeMs < source = "frametime"; hidden = true; >;
 uniform int   EFX_SSGI_FrameCount < source = "framecount"; hidden = true; >;
