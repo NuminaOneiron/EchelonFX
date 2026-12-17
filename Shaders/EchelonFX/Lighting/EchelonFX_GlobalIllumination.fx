@@ -722,7 +722,8 @@ uniform float EFX_SSGI_CatmullRomHistory < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "local detail but can amplify temporal noise. 0 keeps the\n"
         "depth-weighted bilinear history unchanged."; > = 0.0;
 
-// Debanding & Dithering group (Override toggle first; while OFF the framework's full-screen pass applies and the composite passes through untouched).
+// Debanding & Dithering group. The Framework pass remains full-screen;
+// this toggle adds local processing only within the GI contribution region.
 uniform bool EFX_SSGI_OverrideDD < ui_category = "Debanding & Dithering"; ui_category_toggle = 1; ui_label = "Override Debanding & Dithering"; ui_tooltip =
         "Adds local debanding and dithering within this effect's\n"
         "active region, after the Framework's full-screen pass.\n"
