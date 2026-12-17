@@ -850,6 +850,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "reconstructed1.a >= 0.0" in code,
                 "Virtual Lights must depth/range-reconstruct half/quarter source fields and use full-resolution fallback",
             )
+            signature_start = code.find("void EFX_VL_EvaluateLight(")
+            signature_end = code.find(")", signature_start)
+            call_start = code.find("EFX_VL_EvaluateLight(\\n", code.find("void EFX_VL_CompositeBody("))
+            call_end = code.find("\\n        );", call_start)
+            signature = code[signature_start:signature_end]
+            call = code[call_start:call_end] if call_start >= 0 and call_end >= 0 else ""
+            check(
+                "float3 coarseShaftSource, bool coarseShaftSourceValid" in signature
+                and signature.find("float scale,") < signature.find("float3 coarseShaftSource, bool coarseShaftSourceValid")
+                and call.find("EFX_VL_Light1Scale") < call.find("selectedCoarseShaftSource, coarseShaftSourcesValid")
+                and call.find("selectedCoarseShaftSource, coarseShaftSourcesValid") < call.find("EFX_VL_Light1Softness"),
+                "Virtual Lights coarse shaft source arguments must match the EvaluateLight signature immediately after light scale",
+            )
             check(
                 selector_items(code, "EFX_VL_Resolution") == ["Full", "Half", "Quarter", "Global"]
                 and 'ui_category_order = "Virtual Lights\\0Resolution\\0Virtual Light 1' in code,
@@ -1622,11 +1635,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{effect_id}: notes must document Global inheritance and Balanced inactive fallback")
 
     virtual_lights_notes = str(policies.get("EchelonFX_VirtualLights", {}).get("notes", ""))
-    check("six-pass technique" in virtual_lights_notes and "seven-pass technique" not in virtual_lights_notes,
-          "Virtual Lights must be documented as a six-pass technique")
+    check("eight-pass technique" in virtual_lights_notes and "six-pass technique" not in virtual_lights_notes,
+          "Virtual Lights must be documented as an eight-pass technique")
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
-    check("fourteen-pass chain" in reflections_notes,
-          "Reflections must be documented as a fourteen-pass chain with hit-history stores after temporal readers")
+    check("sixteen-pass chain" in reflections_notes,
+          "Reflections must be documented as a sixteen-pass chain with hit-history stores after temporal readers")
 
     return checks, errors
 
