@@ -2927,16 +2927,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
                                                           EFX_VL_SceneLuminanceAdaptation);
     lightField *= sceneLumaAdapt;
     totalPresence = saturate(totalPresence * sceneLumaAdapt);
-    // (The Shaft Highlight edge boost moved INTO EFX_VL_EvaluateLight above -
-    // each light boosts its own emission through the shared EFX_Highlight_
-
-    // post-sum boost over the accumulated field is gone with the global
-    // "Virtual Lights: Shaft Highlights" section. The atmospheric coloring
-    // moved in there as well - each light colors its own emission through the
-    // shared EFX_VCore_ color cores with its own Atmosphere controls; the
-
-    // gone with the shared "Virtual Lights: Atmosphere" section.)
-
+    // Each light applies its own shaft-highlight response and atmospheric
+    // color before the light fields are accumulated. Shared response helpers
+    // keep those controls local to the contributing light.
     float3 fringeDelta = 0.0.xxx;
     // When OverrideCA is OFF, this effect applies NO CA itself (the Framework
     // applies CA full-screen, so the local fringe must be zeroed to avoid
@@ -3015,23 +3008,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // Light presence drives the per-pixel region mask and must NOT be gated
     // by any CA visibility (the lights illuminate regardless of the CA fringe
     // tiers).
-    // Composite scoping (the suite-wide rule): the user's opacity applies
-    // as-is - the raw layer already carries the effect's own fade - and the
-    // presence factor scopes the composite REGION under the artistic blend
-    // modes only, where a raw layer equal to the source (no contribution)
-    // would otherwise be blended with itself (Add doubles the untouched
-    // frame, Difference blacks it). Under Normal the raw layer IS the source
-
-    // folded the presence into the opacity under the override as well
-    // (a squared presence whenever both overrides were on) and left the
-    // artistic modes blending the source with itself outside the effect.
-    // Composite scoping (the suite-wide rule, centralized in
-    // EFX_CompositeScoping): the presence scopes the composite REGION under
-    // the artistic blend modes only, the user's opacity applies as-is, and
-
-    // unconditional lightPresence pre-scale composed with the region's
-    // artistic-mode presence fold into a presence-squared grain at partial
-    // coverage.
+    // The shared compositor scopes artistic blend modes to contributing
+    // pixels while keeping user opacity independent of presence. Grain
+    // coverage is resolved by the same helper and applied exactly once.
     float lightPresence = saturate(totalPresence);
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, lightPresence,
