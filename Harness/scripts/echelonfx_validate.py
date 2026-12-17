@@ -1590,6 +1590,21 @@ def validate(root: Path) -> dict[str, Any]:
         "Gaussian Multiplicative", "Rotated Perlin", "Density Perlin",
         "Simplex Gradient", "Quantized Halide", "Correlated Grain",
     ]
+    local_grain_selectors = [
+        ("Ambient Occlusion", "Lighting/EchelonFX_AmbientOcclusion.fx", "EFX_AO_Grain"),
+        ("Global Illumination", "Lighting/EchelonFX_GlobalIllumination.fx", "EFX_SSGI_Grain"),
+        ("Reflections", "Lighting/EchelonFX_Reflections.fx", "EFX_SSR_Grain"),
+        ("Virtual Lights", "Lighting/EchelonFX_VirtualLights.fx", "EFX_VL_Grain"),
+        ("Depth of Field", "Cinematic/EchelonFX_DepthOfField.fx", "EFX_DOF_Grain"),
+        ("Adaptive Lens", "Cinematic/EchelonFX_AdaptiveLens.fx", "EFX_AL_Grain"),
+        ("Volumetric Fog", "Cinematic/EchelonFX_VolumetricFog.fx", "EFX_Fog_Grain"),
+        ("Volumetric Dust", "Cinematic/EchelonFX_VolumetricDust.fx", "EFX_Dust_Grain"),
+    ]
+    for effect_label, relative_path, selector_name in local_grain_selectors:
+        selector_path = group / relative_path
+        selector_source = selector_path.read_text(encoding="utf-8") if selector_path.is_file() else ""
+        check(selector_items(selector_source, selector_name) == grain_items,
+              f"{effect_label}: local Film Grain selector must match the shared Framework option order")
     hdr_items = ["Highlight Expansion", "Adaptive Normalization", "Guided Range Recovery"]
     check(selector_items(gi_source_for_selectors, "EFX_SSGI_Implementation") == gi_items,
           "Global Illumination implementations must progress from the compact neighborhood baseline to the emitter gather")
