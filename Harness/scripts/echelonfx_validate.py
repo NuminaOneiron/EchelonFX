@@ -4309,9 +4309,11 @@ def validate(root: Path) -> dict[str, Any]:
             # A bound-but-constant depth plane must also be rejected; otherwise
             # stale values can create a large temporal depth mismatch when
             # valid depth returns and suppress confidence for a frame.
-            check("if (EFX_Kernel_Texel(1).y > 0.5)" in src
-                  and "EFX_Framework_DepthReady && EFX_Kernel_Texel(1).y" not in src,
-                  f"{eid}: the depth-history store (MotionStoreDepthPixel) must gate on the framework's variation verdict (texel 1.y) alone, not the legacy bufready_depth source (dropped in ReShade 5.0), so cinematics do not poison the depth history and depth works on ReShade 5.0+")
+            motion_store_depth = _function_body_text(src, "EFX_Framework_MotionStoreDepthPixel") or ""
+            check("if (EFX_Kernel_Texel(1).y > 0.5)" in motion_store_depth
+                  and "depth = EFX_SampleDepth(uv);" in motion_store_depth
+                  and "EFX_Framework_DepthReady" not in motion_store_depth,
+                  f"{eid}: MotionStoreDepthPixel must write sampled depth only when the Framework's depth-content verdict is valid")
             # Task 52 CORE-NEW-6 regression pin: HistoryFresh must use the
             # EFX_PreviousFrameIndex helper for BOTH the epoch check and the
             # tag check (the helper centralizes the max(., 0) guard). The
