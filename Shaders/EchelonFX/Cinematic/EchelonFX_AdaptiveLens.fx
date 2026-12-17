@@ -117,11 +117,11 @@ sampler EFX_AL_SpriteSampler { Texture = EFX_AL_SpriteTex; MinFilter = Linear; M
 sampler EFX_AL_MotionPreviousSampler { Texture = EFX_AL_MotionPreviousTex; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   AddressU = Clamp; AddressV = Clamp; };
 
-// The 1/16-res texel size constant: exactly one texel of the 1/16-res textures.
-// The float-division y term (1/(H/16.0)) intentionally keeps the
-// 0.75% texel-size mismatch on V (cosmetically irrelevant, part of the
-// default behavior).
-#define EFX_AL_AL_TEXEL float2(1.0 / (BUFFER_WIDTH / 16.0), 1.0 / (BUFFER_HEIGHT / 16.0))
+// Exact reciprocal texel dimensions for the integer-sized 1/16-resolution
+// ambient-dirt targets. ReShade evaluates texture Width/Height as integers,
+// so derive each sampling step from the same floored dimensions; using the
+// unrounded backbuffer extent causes sub-texel drift at non-divisible sizes.
+#define EFX_AL_AL_TEXEL float2(1.0 / max((float)(BUFFER_WIDTH / 16), 1.0), 1.0 / max((float)(BUFFER_HEIGHT / 16), 1.0))
 
 // ---------------------------------------------------------------------------
 // 1. Adaptive Lens (master enablement, quality)
