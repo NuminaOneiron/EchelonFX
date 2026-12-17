@@ -380,8 +380,8 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
 
     for texture_name in ("EFX_AL_AlInTex", "EFX_AL_AlOutTex"):
         match = re.search(
-            r"\\btexture(?:1D|2D|3D|Cube)?\\s+" + re.escape(texture_name)
-            + r"\\s*(?:<[^>]*>)?\\s*\\{(?P<body>[^}]*)\\}\\s*;",
+            r"\btexture(?:1D|2D|3D|Cube)?\s+" + re.escape(texture_name)
+            + r"\s*(?:<[^>]*>)?\s*\{(?P<body>[^}]*)\}\s*;",
             code,
             re.S,
         )
@@ -391,7 +391,7 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
         body = match.group("body")
         for axis, dimension in (("Width", "BUFFER_WIDTH"), ("Height", "BUFFER_HEIGHT")):
             if not re.search(
-                r"\\b" + axis + r"\\s*=\\s*" + dimension + r"\\s*/\\s*16\\s*;",
+                r"\b" + axis + r"\s*=\s*" + dimension + r"\s*/\s*16\s*;",
                 body,
             ):
                 issues.append(
@@ -399,7 +399,7 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
                 )
 
     macro = re.search(
-        r"^\\s*#define\\s+EFX_AL_AL_TEXEL\\s+(?P<value>.+)$",
+        r"^\s*#define\s+EFX_AL_AL_TEXEL\s+(?P<value>.+)$",
         code,
         re.M,
     )
@@ -407,7 +407,7 @@ def ambient_dirt_texel_contract_issues(source: str) -> list[str]:
         "float2(1.0/max((float)(BUFFER_WIDTH/16),1.0),"
         "1.0/max((float)(BUFFER_HEIGHT/16),1.0))"
     )
-    actual = re.sub(r"\\s+", "", macro.group("value")) if macro else ""
+    actual = re.sub(r"\s+", "", macro.group("value")) if macro else ""
     if actual != expected:
         issues.append(
             "EFX_AL_AL_TEXEL must use reciprocal integer target dimensions for both axes"
