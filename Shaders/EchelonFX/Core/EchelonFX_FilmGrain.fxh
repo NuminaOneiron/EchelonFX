@@ -357,8 +357,8 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
             float gB = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(29.0, 163.0)), EFX_Deband_Hash12(cell + float2(163.0, 29.0)))).x;
             g = lerp(g, float3(gR, gG, gB), decorr);
         }
-        // The lerp factor is saturated so the gain stays inside [1 - a, 1 + a]
-        // Saturating the interpolation factor keeps the gain inside [1 - a, 1 + a].
+        // Saturate the Gaussian interpolation coordinate so gain stays in
+        // the bounded interval [1 - a, 1 + a].
         float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx, saturate(0.5 + g * a));
         return color * ((gain - 1.0) * response);
     }
