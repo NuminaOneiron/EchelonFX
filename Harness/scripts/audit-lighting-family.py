@@ -700,6 +700,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             smoothing_issues = ao_smoothed_normal_contract_issues(source)
             check(not smoothing_issues,
                   f"{effect_id}: smoothed-normal endpoint positions must match their sampled UVs: {smoothing_issues[:8]!r}")
+            check(
+                'Format = RG16F;' in source
+                and "float2 diagnostic = (debugMode == 6)" in code
+                and "float4(diagnostic, 0.0, 0.0)" in code
+                and "float3 diagnostic = (debugMode == 6)" not in code,
+                f"{effect_id}: diagnostic handoff must match the two-channel RG16F payload layout",
+            )
         elif effect_id == "EchelonFX_GlobalIllumination":
             openness_issues = gi_openness_probe_contract_issues(source)
             check(not openness_issues,
