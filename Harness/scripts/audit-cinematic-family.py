@@ -1856,14 +1856,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     check(
         "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence" in lens
-        and "EFX_AL_OverrideCA" in lens and "lensPresenceMask > 0.0" in lens
+        and "if (EFX_AL_OverrideCA" in lens
+        and "lensPresenceMask > 0.0 && region > 0.0" in lens
+        and "caMode != 0 && caStrength > 0.0" in lens
         and "const float caPresenceScale = (blendMode != 0) ? 1.0 : lensPresenceMask;" in lens
         and "rawRGB += (caDisplacedFlare - lensflareSample) * caPresenceScale;" in lens
         and "fringeDelta = linearDelta * caPresenceScale;" in lens
         and "fringeDelta = linearDelta * lensPresenceMask;" not in lens
+        and "EFX_CompositeMasked(src, raw, activeBlend, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);" in lens
         and "EFX_Kernel_DebandDitherScoped(" in lens
         and "saturate(region * lensPresence)" in lens,
-        "Adaptive Lens CA must share the compositor's single lens-presence scale",
+        "Adaptive Lens local CA must require active lens presence and depth region, then use the compositor's single presence scale",
     )
     check(
         re.search(r"if\s*\(\s*!EFX_AL_Enable\s*&&\s*debugMode\s*==\s*0\s*\)\s*return\s+src\s*;", lens) is not None,
