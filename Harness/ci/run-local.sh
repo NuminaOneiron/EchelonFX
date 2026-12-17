@@ -82,10 +82,9 @@ else
 fi
 
 if [ ! -d "$SHADERS_ROOT" ]; then
-  echo "note: $SHADERS_ROOT not found — real shader groups cannot be validated." >&2
-  echo "  The selftest above already covers the fixture groups (MinimalValid," >&2
-  echo "  BrokenKitchen) end-to-end; nothing else to do for this CI run." >&2
-  exit 0
+  echo "error: $SHADERS_ROOT not found — refusing to report a passing source validation." >&2
+  echo "  Restore the EchelonFX Shaders tree and rerun the local validation." >&2
+  exit 1
 fi
 
 # EchelonFX-specific source/manifest and declared-resource checks. These use
