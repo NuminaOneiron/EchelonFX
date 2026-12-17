@@ -2700,7 +2700,8 @@ void EFX_AL_ChapmanSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOOR
     srcOut = 0;
     // Keep the defocused Chapman field available to the shared flare-buffer
     // diagnostic, including when Chapman intensity is zero. Read the framework
-    // control trio once and use its freshness-aware active state for routing.
+    // Framework texels 0 and 2 provide freshness and debug routing; this
+    // depth-free pass does not consume the depth-presence texel.
     const float4 EFX_FW0Chapman = EFX_Kernel_Texel(0);
     float4 EFX_FW2Chapman = EFX_Kernel_Texel(2);
     const bool fwActiveChapman = EFX_Kernel_FrameworkActive(EFX_FW0Chapman, EFX_AL_FrameCount);
@@ -2782,8 +2783,8 @@ void EFX_AL_FlarePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out f
     float3 sharedFlareField = 0.0.xxx;
 
     // Preserve the flare field for its shared diagnostic view, even when
-    // intensity is zero. The framework control trio is read once; the active
-    // state is frame-freshness checked before global debug routing is used.
+    // intensity is zero. Framework texels 0 and 2 provide the active
+    // freshness check and global debug routing for this depth-free pass.
     const float4 EFX_FW0Flare = EFX_Kernel_Texel(0);
     float4 EFX_FW2Flare = EFX_Kernel_Texel(2);
     const bool fwActiveFlare = EFX_Kernel_FrameworkActive(EFX_FW0Flare, EFX_AL_FrameCount);
@@ -3096,7 +3097,7 @@ void EFX_AL_FlareBlurV(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     lens = 0;
     // The flare-buffer diagnostic reads the blurred intermediate, so preserve
     // this pass when that view is active even if the visible flare intensity
-    // is zero. Read the framework control trio once for consistent routing.
+    // is zero. Read Framework texels 0 and 2 for freshness and debug routing.
     const float4 EFX_FW0BlurV = EFX_Kernel_Texel(0);
     float4 EFX_FW2BlurV = EFX_Kernel_Texel(2);
     // Use the frame-freshness-aware Framework active state.
@@ -3132,7 +3133,7 @@ void EFX_AL_FlareBlurH(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, ou
     lens = 0;
     // Zero-field skip (see FlareBlurV - the identical uniform-coherent gate,
     // including the flare/streak diagnostic keep-alive exemption and the
-    // framework uniform-trio contract: texels 0 and 1 exactly once).
+    // depth-free Kernel contract: read Framework texels 0 and 2 only.
     const float4 EFX_FW0BlurH = EFX_Kernel_Texel(0);
     float4 EFX_FW2BlurH = EFX_Kernel_Texel(2);
     // Freshness-aware verdict (see FlareBlurV).
