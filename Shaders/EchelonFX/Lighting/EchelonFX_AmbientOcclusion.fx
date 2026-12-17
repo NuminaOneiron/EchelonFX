@@ -207,8 +207,7 @@ uniform int EFX_AO_Implementation < ui_category = "Ambient Occlusion"; ui_label 
         "Selects the screen-space ambient-occlusion estimator.\n"
         "Options progress from compact and horizon-based SSAO through\n"
         "multi-radius and depth-bilateral estimators to GTAO variants\n"
-        "and HBAO+. Ray-traced estimators are in the Ray Tracing group."
-        "Ray-traced estimators are selected in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
+        "and HBAO+. Ray-traced AO options are in the Ray Tracing group.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
