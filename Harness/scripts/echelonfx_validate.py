@@ -1624,8 +1624,8 @@ def validate(root: Path) -> dict[str, Any]:
           and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
           "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
     check("EFX_SSR_BilateralUpsampleRough(" in reflection_source
-          and re.search(r"coarseFiltered\\.a\\s*>\\s*1\\.0e-4", reflection_source) is not None
-          and re.search(r"else\\s+payload\\s*=\\s*EFX_SSR_SpatialFilter\\s*\\(", reflection_source) is not None,
+          and re.search(r"coarseFiltered\.a\s*>\s*1\.0e-4", reflection_source) is not None
+          and re.search(r"else\s+payload\s*=\s*EFX_SSR_SpatialFilter\s*\(", reflection_source) is not None,
           "Reflections must use depth/range/normal reconstruction with full-resolution filter fallback")
     check("EFX_SSR_HalfRoughGuide" in reflection_source and "EFX_SSR_HalfRoughRadiance" in reflection_source
           and "EFX_SSR_QuarterRoughGuide" in reflection_source and "EFX_SSR_QuarterRoughRadiance" in reflection_source
@@ -3195,7 +3195,7 @@ def validate(root: Path) -> dict[str, Any]:
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
           and resolution_contract.get("modes") == resolution_policy.get("modes")
-          and resolution_contract.get("frameworkSelector") == resolution_policy.get("frameworkSelector")
+          and resolution_contract.get("frameworkControl") == resolution_policy.get("frameworkSelector")
           and resolution_contract.get("frameworkControlTexel") == resolution_policy.get("frameworkControl")
           and resolution_contract.get("localResolver") == resolution_policy.get("localResolver")
           and resolution_contract.get("default") == resolution_policy.get("default")
@@ -3368,7 +3368,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_VL_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: shaft source resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             check("EFX_VL_ResolvedResolution()" in src
-                  and re.search(r"EFX_Kernel_Resolution\\s*\\(\\s*EFX_VL_Resolution\\s*,\\s*frameworkActive\\s*,\\s*\\(int\\)fw8\\.y\\s*\\)", src) is not None,
+                  and "const float4 fw8 = EFX_Kernel_Texel(8);" in src
+                  and "return EFX_Kernel_Resolution(EFX_VL_Resolution, frameworkActive, (int)fw8.y);" in src,
                   f"{eid}: shaft-source resolution must use the shared Framework/global selector and Framework Resolution channel")
             check("EFX_VL_ShaftEstimateHalfPS" in src and "EFX_VL_ShaftEstimateQuarterPS" in src
                   and "pass VirtualLightsShaftEstimateHalf" in src
@@ -3398,8 +3399,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_Dust_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             check("EFX_Dust_ResolvedResolution()" in src
-                  and "EFX_Kernel_Texel(8).y" in src
-                  and re.search(r"EFX_Kernel_Resolution\\s*\\(\\s*EFX_Dust_Resolution\\s*,\\s*frameworkActive\\s*,\\s*frameworkResolution\\s*\\)", src) is not None,
+                  and "frameworkResolution = (int)EFX_Kernel_Texel(8).y;" in src
+                  and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in src,
                   f"{eid}: Dust must use the shared Framework/global selector and Framework Resolution channel")
             check("EFX_Dust_EstimateHalfPS" in src and "EFX_Dust_EstimateQuarterPS" in src
                   and "pass DustEstimateHalf" in src and "pass DustEstimateQuarter" in src,
@@ -4432,7 +4433,7 @@ def validate(root: Path) -> dict[str, Any]:
         optional_consumers = {
             "EchelonFX_Upsampling.fxh": {"EchelonFX_DepthOfField", "EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_VirtualLights", "EchelonFX_VolumetricDust", "EchelonFX_VolumetricFog"},
             "EchelonFX_RayTracingTemporal.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections", "EchelonFX_TemporalStabilization"},
-            "EchelonFX_LightShaftCore.fxh": {"EchelonFX_AdaptiveLens"},
+            "EchelonFX_LightShaftCore.fxh": {"EchelonFX_AdaptiveLens", "EchelonFX_VirtualLights"},
             "EchelonFX_RayTracingGI.fxh": {"EchelonFX_GlobalIllumination"},
             "EchelonFX_RayTracingAOBus.fxh": {"EchelonFX_AmbientOcclusion", "EchelonFX_GlobalIllumination", "EchelonFX_Reflections"},
             "EchelonFX_RayTracingHiZ.fxh": {"EchelonFX_AmbientOcclusion"},

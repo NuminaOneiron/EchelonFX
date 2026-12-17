@@ -247,6 +247,7 @@ uniform int EFX_VL_Resolution <
         "Only radial scene-source taps are reduced. Light cores, visibility,\n"
         "receiver-depth shaping, highlights, composition and temporal\n"
         "histories stay full resolution. Global follows Framework Resolution.\n";
+    ui_category_closed = 1;
 > = 3;
 
 // 2. Virtual Light 1 (one parent group per light: the enable toggle
