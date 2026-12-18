@@ -5239,8 +5239,8 @@ def validate(root: Path) -> dict[str, Any]:
         # temporal machinery uniform across the three files.
         temporal_contracts = {
             # eid: (payload texture name, history texture name, payload format,
-            #       framecount uniform, temporal RT item, effect-diagnostic debug
-            #       index, clamp modes). The AO history and the SSR history are
+            #       history format, framecount uniform, temporal RT item,
+            #       effect-diagnostic debug index, clamp modes). The AO history and the SSR history are
             #       the shared cross-effect bus textures declared once in
             #       EchelonFX_RayTracing.fxh (EchelonFX_AOHistory serves the
             #       Lighting-family freshness probe; EchelonFX_ReflectionHistory
@@ -5252,12 +5252,12 @@ def validate(root: Path) -> dict[str, Any]:
             #       two-box contract (YCoCg of a scalar degenerates to the plain
             #       variance box, so the third entry would be a redundant
             #       control - the documented exclusion).
-            "EchelonFX_GlobalIllumination": ("EFX_SSGI_Temporal", "EFX_SSGI_History", "RGBA16F", "EFX_SSGI_FrameCount", "Temporal Diffuse Rays", 6, "Padded Range\\0Variance Moments\\0YCoCg Variance\\0"),
-            "EchelonFX_AmbientOcclusion": ("EFX_AO_Temporal", "EchelonFX_AOHistory", "RG16F", "EFX_AO_FrameCount", "Temporal Contact Rays", 6, "Padded Range\\0Variance Moments\\0"),
-            "EchelonFX_Reflections": ("EFX_SSR_Temporal", "EchelonFX_ReflectionHistory", "RGBA16F", "EFX_SSR_FrameCount", None, 6, "Padded Range\\0Variance Moments\\0YCoCg Variance\\0"),
+            "EchelonFX_GlobalIllumination": ("EFX_SSGI_Temporal", "EFX_SSGI_History", "RGBA16F", "RGBA16F", "EFX_SSGI_FrameCount", "Temporal Diffuse Rays", 6, "Padded Range\\0Variance Moments\\0YCoCg Variance\\0"),
+            "EchelonFX_AmbientOcclusion": ("EFX_AO_Temporal", "EchelonFX_AOHistory", "RGBA16F", "RG16F", "EFX_AO_FrameCount", "Temporal Contact Rays", 6, "Padded Range\\0Variance Moments\\0"),
+            "EchelonFX_Reflections": ("EFX_SSR_Temporal", "EchelonFX_ReflectionHistory", "RGBA16F", "RGBA16F", "EFX_SSR_FrameCount", None, 6, "Padded Range\\0Variance Moments\\0YCoCg Variance\\0"),
         }
         if eid in temporal_contracts and isinstance(src, str):
-            temporal_tex, history_tex, temporal_fmt, framecount_u, temporal_item, diag_view, clamp_items = temporal_contracts[eid]
+            temporal_tex, history_tex, temporal_fmt, history_fmt, framecount_u, temporal_item, diag_view, clamp_items = temporal_contracts[eid]
             pfx = str(effect.get("uniformPrefix") or "")
             # The current-frame payload is reusable pooled scratch; its
             # previous-frame history is persistent and explicitly unpooled.
@@ -5279,7 +5279,8 @@ def validate(root: Path) -> dict[str, Any]:
                 body = texture_decl.group("body") if texture_decl else None
                 check(body is not None, f"{eid}: temporal texture {tex_name} must be declared (in the effect source or its focused shared-bus header)")
                 if body is not None:
-                    check(re.search(r"Format\s*=\s*" + temporal_fmt + r"\b", body) is not None,
+                    expected_format = temporal_fmt if tex_name == temporal_tex else history_fmt
+                    check(re.search(r"Format\s*=\s*" + expected_format + r"\b", body) is not None,
                           f"{eid}/{tex_name}: the temporal payload format must stay {temporal_fmt}")
                     check(re.search(r"Width\s*=\s*BUFFER_WIDTH", body) is not None,
                           f"{eid}/{tex_name}: the temporal store is a full-resolution history or handoff")
