@@ -3015,15 +3015,9 @@ def validate(root: Path) -> dict[str, Any]:
               f"shared highlight implementation missing from EchelonFX_HighlightCore.fxh: {highlight_helper!r}")
     for blend_helper in ("float EFX_Blend_Lum(float3 c)", "float EFX_Blend_Sat(float3 c)", "float3 EFX_Blend_ClipColor(float3 c)", "float3 EFX_Blend_SetLum(float3 c, float l)", "float3 EFX_Blend_SetSat(float3 c, float s)", "float EFX_Blend_ColorDodge1(float b, float s)", "float EFX_Blend_ColorBurn1(float b, float s)", "float EFX_Blend_VividLight1(float b, float s)", "float EFX_Blend_PinLight1(float b, float s)", "float EFX_Blend_HardMix1(float b, float s)"):
         check(blend_helper in core_source, f"shared blend helper missing from the core header: {blend_helper!r}")
-    # Task 52 CORE-NEW-4 regression pin: VividLight's s >= 0.5 branch must
-    # pass 2.0 * s - 1.0 (= 2 * (s - 0.5)) as the ColorDodge argument per the
-    # W3C Compositing Level 1 spec, GIMP and the in-tree SHADERDECK
-    # reference (BlendingModes.fxh). The prior 2.0 * (1.0 - s) form was the
-    # algebraic inverse — at s = 0.5 the code jumped to Dodge(b, 1.0) = white
-    # (a discontinuity, since the Burn branch at s = 0.5- gives b); at s = 1.0
-    # the code gave Dodge(b, 0.0) = b (no effect) when it should give
-    # Dodge(b, 1.0) = 1.0 (maximum brightening). Hard Mix inherits the bug
-    # (it thresholds the VividLight output). Pin Light in the same file
+    # W3C Vivid Light remaps the upper half of the source range before calling
+    # Color Dodge. Keep the branch continuous at 0.5 and fully brightening at
+    # 1.0; Hard Mix depends on the same Vivid Light result.
     # already used the correct 2s - 1 form.
     check("EFX_Blend_ColorDodge1(b, saturate(2.0 * s - 1.0))" in core_source,
           "the VividLight s >= 0.5 branch must pass 2.0 * s - 1.0 (= 2 * (s - 0.5)) as the ColorDodge argument (the W3C/GIMP/SHADERDECK form); the prior 2.0 * (1.0 - s) form was the algebraic inverse and produced a non-monotonic, discontinuous curve")
@@ -3088,14 +3082,14 @@ def validate(root: Path) -> dict[str, Any]:
     # The debug depth view renders the three canonical layer bands through the
     # same corrected band mask the gate uses, and the highlighted band resolves
     # through EFX_DepthLayerRange for every preset (the raw near/far form
-    # highlighted the Custom-Range sliders for the composite preset - Task 22).
+    # highlighted unrelated Custom-Range sliders for the composite preset).
     check("EFX_DepthBandMask(d, 0.0, 1.0 / 3.0, depthCull)" in kernel_source
           and "EFX_DepthLayerRange(depthMode, depthNear, depthFar)" in kernel_source
           and "EFX_DepthBandMask(d, range.x, range.y, depthCull)" in kernel_source,
           "the Depth Buffer debug view must render through the same corrected band mask the gate uses, with the highlighted band resolved through the shared EFX_DepthLayerRange mapping for every preset")
     # The Split Screen A/B view resolves the framework split-side selector from
     # control texel 3 inside the shared debug compositor (skipped entirely when
-    # the framework is inactive - the selector is meaningless there, Task 22).
+    # the framework is inactive, where the selector has no effect).
     check("EFX_Kernel_DebugSplitLeft(EFX_Kernel_Texel(3), true)" in kernel_source,
           "the Split Screen A/B view must resolve the framework split-side selector from control texel 3 inside the shared debug compositor (framework-active path only; the inactive path defaults to the historical left-pristine layout without the fetch)")
     # Screenshot guard: while ReShade captures, the framework's published
@@ -4308,11 +4302,9 @@ def validate(root: Path) -> dict[str, Any]:
             meta_pass_pos = src.find("pass MotionMeta")
             store_pass_pos = src.find("pass MotionStoreColor")
             check(0 <= capture_pass_pos < publish_pass_pos < meta_pass_pos < store_pass_pos, f"{eid}: the motion provider passes must run capture -> estimate chain -> publish -> meta -> history stores inside the framework technique")
-            # Task 49 pin (updated Task 52): the history freshness must be tag-
-            # and version-checked against the previous frame. Task 52's
-            # CORE-NEW-6 consolidation replaced the raw EFX_Motion_FrameCount - 1
-            # subtraction with the EFX_PreviousFrameIndex helper (centralizes
-            # the max(., 0) guard); both forms satisfy the tag-check intent.
+            # History freshness must be checked against the previous frame's
+            # frame tag and interface version. EFX_PreviousFrameIndex centralizes
+            # the non-negative frame-index guard used by the freshness check.
             check("EFX_Motion_HistoryFresh" in src
                   and "EFX_Motion_MetaFresh(EFX_PreviousFrameIndex(EFX_Motion_FrameCount))" in src,
                   f"{eid}: estimator history freshness must be tag- and version-checked against the previous frame (delegated to the shared EFX_Motion_MetaFresh - the one provider/consumer freshness definition, in EchelonFX_Motion.fxh)")
@@ -4369,23 +4361,17 @@ def validate(root: Path) -> dict[str, Any]:
             check("bool valid = EFX_Motion_Enable" in src and "confidence >= EFX_Motion_ConfidenceThreshold" in src and "EFX_Motion_MaxDisplacement" in src and "EFX_Motion_InvalidMode == 1" in src, f"{eid}: the publish boundary must enforce the enable state, confidence threshold, displacement clamp and invalid-vector handling for every implementation")
             check("EFX_FrameTag(EFX_Motion_FrameCount)" in src and "EFX_MOTION_INTERFACE_VERSION" in src, f"{eid}: the meta record must be tagged with the publishing frame and the interface version")
             check("EFX_Motion_AmbiguityReject > 0.0" in src and "margin < EFX_Motion_AmbiguityReject" in src, f"{eid}: ambiguity rejection must gate on the best-vs-runner-up margin")
-            # Task 46 regression: the pyramid seed luma pair must split its
-            # 4-tap box channel-wise (R = current luma, G = previous luma).
-            # The former two-helper form added BOTH sums into R and left G at
-            # exactly 0, so the seed search compared the current luma against
-            # a constant zero - the previous frame never participated in the
-            # Coarse-to-Fine Pyramid's seed match.
+            # The pyramid seed pair stores current-frame luma in R and
+            # previous-frame luma in G, averaged independently across the
+            # four-tap box so both frames participate in seed matching.
             _lumas = re.search(r"float2 EFX_Framework_MotionLumaSPixel\(.*?\n\}", src, re.S)
             check(_lumas is not None
                   and "0.25 * float2(a.r + b.r + c.r + d.r, a.g + b.g + c.g + d.g)" in _lumas.group(0)
                   and "(curr + prev) * 0.25" not in src,
                   f"{eid}: the pyramid seed luma pair must average channel-wise (R = current luma, G = previous luma; the mixed-sum form that zeroed the previous-frame channel must not return)")
-            # Task 46: the Adaptive-search early-out must map onto ALL THREE
-            # search-based implementations through ONE shared bound (the
-            # Nine-Point 0.005 literal generalized into
-            # EFX_MOTION_NEAR_EXACT_COST in Core/EchelonFX_Motion.fxh;
-            # Same-Pixel Validation has a single hypothesis and is never
-            # ambiguous).
+            # The adaptive-search early-out uses one shared near-exact cost
+            # bound across all search-based implementations. Same-Pixel
+            # Validation has only one hypothesis and cannot be ambiguous.
             _estf = re.search(r"float4 EFX_Framework_MotionEstimateFPixel\(.*?\n\}", src, re.S)
             _estq = re.search(r"float4 EFX_Framework_MotionEstimateQPixel\(.*?\n\}", src, re.S)
             check("EFX_MOTION_NEAR_EXACT_COST" in src,
@@ -4607,10 +4593,8 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_AmbientOcclusion": ("EFX_AO_SamplingPolicy", "EFX_AO_FrameTimeMs", "EFX_AO_TargetFrameTimeMs", "EFX_AO_MinimumBudgetRatio"),
             "EchelonFX_Reflections": ("EFX_SSR_SamplingPolicy", "EFX_SSR_FrameTimeMs", "EFX_SSR_TargetFrameTimeMs", "EFX_SSR_MinimumBudgetRatio"),
             "EchelonFX_GlobalIllumination": ("EFX_SSGI_SamplingPolicy", "EFX_SSGI_FrameTimeMs", "EFX_SSGI_TargetFrameTimeMs", "EFX_SSGI_MinimumBudgetRatio"),
-            # Task 9.1 (Round 8): VolumetricFog removed its Adaptive Sampling
-            # group entirely (the scattered gather is locked to Fixed Quality
-            # with the optimized defaults), so it no longer participates in
-            # the per-effect adaptive contract.
+            # Volumetric Fog intentionally uses its fixed-quality scattered
+            # gather and has no per-effect Adaptive Sampling control group.
         }
         if eid in adaptive_contracts:
             selector, frame_time, target_ms, minimum_ratio = adaptive_contracts[eid]
@@ -4724,13 +4708,9 @@ def validate(root: Path) -> dict[str, Any]:
                   "EchelonFX_RayTracing.fxh: band hits must be behind-side crossings validated against the stride-consistent band width, with the self-intersection guard exposed as the caller-owned guardSteps parameter (the SSR effect passes 1 - the SimpleSSR full-stride advance on top of the reference origin lift - while the AO and SSGI estimators pass 1 for the historical first-stride exemption)")
             check("t = (growthI - 1.0) / max(growthSteps - 1.0, 1.0e-4);" in rt_estimators_source and "growthI *= EFX_RT_EXP_STRIDE_GROWTH;" in rt_estimators_source,
                   "EchelonFX_RayTracingEstimators.fxh: exponential stride growth must remain the bounded iterative form")
-            # Round 42: the SSR screen-space march core was removed as dead
-            # code (zero call sites across all effects). EFX_RT_MarchView
-            # remains the shared view-space march core for AO/SSGI; Reflections
-            # uses its own inline DDA/stochastic march. The bandWidth,
-            # consecutiveMisses, jittered-start, and K-interval bisection
-            # checks below validated the now-removed EFX_RT_MarchScreen and
-            # are retired with it.
+            # AO and GI use the shared view-space march helper. Reflections
+            # uses its own inline DDA/stochastic march, so its validation
+            # remains focused on the active trace implementation.
             # Albedo modulation regression pins: the 5 safe-high-impact research items.
             # Each helper must be present + the temporal resolve must carry the
             # history flooring + the documented four-tap Laplacian sharpening.
@@ -5362,10 +5342,9 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_Reflections" and isinstance(src, str):
             # Canonical six-port trace contract.  These checks deliberately
             # live beside the existing temporal contract so they remain
-            # source-only and do not depend on the Linux compiler/runtime
-            # binaries.  The implementation task introduces the setup/result
-            # structs and named unit conversions; keeping the assertions here
-            # makes drift visible before a shader reaches the Harness compiler.
+            # source-only and do not depend on compiler/runtime binaries.
+            # Keeping these checks beside the trace contract detects drift
+            # before a shader reaches the Harness compiler.
             check(re.search(r"\bstruct\s+EFX_SSR_TraceSetup\b", src) is not None,
                   f"{eid}: all six ports must consume the canonical EFX_SSR_TraceSetup contract")
             check(re.search(r"\bstruct\s+EFX_SSR_TraceResult\b", src) is not None,
@@ -5433,7 +5412,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(mandatory_hiz.search(catalog_text) is None and mandatory_hiz.search(str(top_notes)) is None,
                   f"{eid}: catalog metadata must not require the AO-built Hi-Z pyramid for Reflections")
 
-            # ---- Reflections r9 overhaul pins (the precision-alignment round) ----
+            # ---- Reflections selector and subgroup-order contracts ----
             # Primary group sequence: Implementation -> Quality -> Strength ->
             # Intensity, then the general settings directly in the group and the
             # implementation-specific machinery under the radio sub-headers.
@@ -5649,7 +5628,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "rtState.enabled && EFX_AO_Shadows" not in src,
                   f"{eid}: the screen-space shadow march must run in BOTH the ray-traced and the non-traced paths (the march gate reads only the Shadow Casting group's own controls - never the resolved ray-tracing enable - so screen-space shadows apply even while Override Ray Tracing is disabled)")
             # The primary group carries the user-specified literal name (the
-            # task contract pins the exact string, including its spelling);
+            # The exact parent category spelling is part of the public UI;
             # the catalog category must mirror it.
             check(src.count('ui_category = "Ambient Occlusion"') == 27,
                   f"{eid}: the Ambient Occlusion parent category must contain 27 declarations after adding GTAO Radius Falloff and reclassifying Dark-Region AO Attenuation as an AO response control")
@@ -6110,26 +6089,18 @@ def validate(root: Path) -> dict[str, Any]:
                    f"{eid}: polygon coverage normalization must include the same half-weight edge-midpoint taps")
             check(True, "Depth Sensitivity intentionally removed from DepthOfField (the depth-aware kernel selection replaced it)")
             check("EFX_DOF_AutofocusDepth(" in src and "0.05 + d0" in src, f"{eid}: the autofocus ring must apply the near-biased inverse-depth weighting")
-            # Task-DOF-AutofocusSpread pin: the auto-focus diagnostic ring must
-            # construct the diagonal as a true 2D Euclidean magnitude
-            # `float2(spread.x, spread.x) * 0.70710678`. The pre-fix form
-            # `spread * 0.707` (scalar) collapsed the 9-point ring into a
-            # 7-point "+" because spread.y == 0 (only spread.x carries the
-            # AutofocusSpread slider). The vector form produces 9 distinct
-            # samples (center + 4 axial + 4 diagonal). The fix is currently
-            # applied; this pin locks it against silent regression.
+            # The autofocus diagnostic ring uses a two-dimensional Euclidean
+            # diagonal offset so its center, four axial and four diagonal
+            # positions remain distinct.
             check("float2(spread.x, spread.x) * 0.70710678" in src,
                   f"{eid}: the autofocus diagonal must use the vector form float2(spread.x, spread.x) * 0.70710678 (the scalar `spread * 0.707` form collapses the 9-point ring into a 7-point +)")
-            # The scalar collapse form must not appear as executable code.
-            # The comment at the fix site mentions `spread * 0.707` as
-            # historical context, so this check is restricted to the
-            # `float2 diag = ...` assignment that would actually carry the
-            # collapsed form.
+            # Reject a scalar offset assignment at the executable diagonal
+            # construction site; the shader must keep the vector offset.
             check(re.search(r"float2\s+diag\s*=\s*spread\s*\*\s*0\.707", src) is None,
                   f"{eid}: the scalar `float2 diag = spread * 0.707` collapse form must not reappear in the autofocus ring")
         if eid == "EchelonFX_VolumetricFog":
-            # Task 33: the new fog effect replaces the retired VolumetricLight.
-            # Pin the structural contract: the five-implementation combo, the
+            # Validate the Volumetric Fog structural contract: the four-option
+            # implementation combo and its
             # bounded scattered spiral (fixed 16-iteration [loop] with the
             # positive tail-guard - no unbounded dynamic loop), the neutral
             # bypass predicate, the unusable-depth fallback, the height-fog
@@ -6236,24 +6207,29 @@ def validate(root: Path) -> dict[str, Any]:
                     check(stable_map_match is not None,
                           f"{eid}: implementation remap macro must resolve to an int zero-argument mapping function")
             if stable_map_match is not None:
-                stable_map = {
-                    int(ui_index): int(stable_index)
+                stable_pairs = [
+                    (int(ui_index), int(stable_index))
                     for ui_index, stable_index in re.findall(
                         r"case\s+(\d+)\s*:\s*return\s+(\d+)\s*;",
                         stable_map_match.group("body"),
                     )
-                }
-                if stable_map:
-                    expected_indices = set(range(len(actual_algorithms)))
-                    check(set(stable_map) == expected_indices
-                          and set(stable_map.values()) == expected_indices,
-                          f"{eid}: stable implementation mapping must be a complete one-to-one permutation of the dropdown indices")
-                    if (set(stable_map) == expected_indices
-                            and set(stable_map.values()) == expected_indices):
-                        reordered = [None] * len(actual_algorithms)
-                        for ui_index, label in enumerate(actual_algorithms):
-                            reordered[stable_map[ui_index]] = label
-                        catalog_ordered_algorithms = reordered
+                ]
+                stable_map = dict(stable_pairs)
+                expected_indices = set(range(len(actual_algorithms)))
+                mapping_valid = (
+                    bool(actual_algorithms)
+                    and len(stable_pairs) == len(actual_algorithms)
+                    and len(stable_map) == len(stable_pairs)
+                    and set(stable_map) == expected_indices
+                    and set(stable_map.values()) == expected_indices
+                )
+                check(mapping_valid,
+                      f"{eid}: stable implementation mapping must contain exactly one explicit case per dropdown entry and form a one-to-one permutation")
+                if mapping_valid:
+                    reordered = [None] * len(actual_algorithms)
+                    for ui_index, label in enumerate(actual_algorithms):
+                        reordered[stable_map[ui_index]] = label
+                    catalog_ordered_algorithms = reordered
             check(catalog_ordered_algorithms == catalog_algorithms,
                   f"{eid}: stable implementation order {catalog_ordered_algorithms!r} does not match catalog {catalog_algorithms!r} (visible selector order: {actual_algorithms!r})")
         # Intermediate combo values cannot simply fall through to the final
@@ -6267,11 +6243,9 @@ def validate(root: Path) -> dict[str, Any]:
                     src,
                 ) is not None
                 if not explicit_path and eid == "EchelonFX_VolumetricFog":
-                    # Task 9.3 (Round 8) dual-pipeline restructure: the fog
-                    # dispatch reads the per-pipeline params struct (the
-                    # EFX_Fog_Implementation selector feeds the Primary
-                    # instance's struct; the Secondary carries its own), so the
-                    # branch compares the struct's 'implementation' field.
+                    # Fog dispatch reads each pipeline's parameter struct:
+                    # the selector feeds the Primary instance, while the
+                    # Secondary instance carries its own implementation value.
                     explicit_path = re.search(
                         r"\bimplementation\s*(?:==|!=|>=|<=)\s*" + str(algorithm_index) + r"\b",
                         src,
@@ -6358,9 +6332,8 @@ def _main():
     # the preferred interface with the other EchelonFX validation tools.
     requested_root = args.root_option if args.root_option is not None else args.legacy_root
     root = requested_root if requested_root is not None else default_root
-    # Root sanity guard (regression coverage for the cwd-default defect this
-    # round fixed): a wrong root must fail with one actionable line instead
-    # of a FileNotFoundError traceback deep inside the tree walk.
+    # Validate the selected root before traversal so an invalid path fails
+    # with one actionable message rather than a deep FileNotFoundError.
     if not (root / "Shaders" / "EchelonFX").is_dir():
         print(f"error: {root} is not the codebase root "
               f"(no Shaders/EchelonFX beneath it); pass the root holding "
