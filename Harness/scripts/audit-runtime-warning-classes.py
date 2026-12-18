@@ -457,17 +457,18 @@ def self_test():
         (0, "do-while closer line not treated as loop opener",
          ["do", "{", "\tacc += 1.0;", "} while (i < n_1);"])
     ]
-    failures = path_failures + division_failures
+    gradient_failures = 0
     for expected, desc, lines in cases:
         got = len(scan_gradient_loops(lines))
         status = "ok" if got == expected else "FAIL"
         if got != expected:
-            failures += 1
+            gradient_failures += 1
         print("  [%s] %s -> %d finding(s)" % (status, desc, got))
+    failures = path_failures + division_failures + gradient_failures
     print("integer-division self-test: %d/%d cases pass"
           % (len(division_cases) - division_failures, len(division_cases)))
     print("gradient-loop self-test: %d/%d cases pass"
-          % (len(cases) - failures, len(cases)))
+          % (len(cases) - gradient_failures, len(cases)))
     return 1 if failures else 0
 
 USAGE = """usage: audit-runtime-warning-classes.py [--self-test] | [--help] | [<file.fx> ...]
