@@ -50,6 +50,8 @@ jobs:
           python-version: '3.12'
 
       - name: Build native compiler and EchelonFX catalog tools
+        env:
+          EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: bash
         run: |
           bash Harness/tools/native/reshade-fxc/build.sh
