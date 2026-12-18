@@ -2329,11 +2329,11 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 {
     streakOut = 0;
 
-    // Read the framework control trio once: texel 0 supplies the active
-    // sentinel, texel 1 contains shared CA settings, and texel 2 routes debug
-    // output. The frame-freshness check gates use of all Framework values.
+    // Read only the framework controls used by this isolated streak pass:
+    // texel 0 supplies the active sentinel and texel 2 routes debug output.
+    // Chromatic aberration is local-only here; when its override is off, the
+    // Framework has already applied the inherited full-screen CA pass.
     const float4 EFX_FW0Streak = EFX_Kernel_Texel(0);
-    float4 EFX_FW1Streak = EFX_Kernel_Texel(1);
     float4 EFX_FW2Streak = EFX_Kernel_Texel(2);
     const bool fwActiveStreak = EFX_Kernel_FrameworkActive(EFX_FW0Streak, EFX_AL_FrameCount);
     const int debugModeStreak = EFX_Kernel_Debug(EFX_AL_Debug, fwActiveStreak, (int)EFX_FW2Streak.a);
@@ -2373,23 +2373,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // offsets are baked into streak samples, confining this enhancement to
     // the streak contribution instead of applying another full-frame pass.
 
-    // Resolve the centralized CA values through the same trio pattern the
-    // composite uses (so the streak pass and the composite agree on the
-    // caMode/caStrength).
-    const int anamCAMode = EFX_Kernel_PickI(EFX_AL_OverrideCA, EFX_AL_CA, fwActiveStreak, (int)EFX_FW1Streak.z, EFX_KERNEL_CA_MODE);
-    const float anamCAStrength = EFX_Kernel_PickF(EFX_AL_OverrideCA, EFX_AL_CAStrength, fwActiveStreak, EFX_FW1Streak.w, EFX_KERNEL_CA_STRENGTH);
-
-    // framework-resolved CA into the streak buffer, double-fringing the
-    // frame and contradicting the tooltip.
+    // This streak-local CA is an enhancement, not the Framework's global
+    // full-screen CA stage. Resolve only the local controls: with the override
+    // off, keep the streak achromatic because the Framework already processed
+    // the frame. The neutral spread fallback is then unobservable.
+    const int anamCAMode = EFX_AL_OverrideCA ? EFX_AL_CA : 0;
+    const float anamCAStrength = EFX_AL_OverrideCA ? EFX_AL_CAStrength : 0.0;
     const float anamCAVis = EFX_AL_OverrideCA ? saturate(EFX_AL_AnamorphicCAVisibility) : 0.0;
-    // CA Spread: framework global on control texel 9, with the local CA
-    // Spread slider overriding when Override CA is enabled (the centralized
-    // value). The texel-9 fetch carries the mirrored OverrideCA gate:
-    // EFX_FW9Anam.x is read only inside the !OverrideCA branch of
-    // anamCASpread, so the override-on configuration never reads the texel
-    // (bit-identical; one control fetch saved per half-res streak pixel).
-    const float4 EFX_FW9Anam = (!EFX_AL_OverrideCA && anamCAMode > 0 && fwActiveStreak) ? EFX_Kernel_Texel(9) : float4(1.0, 0.0, 0.0, 0.0);
-    const float anamCASpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : EFX_FW9Anam.x;
+    const float anamCASpread = EFX_AL_OverrideCA ? max(EFX_AL_CASpread, 0.0) : 1.0;
     // The per-channel offset distance in UV units (along bdir). The
     // magnitude mirrors the centralized EFX_CA_Source mode constants (mode 1 uses 0.05,
     // mode 2/3/4 use 0.04, mode 5 uses the aspect-corrected corner form —
