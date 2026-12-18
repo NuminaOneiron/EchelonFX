@@ -6221,15 +6221,15 @@ def validate(root: Path) -> dict[str, Any]:
             if implementation_uniform:
                 selector_name = implementation_uniform.group(1)
                 remap_macro = re.search(
-                    r"(?m)^\\s*#\\s*define\\s+" + re.escape(selector_name)
-                    + r"\\s+([A-Za-z_]\\w*)\\s*\\(\\s*\\)\\s*$",
+                    r"(?m)^\s*#\s*define\s+ + re.escape(selector_name)
+                    + r"\s+([A-Za-z_]\w*)\s*\(\s*\)\s*$",
                     src,
                 )
                 if remap_macro:
                     stable_map_name = remap_macro.group(1)
                     stable_map_match = re.search(
-                        r"\\bint\\s+" + re.escape(stable_map_name)
-                        + r"\\s*\\(\\s*\\)\\s*\\{(?P<body>.*?)\\n\\}",
+                        r"\bint\s+" + re.escape(stable_map_name)
+                        + r"\s*\(\s*\)\s*\{(?P<body>.*?)\n\}",
                         src,
                         re.S,
                     )
