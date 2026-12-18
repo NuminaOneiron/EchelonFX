@@ -78,9 +78,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
-          key: echelonfx-perf-baseline-v3-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            echelonfx-perf-baseline-v3-ubuntu-24.04-${{ github.ref_name }}-
+            echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-
 
       - name: Harness self-test
         working-directory: Harness
@@ -333,11 +333,12 @@ jobs:
       # Keep the downloaded
       # baseline as an artifact too, so there is an auditable copy per run.
       - name: Save EchelonFX performance baseline
-        if: always() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
+        # Do not cache partial compiler profiles after a failed aggregate gate.
+        if: success() && hashFiles('Harness/reports/baselines/EchelonFX.json') != ''
         uses: actions/cache/save@v6
         with:
           path: Harness/reports/baselines/EchelonFX.json
-          key: echelonfx-perf-baseline-v3-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: echelonfx-perf-baseline-v4-ubuntu-24.04-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload EchelonFX reports, compile timings and baseline
         if: always()

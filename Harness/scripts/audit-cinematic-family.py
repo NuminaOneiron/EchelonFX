@@ -435,6 +435,7 @@ def kernel_texel1_read_contract_issues(source: str, function_names: tuple[str, .
 def usrr_local_postprocess_contract_issues(source: str, prefix: str) -> list[str]:
     """Require USRR reuse to be disabled only by functionally active local processing."""
     code = strip_comments(source)
+    prefix = prefix.rstrip("_")
     signature = f"float4 {prefix}_USRRLayerPS("
     start = code.find(signature)
     body = braced_body(code, start) if start >= 0 else ""
@@ -2063,9 +2064,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         )
         check(
             f"rtControlsNeeded = !{prefix}OverrideRT && EFX_FWActive" in source
-            and "rtControlsNeeded ? EFX_Kernel_Texel(7)" in source
-            and "rtControlsNeeded ? EFX_Kernel_Texel(8)" in source,
-            f"{name}: RT global texels should not load when local override owns state",
+            and f"frameworkFovNeeded = EFX_FWActive && {prefix}FOVSource == 0" in source
+            and "float4 EFX_FW7RT = (rtControlsNeeded || frameworkFovNeeded)" in source
+            and "float4 EFX_FW8RT = rtControlsNeeded ?" in source,
+            f"{name}: RT texel 7 must remain available for Framework FOV independently of the local RT override; texel 8 remains override-gated",
         )
         check(
             f"asControlsNeeded = !{prefix}OverrideAS && EFX_FWActive" in source

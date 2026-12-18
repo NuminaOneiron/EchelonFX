@@ -553,11 +553,11 @@
           "name": "EFX_AO_Temporal",
           "widthScale": 1,
           "heightScale": 1,
-          "format": "RG16F",
+          "format": "RGBA16F",
           "pooled": true,
           "firstPass": 8,
           "lastPass": 10,
-          "purpose": "Per-frame RG16F handoff for every ray-traced AO estimator and effect diagnostics: R = accumulated physical occlusion before Strength, G = resolved effect-region factor. Written by AOEstimate and read by AOUSRRLayer/AOStoreHistory; diagnostic frames reuse the same two lanes and poison the persistent history tag."
+          "purpose": "Per-frame RGBA16F handoff for every ray-traced AO estimator and effect diagnostics: R = accumulated physical occlusion before Strength, G = resolved effect-region factor. Diagnostic frames additionally store directional shadow visibility in G and actual temporal resample support in B. Written by AOEstimate and read by AOUSRRLayer/AOStoreHistory; frame-local scratch only."
         },
         {
           "name": "EFX_AO_SmoothedNormals",
@@ -828,12 +828,12 @@
       },
       "notes": "The four quality tiers mirror the shader's independent estimator budgets: deterministic gather taps, standard and Long-Range ray counts/steps, Hi-Z march steps, GTAO slices/steps, HBAO slices, directional-shadow samples and radius scale. Adaptive Sampling can reduce supported taps, HBAO slices, GTAO slices/steps and ray-march steps; it does not alter the ray-count ladder. HBAO+ uses foreground depth rise over reconstructed view-space lateral distance; GTAO Radius Falloff is a separate dimensionless radius-edge fraction, while Depth Falloff remains a receiver-scaled view-depth window. AO combines its occlusion with directional shadow visibility using a visibility-complement union. Global follows Framework Quality, with the Balanced kernel tier used when Framework is inactive. The six-level min-depth pyramid feeds AO's Hi-Z visibility estimators and optional GTAO far-field sampling; Reflections does not consume this AO-specific pyramid. The AO temporal handoff, frame-tagged history and bent-normal output are written by the estimate/history passes. The AO contribution-layer MRT writes shared geometric normals only for valid contributors when Framework reservoir reuse is enabled, independently of Normal Smoothing. The final passes capture the contribution layer, resolve/composite the shared reservoir and store persistent reservoir history. Frame-local AO temporal handoff, smoothed normals and six AO-only Hi-Z levels are eligible for ReShade cross-effect pooling because their contents are consumed only within the AO technique. Shared USRR scratch is accounted once at group level; persistent AO/USRR histories and the downstream bent-normal bus remain unpooled. All ray-marched estimators remain screen-space approximations and cannot recover hidden or off-screen geometry. Half/quarter estimator modes use ceil-sized depth-guide, AO payload and bent-normal scratch targets. The selected coarse AO payload and vector-valued bent normals are reconstructed into the existing full-resolution AO Temporal and BentNormals buses before AO history, USRR, cross-effect Lighting consumers and compositing. Full is the local/Framework default; Quality and all persistent histories remain full-resolution and independent of estimator scale. When a coarse footprint has no depth-compatible support, the original full-resolution AO and bent-normal estimator reevaluates that receiver; only the full-resolution result is published to shared buses and histories. Each selected coarse guide and estimate is now produced in one MRT draw per resolution tier; the guide is written alongside its AO payload and bent-normal outputs, then the full-resolution publication pass reconstructs them before history and USRR.",
       "budgetMiBByResolution": {
-        "640x480": 17,
-        "1280x720": 43,
-        "1920x1080": 94,
-        "2560x1440": 164,
-        "3840x2160": 370,
-        "7681x4321": 1473
+        "640x480": 19,
+        "1280x720": 47,
+        "1920x1080": 102,
+        "2560x1440": 179,
+        "3840x2160": 402,
+        "7681x4321": 1600
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },

@@ -887,7 +887,8 @@ uniform int EFX_Dust_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "
 uniform bool EFX_Dust_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
         "Use EA's FAST disk samples for path-traced light gathers.\n"
         "Procedural motes and deterministic marches are unchanged.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;#endif
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
+#endif
 uniform int EFX_Dust_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced dust\n"

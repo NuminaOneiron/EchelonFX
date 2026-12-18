@@ -614,7 +614,8 @@ uniform bool EFX_SSGI_BNStratification < ui_category = "Ray Tracing"; ui_label =
 uniform bool EFX_SSGI_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
         "Use EA's FAST sample volume for diffuse cosine rays.\n"
         "Glossy VNDF, hit tests and temporal history are unchanged.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;#endif
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
+#endif
 uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Cross-Effect Bounce"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adds validated reflection radiance at GI ray-hit pixels.\n"
         "Independent of Multi-Bounce; enable Reflections before GI\n"

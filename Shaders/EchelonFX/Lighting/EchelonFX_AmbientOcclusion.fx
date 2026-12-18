@@ -92,14 +92,15 @@ sampler2D EFX_AO_USRR_HistoryNormalPoint
 // (declared once in EchelonFX_RayTracingAOBus.fxh) is the persistent
 // previous-frame store (R = accumulated occlusion, G = exact frame tag) and
 // must remain unpooled.
-// The single-channel payload fits RG16F - half the footprint of the two
-// RGBA16F targets the SSGI/SSR temporal implementations need.
+// The full-resolution handoff stores occlusion and region in R/G. Its
+// RGBA16F payload also carries shadow visibility and temporal resample
+// support in diagnostic mode without requiring another render target.
 // ---------------------------------------------------------------------------
 texture2D EFX_AO_Temporal < pooled = true; >
 {
     Width = BUFFER_WIDTH;
     Height = BUFFER_HEIGHT;
-    Format = RG16F;
+    Format = RGBA16F;
 };
 sampler2D EFX_AO_TemporalPoint
 {
@@ -653,7 +654,8 @@ uniform bool EFX_AO_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Sp
         "Use EA's UniformCircle FAST sample volume for AO rays.\n"
         "Maps disk samples to a cosine-weighted hemisphere. Existing\n"
         "ray budgets, march and temporal validation remain. Requires\n"
-        "ReShade 5.9+. Disabled by default."; > = false;#endif
+        "ReShade 5.9+. Disabled by default."; > = false;
+#endif
 uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below are implementation-specific ray-tracing parameters\n"
@@ -1568,12 +1570,10 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
 }
 
 // ---------------------------------------------------------------------------
-// Estimate pass: computes the current-frame occlusion (deterministic ring or
-// ray-traced visibility estimator, with the temporal resolve for the Temporal
-// Contact Rays implementation) and stores the payload into EFX_AO_Temporal
-// (R = occlusion, G = resolved region factor - the RG16F handoff's two slots;
-// on diagnostic frames the slots carry the view intermediates instead, R =
-// occlusion and G = shadow term, and the store pass poisons the tag). The
+// Estimate pass: computes current-frame occlusion and stores the payload in
+// EFX_AO_Temporal (R = occlusion, G = region). Diagnostic frames additionally
+// carry shadow visibility in G and actual temporal resample support in B; the
+// store pass poisons diagnostic history tags.
 // payload is the physical estimate: the composite applies the Strength
 // mapping (every non-temporal configuration stores the shipped applied
 // form, which the composite uses verbatim - bit-exact with the single-pass
@@ -2210,7 +2210,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                             true, true, ao.xxx,
                             EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse),
                             EFX_AO_AdaptiveFeedback, EFX_AO_MotionDecay, EFX_AO_CatmullRomHistory);
-                        temporalSupport = history.a;
+                        temporalSupport += history.a;
                         ao = lerp(ao, history.r, history.a);
                     }
                 }
@@ -2616,18 +2616,20 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // Strength once, so temporal history remains independent of display strength.
     float payload = ao;
 
-    // View 6 stores occlusion in R and directional shadow in G. The temporal
-    // handoff is RG16F, so the diagnostic uses only its two stored channels.
-    float2 diagnostic = (debugMode == 6)
-        ? float2(saturate(payload), shadowTerm)
-        : saturate(payload).xx;
-    // RG16F handoff layout: R stores occlusion, G stores the active region.
-    // On diagnostic frames G carries the shadow term instead; the composite
-    // renders that view directly and the store pass invalidates its history.
+    // View 6 stores real intermediate data: occlusion in R, directional
+    // shadow visibility in G and the actual temporal resample support in B.
+    // The extra channel is present in the RGBA16F handoff, not synthesized
+    // by the composite.
+    float3 diagnostic = (debugMode == 6)
+        ? float3(saturate(payload), shadowTerm, temporalSupport)
+        : saturate(payload).xxx;
+    // RGBA16F handoff layout: R stores occlusion and G stores the active
+    // region. Diagnostic frames store occlusion, shadow visibility and
+    // temporal support in RGB; the store pass invalidates diagnostic history.
     // Keep these channels explicit so the composite never treats occlusion
     // as the region mask.
     payloadOut = (debugMode == 6)
-        ? float4(diagnostic, 0.0, 0.0)
+        ? float4(diagnostic, 0.0)
         : float4(payload, region, 0.0, 0.0);
     bentOut = bentBus;
 
