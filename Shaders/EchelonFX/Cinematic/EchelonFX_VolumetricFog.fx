@@ -139,14 +139,12 @@ uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "V
         ""; > = 0;
 
 uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "The coordinate space used by the fog's noise fields and\n"
-        "organic boundaries. View Space (Camera-Relative) is the\n"
-        "default and remains depth-anchored to the current view.\n"
-        "Motion-Anchored adds trusted 2D screen-motion compensation\n"
-        "to that view-space field; it can reduce drift but is not\n"
-        "true 3D World Space. It requires fresh Framework Motion\n"
+        "Controls the coordinate space for fog noise and organic\n"
+        "boundaries. View Space is depth-anchored to the current\n"
+        "camera. Motion-Anchored adds 2D screen-motion compensation,\n"
+        "not true 3D World Space; it requires fresh Framework Motion\n"
         "Vectors and falls back to View Space when they are invalid.\n"
-        "Screen Space (Display-Fixed) keys the field to the display.\n"
+        "Screen Space fixes the field to display coordinates.\n"
         ""; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
