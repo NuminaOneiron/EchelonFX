@@ -1,0 +1,6 @@
+# EchelonFX catalog generation hashes .cube sources and compares generated
+# .fxh headers byte-for-byte. Keep these textual shader/catalog inputs stable
+# across Windows and POSIX checkouts so --check is deterministic on both.
+*.fx text eol=lf
+*.fxh text eol=lf
+*.cube text eol=lf
