@@ -1373,11 +1373,11 @@ def validate(root: Path) -> dict[str, Any]:
         and "efx_texresize" in shader_workflow
         and "--verify" in shader_workflow
         and "git push" not in shader_workflow.lower()
-        and re.search(r"(?m)^\\s*contents:\\s*write\\s*$", shader_workflow) is None
+        and re.search(r"(?m)^\s*contents:\s*write\s*$", shader_workflow) is None
         and attributes_path.is_file()
-        and re.search(r"(?m)^\\s*\\*\\.fx\\s+text\\s+eol=lf\\s*$", attributes) is not None
-        and re.search(r"(?m)^\\s*\\*\\.fxh\\s+text\\s+eol=lf\\s*$", attributes) is not None
-        and re.search(r"(?m)^\\s*\\*\\.cube\\s+text\\s+eol=lf\\s*$", attributes) is not None,
+        and re.search(r"(?m)^\s*\*\.fx\s+text\s+eol=lf\s*$", attributes) is not None
+        and re.search(r"(?m)^\s*\*\.fxh\s+text\s+eol=lf\s*$", attributes) is not None
+        and re.search(r"(?m)^\s*\*\.cube\s+text\s+eol=lf\s*$", attributes) is not None,
         "cross-platform shader harness must be mirrored and read-only, validate both native asset tools, and pin shader/catalog input line endings to LF",
     )
     # Catalog-tool contract: the shipped portable Windows build must match the
