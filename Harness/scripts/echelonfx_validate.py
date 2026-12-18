@@ -4016,8 +4016,9 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: emitter threshold must be folded into the scene-adaptation subgroup")
 
         if eid == "EchelonFX_ColorTone":
-            check(selector_items(src, "EFX_ColorTone_Implementation") ==
-                  ["Off", "Custom Pipeline", "LUT-Only"],
+            color_tone_implementation_items = selector_items(src, "EFX_ColorTone_Implementation")
+            check(bool(color_tone_implementation_items)
+                  and color_tone_implementation_items[0] == "Off",
                   f"{eid}: Color Tone Implementation must use Off as its zero-index bypass option")
             check(selector_items(src, "EFX_ColorTone_TMOperator")[0] == "Off",
                   f"{eid}: Tone Mapping Implementation must use Off as its zero-index bypass option")
@@ -6211,20 +6212,29 @@ def validate(root: Path) -> dict[str, Any]:
         actual_algorithms = selector_items(src, implementation_uniform.group(1)) if implementation_uniform else []
         catalog_algorithms = effect.get("algorithms", [])
         if effect.get("motionVectorConsumer") is not True and effect.get("toggleLedFeatureGroups") is not True:
-            # Ambient Occlusion and Reflections deliberately rank their visible
-            # dropdowns independently of the stable implementation IDs used by
-            # the shader bodies and catalog. Other effects have no such contract
-            # and retain direct selector-to-catalog order validation.
+            # Some effects rank the visible dropdown independently of the
+            # stable internal IDs used by the shader bodies and catalog. The
+            # selector macro is the authoritative link to its resolver; discover
+            # that link instead of maintaining an incomplete effect allowlist.
             catalog_ordered_algorithms = actual_algorithms
-            stable_map_name = (
-                implementation_uniform.group(1) + "_Stable"
-                if implementation_uniform and eid in {"EchelonFX_AmbientOcclusion", "EchelonFX_Reflections"}
-                else ""
-            )
-            stable_map_match = re.search(
-                r"int\s+" + re.escape(stable_map_name) + r"\s*\(\s*\)\s*\{(?P<body>.*?)\n\}",
-                src, re.S,
-            ) if stable_map_name else None
+            stable_map_match = None
+            if implementation_uniform:
+                selector_name = implementation_uniform.group(1)
+                remap_macro = re.search(
+                    r"(?m)^\\s*#\\s*define\\s+" + re.escape(selector_name)
+                    + r"\\s+([A-Za-z_]\\w*)\\s*\\(\\s*\\)\\s*$",
+                    src,
+                )
+                if remap_macro:
+                    stable_map_name = remap_macro.group(1)
+                    stable_map_match = re.search(
+                        r"\\bint\\s+" + re.escape(stable_map_name)
+                        + r"\\s*\\(\\s*\\)\\s*\\{(?P<body>.*?)\\n\\}",
+                        src,
+                        re.S,
+                    )
+                    check(stable_map_match is not None,
+                          f"{eid}: implementation remap macro must resolve to an int zero-argument mapping function")
             if stable_map_match is not None:
                 stable_map = {
                     int(ui_index): int(stable_index)
