@@ -2051,8 +2051,12 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             combinedMarchBudget - primaryRTWork, 0);
         // SSIL may be fully starved when primary RT consumes the tier budget.
         // Do not force a one-ray minimum that would exceed the combined cap.
+        // The remaining budget is nonnegative and the step count is at
+        // least one. Float division followed by int conversion therefore has
+        // the same positive-domain truncation as integer division, while
+        // avoiding FXC's X3556 signed-integer-division warning.
         ssilRays = min(ssilRays,
-            remainingMarchBudget / max(ssilSteps, 1));
+            (int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));
         // View-space ray length from the Indirect Radius control.
         // Spread geometry reach (the linear-trace BounceSpread lineage): scales
         // the SSIL ray length so higher Spread pushes the indirect-light rays
