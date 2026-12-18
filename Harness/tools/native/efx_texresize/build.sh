@@ -39,6 +39,14 @@ if [ "$OUT" != "$ROOT/Harness/tools/bin/efx_texresize" ]; then
     echo "harness binary refreshed -> $ROOT/Harness/tools/bin/efx_texresize"
 fi
 
+# CI must validate freshly built harness tools without rewriting the pinned
+# release executable or its manifest hash. Release builds retain the default
+# packaging behavior when this opt-out is not set.
+if [ "${EFX_SKIP_PORTABLE_PACKAGE:-0}" = "1" ]; then
+    echo "portable Windows package refresh skipped (EFX_SKIP_PORTABLE_PACKAGE=1)"
+    exit 0
+fi
+
 # Rebuild + reship the portable Windows executable when a cross toolchain exists.
 PACK_EXE_DIR="$ROOT/Shaders/EchelonFX/Tools"
 if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
