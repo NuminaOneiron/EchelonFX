@@ -135,14 +135,12 @@ uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         ""; > = 0;
 
 uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space reconstructs the dust field in the current\n"
-        "camera-relative frustum, so it follows camera motion.\n"
-        "Motion-Anchored adds a 2D screen-motion compensation\n"
-        "estimate to that same view-space reconstruction; it can\n"
-        "reduce drift but is not a true 3D world coordinate. It\n"
-        "requires fresh, valid Framework Motion Vectors and falls\n"
-        "back to View Space when they are unavailable. Screen Space\n"
-        "keeps the field fixed to display coordinates.\n"
+        "View Space places dust in the camera-relative frustum.\n"
+        "Motion-Anchored adds 2D screen-motion compensation; it is\n"
+        "not true 3D World Space and requires fresh, valid Framework\n"
+        "Motion Vectors. Invalid or missing vectors fall back to\n"
+        "View Space. Screen Space keeps the field fixed to display\n"
+        "coordinates.\n"
         ""; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
