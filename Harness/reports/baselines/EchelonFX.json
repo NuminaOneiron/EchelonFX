@@ -1,18 +1,18 @@
 {
-  "createdAt": "2026-12-08T08:08:13.711Z",
+  "createdAt": "2026-12-18T08:39:12.415Z",
   "environment": {
-    "cpu": "AMD Ryzen 7 5700G with Radeon Graphics         "
+    "cpu": "Intel(R) Xeon(R) Processor"
   },
   "metrics": {
-    "totalSamplesPerPixel": 774,
-    "totalPasses": 116,
-    "totalTechniques": 22,
-    "totalTextureFootprintBytes": 394414620,
-    "estimatedAluWeight": 12209,
+    "totalSamplesPerPixel": 1225,
+    "totalPasses": 159,
+    "totalTechniques": 21,
+    "totalTextureFootprintBytes": 791678752,
+    "estimatedAluWeight": 18596,
     "redundantSampleExpressions": 0,
-    "maxTechniqueSamplesPerPixel": 326,
-    "compileTimeMsTotal": 4569,
-    "compileTimeMsMedian": 172,
-    "compileTimeMsMad": 31
+    "maxTechniqueSamplesPerPixel": 361,
+    "compileTimeMsTotal": 3475,
+    "compileTimeMsMedian": 84,
+    "compileTimeMsMad": 29
   }
 }
