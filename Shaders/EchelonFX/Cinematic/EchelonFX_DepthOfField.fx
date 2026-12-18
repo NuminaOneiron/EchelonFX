@@ -91,6 +91,11 @@ uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Qualit
         "Circle uses eight perimeter taps per ring.\n"
         "Global follows Framework Quality."; > = 1;
 
+uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
+        "Use EA's UniformCircle FAST samples for circular Polygonal\n"
+        "Bokeh. Non-circular apertures retain their own kernels.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
+
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix between the game image and the defocused\n"
         "result. 0 bypasses the whole effect: no layer sampling, no\n"
@@ -543,10 +548,6 @@ uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
 #if EFX_FAST_SAMPLING_AVAILABLE
-uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
-        "Uses the EA 128x128x32 UniformCircle FAST sequence for Polygonal Bokeh "
-        "when Bokeh Shape = Circle. Non-circular apertures retain their existing "
-        "shape-specific kernels. Requires ReShade 5.9 or newer."; > = false;
 #endif
 uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
         "Selects diagnostic views for depth, circle of confusion,\n"
@@ -943,7 +944,6 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                     }
                     else
                     {
-                        EFX_DOF_LayerCtx tapCtx = ringCtx;
 #if EFX_FAST_SAMPLING_AVAILABLE
                         if (circle && EFX_DOF_UseFASTCircleSampling)
                         {
@@ -956,7 +956,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                                     + (float)(ring * vertexCount + tap));
                             sampleUV = uv + px * disk;
                             sampleWeight = EFX_DOF_ApertureWindow(saturate(length(disk)));
-                            tapCtx.colorScale = EFX_DOF_FieldVignette(
+                            ringCtx.colorScale = EFX_DOF_FieldVignette(
                                 fieldR2, fieldCos4, saturate(length(disk)));
                         }
                         else
@@ -965,7 +965,7 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                             sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
                         }
                     }
-                    EFX_DOF_Accumulate(sampleUV, sampleWeight, tapCtx, accum, weightSum);
+                    EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
                 }
             }
         }

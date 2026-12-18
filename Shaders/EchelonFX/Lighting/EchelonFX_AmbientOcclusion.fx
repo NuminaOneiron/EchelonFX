@@ -650,11 +650,10 @@ uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Ji
         ""; > = 0;
 #if EFX_FAST_SAMPLING_AVAILABLE
 uniform bool EFX_AO_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
-        "Uses the EA 128x128x32 UniformCircle FAST sequence for cosine-hemisphere AO rays. "
-        "The disk samples map directly to a cosine-weighted hemisphere; ray counts, "
-        "march budgets, temporal validation and the existing R2 fallback are unchanged. "
-        "Requires ReShade 5.9 or newer."; > = false;
-#endif
+        "Use EA's UniformCircle FAST sample volume for AO rays.\n"
+        "Maps disk samples to a cosine-weighted hemisphere. Existing\n"
+        "ray budgets, march and temporal validation remain. Requires\n"
+        "ReShade 5.9+. Disabled by default."; > = false;#endif
 uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below are implementation-specific ray-tracing parameters\n"

@@ -666,10 +666,9 @@ uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "J
         ""; > = 0;
 #if EFX_FAST_SAMPLING_AVAILABLE
 uniform bool EFX_Fog_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
-        "Uses the EA 128x128x32 UniformCircle FAST sequence for the path-traced fog gather disk. "
-        "The gather radius, ray count and volumetric march estimator are unchanged. "
-        "Requires ReShade 5.9 or newer."; > = false;
-#endif
+        "Use EA's FAST disk samples for fog gather-ray anchors.\n"
+        "Ray count, radius and march estimator remain unchanged.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;#endif
 uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced fog\n"
