@@ -1850,6 +1850,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "const float fringeCompositeScale = depthRegion * ((blendMode == 0) ? defocusGate : 1.0);" in dof
         and "caLens, caSpread, 0.0) * fringeCompositeScale;" in dof
         and "caSpread, EFX_DOF_CAStreakAxis) * fringeCompositeScale;" in dof
+        and "if ((debugMode < 6 || debugMode > 10) && caGate > 0.0 && dofCaStrength > 0.0)" in dof
         and "fringeDelta = EFX_CA_Fringe(" in dof
         and "* caGate;" not in dof,
         "Depth of Field CA must apply defocus presence once across Normal and artistic blending",
