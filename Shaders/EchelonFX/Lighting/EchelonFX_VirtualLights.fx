@@ -1598,9 +1598,9 @@ uniform int EFX_VL_SamplingPolicy < ui_category = "Adaptive Sampling"; ui_label 
         "marches. Fixed Quality keeps the quality ladder's budget;\n"
         "Depth/Edge Adaptive weights it by the local depth-edge\n"
         "complexity from the shared depth-gradient edge detector;\n"
-        "Frame-Time Guard scales it by the measured frame time;\n"
-        "measured frame time against the target; Hybrid combines\n"
-        "both."; > = 0;
+        "Frame-Time Guard scales down the march budget when\n"
+        "measured frame time exceeds the target; Hybrid combines\n"
+        "both signals."; > = 0;
 uniform float EFX_VL_TargetFrameTimeMs < __UNIFORM_SLIDER_FLOAT1 ui_category = "Adaptive Sampling"; ui_label = "Target Frame Time (Ms)"; ui_min = 8.0; ui_max = 50.0; ui_step = 0.5; ui_tooltip =
         "The frame-time target of the Frame-Time Guard policy: when\n"
         "the measured frame time exceeds this target the march\n"
