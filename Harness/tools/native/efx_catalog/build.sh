@@ -42,6 +42,14 @@ fi
 # isolated under the native tool's temporary self-test directory.
 EFX_TEXRESIZE_TOOL="$ROOT/Harness/tools/bin/efx_texresize" "$ROOT/Harness/tools/bin/efx_catalog" --self-test
 
+# Keep CI verification read-only with respect to the packaged release pair.
+# The native harness binaries above are freshly built and tested; the pinned
+# Windows release executables and their manifest hashes remain untouched.
+if [ "${EFX_SKIP_PORTABLE_PACKAGE:-0}" = "1" ]; then
+    echo "portable Windows package refresh skipped (EFX_SKIP_PORTABLE_PACKAGE=1)"
+    exit 0
+fi
+
 # Rebuild + reship BOTH portable Windows tools as one matched pair whenever a
 # Windows cross toolchain exists. The catalog launches its companion resizer,
 # so shipping a newly built catalog beside an older resizer is not a valid
