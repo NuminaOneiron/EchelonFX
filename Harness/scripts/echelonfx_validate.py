@@ -4183,18 +4183,18 @@ def validate(root: Path) -> dict[str, Any]:
             check(declared_categories == FRAMEWORK_GROUP_ORDER,
                   f"{eid}: Framework UI groups must follow the canonical shared order {FRAMEWORK_GROUP_ORDER!r}")
             framework_technique = re.search(
-                r"technique\\s+EchelonFX_Framework\\s*<(?P<header>.*?)>\\s*\\{",
+                r"technique\s+EchelonFX_Framework\s*<(?P<header>.*?)>\s*\{",
                 src,
                 re.S,
             )
             framework_tooltip = re.search(
-                r'ui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+                r'ui_tooltip\s*=\s*((?:"(?:\\.|[^"\\])*"\s*)+);',
                 framework_technique.group("header") if framework_technique else "",
                 re.S,
             )
             framework_tooltip_text = (
-                "".join(re.findall(r'"((?:\\\\.|[^"\\\\])*)"',
-                                   framework_tooltip.group(1))).replace(r"\\n", "\\n")
+                "".join(re.findall(r'"((?:\\.|[^"\\])*)"',
+                                   framework_tooltip.group(1))).replace(r"\n", "\n")
                 if framework_tooltip else ""
             )
             framework_tooltip_lines = framework_tooltip_text.splitlines()
