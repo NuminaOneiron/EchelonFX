@@ -81,15 +81,13 @@ uniform int EFX_DOF_Implementation < ui_category = "Depth of Field"; ui_label = 
         "Focus Distance manually.";  ui_category_closed = 1;> = 0;
 
 uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Blur radius stays fixed; quality changes tap density.\n"
-        "Performance/Balanced/Quality/Ultra use 5/9/13/21 taps\n"
-        "for Fast Defocus and Foreground/Background Separated.\n"
-        "Soft Circle of Confusion and Anamorphic Bokeh use the same\n"
-        "counts; Physically-based Bokeh with Circle selected does too.\n"
-        "Polygonal Bokeh uses 1/2/3/4 aperture rings plus center.\n"
-        "Non-Circle shapes add one half-weight midpoint per vertex.\n"
-        "Circle uses eight perimeter taps per ring.\n"
-        "Global follows Framework Quality."; > = 1;
+        "Quality changes tap density, not blur radius. Fast Defocus,\n"
+        "Foreground/Background, Soft Circle of Confusion and\n"
+        "Anamorphic Bokeh use 5/9/13/21 taps. Circular Physically-\n"
+        "based Bokeh uses the same counts. Polygonal Bokeh uses\n"
+        "1/2/3/4 rings plus center, with half-weight vertex\n"
+        "midpoints for non-circular shapes. Circle uses eight\n"
+        "perimeter taps per ring. Global follows Framework Quality."; > = 1;
 
 uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
         "Use EA's UniformCircle FAST samples for circular Polygonal\n"
