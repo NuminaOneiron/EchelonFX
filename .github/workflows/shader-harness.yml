@@ -73,6 +73,8 @@ jobs:
 
       - name: Build native compiler and catalog tools (Linux)
         if: matrix.os == 'ubuntu-24.04'
+        env:
+          EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: bash
         run: |
           set -euo pipefail
@@ -91,6 +93,8 @@ jobs:
       # the catalog tool and its texture-resizer companion at those exact paths.
       - name: Build and stage EchelonFX catalog tools (Windows)
         if: matrix.os == 'windows-2025'
+        env:
+          EFX_SKIP_PORTABLE_PACKAGE: "1"
         shell: pwsh
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/tools/native/build.ps1 -Only efx_catalog
