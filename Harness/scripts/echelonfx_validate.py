@@ -3749,13 +3749,19 @@ def validate(root: Path) -> dict[str, Any]:
                 check(max(projection_positions) < light1_pos,
                       f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
+            fog_position_tooltip = get_uniform_tooltip_text(src, "EFX_Fog_PositionSpace")
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
                   and "Motion-Anchored (2D Approximation)" in src
                   and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
-                  and "EFX_Fog_BoundaryIrregularity" in src,
-                  f"{eid}: Motion-Anchored fog must use fresh, trusted Framework motion only while a consuming system is active and identify the 2D approximation accurately")
+                  and "EFX_Fog_BoundaryIrregularity" in src
+                  and len(fog_position_tooltip.splitlines()) <= 6
+                  and "not true 3D World Space" in fog_position_tooltip
+                  and "fresh Framework Motion Vectors" in fog_position_tooltip
+                  and "falls back to View Space" in fog_position_tooltip
+                  and "Screen Space fixes the field" in fog_position_tooltip,
+                  f"{eid}: Motion-Anchored fog must use fresh Framework motion, document its 2D limitation and fallback, and keep the tooltip concise")
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src
                   and "rtLightingStrength > 0.0 || debugMode == 13" in src
@@ -3766,11 +3772,17 @@ def validate(root: Path) -> dict[str, Any]:
                   and "fogLight += EFX_Luma(ptLight)" not in src,
                   f"{eid}: path-traced light must use its independent output gain and retain all three shared estimator families without feeding back into base fog scattering")
         if eid == "EchelonFX_VolumetricDust":
+            dust_position_tooltip = get_uniform_tooltip_text(src, "EFX_Dust_PositionSpace")
             check("EFX_Motion_Published(EFX_Dust_FrameCount)" in src
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
-                  and "Motion-Anchored (2D Approximation)" in src,
-                  f"{eid}: Motion-Anchored dust must use fresh, trusted Framework motion and identify the 2D approximation accurately")
+                  and "Motion-Anchored (2D Approximation)" in src
+                  and len(dust_position_tooltip.splitlines()) <= 6
+                  and "not true 3D World Space" in dust_position_tooltip
+                  and "fresh, valid Framework Motion Vectors" in dust_position_tooltip
+                  and "fall back to View Space" in dust_position_tooltip
+                  and "fixed to display coordinates" in dust_position_tooltip,
+                  f"{eid}: Motion-Anchored dust must use trusted Framework motion and clearly document its 2D limitation and fallback")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
                                     if title == "Dust Haze : Structure"), [])
@@ -6060,15 +6072,21 @@ def validate(root: Path) -> dict[str, Any]:
             # Implementation distinctness pins.
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
             check("(EFX_DOF_BokehShape == 6) ? 8 : 6;" in src, f"{eid}: the bokeh shape vertex map must resolve Hexagon to 6 and Circle/Octagon to 8")
-            check("Performance/Balanced/Quality/Ultra use 5/9/13/21 taps" in src
-                   and "for Fast Defocus and Foreground/Background Separated" in src
-                   and "Soft Circle of Confusion and Anamorphic Bokeh use the same" in src
-                   and "Physically-based Bokeh with Circle selected does too" in src
-                   and "Polygonal Bokeh uses 1/2/3/4 aperture rings plus center" in src
-                   and "Non-Circle shapes add one half-weight midpoint per vertex" in src
-                   and "Circle uses eight perimeter taps per ring" in src
-                   and "Performance samples 5 taps" not in src,
-                   f"{eid}: the Quality tooltip must distinguish smooth/anamorphic tap counts from shape-dependent polygonal aperture counts")
+            quality_tooltip = get_uniform_tooltip_text(src, "EFX_DOF_Quality")
+            check("Quality changes tap density, not blur radius." in quality_tooltip
+                   and "Fast Defocus" in quality_tooltip
+                   and "Foreground/Background" in quality_tooltip
+                   and "Soft Circle of Confusion" in quality_tooltip
+                   and "Anamorphic Bokeh" in quality_tooltip
+                   and "5/9/13/21 taps" in quality_tooltip
+                   and "Polygonal Bokeh" in quality_tooltip
+                   and "1/2/3/4 rings plus center" in quality_tooltip
+                   and "half-weight vertex midpoints" in quality_tooltip
+                   and "eight perimeter taps per ring" in quality_tooltip
+                   and "Global follows Framework Quality." in quality_tooltip
+                   and len(quality_tooltip.splitlines()) <= 8
+                   and max(map(len, quality_tooltip.splitlines())) <= 72,
+                   f"{eid}: the Quality tooltip must explain every kernel's tap schedule in a compact, readable layout")
             _poly_start = src.find("void EFX_DOF_PolygonLadder(")
             _poly_open = src.find("{", _poly_start) if _poly_start >= 0 else -1
             _poly_close = src.find("\n}", _poly_open) if _poly_open >= 0 else -1
@@ -6099,9 +6117,8 @@ def validate(root: Path) -> dict[str, Any]:
             check(re.search(r"float2\s+diag\s*=\s*spread\s*\*\s*0\.707", src) is None,
                   f"{eid}: the scalar `float2 diag = spread * 0.707` collapse form must not reappear in the autofocus ring")
         if eid == "EchelonFX_VolumetricFog":
-            # Validate the Volumetric Fog structural contract: the four-option
-            # implementation combo and its
-            # bounded scattered spiral (fixed 16-iteration [loop] with the
+            # Validate the Volumetric Fog structural contract: its four-option
+            # implementation combo, bounded scattered spiral (fixed 16-iteration [loop] with the
             # positive tail-guard - no unbounded dynamic loop), the neutral
             # bypass predicate, the unusable-depth fallback, the height-fog
             # occlusion test, the frame-time guard mapping, and the group
