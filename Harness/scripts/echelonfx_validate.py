@@ -1247,6 +1247,17 @@ def strip_source_comments(source: str) -> str:
     )
 
 
+def _ssil_budget_clamp_valid(source: str) -> bool:
+    """Require SSIL rays to fit whole marches in the nonnegative residual budget."""
+    code = re.sub(r"\s+", " ", strip_source_comments(source))
+    required = (
+        "ssilRays = min(ssilRays, "
+        "(int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));"
+    )
+    forced_minimum = re.search(r"ssilRays\s*=\s*max\s*\(\s*1\s*,", code)
+    return required in code and forced_minimum is None
+
+
 def _effect_ui_sections(source: str, category: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
     """Return visible primary controls and ordered named subgroups for one UI category."""
     primary: list[str] = []
@@ -5958,10 +5969,8 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: emitter threshold needs a soft knee and independent gain; Color Bleed must share a luminance-preserving helper")
             check("combinedMarchBudget" in src and "primaryRTWork" in src
                   and "remainingMarchBudget" in src
-                  and "max(1, remainingMarchBudget / max(ssilSteps, 1))" not in src
-                  and "remainingMarchBudget / max(ssilSteps, 1)" in src
-                  and "ssilRays = min(ssilRays" in src,
-                  f"{eid}: SSIL must be skipped when no combined march budget remains instead of exceeding the RT+SSIL cap")
+                  and _ssil_budget_clamp_valid(src),
+                  f"{eid}: SSIL ray count must stay within the residual combined RT/SSIL march budget without forcing a minimum ray")
             check("EFX_SSGI_SkyZenithColor" in src and "skyElevation" in src,
                   f"{eid}: sky ambient must support horizon-to-zenith directional colour")
             check("uniform int EFX_SSGI_HDRCurve" in src
@@ -6392,6 +6401,17 @@ def _main():
         sys.exit(2)
     if args.self_test:
         failures = _loop_policy_self_test()
+        valid_ssil_sample = """
+            ssilRays = min(ssilRays,
+                (int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));
+        """
+        invalid_ssil_sample = """
+            ssilRays = max(1, remainingMarchBudget / max(ssilSteps, 1));
+        """
+        if not _ssil_budget_clamp_valid(valid_ssil_sample):
+            failures.append("warning-free SSIL residual-budget clamp was not recognized")
+        if _ssil_budget_clamp_valid(invalid_ssil_sample):
+            failures.append("SSIL forced minimum ray was not rejected")
         for failure in failures:
             print(f"FAIL: {failure}")
         print(f"== loop-policy self-test: {'passed' if not failures else 'failed'} ({len(failures)} failures) ==")

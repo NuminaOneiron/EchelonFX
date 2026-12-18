@@ -631,6 +631,21 @@ def profile_metrics_are_monotonic(profiles: dict[str, Any]) -> list[str]:
     return issues
 
 
+def gi_ssil_budget_contract_issues(source: str) -> list[str]:
+    """Validate the warning-free SSIL clamp against the residual RT march budget."""
+    code = re.sub(r"\s+", " ", strip_comments(source))
+    required = (
+        "ssilRays = min(ssilRays, "
+        "(int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));"
+    )
+    issues: list[str] = []
+    if required not in code:
+        issues.append("SSIL ray count must be clamped by the whole-ray residual budget")
+    if re.search(r"ssilRays\s*=\s*max\s*\(\s*1\s*,", code):
+        issues.append("SSIL must not force a minimum ray when the residual budget is exhausted")
+    return issues
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
@@ -1643,12 +1658,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "int ssilRays = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));",
                 "int ssilSteps = (quality == 0) ? 6 : ((quality == 1) ? 10 : ((quality == 2) ? 14 : 20));",
                 "const int combinedMarchBudget = (quality == 0) ? 32 : ((quality == 1) ? 64 : ((quality == 2) ? 128 : 256));",
-                "ssilRays = min(ssilRays, remainingMarchBudget / max(ssilSteps, 1));",
             )
             check(profiles == expected_profiles,
                   "Global Illumination quality profiles must pin the four-tier gather, RT and SSIL budgets")
             check(all(fragment in effect_code for fragment in source_contract),
                   "Global Illumination shader tier branches must match the policy and enforce the combined RT/SSIL march cap")
+            ssil_budget_issues = gi_ssil_budget_contract_issues(sources.get(effect_id, ""))
+            check(not ssil_budget_issues,
+                  f"Global Illumination SSIL residual-budget clamp is invalid: {ssil_budget_issues!r}")
 
         elif effect_id == "EchelonFX_Reflections":
             expected_profiles = {
@@ -1953,6 +1970,17 @@ def self_test() -> int:
         expect(abs(normal_ca_weight - artistic_ca_weight) < 1e-9,
                "final CA contribution and debug weighting are invariant to blend mode")
     expect(stable_mapping(sample, "TEST_Stable") == {0: 1}, "stable-ID mapping parser")
+    ssil_budget_sample = """
+        ssilRays = min(ssilRays,
+            (int)((float)remainingMarchBudget / (float)max(ssilSteps, 1)));
+    """
+    expect(not gi_ssil_budget_contract_issues(ssil_budget_sample),
+           "GI accepts the warning-free float-division residual-budget clamp")
+    forced_minimum_sample = """
+        ssilRays = max(1, remainingMarchBudget / max(ssilSteps, 1));
+    """
+    expect(bool(gi_ssil_budget_contract_issues(forced_minimum_sample)),
+           "GI rejects a forced one-ray minimum when the residual budget is zero")
     expect(profile_metrics_are_monotonic({
         "Performance": {"samples": 2}, "Balanced": {"samples": 4},
         "Quality": {"samples": 8}, "Ultra": {"samples": 16},
