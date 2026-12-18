@@ -1362,7 +1362,15 @@ def validate(root: Path) -> dict[str, Any]:
           and "ConvertTo-Json -Depth 100" not in shader_workflow
           and "$catalogHashPattern" in shader_workflow
           and "$resizerHashPattern" in shader_workflow
-          and shader_workflow.count("[^}]*?") == 6
+          # The six portable-tool regexes are intentionally defined twice:
+          # once for the normal refresh and once for the branch-race retry path.
+          and shader_workflow.count("[^}]*?") == 12
+          and shader_workflow.count("$catalogHashPattern = [regex]::new") == 2
+          and shader_workflow.count("$resizerHashPattern = [regex]::new") == 2
+          and shader_workflow.count("$catalogVersionPattern = [regex]::new") == 2
+          and shader_workflow.count("$resizerVersionPattern = [regex]::new") == 2
+          and shader_workflow.count("$catalogRebuildPattern = [regex]::new") == 2
+          and shader_workflow.count("$resizerRebuildPattern = [regex]::new") == 2
           and "$catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count" in shader_workflow
           and "$resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count" in shader_workflow
           and "$catalogObjectPattern = [regex]::new" in shader_workflow
@@ -2342,14 +2350,9 @@ def validate(root: Path) -> dict[str, Any]:
           and "EFX_VL_CompositeBody(pos, uv, finalEffect, centerDepth);" in virtual_lights_source,
           "Virtual Lights composite must initialize its output and avoid a return-value temporary (FXC X4000 regression)")
 
-    diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
-    diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
-    diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1]
-    check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 4
-          and "const float gatherFalloff" in diffusion_composite
-          and "float3 coreGlow = wide;" in diffusion_composite
-          and "[loop]\n            for (int channel = 0; channel < 3; ++channel)" in diffusion_composite,
-          "Diffusion must share the full-radius gather and roll spectral RGB gathers through one RingGather call site")
+    # Diffusion's canonical gather contract is asserted once below. Keep the
+    # rolled two-call-site implementation requirement there; the retired
+    # four-call-site assertion contradicted the optimized implementation.
 
     dust_path = group / "Cinematic" / "EchelonFX_VolumetricDust.fx"
     dust_source = dust_path.read_text(encoding="utf-8") if dust_path.is_file() else ""
