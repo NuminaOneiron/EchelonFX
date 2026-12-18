@@ -379,42 +379,42 @@ if ($null -eq $JsRunner) {
     exit 1
 }
 Write-Host "== round-8 tree gates (provenance/freshness/warnings/defaults/graph/bounds/cross-validate) =="
-    $GateRc = 0
-    $ProvenanceManifest = Join-Path $Root "artifacts\provenance-manifest.json"
-    if (Test-Path -LiteralPath $ProvenanceManifest) {
-        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts")
-        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    } else {
-        Write-Host "note: no promoted-tree provenance manifest is present; verifying the manifest tool contract without treating an uninitialized baseline as shader drift."
-        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts") --self-test
-        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    }
-    foreach ($Gate in @("freshness-gate.ts", "warning-trend.ts", "uniform-defaults.ts", "technique-graph.ts", "array-bounds.ts")) {
-        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Gate")
-        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    }
-    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\backend-cross-validate.ts") --self-test
+$GateRc = 0
+$ProvenanceManifest = Join-Path $Root "artifacts\provenance-manifest.json"
+if (Test-Path -LiteralPath $ProvenanceManifest) {
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts")
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    Write-Host "== source-audit deterministic self-tests (include hygiene / dead functions / duplicate code) =="
-    foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts", "audit-duplicate-code.ts")) {
-        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Audit") --self-test
-        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    }
-    Write-Host "== EchelonFX source hygiene scans (read-only candidate reports) =="
-    foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts", "audit-duplicate-code.ts")) {
-        & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Audit") --group "EchelonFX"
-        if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    }
-    Write-Host "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
-    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\audit-ui-annotations.ts")
-    Write-Host "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
-    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --self-test
+} else {
+    Write-Host "note: no promoted-tree provenance manifest is present; verifying the manifest tool contract without treating an uninitialized baseline as shader drift."
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\provenance-manifest.ts") --self-test
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --smoke --ci
+}
+foreach ($Gate in @("freshness-gate.ts", "warning-trend.ts", "uniform-defaults.ts", "technique-graph.ts", "array-bounds.ts")) {
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Gate")
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
-    Write-Host "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
-    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --fuzz --ci
+}
+& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\backend-cross-validate.ts") --self-test
+if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+Write-Host "== source-audit deterministic self-tests (include hygiene / dead functions / duplicate code) =="
+foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts", "audit-duplicate-code.ts")) {
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Audit") --self-test
     if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+}
+Write-Host "== EchelonFX source hygiene scans (read-only candidate reports) =="
+foreach ($Audit in @("audit-include-hygiene.ts", "audit-shader-dead-functions.ts", "audit-duplicate-code.ts")) {
+    & $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\$Audit") --group "EchelonFX"
+    if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+}
+Write-Host "== round-8 annotation widget audit (informational - the tool documents its declines and always exits 0; not a gate)"
+& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\audit-ui-annotations.ts")
+Write-Host "== round-9 GPU smoke gate (real lavapipe execution; capability-gated) =="
+& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --self-test
+if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --smoke --ci
+if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
+Write-Host "== round-10 GPU uniform-fuzz gate (deterministic min/max/crossed/random vectors + quantized goldens; capability-gated) =="
+& $JsRunner @JsRunnerArgs (Join-Path $Root "scripts\runtime-gpu.ts") --fuzz --ci
+if ($LASTEXITCODE -ne 0) { $GateRc = 1 }
 if ($GateRc -ne 0) {
     Write-Host "error: round-8/9/10 tree gate(s) failed."
     $ErrorCount++
