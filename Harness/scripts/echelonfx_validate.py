@@ -4182,6 +4182,30 @@ def validate(root: Path) -> dict[str, Any]:
         if effect.get("framework") is True:
             check(declared_categories == FRAMEWORK_GROUP_ORDER,
                   f"{eid}: Framework UI groups must follow the canonical shared order {FRAMEWORK_GROUP_ORDER!r}")
+            framework_technique = re.search(
+                r"technique\\s+EchelonFX_Framework\\s*<(?P<header>.*?)>\\s*\\{",
+                src,
+                re.S,
+            )
+            framework_tooltip = re.search(
+                r'ui_tooltip\\s*=\\s*((?:"(?:\\\\.|[^"\\\\])*"\\s*)+);',
+                framework_technique.group("header") if framework_technique else "",
+                re.S,
+            )
+            framework_tooltip_text = (
+                "".join(re.findall(r'"((?:\\\\.|[^"\\\\])*)"',
+                                   framework_tooltip.group(1))).replace(r"\\n", "\\n")
+                if framework_tooltip else ""
+            )
+            framework_tooltip_lines = framework_tooltip_text.splitlines()
+            framework_tooltip_flat = " ".join(framework_tooltip_text.split()).lower()
+            check(framework_tooltip is not None
+                  and len(framework_tooltip_lines) <= 8
+                  and max((len(line) for line in framework_tooltip_lines), default=0) <= 72
+                  and "local override" in framework_tooltip_flat
+                  and "quality to global" in framework_tooltip_flat
+                  and "framework quality tier" in framework_tooltip_flat,
+                  f"{eid}: the Framework technique tooltip must be concise and accurately explain shared controls and Global inheritance")
         else:
             present_shared = [category for category in declared_categories
                               if category in EFFECT_SHARED_GROUP_SET]
