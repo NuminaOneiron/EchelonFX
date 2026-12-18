@@ -1376,7 +1376,7 @@ def validate(root: Path) -> dict[str, Any]:
         and workflow_mirror_path.is_file()
         and shader_workflow == workflow_mirror
         and "permissions:\n  contents: read" in shader_workflow
-        and re.search(r"(?m)^\\s+os:\\s+\\[ubuntu-24\\.04,\\s*windows-2025\\]\\s*$", shader_workflow) is not None
+        and re.search(r"(?m)^\s+os:\s+\[ubuntu-24\.04,\s*windows-2025\]\s*$", shader_workflow) is not None
         and "efx_catalog" in shader_workflow
         and "--check" in shader_workflow
         and "efx_texresize" in shader_workflow
