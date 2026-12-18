@@ -91,15 +91,40 @@ $CatalogTool = Join-Path $Root "tools\bin\efx_catalog.exe"
 if (-not (Test-Path $CatalogTool)) {
     $CatalogSource = Join-Path $Root "tools\native\efx_catalog\efx_catalog.c"
     $Built = $false
-    foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
-        if (Get-Command $Compiler -ErrorAction SilentlyContinue) {
-            & $Compiler -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
-            if ($LASTEXITCODE -eq 0) { $Built = $true; break }
+
+    # Prefer MSVC when this script is running in a Visual Studio Developer
+    # PowerShell. Use the same compiler options as tools/native/efx_catalog/
+    # build.cmd; the GCC flags below are not valid cl.exe arguments.
+    $MsvcCompiler = Get-Command "cl.exe" -ErrorAction SilentlyContinue
+    if ($null -ne $MsvcCompiler) {
+        $ObjectFile = [System.IO.Path]::ChangeExtension($CatalogTool, ".obj")
+        & $MsvcCompiler.Source /nologo /O2 /W3 /MT "/Fo$ObjectFile" "/Fe:$CatalogTool" $CatalogSource
+        $MsvcExitCode = $LASTEXITCODE
+        if ($MsvcExitCode -eq 0 -and (Test-Path $CatalogTool)) {
+            $Built = $true
+        }
+        if (Test-Path $ObjectFile) {
+            Remove-Item -LiteralPath $ObjectFile -Force
         }
     }
+
+    # Keep the portable compiler fallback for environments with MinGW, Clang
+    # or TinyCC but without a configured Visual Studio toolchain.
     if (-not $Built) {
-        # Fall back to the bundled MSVC developer environment if present.
-        Write-Host "error: could not build the efx_catalog tool (no C compiler found)."
+        foreach ($Compiler in @("cc", "gcc", "clang", "tcc")) {
+            $CompilerCommand = Get-Command $Compiler -ErrorAction SilentlyContinue
+            if ($null -ne $CompilerCommand) {
+                & $CompilerCommand.Source -std=c99 -O2 -D_DEFAULT_SOURCE -Wno-format-truncation -o $CatalogTool $CatalogSource
+                if ($LASTEXITCODE -eq 0 -and (Test-Path $CatalogTool)) {
+                    $Built = $true
+                    break
+                }
+            }
+        }
+    }
+
+    if (-not $Built) {
+        Write-Host "error: could not build the efx_catalog tool with the available C compilers (cl, cc, gcc, clang, tcc)."
         exit 1
     }
 }
