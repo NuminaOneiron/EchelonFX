@@ -27,6 +27,7 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FASTSampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
@@ -609,6 +610,12 @@ uniform bool EFX_SSGI_BNStratification < ui_category = "Ray Tracing"; ui_label =
         "Uses blue-noise rank and offset samples for ray placement,\n"
         "improving spatial distribution of low ray counts and\n"
         "temporal convergence."; > = false;
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_SSGI_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
+        "Uses the EA 128x128x32 UniformCircle FAST sequence for diffuse cosine-hemisphere rays. "
+        "The glossy VNDF implementation and all existing hit, history and march policies "
+        "remain unchanged. Requires ReShade 5.9 or newer."; > = false;
+#endif
 uniform float EFX_SSGI_CrossEffectBounce < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Cross-Effect Bounce"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Adds validated reflection radiance at GI ray-hit pixels.\n"
         "Independent of Multi-Bounce; enable Reflections before GI\n"
@@ -1467,7 +1474,19 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 }
                 else
                 {
-                    rayDir = EFX_RT_CosineDirection(xi, hemisphereNormal, tangent, bitangent);
+#if EFX_FAST_SAMPLING_AVAILABLE
+                    if (EFX_SSGI_RTUseFAST)
+                    {
+                        const float2 disk = EFX_FAST_UniformCircleSample(
+                            pos.xy, (float)EFX_SSGI_FrameCount * (float)rtRays + (float)ray);
+                        rayDir = EFX_FAST_CosineDirection(
+                            disk, hemisphereNormal, tangent, bitangent);
+                    }
+                    else
+#endif
+                    {
+                        rayDir = EFX_RT_CosineDirection(xi, hemisphereNormal, tangent, bitangent);
+                    }
                 }
                 // Stride-consistent hit band from the ray's own depth travel,
                 // floored so the first strides cannot miss a grazing surface

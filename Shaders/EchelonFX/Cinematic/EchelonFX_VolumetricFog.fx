@@ -28,6 +28,7 @@ scattering.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FASTSampling.fxh"
 #include "../Core/EchelonFX_Upsampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
@@ -663,6 +664,12 @@ uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "J
         "rotation. Blue Noise selects the shared blue-noise phase\n"
         "and enables the same rotation.\n"
         ""; > = 0;
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_Fog_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
+        "Uses the EA 128x128x32 UniformCircle FAST sequence for the path-traced fog gather disk. "
+        "The gather radius, ray count and volumetric march estimator are unchanged. "
+        "Requires ReShade 5.9 or newer."; > = false;
+#endif
 uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced fog\n"
@@ -1465,10 +1472,23 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // two dead iterations at Performance/Balanced.
         for (int r = 0; r < marchRays; ++r)
         {
-            const float2 xi = EFX_RT_SampleXi(jitterPhase * 91.7, r);
-            const float anchorAngle = xi.x * 6.2831853;
-            const float anchorDist = sqrt(xi.y) * fogRadiusPx;
-            const float2 anchorUV = EFX_ClampUV(uv + float2(cos(anchorAngle) * px.x, sin(anchorAngle) * px.y) * anchorDist);
+            float2 anchorUV;
+#if EFX_FAST_SAMPLING_AVAILABLE
+            if (EFX_Fog_RTUseFAST)
+            {
+                const float2 disk = EFX_FAST_UniformCircleSample(
+                    floor(uv / px), (float)EFX_Fog_FrameCount * (float)marchRays + (float)r);
+                anchorUV = EFX_ClampUV(uv + disk * px * fogRadiusPx);
+            }
+            else
+#endif
+            {
+                const float2 xi = EFX_RT_SampleXi(jitterPhase * 91.7, r);
+                const float anchorAngle = xi.x * 6.2831853;
+                const float anchorDist = sqrt(xi.y) * fogRadiusPx;
+                anchorUV = EFX_ClampUV(
+                    uv + float2(cos(anchorAngle) * px.x, sin(anchorAngle) * px.y) * anchorDist);
+            }
             // The estimator dispatch (the shared march family in
             // Core/EchelonFX_RayTracing.fxh): implementations 0-2 share the
             // single-scatter march core (they differ only in their stride

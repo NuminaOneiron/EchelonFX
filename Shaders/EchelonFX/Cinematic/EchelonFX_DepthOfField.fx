@@ -28,6 +28,7 @@ background behavior.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FASTSampling.fxh"
 #include "../Core/EchelonFX_DepthUsable.fxh"
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_ChromaticAberration.fxh"
@@ -541,6 +542,12 @@ uniform int EFX_DOF_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "scRGB); the manual entries override the detection. Applies\n"
         "only while 'Override Debanding & Dithering' is enabled."; > = 0;
 
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
+        "Uses the EA 128x128x32 UniformCircle FAST sequence for Polygonal Bokeh "
+        "when Bokeh Shape = Circle. Non-circular apertures retain their existing "
+        "shape-specific kernels. Requires ReShade 5.9 or newer."; > = false;
+#endif
 uniform int EFX_DOF_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Circle of Confusion / Depth\0Near Layer\0Far Layer\0Near/Far Classification\0Focus Target & Depth\0Banding Detection\0Debanding Contribution\0Dithering Signal"; ui_tooltip =
         "Selects diagnostic views for depth, circle of confusion,\n"
         "near and far layers, focus targeting, and shared debanding\n"
@@ -936,9 +943,29 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
                     }
                     else
                     {
-                        sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+                        EFX_DOF_LayerCtx tapCtx = ringCtx;
+#if EFX_FAST_SAMPLING_AVAILABLE
+                        if (circle && EFX_DOF_UseFASTCircleSampling)
+                        {
+                            // FAST points sample the same uniform circular
+                            // aperture while preserving per-ring weights,
+                            // center contribution and coverage normalization.
+                            const float2 disk = EFX_FAST_UniformCircleSample(
+                                floor(uv / ReShade::PixelSize),
+                                (float)EFX_DOF_FrameCount * (float)(vertexCount * ringCount)
+                                    + (float)(ring * vertexCount + tap));
+                            sampleUV = uv + px * disk;
+                            sampleWeight = EFX_DOF_ApertureWindow(saturate(length(disk)));
+                            tapCtx.colorScale = EFX_DOF_FieldVignette(
+                                fieldR2, fieldCos4, saturate(length(disk)));
+                        }
+                        else
+#endif
+                        {
+                            sampleUV = uv + px * (float2(cos(angle), sin(angle)) * ringFraction);
+                        }
                     }
-                    EFX_DOF_Accumulate(sampleUV, sampleWeight, ringCtx, accum, weightSum);
+                    EFX_DOF_Accumulate(sampleUV, sampleWeight, tapCtx, accum, weightSum);
                 }
             }
         }
@@ -959,6 +986,24 @@ float EFX_DOF_PolygonExpected(int quality)
     // it once instead of re-evaluating per ring iteration.
     bool circle = (EFX_DOF_BokehShape == 6);
     int vertexCount = EFX_DOF_PolygonVertexCount();
+#if EFX_FAST_SAMPLING_AVAILABLE
+    if (circle && EFX_DOF_UseFASTCircleSampling)
+    {
+        // Uniform-disk samples have radial CDF r^2. Midpoints in equal-area
+        // bins give a stable quadrature estimate of the mean aperture window,
+        // which keeps FAST coverage normalized independently of the sample
+        // pattern and quality tier.
+        float meanWindow = 0.0;
+        [unroll]
+        for (int bin = 0; bin < 16; ++bin)
+        {
+            const float radius = sqrt(((float)bin + 0.5) / 16.0);
+            meanWindow += EFX_DOF_ApertureWindow(radius);
+        }
+        meanWindow *= 1.0 / 16.0;
+        return 1.5 + (float)(vertexCount * ringCount) * meanWindow;
+    }
+#endif
     float e = 1.5;
     [unroll]
     for (int ring = 0; ring < 4; ++ring)

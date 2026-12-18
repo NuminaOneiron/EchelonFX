@@ -28,6 +28,7 @@ estimators.
 ===============================================================================*/
 
 #include "../Core/EchelonFX_Kernel.fxh"
+#include "../Core/EchelonFX_FASTSampling.fxh"
 #include "../Core/EchelonFX_RayTracingState.fxh"
 #include "../Core/EchelonFX_AdaptiveSampling.fxh"
 #include "../Core/EchelonFX_Compositing.fxh"
@@ -647,6 +648,13 @@ uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Ji
         "rotation they had before this selector change, using the\n"
         "IGN phase when Off is selected.\n"
         ""; > = 0;
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_AO_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
+        "Uses the EA 128x128x32 UniformCircle FAST sequence for cosine-hemisphere AO rays. "
+        "The disk samples map directly to a cosine-weighted hemisphere; ray counts, "
+        "march budgets, temporal validation and the existing R2 fallback are unchanged. "
+        "Requires ReShade 5.9 or newer."; > = false;
+#endif
 uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The controls\n"
         "below are implementation-specific ray-tracing parameters\n"
@@ -1924,8 +1932,22 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // * 1.4, clamped to [0,1]. The first validated hit
                     // records the occlusion and breaks.
                     // -----------------------------------------------------------
-                    float2 hzXi = EFX_RT_SampleXi(jitter, 0);
-                    float3 hzRayDir = EFX_RT_CosineDirection(hzXi, normalApprox, tangent, bitangent);
+                    float3 hzRayDir;
+#if EFX_FAST_SAMPLING_AVAILABLE
+                    if (EFX_AO_RTUseFAST)
+                    {
+                        const float2 hzDisk = EFX_FAST_UniformCircleSample(
+                            pos.xy, (float)EFX_AO_FrameCount);
+                        hzRayDir = EFX_FAST_CosineDirection(
+                            hzDisk, normalApprox, tangent, bitangent);
+                    }
+                    else
+#endif
+                    {
+                        const float2 hzXi = EFX_RT_SampleXi(jitter, 0);
+                        hzRayDir = EFX_RT_CosineDirection(
+                            hzXi, normalApprox, tangent, bitangent);
+                    }
                     float3 hzRayOrigin = posC + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
                     int hzSteps = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 16 : 32));
                     // The shared Sampling Policy contract scales the march step
@@ -2042,8 +2064,22 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 float occludedAccum = 0.0;
                 [loop] for (int ray = 0; ray < rtRays; ++ray)
                 {
-                    float2 xi = EFX_RT_SampleXi(jitter, ray);
-                    float3 rayDir = EFX_RT_CosineDirection(xi, normalApprox, tangent, bitangent);
+                    const float2 xi = EFX_RT_SampleXi(jitter, ray);
+                    float3 rayDir;
+#if EFX_FAST_SAMPLING_AVAILABLE
+                    if (EFX_AO_RTUseFAST)
+                    {
+                        const float2 disk = EFX_FAST_UniformCircleSample(
+                            pos.xy, (float)EFX_AO_FrameCount * (float)rtRays * ((EFX_AO_RTImplementation == 5) ? 2.0 : 1.0) + (float)ray);
+                        rayDir = EFX_FAST_CosineDirection(
+                            disk, normalApprox, tangent, bitangent);
+                    }
+                    else
+#endif
+                    {
+                        rayDir = EFX_RT_CosineDirection(
+                            xi, normalApprox, tangent, bitangent);
+                    }
                     float strideZ = abs(rayDir.z) * rayLen / max((float)rtSteps, 1.0);
                     float thicknessZ = max(strideZ * 1.25, falloffWindow);
                     // Contact-ray origin bias (the stochastic AO lineage): the
@@ -2080,8 +2116,23 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                             float3 hitNormal = EFX_RT_NormalFromPositions(hPosC, hPosL, hPosR, hPosU, hPosD);
                             float3 secTan, secBitan;
                             EFX_RT_TangentFrame(hitNormal, secTan, secBitan);
-                            float2 secXi = EFX_RT_SampleXi(jitter, ray + 100);
-                            float3 secDir = EFX_RT_CosineDirection(secXi, hitNormal, secTan, secBitan);
+                            const float2 secXi = EFX_RT_SampleXi(jitter, ray + 100);
+                            float3 secDir;
+#if EFX_FAST_SAMPLING_AVAILABLE
+                            if (EFX_AO_RTUseFAST)
+                            {
+                                const float2 secPixel = floor(march.uv / px);
+                                const float2 secDisk = EFX_FAST_UniformCircleSample(
+                                    secPixel, (float)EFX_AO_FrameCount * (float)(rtRays * 2) + (float)rtRays + (float)ray);
+                                secDir = EFX_FAST_CosineDirection(
+                                    secDisk, hitNormal, secTan, secBitan);
+                            }
+                            else
+#endif
+                            {
+                                secDir = EFX_RT_CosineDirection(
+                                    secXi, hitNormal, secTan, secBitan);
+                            }
                             float3 secOrigin = hPosC + hitNormal * (max(hitDepth, 0.02) * 5.0e-4);
                             float secRayLen = rayLen * 0.4;
                             // Arithmetic halving (the suite's SM3 portability

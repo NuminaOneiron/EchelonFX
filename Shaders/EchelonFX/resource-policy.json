@@ -547,7 +547,7 @@
     {
       "id": "EchelonFX_AmbientOcclusion",
       "file": "Lighting/EchelonFX_AmbientOcclusion.fx",
-      "defaultBudgetMiB": 1,
+      "defaultBudgetMiB": 2,
       "textures": [
         {
           "name": "EFX_AO_Temporal",
@@ -794,7 +794,32 @@
           "radiusScale": 1.5
         }
       },
-      "assets": [],
+      "assets": [
+        {
+          "name": "EFX_FAST_UniformCircleA",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 0-15. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        },
+        {
+          "name": "EFX_FAST_UniformCircleB",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 16-31. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        }
+      ],
       "adaptiveSampling": {
         "default": "Fixed Quality",
         "complexitySignal": "range of cached cardinal depth taps",
@@ -803,12 +828,12 @@
       },
       "notes": "The four quality tiers mirror the shader's independent estimator budgets: deterministic gather taps, standard and Long-Range ray counts/steps, Hi-Z march steps, GTAO slices/steps, HBAO slices, directional-shadow samples and radius scale. Adaptive Sampling can reduce supported taps, HBAO slices, GTAO slices/steps and ray-march steps; it does not alter the ray-count ladder. HBAO+ uses foreground depth rise over reconstructed view-space lateral distance; GTAO Radius Falloff is a separate dimensionless radius-edge fraction, while Depth Falloff remains a receiver-scaled view-depth window. AO combines its occlusion with directional shadow visibility using a visibility-complement union. Global follows Framework Quality, with the Balanced kernel tier used when Framework is inactive. The six-level min-depth pyramid feeds AO's Hi-Z visibility estimators and optional GTAO far-field sampling; Reflections does not consume this AO-specific pyramid. The AO temporal handoff, frame-tagged history and bent-normal output are written by the estimate/history passes. The AO contribution-layer MRT writes shared geometric normals only for valid contributors when Framework reservoir reuse is enabled, independently of Normal Smoothing. The final passes capture the contribution layer, resolve/composite the shared reservoir and store persistent reservoir history. Frame-local AO temporal handoff, smoothed normals and six AO-only Hi-Z levels are eligible for ReShade cross-effect pooling because their contents are consumed only within the AO technique. Shared USRR scratch is accounted once at group level; persistent AO/USRR histories and the downstream bent-normal bus remain unpooled. All ray-marched estimators remain screen-space approximations and cannot recover hidden or off-screen geometry. Half/quarter estimator modes use ceil-sized depth-guide, AO payload and bent-normal scratch targets. The selected coarse AO payload and vector-valued bent normals are reconstructed into the existing full-resolution AO Temporal and BentNormals buses before AO history, USRR, cross-effect Lighting consumers and compositing. Full is the local/Framework default; Quality and all persistent histories remain full-resolution and independent of estimator scale. When a coarse footprint has no depth-compatible support, the original full-resolution AO and bent-normal estimator reevaluates that receiver; only the full-resolution result is published to shared buses and histories. Each selected coarse guide and estimate is now produced in one MRT draw per resolution tier; the guide is written alongside its AO payload and bent-normal outputs, then the full-resolution publication pass reconstructs them before history and USRR.",
       "budgetMiBByResolution": {
-        "640x480": 16,
-        "1280x720": 42,
-        "1920x1080": 93,
-        "2560x1440": 163,
-        "3840x2160": 369,
-        "7681x4321": 1472
+        "640x480": 17,
+        "1280x720": 43,
+        "1920x1080": 94,
+        "2560x1440": 164,
+        "3840x2160": 370,
+        "7681x4321": 1473
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
@@ -842,7 +867,7 @@
     {
       "id": "EchelonFX_GlobalIllumination",
       "file": "Lighting/EchelonFX_GlobalIllumination.fx",
-      "defaultBudgetMiB": 1,
+      "defaultBudgetMiB": 2,
       "textures": [
         {
           "name": "EchelonFX_SceneMips",
@@ -1036,7 +1061,32 @@
           "combinedRayMarchSamples": 256
         }
       },
-      "assets": [],
+      "assets": [
+        {
+          "name": "EFX_FAST_UniformCircleA",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 0-15. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        },
+        {
+          "name": "EFX_FAST_UniformCircleB",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 16-31. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        }
+      ],
       "adaptiveSampling": {
         "default": "Fixed Quality",
         "complexitySignal": "range of cached cardinal depth taps",
@@ -1046,12 +1096,12 @@
       },
       "notes": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive. Fixed Quality is the adaptive-sampling default. The optional frame-time guard uses ReShade frametime in milliseconds for the last completed frame; it is not a GPU timer. The quality ladder sets deterministic gather taps (4/6/8/12), RT ray counts (1/2/4/8) and RT march steps (8/12/16/24); optional SSIL uses 4/8/12/16 rays and 6/10/14/20 steps. Adaptive policy can reduce supported tap and march budgets without allocating private textures. The GI technique owns one persistent full-resolution RGBA16F estimate history plus a pooled full-resolution RGBA16F current-frame temporal handoff, a full-resolution R16F previous-frame gather-depth surface, a 1x1 RGBA16F gather frame/epoch/positioning metadata record, and three persistent unpooled reservoir histories (two RGBA16F receiver/state planes and one RG16F receiver-normal plane). These history resources are unpooled. The shared scene mip pyramid is half-resolution RGBA16F with six generated levels. The three shared contribution/resolve/weight scratch surfaces (Current, Resolved and Weights) are accounted once in this group-level policy and reused by the five compatible consumers: AO, Reflections, Virtual Lights, Fog and Dust. The separate NormalCurrent scratch is used by Virtual Lights' normal prepass; AO and Reflections publish their normals through effect-local targets, and Fog/Dust skip normal validation. Every consumer keeps its own persistent histories. The reservoir is a screen-space radiance reuse approximation, not path-level unbiased ReSTIR. GI's SSGISceneCopy remains the shared scene-mip writer and must execute before downstream Lighting consumers such as Reflections. Writer ownership remains effect-local because optional source-conditioning controls are GI-specific. The combined main-RT/SSIL march budget is 32/64/128/256 samples by quality; it is not a GPU-time guarantee. Reduced-resolution estimator modes use ceil-sized half/quarter RGBA16F estimate and representative-depth guide targets. The selected coarse estimate is reconstructed into the existing full-resolution EFX_SSGI_Temporal handoff before persistent history, receiver-normal generation, USRR and compositing. Full is the local/Framework default; Quality remains independent of resolution. When no coarse sample supports a receiver, the original full-resolution GI estimator reevaluates that pixel before the full-resolution temporal handoff, history and USRR stages. Each selected coarse guide and estimate is produced in one MRT draw per resolution tier; the representative-depth guide is written alongside the radiance/region payload, then the full-resolution estimate pass reconstructs it before history and USRR.",
       "budgetMiBByResolution": {
-        "640x480": 26,
-        "1280x720": 72,
-        "1920x1080": 149,
-        "2560x1440": 269,
-        "3840x2160": 595,
-        "7681x4321": 2251
+        "640x480": 27,
+        "1280x720": 73,
+        "1920x1080": 150,
+        "2560x1440": 270,
+        "3840x2160": 596,
+        "7681x4321": 2252
       },
       "globalQuality": "Global follows Framework Quality; Balanced is the fallback when Framework is inactive."
     },
@@ -1128,7 +1178,7 @@
     {
       "id": "EchelonFX_VolumetricFog",
       "file": "Cinematic/EchelonFX_VolumetricFog.fx",
-      "defaultBudgetMiB": 1,
+      "defaultBudgetMiB": 2,
       "textures": [
         {
           "name": "EchelonFX_Fog_USRR_History",
@@ -1205,7 +1255,32 @@
           "samples": 16
         }
       },
-      "assets": [],
+      "assets": [
+        {
+          "name": "EFX_FAST_UniformCircleA",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 0-15. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        },
+        {
+          "name": "EFX_FAST_UniformCircleB",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 16-31. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        }
+      ],
       "adaptiveSampling": {
         "default": "Fixed Quality",
         "minimumSamples": "max(2, requested / 2)",
@@ -1214,12 +1289,12 @@
       },
       "notes": "All density and scattering models evaluate their per-pixel volume body in the selected Full/Half/Quarter estimator path; Scattered Fog uses a bounded 4-16 tap spiral gather, not a separate density pass. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. Wind, pulse and wave animation is procedural (hash-based value noise and trigonometry) and requires no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect. The optional Half/Quarter paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus physical scattering/opacity layers). The two coarse estimator passes precede the existing four-pass Layer/Resolve/Composite/Store USRR chain; their shaders gate inactive modes internally because ReShade FX techniques still dispatch every declared pass. The coarse physical layer is depth/range-aware reconstructed to full resolution, with the original estimator recomputed wherever no compatible coarse support exists. Depth-region validation, source-relative contribution, USRR scratch and persistent histories remain full resolution. All four reduced targets remain allocated when Full is selected and are counted in declared-memory budgets; pooling savings are not credited. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced.",
       "budgetMiBByResolution": {
-        "640x480": 11,
-        "1280x720": 24,
-        "1920x1080": 46,
-        "2560x1440": 79,
-        "3840x2160": 171,
-        "7681x4321": 670
+        "640x480": 12,
+        "1280x720": 25,
+        "1920x1080": 47,
+        "2560x1440": 80,
+        "3840x2160": 172,
+        "7681x4321": 671
       }
     },
     {
@@ -1667,14 +1742,14 @@
     {
       "id": "EchelonFX_DepthOfField",
       "file": "Cinematic/EchelonFX_DepthOfField.fx",
-      "defaultBudgetMiB": 12,
+      "defaultBudgetMiB": 13,
       "budgetMiBByResolution": {
-        "640x480": 2,
-        "1280x720": 4,
-        "1920x1080": 9,
-        "2560x1440": 16,
-        "3840x2160": 36,
-        "7681x4321": 144
+        "640x480": 3,
+        "1280x720": 5,
+        "1920x1080": 10,
+        "2560x1440": 17,
+        "3840x2160": 37,
+        "7681x4321": 145
       },
       "textures": [
         {
@@ -1749,7 +1824,32 @@
           "tapCount": 21
         }
       },
-      "assets": [],
+      "assets": [
+        {
+          "name": "EFX_FAST_UniformCircleA",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 0-15. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        },
+        {
+          "name": "EFX_FAST_UniformCircleB",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 16-31. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        }
+      ],
       "notes": "Six-pass depth-aware CoC pipeline (focus solve, focus store, CoC tile, near layer, far layer, composite): two fixed 1x1 RGBA16F unpooled focus-state texels (ping-pong pair) and two ceil-half-resolution RGBA16F pooled near/far layers, then a full-resolution composite. Smooth and anamorphic ladder kernels sample 5/9/13/21 taps at Performance/Balanced/Quality/Ultra (center plus 4/8/12/20 ring taps). Polygonal Bokeh and Physically-based Bokeh with a non-Circle shape use 1-4 aperture rings plus center; each ring adds one tap per 3-8 aperture vertices and one half-weight edge-midpoint tap per vertex, while the Circle shape uses eight perimeter taps. The actual shaped-aperture count therefore depends on Bokeh Shape. Texture footprint is scaled with output dimensions; the focus texels are unpooled persistent state like the temporal-stabilization history. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
     },
     {
@@ -2409,7 +2509,7 @@
     {
       "id": "EchelonFX_VolumetricDust",
       "file": "Cinematic/EchelonFX_VolumetricDust.fx",
-      "defaultBudgetMiB": 1,
+      "defaultBudgetMiB": 2,
       "textures": [
         {
           "name": "EFX_Dust_MoteTex",
@@ -2498,7 +2598,32 @@
           "steps": 20
         }
       },
-      "assets": [],
+      "assets": [
+        {
+          "name": "EFX_FAST_UniformCircleA",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_A.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 0-15. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        },
+        {
+          "name": "EFX_FAST_UniformCircleB",
+          "source": "EchelonFX/EFX_FAST_UniformCircle128x128x16_B.dds",
+          "dimensionType": "fixed3d",
+          "width": 128,
+          "height": 128,
+          "depth": 16,
+          "format": "RG8",
+          "mipLevels": 1,
+          "pooled": false,
+          "notes": "EA UniformCircle FAST sample volume, source frames 16-31. Shared static spatiotemporal sample data; point-sampled only when the effect's FAST control is enabled. Provenance/license: Textures/EchelonFX/FAST/."
+        }
+      ],
       "adaptiveSampling": {
         "default": "Fixed Quality",
         "minimumSamples": "rays floor 1, steps floor 2",
@@ -2507,12 +2632,12 @@
       },
       "notes": "Dust Haze can be estimated on selectable Full/Half/Quarter targets while Dust Motes retain their original full-resolution march; the shared output/composite and path-traced light remain full resolution. The main quality ladder scales steps 8/12/16/20; the ray-traced path layer adds shared-estimator rays 2/2/3/4 and steps 3/4/6/8. The four-pass Layer/Resolve/Composite/Store technique remains scheduled when USRR is disabled: Resolve exits before reading the contribution surface when USRR is disabled, and before any contribution read when both reuse weights are zero; Composite skips resolved/weight reads in the latter case. Store invalidates persistent history before dependent reads whenever temporal reuse is off. The four pass dispatches still occur. Each effect owns two full-resolution RGBA16F history textures, both persistent and unpooled (signed radiance/weight and receiver metadata). The shared pooled resolve/weight scratch is accounted once under Global Illumination. The additional source-backed 256x256 RGBA8 mote sprite atlas is sampled only when textured-mote mode is selected. Wind and gust animation are procedural (hash-based value noise and trigonometry) and require no procedural texture allocation. Adaptive sampling is opt-in (Fixed Quality default); its frame-time guard uses ReShade frametime in milliseconds, not a GPU-only measurement. Volumetric reuse validates relative depth and motion without surface-normal rejection. USRR reservoir reuse is eligible only for the resolved Normal blend mode and when local Film Grain/Debanding overrides are off; artistic blend deltas are source-color-dependent and stay on the current-frame path. The two full-resolution RGBA16F history planes consume about 31.6 MiB at 1920x1080 and 126.6 MiB at 3840x2160, per effect. The optional Half/Quarter Haze paths add two pooled ceil-half and two pooled ceil-quarter RGBA16F targets (representative-depth guides plus final tinted haze-radiance/transmittance payloads). The two haze estimator passes precede the original four-pass Layer/Resolve/Composite/Store USRR chain; both are gated internally because every ReShade FX pass is still dispatched. The selected coarse haze is reconstructed with the shared depth/range-aware upsampler; unsupported footprints rerun the original full-resolution haze estimator. Particle geometry, mote sprite-alpha coverage, glints, mote extinction/radiance, path-traced lighting, receiver-region validation, signed contribution publication, USRR and persistent histories remain full resolution. The mote atlas lifetime begins at the full-resolution layer pass; histories follow their shifted pass indices. All four reduced targets remain declared in Full mode and count toward declared-memory budgets; pooling savings are not credited. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced.",
       "budgetMiBByResolution": {
-        "640x480": 11,
-        "1280x720": 24,
-        "1920x1080": 46,
-        "2560x1440": 79,
-        "3840x2160": 171,
-        "7681x4321": 670
+        "640x480": 12,
+        "1280x720": 25,
+        "1920x1080": 47,
+        "2560x1440": 80,
+        "3840x2160": 172,
+        "7681x4321": 671
       }
     }
   ],

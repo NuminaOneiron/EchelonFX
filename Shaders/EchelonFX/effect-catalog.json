@@ -1163,7 +1163,10 @@
         "EFX_AO_BentNormalsHalf",
         "EFX_AO_BentNormalsQuarter"
       ],
-      "assetTextures": [],
+      "assetTextures": [
+        "EFX_FAST_UniformCircleA",
+        "EFX_FAST_UniformCircleB"
+      ],
       "adaptiveSampling": {
         "control": "EFX_AO_SamplingPolicy",
         "policyUniformOptions": [
@@ -1248,7 +1251,10 @@
         "EFX_SSGI_TemporalHalf",
         "EFX_SSGI_TemporalQuarter"
       ],
-      "assetTextures": [],
+      "assetTextures": [
+        "EFX_FAST_UniformCircleA",
+        "EFX_FAST_UniformCircleB"
+      ],
       "adaptiveSampling": {
         "control": "EFX_SSGI_SamplingPolicy",
         "policyUniformOptions": [
@@ -1454,7 +1460,10 @@
         "EFX_Fog_QuarterDepthGuide",
         "EFX_Fog_QuarterLayer"
       ],
-      "assetTextures": [],
+      "assetTextures": [
+        "EFX_FAST_UniformCircleA",
+        "EFX_FAST_UniformCircleB"
+      ],
       "adaptiveSampling": {
         "control": "EFX_Fog_SamplingPolicy",
         "policyUniformOptions": [
@@ -1657,7 +1666,10 @@
         "EFX_DOF_FocusTex",
         "EFX_DOF_FocusStoreTex"
       ],
-      "assetTextures": [],
+      "assetTextures": [
+        "EFX_FAST_UniformCircleA",
+        "EFX_FAST_UniformCircleB"
+      ],
       "notes": "Six depth-of-field implementations with near/far layer separation and persistent focus. The effect provides focus control, circle-of-confusion generation, near/far field blur, edge-aware layer reconstruction and bokeh simulation.",
       "uniformPrefix": "EFX_DOF_",
       "techniqueLabel": "EchelonFX | Depth of Field",
@@ -1941,7 +1953,10 @@
       ],
       "adaptiveSampling": true,
       "systemGroupOrder": "primary-then-per-element-haze-mote-groups-then-raytracing",
-      "assetTextures": [],
+      "assetTextures": [
+        "EFX_FAST_UniformCircleA",
+        "EFX_FAST_UniformCircleB"
+      ],
       "privateTextures": [
         "EchelonFX_Dust_USRR_History",
         "EchelonFX_Dust_USRR_HistoryMeta",
