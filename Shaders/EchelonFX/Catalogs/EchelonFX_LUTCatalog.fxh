@@ -4,7 +4,7 @@
 | ____|___| |__   ___| | ___  _ __ |  ___\ \/ /
 |  _| / __| '_ \ / _ \ |/ _ \| '_ \| |_   \  /
 | |__| (__| | | |  __/ | (_) | | | |  _|  /  \
-|_____\___|_| |_|\___/|_|\___/|_| |_|_|   /_/\_\
+|_____\___|_| |_\___/|_|\___/|_| |_|_|   /_/\_\
 
 MIT License
 
@@ -42,7 +42,7 @@ Color Tone, including the optional direct .cube sampling path.
 
 // ---- provenance (SHA-256 verified by the contract validator) --------------
 // lut   builtin:Warm Film-Inspired:17 | EchelonFX/LUTs/EFX_FilmWarm_17.cube | sha256 40b9e2efd9e34fbb491189678d6b0ef2f8fb5874406fe8860c62a4437558fbcb | generated EchelonFX/LUTs/EFX_FilmWarm_17.png | gen-sha256 86fe235ef850adfd0eee8be8b2a2bc24e5e281446af3569b224950f9d66ed660
-// lut   builtin:Warm Film-Inspired:33 | EchelonFX/LUTs/EFX_FilmWarm_33.cube | sha256 bff887d015efab7dd40fc008f0fc4e16b985523ef43db6c61d656d78817f47ad | generated EchelonFX/LUTs/EFX_FilmWarm_33.png | gen-sha256 3e2b141fee6e6f3e83c64f923b4adc7294ff953a280ff933b45c52b001568aad
+// lut   builtin:Warm Film-Inspired:33 | EchelonFX/LUTs/EFX_FilmWarm_33.cube | sha256 bff887d015efab7dd40fc008f0fc4e16b985523ef43db6c61d656d78817f47ad | generated EchelonFX/LUTs/EFX_FilmWarm_33.png | gen-sha256 3e2b141fee8e6f3e83c64f923b4adc7294ff953a280ff933b45c52b001568aad
 // lut   builtin:Warm Film-Inspired:65 | EchelonFX/LUTs/EFX_FilmWarm_65.cube | sha256 a03d05cb553ef96f00ba6cb93fbaf5ddd2f6e7c4d01016adba023687299115c4 | generated EchelonFX/LUTs/EFX_FilmWarm_65.png | gen-sha256 fcc996093de1af2929876129c824853cac6463443c1b347ccc91b3362b48fdc8
 // lut   builtin:Cool Cinema:17 | EchelonFX/LUTs/EFX_CoolCinema_17.cube | sha256 f143739c2c2616ee1168380b3dd4568ce863f8588e16a6dbb36bea1cdd93096e | generated EchelonFX/LUTs/EFX_CoolCinema_17.png | gen-sha256 7d34c64558806e6b9ba027d4095293cdfa7a4b80d1458e492d390a98fa5e937e
 // lut   builtin:Cool Cinema:33 | EchelonFX/LUTs/EFX_CoolCinema_33.cube | sha256 a63c2ab5ac8ffcfafe803197dc2aa0283192a209cfaf405bad62e99b7c0e5523 | generated EchelonFX/LUTs/EFX_CoolCinema_33.png | gen-sha256 cf279801215d2231a72705407cccdbf4015a137880957324ceb5ace4d716ccae
