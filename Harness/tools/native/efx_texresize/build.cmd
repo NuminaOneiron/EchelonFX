@@ -39,16 +39,20 @@ rem Run the executable's own tests before staging any copy.
 "%OUT%" --self-test
 if errorlevel 1 exit /b 1
 
-rem Ship the portable copy and the platform-specific Harness tool. The
-rem catalog runner launches its sibling, so both copies must be from one build.
+rem Always stage the freshly built Harness tool. CI sets the opt-out below
+rem so validation never replaces the separately pinned portable release binary.
 set PACK_DIR=%ROOT%\Shaders\EchelonFX\Tools
 set PACK_EXE=%PACK_DIR%\efx_texresize.exe
 set HARNESS_BIN=%ROOT%\Harness\tools\bin\win32-x64
-if not exist "%PACK_DIR%" mkdir "%PACK_DIR%"
 if not exist "%HARNESS_BIN%" mkdir "%HARNESS_BIN%"
-copy /y "%OUT%" "%PACK_EXE%" >nul
-if errorlevel 1 exit /b 1
 copy /y "%OUT%" "%HARNESS_BIN%\efx_texresize.exe" >nul
+if errorlevel 1 exit /b 1
+if /I "%EFX_SKIP_PORTABLE_PACKAGE%"=="1" (
+    echo CI package opt-out: preserved %PACK_EXE%
+    exit /b 0
+)
+if not exist "%PACK_DIR%" mkdir "%PACK_DIR%"
+copy /y "%OUT%" "%PACK_EXE%" >nul
 if errorlevel 1 exit /b 1
 echo Shipped %PACK_EXE% and %HARNESS_BIN%\efx_texresize.exe
 certutil -hashfile "%PACK_EXE%" SHA256 | findstr /v /i "certutil hash"
