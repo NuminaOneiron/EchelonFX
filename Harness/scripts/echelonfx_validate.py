@@ -1359,6 +1359,15 @@ def validate(root: Path) -> dict[str, Any]:
     shader_workflow_path = root / ".github" / "workflows" / "shader-harness.yml"
     shader_workflow = shader_workflow_path.read_text(encoding="utf-8") if shader_workflow_path.is_file() else ""
     workflow_mirror_path = root / "Harness" / "ci" / "github-actions-shader-harness.yml"
+    deep_workflow_path = root / ".github" / "workflows" / "echelonfx-deep-validation.yml"
+    deep_workflow = deep_workflow_path.read_text(encoding="utf-8") if deep_workflow_path.is_file() else ""
+    catalog_build_scripts = [
+        root / "Harness" / "tools" / "native" / "efx_catalog" / "build.sh",
+        root / "Harness" / "tools" / "native" / "efx_catalog" / "build.cmd",
+        root / "Harness" / "tools" / "native" / "efx_texresize" / "build.sh",
+        root / "Harness" / "tools" / "native" / "efx_texresize" / "build.cmd",
+    ]
+    catalog_build_sources = [p.read_text(encoding="utf-8") if p.is_file() else "" for p in catalog_build_scripts]
     workflow_mirror = workflow_mirror_path.read_text(encoding="utf-8") if workflow_mirror_path.is_file() else ""
     attributes_path = root / ".gitattributes"
     attributes = attributes_path.read_text(encoding="utf-8") if attributes_path.is_file() else ""
@@ -1372,6 +1381,10 @@ def validate(root: Path) -> dict[str, Any]:
         and "--check" in shader_workflow
         and "efx_texresize" in shader_workflow
         and "--verify" in shader_workflow
+        and "EFX_SKIP_PORTABLE_PACKAGE: \"1\"" in shader_workflow
+        and "EFX_SKIP_PORTABLE_PACKAGE: \"1\"" in deep_workflow
+        and deep_workflow_path.is_file()
+        and all("EFX_SKIP_PORTABLE_PACKAGE" in source for source in catalog_build_sources)
         and "git push" not in shader_workflow.lower()
         and re.search(r"(?m)^\s*contents:\s*write\s*$", shader_workflow) is None
         and attributes_path.is_file()
