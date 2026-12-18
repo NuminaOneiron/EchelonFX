@@ -1358,34 +1358,28 @@ def validate(root: Path) -> dict[str, Any]:
           "Blue Noise catalog semantics must describe the project's high-pass-ranked tile without claiming an unverified certified spectrum")
     shader_workflow_path = root / ".github" / "workflows" / "shader-harness.yml"
     shader_workflow = shader_workflow_path.read_text(encoding="utf-8") if shader_workflow_path.is_file() else ""
-    check(shader_workflow_path.is_file()
-          and "ConvertTo-Json -Depth 100" not in shader_workflow
-          and "$catalogHashPattern" in shader_workflow
-          and "$resizerHashPattern" in shader_workflow
-          # The six portable-tool regexes are intentionally defined twice:
-          # once for the normal refresh and once for the branch-race retry path.
-          and shader_workflow.count("[^}]*?") == 12
-          and shader_workflow.count("$catalogHashPattern = [regex]::new") == 2
-          and shader_workflow.count("$resizerHashPattern = [regex]::new") == 2
-          and shader_workflow.count("$catalogVersionPattern = [regex]::new") == 2
-          and shader_workflow.count("$resizerVersionPattern = [regex]::new") == 2
-          and shader_workflow.count("$catalogRebuildPattern = [regex]::new") == 2
-          and shader_workflow.count("$resizerRebuildPattern = [regex]::new") == 2
-          and "$catalogVersionCount = $catalogVersionPattern.Matches($manifest).Count" in shader_workflow
-          and "$resizerVersionCount = $resizerVersionPattern.Matches($manifest).Count" in shader_workflow
-          and "$catalogObjectPattern = [regex]::new" in shader_workflow
-          and "$resizerObjectPattern = [regex]::new" in shader_workflow
-          and "if ($catalogVersionCount -eq 0)" in shader_workflow
-          and "if ($resizerVersionCount -eq 0)" in shader_workflow
-          and "if ($catalogRebuildCount -eq 1)" in shader_workflow
-          and "if ($resizerRebuildCount -eq 1)" in shader_workflow
-          and "$catalogRebuildCount = $catalogRebuildPattern.Matches($manifest).Count" in shader_workflow
-          and "$resizerRebuildCount = $resizerRebuildPattern.Matches($manifest).Count" in shader_workflow
-          and "if ($catalogRebuildCount -gt 1)" in shader_workflow
-          and "if ($catalogRebuildCount -eq 1)" in shader_workflow
-          and "if ($resizerRebuildCount -gt 1)" in shader_workflow
-          and "if ($resizerRebuildCount -eq 1)" in shader_workflow,
-          "portable tool provenance must patch only its manifest fields, preserve hand-maintained catalog metadata, require binary versions, and treat both rebuildRequired flags as optional")
+    workflow_mirror_path = root / "Harness" / "ci" / "github-actions-shader-harness.yml"
+    workflow_mirror = workflow_mirror_path.read_text(encoding="utf-8") if workflow_mirror_path.is_file() else ""
+    attributes_path = root / ".gitattributes"
+    attributes = attributes_path.read_text(encoding="utf-8") if attributes_path.is_file() else ""
+    check(
+        shader_workflow_path.is_file()
+        and workflow_mirror_path.is_file()
+        and shader_workflow == workflow_mirror
+        and "permissions:\n  contents: read" in shader_workflow
+        and "matrix.os: [ubuntu-24.04, windows-2025]" in shader_workflow
+        and "efx_catalog" in shader_workflow
+        and "--check" in shader_workflow
+        and "efx_texresize" in shader_workflow
+        and "--verify" in shader_workflow
+        and "git push" not in shader_workflow.lower()
+        and re.search(r"(?m)^\\s*contents:\\s*write\\s*$", shader_workflow) is None
+        and attributes_path.is_file()
+        and re.search(r"(?m)^\\s*\\*\\.fx\\s+text\\s+eol=lf\\s*$", attributes) is not None
+        and re.search(r"(?m)^\\s*\\*\\.fxh\\s+text\\s+eol=lf\\s*$", attributes) is not None
+        and re.search(r"(?m)^\\s*\\*\\.cube\\s+text\\s+eol=lf\\s*$", attributes) is not None,
+        "cross-platform shader harness must be mirrored and read-only, validate both native asset tools, and pin shader/catalog input line endings to LF",
+    )
     # Catalog-tool contract: the shipped portable Windows build must match the
     # pinned provenance in effect-catalog.json, and the generated catalog
     # headers' tool-version line must agree with the manifest.
