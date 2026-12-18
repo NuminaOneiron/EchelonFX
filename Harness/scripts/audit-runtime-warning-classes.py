@@ -330,6 +330,31 @@ def self_test():
         if not ok:
             path_failures += 1
 
+    # X3556 is specifically signed-integer / or %. Keep this separate
+    # from the gradient-loop suite so numeric promotions are regression-tested.
+    division_cases = (
+        (1, "signed integer division is blocking",
+         ["int numerator = 96;", "int denominator = 12;",
+          "int quotient = numerator / denominator;"]),
+        (1, "signed integer remainder is blocking",
+         ["int numerator = 97;", "int denominator = 12;",
+          "int remainder = numerator % denominator;"]),
+        (0, "explicit float-domain division is not X3556",
+         ["int numerator = 96;", "int denominator = 12;",
+          "int quotient = (int)((float)numerator / (float)denominator);"]),
+        (0, "unsigned integer division is not signed X3556",
+         ["uint numerator = 96u;", "uint denominator = 12u;",
+          "uint quotient = numerator / denominator;"]),
+    )
+    division_failures = 0
+    for expected, desc, lines in division_cases:
+        got = sum(1 for cls, _line, _code in scan(lines) if cls == "X3556")
+        status = "ok" if got == expected else "FAIL"
+        if got != expected:
+            division_failures += 1
+        print("  [%s] %s -> %d finding(s)"
+              % (status, desc, got))
+
     S = "S"
     cases = [
         (0, "fastopt literal 25, break-free + Sample (SHADERDECK shape: fxc "
@@ -432,13 +457,15 @@ def self_test():
         (0, "do-while closer line not treated as loop opener",
          ["do", "{", "\tacc += 1.0;", "} while (i < n_1);"])
     ]
-    failures = path_failures
+    failures = path_failures + division_failures
     for expected, desc, lines in cases:
         got = len(scan_gradient_loops(lines))
         status = "ok" if got == expected else "FAIL"
         if got != expected:
             failures += 1
         print("  [%s] %s -> %d finding(s)" % (status, desc, got))
+    print("integer-division self-test: %d/%d cases pass"
+          % (len(division_cases) - division_failures, len(division_cases)))
     print("gradient-loop self-test: %d/%d cases pass"
           % (len(cases) - failures, len(cases)))
     return 1 if failures else 0
