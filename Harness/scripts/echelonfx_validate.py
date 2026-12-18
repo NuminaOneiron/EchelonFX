@@ -6221,7 +6221,7 @@ def validate(root: Path) -> dict[str, Any]:
             if implementation_uniform:
                 selector_name = implementation_uniform.group(1)
                 remap_macro = re.search(
-                    r"(?m)^\s*#\s*define\s+ + re.escape(selector_name)
+                    r"(?m)^\s*#\s*define\s+" + re.escape(selector_name)
                     + r"\s+([A-Za-z_]\w*)\s*\(\s*\)\s*$",
                     src,
                 )
