@@ -3750,6 +3750,7 @@ def validate(root: Path) -> dict[str, Any]:
                       f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
             fog_position_tooltip = get_uniform_tooltip_text(src, "EFX_Fog_PositionSpace")
+            fog_position_tooltip_flat = " ".join(fog_position_tooltip.split())
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
@@ -3757,10 +3758,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
                   and "EFX_Fog_BoundaryIrregularity" in src
                   and len(fog_position_tooltip.splitlines()) <= 6
-                  and "not true 3D World Space" in fog_position_tooltip
-                  and "fresh Framework Motion Vectors" in fog_position_tooltip
-                  and "falls back to View Space" in fog_position_tooltip
-                  and "Screen Space fixes the field" in fog_position_tooltip,
+                  and "not true 3D World Space" in fog_position_tooltip_flat
+                  and "fresh Framework Motion Vectors" in fog_position_tooltip_flat
+                  and "falls back to View Space" in fog_position_tooltip_flat
+                  and "Screen Space fixes the field" in fog_position_tooltip_flat,
                   f"{eid}: Motion-Anchored fog must use fresh Framework motion, document its 2D limitation and fallback, and keep the tooltip concise")
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src
@@ -3773,15 +3774,16 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: path-traced light must use its independent output gain and retain all three shared estimator families without feeding back into base fog scattering")
         if eid == "EchelonFX_VolumetricDust":
             dust_position_tooltip = get_uniform_tooltip_text(src, "EFX_Dust_PositionSpace")
+            dust_position_tooltip_flat = " ".join(dust_position_tooltip.split())
             check("EFX_Motion_Published(EFX_Dust_FrameCount)" in src
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
                   and "Motion-Anchored (2D Approximation)" in src
                   and len(dust_position_tooltip.splitlines()) <= 6
-                  and "not true 3D World Space" in dust_position_tooltip
-                  and "fresh, valid Framework Motion Vectors" in dust_position_tooltip
-                  and "fall back to View Space" in dust_position_tooltip
-                  and "fixed to display coordinates" in dust_position_tooltip,
+                  and "not true 3D World Space" in dust_position_tooltip_flat
+                  and "fresh, valid Framework Motion Vectors" in dust_position_tooltip_flat
+                  and "fall back to View Space" in dust_position_tooltip_flat
+                  and "fixed to display coordinates" in dust_position_tooltip_flat,
                   f"{eid}: Motion-Anchored dust must use trusted Framework motion and clearly document its 2D limitation and fallback")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
@@ -6073,17 +6075,18 @@ def validate(root: Path) -> dict[str, Any]:
             check(("bool depthAware = (EFX_DOF_Implementation != 4);" in src or "bool depthAware = (EFX_DOF_Implementation != 0);" in src), f"{eid}: Fast Defocus must be the only depth-free kernel (no per-tap depth sampling)")
             check("(EFX_DOF_BokehShape == 6) ? 8 : 6;" in src, f"{eid}: the bokeh shape vertex map must resolve Hexagon to 6 and Circle/Octagon to 8")
             quality_tooltip = get_uniform_tooltip_text(src, "EFX_DOF_Quality")
-            check("Quality changes tap density, not blur radius." in quality_tooltip
-                   and "Fast Defocus" in quality_tooltip
-                   and "Foreground/Background" in quality_tooltip
-                   and "Soft Circle of Confusion" in quality_tooltip
-                   and "Anamorphic Bokeh" in quality_tooltip
-                   and "5/9/13/21 taps" in quality_tooltip
-                   and "Polygonal Bokeh" in quality_tooltip
-                   and "1/2/3/4 rings plus center" in quality_tooltip
-                   and "half-weight vertex midpoints" in quality_tooltip
-                   and "eight perimeter taps per ring" in quality_tooltip
-                   and "Global follows Framework Quality." in quality_tooltip
+            quality_tooltip_flat = " ".join(quality_tooltip.split())
+            check("Quality changes tap density, not blur radius." in quality_tooltip_flat
+                   and "Fast Defocus" in quality_tooltip_flat
+                   and "Foreground/Background" in quality_tooltip_flat
+                   and "Soft Circle of Confusion" in quality_tooltip_flat
+                   and "Anamorphic Bokeh" in quality_tooltip_flat
+                   and "5/9/13/21 taps" in quality_tooltip_flat
+                   and "Polygonal Bokeh" in quality_tooltip_flat
+                   and "1/2/3/4 rings plus center" in quality_tooltip_flat
+                   and "half-weight vertex midpoints" in quality_tooltip_flat
+                   and "eight perimeter taps per ring" in quality_tooltip_flat
+                   and "Global follows Framework Quality." in quality_tooltip_flat
                    and len(quality_tooltip.splitlines()) <= 8
                    and max(map(len, quality_tooltip.splitlines())) <= 72,
                    f"{eid}: the Quality tooltip must explain every kernel's tap schedule in a compact, readable layout")
