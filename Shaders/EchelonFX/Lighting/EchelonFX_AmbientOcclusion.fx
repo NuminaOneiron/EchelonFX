@@ -2960,8 +2960,8 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
         // term protects near contact edges, while the 0.005 floor keeps the
         // comparison stable at very small normalized depths.
         float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
-        // The scalar filter form: the RG16F handoff's green slot carries the
-        // region factor, so the RGB form's per-channel color disagreement
+        // The scalar filter form: the RGBA16F handoff's green slot carries
+        // the region factor, so the RGB form's per-channel color disagreement
         // would read the region factor as payload data (the scalar form
         // compares the occlusion channel only - see EFX_RT_SpatialFilterScalar).
         payload = EFX_RT_SpatialFilterScalar(uv, payload, EFX_AO_TemporalPoint, centerDepth, EFX_AO_RTSpatialFilter, bilateralDepthThreshold);
