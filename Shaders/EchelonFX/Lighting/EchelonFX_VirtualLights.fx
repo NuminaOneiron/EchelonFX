@@ -2430,10 +2430,11 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // magic-only form kept integrating the anchors against the stale
     // published FOV instead of reverting to the local override.
     float4 fw0 = EFX_Kernel_Texel(0);
-    float4 fw7 = EFX_Kernel_Texel(7);
     const bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
+    const float4 fw7Fov = (fwActive && EFX_VL_FOVSource == 0)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     float tanV, tanH;
-    EFX_VL_CameraTangentPair(fwActive, fw7.z, tanV, tanH);
+    EFX_VL_CameraTangentPair(fwActive, fw7Fov.z, tanV, tanH);
     // The current integrated anchor (base + accumulated offset).
     const float lz = max(basePos.z, 0.01);
     const float3 baseView = float3(basePos.x * tanH * lz, basePos.y * tanV * lz, lz);
@@ -3086,9 +3087,10 @@ float2 EFX_VL_USRRNormalFromDepth(float2 uv, float centerDepth, bool frameworkAc
     // The caller supplies the center depth already sampled by the contribution
     // pass. Four neighbor depths reconstruct the receiver normal only when
     // this pixel has a valid lighting contribution and reservoir reuse is on.
-    const float4 fw7 = EFX_Kernel_Texel(7);
+    const float4 fw7Fov = (frameworkActive && EFX_VL_FOVSource == 0)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     float tanV, tanH;
-    EFX_VL_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
+    EFX_VL_CameraTangentPair(frameworkActive, fw7Fov.z, tanV, tanH);
     const float2 px = ReShade::PixelSize;
     const float2 uvL = EFX_ClampUV(uv - float2(px.x, 0.0));
     const float2 uvR = EFX_ClampUV(uv + float2(px.x, 0.0));
@@ -3127,10 +3129,11 @@ void EFX_VL_ShaftEstimatePS(
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_VL_FrameCount);
     const float4 fw2 = EFX_Kernel_Texel(2);
-    const float4 fw7 = EFX_Kernel_Texel(7);
+    const float4 fw7Fov = (frameworkActive && EFX_VL_FOVSource == 0)
+        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
     const int quality = EFX_Kernel_Quality(EFX_VL_Quality, frameworkActive, (int)fw2.z, EFX_KERNEL_QUALITY);
     float tanV, tanH;
-    EFX_VL_CameraTangentPair(frameworkActive, fw7.z, tanV, tanH);
+    EFX_VL_CameraTangentPair(frameworkActive, fw7Fov.z, tanV, tanH);
     const float timeSeconds = EFX_VL_Timer * 0.001;
     const bool anyPresetChroma =
         EFX_VL_Light1ColorPreset == EFX_PRESET_CHROMA

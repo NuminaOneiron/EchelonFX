@@ -1035,6 +1035,42 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Global Illumination must separate Framework RT and FOV dependencies across estimator, composite, store and USRR normal paths",
     )
 
+    ssr_source = sources.get("EchelonFX_Reflections", "")
+    vl_source = sources.get("EchelonFX_VirtualLights", "")
+    ssr_projection = re.sub(
+        r"\\s+", " ", shader_function_body(ssr_source, "EFX_SSR_CameraTangentPair"))
+    check(
+        "float frameworkFov" in ssr_projection
+        and "EFX_Kernel_Texel(7)" not in ssr_projection,
+        "Reflections camera resolver must consume a caller-gated Framework FOV value",
+    )
+    for label, function_name in (
+        ("Reflections estimate", "EFX_SSR_EstimatePS"),
+        ("Reflections composite", "EFX_SSR_CompositeBody"),
+    ):
+        body = re.sub(
+            r"\\s+", " ", shader_function_body(ssr_source, function_name))
+        check(
+            "EFX_FWActive && EFX_SSR_FOVSource == 0" in body
+            and "EFX_FW7Fov" in body
+            and "EFX_SSR_CameraTangentPair(EFX_FWActive, EFX_FW7Fov.z" in body,
+            f"{label}: fetch Framework FOV only when Framework is active and selected",
+        )
+    for label, function_name, active_name in (
+        ("Virtual Lights anchor", "EFX_VL_AnchorPS", "fwActive"),
+        ("Virtual Lights receiver normal", "EFX_VL_USRRNormalFromDepth", "frameworkActive"),
+        ("Virtual Lights shaft estimate", "EFX_VL_ShaftEstimatePS", "frameworkActive"),
+    ):
+        body = re.sub(
+            r"\\s+", " ", shader_function_body(vl_source, function_name))
+        check(
+            f"{active_name} && EFX_VL_FOVSource == 0" in body
+            and "fw7Fov" in body
+            and "EFX_Kernel_Texel(7)" in body
+            and "EFX_VL_CameraTangentPair(" in body,
+            f"{label}: fetch Framework FOV only when Framework is active and selected",
+        )
+
     # Composite and temporal-store passes only need the effective RT enable
     # flag. The estimator owns shared Ray Length, FOV and jitter consumption,
     # so these lightweight passes must not fetch the Framework jitter texel.

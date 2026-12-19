@@ -3055,10 +3055,11 @@ float EFX_SSR_GeometricHitConfidence(float2 hitUV)
 // Resolve one camera projection for the estimate and composite passes.
 // The framework publishes a vertical FOV; the local axis selector applies
 // only when the local override is active (or the framework is inactive).
-void EFX_SSR_CameraTangentPair(bool frameworkActive, out float tanV, out float tanH)
+void EFX_SSR_CameraTangentPair(bool frameworkActive, float frameworkFov,
+                               out float tanV, out float tanH)
 {
     EFX_CameraProjection_TangentPair(
-        frameworkActive, EFX_Kernel_Texel(7).z,
+        frameworkActive, frameworkFov,
         EFX_SSR_FOVSource, EFX_SSR_FieldOfView,
         EFX_SSR_FieldOfViewAxis, tanV, tanH);
 }
@@ -3156,8 +3157,10 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // exact for a symmetric frustum, so the vertical form is used internally in
         // both cases: a horizontal FOV is converted once here rather than leaking a
         // second convention into the projection.
+        const float4 EFX_FW7Fov = (EFX_FWActive && EFX_SSR_FOVSource == 0)
+            ? EFX_Kernel_Texel(7) : 0.0.xxxx;
         float tanV, tanH;
-        EFX_SSR_CameraTangentPair(EFX_FWActive, tanV, tanH);
+        EFX_SSR_CameraTangentPair(EFX_FWActive, EFX_FW7Fov.z, tanV, tanH);
         float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
         float diffRatio = 1.0 - nearRatio;
 
@@ -3730,8 +3733,10 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
             // Fresnel term on top of their cores' own falloff - now receive the
             // shared Schlick term as well.
             float f0 = saturate(EFX_SSR_F0);
+            const float4 EFX_FW7Fov = (EFX_FWActive && EFX_SSR_FOVSource == 0)
+                ? EFX_Kernel_Texel(7) : 0.0.xxxx;
             float tanV, tanH;
-        EFX_SSR_CameraTangentPair(EFX_FWActive, tanV, tanH);
+            EFX_SSR_CameraTangentPair(EFX_FWActive, EFX_FW7Fov.z, tanV, tanH);
             float nearRatio = EFX_SSR_MetricToNormalizedDepth(SSR_NEAR_PLANE);
             float diffRatio = 1.0 - nearRatio;
             float3 surfacePos = EFX_SSR_UVToViewSpace(uv, depth, tanV, tanH, nearRatio, diffRatio);
