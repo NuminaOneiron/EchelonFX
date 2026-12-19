@@ -423,9 +423,11 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 // stay inside the primary group under an inert radio text header, the
 // established preset-section convention - never a standalone category).
 
-// Shadow Casting group (the screen-space-shadows-lineage directional visibility march; see the
-// scope note in the file header for why it is hosted here under a unique name).
 
+
+// AO estimator resolution is independent of Quality; the reconstructed
+// occlusion and bent-normal outputs return to full resolution before history
+// and composition.
 uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
         "Resolution of the AO estimator. Half uses half width and\n"
         "height; Quarter uses one-quarter width and height.\n"
@@ -433,6 +435,9 @@ uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Resoluti
         "to full resolution before history, USRR and compositing.\n"
         "Global follows Framework Resolution; without the Framework,\n"
         "Global resolves to Full."; ui_category_closed = 1;> = 3;
+
+// Shadow Casting group (the screen-space-shadows-lineage directional visibility march; see the
+// scope note in the file header for why it is hosted here under a unique name).
 
 uniform bool EFX_AO_Shadows < ui_category = "Shadow Casting"; ui_label = "Enable Screen-Space Shadows"; ui_tooltip =
         "Marches toward a screen-space light direction and darkens\n"

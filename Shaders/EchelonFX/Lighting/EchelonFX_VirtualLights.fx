@@ -239,13 +239,13 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
 
 // ===========================================================================
 
-// 2. Virtual Light 1 (one parent group per light: the enable toggle
-//    first, then the Positioning / Lighting / Color / Animation radio header
-//    sections inside the group; the Lighting section opens with this light's
-//    own scene response controls and the Color section closes with its own
+
 
 // ===========================================================================
 
+// This selector changes only the three radial shaft source-integration
+// fields. Light cores, visibility, highlights and temporal histories stay
+// full resolution.
 uniform int EFX_VL_Resolution <
     ui_category = "Resolution";
     ui_label = "Resolution"; ui_category_closed = 1;
@@ -258,6 +258,11 @@ uniform int EFX_VL_Resolution <
         "histories stay full resolution. Global follows Framework Resolution.\n";
     
 > = 3;
+
+// 2. Virtual Light 1 (one parent group per light: the enable toggle
+//    first, then the Positioning / Lighting / Color / Animation radio header
+//    sections inside the group; the Lighting section opens with this light's
+//    own scene response controls and the Color section closes with its own
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"

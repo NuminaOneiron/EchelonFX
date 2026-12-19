@@ -219,9 +219,7 @@ uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "
 
 
 
-// Internal estimator resolution is independent of Quality. Only the expensive
-// GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
-// data, USRR and final composite remain full resolution.
+
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Blend strength of the indirect lighting layer (the\n"
@@ -429,14 +427,11 @@ uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
         "which controls chroma without changing luminance."; > = 1.0;
 
 
-// Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
-// color gather that estimates one-bounce indirect light from nearby surfaces.
-// Positioned directly below the Global Illumination group the
-// SSIL sub-stage is part of the same indirect pipeline and runs alongside the
-// main SSGI implementation (requires the main SSGI stage to be active:
-// Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
-// contribution is added to the indirect layer.
 
+
+// Internal estimator resolution is independent of Quality. Only the expensive
+// GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
+// data, USRR and final composite remain full resolution.
 uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Resolution"; ui_category_closed = 1; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
         "Resolution of the indirect-light estimator. Half uses half\n"
         "width and height; Quarter uses one-quarter width and height.\n"
@@ -444,6 +439,14 @@ uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Resolu
         "resolution before temporal history, USRR and compositing.\n"
         "Global follows Framework Resolution; without the Framework,\n"
         "Global resolves to Full."; > = 3;
+
+// Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
+// color gather that estimates one-bounce indirect light from nearby surfaces.
+// Positioned directly below the Global Illumination group the
+// SSIL sub-stage is part of the same indirect pipeline and runs alongside the
+// main SSGI implementation (requires the main SSGI stage to be active:
+// Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
+// contribution is added to the indirect layer.
 
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
