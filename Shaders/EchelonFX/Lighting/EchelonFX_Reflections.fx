@@ -319,6 +319,27 @@ uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 75.0;
 
+uniform int EFX_SSR_FieldOfViewAxis <
+    ui_category = "Reflections"; ui_label = "Field of View Axis"; ui_type = "combo";
+    ui_items = "Vertical\0Horizontal\0";
+    ui_tooltip =
+        "Axis convention for the custom Camera Field of View. Used\n"
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical.\n"
+        "";
+> = 0;
+
+uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Scales motion-reprojected reflection history. 1 preserves\n"
+        "the full history weight after motion and depth safeguards;\n"
+        "0 uses only the current-frame reflection estimate. This\n"
+        "does not alter the camera projection or ray direction.\n"
+        "";
+> = 1.0;
+
 uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "select eligible receiving surfaces and reflection sources,\n"
@@ -400,16 +421,6 @@ uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-uniform int EFX_SSR_FieldOfViewAxis <
-    ui_category = "Reflections"; ui_label = "Field of View Axis"; ui_type = "combo";
-    ui_items = "Vertical\0Horizontal\0";
-    ui_tooltip =
-        "Axis convention for the custom Camera Field of View. Used\n"
-        "when Camera Field of View Source is Custom, or when the\n"
-        "Framework is inactive; the Framework field of view is\n"
-        "always vertical.\n"
-        "";
-> = 0;
 
 
 uniform int EFX_SSR_RTAdvancedHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Ray Tracing"; ui_tooltip =
@@ -3374,7 +3385,8 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             // Reduce the history ceiling with receiver depth because distant
             // surfaces accumulate more reprojection error under camera motion.
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
-            float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt;
+            float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt
+                * saturate(EFX_SSR_CameraResponse);
             // Receiver reprojection alone cannot detect a moving / disoccluded
             // reflected source. Reproject the current hit independently and require
             // it to match the hit coordinate stored at the previous receiver UV.
