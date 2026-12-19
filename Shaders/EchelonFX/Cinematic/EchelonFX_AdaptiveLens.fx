@@ -611,19 +611,6 @@ uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category
         "least wrong (parallax grows toward the source). Active\n"
         "whenever Shaft Occlusion Thickness is greater than 0."; > = 0.5;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 uniform int EFX_AL_ShaftHighlightsHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Shaft Highlights"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure the shared occluder-edge highlight system."; > = 0;

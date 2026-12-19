@@ -216,6 +216,13 @@ uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform int EFX_SSGI_Resolution < ui_category = "Global Illumination"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the indirect-light estimator. Half uses half\n"
+        "width and height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores the estimate to full\n"
+        "resolution before temporal history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; > = 3;
 
 
 // Internal estimator resolution is independent of Quality. Only the expensive
@@ -431,13 +438,6 @@ uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
 // main SSGI implementation (requires the main SSGI stage to be active:
 // Intensity > 0 or a GI diagnostic view). Off by default; when enabled the
 // contribution is added to the indirect layer.
-uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the indirect-light estimator. Half uses half\n"
-        "width and height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores the estimate to full\n"
-        "resolution before temporal history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 uniform bool EFX_SSGI_UseIndirectLighting < ui_category = "Indirect Lighting"; ui_label = "Enable Screen-Space Indirect Lighting"; ui_tooltip =
         "Toggle the screen-space indirect lighting sub-stage: a\n"
