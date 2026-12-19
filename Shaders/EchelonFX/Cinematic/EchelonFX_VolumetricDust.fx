@@ -153,9 +153,12 @@ uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label =
         "Motion Vectors. Invalid or missing vectors fall back to\n"
         "View Space. Screen Space keeps the field fixed to display\n"
         "coordinates.\n"
-        "Depth-Aware Hybrid blends view/display projection with depth,\n"
-        "trusted Framework motion, and live mouse movement. It is a\n"
-        "3D-like screen-space approximation, not true world space.\n"
+        "Depth-Aware Hybrid uses depth to blend view/display placement\n"
+        "and fresh Framework motion for scene-flow compensation. Mouse\n"
+        "movement intersects the cursor ray with a tangent plane whose\n"
+        "normal is reconstructed from ReShade's selected depth buffer.\n"
+        "This adds orientation-aware parallax, but remains a 3D-like\n"
+        "screen-space approximation, not true world-space tracking.\n"
         ""; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -189,8 +192,8 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
 
 uniform int EFX_Dust_Haze_StructureHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Structure"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below define haze strength, density, reach, humidity floor\n"
-        "and medium extinction.\n"
+        "below define base density, reach, organic plume/billow\n"
+        "shaping, humidity floor and medium extinction.\n"
         ""; ui_category_closed = 1; > = 0;
 uniform float EFX_Dust_Haze_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The haze element's master contribution gate. 0 bypasses\n"
@@ -224,13 +227,27 @@ uniform float EFX_Dust_Haze_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
         "air read). The floor joins the haze's base Density before\n"
         "the march; zero both to neutralize the haze.\n"
         ""; > = 0.0;
+uniform float EFX_Dust_Haze_PlumeStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Plume Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Adds broad, vertically stretched, softly connected density\n"
+        "columns to the base haze. Low-frequency domain warping bends\n"
+        "their edges into rising organic plumes. 0 preserves the\n"
+        "existing uniform haze field with no additional noise work.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Haze_SmokeBillows < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Smoke Billows"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Adds broad, curled density pockets through a warped 3D noise\n"
+        "field, creating softer smoke-like billows inside the haze.\n"
+        "Higher values deepen the light and shadow variation between\n"
+        "billows. 0 disables the additional field completely.\n"
+        ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the 2D motion-vector compensation applied to the haze\n"
-        "noise field in Motion-Anchored and Depth-Aware Hybrid modes. Hybrid also uses\nmouse movement. This is a screen-flow\n"
-        "approximation, not true 3D World Space anchoring. It requires\n"
-        "fresh, valid Framework Motion Vectors; otherwise the field\n"
-        "falls back to its current-frame View Space reconstruction.\n"
+        "Scales Motion-Anchored scene-flow compensation and the\n"
+        "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
+        "moved cursor ray with a local tangent plane whose normal is\n"
+        "reconstructed from ReShade depth; sample depth scales the\n"
+        "result. This remains a screen-space approximation, not a\n"
+        "world-space camera transform. 0 disables both offsets; stale\n"
+        "or invalid Framework motion removes only the flow term.\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -415,12 +432,13 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the 2D screen-motion compensation applied to the mote\n"
-        "cell field in Motion-Anchored and Depth-Aware Hybrid modes. Hybrid also\nuses mouse movement. This is an approximation,\n"
-        "not true 3D World Space positioning. 1 applies the full\n"
-        "estimated offset; 0 leaves the field in View Space. It has no\n"
-        "effect in View Space or Screen Space, and requires fresh,\n"
-        "valid Framework Motion Vectors.\n"
+        "Scales Motion-Anchored scene-flow compensation and the\n"
+        "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
+        "moved cursor ray with a local tangent plane whose normal is\n"
+        "reconstructed from ReShade depth; sample depth scales the\n"
+        "result. This remains a screen-space approximation, not a\n"
+        "world-space camera transform. 0 disables both offsets; stale\n"
+        "or invalid Framework motion removes only the flow term.\n"
         ""; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"
@@ -436,9 +454,8 @@ uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = 
 
 uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below define particle density, size, depth scaling,\n"
-        "thresholds, radius variation, humidity floor and medium\n"
-        "extinction.\n"
+        "below define particle distribution, scale, depth response,\n"
+        "organic clumping, edge softness and medium extinction.\n"
         ""; > = 0;
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The mote element's master contribution gate. 0 bypasses\n"
@@ -495,6 +512,19 @@ uniform float EFX_Dust_Mote_RadiusVar < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
         "Radius Min through the per-cell hash): how much motes\n"
         "differ in size from their neighbors.\n"
         ""; > = 0.2;
+uniform float EFX_Dust_Mote_OrganicClumping < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Organic Clumping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Groups nearby occupied cells into broad, irregular patches\n"
+        "instead of a uniformly speckled distribution. A low-frequency\n"
+        "3D field varies the local acceptance threshold; particle\n"
+        "placement remains stable in the volume. 0 preserves the\n"
+        "existing independent per-cell distribution.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Mote_ParticleSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Particle Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Softens the radial particle rim and blends textured alpha\n"
+        "coverage toward a gentler silhouette, reducing hard, grainy\n"
+        "specks without changing particle occupancy or density.\n"
+        "0 preserves the existing radial and sprite-alpha profile.\n"
+        ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "The motes' Beer-Lambert extinction coefficient: how\n"
@@ -1131,6 +1161,41 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
     float n = EFX_VCore_FBM(p);
     float cluster = smoothstep(0.4, 0.8, n) * EFX_Dust_Haze_ClusterStrength;
     float density = n * EFX_Dust_Haze_NoiseStrength + cluster;
+
+    // Optional broad plume columns. An anisotropic 3D domain is warped in
+    // its horizontal plane so the columns bend and merge rather than reading
+    // as vertical cylinders. This entire extra field is skipped at zero.
+    if (EFX_Dust_Haze_PlumeStrength > 0.0)
+    {
+        const float2 plumeWarp = EFX_VCore_DomainWarp(
+            p.xz * 0.19 + float2(p.y * 0.07, -p.y * 0.11));
+        const float3 plumeDomain = float3(
+            p.x * 0.19 + plumeWarp.x * 0.34,
+            p.y * 0.065,
+            p.z * 0.19 + plumeWarp.y * 0.34);
+        const float plumeNoise = EFX_VCore_FBM(plumeDomain + float3(3.7, 11.2, 5.9));
+        const float plumeMask = smoothstep(0.34, 0.73, plumeNoise);
+        const float plumeDensity = plumeMask * (0.35 + 0.85 * n);
+        density = lerp(density, max(density, plumeDensity),
+                       saturate(EFX_Dust_Haze_PlumeStrength));
+    }
+
+    // Optional smoke billows use a lower-frequency curled domain. They modulate
+    // the base/plume density with broad pockets instead of adding a second
+    // independent layer of pixel-scale grain.
+    if (EFX_Dust_Haze_SmokeBillows > 0.0)
+    {
+        float3 billowDomain = p * 0.46 + float3(17.3, 4.1, 23.7);
+        const float2 billowWarp = EFX_VCore_DomainWarp(
+            billowDomain.xz + float2(billowDomain.y * 0.21, -billowDomain.y * 0.16));
+        billowDomain.xz += billowWarp * 0.55;
+        const float billowNoise = EFX_VCore_FBM(billowDomain);
+        const float billowMask = smoothstep(0.31, 0.72, billowNoise);
+        const float billowModulation = lerp(0.48, 1.62, billowMask);
+        density *= lerp(1.0, billowModulation,
+                        saturate(EFX_Dust_Haze_SmokeBillows));
+    }
+
     density *= 1.0 + brightGate * lightResponse;
 
     // Scene luminance adaptation: dark scenes have less visible haze.
@@ -1200,7 +1265,18 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Particle distribution is a property of the volume field, not of the
     // currently displayed pixel's luminance. Keep the threshold stable while
     // light response is evaluated separately in the march.
-    const float effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);
+    float effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);
+    // Low-frequency volume clustering biases entire neighborhoods toward
+    // occupancy or clear air. At zero, retain the original independent-cell
+    // threshold exactly and avoid the extra FBM evaluation.
+    if (EFX_Dust_Mote_OrganicClumping > 0.0)
+    {
+        const float clusterField = EFX_VCore_FBM(
+            cell * 0.13 + float3(7.1, 19.7, 31.3));
+        const float clusterBias = (0.5 - clusterField)
+                                * 0.34 * saturate(EFX_Dust_Mote_OrganicClumping);
+        effectiveThreshold = saturate(effectiveThreshold + clusterBias);
+    }
     [flatten] if (cellHash.x < effectiveThreshold)
         return 0.0;
 
@@ -1292,13 +1368,18 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         * sin(scaledDelta.x * 2.4 + shapeHash.y * 6.2831853)
         * sin(scaledDelta.y * 2.1 + shapeHash.z * 6.2831853);
     const float normalizedDistance = distanceToSurface / max(edgeWarp, 0.90);
-    [flatten] if (normalizedDistance >= 1.0)
+    const float particleSoftness = saturate(EFX_Dust_Mote_ParticleSoftness);
+    const float softenedEdge = 1.0 + particleSoftness * 0.30;
+    [flatten] if (normalizedDistance >= softenedEdge)
         return 0.0;
 
-    // A broad interior and a smooth rim avoid a hard binary particle edge.
-    // The sprite alpha below adds a separate irregular coverage profile.
-    const float falloff = 1.0 - smoothstep(0.58, 1.0, normalizedDistance);
-    const float density = falloff * falloff * lifecycleOpacity;
+    // Zero softness keeps the original squared falloff exactly. Positive
+    // values widen and soften the rim, reducing isolated high-contrast specks.
+    const float falloffStart = lerp(0.58, 0.30, particleSoftness);
+    const float falloff = 1.0 - smoothstep(falloffStart, softenedEdge, normalizedDistance);
+    const float density = (particleSoftness > 0.0
+        ? falloff * lerp(falloff, 1.0, particleSoftness * 0.65)
+        : falloff * falloff) * lifecycleOpacity;
 
     const float2 localUV = float2(
         rotatedDelta.x / max(moteRadius * shapeAxis.x, EFX_EPSILON),
@@ -1535,6 +1616,15 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
+    // One depth/normal-aware mouse projection per receiver pixel. Reusing this
+    // value across both element marches avoids repeating four neighbor-depth
+    // fetches for every volumetric step.
+    const bool hybridMouseNeeded = positionSpace == 3
+        && ((hazeEvalEnabled && EFX_Dust_Haze_CameraResponse > 0.0)
+            || (moteEvalEnabled && EFX_Dust_Mote_CameraResponse > 0.0));
+    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
+    if (hybridMouseNeeded)
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
 
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
@@ -1800,7 +1890,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float3 hazePos = (positionSpace == 3)
             ? EFX_Spatial_HybridMarchPosition(
                 uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                EFX_Dust_Haze_CameraResponse, tanV, tanH)
+                EFX_Dust_Haze_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH)
             : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
                                         marchDistance, hazeMotionOffset,
                                         tanV, tanH);
@@ -1819,7 +1909,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             : (positionSpace == 3
                 ? EFX_Spatial_HybridMarchPosition(
                     uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                    EFX_Dust_Mote_CameraResponse, tanV, tanH) + moteAdvect
+                    EFX_Dust_Mote_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH) + moteAdvect
                 : hazePos + moteAdvect);
 
         float hazeD = 0.0;
@@ -1865,7 +1955,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             {
                 moteSpriteSample = tex2Dlod(
                     EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
-                moteD *= saturate(moteSpriteSample.a);
+                float spriteCoverage = saturate(moteSpriteSample.a);
+                if (EFX_Dust_Mote_ParticleSoftness > 0.0)
+                    spriteCoverage = lerp(spriteCoverage, sqrt(spriteCoverage),
+                        saturate(EFX_Dust_Mote_ParticleSoftness) * 0.5);
+                moteD *= spriteCoverage;
                 stepMoteDebug = saturate(moteD);
             }
             moteDensityDebug = max(moteDensityDebug, stepMoteDebug);
