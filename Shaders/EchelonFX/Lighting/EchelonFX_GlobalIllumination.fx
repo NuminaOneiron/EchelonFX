@@ -243,10 +243,9 @@ uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global
         "untouched (the effect-specific diagnostic view keeps the\n"
         "estimator for tuning)."; > = 0.25;
 
-// Camera projection is independent of the Ray Tracing enable switch: both the
-// deterministic gather and the optional ray-traced estimator share one
-// aspect-correct projection. The View Space path can use depth-validated temporal
-// reprojection of the deterministic gather through the framework motion bus.
+// Gather & Response controls define the indirect layer's reach, chroma and
+// temporal convergence. Response Speed is frame-time normalized; Transition
+// Smoothness eases the validated history response.
 uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below shape the illumination response - the composite\n"
@@ -291,6 +290,10 @@ uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_c
         "disocclusions. Feedback remains capped at 0.95."; > = 0.35;
 
 
+// Camera projection is independent of the Ray Tracing enable switch: both the
+// deterministic gather and the optional ray-traced estimator share one
+// aspect-correct projection. The View Space path can use depth-validated temporal
+// reprojection of the deterministic gather through the framework motion bus.
 uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Camera Projection"; ui_tooltip =
         "Section label, not a functional control. The settings below\n"
         "resolve the gather's sampling footprint and the camera\n"
