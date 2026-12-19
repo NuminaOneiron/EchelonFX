@@ -702,6 +702,26 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             "Framework must preserve its established top-level group order without a standalone Resolution group",
         )
 
+    spatial_path = group / "Core" / "EchelonFX_RayTracingSpatial.fxh"
+    camera_projection_path = group / "Core" / "EchelonFX_CameraProjection.fxh"
+    try:
+        spatial_source = spatial_path.read_text(encoding="utf-8")
+        camera_projection_source = camera_projection_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        check(False, f"Depth-Aware Hybrid core unavailable: {exc}")
+        spatial_source = ""
+        camera_projection_source = ""
+    spatial_code = strip_comments(spatial_source)
+    camera_projection_code = strip_comments(camera_projection_source)
+    check(
+        'source = "mousepoint"' in camera_projection_code
+        and 'source = "mousedelta"' in camera_projection_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
+        and "EFX_RT_NormalFromPositions(" in spatial_code
+        and "dot(cursorNormal, movedRay)" in spatial_code,
+        "shared Lighting position core must project ReShade cursor motion onto a depth-derived surface tangent plane",
+    )
+
     sources: dict[str, str] = {}
     for effect_id, spec in EFFECTS.items():
         path = group / spec["file"]
@@ -985,6 +1005,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);" in code
                 and "abs(fringeDelta * caCompositeRegion * saturate(opacity))" in code,
                 "Virtual Lights CA must compensate artistic-region presence and keep the diagnostic equal to the final scoped contribution",
+            )
+            anchor_start = code.find("float4 EFX_VL_AnchorPS(")
+            anchor_body = extract_braced_body(code, anchor_start) if anchor_start >= 0 else ""
+            check(
+                "if (space == 3 && response > 0.0)" in anchor_body
+                and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in anchor_body
+                and "const float anchorDepth = EFX_SampleDepth(anchorUV);" in anchor_body
+                and "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH" in anchor_body,
+                "Virtual Lights must integrate cursor parallax at the final anchor depth through the shared depth/normal projection",
             )
 
         if effect_id == "EchelonFX_VirtualLights":

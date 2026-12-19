@@ -520,6 +520,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if not condition:
             findings.append(message)
 
+    # Shared mouse/depth/normal inputs used by the two cinematic volume effects.
+    spatial_path = base / "Core" / "EchelonFX_RayTracingSpatial.fxh"
+    camera_projection_path = base / "Core" / "EchelonFX_CameraProjection.fxh"
+    try:
+        spatial_source = spatial_path.read_text(encoding="utf-8")
+        camera_projection_source = camera_projection_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        check(False, f"shared depth-aware cursor projection unavailable: {exc}")
+        spatial_source = ""
+        camera_projection_source = ""
+    spatial_code = strip_comments(spatial_source)
+    camera_projection_code = strip_comments(camera_projection_source)
+    check(
+        'source = "mousepoint"' in camera_projection_code
+        and 'source = "mousedelta"' in camera_projection_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
+        and "EFX_RT_NormalFromPositions(" in spatial_code
+        and "EFX_SampleDepth(" in spatial_code
+        and "dot(cursorNormal, movedRay)" in spatial_code,
+        "shared hybrid cursor projection must combine ReShade mouse position/delta with depth-derived surface normals and guarded ray/plane intersection",
+    )
+
     try:
         policy_doc = json.loads((base / "resource-policy.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -823,6 +845,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in code,
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
+            check(
+                "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
+                and "EFX_Fog_CameraResponse > 0.0" in code
+                and "EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH" in code
+                and code.find("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)")
+                    < code.find("float fogAmount = 0.0;"),
+                "Volumetric Fog must precompute one depth/normal-aware cursor displacement per receiver before density and lighting work",
+            )
 
         if name == "VolumetricDust":
             sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
@@ -920,6 +950,54 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "HGPhase(cosTheta, -0.35 * g)" in code
                 and "world-space light direction" in code,
                 "Volumetric Dust mote lighting must document and use the bounded dual-lobe phase approximation",
+            )
+            optional_controls = {
+                "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
+                "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
+                "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
+                "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
+            }
+            for control_name, (category, label) in optional_controls.items():
+                declaration = uniforms.get(control_name)
+                check(
+                    declaration is not None
+                    and metadata_string(declaration[0], "ui_category") == category
+                    and metadata_string(declaration[0], "ui_label") == label
+                    and metadata_number(declaration[0], "ui_min") == 0.0
+                    and metadata_number(declaration[0], "ui_max") == 1.0
+                    and metadata_number(declaration[0], "ui_step") == 0.01
+                    and declaration[1] == "0.0",
+                    f"Volumetric Dust {control_name} must be a 0-default opt-in Structure control",
+                )
+            haze_density_start = code.find("float EFX_Dust_HazeDensity(")
+            haze_density_body = braced_body(code, haze_density_start) if haze_density_start >= 0 else ""
+            mote_density_start = code.find("float EFX_Dust_MoteDensity(")
+            mote_density_body = braced_body(code, mote_density_start) if mote_density_start >= 0 else ""
+            check(
+                "if (EFX_Dust_Haze_PlumeStrength > 0.0)" in haze_density_body
+                and "EFX_VCore_DomainWarp(" in haze_density_body
+                and "plumeDomain" in haze_density_body
+                and "if (EFX_Dust_Haze_SmokeBillows > 0.0)" in haze_density_body
+                and "billowDomain" in haze_density_body
+                and "EFX_VCore_FBM(billowDomain)" in haze_density_body,
+                "Volumetric Dust plume and smoke-billow density must be independent optional warped-3D fields",
+            )
+            check(
+                "if (EFX_Dust_Mote_OrganicClumping > 0.0)" in mote_density_body
+                and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
+                and "particleSoftness > 0.0" in mote_density_body
+                and ": falloff * falloff" in mote_density_body
+                and "sqrt(spriteCoverage)" in code,
+                "Volumetric Dust clumping and particle softness must be explicitly gated and preserve the original zero-softness falloff",
+            )
+            check(
+                "const bool hybridMouseNeeded = positionSpace == 3" in code
+                and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
+                and "EFX_Dust_Haze_CameraResponse > 0.0" in code
+                and "EFX_Dust_Mote_CameraResponse > 0.0" in code
+                and code.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
+                and code.count("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)") == 1,
+                "Volumetric Dust must share one response-gated cursor/depth/normal solve between both volume marches",
             )
 
         if name == "VolumetricDust":
@@ -1175,6 +1253,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check("EFX_Kernel_RTState(" + prefix + "OverrideRT" in code,
                   f"{name}: Ray Tracing must resolve local or Framework state")
         if name in {"VolumetricFog", "VolumetricDust"}:
+            check(
+                "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
+                and "EFX_RT_NormalFromPositions(" in spatial_code
+                and 'source = "mousepoint"' in camera_projection_code,
+                f"{name}: Depth-Aware Hybrid must share ReShade mouse input and depth-derived normal reconstruction",
+            )
             fov_source_control = uniforms.get(prefix + "FOVSource")
             fov_source_tooltip = (
                 metadata_string(fov_source_control[0], "ui_tooltip")
