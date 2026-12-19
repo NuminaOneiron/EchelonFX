@@ -250,6 +250,28 @@ float EFX_Grain_AnimatedHash(float2 cell, float phase, float2 salt)
 }
 
 // Discrete frame seed for sensor/halide implementations with exposure flicker.
+// Energy Conservative performs gamma shaping on each exposure before
+// interpolation. Each endpoint therefore has the original zero-mean response,
+// and their blend remains zero-mean at every animation phase.
+float EFX_Grain_AnimatedEnergy(float2 cell, float phase, float2 salt)
+{
+    const float frame = floor(max(phase, 0.0));
+    const float blend = frac(max(phase, 0.0));
+    const float seedA = frac(frame * 0.6180339887) * 256.0;
+    const float hashA = EFX_Deband_Hash12(
+        cell + salt + float2(seedA, seedA * 0.754877666));
+    const float valueA = pow(max(hashA, 0.0), 2.2) - (1.0 / 3.2);
+    if (phase <= 0.0)
+        return valueA;
+
+    const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
+    const float hashB = EFX_Deband_Hash12(
+        cell + salt + float2(seedB, seedB * 0.754877666));
+    const float valueB = pow(max(hashB, 0.0), 2.2) - (1.0 / 3.2);
+    const float smoothBlend = blend * blend * (3.0 - 2.0 * blend);
+    return lerp(valueA, valueB, smoothBlend);
+}
+
 float EFX_Grain_FrameSeed(float phase)
 {
     return frac(floor(max(phase, 0.0)) * 0.6180339887) * 256.0;
@@ -385,11 +407,11 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         const float2 cell = floor(pixelPos / size);
         const float phase = animationPhase * 12.0;
         float3 noise = float3(
-            EFX_Grain_AnimatedHash(cell, phase, float2(3.0, 17.0)),
-            EFX_Grain_AnimatedHash(cell, phase, float2(103.0, 7.0)),
-            EFX_Grain_AnimatedHash(cell, phase, float2(29.0, 163.0)));
+            EFX_Grain_AnimatedEnergy(cell, phase, float2(3.0, 17.0)),
+            EFX_Grain_AnimatedEnergy(cell, phase, float2(103.0, 7.0)),
+            EFX_Grain_AnimatedEnergy(cell, phase, float2(29.0, 163.0)));
         noise = lerp(noise.r.xxx, noise, decorr);
-        return (pow(max(noise, 0.0), 2.2) - (1.0 / 3.2)) * (a * response);
+        return noise * (a * response);
     }
 
     if (implementation == 4)
