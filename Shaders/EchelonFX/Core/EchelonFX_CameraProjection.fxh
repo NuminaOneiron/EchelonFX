@@ -42,6 +42,9 @@ void EFX_CameraProjection_TangentPair(
  // Per-frame mouse movement, in screen pixels. ReShade supplies the cursor
  // delta directly, so detecting motion needs no persistent texture or state.
  uniform float2 EFX_CameraProjection_MouseDelta < source = "mousedelta"; hidden = true; >;
+// ReShade reports the cursor in back-buffer pixel coordinates. The absolute
+// point is the depth/normal pivot; MouseDelta supplies only its per-frame motion.
+uniform float2 EFX_CameraProjection_MousePoint < source = "mousepoint"; hidden = true; >;
  
  // Convert cursor movement into a response-scaled UV displacement. Ignore
  // tiny input jitter so idle pointers produce an exact zero offset.

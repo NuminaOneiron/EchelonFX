@@ -78,13 +78,16 @@ positioning-space controls.
 //      volumetric marches still retain their sample-depth axis for depth fades
 //      and other per-step responses.
 //
-//   3  Depth-Aware Hybrid (View / Screen / Motion / Mouse)
+//   3  Depth-Aware Hybrid (View / Screen / Motion / Mouse / Normal)
 //      Blends current view-space reconstruction with a display-fixed
 //      reconstruction according to receiver depth and march progress. Fresh,
-//      valid Framework motion vectors add a damped counter-shift; ReShade
-//      mouse movement adds a small response-scaled parallax cue. Invalid motion
-//      data removes only the optical-flow term. This is a 3D-like screen-space
-//      composition, not a recovered world-space coordinate transform.
+//      valid Framework motion vectors add a damped counter-shift. ReShade
+//      mouse movement is projected onto a local tangent plane reconstructed
+//      from the depth buffer around the cursor, producing a depth- and
+//      orientation-aware 3D-like parallax displacement. Invalid depth/normal
+//      data falls back to the prior screen-plane mouse cue; invalid motion
+//      removes only the optical-flow term. This is still a screen-space
+//      approximation, not a recovered world-space camera transform.
 //
 // TRUE 3D WORLD-SPACE REQUIREMENT
 //
@@ -108,8 +111,9 @@ positioning-space controls.
 //   compensation and therefore the same current-frame reconstruction as
 //   View Space. Selector values outside 0..3 also degrade to View Space.
 //
-// All arithmetic remains SM3-safe. This module is pure math over caller-owned
-// inputs; it does not fetch textures or infer camera pose.
+// All arithmetic remains SM3-safe. The optional cursor-plane helper samples
+// ReShade depth only while the cursor moves; its depth-derived normal is a
+// local tangent estimate, not a game-provided world normal or camera matrix.
 //
 // ===========================================================================
 
@@ -176,6 +180,76 @@ float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,
     return offset;
 }
 
+// Reconstruct a per-unit-depth cursor displacement by intersecting the moved
+// cursor ray with the local surface plane inferred from ReShade's linearized
+// depth buffer. ReShade does not expose a portable game-world normal texture to
+// effects; the normal map used here is reconstructed from its selected depth
+// buffer with the shared silhouette-aware position differentials.
+//
+// The absolute mouse point selects the surface/pivot. MouseDelta moves the ray
+// in the opposite direction (camera-style parallax). The result is normalized
+// by cursor depth so each volumetric sample can scale it by its own depth.
+// When cursor depth is unavailable, a stable screen-plane displacement keeps
+// the pre-existing behavior instead of disabling the visual effect.
+float3 EFX_Spatial_HybridMouseOffsetPerDepth(float tanV, float tanH)
+{
+    const float2 mouseUV = EFX_CameraProjection_MouseMotionUV(1.0);
+    if (dot(mouseUV, mouseUV) <= 1.0e-12)
+        return 0.0.xxx;
+
+    const float2 cursorUV = EFX_ClampUV(
+        EFX_CameraProjection_MousePoint * ReShade::PixelSize);
+    const float cursorDepth = EFX_SampleDepth(cursorUV);
+    const float3 screenFallback = float3(
+        -mouseUV.x * 2.0 * tanH,
+         mouseUV.y * 2.0 * tanV,
+         0.0);
+    if (cursorDepth >= 0.99999)
+        return screenFallback;
+
+    const float2 px = ReShade::PixelSize;
+    const float3 cursorPos = EFX_RT_ViewPos(cursorUV, cursorDepth, tanV, tanH);
+    const float3 posL = EFX_RT_ViewPos(
+        EFX_ClampUV(cursorUV - float2(px.x, 0.0)),
+        EFX_SampleDepth(cursorUV - float2(px.x, 0.0)), tanV, tanH);
+    const float3 posR = EFX_RT_ViewPos(
+        EFX_ClampUV(cursorUV + float2(px.x, 0.0)),
+        EFX_SampleDepth(cursorUV + float2(px.x, 0.0)), tanV, tanH);
+    const float3 posU = EFX_RT_ViewPos(
+        EFX_ClampUV(cursorUV - float2(0.0, px.y)),
+        EFX_SampleDepth(cursorUV - float2(0.0, px.y)), tanV, tanH);
+    const float3 posD = EFX_RT_ViewPos(
+        EFX_ClampUV(cursorUV + float2(0.0, px.y)),
+        EFX_SampleDepth(cursorUV + float2(0.0, px.y)), tanV, tanH);
+
+    // Reject depth discontinuities when neither side of an axis supplies a
+    // nearby surface sample. One-sided selection in EFX_RT_NormalFromPositions
+    // keeps a single silhouette edge from dominating the tangent estimate.
+    const float supportX = min(abs(posR.z - cursorPos.z), abs(cursorPos.z - posL.z));
+    const float supportY = min(abs(posD.z - cursorPos.z), abs(cursorPos.z - posU.z));
+    const float supportLimit = max(cursorDepth * 0.20, 0.01);
+    if (supportX > supportLimit || supportY > supportLimit)
+        return screenFallback;
+
+    const float3 cursorNormal = EFX_RT_NormalFromPositions(
+        cursorPos, posL, posR, posU, posD);
+    const float2 movedCursorUV = EFX_ClampUV(cursorUV - mouseUV);
+    const float3 movedRay = EFX_RT_ViewPos(movedCursorUV, 1.0, tanV, tanH);
+    const float denominator = dot(cursorNormal, movedRay);
+    if (abs(denominator) < 0.05)
+        return screenFallback;
+
+    const float intersectionDepth = dot(cursorNormal, cursorPos) / denominator;
+    // Grazing-plane intersections can explode for near-parallel rays. Keep
+    // only the local branch whose intersection remains near the cursor surface.
+    if (intersectionDepth <= cursorDepth * 0.25
+        || intersectionDepth >= cursorDepth * 4.0)
+        return screenFallback;
+
+    const float3 movedCursorPos = movedRay * intersectionDepth;
+    return (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
+}
+
 // The legacy View / Motion-Anchored / Screen base mappings for volumetric
 // marches. Depth-Aware Hybrid uses EFX_Spatial_HybridMarchPosition below;
 // Virtual Lights use the corresponding HybridScreenAnchor discrete mapping.
@@ -224,7 +298,8 @@ float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,
 float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
                                        float marchDistance, float receiverDepth,
                                        float2 motionUV, bool motionValid,
-                                       float response, float tanV, float tanH)
+                                       float response, float3 mouseOffsetPerDepth,
+                                       float tanV, float tanH)
 {
     const float3 viewPos = EFX_RT_ViewPos(uv, sampleDepth, tanV, tanH);
     float3 screenPos = EFX_RT_ViewPos(uv, max(marchDistance, 0.01), tanV, tanH);
@@ -236,11 +311,10 @@ float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
 
     const float3 motionOffset = EFX_Spatial_MotionAnchorOffset(
         motionUV, motionValid, sampleDepth, tanV, tanH, response);
-    const float2 mouseUV = EFX_CameraProjection_MouseMotionUV(response);
-    const float3 mouseOffset = float3(
-        -mouseUV.x * 2.0 * tanH * sampleDepth,
-         mouseUV.y * 2.0 * tanV * sampleDepth,
-         0.0);
+    // The normal-aware cursor displacement is computed once per receiver
+    // pixel by the caller, then scaled along each march sample depth here.
+    const float3 mouseOffset = mouseOffsetPerDepth
+                             * (sampleDepth * saturate(response));
 
     hybridPos += motionOffset * (1.0 - depthWeight * 0.35)
                + mouseOffset * (0.25 + depthWeight * 0.75);
@@ -304,11 +378,30 @@ float2 EFX_Spatial_IntegrateMotionAnchor(float2 accumulated, float2 motionUV,
 // Hybrid anchor integration composes trusted Framework flow with per-frame
 // mouse displacement and keeps the persistent UV offset within the same bounds.
 float2 EFX_Spatial_IntegrateHybridAnchor(float2 accumulated, float2 motionUV,
-                                         bool motionValid, float response)
+                                         bool motionValid, float response,
+                                         float2 anchorUV, float anchorDepth,
+                                         float3 mouseOffsetPerDepth,
+                                         float tanV, float tanH)
 {
     float2 result = EFX_Spatial_IntegrateMotionAnchor(
         accumulated, motionUV, motionValid, response);
-    result += EFX_CameraProjection_MouseMotionUV(response);
+    const float2 legacyMouseUV = EFX_CameraProjection_MouseMotionUV(response);
+    if (dot(legacyMouseUV, legacyMouseUV) > 1.0e-12
+        && anchorDepth > 0.0 && anchorDepth < 0.99999)
+    {
+        const float3 anchorPos = EFX_RT_ViewPos(anchorUV, anchorDepth, tanV, tanH);
+        const float3 movedPos = anchorPos
+            + mouseOffsetPerDepth * (anchorDepth * saturate(response));
+        // Anchor offsets are stored in screen UV (opposite the view-position
+        // shift), so negate the projected displacement. A fronto-parallel
+        // surface therefore retains the previous cursor-follow direction.
+        result -= EFX_RT_ViewToUV(movedPos, tanV, tanH) - anchorUV;
+    }
+    else
+    {
+        // No usable anchor depth: preserve the prior two-dimensional input.
+        result += legacyMouseUV;
+    }
     return clamp(result, float2(-2.0, -2.0), float2(2.0, 2.0));
 }
 
