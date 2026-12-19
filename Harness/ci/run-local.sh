@@ -117,6 +117,8 @@ fi
 "$CATALOG_TOOL" --root "$ROOT/.." --check
 
 echo "== EchelonFX source-contract and resource-budget validation =="
+"$PYTHON_BIN" "$ROOT/scripts/audit-echelonfx-ui.py" --self-test
+"$PYTHON_BIN" "$ROOT/scripts/audit-echelonfx-ui.py" --root "$ROOT/.."
 # Full source-contract mode FIRST (the full check set pinning Shaders/EchelonFX
 # against effect-catalog.json - the mode that catches source/catalog drift;
 # the per-run check counts are printed by each invocation), then the
