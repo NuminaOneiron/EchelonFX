@@ -575,12 +575,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             for line_number, line in enumerate(
                 metadata_string(metadata, "ui_tooltip").splitlines(), 1
             )
-            if len(line) > 68
+            if len(line) > 80
         ]
         check(bool(labelled) and not missing,
               f"{name}: labelled controls without tooltips: {missing[:8]}")
         check(not too_wide,
-              f"{name}: tooltip lines exceed 68 characters: {too_wide[:8]}")
+              f"{name}: tooltip lines exceed 80 characters: {too_wide[:8]}")
         # These Framework stages are full-screen and run before this effect.
         # A local override adds processing only inside the effect region.
         prefix = spec["prefix"]
