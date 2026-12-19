@@ -938,12 +938,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body,
                 "Virtual Lights shafts must reuse visibility, extend beyond the halo and scope output",
             )
-            shaft_source_normalized = re.sub(r"\s+", " ", shaft_source_body)
+            sample_shaft_source_body = shader_function_body(code, "EFX_VL_SampleShaftSourceForLight")
+            sample_shaft_source_normalized = re.sub(r"\s+", " ", sample_shaft_source_body)
             coarse_shaft_body = shader_function_body(code, "EFX_VL_CoarseShaftsAllowed")
             check(
                 all(re.search(rf'uniform\s+bool\s+EFX_VL_Light{slot}ShaftsEnable\s*<[^>]*>\s*=\s*true\s*;', source, re.S) is not None
                     for slot in (1, 2, 3))
-                and "if (!enable || !shaftsEnable || intensity <= 0.0 || shaftsIntensity <= 0.0)" in shaft_source_normalized
+                and "if (!enable || !shaftsEnable || intensity <= 0.0 || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
                 and all(f"EFX_VL_Light{slot}ShaftsEnable" in coarse_shaft_body for slot in (1, 2, 3)),
                 "Virtual Lights must provide three default-preserving per-light shaft gates and skip disabled source work",
             )

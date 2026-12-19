@@ -275,7 +275,7 @@ uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_la
         "View Space places the light relative to the camera at its depth.\n"
         "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
         "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -671,7 +671,7 @@ uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_la
         "View Space places the light relative to the camera at its depth.\n"
         "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
         "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1071,7 +1071,7 @@ uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_la
         "View Space places the light relative to the camera at its depth.\n"
         "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
         "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
