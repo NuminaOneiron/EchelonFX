@@ -197,30 +197,39 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepth(float tanV, float tanH)
     if (dot(mouseUV, mouseUV) <= 1.0e-12)
         return 0.0.xxx;
 
-    const float2 cursorUV = EFX_ClampUV(
-        EFX_CameraProjection_MousePoint * ReShade::PixelSize);
-    const float cursorDepth = EFX_SampleDepth(cursorUV);
     const float3 screenFallback = float3(
         -mouseUV.x * 2.0 * tanH,
          mouseUV.y * 2.0 * tanV,
          0.0);
+
+    // mousepoint is expressed in screen pixels. Do not clamp an off-window
+    // cursor into the image: that would make a remote desktop/second-monitor
+    // cursor steer the nearest edge as though it were located on that edge.
+    const float2 rawCursorUV = EFX_CameraProjection_MousePoint * ReShade::PixelSize;
+    if (any(rawCursorUV < 0.0) || any(rawCursorUV > 1.0))
+        return screenFallback;
+
+    const float2 cursorUV = EFX_ClampUV(rawCursorUV);
+    const float cursorDepth = EFX_SampleDepth(cursorUV);
     if (cursorDepth >= 0.99999)
         return screenFallback;
 
     const float2 px = ReShade::PixelSize;
+    const float2 cursorLeftUV  = EFX_ClampUV(cursorUV - float2(px.x, 0.0));
+    const float2 cursorRightUV = EFX_ClampUV(cursorUV + float2(px.x, 0.0));
+    const float2 cursorUpUV    = EFX_ClampUV(cursorUV - float2(0.0, px.y));
+    const float2 cursorDownUV  = EFX_ClampUV(cursorUV + float2(0.0, px.y));
     const float3 cursorPos = EFX_RT_ViewPos(cursorUV, cursorDepth, tanV, tanH);
-    const float3 posL = EFX_RT_ViewPos(
-        EFX_ClampUV(cursorUV - float2(px.x, 0.0)),
-        EFX_SampleDepth(cursorUV - float2(px.x, 0.0)), tanV, tanH);
-    const float3 posR = EFX_RT_ViewPos(
-        EFX_ClampUV(cursorUV + float2(px.x, 0.0)),
-        EFX_SampleDepth(cursorUV + float2(px.x, 0.0)), tanV, tanH);
-    const float3 posU = EFX_RT_ViewPos(
-        EFX_ClampUV(cursorUV - float2(0.0, px.y)),
-        EFX_SampleDepth(cursorUV - float2(0.0, px.y)), tanV, tanH);
-    const float3 posD = EFX_RT_ViewPos(
-        EFX_ClampUV(cursorUV + float2(0.0, px.y)),
-        EFX_SampleDepth(cursorUV + float2(0.0, px.y)), tanV, tanH);
+    // Sample and reconstruct at the very same clamped coordinates so border
+    // addressing cannot pair a clamped position with an out-of-range depth.
+    const float3 posL = EFX_RT_ViewPos(cursorLeftUV,
+        EFX_SampleDepth(cursorLeftUV), tanV, tanH);
+    const float3 posR = EFX_RT_ViewPos(cursorRightUV,
+        EFX_SampleDepth(cursorRightUV), tanV, tanH);
+    const float3 posU = EFX_RT_ViewPos(cursorUpUV,
+        EFX_SampleDepth(cursorUpUV), tanV, tanH);
+    const float3 posD = EFX_RT_ViewPos(cursorDownUV,
+        EFX_SampleDepth(cursorDownUV), tanV, tanH);
 
     // Reject depth discontinuities when neither side of an axis supplies a
     // nearby surface sample. One-sided selection in EFX_RT_NormalFromPositions
