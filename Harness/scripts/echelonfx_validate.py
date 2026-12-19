@@ -272,7 +272,7 @@ DEBUG_MODES_SHARED = ["Normal", "Split Screen A/B", "Raw Effect", "Absolute Diff
 # category declaration order, not the EchelonFX ui_category_order annotation,
 # determines the actual UI order. Keep the annotation as a checked mirror for
 # project tooling. The Framework and individual effects enforce their respective group-order contracts.
-FRAMEWORK_GROUP_ORDER = ["Quality", "Resolution", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Radiance Reservoir", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
+FRAMEWORK_GROUP_ORDER = ["Quality", "Blending", "Film Grain", "Depth Buffer", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Radiance Reservoir", "Chromatic Aberration", "Debanding & Dithering", "Debug"]
 EFFECT_SHARED_GROUP_ORDER = ["Blending", "Film Grain", "Depth Buffer", "Chromatic Aberration", "Ray Tracing", "Adaptive Sampling", "Motion Vectors", "Debanding & Dithering"]
 EFFECT_SHARED_GROUP_SET = set(EFFECT_SHARED_GROUP_ORDER)
 # Shared Debanding & Dithering catalogs (framework group eleven).
@@ -3064,8 +3064,8 @@ def validate(root: Path) -> dict[str, Any]:
     check(selector_items(framework_source, "EFX_Framework_Resolution") == ["Full", "Half", "Quarter"]
           and re.search(r"uniform\s+int\s+EFX_Framework_Resolution\b[^>]*>\s*=\s*0\s*;", framework_source, re.S) is not None
           and "float(EFX_Framework_Resolution), 0.0, 0.0" in framework_source
-          and r'ui_category_order = "Quality\0Resolution\0Blending' in framework_source
-          and 'ui_category = "Resolution"' in framework_source,
+          and r'ui_category_order = "Quality\0Blending' in framework_source
+          and re.search(r'uniform\s+int\s+EFX_Framework_Resolution\s*<[^>]*ui_category\s*=\s*"Quality"', framework_source, re.S) is not None,
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
     kernel_resolution_body = _function_body_text(kernel_source, "EFX_Kernel_Resolution") or ""
     check("int EFX_Kernel_Resolution(int localResolution" in kernel_source
@@ -3630,8 +3630,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "camera field of view source is enabled" not in fov_tooltip,
                   f"{eid}: Framework/Custom FOV tooltips must describe the local fallback accurately across wrapped UI lines")
         # Shared camera-projection radio subgroup contract. GI places its
-        # camera projection after Gather & Response; the other lighting and
-        # volumetric effects retain their reviewed post-response placement.
+        # camera projection before Depth & Edge Protection, Gather & Response
+        # and Scene Adaptation; the other listed effects retain their own
+        # source-reviewed ordering.
         camera_projection_contracts = {
             "EchelonFX_VolumetricFog": (
                 "EFX_Fog_", "EFX_Fog_SceneLuminanceAdaptation",
@@ -3648,7 +3649,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_VL_CameraProjectionHeader",
                 ["EFX_VL_FOVSource", "EFX_VL_FieldOfView", "EFX_VL_FieldOfViewAxis"]),
             "EchelonFX_GlobalIllumination": (
-                "EFX_SSGI_", "EFX_SSGI_GatherTransitionSmoothness",
+                "EFX_SSGI_", "EFX_SSGI_Intensity",
                 "EFX_SSGI_CameraProjectionHeader",
                 ["EFX_SSGI_PositioningSpace", "EFX_SSGI_FOVSource",
                  "EFX_SSGI_FieldOfView", "EFX_SSGI_FieldOfViewAxis"]),
@@ -3683,14 +3684,17 @@ def validate(root: Path) -> dict[str, Any]:
                                   and projection_positions == sorted(projection_positions))
             if eid == "EchelonFX_GlobalIllumination":
                 response_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
+                rejection_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_RejectionHeader")
+                adaptation_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_AdaptationHeader")
                 strength_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Strength")
                 intensity_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Intensity")
                 check(strength_pos >= 0 and intensity_pos > strength_pos
-                      and response_header_pos > intensity_pos
-                      and response_header_pos < preceding_group_last_pos
-                      and preceding_group_last_pos < header_pos
-                      and projection_ordered,
-                      f"{eid}: Gather & Response must follow Strength/Intensity and finish before Camera Projection; projection controls must remain ordered")
+                      and header_pos > intensity_pos
+                      and projection_ordered
+                      and rejection_header_pos > max(projection_positions)
+                      and response_header_pos > rejection_header_pos
+                      and adaptation_header_pos > response_header_pos,
+                      f"{eid}: Camera Projection must precede Depth & Edge Protection, Gather & Response and Scene Adaptation; projection controls must remain ordered")
             else:
                 check(preceding_group_last_pos >= 0 and header_pos > preceding_group_last_pos and projection_ordered,
                       f"{eid}: Camera Projection must retain its reviewed position and control order")
@@ -3730,12 +3734,14 @@ def validate(root: Path) -> dict[str, Any]:
                 response_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_ResponseHeader")
                 radius_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_Radius")
                 transition_pos = _uniform_decl_pos(src, "float", "EFX_SSGI_GatherTransitionSmoothness")
+                rejection_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_RejectionHeader")
+                adaptation_header_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_AdaptationHeader")
                 check(response_pos > max(projection_positions)
-                      and response_header_pos > _uniform_decl_pos(src, "float", "EFX_SSGI_Intensity")
+                      and response_header_pos > rejection_header_pos
                       and radius_pos > response_header_pos
                       and transition_pos > radius_pos
-                      and header_pos > transition_pos,
-                      f"{eid}: Gather & Response must precede Camera Projection, and Camera Movement Response must follow Field of View Axis")
+                      and adaptation_header_pos > transition_pos,
+                      f"{eid}: Camera Movement Response must follow Field of View Axis, then Depth & Edge Protection must precede Gather & Response and Scene Adaptation")
             if eid == "EchelonFX_AmbientOcclusion":
                 response_pos = _uniform_decl_pos(src, "float", "EFX_AO_CameraResponse")
                 check(response_pos > max(projection_positions)
@@ -3776,7 +3782,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "Motion-Anchored (2D Approximation)" in src
                   and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
                   and "EFX_Fog_BoundaryIrregularity" in src
-                  and len(fog_position_tooltip.splitlines()) <= 6
+                  and len(fog_position_tooltip.splitlines()) <= 8
                   and "not true 3D World Space" in fog_position_tooltip_flat
                   and "fresh Framework Motion Vectors" in fog_position_tooltip_flat
                   and "falls back to View Space" in fog_position_tooltip_flat
@@ -3798,7 +3804,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
                   and "Motion-Anchored (2D Approximation)" in src
-                  and len(dust_position_tooltip.splitlines()) <= 6
+                  and len(dust_position_tooltip.splitlines()) <= 9
                   and "not true 3D World Space" in dust_position_tooltip_flat
                   and "fresh, valid Framework Motion Vectors" in dust_position_tooltip_flat
                   and "fall back to View Space" in dust_position_tooltip_flat
@@ -3816,7 +3822,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Motion_Published(EFX_VL_FrameCount)" in src
                   and "EFX_Spatial_IntegrateMotionAnchor" in src,
                   f"{eid}: all three Positioning Space controls must be consistently named and the anchor response must integrate only fresh Framework motion")
-            check('ui_category_order = "Virtual Lights\\0Resolution\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
+            check('ui_category_order = "Virtual Lights\\0Virtual Light 1\\0Virtual Light 2\\0Virtual Light 3\\0Blending\\0Film Grain\\0Depth Buffer\\0Ray Tracing\\0Adaptive Sampling\\0Motion Vectors\\0Chromatic Aberration\\0Debanding & Dithering\\0Debug\\0' in src,
                   f"{eid}: Motion Vectors and Chromatic Aberration must follow Adaptive Sampling in that order")
             check(selector_items(src, "EFX_VL_CA") == [
                       "None", "RGB Shift", "Radial Zoom",
@@ -4027,7 +4033,7 @@ def validate(root: Path) -> dict[str, Any]:
                       ["HDR : Highlight & Shadow Recovery", "HDR : Detail & Midtone Refinement", "HDR : Defog"],
                       f"{eid}: specialized subgroups must follow highlight/shadow, detail/midtone, then defog order")
             if eid == "EchelonFX_AmbientOcclusion":
-                check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
+                check(primary[:5] == ["Implementation", "Quality", "Resolution", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check([title for title, _controls in sections] ==
                       ["Ambient Occlusion : Camera Projection",
@@ -4036,7 +4042,7 @@ def validate(root: Path) -> dict[str, Any]:
                        "Ambient Occlusion : Composite Response Shaping"],
                       f"{eid}: AO camera projection, depth/edge protection, kernel geometry and composite response must remain in their reviewed subgroup order")
             if eid == "EchelonFX_GlobalIllumination":
-                check(primary[:4] == ["Implementation", "Quality", "Strength", "Intensity"],
+                check(primary[:5] == ["Implementation", "Quality", "Resolution", "Strength", "Intensity"],
                       f"{eid}: Strength and Intensity must remain direct primary controls")
                 check(all(title != "Global Illumination : Light-Source Emitter Gather"
                           for title, _controls in sections),
@@ -4144,12 +4150,15 @@ def validate(root: Path) -> dict[str, Any]:
                 check(match is not None and _annotation_attrs(match.group("attrs")).get("ui_type") == "combo"
                       and selector_items(src, uniform_name) == ["Normal", "Mirrored"],
                       f"{eid}: {uniform_name} must be a Normal/Mirrored dropdown")
-            shafts_primary, flare_sections = _effect_ui_sections(src, "Lens Flare")
+            _shafts_primary, flare_sections = _effect_ui_sections(src, "Lens Flare")
             shafts = next((controls for title, controls in flare_sections
                            if title == "Lens Flare : Flare Shafts"), [])
+            shaft_highlights = next((controls for title, controls in flare_sections
+                                     if title == "Lens Flare : Shaft Highlights"), [])
             check(bool(shafts) and shafts[0] == "Enable Flare Shafts"
-                  and any(label.startswith("Shaft Highlight") for label in shafts),
-                  f"{eid}: one Flare Shafts subgroup must start with the master toggle and contain shaft highlights")
+                  and "Shaft Intensity" in shafts
+                  and "Highlights" in shaft_highlights,
+                  f"{eid}: Flare Shafts must own the master toggle and Shaft Intensity; edge highlights must remain in the separate Shaft Highlights subgroup")
             check("Lens Flare : Flare Sprite & Starburst" not in src,
                   f"{eid}: Flare Sprite subgroup must not carry the retired Starburst suffix")
             check("EFX_AL_UseVignette && EFX_AL_OverrideCA" in src
@@ -5687,8 +5696,8 @@ def validate(root: Path) -> dict[str, Any]:
             # The primary group carries the user-specified literal name (the
             # The exact parent category spelling is part of the public UI;
             # the catalog category must mirror it.
-            check(src.count('ui_category = "Ambient Occlusion"') == 27,
-                  f"{eid}: the Ambient Occlusion parent category must contain 27 declarations after adding GTAO Radius Falloff and reclassifying Dark-Region AO Attenuation as an AO response control")
+            check(src.count('ui_category = "Ambient Occlusion"') == 28,
+                  f"{eid}: the Ambient Occlusion parent category must contain its 28 current declarations, including Resolution and the four reviewed subgroups")
             # Albedo modulation regression pin: the Luminance Protection slider (the
             # dh_uber_rt lineage) must be present as an opt-in control (default
             # 0 = bit-identical) and the composite must reduce the occlusion
@@ -5864,10 +5873,8 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the four primary UI section labels must describe response, camera projection, rejection, and scene adaptation")
             gi_positions = [_uniform_decl_pos(src, gi_type, gi_name) for gi_type, gi_name in (
                 ("int", "EFX_SSGI_Implementation"), ("int", "EFX_SSGI_Quality"),
+                ("int", "EFX_SSGI_Resolution"),
                 ("float", "EFX_SSGI_Strength"), ("float", "EFX_SSGI_Intensity"),
-                ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
-                ("float", "EFX_SSGI_ColorBleed"), ("float", "EFX_SSGI_GatherResponseSpeed"),
-                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
                 ("int", "EFX_SSGI_CameraProjectionHeader"),
                 ("int", "EFX_SSGI_PositioningSpace"), ("int", "EFX_SSGI_FOVSource"),
                 ("float", "EFX_SSGI_FieldOfView"), ("int", "EFX_SSGI_FieldOfViewAxis"),
@@ -5875,6 +5882,9 @@ def validate(root: Path) -> dict[str, Any]:
                 ("int", "EFX_SSGI_RejectionHeader"), ("float", "EFX_SSGI_DepthFalloff"),
                 ("float", "EFX_SSGI_DepthBias"), ("float", "EFX_SSGI_EdgeProtection"),
                 ("float", "EFX_SSGI_ContributionLimit"),
+                ("int", "EFX_SSGI_ResponseHeader"), ("float", "EFX_SSGI_Radius"),
+                ("float", "EFX_SSGI_ColorBleed"), ("float", "EFX_SSGI_GatherResponseSpeed"),
+                ("float", "EFX_SSGI_GatherTransitionSmoothness"),
                 ("int", "EFX_SSGI_AdaptationHeader"), ("float", "EFX_SSGI_AlbedoExtraction"),
                 ("float", "EFX_SSGI_VegetationProtection"), ("float", "EFX_SSGI_BrightnessProtection"),
                 ("float", "EFX_SSGI_HDRLightmap"), ("int", "EFX_SSGI_HDRCurve"),
@@ -5883,9 +5893,9 @@ def validate(root: Path) -> dict[str, Any]:
             ssgi_sampling_pos = _uniform_decl_pos(src, "int", "EFX_SSGI_SamplingPolicy")
             ssgi_depth_pos = _uniform_decl_pos(src, "bool", "EFX_SSGI_OverrideDepth")
             check(all(p >= 0 for p in gi_positions) and gi_positions == sorted(gi_positions) and 0 <= gi_positions[-1] < ssgi_depth_pos,
-                  f"{eid}: the Global Illumination group must keep Implementation/Quality, Gather & Response, Camera Projection, Depth & Edge Rejection, and Scene Adaptation & Protection in order before shared-system groups")
-            check(src.count('ui_category = "Global Illumination"') == 31,
-                  f"{eid}: the Global Illumination parent category must contain its 30 current declarations")
+                  f"{eid}: the Global Illumination group must keep Implementation/Quality/Resolution, Camera Projection, Depth & Edge Protection, Gather & Response, and Scene Adaptation in order before shared-system groups")
+            check(src.count('ui_category = "Global Illumination"') == 32,
+                  f"{eid}: the Global Illumination parent category must contain its 32 current declarations, including Resolution and the four reviewed subgroups")
             check("float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i)" in src, f"{eid}: adaptive complexity must reuse four cached depth taps")
             rejection = src.find("if (depthWeight >= depthRejectResolved)")
             color_fetch = src.find("tex2Dlod(EFX_RT_SceneMipsLinear", rejection)
@@ -6218,15 +6228,11 @@ def validate(root: Path) -> dict[str, Any]:
                   and "texture2D EchelonFX_Fog_USRR_HistoryMeta" in src
                   and "Width = BUFFER_WIDTH;" in src,
                   f"{eid}: temporal/USRR history must remain full resolution")
-            fog_group_order = [
-                'ui_category = "Volumetric Fog"',
-                'ui_category = "Resolution"',
-                'ui_category = "Blending"',
-            ]
-            fog_group_positions = [src.find(item) for item in fog_group_order]
-            check(all(position >= 0 for position in fog_group_positions)
-                  and fog_group_positions == sorted(fog_group_positions),
-                  f"{eid}: Resolution must follow the primary Volumetric Fog group and precede Blending")
+            fog_primary, _fog_sections = _effect_ui_sections(src, "Volumetric Fog")
+            check(fog_primary[:3] == ["Implementation", "Quality", "Resolution"]
+                  and _category_order(src)[:2] == ["Volumetric Fog", "Blending"]
+                  and re.search(r'uniform\s+int\s+EFX_Fog_Resolution\s*<[^>]*ui_category\s*=\s*"Volumetric Fog"', src, re.S) is not None,
+                  f"{eid}: Resolution must remain the third primary Volumetric Fog control, before the shared Blending category")
         implementation_pattern = re.escape(str(effect.get("uniformPrefix") or "EFX_")) + r"Implementation"
         implementation_uniform = re.search(r"uniform\s+int\s+(" + implementation_pattern + r")\s*<", src)
         if effect.get("motionVectorConsumer") is True or effect.get("toggleLedFeatureGroups") is True:
