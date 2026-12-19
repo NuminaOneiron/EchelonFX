@@ -23,7 +23,7 @@ SOFTWARE.
 EchelonFX | Film Grain
 
 The shared film-grain synthesis family and its ten selectable implementation
-paths.
+paths, each with a distinct optional temporal flicker/shimmer signature.
 
 ===============================================================================*/
 #pragma once
@@ -44,9 +44,9 @@ paths.
 // (Digital Sensor, Energy Conservative, Rotated Perlin, Gaussian Multiplicative,
 // Density Perlin, Quantized Halide, Simplex Gradient) that the shared
 // "Implementation" selector routes to. Every implementation consumes the same
-// six shared controls (Amount, Size, Anchor, Shadow Reach, Highlight Reach,
-// Color Decorrelation), so the emulsion response below is the universal
-// luminance window and the lattice helpers are the universal size mechanism.
+// seven shared controls (Amount, Size, Anchor, Shadow Reach, Highlight Reach,
+// Color Decorrelation and Grain Animation Speed), so the emulsion response is
+// the universal luminance window and the lattice helpers are the size mechanism.
 
 // The film emulsion's luminance response for one luma value: a smooth band
 // around the anchor between the shadow fade-in and the highlight fade-out.
@@ -274,14 +274,14 @@ float EFX_Grain_AnimatedGaussian(float2 cell, float phase, float2 salt)
 // The unified grain dispatcher of the shared Film Grain group. Returns the
 // grain DELTA for one pixel (add to the color); zero when the implementation
 // is None or the amount is zero, so disabled configurations cost nothing.
-// Every implementation consumes the same six shared controls:
+// Every implementation consumes the same shared synthesis and response controls:
 //  - amount         : strength (magnitude / gain deviation / quantization coarseness per lineage)
 //  - grainSize      : grain cell size in pixels (the lattice divisor)
 //  - anchor/reaches : the emulsion luminance response window (EFX_Grain_Response)
 //  - decorrelation  : monochrome silver-halide grain to independent per-channel dye layers
-//  - timerSeconds   : temporal salt; the suite's stability policy keeps every
-//                     field temporally stable except the Rotated Perlin drift
-//                     (its slow continuous rotation is the lineage's signature).
+//  - timerSeconds   : frame timer in seconds, multiplied by animationSpeed.
+//  - animationSpeed : 0 freezes every pattern; larger values advance each
+//                     implementation's characteristic temporal field faster.
 // Map the ranked UI order to the original grain synthesis IDs. The selector
 // presents related noise families together; the synthesis dispatcher retains
 // its established IDs so every grain technique remains unchanged.
@@ -318,7 +318,8 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     if (response <= 0.0)
         return 0.0.xxx;
 
-    // Zero speed collapses every temporal coordinate to its static origin.
+    // Zero speed collapses every temporal coordinate to its static origin; the
+    // fixed patterns therefore remain deterministic between frames.
     const float animationPhase = (animationSpeed > 0.0)
         ? max(timerSeconds, 0.0) * clamp(animationSpeed, 0.0, 4.0) : 0.0;
     const float exposurePhase = animationPhase * 24.0;

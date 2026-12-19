@@ -48,7 +48,7 @@ positioning-space controls.
 // Motion-Anchored below so the UI and code do not claim a coordinate transform
 // that the available inputs cannot provide.
 //
-// THE THREE MODES
+// THE FOUR MODES
 //
 //   0  View Space (Camera-Relative)
 //      Reconstruct the sample from the receiver UV, linearized depth and the
@@ -176,9 +176,9 @@ float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,
     return offset;
 }
 
-// The march-step sample position under the three positioning spaces (the
-// per-step contract of volumetric marches; Virtual Lights' anchors use
-// EFX_Spatial_ScreenAnchor below instead).
+// The legacy View / Motion-Anchored / Screen base mappings for volumetric
+// marches. Depth-Aware Hybrid uses EFX_Spatial_HybridMarchPosition below;
+// Virtual Lights use the corresponding HybridScreenAnchor discrete mapping.
 //
 // space:        0 View (per-step view-space reconstruction), 1 Motion-Anchored (the
 //               reconstruction plus the caller's motion-compensation offset
@@ -249,7 +249,8 @@ float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
 
 // The screen-anchor mapping for DISCRETE positioners (Virtual Lights' per-
 // light anchors): resolves a base position (NDC-like X/Y, Z the normalized
-// depth plane) to its screen UV under the space selector. Screen Space maps
+// depth plane) to its screen UV for the three legacy spaces. Mode 3 is handled
+// by EFX_Spatial_HybridScreenAnchor below. Screen Space maps
 // X/Y directly onto the display (Y TOP TO BOTTOM, +1 = the BOTTOM edge);
 // View Space and Motion-Anchored both reconstruct through the aspect-corrected
 // view frustum at

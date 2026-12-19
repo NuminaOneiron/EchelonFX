@@ -1808,10 +1808,10 @@ void EFX_VL_AnimateLight(
 
 // ===========================================================================
 // Helper: resolve a light's screen anchor from its position space
-// (the three-mode mapping routes through the suite's centralized Positioning
+// (the four-mode mapping routes through the suite's centralized Positioning
 // Mode component - EFX_Spatial_ScreenAnchor in Core/EchelonFX_RayTracingSpatial.fxh
-// owns the View/Motion-Anchored/Screen semantics every discrete positioner
-// uses; the motion-anchor offset rides additively on the shared
+// owns the View/Motion-Anchored/Screen semantics; Hybrid uses its dedicated
+// anchor projection helper. Persistent motion/mouse offsets ride additively on the shared
 // mapping, exactly like the accumulated EFX_Spatial_IntegrateMotionAnchor state
 // the anchor pre-pass integrates below)
 // ===========================================================================

@@ -51,10 +51,9 @@ uniform int EFX_Motion_FrameCount < source = "framecount"; hidden = true; >;
 // when the Framework is disabled or the runtime does not publish screenshot
 // state, the flag remains false and normal diagnostic routing is preserved.
 uniform bool EFX_Framework_ScreenshotActive < source = "screenshot"; hidden = true; >;
-// Millisecond timer salt for the film-grain implementations whose lineage
-// carries a temporal signature (the Rotated Perlin drift). The remaining
-// implementations are temporally stable by the suite's stability policy and
-// never read it.
+// Millisecond source for the shared film-grain animation system. Each
+// implementation maps the timer through its own temporal signature; the
+// Framework Grain Animation Speed slider scales that phase or freezes it.
 uniform float EFX_Framework_Timer < source = "timer"; hidden = true; >;
 
 // ---------------------------------------------------------------------------
@@ -152,8 +151,8 @@ uniform int EFX_Framework_GrainImplementation <
         "Perlin, Density Perlin, Simplex Gradient, Quantized Halide,\n"
         "and Correlated Grain. These are distinct statistical models,\n"
         "not a strict image-quality ranking. All modes share Amount,\n"
-        "Size, Anchor, Shadow Reach, Highlight Reach and\n"
-        "Decorrelation.\n"
+        "Size, Anchor, Shadow Reach, Highlight Reach, Decorrelation\n"
+        "and Grain Animation Speed.\n"
         "";
 > = 0;
 uniform float EFX_Framework_GrainAmount <

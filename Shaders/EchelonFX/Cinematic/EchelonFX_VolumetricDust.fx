@@ -1534,16 +1534,16 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // (one camera, one FOV per effect).
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
-    const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 2) ? EFX_Dust_PositionSpace : 0;
+    const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
 
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
 
-    // Motion-Anchored positioning samples the Framework motion field only
-    // when selected. Accept the vector only when both its validity flag and
+    // Motion-Anchored and Depth-Aware Hybrid modes sample the Framework motion
+    // field only when selected. Accept the vector only when both its validity flag and
     // frame/epoch publication tags match; otherwise use the view-space
     // position with no motion compensation. Per-element Camera Movement
-    // Response scaling is applied by EFX_Spatial_MotionAnchorOffset.
+    // Response scaling is applied by the shared spatial helpers.
     float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
@@ -1782,9 +1782,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         float3 moteMotionOffset = 0.0.xxx;
         // Uniform-coherent guard (the resolved Positioning Mode is a
         // per-draw constant): a real branch skips the Motion-Anchored
-        // compensation pair entirely in View Space (the default) and
-        // Screen Space instead of predicating the two
-        // EFX_Spatial_MotionAnchorOffset calls on every iteration.
+        // compensation pair entirely outside mode 1. The hybrid mode
+        // resolves its own depth/motion/mouse terms in one helper call instead of
+        // repeating separate EFX_Spatial_MotionAnchorOffset calls per iteration.
         if (positionSpace == 1)
         {
             // Motion-Anchored mode uses the established 2D flow compensation.
