@@ -176,6 +176,19 @@ uniform int EFX_VL_Quality <
         "Adaptive Sampling scales march steps only. Global follows\n"
         "Framework Quality; Balanced is the inactive fallback.";
 > = 1;
+uniform int EFX_VL_Resolution <
+    ui_category = "Virtual Lights";
+    ui_label = "Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the three radial shaft source-integration fields.\n"
+        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
+        "receiver-depth shaping, highlights, composition and temporal\n"
+        "histories stay full resolution. Global follows Framework Resolution.\n";
+    
+> = 3;
+
 
 
 // The two shared scene responses of the Volumetric Fog / Dust principles,
@@ -243,21 +256,7 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
 
 // ===========================================================================
 
-// This selector changes only the three radial shaft source-integration
-// fields. Light cores, visibility, highlights and temporal histories stay
-// full resolution.
-uniform int EFX_VL_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Resolution"; ui_category_closed = 1;
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the three radial shaft source-integration fields.\n"
-        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
-        "receiver-depth shaping, highlights, composition and temporal\n"
-        "histories stay full resolution. Global follows Framework Resolution.\n";
-    
-> = 3;
+
 
 // 2. Virtual Light 1 (one parent group per light: the enable toggle
 //    first, then the Positioning / Lighting / Color / Animation radio header
@@ -3391,7 +3390,7 @@ technique EchelonFX_VirtualLights <
         "in-scattering, and motion-aware world-space anchors.\n"
         "Requires usable game depth. Local post-process overrides\n"
         "apply only where an enabled light contributes.";
-    ui_category_order = "Virtual Lights\0Resolution\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }

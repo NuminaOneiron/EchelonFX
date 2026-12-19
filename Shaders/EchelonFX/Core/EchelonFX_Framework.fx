@@ -72,7 +72,7 @@ uniform int EFX_Framework_Quality <
         "detail; Ultra selects the highest supported quality tier.\n"
         ""; ui_category_closed = 1;> = 1;
 uniform int EFX_Framework_Resolution <
-    ui_category = "Resolution";
+    ui_category = "Quality";
     ui_label = "Resolution";
     ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0";
@@ -1788,7 +1788,7 @@ technique EchelonFX_Framework <
         "Effects inherit these settings unless a local override\n"
         "is enabled. Set an effect's Quality to Global to use\n"
         "the Framework quality tier.";
-    ui_category_order = "Quality\0Resolution\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FrameworkControls

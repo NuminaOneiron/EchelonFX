@@ -381,6 +381,34 @@ def uniform_meta(source: str, name: str, kind: str = "int") -> tuple[str, str] |
     return (match.group("meta"), match.group("default")) if match else None
 
 
+def uniform_ui_category(source: str, name: str) -> str | None:
+    """Return the UI category assigned to a source-declared uniform."""
+    match = re.search(
+        r"\buniform\s+\w+\s+" + re.escape(name) + r"\s*<(?P<meta>.*?)>",
+        strip_comments(source),
+        re.S,
+    )
+    if match is None:
+        return None
+    category = re.search(r'\bui_category\s*=\s*"([^"]+)"', match.group("meta"))
+    return category.group(1) if category else None
+
+
+def uniform_declarations_ordered(source: str, names: list[str]) -> bool:
+    """Return whether the named uniform declarations appear in the requested order."""
+    code = strip_comments(source)
+    positions = []
+    for name in names:
+        match = re.search(
+            r"\buniform\s+\w+\s+" + re.escape(name) + r"\s*<",
+            code,
+        )
+        if match is None:
+            return False
+        positions.append(match.start())
+    return positions == sorted(positions)
+
+
 def decode_ui_string_expression(expression: str) -> str:
     """Decode the FX string escapes used by concatenated UI annotations."""
     pieces = re.findall(r'"((?:\\.|[^"\\])*)"', expression, re.S)
@@ -657,6 +685,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             errors.append(message)
 
     group = root / "Shaders" / "EchelonFX"
+    framework_path = group / "Core" / "EchelonFX_Framework.fx"
+    try:
+        framework_source = framework_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        check(False, f"Framework: cannot read shared controls: {exc}")
+        framework_source = ""
+    if framework_source:
+        framework_code = strip_comments(framework_source)
+        check(
+            uniform_ui_category(framework_source, "EFX_Framework_Resolution") == "Quality",
+            "Framework Resolution must remain in the shared Quality group",
+        )
+        check(
+            r'ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0"' in framework_code,
+            "Framework must preserve its established top-level group order without a standalone Resolution group",
+        )
+
     sources: dict[str, str] = {}
     for effect_id, spec in EFFECTS.items():
         path = group / spec["file"]
@@ -749,6 +794,86 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             actual = selector_items(source, selector)
             check(actual == expected,
                   f"{effect_id}: {selector} order mismatch; expected {expected!r}, got {actual!r}")
+
+        ui_group_contracts = {
+            "EchelonFX_AmbientOcclusion": {
+                "categories": {
+                    "EFX_AO_Implementation": "Ambient Occlusion",
+                    "EFX_AO_Quality": "Ambient Occlusion",
+                    "EFX_AO_Resolution": "Ambient Occlusion",
+                    "EFX_AO_CameraProjectionHeader": "Ambient Occlusion",
+                    "EFX_AO_ResponseHeader": "Ambient Occlusion",
+                },
+                "declaration_order": [
+                    "EFX_AO_Implementation", "EFX_AO_Quality", "EFX_AO_Resolution",
+                    "EFX_AO_CameraProjectionHeader", "EFX_AO_ResponseHeader",
+                ],
+                "category_order": r'ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0"',
+            },
+            "EchelonFX_GlobalIllumination": {
+                "categories": {
+                    "EFX_SSGI_Implementation": "Global Illumination",
+                    "EFX_SSGI_Quality": "Global Illumination",
+                    "EFX_SSGI_Resolution": "Global Illumination",
+                    "EFX_SSGI_CameraProjectionHeader": "Global Illumination",
+                    "EFX_SSGI_ResponseHeader": "Global Illumination",
+                },
+                "declaration_order": [
+                    "EFX_SSGI_Implementation", "EFX_SSGI_Quality", "EFX_SSGI_Resolution",
+                    "EFX_SSGI_CameraProjectionHeader", "EFX_SSGI_ResponseHeader",
+                ],
+                "category_order": r'ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0"',
+            },
+            "EchelonFX_Reflections": {
+                "categories": {
+                    "EFX_SSR_Implementation": "Reflections",
+                    "EFX_SSR_Quality": "Reflections",
+                    "EFX_SSR_CameraProjectionHeader": "Reflections",
+                    "EFX_SSR_CameraResponse": "Reflections",
+                    "EFX_SSR_SurfaceGroupHeader": "Reflections",
+                    "EFX_SSR_SurfaceDetailHeader2": "Reflections",
+                    "EFX_SSR_RoughResolution": "Reflections",
+                },
+                "declaration_order": [
+                    "EFX_SSR_Implementation", "EFX_SSR_Quality",
+                    "EFX_SSR_CameraProjectionHeader", "EFX_SSR_CameraResponse",
+                    "EFX_SSR_SurfaceGroupHeader", "EFX_SSR_SurfaceDetailHeader2",
+                    "EFX_SSR_RoughResolution", "EFX_SSR_FilterRadius", "EFX_SSR_ConeTracing",
+                ],
+                "category_order": r'ui_category_order = "Reflections\0Blending\0Film Grain\0Depth Buffer\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0"',
+            },
+            "EchelonFX_VirtualLights": {
+                "categories": {
+                    "EFX_VL_Quality": "Virtual Lights",
+                    "EFX_VL_Resolution": "Virtual Lights",
+                    "EFX_VL_AtmosphericPerspective": "Virtual Lights",
+                    "EFX_VL_SceneLuminanceAdaptation": "Virtual Lights",
+                    "EFX_VL_CameraProjectionHeader": "Virtual Lights",
+                },
+                "declaration_order": [
+                    "EFX_VL_Quality", "EFX_VL_Resolution",
+                    "EFX_VL_AtmosphericPerspective", "EFX_VL_SceneLuminanceAdaptation",
+                    "EFX_VL_CameraProjectionHeader",
+                ],
+                "category_order": r'ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0"',
+            },
+        }
+        group_contract = ui_group_contracts.get(effect_id)
+        if group_contract is not None:
+            for control_name, expected_category in group_contract["categories"].items():
+                actual_category = uniform_ui_category(source, control_name)
+                check(
+                    actual_category == expected_category,
+                    f"{effect_id}: {control_name} must remain in the {expected_category!r} UI group; got {actual_category!r}",
+                )
+            check(
+                uniform_declarations_ordered(source, group_contract["declaration_order"]),
+                f"{effect_id}: primary selectors and subgroup headers must retain the reviewed declaration order",
+            )
+            check(
+                group_contract["category_order"] in code,
+                f"{effect_id}: top-level UI category order must retain the reviewed group hierarchy",
+            )
 
         implementation_defaults = implementation_selector_defaults(source)
         prefix = spec["prefix"]
@@ -927,8 +1052,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 selector_items(code, "EFX_VL_Resolution") == ["Full", "Half", "Quarter", "Global"]
-                and 'ui_category_order = "Virtual Lights\\0Resolution\\0Virtual Light 1' in code,
-                "Virtual Lights must expose its independent Full/Half/Quarter/Global source-resolution selector",
+                and uniform_ui_category(source, "EFX_VL_Resolution") == "Virtual Lights"
+                and r'ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3' in code,
+                "Virtual Lights Resolution must remain in the primary group before the per-light groups",
             )
             check(
                 "const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;" in evaluate_body

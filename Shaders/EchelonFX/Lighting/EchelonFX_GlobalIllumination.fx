@@ -216,10 +216,18 @@ uniform int EFX_SSGI_Quality < ui_category = "Global Illumination"; ui_label = "
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality."; > = 1;
+uniform int EFX_SSGI_Resolution < ui_category = "Global Illumination"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the indirect-light estimator. Half uses half\n"
+        "width and height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores the estimate to full\n"
+        "resolution before temporal history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; > = 3;
 
 
-
-
+// Internal estimator resolution is independent of Quality. Only the expensive
+// GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
+// data, USRR and final composite remain full resolution.
 
 uniform float EFX_SSGI_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Blend strength of the indirect lighting layer (the\n"
@@ -234,53 +242,6 @@ uniform float EFX_SSGI_Intensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global
         "zero and the composite reconstructs the source image\n"
         "untouched (the effect-specific diagnostic view keeps the\n"
         "estimator for tuning)."; > = 0.25;
-
-// Gather & Response controls define the indirect layer's reach, chroma and
-// temporal convergence. Response Speed is frame-time normalized; Transition
-// Smoothness eases the validated history response.
-uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
-        "Section label, not a functional control: the settings\n"
-        "below shape the illumination response - the composite\n"
-        "blend strength (the master Strength with its full bypass\n"
-        "at zero), indirect radiance intensity, gather reach, color\n"
-        "saturation, temporal response speed and transition\n"
-        "smoothness. Response Speed retimes temporal history by\n"
-        "frame time; Transition Smoothness eases its blend curve.\n"
-        "This header is inert and has no effect on the image."; > = 0;
-
-uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
-        "Gather radius in normalized screen units, calibrated at\n"
-        "depth 1 (the gather scales the footprint with the\n"
-        "receiver's depth, so nearer receivers gather over a\n"
-        "proportionally smaller screen span). The ray-traced\n"
-        "estimator converts this footprint into a view-space ray\n"
-        "reach at the receiver's depth, scaled by its Ray Length\n"
-        "setting."; > = 0.02;
-
-uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Controls chroma only: 0 converts indirect radiance to\n"
-        "its luminance, while 1 preserves the source hue and\n"
-        "saturation. It no longer changes source energy."; > = 0.35;
-
-// Temporal response controls for the deterministic gather. Response Speed
-// retimes the existing History Weight against frame time (1.0 preserves its
-// current 60 FPS response; lower values retain history longer). Transition
-// Smoothness applies an S-curve to validated history feedback so history
-// support fades in/out more gently. Feedback remains capped at 0.95.
-uniform float EFX_SSGI_GatherResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Response Speed"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
-        "Controls temporal convergence of both the deterministic\n"
-        "gather footprint and its indirect-light response. Lower\n"
-        "values retain more validated previous-frame receiver depth\n"
-        "and radiance to reduce shimmer during camera movement;\n"
-        "higher values follow current-frame changes faster. The\n"
-        "response is normalized by frame time."; > = 1.0;
-uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Transition Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Eases both the reprojected gather-radius transition and the\n"
-        "indirect-radiance history blend. 0 keeps a linear response;\n"
-        "higher values soften history entry and exit as receivers move\n"
-        "on screen, while per-pixel depth and motion validation reject\n"
-        "disocclusions. Feedback remains capped at 0.95."; > = 0.35;
-
 
 // Camera projection is independent of the Ray Tracing enable switch: both the
 // deterministic gather and the optional ray-traced estimator share one
@@ -366,6 +327,49 @@ uniform float EFX_SSGI_IndoorOutdoor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Gl
         "geometry) and outdoor scenes have extended/far depth\n"
         "(distant terrain, horizon, sky)."; > = 0.0;
 
+uniform int EFX_SSGI_ResponseHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Gather & Response"; ui_tooltip =
+        "Section label, not a functional control: the settings\n"
+        "below shape the illumination response - the composite\n"
+        "blend strength (the master Strength with its full bypass\n"
+        "at zero), indirect radiance intensity, gather reach, color\n"
+        "saturation, temporal response speed and transition\n"
+        "smoothness. Response Speed retimes temporal history by\n"
+        "frame time; Transition Smoothness eases its blend curve.\n"
+        "This header is inert and has no effect on the image."; > = 0;
+
+uniform float EFX_SSGI_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Radius"; ui_min = 0.001; ui_max = 0.06; ui_step = 0.001; ui_tooltip =
+        "Gather radius in normalized screen units, calibrated at\n"
+        "depth 1 (the gather scales the footprint with the\n"
+        "receiver's depth, so nearer receivers gather over a\n"
+        "proportionally smaller screen span). The ray-traced\n"
+        "estimator converts this footprint into a view-space ray\n"
+        "reach at the receiver's depth, scaled by its Ray Length\n"
+        "setting."; > = 0.02;
+
+uniform float EFX_SSGI_ColorBleed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Color Bleed"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Controls chroma only: 0 converts indirect radiance to\n"
+        "its luminance, while 1 preserves the source hue and\n"
+        "saturation. It no longer changes source energy."; > = 0.35;
+
+// Temporal response controls for the deterministic gather. Response Speed
+// retimes the existing History Weight against frame time (1.0 preserves its
+// current 60 FPS response; lower values retain history longer). Transition
+// Smoothness applies an S-curve to validated history feedback so history
+// support fades in/out more gently. Feedback remains capped at 0.95.
+uniform float EFX_SSGI_GatherResponseSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Response Speed"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
+        "Controls temporal convergence of both the deterministic\n"
+        "gather footprint and its indirect-light response. Lower\n"
+        "values retain more validated previous-frame receiver depth\n"
+        "and radiance to reduce shimmer during camera movement;\n"
+        "higher values follow current-frame changes faster. The\n"
+        "response is normalized by frame time."; > = 1.0;
+uniform float EFX_SSGI_GatherTransitionSmoothness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Gather Transition Smoothness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "Eases both the reprojected gather-radius transition and the\n"
+        "indirect-radiance history blend. 0 keeps a linear response;\n"
+        "higher values soften history entry and exit as receivers move\n"
+        "on screen, while per-pixel depth and motion validation reject\n"
+        "disocclusions. Feedback remains capped at 0.95."; > = 0.35;
+
 uniform int EFX_SSGI_AdaptationHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Scene Adaptation & Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
         "below adapt the GI to the scene content -\n"
@@ -426,19 +430,6 @@ uniform float EFX_SSGI_EmitterGain < __UNIFORM_SLIDER_FLOAT1 ui_category = "Glob
         "Scales bright-source energy independently of Color Bleed,\n"
         "which controls chroma without changing luminance."; > = 1.0;
 
-
-
-
-// Internal estimator resolution is independent of Quality. Only the expensive
-// GI estimate is reduced; the reconstructed temporal handoff, receiver-normal
-// data, USRR and final composite remain full resolution.
-uniform int EFX_SSGI_Resolution < ui_category = "Resolution"; ui_label = "Resolution"; ui_category_closed = 1; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the indirect-light estimator. Half uses half\n"
-        "width and height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores the estimate to full\n"
-        "resolution before temporal history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; > = 3;
 
 // Indirect Lighting group (the linear-trace SSIL lineage): a depth-aware
 // color gather that estimates one-bounce indirect light from nearby surfaces.
@@ -2899,7 +2890,7 @@ technique EchelonFX_GlobalIllumination <
         "geometry. Temporal ray modes require the Framework Motion\n"
         "Vectors provider and reject invalid or stale history.\n"
         "Optional SSIL shares a quality-tier march-sample budget with RT.\n";
-    ui_category_order = "Global Illumination\0Resolution\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Global Illumination\0Indirect Lighting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass SSGIEnvironmentOpenness { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_EnvironmentOpennessPS; RenderTarget = EFX_SSGI_EnvironmentState; }

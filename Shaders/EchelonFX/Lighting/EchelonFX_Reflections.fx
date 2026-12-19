@@ -61,7 +61,6 @@ methods.
 //
 // Reflections : Camera Projection: Sampling Footprint, Camera Field of View
 // Source, Camera Field of View and Field of View Axis.
-// Motion Vectors: Camera Movement Response and temporal history controls.
 //
 // Reflections : Ray Tracing: Ray Length, Thickness Scale,
 // Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
@@ -289,6 +288,58 @@ uniform float EFX_SSR_Intensity < __UNIFORM_SLIDER_FLOAT1
 
 
 
+uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control: the settings below\n"
+        "define the camera projection used to reconstruct view-space\n"
+        "reflection rays from scene depth. This header is inert and\n"
+        "has no effect on the image.\n"
+        ""; > = 0;
+
+uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+        "View Space scales the roughness cone by the projected hit\n"
+        "distance. Receiver-Tangent contracts it along the receiver\n"
+        "normal projected into screen space. Screen Space uses a\n"
+        "fixed two-pixel reference footprint independent of hit\n"
+        "distance. This setting applies only when cone tracing is on."; > = 0;
+
+uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
+        "Selects the camera field-of-view source. Framework uses\n"
+        "the shared vertical field of view; Custom uses the local\n"
+        "Camera Field of View and Field of View Axis controls.\n"
+        "The local values are used when the Framework is inactive.\n"
+        ""; > = 0;
+
+uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
+    ui_tooltip =
+        "Local camera field of view in degrees. Used when Camera\n"
+        "Field of View Source is Custom or when the Framework is\n"
+        "inactive; otherwise the Framework's vertical field of view\n"
+        "is inherited.\n"
+        "";
+> = 75.0;
+
+uniform int EFX_SSR_FieldOfViewAxis <
+    ui_category = "Reflections"; ui_label = "Field of View Axis"; ui_type = "combo";
+    ui_items = "Vertical\0Horizontal\0";
+    ui_tooltip =
+        "Axis convention for the custom Camera Field of View. Used\n"
+        "when Camera Field of View Source is Custom, or when the\n"
+        "Framework is inactive; the Framework field of view is\n"
+        "always vertical.\n"
+        "";
+> = 0;
+
+uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Reflections"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
+    ui_tooltip =
+        "Scales motion-reprojected reflection history. 1 preserves\n"
+        "the full history weight after motion and depth safeguards;\n"
+        "0 uses only the current-frame reflection estimate. This\n"
+        "does not alter the camera projection or ray direction.\n"
+        "";
+> = 1.0;
+
 uniform int EFX_SSR_SurfaceGroupHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Surface Eligibility & Source"; ui_tooltip =
         "Section label, not a functional control: the settings below\n"
         "select eligible receiving surfaces and reflection sources,\n"
@@ -369,50 +420,6 @@ uniform float EFX_SSR_ReflectionThreshold < __UNIFORM_SLIDER_FLOAT1
         "luminance exceeds this threshold contribute fully.\n"
         "";
 > = 0.0;
-
-
-
-uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "Reflections"; ui_label = " "; ui_text = "\nReflections : Camera Projection"; ui_tooltip =
-        "Section label, not a functional control: the settings below\n"
-        "define the camera projection used to reconstruct view-space\n"
-        "reflection rays from scene depth. This header is inert and\n"
-        "has no effect on the image.\n"
-        ""; > = 0;
-
-uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space scales the roughness cone by the projected hit\n"
-        "distance. Receiver-Tangent contracts it along the receiver\n"
-        "normal projected into screen space. Screen Space uses a\n"
-        "fixed two-pixel reference footprint independent of hit\n"
-        "distance. This setting applies only when cone tracing is on."; > = 0;
-
-uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
-        "Selects the camera field-of-view source. Framework uses\n"
-        "the shared vertical field of view; Custom uses the local\n"
-        "Camera Field of View and Field of View Axis controls.\n"
-        "The local values are used when the Framework is inactive.\n"
-        ""; > = 0;
-
-uniform float EFX_SSR_FieldOfView < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Reflections"; ui_label = "Camera Field of View"; ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip =
-        "Local camera field of view in degrees. Used when Camera\n"
-        "Field of View Source is Custom or when the Framework is\n"
-        "inactive; otherwise the Framework's vertical field of view\n"
-        "is inherited.\n"
-        "";
-> = 75.0;
-
-uniform int EFX_SSR_FieldOfViewAxis <
-    ui_category = "Reflections"; ui_label = "Field of View Axis"; ui_type = "combo";
-    ui_items = "Vertical\0Horizontal\0";
-    ui_tooltip =
-        "Axis convention for the custom Camera Field of View. Used\n"
-        "when Camera Field of View Source is Custom, or when the\n"
-        "Framework is inactive; the Framework field of view is\n"
-        "always vertical.\n"
-        "";
-> = 0;
 
 
 
@@ -498,7 +505,17 @@ uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Ref
         "configure detail and normal reconstruction, spatial and\n"
         "roughness-dependent filtering.\n"
         ""; > = 0;
-
+uniform int EFX_SSR_RoughResolution <
+    ui_category = "Reflections"; ui_label = "Resolution"; ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the post-trace rough-reflection spatial filter.\n"
+        "Ray tracing, sharp detail, normals, hit UV metadata, Hi-Z and\n"
+        "all temporal histories remain full resolution. Half/Quarter\n"
+        "reconstruct filtered radiance with depth/range/normal guidance.\n"
+        "Global follows Framework Resolution; unsupported footprints\n"
+        "use the full-resolution filter.\n";
+> = 3;
 
 uniform float EFX_SSR_Detail < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Detail"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -562,18 +579,6 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
-
-uniform int EFX_SSR_RoughResolution <
-    ui_category = "Reflections"; ui_label = "Rough Filter Resolution"; ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the post-trace rough-reflection spatial filter.\n"
-        "Ray tracing, sharp detail, normals, hit UV metadata, Hi-Z and\n"
-        "all temporal histories remain full resolution. Half/Quarter\n"
-        "reconstruct filtered radiance with depth/range/normal guidance.\n"
-        "Global follows Framework Resolution; unsupported footprints\n"
-        "use the full-resolution filter.\n";
-> = 3;
 
 uniform int EFX_SSR_ConeTracing <
     ui_category = "Reflections"; ui_label = "Roughness Cone Tracing"; ui_type = "combo";
@@ -850,17 +855,6 @@ uniform bool EFX_SSR_OverrideMotion < ui_category = "Motion Vectors"; ui_categor
         "settings (below) instead of the global settings published\n"
         "by the Framework.\n"
         "";  ui_category_closed = 1;> = false;
-
-uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Motion Vectors"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
-    ui_tooltip =
-        "Scales motion-reprojected reflection history. 1 preserves\n"
-        "the full history weight after motion and depth safeguards;\n"
-        "0 uses only the current-frame reflection estimate. This\n"
-        "does not alter the camera projection or ray direction.\n"
-        "";
-> = 1.0;
-
 
 
 uniform float EFX_SSR_MotionConfidence < __UNIFORM_SLIDER_FLOAT1 ui_category = "Motion Vectors"; ui_label = "Confidence Threshold"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =

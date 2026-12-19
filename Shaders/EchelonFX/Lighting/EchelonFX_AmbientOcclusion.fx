@@ -216,7 +216,13 @@ uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Qual
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality.\n"
         ""; > = 1;
-
+uniform int EFX_AO_Resolution < ui_category = "Ambient Occlusion"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the AO estimator. Half uses half width and\n"
+        "height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores AO and bent normals\n"
+        "to full resolution before history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 
 
@@ -422,19 +428,6 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 // Thickness-Aware Bitmask GTAO cluster (implementation-exclusive settings
 // stay inside the primary group under an inert radio text header, the
 // established preset-section convention - never a standalone category).
-
-
-
-// AO estimator resolution is independent of Quality; the reconstructed
-// occlusion and bent-normal outputs return to full resolution before history
-// and composition.
-uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the AO estimator. Half uses half width and\n"
-        "height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores AO and bent normals\n"
-        "to full resolution before history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 // Shadow Casting group (the screen-space-shadows-lineage directional visibility march; see the
 // scope note in the file header for why it is hosted here under a unique name).
@@ -3396,7 +3389,7 @@ technique EchelonFX_AmbientOcclusion <
         "Temporal ray-marched modes also need fresh Framework\n"
         "motion vectors. Screen-space methods cannot see hidden\n"
         "or off-screen geometry.";
-    ui_category_order = "Ambient Occlusion\0Resolution\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass AOHiZGenMip0   { VertexShader = PostProcessVS; PixelShader = EFX_AO_GenerateHiZMip0PS; RenderTarget0 = EchelonFX_HiZMip0; RenderTarget1 = EFX_AO_SmoothedNormals; }
