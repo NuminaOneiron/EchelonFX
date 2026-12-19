@@ -85,6 +85,7 @@ if ($null -eq $PythonCommand) {
     Write-Host "error: Python 3 is required for EchelonFX source/resource validation."
     exit 1
 }
+$UiContractAuditor = Join-Path $Root "scripts\audit-echelonfx-ui.py"
 $SourceValidator = Join-Path $Root "scripts\echelonfx_validate.py"
 $ResourceAuditor = Join-Path $Root "scripts\echelonfx_resource_audit.py"
 $CatalogTool = Join-Path $Root "tools\bin\efx_catalog.exe"
@@ -151,6 +152,10 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== EchelonFX source-contract and resource-budget validation =="
+& $PythonCommand.Source @PythonPrefix $UiContractAuditor --self-test
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $PythonCommand.Source @PythonPrefix $UiContractAuditor --root $CodebaseRoot
+if ($LASTEXITCODE -ne 0) { exit 1 }
 # Full source-contract mode FIRST (the full check set pinning Shaders/EchelonFX
 # against effect-catalog.json - the mode that catches source/catalog drift;
 # the per-run check counts are printed by each invocation), then the
