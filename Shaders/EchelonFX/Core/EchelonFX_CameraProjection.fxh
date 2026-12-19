@@ -20,15 +20,20 @@ void EFX_CameraProjection_TangentPair(
     out float tanH)
 {
     const bool inheritFrameworkFov = frameworkActive && (fovSource == 0);
-    const float cameraFov = inheritFrameworkFov ? frameworkFov : customFov;
 
-    tanV = tan(radians(max(cameraFov, 1.0)) * 0.5);
-    tanH = tanV * ((float)BUFFER_WIDTH / (float)BUFFER_HEIGHT);
+    // Bound published and local values to the same supported optical range.
+    // This also protects hand-edited presets and stale values from tan()
+    // approaching its singularity at a 180-degree field of view.
+    const float cameraFov = clamp(
+        inheritFrameworkFov ? frameworkFov : customFov, 30.0, 120.0);
+    const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
+
+    tanV = tan(radians(cameraFov) * 0.5);
+    tanH = tanV * aspect;
 
     if (!inheritFrameworkFov && fovAxis == 1)
     {
-        const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
-        tanH = tan(radians(clamp(customFov, 30.0, 120.0)) * 0.5);
+        tanH = tan(radians(cameraFov) * 0.5);
         tanV = tanH * rcp(aspect);
     }
 }

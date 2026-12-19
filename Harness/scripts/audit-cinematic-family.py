@@ -2110,13 +2110,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         projection_body = braced_body(projection_source, projection_start) if projection_start >= 0 else ""
         check(
             "const bool inheritFrameworkFov = frameworkActive && (fovSource == 0);" in projection_body
-            and "const float cameraFov = inheritFrameworkFov ? frameworkFov : customFov;" in projection_body
-            and "tanV = tan(radians(max(cameraFov, 1.0)) * 0.5);" in projection_body
-            and "tanH = tanV * ((float)BUFFER_WIDTH / (float)BUFFER_HEIGHT);" in projection_body
+            and "const float cameraFov = clamp(" in projection_body
+            and "inheritFrameworkFov ? frameworkFov : customFov, 30.0, 120.0);" in projection_body
+            and "const float aspect = (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;" in projection_body
+            and "tanV = tan(radians(cameraFov) * 0.5);" in projection_body
+            and "tanH = tanV * aspect;" in projection_body
             and "if (!inheritFrameworkFov && fovAxis == 1)" in projection_body
-            and "tanH = tan(radians(clamp(customFov, 30.0, 120.0)) * 0.5);" in projection_body
+            and "tanH = tan(radians(cameraFov) * 0.5);" in projection_body
             and "tanV = tanH * rcp(aspect);" in projection_body,
-            "Shared camera projection must preserve Framework vertical-FOV precedence and custom horizontal-FOV conversion",
+            "Shared camera projection must bound both FOV sources and preserve Framework vertical/custom-axis projection",
         )
         for name, source, wrapper, prefix in (
             ("Volumetric Fog", fog, "EFX_Fog_CameraTangentPair", "EFX_Fog_"),
@@ -2200,6 +2202,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     return 0, []
 
 
+def camera_tangent_pair_reference(
+    framework_active: bool,
+    framework_fov: float,
+    fov_source: int,
+    custom_fov: float,
+    fov_axis: int,
+    width: int,
+    height: int,
+) -> tuple[float, float]:
+    """CPU reference for the shared aspect-correct, range-bounded FOV resolver."""
+    inherit_framework = framework_active and fov_source == 0
+    requested_fov = framework_fov if inherit_framework else custom_fov
+    camera_fov = min(max(float(requested_fov), 30.0), 120.0)
+    aspect = float(width) / float(height)
+    tan_v = math.tan(math.radians(camera_fov) * 0.5)
+    tan_h = tan_v * aspect
+    if not inherit_framework and fov_axis == 1:
+        tan_h = math.tan(math.radians(camera_fov) * 0.5)
+        tan_v = tan_h / aspect
+    return tan_v, tan_h
+
+
 def self_test() -> int:
     """Exercise parsing helpers independently of shader source files."""
     example = r'''
@@ -2214,6 +2238,52 @@ def self_test() -> int:
         texture2D History < pooled = false; > { Width = 8; Height = 8; Format = RGBA16F; };
         int Stable() { switch (x) { case 0: return 4; case 1: return 3; } return 0; }
     '''
+    # Projection checks cover Framework precedence, custom axis conversion,
+    # and invalid hand-edited values at both ends of the supported FOV range.
+    framework_v, framework_h = camera_tangent_pair_reference(
+        True, 75.0, 0, 110.0, 1, 1920, 1080)
+    expected_framework_v = math.tan(math.radians(37.5))
+    if abs(framework_v - expected_framework_v) > 1.0e-12 or abs(
+        framework_h - expected_framework_v * (1920.0 / 1080.0)
+    ) > 1.0e-12:
+        print("self-test failed: Framework FOV must remain vertical and ignore the local axis", file=sys.stderr)
+        return 1
+
+    custom_vertical = camera_tangent_pair_reference(
+        False, 75.0, 1, 75.0, 0, 1920, 1080)
+    if abs(custom_vertical[0] - expected_framework_v) > 1.0e-12:
+        print("self-test failed: custom vertical FOV", file=sys.stderr)
+        return 1
+
+    custom_horizontal = camera_tangent_pair_reference(
+        False, 75.0, 1, 90.0, 1, 1920, 1080)
+    aspect = 1920.0 / 1080.0
+    if abs(custom_horizontal[1] - 1.0) > 1.0e-12 or abs(
+        custom_horizontal[0] - 1.0 / aspect
+    ) > 1.0e-12:
+        print("self-test failed: custom horizontal FOV aspect conversion", file=sys.stderr)
+        return 1
+
+    clamped_low = camera_tangent_pair_reference(
+        False, 75.0, 1, -100.0, 0, 1920, 1080)
+    clamped_high = camera_tangent_pair_reference(
+        False, 75.0, 1, 180.0, 1, 1920, 1080)
+    framework_clamped = camera_tangent_pair_reference(
+        True, 180.0, 0, 75.0, 0, 1920, 1080)
+    if not all(math.isfinite(value) for pair in (
+        clamped_low, clamped_high, framework_clamped) for value in pair):
+        print("self-test failed: FOV clamp must keep projection finite", file=sys.stderr)
+        return 1
+    if abs(clamped_low[0] - math.tan(math.radians(15.0))) > 1.0e-12:
+        print("self-test failed: lower FOV clamp", file=sys.stderr)
+        return 1
+    if abs(clamped_high[1] - math.tan(math.radians(60.0))) > 1.0e-12:
+        print("self-test failed: upper custom FOV clamp", file=sys.stderr)
+        return 1
+    if abs(framework_clamped[0] - math.tan(math.radians(60.0))) > 1.0e-12:
+        print("self-test failed: upper Framework FOV clamp", file=sys.stderr)
+        return 1
+
     if technique_passes(example, "Test") != ["First", "Second"]:
         print("self-test failed: technique parsing", file=sys.stderr)
         return 1
