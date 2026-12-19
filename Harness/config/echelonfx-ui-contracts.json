@@ -2473,7 +2473,177 @@
           "Color Grading",
           "Color Grading : Hue Palette"
         ]
-      ]
+      ],
+      "groups": {
+        "Color Tone": {
+          "primary": [
+            "Implementation",
+            "Quality"
+          ],
+          "sections": []
+        },
+        "LUTs": {
+          "primary": [
+            "LUT Selection",
+            "LUT Strength",
+            "LUT Domain Handling",
+            "LUT Interpolation Quality",
+            "LUT Source"
+          ],
+          "sections": []
+        },
+        "Tone Mapping": {
+          "primary": [
+            "Implementation",
+            "Tone-Mapping Strength",
+            "White Point",
+            "Middle Gray",
+            "Highlight Roll-Off",
+            "Black Level",
+            "Highlight Desaturation"
+          ],
+          "sections": [
+            {
+              "title": "Tone Mapping : Parametric Filmic",
+              "controls": [
+                "Shoulder Strength",
+                "Toe Strength",
+                "Adaptive Toe"
+              ]
+            },
+            {
+              "title": "Tone Mapping : Piecewise Filmic",
+              "controls": [
+                "Piecewise Toe Strength",
+                "Piecewise Toe Length",
+                "Piecewise Shoulder Length",
+                "Piecewise Shoulder Strength",
+                "Piecewise Shoulder Angle"
+              ]
+            }
+          ]
+        },
+        "Color Grading": {
+          "primary": [
+            "Enable Color Grading",
+            "Film Look",
+            "Film Look Strength",
+            "Contrast",
+            "Saturation",
+            "Gamma",
+            "Color Temperature",
+            "Tint",
+            "Vibrance",
+            "Vibrance Balance"
+          ],
+          "sections": [
+            {
+              "title": "Color Grading : Lift Gamma Gain",
+              "controls": [
+                "Lift Color",
+                "Gamma Color",
+                "Gain Color",
+                "LGG Strength"
+              ]
+            },
+            {
+              "title": "Color Grading : Split Tone",
+              "controls": [
+                "Shadow Color",
+                "Shadow Exposure",
+                "Shadow Contrast",
+                "Midtone Color",
+                "Midtone Exposure",
+                "Midtone Contrast",
+                "Highlight Color",
+                "Highlight Exposure",
+                "Highlight Contrast",
+                "Split-Tone Balance"
+              ]
+            },
+            {
+              "title": "Color Grading : Lab Shift",
+              "controls": [
+                "Lab a* (Green-Red)",
+                "Lab b* (Blue-Yellow)",
+                "Gamut Mapping"
+              ]
+            },
+            {
+              "title": "Color Grading : Hue Palette",
+              "controls": [
+                "Red Saturation",
+                "Red Exposure",
+                "Orange Saturation",
+                "Orange Exposure",
+                "Yellow Saturation",
+                "Yellow Exposure",
+                "Green Saturation",
+                "Green Exposure",
+                "Aqua Saturation",
+                "Aqua Exposure",
+                "Blue Saturation",
+                "Blue Exposure",
+                "Purple Saturation",
+                "Purple Exposure",
+                "Magenta Saturation",
+                "Magenta Exposure"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Color/EchelonFX_Diffusion.fx": {
       "categoryOrder": [
@@ -2497,7 +2667,99 @@
           "Diffusion",
           "Diffusion : Halation"
         ]
-      ]
+      ],
+      "groups": {
+        "Diffusion": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Diffusion Amount",
+            "Diffusion Scale",
+            "Diffusion Radius"
+          ],
+          "sections": [
+            {
+              "title": "Diffusion : Source & Thresholding",
+              "controls": [
+                "Diffusion Threshold",
+                "Diffusion Knee",
+                "Shadow Veil"
+              ]
+            },
+            {
+              "title": "Diffusion : Spatial & Color Refinement",
+              "controls": [
+                "Diffusion Falloff",
+                "Diffusion Desaturation",
+                "Edge Protection"
+              ]
+            },
+            {
+              "title": "Diffusion : Halation",
+              "controls": [
+                "Enable Halation",
+                "Halation Strength",
+                "Halation Radius",
+                "Spectral Halation",
+                "Halation Tint"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Color/EchelonFX_HDR.fx": {
       "categoryOrder": [
@@ -2522,7 +2784,113 @@
           "HDR",
           "HDR : Defog"
         ]
-      ]
+      ],
+      "groups": {
+        "HDR": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Dynamic Range",
+            "Local Adaptation"
+          ],
+          "sections": [
+            {
+              "title": "HDR : Highlight & Shadow Recovery",
+              "controls": [
+                "Highlight Recovery",
+                "Shadow Recovery",
+                "Shadow Recovery Ceiling"
+              ]
+            },
+            {
+              "title": "HDR : Detail & Midtone Refinement",
+              "controls": [
+                "Detail Preservation",
+                "Midtone Correction"
+              ]
+            },
+            {
+              "title": "HDR : Defog",
+              "controls": [
+                "Defog",
+                "Fog Color"
+              ]
+            }
+          ]
+        },
+        "Exposure": {
+          "primary": [
+            "Enable Exposure",
+            "Enable Auto Exposure",
+            "Center-Weighted Metering",
+            "Metering Center",
+            "Low-Key Bias",
+            "Split Metering",
+            "Exposure (Stops)",
+            "Exposure Compensation",
+            "Adaptation Speed Up",
+            "Adaptation Speed Down",
+            "Freeze Adaptation",
+            "Pupil Response",
+            "Minimum Exposure",
+            "Maximum Exposure"
+          ],
+          "sections": []
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Detail/EchelonFX_Clarity.fx": {
       "categoryOrder": [
@@ -2538,7 +2906,80 @@
           "Clarity",
           "Clarity : Tonal & Halo Shaping"
         ]
-      ]
+      ],
+      "groups": {
+        "Clarity": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Radius (Pixels)"
+          ],
+          "sections": [
+            {
+              "title": "Clarity : Tonal & Halo Shaping",
+              "controls": [
+                "Midtone Range Low",
+                "Midtone Range High",
+                "Halo Balance",
+                "Edge Protection"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Detail/EchelonFX_LocalContrast.fx": {
       "categoryOrder": [
@@ -2554,7 +2995,80 @@
           "Local Contrast",
           "Local Contrast : Tonal Targeting & Edge Protection"
         ]
-      ]
+      ],
+      "groups": {
+        "Local Contrast": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Radius (Pixels)",
+            "Detail"
+          ],
+          "sections": [
+            {
+              "title": "Local Contrast : Tonal Targeting & Edge Protection",
+              "controls": [
+                "Edge Protection",
+                "Highlight Threshold",
+                "Shadow Threshold"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Detail/EchelonFX_Relief.fx": {
       "categoryOrder": [
@@ -2574,7 +3088,88 @@
           "Relief",
           "Relief : Lighting Direction"
         ]
-      ]
+      ],
+      "groups": {
+        "Relief": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Contrast",
+            "Relief Scale",
+            "Radius (Pixels)",
+            "Height"
+          ],
+          "sections": [
+            {
+              "title": "Relief : Surface Detail & Artifact Control",
+              "controls": [
+                "Detail",
+                "Halo Guard"
+              ]
+            },
+            {
+              "title": "Relief : Lighting Direction",
+              "controls": [
+                "Lighting Angle",
+                "Light Elevation"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Detail/EchelonFX_Sharpening.fx": {
       "categoryOrder": [
@@ -2594,7 +3189,91 @@
           "Sharpening",
           "Sharpening : Edge & Artifact Protection"
         ]
-      ]
+      ],
+      "groups": {
+        "Sharpening": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Radius (Pixels)",
+            "Detail"
+          ],
+          "sections": [
+            {
+              "title": "Sharpening : Tonal Targeting",
+              "controls": [
+                "Highlight Threshold",
+                "Shadow Threshold"
+              ]
+            },
+            {
+              "title": "Sharpening : Edge & Artifact Protection",
+              "controls": [
+                "Edge Protection",
+                "Anti-Ringing",
+                "Anti-Haloing",
+                "Depth-Edge Mask",
+                "Depth-Edge Sensitivity",
+                "Firefly Suppression",
+                "Local-Laplacian Remap Strength"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Reconstruction/EchelonFX_AtrousDenoiser.fx": {
       "categoryOrder": [
@@ -2602,7 +3281,43 @@
         "Debanding & Dithering",
         "Debug"
       ],
-      "sections": []
+      "sections": [],
+      "groups": {
+        "Multi-Pass Atrous": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Enable Depth-Aware Weighting",
+            "Strength",
+            "Color Edge Protection",
+            "Depth Edge Protection",
+            "Enable Normal-Aware Weighting",
+            "Normal Edge Protection",
+            "Enable Variance-Guided Filtering",
+            "Moment Output Clamp"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Reconstruction/EchelonFX_SpatialAA.fx": {
       "categoryOrder": [
@@ -2610,7 +3325,40 @@
         "Debanding & Dithering",
         "Debug"
       ],
-      "sections": []
+      "sections": [],
+      "groups": {
+        "Spatial Anti-Aliasing": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Edge Threshold",
+            "Strength",
+            "Edge Response Floor",
+            "Subpixel Accuracy",
+            "Depth-Aware Edge Gating"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Reconstruction/EchelonFX_SpatialDenoiser.fx": {
       "categoryOrder": [
@@ -2618,7 +3366,41 @@
         "Debanding & Dithering",
         "Debug"
       ],
-      "sections": []
+      "sections": [],
+      "groups": {
+        "Spatial Denoising": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Enable Depth-Aware Weighting",
+            "Strength",
+            "Color Edge Protection",
+            "Depth Edge Protection",
+            "Spatial Sigma",
+            "Moment Output Clamp"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Reconstruction/EchelonFX_TemporalStabilization.fx": {
       "categoryOrder": [
@@ -2632,7 +3414,67 @@
           "Temporal Stabilization",
           "Temporal Stabilization : History Stabilization"
         ]
-      ]
+      ],
+      "groups": {
+        "Temporal Stabilization": {
+          "primary": [
+            "Output Mode",
+            "Quality",
+            "Motion Blur Strength",
+            "Filtered Shutter Angle",
+            "Shutter Opening Bias",
+            "Filtered Sample Jitter",
+            "Velocity Clip"
+          ],
+          "sections": [
+            {
+              "title": "Temporal Stabilization : History Stabilization",
+              "controls": [
+                "Enable Depth Rejection",
+                "History Contribution",
+                "Color Change Rejection",
+                "Temporal Shimmer Reduction",
+                "History Weighting",
+                "Depth Change Rejection",
+                "Variance Clamp",
+                "History Clamp Padding"
+              ]
+            }
+          ]
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "Catmull-Rom History",
+            "Adaptive Feedback",
+            "History Clamp",
+            "Motion-Aligned Clamp Box",
+            "Motion Decay",
+            "Disocclusion Rescue"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     }
   }
 }
