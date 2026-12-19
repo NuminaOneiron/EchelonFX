@@ -594,10 +594,6 @@ uniform float EFX_AL_ShaftCustomFOV < __UNIFORM_SLIDER_FLOAT1 ui_category = "Len
 uniform int EFX_AL_ShaftFOVAxis < ui_category = "Lens Flare"; ui_label = "Shaft Field of View Axis"; ui_type = "combo"; ui_items = "Vertical\0Horizontal\0"; ui_tooltip =
         "Selects the local custom FOV axis. Framework FOV is always\n"
         "vertical."; > = 0;
-uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
-        "Suppresses only the optional silhouette highlight on pixels\n"
-        "nearer than this normalized linear-depth floor. Base diffuse\n"
-        "shafts remain unchanged; 0 disables the floor."; > = 0.0;
 
 uniform float EFX_AL_ShaftOcclusionThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Occlusion Thickness"; ui_min = 0.0; ui_max = 0.25; ui_step = 0.001; ui_tooltip =
         "Occluder thickness of the Shaft Depth Occlusion gather, in\n"
@@ -615,49 +611,52 @@ uniform float EFX_AL_ShaftOcclusionDensity < __UNIFORM_SLIDER_FLOAT1 ui_category
         "least wrong (parallax grows toward the source). Active\n"
         "whenever Shaft Occlusion Thickness is greater than 0."; > = 0.5;
 
-uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+
+
+
+
+
+
+
+
+
+
+
+
+
+uniform int EFX_AL_ShaftHighlightsHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Shaft Highlights"; ui_tooltip =
+        "Section label, not a functional control. The settings\n"
+        "below configure the shared occluder-edge highlight system."; > = 0;
+
+uniform float EFX_AL_ShaftClarity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlights"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Creates HIGHLIGHTS on objects blocking the flare shafts\n"
         "(the streaks that wrap around an occluder's silhouette).\n"
         "The flare sprite sits at the lens plane; scene objects\n"
         "occlude it and the radial shaft passes AROUND the\n"
         "occluder's silhouette as a halo."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
+uniform float EFX_AL_ShaftHighlightThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 0.95; ui_step = 0.01; ui_tooltip =
         "Minimum brightness of the resolved shaft field required\n"
         "for its around-occluder highlight boost. This\n"
         "qualification is independent of Shaft Highlights (the\n"
         "boost intensity) and Shaft Intensity (the base shaft\n"
         "visibility)."; > = 0.0;
 
-uniform float EFX_AL_ShaftHighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "The depth where the shaft-highlight suppression begins\n"
-        "(normalized linearized depth): highlights ride at full\n"
-        "strength up to this depth and fade beyond it. 0.0 (the\n"
-        "default) starts the fade from the camera plane; higher\n"
-        "values extend the full-strength highlight band deeper into\n"
-        "the scene before the fade begins."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightDepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Shaft Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
-        "The span of the shaft-highlight fade, measured from the\n"
-        "Depth Bias: the suppression is a smoothstep from (bias) to\n"
-        "(bias + falloff), so the highlights fade to zero over\n"
-        "exactly this depth span."; > = 1.0;
-
 uniform float EFX_AL_ShaftHighlightSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Detection Radius"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the depth-edge detection footprint from one to three\n"
         "full-resolution pixels. Larger values detect broader\n"
         "silhouettes; this is a screen-space radius."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Feathers the detected edge response into the surrounding\n"
+        "shaft field. This changes the intensity ramp, not the\n"
+        "depth-sampling radius."; > = 0.0;
 
 uniform float EFX_AL_ShaftHighlightThickness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Band Thickness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Dilates the shaft-highlight band outward from the\n"
         "occluder's silhouette: a second, wider depth-edge cross is\n"
         "max'd into the base response to extend the band up to 3x\n"
         "farther while preserving the original narrow edge."; > = 0.0;
-
-uniform float EFX_AL_ShaftHighlightScattering < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Feathering"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Feathers the detected edge response into the surrounding\n"
-        "shaft field. This changes the intensity ramp, not the\n"
-        "depth-sampling radius."; > = 0.0;
 
 uniform float EFX_AL_ShaftHighlightOcclusion < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Side Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Selects the receiving side: 0 favors the far/background\n"
@@ -679,6 +678,20 @@ uniform float EFX_AL_ShaftHighlightBlur < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "The separate Thickness contribution is retained while the\n"
         "base edge is softened."; > = 0.0;
 
+uniform float EFX_AL_ShaftHighlightDepthBias < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Depth Bias"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "The depth where the shaft-highlight suppression begins\n"
+        "(normalized linearized depth): highlights ride at full\n"
+        "strength up to this depth and fade beyond it. 0.0 (the\n"
+        "default) starts the fade from the camera plane; higher\n"
+        "values extend the full-strength highlight band deeper into\n"
+        "the scene before the fade begins."; > = 0.0;
+
+uniform float EFX_AL_ShaftHighlightDepthFalloff < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Depth Falloff"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
+        "The span of the shaft-highlight fade, measured from the\n"
+        "Depth Bias: the suppression is a smoothstep from (bias) to\n"
+        "(bias + falloff), so the highlights fade to zero over\n"
+        "exactly this depth span."; > = 1.0;
+
 uniform float EFX_AL_ShaftHighlightDepthSensitivity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Edge Depth Noise Rejection"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Rejects small depth-gradient changes relative to receiver\n"
         "depth. Higher values suppress quantization noise around\n"
@@ -688,6 +701,11 @@ uniform float EFX_AL_ShaftHighlightSurfaceResponse < __UNIFORM_SLIDER_FLOAT1 ui_
         "Weights edge highlights by the depth-reconstructed surface\n"
         "normal facing the tracked flare source. 0 disables normal\n"
         "reconstruction; higher values favor source-facing surfaces."; > = 0.0;
+
+uniform float EFX_AL_ShaftNearDepthFloor < __UNIFORM_SLIDER_FLOAT1 ui_category = "Lens Flare"; ui_label = "Highlight Near-Depth Floor"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.005; ui_tooltip =
+        "Suppresses only the optional silhouette highlight on pixels\n"
+        "nearer than this normalized linear-depth floor. Base diffuse\n"
+        "shafts remain unchanged; 0 disables the floor."; > = 0.0;
 
 uniform int EFX_AL_FlareGhostHeader < ui_type = "radio"; ui_category = "Lens Flare"; ui_label = " "; ui_text = "\nLens Flare : Ghost Flares"; ui_tooltip =
         "Section label, not a functional control. The settings\n"

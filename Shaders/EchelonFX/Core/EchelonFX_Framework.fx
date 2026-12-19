@@ -72,16 +72,9 @@ uniform int EFX_Framework_Quality <
         "Balanced balances fidelity and speed; Quality increases\n"
         "detail; Ultra selects the highest supported quality tier.\n"
         ""; ui_category_closed = 1;> = 1;
-
-
-// ---------------------------------------------------------------------------
-// 2. Global Resolution. Supplies the default internal estimator resolution
-//    to effects that explicitly opt into fixed-size Full/Half/Quarter paths.
-//    It does not change the backbuffer or hardware shading rate.
-// ---------------------------------------------------------------------------
 uniform int EFX_Framework_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Default Effect Resolution";
+    ui_category = "Quality";
+    ui_label = "Resolution";
     ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0";
     ui_tooltip =
@@ -91,6 +84,9 @@ uniform int EFX_Framework_Resolution <
         "Final compositing and receiver validation remain full\n"
         "resolution. Effects may override this default.\n"
         ""; ui_category_closed = 1;> = 0;
+
+
+// Default internal estimator resolution is grouped with the shared Quality controls.
 
 // 3. Global Blending. THIRD group. The global composite method and opacity
 //    apply to every EchelonFX effect's regional composite across the entire
@@ -347,20 +343,6 @@ uniform float EFX_Framework_RayLength < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 1.0;
 
-uniform float EFX_Framework_CameraFOV < __UNIFORM_SLIDER_FLOAT1
-    ui_category = "Ray Tracing";
-    ui_label = "Camera Field of View";
-    ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
-    ui_tooltip =
-        "Shared approximate vertical field of view of the game\n"
-        "camera (aspect-corrected), used by every\n"
-        "ray-tracing/ray-marching implementation to reconstruct\n"
-        "view-space positions, surface normals and ray lobes. Match\n"
-        "the game's FoV for correct perspective; the deterministic\n"
-        "(non-ray-traced) estimators also consume it where they\n"
-        "reconstruct view space.\n"
-        "";
-> = 75.0;
 
 uniform int EFX_Framework_JitterPattern <
     ui_category = "Ray Tracing";
@@ -374,6 +356,26 @@ uniform int EFX_Framework_JitterPattern <
         "frame-to-frame golden-ratio decorrelation.\n"
         "";
 > = 0;
+uniform int EFX_Framework_CameraProjectionHeader < ui_type = "radio"; ui_category = "Camera Projection"; ui_label = " "; ui_text = "\nFramework : Camera Projection"; ui_tooltip =
+        "Section label, not a functional control. The setting below\n"
+        "publishes the shared vertical camera field of view consumed\n"
+        "by effect-level Camera Projection systems, independently\n"
+        "of whether ray tracing is enabled or locally overridden."; > = 0;
+
+uniform float EFX_Framework_CameraFOV < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Camera Projection";
+    ui_label = "Camera Field of View";
+    ui_min = 30.0; ui_max = 120.0; ui_step = 1.0;
+    ui_tooltip =
+        "Shared approximate vertical field of view of the game\n"
+        "camera (aspect-corrected), used by every\n"
+        "ray-tracing/ray-marching implementation to reconstruct\n"
+        "view-space positions, surface normals and ray lobes. Match\n"
+        "the game's FoV for correct perspective; the deterministic\n"
+        "(non-ray-traced) estimators also consume it where they\n"
+        "reconstruct view space.\n"
+        "";
+> = 75.0;
 
 // ---------------------------------------------------------------------------
 // 7. Global Adaptive Sampling. SEVENTH group. The global master switch for
@@ -1798,7 +1800,7 @@ technique EchelonFX_Framework <
         "Effects inherit these settings unless a local override\n"
         "is enabled. Set an effect's Quality to Global to use\n"
         "the Framework quality tier.";
-    ui_category_order = "Quality\0Resolution\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Quality\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Camera Projection\0Adaptive Sampling\0Motion Vectors\0Radiance Reservoir\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FrameworkControls

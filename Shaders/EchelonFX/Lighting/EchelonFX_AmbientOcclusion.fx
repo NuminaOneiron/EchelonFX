@@ -216,6 +216,13 @@ uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Qual
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality.\n"
         ""; > = 1;
+uniform int EFX_AO_Resolution < ui_category = "Ambient Occlusion"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+        "Resolution of the AO estimator. Half uses half width and\n"
+        "height; Quarter uses one-quarter width and height.\n"
+        "Depth-guided reconstruction restores AO and bent normals\n"
+        "to full resolution before history, USRR and compositing.\n"
+        "Global follows Framework Resolution; without the Framework,\n"
+        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 
 
@@ -424,13 +431,6 @@ uniform float EFX_AO_ShadowSpread < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambie
 
 // Shadow Casting group (the screen-space-shadows-lineage directional visibility march; see the
 // scope note in the file header for why it is hosted here under a unique name).
-uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Internal Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
-        "Resolution of the AO estimator. Half uses half width and\n"
-        "height; Quarter uses one-quarter width and height.\n"
-        "Depth-guided reconstruction restores AO and bent normals\n"
-        "to full resolution before history, USRR and compositing.\n"
-        "Global follows Framework Resolution; without the Framework,\n"
-        "Global resolves to Full."; ui_category_closed = 1;> = 3;
 
 uniform bool EFX_AO_Shadows < ui_category = "Shadow Casting"; ui_label = "Enable Screen-Space Shadows"; ui_tooltip =
         "Marches toward a screen-space light direction and darkens\n"
@@ -649,6 +649,12 @@ uniform int EFX_AO_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "Ji
         "rotation they had before this selector change, using the\n"
         "IGN phase when Off is selected.\n"
         ""; > = 0;
+uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
+        "Section label, not a functional control. The controls\n"
+        "below are implementation-specific ray-tracing parameters\n"
+        "for the selected effect path. Unused controls are ignored.\n"
+        "This header is inert and has no effect on the image.\n"
+        ""; > = 0;
 #if EFX_FAST_SAMPLING_AVAILABLE
 uniform bool EFX_AO_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
         "Use EA's UniformCircle FAST sample volume for AO rays.\n"
@@ -656,12 +662,6 @@ uniform bool EFX_AO_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Sp
         "ray budgets, march and temporal validation remain. Requires\n"
         "ReShade 5.9+. Disabled by default."; > = false;
 #endif
-uniform int EFX_AO_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
-        "Section label, not a functional control. The controls\n"
-        "below are implementation-specific ray-tracing parameters\n"
-        "for the selected effect path. Unused controls are ignored.\n"
-        "This header is inert and has no effect on the image.\n"
-        ""; > = 0;
 uniform float EFX_AO_RTSpatialFilter < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Spatial Filter"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Strength of the depth-aware bilateral spatial filter\n"
         "applied to the temporally-resolved payload in the\n"
@@ -1604,6 +1604,21 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
+    // FAST samples advance only while validated temporal history can consume them.
+    float4 aoTemporalMotion = 0.0.xxxx;
+    bool aoTemporalMotionAvailable = false;
+    if (rtEnableResolved && positionSpace != 2
+        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0
+        && EFX_Motion_Published(EFX_AO_FrameCount))
+    {
+        aoTemporalMotion = EFX_Motion_Sample(uv);
+        aoTemporalMotionAvailable = true;
+    }
+    const float aoMotionThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
+    const float aoFastFrameIndex =
+        (aoTemporalMotionAvailable && EFX_Motion_IsValid(aoTemporalMotion)
+         && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold)
+        ? (float)EFX_AO_FrameCount : 0.0;
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -1936,7 +1951,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     if (EFX_AO_RTUseFAST)
                     {
                         const float2 hzDisk = EFX_FAST_UniformCircleSample(
-                            pos.xy, (float)EFX_AO_FrameCount);
+                            pos.xy, aoFastFrameIndex);
                         hzRayDir = EFX_FAST_CosineDirection(
                             hzDisk, normalApprox, tangent, bitangent);
                     }
@@ -2069,7 +2084,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     if (EFX_AO_RTUseFAST)
                     {
                         const float2 disk = EFX_FAST_UniformCircleSample(
-                            pos.xy, (float)EFX_AO_FrameCount * (float)rtRays * ((EFX_AO_RTImplementation == 5) ? 2.0 : 1.0) + (float)ray);
+                            pos.xy, aoFastFrameIndex * (float)rtRays * ((EFX_AO_RTImplementation == 5) ? 2.0 : 1.0) + (float)ray);
                         rayDir = EFX_FAST_CosineDirection(
                             disk, normalApprox, tangent, bitangent);
                     }
@@ -2122,7 +2137,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                             {
                                 const float2 secPixel = floor(march.uv / px);
                                 const float2 secDisk = EFX_FAST_UniformCircleSample(
-                                    secPixel, (float)EFX_AO_FrameCount * (float)(rtRays * 2) + (float)rtRays + (float)ray);
+                                    secPixel, aoFastFrameIndex * (float)(rtRays * 2) + (float)rtRays + (float)ray);
                                 secDir = EFX_FAST_CosineDirection(
                                     secDisk, hitNormal, secTan, secBitan);
                             }
@@ -2196,7 +2211,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         && EFX_AO_HistoryWeight > 0.0
                         && EFX_Motion_Published(EFX_AO_FrameCount))
                     {
-                        float4 motion = EFX_Motion_Sample(uv);
+                        float4 motion = aoTemporalMotion;
                         float confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
                         // The AO history layout is RG16F: the frame tag rides
                         // in green (an RG16F sampler fills alpha with 1, so
@@ -3365,7 +3380,7 @@ technique EchelonFX_AmbientOcclusion <
         "Temporal ray-marched modes also need fresh Framework\n"
         "motion vectors. Screen-space methods cannot see hidden\n"
         "or off-screen geometry.";
-    ui_category_order = "Ambient Occlusion\0Resolution\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass AOHiZGenMip0   { VertexShader = PostProcessVS; PixelShader = EFX_AO_GenerateHiZMip0PS; RenderTarget0 = EchelonFX_HiZMip0; RenderTarget1 = EFX_AO_SmoothedNormals; }

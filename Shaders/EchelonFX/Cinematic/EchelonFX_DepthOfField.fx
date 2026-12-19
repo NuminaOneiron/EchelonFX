@@ -89,10 +89,6 @@ uniform int EFX_DOF_Quality < ui_category = "Depth of Field"; ui_label = "Qualit
         "midpoints for non-circular shapes. Circle uses eight\n"
         "perimeter taps per ring. Global follows Framework Quality."; > = 1;
 
-uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
-        "Use EA's UniformCircle FAST samples for circular Polygonal\n"
-        "Bokeh. Non-circular apertures retain their own kernels.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;
 
 uniform float EFX_DOF_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix between the game image and the defocused\n"
@@ -201,6 +197,10 @@ uniform float3 EFX_DOF_BokehTint < ui_category = "Depth of Field"; ui_label = "B
 uniform int EFX_DOF_PolygonalBokehHeader < ui_type = "radio"; ui_category = "Depth of Field"; ui_label = " "; ui_text = "\nDepth of Field : Polygonal Bokeh"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure polygonal bokeh."; > = 0;
+uniform bool EFX_DOF_UseFASTCircleSampling < ui_category = "Depth of Field"; ui_label = "FAST Circle Sampling"; ui_tooltip =
+        "Use EA's UniformCircle FAST samples for circular Polygonal\n"
+        "Bokeh. Non-circular apertures retain their own kernels.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
 
 uniform int EFX_DOF_BokehShape < ui_category = "Depth of Field"; ui_label = "Bokeh Shape"; ui_type = "combo"; ui_items = "Hexagon\0Triangle\0Square\0Pentagon\0Heptagon\0Octagon\0Circle\0"; ui_tooltip =
         "Aperture polygon of the Polygonal Bokeh implementation,\n"

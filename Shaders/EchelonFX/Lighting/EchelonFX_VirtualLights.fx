@@ -176,6 +176,18 @@ uniform int EFX_VL_Quality <
         "Adaptive Sampling scales march steps only. Global follows\n"
         "Framework Quality; Balanced is the inactive fallback.";
 > = 1;
+uniform int EFX_VL_Resolution <
+    ui_category = "Virtual Lights";
+    ui_label = "Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the three radial shaft source-integration fields.\n"
+        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
+        "receiver-depth shaping, highlights, composition and temporal\n"
+        "histories stay full resolution. Global follows Framework Resolution.\n";
+    
+> = 3;
 
 // The two shared scene responses of the Volumetric Fog / Dust principles,
 // carried by every EchelonFX volumetric lighting effect in the same primary-
@@ -237,18 +249,6 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
 
 
 // ===========================================================================
-uniform int EFX_VL_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Shaft Source Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the three radial shaft source-integration fields.\n"
-        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
-        "receiver-depth shaping, highlights, composition and temporal\n"
-        "histories stay full resolution. Global follows Framework Resolution.\n";
-    ui_category_closed = 1;
-> = 3;
 
 // 2. Virtual Light 1 (one parent group per light: the enable toggle
 //    first, then the Positioning / Lighting / Color / Animation radio header
@@ -410,9 +410,6 @@ uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light1ShaftsEnable < ui_category = "Virtual Light 1"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Adds screen-space beams from this light's animated anchor.\n"
-        "Uses bright-source extraction and the shared visibility march."; > = false;
 uniform float EFX_VL_Light1ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
@@ -422,6 +419,10 @@ uniform float EFX_VL_Light1ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_VL_Light1ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Shapes shaft contrast in stops. 0 is linear; positive\n"
         "values sharpen beams and negative values soften them."; > = 1.0;
+uniform float EFX_VL_Light1ShaftsAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
+        "Henyey-Greenstein phase bias for this light's shafts.\n"
+        "Positive values favour forward scattering; negative\n"
+        "values favour back-scattering; 0 is isotropic."; > = 0.0;
 uniform bool EFX_VL_Light1ShaftsBrightPass < ui_category = "Virtual Light 1"; ui_label = "Bright-Source Extraction"; ui_tooltip =
         "Extracts bright radiance before integration. Disable to\n"
         "smear broader scene content toward the light."; > = true;
@@ -802,9 +803,6 @@ uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light2ShaftsEnable < ui_category = "Virtual Light 2"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Adds screen-space beams from this light's animated anchor.\n"
-        "Uses bright-source extraction and the shared visibility march."; > = false;
 uniform float EFX_VL_Light2ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
@@ -814,6 +812,10 @@ uniform float EFX_VL_Light2ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_VL_Light2ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Shapes shaft contrast in stops. 0 is linear; positive\n"
         "values sharpen beams and negative values soften them."; > = 1.0;
+uniform float EFX_VL_Light2ShaftsAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
+        "Henyey-Greenstein phase bias for this light's shafts.\n"
+        "Positive values favour forward scattering; negative\n"
+        "values favour back-scattering; 0 is isotropic."; > = 0.0;
 uniform bool EFX_VL_Light2ShaftsBrightPass < ui_category = "Virtual Light 2"; ui_label = "Bright-Source Extraction"; ui_tooltip =
         "Extracts bright radiance before integration. Disable to\n"
         "smear broader scene content toward the light."; > = true;
@@ -1198,9 +1200,6 @@ uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light3ShaftsEnable < ui_category = "Virtual Light 3"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Adds screen-space beams from this light's animated anchor.\n"
-        "Uses bright-source extraction and the shared visibility march."; > = false;
 uniform float EFX_VL_Light3ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
         "and bloom. 0 disables shaft sampling."; > = 0.0;
@@ -1210,6 +1209,10 @@ uniform float EFX_VL_Light3ShaftsReach < __UNIFORM_SLIDER_FLOAT1 ui_category = "
 uniform float EFX_VL_Light3ShaftsCurve < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Curve"; ui_min = -4.0; ui_max = 4.0; ui_step = 0.1; ui_tooltip =
         "Shapes shaft contrast in stops. 0 is linear; positive\n"
         "values sharpen beams and negative values soften them."; > = 1.0;
+uniform float EFX_VL_Light3ShaftsAnisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Anisotropy"; ui_min = -0.8; ui_max = 0.8; ui_step = 0.01; ui_tooltip =
+        "Henyey-Greenstein phase bias for this light's shafts.\n"
+        "Positive values favour forward scattering; negative\n"
+        "values favour back-scattering; 0 is isotropic."; > = 0.0;
 uniform bool EFX_VL_Light3ShaftsBrightPass < ui_category = "Virtual Light 3"; ui_label = "Bright-Source Extraction"; ui_tooltip =
         "Extracts bright radiance before integration. Disable to\n"
         "smear broader scene content toward the light."; > = true;
@@ -2035,9 +2038,8 @@ float3 EFX_VL_SampleShaftSourceForLight(
 {
     const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
     const float intensity = lightIndex == 0 ? EFX_VL_Light1Intensity : lightIndex == 1 ? EFX_VL_Light2Intensity : EFX_VL_Light3Intensity;
-    const bool shaftsEnable = lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable;
     const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
-    if (!enable || intensity <= 0.0 || !shaftsEnable || shaftsIntensity <= 0.0)
+    if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
         return 0.0.xxx;
 
     const int space = lightIndex == 0 ? EFX_VL_Light1Space : lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space;
@@ -2085,9 +2087,9 @@ bool EFX_VL_CoarseShaftsAllowed()
     const int blendMode = EFX_Kernel_PickI(EFX_VL_OverrideBlend, EFX_VL_Blend,
         frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool anyShafts =
-        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsEnable && EFX_VL_Light1ShaftsIntensity > 0.0)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsEnable && EFX_VL_Light2ShaftsIntensity > 0.0)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsEnable && EFX_VL_Light3ShaftsIntensity > 0.0);
+        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
     return EFX_VL_Enable && anyShafts && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
 }
 
@@ -2107,7 +2109,7 @@ void EFX_VL_EvaluateLight(
     float highlightDepthBias, float highlightFalloff,
     float highlightDepthSensitivity, float highlightSurfaceResponse,
     EFX_Highlight_EdgeCache highlightEdgeCache,
-    bool shaftsEnable, float shaftsIntensity, float shaftsReach, float shaftsCurve,
+    float shaftsIntensity, float shaftsReach, float shaftsCurve, float shaftsAnisotropy,
     bool shaftsBrightPass, float shaftsThreshold, float shaftsSoftKnee,
     float shaftsNearDepthFloor, float shaftsExtinction,
     int animMode, float animSpeed, float animStrength,
@@ -2215,7 +2217,7 @@ void EFX_VL_EvaluateLight(
     // keep-alive exemption).
     float3 marchGlow = 0.0.xxx;
     float occ = 1.0;
-    const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;
+    const bool shaftsActive = shaftsIntensity > 0.0;
     const float marchRayLength = (rayLength > 0.0)
         ? rayLength : (shaftsActive ? 1.0 : 0.0);
     // Shaft-only pixels reuse the existing visibility march. When Framework
@@ -2276,7 +2278,7 @@ void EFX_VL_EvaluateLight(
                     qualityLadder);
             const float3 shaftRadiance = EFX_VL_LightShaftField(
                 uv, pixelDepth, anchorUV, lz, color, shaftSource,
-                shaftsCurve, shaftsNearDepthFloor, anisotropy,
+                shaftsCurve, shaftsNearDepthFloor, shaftsAnisotropy,
                 shaftsExtinction, qualityLadder, frameworkActive,
                 frameworkFov, fovSource, customFov, fovAxis,
                 (float)EFX_VL_FrameCount);
@@ -2835,10 +2837,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1HighlightDepthSensitivity : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthSensitivity : EFX_VL_Light3HighlightDepthSensitivity)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightSurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2HighlightSurfaceResponse : EFX_VL_Light3HighlightSurfaceResponse)),
             highlightEdgeCache,
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : (lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsCurve : (lightIndex == 1 ? EFX_VL_Light2ShaftsCurve : EFX_VL_Light3ShaftsCurve)),
+            (lightIndex == 0 ? EFX_VL_Light1ShaftsAnisotropy : (lightIndex == 1 ? EFX_VL_Light2ShaftsAnisotropy : EFX_VL_Light3ShaftsAnisotropy)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsBrightPass : (lightIndex == 1 ? EFX_VL_Light2ShaftsBrightPass : EFX_VL_Light3ShaftsBrightPass)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsThreshold : (lightIndex == 1 ? EFX_VL_Light2ShaftsThreshold : EFX_VL_Light3ShaftsThreshold)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsSoftKnee : (lightIndex == 1 ? EFX_VL_Light2ShaftsSoftKnee : EFX_VL_Light3ShaftsSoftKnee)),
@@ -3352,7 +3354,7 @@ technique EchelonFX_VirtualLights <
         "in-scattering, and motion-aware world-space anchors.\n"
         "Requires usable game depth. Local post-process overrides\n"
         "apply only where an enabled light contributes.";
-    ui_category_order = "Virtual Lights\0Resolution\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Virtual Lights\0Virtual Light 1\0Virtual Light 2\0Virtual Light 3\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Chromatic Aberration\0Debanding & Dithering\0Debug\0";
 >
 {
     pass VirtualLightsAnchor { RenderTarget = EFX_VL_AnchorTex; VertexShader = PostProcessVS; PixelShader = EFX_VL_AnchorPS; }

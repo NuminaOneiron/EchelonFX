@@ -109,6 +109,18 @@ uniform int EFX_Dust_Quality < ui_category = "Volumetric Dust"; ui_label = "Qual
         "Ray Tracing budget remains 2/2/3/4 rays and 3/4/6/8 steps.\n"
         "Global follows the shared Framework quality level.\n"
         ""; > = 1;
+uniform int EFX_Dust_Resolution <
+    ui_category = "Volumetric Dust";
+    ui_label = "Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the Dust Haze estimator only. Half and Quarter\n"
+        "reduce the haze march; particle detail and the mote march,\n"
+        "path-traced lighting, receiver validation, USRR and temporal\n"
+        "histories stay full resolution. Global follows Framework.\n";
+    
+> = 3;
 
 
 
@@ -166,18 +178,6 @@ uniform int EFX_Dust_FieldOfViewAxis < ui_category = "Volumetric Dust"; ui_label
         ""; > = 0;
 
 // ===========================================================================
-uniform int EFX_Dust_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Internal Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the Dust Haze estimator only. Half and Quarter\n"
-        "reduce the haze march; particle detail and the mote march,\n"
-        "path-traced lighting, receiver validation, USRR and temporal\n"
-        "histories stay full resolution. Global follows Framework.\n";
-    ui_category_closed = 1;
-> = 3;
 
 // 2. Dust Haze (the haze element's own group: every section a radio header
 //    subgroup inside the "Dust Haze" group - Spatial Response, Structure,
@@ -881,12 +881,6 @@ uniform int EFX_Dust_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "
         "rotation. Blue Noise selects the shared blue-noise phase\n"
         "and enables the same rotation.\n"
         ""; > = 0;
-#if EFX_FAST_SAMPLING_AVAILABLE
-uniform bool EFX_Dust_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
-        "Use EA's FAST disk samples for path-traced light gathers.\n"
-        "Procedural motes and deterministic marches are unchanged.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;
-#endif
 uniform int EFX_Dust_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced dust\n"
@@ -896,6 +890,12 @@ uniform int EFX_Dust_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tr
         "Path Tracing, Hybrid Weight for Hybrid Screen-Space +\n"
         "Volumetric).\n"
         ""; > = 0;
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_Dust_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
+        "Use EA's FAST disk samples for path-traced light gathers.\n"
+        "Procedural motes and deterministic marches are unchanged.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
+#endif
 uniform float EFX_Dust_RTGatherRadius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "Gather Radius"; ui_min = 4.0; ui_max = 64.0; ui_step = 1.0; ui_tooltip =
         "Screen-space radius of the path rays' anchor disk around\n"
         "each pixel, in pixels: how far from the pixel the rays'\n"
@@ -2564,7 +2564,7 @@ technique EchelonFX_VolumetricDust <
         "Renders depth-aware dust haze and animated motes, with optional\n"
         "volumetric light scattering. Select haze, motes or both.\n"
         "Ray-traced lighting adds sampling cost.";
-    ui_category_order = "Volumetric Dust\0Resolution\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Dust\0Dust Haze\0Dust Mote\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
     pass DustEstimateHalf

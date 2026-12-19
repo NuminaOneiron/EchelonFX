@@ -112,6 +112,18 @@ uniform int EFX_Fog_Quality < ui_category = "Volumetric Fog"; ui_label = "Qualit
         "budgets through the same ladder (rays 2/2/3/4, steps\n"
         "3/4/6/8). Global follows Framework Quality.\n"
         ""; > = 1;
+uniform int EFX_Fog_Resolution <
+    ui_category = "Volumetric Fog";
+    ui_label = "Resolution";
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the physical fog scattering/transmittance estimate.\n"
+        "Half and Quarter reduce only the volumetric estimation grid.\n"
+        "Depth validation, regional composition and temporal histories\n"
+        "remain full resolution. Global follows Framework Resolution.\n";
+    
+> = 3;
 
 
 
@@ -488,18 +500,6 @@ uniform float3 EFX_Fog_PulseColor < ui_category = "Volumetric Fog"; ui_label = "
         ""; > = float3(1.0, 0.85, 0.6);
 
 // ---------------------------------------------------------------------------
-uniform int EFX_Fog_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Internal Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the physical fog scattering/transmittance estimate.\n"
-        "Half and Quarter reduce only the volumetric estimation grid.\n"
-        "Depth validation, regional composition and temporal histories\n"
-        "remain full resolution. Global follows Framework Resolution.\n";
-    ui_category_closed = 1;
-> = 3;
 
 // 5. Blending (centralized EchelonFX blending + standardized local override)
 // ---------------------------------------------------------------------------
@@ -662,12 +662,6 @@ uniform int EFX_Fog_RTJitterPattern < ui_category = "Ray Tracing"; ui_label = "J
         "rotation. Blue Noise selects the shared blue-noise phase\n"
         "and enables the same rotation.\n"
         ""; > = 0;
-#if EFX_FAST_SAMPLING_AVAILABLE
-uniform bool EFX_Fog_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
-        "Use EA's FAST disk samples for fog gather-ray anchors.\n"
-        "Ray count, radius and march estimator remain unchanged.\n"
-        "Requires ReShade 5.9+. Disabled by default."; > = false;
-#endif
 uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tracing"; ui_label = " "; ui_text = "\nRay Tracing : Advanced"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below are the advanced parameters of the path-traced fog\n"
@@ -677,6 +671,12 @@ uniform int EFX_Fog_RTAdvancedHeader < ui_type = "radio"; ui_category = "Ray Tra
         "Path Tracing, Hybrid Weight for Hybrid Screen-Space +\n"
         "Volumetric).\n"
         ""; > = 0;
+#if EFX_FAST_SAMPLING_AVAILABLE
+uniform bool EFX_Fog_RTUseFAST < ui_category = "Ray Tracing"; ui_label = "FAST Spatiotemporal Samples"; ui_tooltip =
+        "Use EA's FAST disk samples for fog gather-ray anchors.\n"
+        "Ray count, radius and march estimator remain unchanged.\n"
+        "Requires ReShade 5.9+. Disabled by default."; > = false;
+#endif
 uniform float EFX_Fog_RTStepLength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ray Tracing"; ui_label = "March Step Length"; ui_min = 0.25; ui_max = 4.0; ui_step = 0.05; ui_tooltip =
         "Scales each march step's share of the ray's optical depth\n"
         "(the Beer-Lambert integration granularity): higher values\n"
@@ -2111,7 +2111,7 @@ technique EchelonFX_VolumetricFog <
         "depth interval; Scattered Fog adds a scene-light gather.\n"
         "Ray-traced illumination is a separate additive layer.\n"
         "Requires usable game depth.";
-    ui_category_order = "Volumetric Fog\0Resolution\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Volumetric Fog\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Debanding & Dithering\0Debug\0";
 >
 {
     pass FogEstimateHalf
