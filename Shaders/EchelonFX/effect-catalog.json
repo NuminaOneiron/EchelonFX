@@ -162,7 +162,7 @@
       "header": "Core/EchelonFX_Kernel.fxh",
       "foundationEffect": "Core/EchelonFX_Framework.fx",
       "foundationTechniqueLabel": "EchelonFX | Framework",
-      "purpose": "The 'EchelonFX | Framework' effect hosts every shared/global system (Quality, Resolution, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering, Debug) in that exact group order and publishes them into the shared EchelonFX_FrameworkControls texture; it also captures the pristine pre-effect frame into EchelonFX_FrameworkOriginal for the shared Split Screen A/B debug view and the motion-vector provider's current-frame input. Every effect inherits the globals through its own per-system Override toggles and the Global quality entry, and the framework must always be ordered first because it acts as the group's framework and kernel.",
+      "purpose": "The 'EchelonFX | Framework' effect hosts every shared/global system (Quality including its Resolution control, Blending, Film Grain, Depth Buffer, Ray Tracing, Adaptive Sampling, Motion Vectors, Radiance Reservoir, Chromatic Aberration, Debanding & Dithering, Debug) in that exact group order and publishes them into the shared EchelonFX_FrameworkControls texture; it also captures the pristine pre-effect frame into EchelonFX_FrameworkOriginal for the shared Split Screen A/B debug view and the motion-vector provider's current-frame input. Every effect inherits the globals through its own per-system Override toggles and the Global quality entry, and the framework must always be ordered first because it acts as the group's framework and kernel.",
       "controlTexture": {
         "name": "EchelonFX_FrameworkControls",
         "width": 15,
@@ -395,7 +395,6 @@
       },
       "frameworkGroupOrder": [
         "Quality",
-        "Resolution",
         "Blending",
         "Film Grain",
         "Depth Buffer",
@@ -478,7 +477,7 @@
         "consumer": "EFX_DebugOutput Split Screen A/B view only"
       },
       "motionVectorsGroup": {
-        "position": "eighth framework group (between Adaptive Sampling and Radiance Reservoir)",
+        "position": "seventh framework group (between Adaptive Sampling and Radiance Reservoir)",
         "firstSetting": "Implementation",
         "secondSetting": "Quality",
         "controlTexel": "none - motion settings are consumed only by provider passes; the 15x1 texture dimensions are unchanged, while texel 8.y carries the independent Framework internal-resolution selector",
