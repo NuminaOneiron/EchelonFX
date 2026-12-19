@@ -333,15 +333,42 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     {
         // 2. Digital Sensor: discrete per-exposure Gaussian sensor flicker.
         const float2 cell = floor(pixelPos / size);
-        const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
-        const float gaussMono = EFX_Grain_FrameGaussian(cell, frameSeed, float2(0.0, 0.0));
-        float3 n = gaussMono.xxx;
-        if (decorr > 0.0)
+        float3 n;
+        if (animationSpeed > 0.0)
         {
-            const float nR = EFX_Grain_FrameGaussian(cell, frameSeed, float2(13.0, 71.0));
-            const float nG = EFX_Grain_FrameGaussian(cell, frameSeed, float2(103.0, 7.0));
-            const float nB = EFX_Grain_FrameGaussian(cell, frameSeed, float2(29.0, 163.0));
-            n = lerp(n, float3(nR, nG, nB), decorr);
+            // Animated mode: a new Gaussian sensor exposure is sampled at the
+            // configured rate, with independent salts for the three dye layers.
+            const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
+            const float gaussMono = EFX_Grain_FrameGaussian(cell, frameSeed, float2(0.0, 0.0));
+            n = gaussMono.xxx;
+            if (decorr > 0.0)
+            {
+                const float nR = EFX_Grain_FrameGaussian(cell, frameSeed, float2(13.0, 71.0));
+                const float nG = EFX_Grain_FrameGaussian(cell, frameSeed, float2(103.0, 7.0));
+                const float nB = EFX_Grain_FrameGaussian(cell, frameSeed, float2(29.0, 163.0));
+                n = lerp(n, float3(nR, nG, nB), decorr);
+            }
+        }
+        else
+        {
+            // Static mode preserves the original, deterministic sensor field.
+            const float2 gaussMono = EFX_Grain_Gaussian2(float2(
+                EFX_Deband_Hash12(cell),
+                EFX_Deband_Hash12(cell + float2(19.0, 47.0))));
+            n = gaussMono.x.xxx;
+            if (decorr > 0.0)
+            {
+                const float nR = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(13.0, 71.0)),
+                    EFX_Deband_Hash12(cell + float2(71.0, 13.0)))).x;
+                const float nG = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(103.0, 7.0)),
+                    EFX_Deband_Hash12(cell + float2(7.0, 103.0)))).x;
+                const float nB = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(29.0, 163.0)),
+                    EFX_Deband_Hash12(cell + float2(163.0, 29.0)))).x;
+                n = lerp(n, float3(nR, nG, nB), decorr);
+            }
         }
         const float3 linBase = EFX_ToLinearHDR(max(color, 0.0));
         const float3 hdr = EFX_Grain_ToQuasiHDR(linBase);
@@ -389,15 +416,41 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
     {
         // 5. Gaussian Multiplicative: smoothly evolving exposure-gain noise.
         const float2 cell = floor(pixelPos / size);
-        const float phase = animationPhase * 9.0;
-        const float gaussMono = EFX_Grain_AnimatedGaussian(cell, phase, float2(0.0, 0.0));
-        float3 g = gaussMono.xxx;
-        if (decorr > 0.0)
+        float3 g;
+        if (animationSpeed > 0.0)
         {
-            const float gR = EFX_Grain_AnimatedGaussian(cell, phase, float2(13.0, 71.0));
-            const float gG = EFX_Grain_AnimatedGaussian(cell, phase, float2(103.0, 7.0));
-            const float gB = EFX_Grain_AnimatedGaussian(cell, phase, float2(29.0, 163.0));
-            g = lerp(g, float3(gR, gG, gB), decorr);
+            // Animated mode: smoothly cross-fade independent exposure fields.
+            const float phase = animationPhase * 9.0;
+            const float gaussMono = EFX_Grain_AnimatedGaussian(cell, phase, float2(0.0, 0.0));
+            g = gaussMono.xxx;
+            if (decorr > 0.0)
+            {
+                const float gR = EFX_Grain_AnimatedGaussian(cell, phase, float2(13.0, 71.0));
+                const float gG = EFX_Grain_AnimatedGaussian(cell, phase, float2(103.0, 7.0));
+                const float gB = EFX_Grain_AnimatedGaussian(cell, phase, float2(29.0, 163.0));
+                g = lerp(g, float3(gR, gG, gB), decorr);
+            }
+        }
+        else
+        {
+            // Static mode preserves the original deterministic Gaussian gain.
+            const float gaussMono = EFX_Grain_Gaussian2(float2(
+                EFX_Deband_Hash12(cell),
+                EFX_Deband_Hash12(cell + float2(53.0, 91.0)))).x;
+            g = gaussMono.xxx;
+            if (decorr > 0.0)
+            {
+                const float gR = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(13.0, 71.0)),
+                    EFX_Deband_Hash12(cell + float2(71.0, 13.0)))).x;
+                const float gG = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(103.0, 7.0)),
+                    EFX_Deband_Hash12(cell + float2(7.0, 103.0)))).x;
+                const float gB = EFX_Grain_Gaussian2(float2(
+                    EFX_Deband_Hash12(cell + float2(29.0, 163.0)),
+                    EFX_Deband_Hash12(cell + float2(163.0, 29.0)))).x;
+                g = lerp(g, float3(gR, gG, gB), decorr);
+            }
         }
         const float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx,
                                  saturate(0.5 + g * a));
