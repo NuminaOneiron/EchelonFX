@@ -1710,8 +1710,8 @@ def validate(root: Path) -> dict[str, Any]:
           "EFFECT_CATALOG.md Framework Film Grain option list must match the live selector order")
 
     reflection_headers = [
-        "Reflections : Surface Eligibility & Source",
         "Reflections : Camera Projection",
+        "Reflections : Surface Eligibility & Source",
         "Reflections : Ray Tracing",
         "Reflections : Surface Reconstruction & Filtering",
         "Reflections : Hit Confidence & Edge Validation",
@@ -1752,24 +1752,24 @@ def validate(root: Path) -> dict[str, Any]:
         "Primary": [
             "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Strength", "EFX_SSR_Intensity",
         ],
+        "Reflections : Camera Projection": [
+            "EFX_SSR_PositioningSpace", "EFX_SSR_FOVSource", "EFX_SSR_FieldOfView",
+            "EFX_SSR_FieldOfViewAxis", "EFX_SSR_CameraResponse",
+        ],
         "Reflections : Surface Eligibility & Source": [
             "EFX_SSR_SurfaceTarget", "EFX_SSR_SurfaceAngle", "EFX_SSR_ReflectionSource",
             "EFX_SSR_EnvironmentColor", "EFX_SSR_SkyFallback", "EFX_SSR_SourceClamp",
             "EFX_SSR_ReflectionThreshold",
-        ],
-        "Reflections : Camera Projection": [
-            "EFX_SSR_PositioningSpace", "EFX_SSR_FOVSource",
-            "EFX_SSR_FieldOfView", "EFX_SSR_FieldOfViewAxis",
         ],
         "Reflections : Ray Tracing": [
             "EFX_SSR_RayLength", "EFX_SSR_ThicknessScale", "EFX_SSR_Roughness",
             "EFX_SSR_LobeRoughness", "EFX_SSR_JitterPattern", "EFX_SSR_StrideJitter",
         ],
         "Reflections : Surface Reconstruction & Filtering": [
-            "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame", "EFX_SSR_DetailRadius",
-            "EFX_SSR_NormalRadius", "EFX_SSR_NormalAwareFilter", "EFX_SSR_FilterRadius",
-            "EFX_SSR_RoughResolution", "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness", "EFX_SSR_BentNormalBias",
-            "EFX_SSR_SpecularOcclusion",
+            "EFX_SSR_RoughResolution", "EFX_SSR_Detail", "EFX_SSR_UsePristineFrame",
+            "EFX_SSR_DetailRadius", "EFX_SSR_NormalRadius", "EFX_SSR_NormalAwareFilter",
+            "EFX_SSR_FilterRadius", "EFX_SSR_ConeTracing", "EFX_SSR_SurfaceRoughness",
+            "EFX_SSR_BentNormalBias", "EFX_SSR_SpecularOcclusion",
         ],
         "Reflections : Hit Confidence & Edge Validation": [
             "EFX_SSR_ConfidenceThreshold", "EFX_SSR_GeometryEdgeMask", "EFX_SSR_MotionFade",
@@ -4076,8 +4076,8 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_Reflections":
             reflection_primary, reflection_sections = _effect_ui_sections(src, "Reflections")
             reflection_titles = [
-                "Reflections : Surface Eligibility & Source",
                 "Reflections : Camera Projection",
+                "Reflections : Surface Eligibility & Source",
                 "Reflections : Ray Tracing",
                 "Reflections : Surface Reconstruction & Filtering",
                 "Reflections : Hit Confidence & Edge Validation",
@@ -4087,7 +4087,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(reflection_primary == ["Implementation", "Quality", "Strength", "Intensity"],
                   f"{eid}: the primary controls must be Implementation -> Quality -> Strength -> Intensity, all directly in the parent group")
             check([title for title, _controls in reflection_sections] == reflection_titles,
-                  f"{eid}: Reflections subgroup order must be Source -> Camera Projection -> Ray Geometry -> Surface Reconstruction & Filtering -> Hit Confidence & Edge Validation -> Fresnel & Composite Response")
+                  f"{eid}: Reflections subgroup order must be Camera Projection -> Surface Eligibility & Source -> Ray Tracing -> Surface Reconstruction & Filtering -> Hit Confidence & Edge Validation -> Fresnel & Composite Response")
             check(reflection_map.get("Reflections : Surface Eligibility & Source") == [
                       "Surface Target Mode", "Surface Angle Threshold", "Reflection Source",
                       "Environment Color", "Sky Fallback", "Source Brightness Limit",
@@ -4095,7 +4095,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: source subgroup must also contain source brightness conditioning")
             check(reflection_map.get("Reflections : Camera Projection") == [
                       "Sampling Footprint", "Camera Field of View Source",
-                      "Camera Field of View", "Field of View Axis"]
+                      "Camera Field of View", "Field of View Axis", "Camera Movement Response"]
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
             check(reflection_map.get("Reflections : Ray Tracing") == [
@@ -4103,8 +4103,8 @@ def validate(root: Path) -> dict[str, Any]:
                       "Jitter Pattern", "Stride Jitter"],
                   f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
-                      "Detail", "Detail Frame Source", "Detail Radius", "Normal Sample Radius",
-                      "Normal-Aware Filter", "Filter Radius", "Rough Filter Resolution",
+                      "Resolution", "Detail", "Detail Frame Source", "Detail Radius",
+                      "Normal Sample Radius", "Normal-Aware Filter", "Filter Radius",
                       "Roughness Cone Tracing", "Surface Roughness", "Bent Normal Guidance",
                       "Specular Occlusion"],
                   f"{eid}: reconstruction/filtering must own detail, normals, cone sampling and surface guidance")
