@@ -223,6 +223,15 @@ uniform float EFX_Clarity_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_Clarity_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 uniform bool  EFX_Clarity_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
@@ -524,7 +533,7 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     float4 EFX_FW11 = EFX_Clarity_OverrideGrain ? EFX_Kernel_Texel(11) : 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Clarity_OverrideGrain, EFX_Clarity_Grain, EFX_Clarity_GrainAmount, EFX_Clarity_GrainSize,
                                                             EFX_Clarity_GrainAnchor, EFX_Clarity_GrainShadowReach, EFX_Clarity_GrainHighlightReach,
-                                                            EFX_Clarity_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Clarity_GrainDecorrelation, EFX_Clarity_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     const float lumaC = EFX_Luma(src.rgb);
     // Shared Intensity response scale: a direct, always-visible response

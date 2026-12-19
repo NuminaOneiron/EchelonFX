@@ -150,13 +150,16 @@ uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "V
         "and response to trusted camera motion.\n"
         ""; > = 0;
 
-uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "Controls the coordinate space for fog noise and organic\n"
         "boundaries. View Space is depth-anchored to the current\n"
         "camera. Motion-Anchored adds 2D screen-motion compensation,\n"
         "not true 3D World Space; it requires fresh Framework Motion\n"
         "Vectors and falls back to View Space when they are invalid.\n"
         "Screen Space fixes the field to display coordinates.\n"
+        "Depth-Aware Hybrid blends view/display projection by depth,\n"
+        "trusted Framework motion, and mouse movement. It is a\n"
+        "3D-like screen-space approximation, not world space.\n"
         ""; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -183,7 +186,7 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the 2D motion-vector compensation applied to the\n"
-        "fog's noise fields in Motion-Anchored mode. This is a\n"
+        "fog's noise fields in Motion-Anchored mode and scales mouse parallax in\nDepth-Aware Hybrid mode. This is a\n"
         "screen-flow approximation, not true 3D World Space\n"
         "anchoring. It requires fresh, valid Framework Motion\n"
         "Vectors and an active consumer: Fog Motion with Motion\n"
@@ -571,6 +574,15 @@ uniform float EFX_Fog_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_Fog_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // ---------------------------------------------------------------------------
 // 7. Depth Buffer (centralized EchelonFX depth system + local override)
 // ---------------------------------------------------------------------------
@@ -913,7 +925,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Fog_OverrideGrain, EFX_Fog_Grain, EFX_Fog_GrainAmount, EFX_Fog_GrainSize,
                                                             EFX_Fog_GrainAnchor, EFX_Fog_GrainShadowReach, EFX_Fog_GrainHighlightReach,
-                                                            EFX_Fog_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Fog_GrainDecorrelation, EFX_Fog_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     // Ray Tracing resolution (the shared GI/AO contract): texels 7-8
     // carry the framework's global Ray Tracing switch and the shared RT
     // parameters. The Override Ray Tracing toggle routes the layer to this
@@ -1039,13 +1051,13 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Positioning Space resolution (the centralized EFX_Spatial_ contract,
     // Core/EchelonFX_RayTracing.fxh): the fog's noise fields (the
     // atmospheric motion and the organic boundaries) anchor through the
-    // shared three-space selection, the same contract the Volumetric Dust
+    // shared four-space selection, the same contract the Volumetric Dust
     // effect's noise fields and the Virtual Lights anchors consume. One
     // shared tangent pair serves every consumer (the noise positioning here
     // AND the path-traced layer's rays below - the Ray Tracing group's
     // Camera Field of View contract; one camera, one FOV).
     // ---------------------------------------------------------------------
-    const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 2) ? EFX_Fog_PositionSpace : 0;
+    const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 3) ? EFX_Fog_PositionSpace : 0;
     float tanV, tanH;
     EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     // The noise phase base: View Space (the default) anchors to the scene
@@ -1054,8 +1066,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // keys on the display coordinates instead (the pattern hangs on the
     // screen - no depth parallax, no camera reaction).
     float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
+    const float screenPhaseBase = dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
     [flatten] if (positionSpace == 2)
-        noisePhaseBase = dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
+        noisePhaseBase = screenPhaseBase;
+    else if (positionSpace == 3)
+        noisePhaseBase = lerp(noisePhaseBase, screenPhaseBase,
+            EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
     // Motion-Anchored (2D Approximation): the noise domain carries the pixel's
     // motion-compensated lateral position. The lateral term reconstructs
     // the view-space position at the pixel's fog depth (through the shared
@@ -1070,16 +1086,25 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // never corruption. The motion fetch runs ONLY while an animation
     // system that consumes the noise fields is active.
     float2 noiseLateral = 0.0;
-    [flatten] if (positionSpace == 1 && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
+    [flatten] if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
     {
         const float4 motionSample = EFX_Motion_Sample(uv);
         const bool motionValid = EFX_Motion_IsValid(motionSample)
                                  && EFX_Motion_Published(EFX_Fog_FrameCount);
         const float2 motionUV = motionValid ? motionSample.rg : 0.0;
-        const float3 viewPosN = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
-        noiseLateral = viewPosN.xy + EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
-                                                                     fogDepth, tanV, tanH,
-                                                                     EFX_Fog_CameraResponse).xy;
+        if (positionSpace == 3)
+        {
+            noiseLateral = EFX_Spatial_HybridMarchPosition(
+                uv, fogDepth, 1.0, fogDepth, motionUV, motionValid,
+                EFX_Fog_CameraResponse, tanV, tanH).xy;
+        }
+        else
+        {
+            const float3 viewPosN = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
+            noiseLateral = viewPosN.xy + EFX_Spatial_MotionAnchorOffset(
+                motionUV, motionValid, fogDepth, tanV, tanH,
+                EFX_Fog_CameraResponse).xy;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1179,8 +1204,13 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // display-fixed form returns).
         float2 bShift = noiseLateral * EFX_Fog_BoundaryNoiseScale;
         float boundaryPhase = fogDepth * EFX_Fog_BoundaryNoiseScale;
+        const float screenBoundaryPhase =
+            dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * EFX_Fog_BoundaryNoiseScale;
         [flatten] if (positionSpace == 2)
-            boundaryPhase = dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * EFX_Fog_BoundaryNoiseScale;
+            boundaryPhase = screenBoundaryPhase;
+        else if (positionSpace == 3)
+            boundaryPhase = lerp(boundaryPhase, screenBoundaryPhase,
+                EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
         float driftT = EFX_Fog_Timer * 0.001 * EFX_Fog_BoundaryDriftSpeed;
         float boundaryNoise = EFX_Fog_NoiseField(float2(boundaryPhase + driftT + bShift.x, driftT * 0.7 + bShift.y));
         float boundaryNoise2 = EFX_Fog_NoiseField(float2(boundaryPhase * 1.3 + 11.7 - driftT * 0.5 + bShift.x * 1.3, driftT * 0.3 + bShift.y));

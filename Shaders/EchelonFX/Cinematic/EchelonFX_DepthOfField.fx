@@ -391,6 +391,15 @@ uniform float EFX_DOF_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "Decorrelation - only active when Override Film Grain is\n"
         "enabled. Mix between monochrome grain and independent\n"
         "per-channel dye-layer grain."; > = 0.0;
+
+uniform float EFX_DOF_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
 uniform bool EFX_DOF_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
@@ -1712,7 +1721,7 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_DOF_OverrideGrain, EFX_DOF_Grain, EFX_DOF_GrainAmount, EFX_DOF_GrainSize,
                                                             EFX_DOF_GrainAnchor, EFX_DOF_GrainShadowReach, EFX_DOF_GrainHighlightReach,
-                                                            EFX_DOF_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_DOF_GrainDecorrelation, EFX_DOF_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
     float depth = EFX_SampleDepth(uv);

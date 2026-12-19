@@ -538,6 +538,15 @@ uniform float EFX_SSGI_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "enabled. Mix between monochrome grain and independent\n"
         "per-channel dye-layer grain."; > = 0.0;
 
+uniform float EFX_SSGI_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 uniform bool  EFX_SSGI_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, GI uses its local depth range and culling\n"
@@ -2373,7 +2382,7 @@ float4 EFX_SSGI_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_SSGI_OverrideGrain, EFX_SSGI_Grain, EFX_SSGI_GrainAmount, EFX_SSGI_GrainSize,
                                                             EFX_SSGI_GrainAnchor, EFX_SSGI_GrainShadowReach, EFX_SSGI_GrainHighlightReach,
-                                                            EFX_SSGI_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_SSGI_GrainDecorrelation, EFX_SSGI_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     if (!depthState.usable)
         return EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,
                                depthState.layer, depthState.nearBound, depthState.farBound, depthState.cull, depthState.usable);

@@ -271,13 +271,16 @@ uniform int EFX_VL_Light1PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light in the camera frustum at its\n"
         "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
         "space motion offset; it reduces drift but is not true 3D\n"
         "world positioning. Invalid or stale vectors fall back to\n"
         "View Space. Screen Space maps X/Y to display coordinates\n"
-        "and ignores camera motion."; > = 0;
+        "and ignores camera motion. Depth-Aware Hybrid combines depth\n"
+        "weighted View/Screen projection, trusted Framework motion, and\n"
+        "mouse movement. It remains a screen-space approximation,\n"
+        "not a true world-space position."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -292,8 +295,9 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent 2D motion-anchor offset. It is\n"
-        "used only in Motion-Anchored mode and requires this light to\n"
+        "Scales this light's persistent motion and mouse parallax offset.\n"
+        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
+        "also reacts to live mouse movement. Both require this light to\n"
         "be enabled with nonzero Intensity plus fresh, valid Framework\n"
         "Motion Vectors. This reduces screen drift; it does not create\n"
         "a true 3D World Space position."; > = 1.0;
@@ -664,13 +668,16 @@ uniform int EFX_VL_Light2PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light in the camera frustum at its\n"
         "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
         "space motion offset; it reduces drift but is not true 3D\n"
         "world positioning. Invalid or stale vectors fall back to\n"
         "View Space. Screen Space maps X/Y to display coordinates\n"
-        "and ignores camera motion."; > = 0;
+        "and ignores camera motion. Depth-Aware Hybrid combines depth\n"
+        "weighted View/Screen projection, trusted Framework motion, and\n"
+        "mouse movement. It remains a screen-space approximation,\n"
+        "not a true world-space position."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -685,8 +692,9 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent 2D motion-anchor offset. It is\n"
-        "used only in Motion-Anchored mode and requires this light to\n"
+        "Scales this light's persistent motion and mouse parallax offset.\n"
+        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
+        "also reacts to live mouse movement. Both require this light to\n"
         "be enabled with nonzero Intensity plus fresh, valid Framework\n"
         "Motion Vectors. This reduces screen drift; it does not create\n"
         "a true 3D World Space position."; > = 1.0;
@@ -1061,13 +1069,16 @@ uniform int EFX_VL_Light3PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light in the camera frustum at its\n"
         "selected depth. Motion-Anchored adds a persistent 2D screen-\n"
         "space motion offset; it reduces drift but is not true 3D\n"
         "world positioning. Invalid or stale vectors fall back to\n"
         "View Space. Screen Space maps X/Y to display coordinates\n"
-        "and ignores camera motion."; > = 0;
+        "and ignores camera motion. Depth-Aware Hybrid combines depth\n"
+        "weighted View/Screen projection, trusted Framework motion, and\n"
+        "mouse movement. It remains a screen-space approximation,\n"
+        "not a true world-space position."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1082,8 +1093,9 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent 2D motion-anchor offset. It is\n"
-        "used only in Motion-Anchored mode and requires this light to\n"
+        "Scales this light's persistent motion and mouse parallax offset.\n"
+        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
+        "also reacts to live mouse movement. Both require this light to\n"
         "be enabled with nonzero Intensity plus fresh, valid Framework\n"
         "Motion Vectors. This reduces screen drift; it does not create\n"
         "a true 3D World Space position."; > = 1.0;
@@ -1502,6 +1514,15 @@ uniform float EFX_VL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "enabled. Mix between monochrome grain and independent\n"
         "per-channel dye-layer grain."; > = 0.0;
 
+uniform float EFX_VL_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // ===========================================================================
 // 8. Depth Buffer (centralized EchelonFX depth system + local override)
 // ===========================================================================
@@ -1795,14 +1816,14 @@ void EFX_VL_AnimateLight(
 // the anchor pre-pass integrates below)
 // ===========================================================================
 float2 EFX_VL_LightAnchor(int space, float3 basePos, float2 anchorOffset,
-                          float tanV, float tanH)
+                          float tanV, float tanH, float receiverDepth)
 {
-    // The centralized three-space mapping (Screen Space maps X/Y directly
-    // onto the display; View Space and Motion-Anchored reconstruct the same base point through the
-    // aspect-corrected view frustum), with the light's own motion-anchor
-    // offset riding additively (0 for the View/Screen modes - the caller
-    // gates the offset - so the mapping stays bit-identical in every space).
-    return EFX_Spatial_ScreenAnchor(space, basePos, tanV, tanH) + anchorOffset;
+    // Hybrid mode blends the View and Screen projections from sampled depth.
+    // The three established modes retain their original mapping exactly.
+    const float2 baseUV = (space == 3)
+        ? EFX_Spatial_HybridScreenAnchor(basePos, receiverDepth, tanV, tanH)
+        : EFX_Spatial_ScreenAnchor(space, basePos, tanV, tanH);
+    return baseUV + anchorOffset;
 }
 
 // ===========================================================================
@@ -2069,10 +2090,12 @@ float3 EFX_VL_SampleShaftSourceForLight(
     if (animatedIntensity <= 0.0)
         return 0.0.xxx;
 
-    const float2 anchorOffset = space == 1
+    const float2 anchorOffset = (space == 1 || space == 3)
         ? (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3)
         : 0.0.xx;
-    const float2 lightUV = EFX_VL_LightAnchor(space, animatedPosition, anchorOffset, tanV, tanH);
+    const float receiverDepth = (space == 3) ? EFX_SampleDepth(uv) : 0.0;
+    const float2 lightUV = EFX_VL_LightAnchor(
+        space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth);
     const float haloRadiusPixels = max(bloom * scale, 0.001) * max(BUFFER_WIDTH, BUFFER_HEIGHT) * 0.5;
     return EFX_VL_LightShaftSource(uv, lightUV, color, haloRadiusPixels, reach,
         brightPass, threshold, softKnee, qualityLadder);
@@ -2148,9 +2171,9 @@ void EFX_VL_EvaluateLight(
     // scaling from the integration pass, so it is consumed unscaled here -
     // scaling it again would square the response and make the slider jump
     // the light whenever it changes).
-    const float2 anchorUV = EFX_VL_LightAnchor(space, animPos,
-                                               (space == 1) ? anchorOffset : 0.0.xx,
-                                               tanV, tanH);
+    const float2 anchorUV = EFX_VL_LightAnchor(
+        space, animPos, (space == 1 || space == 3) ? anchorOffset : 0.0.xx,
+        tanV, tanH, pixelDepth);
     // The light's view-space position: reconstructed from the anchor at the
     // light's own depth plane (the march marches toward this point).
     const float lz = max(animPos.z, 0.01);
@@ -2398,7 +2421,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     else { enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space; basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse; }
     // Non-motion-anchored modes (and disabled lights) snap to zero: the accumulator
     // never carries stale offsets across space switches.
-    if (!EFX_VL_Enable || !enabled || space != 1)
+    if (!EFX_VL_Enable || !enabled || (space != 1 && space != 3))
         return float4(0.0, 0.0, 0.0, 1.0);
     // The framework's resolved camera FOV (the same resolution the main pass
     // applies; the local override and the framework global route identically).
@@ -2414,7 +2437,12 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // The current integrated anchor (base + accumulated offset).
     const float lz = max(basePos.z, 0.01);
     const float3 baseView = float3(basePos.x * tanH * lz, basePos.y * tanV * lz, lz);
-    const float2 anchorUV = EFX_ClampUV(EFX_RT_ViewToUV(baseView, tanV, tanH) + old.xy);
+    const float2 viewAnchorUV = EFX_ClampUV(EFX_RT_ViewToUV(baseView, tanV, tanH));
+    const float anchorDepth = (space == 3) ? EFX_SampleDepth(viewAnchorUV) : 0.0;
+    const float2 baseAnchorUV = (space == 3)
+        ? EFX_Spatial_HybridScreenAnchor(basePos, anchorDepth, tanV, tanH)
+        : viewAnchorUV;
+    const float2 anchorUV = EFX_ClampUV(baseAnchorUV + old.xy);
     // Integrate the published camera-motion field (motion.rg points to the
     // previous-frame source location, so the content's per-frame shift is
     // -rg; the motion-anchored light follows it, scaled by the response).
@@ -2431,9 +2459,9 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
         && EFX_Motion_IsValid(motion)
         && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
-    const float2 acc = EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg,
-                                                   motionTrusted,
-                                                   response);
+    const float2 acc = (space == 3)
+        ? EFX_Spatial_IntegrateHybridAnchor(old.xy, motion.rg, motionTrusted, response)
+        : EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg, motionTrusted, response);
     return float4(acc, 0.0, 1.0);
 }
 
@@ -2494,7 +2522,7 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_VL_OverrideGrain, EFX_VL_Grain, EFX_VL_GrainAmount, EFX_VL_GrainSize,
                                                             EFX_VL_GrainAnchor, EFX_VL_GrainShadowReach, EFX_VL_GrainHighlightReach,
-                                                            EFX_VL_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_VL_GrainDecorrelation, EFX_VL_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(
         EFX_VL_OverrideDD, EFX_VL_DebandMode, EFX_VL_DebandStrength, EFX_VL_DebandThreshold,
         EFX_VL_DebandSampling, EFX_VL_DitherMode, EFX_VL_DitherStrength, EFX_VL_OutputBitDepth,
@@ -2688,9 +2716,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         : 0.0;
     // The motion-anchor offsets: fetched only while any light is motion-anchored
     // (a uniform-coherent branch - the three fetches never execute otherwise).
-    const bool anyWorld = (EFX_VL_Light1Enable && EFX_VL_Light1Space == 1)
-                       || (EFX_VL_Light2Enable && EFX_VL_Light2Space == 1)
-                       || (EFX_VL_Light3Enable && EFX_VL_Light3Space == 1);
+    const bool anyWorld = (EFX_VL_Light1Enable && (EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3))
+                       || (EFX_VL_Light2Enable && (EFX_VL_Light2Space == 1 || EFX_VL_Light2Space == 3))
+                       || (EFX_VL_Light3Enable && (EFX_VL_Light3Space == 1 || EFX_VL_Light3Space == 3));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyWorld)
     {
@@ -3110,9 +3138,9 @@ void EFX_VL_ShaftEstimatePS(
         || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
     const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
     const bool anyWorld =
-        (EFX_VL_Light1Enable && EFX_VL_Light1Space == 1)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2Space == 1)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3Space == 1);
+        (EFX_VL_Light1Enable && (EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3))
+        || (EFX_VL_Light2Enable && (EFX_VL_Light2Space == 1 || EFX_VL_Light2Space == 3))
+        || (EFX_VL_Light3Enable && (EFX_VL_Light3Space == 1 || EFX_VL_Light3Space == 3));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyWorld)
     {

@@ -36,9 +36,8 @@ paths.
 //
 // The film-grain primitives the Tier 2 look stages (the Color Tone film-look
 // family, the Adaptive Lens emulsion responses) and the framework's global
-// Film Grain group consume: a temporally stable value-noise grain cell (no
-// frame-varying term - the same stability policy the Debanding & Dithering
-// stage enforces), a luminance response shaped by the film emulsion's exposure
+// Film Grain group consume: a configurable, implementation-specific temporal grain field and a luminance
+// response shaped by the film emulsion's exposure
 // model (grain strongest around the exposure's middle-gray anchor, fading into
 // the clear negative's deep shadows and the dye-density-compressed highlights),
 // per-channel decorrelation mixing, and the ported implementation family
@@ -100,17 +99,21 @@ float EFX_Grain_Cell(float2 pixelPos, float grainSize, float2 cellShift)
 // this; removal would silently break the planned opt-in wiring.
 float3 EFX_Grain_Synthesize(float2 pixelPos, float3 color, float amount, float grainSize,
                             float anchor, float shadowReach, float highlightReach,
-                            float channelDecorrelation)
+                            float channelDecorrelation, float animationPhase)
 {
     float luma = EFX_Luma(color);
     float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach) * amount;
     if (response <= 0.0)
         return 0.0.xxx;
     float decorrelation = saturate(channelDecorrelation);
-    float mono = EFX_Grain_Cell(pixelPos, grainSize, float2(0.0, 0.0));
-    float r = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(13.0, 71.0)), decorrelation);
-    float g = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(103.0, 7.0)), decorrelation);
-    float b = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(29.0, 163.0)), decorrelation);
+    // Emulsion: slow sub-cell lattice drift, so grain glides rather than
+    // replacing its stochastic structure in hard frame-to-frame steps.
+    const float2 drift = float2(animationPhase * 0.16,
+                                sin(animationPhase * 0.47) * 0.12);
+    float mono = EFX_Grain_Cell(pixelPos, grainSize, drift);
+    float r = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(13.0, 71.0) + drift), decorrelation);
+    float g = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(103.0, 7.0) + drift * 1.13), decorrelation);
+    float b = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(29.0, 163.0) + drift * 0.87), decorrelation);
     return float3(r, g, b) * response;
 }
 
@@ -231,6 +234,43 @@ float2 EFX_Grain_CoordRot(float2 pixelPos, float angle)
          * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
 }
 
+// Smoothly interpolated hash fields used by the softer grain families.
+// Adjacent exposure fields cross-fade with a cubic curve; phase zero returns
+// the static origin exactly and a zero speed therefore freezes every pattern.
+float EFX_Grain_AnimatedHash(float2 cell, float phase, float2 salt)
+{
+    const float frame = floor(max(phase, 0.0));
+    const float blend = frac(max(phase, 0.0));
+    const float seedA = frac(frame * 0.6180339887) * 256.0;
+    const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
+    const float hashA = EFX_Deband_Hash12(cell + salt + float2(seedA, seedA * 0.754877666));
+    const float hashB = EFX_Deband_Hash12(cell + salt + float2(seedB, seedB * 0.754877666));
+    const float smoothBlend = blend * blend * (3.0 - 2.0 * blend);
+    return lerp(hashA, hashB, smoothBlend);
+}
+
+// Discrete frame seed for sensor/halide implementations with exposure flicker.
+float EFX_Grain_FrameSeed(float phase)
+{
+    return frac(floor(max(phase, 0.0)) * 0.6180339887) * 256.0;
+}
+float EFX_Grain_FrameHash(float2 cell, float frameSeed, float2 salt)
+{
+    return EFX_Deband_Hash12(cell + salt + float2(frameSeed, frameSeed * 0.754877666));
+}
+float EFX_Grain_FrameGaussian(float2 cell, float frameSeed, float2 salt)
+{
+    const float u0 = EFX_Grain_FrameHash(cell, frameSeed, salt + float2(17.0, 29.0));
+    const float u1 = EFX_Grain_FrameHash(cell, frameSeed, salt + float2(53.0, 91.0));
+    return EFX_Grain_Gaussian2(float2(u0, u1)).x;
+}
+float EFX_Grain_AnimatedGaussian(float2 cell, float phase, float2 salt)
+{
+    const float u0 = EFX_Grain_AnimatedHash(cell, phase, salt + float2(17.0, 29.0));
+    const float u1 = EFX_Grain_AnimatedHash(cell, phase, salt + float2(53.0, 91.0));
+    return EFX_Grain_Gaussian2(float2(u0, u1)).x;
+}
+
 // The unified grain dispatcher of the shared Film Grain group. Returns the
 // grain DELTA for one pixel (add to the color); zero when the implementation
 // is None or the amount is zero, so disabled configurations cost nothing.
@@ -265,77 +305,80 @@ int EFX_Grain_ResolveImplementation(int selected)
 
 float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float amount, float grainSize,
                        float anchor, float shadowReach, float highlightReach,
-                       float decorrelation, float timerSeconds)
+                       float decorrelation, float timerSeconds, float animationSpeed)
 {
     implementation = EFX_Grain_ResolveImplementation(implementation);
     if (implementation <= 0 || amount <= 0.0)
         return 0.0.xxx;
-    float a = saturate(amount);
-    float size = max(grainSize, 0.25);
-    float decorr = saturate(decorrelation);
-    float luma = EFX_Luma(color);
-    float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach);
+    const float a = saturate(amount);
+    const float size = max(grainSize, 0.25);
+    const float decorr = saturate(decorrelation);
+    const float luma = EFX_Luma(color);
+    const float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach);
     if (response <= 0.0)
         return 0.0.xxx;
 
-    // 1. Emulsion: the pinned native core (temporally stable value-noise cells).
+    // Zero speed collapses every temporal coordinate to its static origin.
+    const float animationPhase = (animationSpeed > 0.0)
+        ? max(timerSeconds, 0.0) * clamp(animationSpeed, 0.0, 4.0) : 0.0;
+    const float exposurePhase = animationPhase * 24.0;
+
+    // 1. Emulsion: continuously gliding sub-cell silver-halide structure.
     if (implementation == 1)
-        return EFX_Grain_Synthesize(pixelPos, color, a, size, anchor, shadowReach, highlightReach, decorr);
+        return EFX_Grain_Synthesize(pixelPos, color, a, size, anchor,
+            shadowReach, highlightReach, decorr, animationPhase);
 
     if (implementation == 2)
     {
-        // 2. Digital Sensor: Box-Muller gaussian sensor noise added inside
-        //    the quasi-HDR round trip, in linear light.
-        float2 cell = floor(pixelPos / size);
-        float2 gaussMono = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell), EFX_Deband_Hash12(cell + float2(19.0, 47.0))));
-        float3 n = gaussMono.x.xxx;
+        // 2. Digital Sensor: discrete per-exposure Gaussian sensor flicker.
+        const float2 cell = floor(pixelPos / size);
+        const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
+        const float gaussMono = EFX_Grain_FrameGaussian(cell, frameSeed, float2(0.0, 0.0));
+        float3 n = gaussMono.xxx;
         if (decorr > 0.0)
         {
-            float nR = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(13.0, 71.0)), EFX_Deband_Hash12(cell + float2(71.0, 13.0)))).x;
-            float nG = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(103.0, 7.0)), EFX_Deband_Hash12(cell + float2(7.0, 103.0)))).x;
-            float nB = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(29.0, 163.0)), EFX_Deband_Hash12(cell + float2(163.0, 29.0)))).x;
+            const float nR = EFX_Grain_FrameGaussian(cell, frameSeed, float2(13.0, 71.0));
+            const float nG = EFX_Grain_FrameGaussian(cell, frameSeed, float2(103.0, 7.0));
+            const float nB = EFX_Grain_FrameGaussian(cell, frameSeed, float2(29.0, 163.0));
             n = lerp(n, float3(nR, nG, nB), decorr);
         }
-        float3 linBase = EFX_ToLinearHDR(max(color, 0.0));
-        float3 hdr = EFX_Grain_ToQuasiHDR(linBase);
-        // The noise enters the compressed domain; the delta is taken against
-        // the round-trip base so the SDR path is unchanged (the round trip is
-        // the identity below the compressible white point) while an HDR
-        // channel at or beyond that white point (scRGB/PQ linear values, where
-        // the inverse saturates at the white point) passes through with the
-        // noise instead of being clamped down to it.
-        float3 linNoisy = linBase + (EFX_Grain_FromQuasiHDR(hdr + n * (a * a * 0.35)) - EFX_Grain_FromQuasiHDR(hdr));
+        const float3 linBase = EFX_ToLinearHDR(max(color, 0.0));
+        const float3 hdr = EFX_Grain_ToQuasiHDR(linBase);
+        const float3 linNoisy = linBase
+            + (EFX_Grain_FromQuasiHDR(hdr + n * (a * a * 0.35))
+             - EFX_Grain_FromQuasiHDR(hdr));
         return EFX_FromLinearHDR(linNoisy) - color;
     }
 
     if (implementation == 3)
     {
-        // 3. Energy Conservative: gamma-shaped white noise re-centered to
-        //    zero mean - bright and dark excursions balance after the display
-        //    transform, so the grain adds no net energy.
-        float2 cell = floor(pixelPos / size);
-        float3 noise = float3(EFX_Deband_Hash12(cell + float2(3.0, 17.0)),
-                              EFX_Deband_Hash12(cell + float2(103.0, 7.0)),
-                              EFX_Deband_Hash12(cell + float2(29.0, 163.0)));
+        // 3. Energy Conservative: smoothly cross-faded exposure noise; the
+        // gamma shaping is re-centered at 1/3.2 to preserve zero mean.
+        const float2 cell = floor(pixelPos / size);
+        const float phase = animationPhase * 12.0;
+        float3 noise = float3(
+            EFX_Grain_AnimatedHash(cell, phase, float2(3.0, 17.0)),
+            EFX_Grain_AnimatedHash(cell, phase, float2(103.0, 7.0)),
+            EFX_Grain_AnimatedHash(cell, phase, float2(29.0, 163.0)));
         noise = lerp(noise.r.xxx, noise, decorr);
-        // Zero mean: E[u^2.2] over u ~ U[0,1] is 1/3.2, so the re-centering
-        // constant is 1/3.2, which keeps the transformed signal zero-mean.
         return (pow(max(noise, 0.0), 2.2) - (1.0 / 3.2)) * (a * response);
     }
 
     if (implementation == 4)
     {
-        // 4. Rotated Perlin: three independently rotated 3D Perlin fields
-        //    (monochrome core + per-channel rotation offsets) with a slow
-        //    continuous drift as the temporal signature.
-        float3 rotOffset = float3(1.425, 3.892, 5.835);
-        float angle = timerSeconds * 0.35;
-        float nR = EFX_Grain_Perlin3D(float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.x) / size, 0.0));
+        // 4. Rotated Perlin: continuous angular drift at the historic
+        // 0.35-radian/second rate, scaled by Grain Animation Speed.
+        const float3 rotOffset = float3(1.425, 3.892, 5.835);
+        const float angle = animationPhase * 0.35;
+        const float nR = EFX_Grain_Perlin3D(
+            float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.x) / size, 0.0));
         float3 noise = nR.xxx;
         if (decorr > 0.0)
         {
-            float nG = EFX_Grain_Perlin3D(float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.y) / size, 1.0));
-            float nB = EFX_Grain_Perlin3D(float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.z) / size, 2.0));
+            const float nG = EFX_Grain_Perlin3D(
+                float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.y) / size, 1.0));
+            const float nB = EFX_Grain_Perlin3D(
+                float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.z) / size, 2.0));
             noise = float3(nR, lerp(nR, nG, decorr), lerp(nR, nB, decorr));
         }
         return noise * (a * 0.5 * response);
@@ -343,87 +386,88 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 
     if (implementation == 5)
     {
-        // 5. Gaussian Multiplicative: a Box-Muller gaussian gain around 1.0 -
-        //    the grain modulates the local exposure instead of adding light.
-        //    The distribution spread follows Amount, so the slider collapses
-        //    smoothly back to no-op at zero.
-        float2 cell = floor(pixelPos / size);
-        float gaussMono = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell), EFX_Deband_Hash12(cell + float2(53.0, 91.0)))).x;
+        // 5. Gaussian Multiplicative: smoothly evolving exposure-gain noise.
+        const float2 cell = floor(pixelPos / size);
+        const float phase = animationPhase * 9.0;
+        const float gaussMono = EFX_Grain_AnimatedGaussian(cell, phase, float2(0.0, 0.0));
         float3 g = gaussMono.xxx;
         if (decorr > 0.0)
         {
-            float gR = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(13.0, 71.0)), EFX_Deband_Hash12(cell + float2(71.0, 13.0)))).x;
-            float gG = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(103.0, 7.0)), EFX_Deband_Hash12(cell + float2(7.0, 103.0)))).x;
-            float gB = EFX_Grain_Gaussian2(float2(EFX_Deband_Hash12(cell + float2(29.0, 163.0)), EFX_Deband_Hash12(cell + float2(163.0, 29.0)))).x;
+            const float gR = EFX_Grain_AnimatedGaussian(cell, phase, float2(13.0, 71.0));
+            const float gG = EFX_Grain_AnimatedGaussian(cell, phase, float2(103.0, 7.0));
+            const float gB = EFX_Grain_AnimatedGaussian(cell, phase, float2(29.0, 163.0));
             g = lerp(g, float3(gR, gG, gB), decorr);
         }
-        // Saturate the Gaussian interpolation coordinate so gain stays in
-        // the bounded interval [1 - a, 1 + a].
-        float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx, saturate(0.5 + g * a));
+        const float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx,
+                                 saturate(0.5 + g * a));
         return color * ((gain - 1.0) * response);
     }
 
     if (implementation == 6)
     {
-        // 6. Density Perlin: z-layered smooth Perlin, mildly density-shaped
-        //    toward sparse excursions, and the highlight negative-noise trick
-        //    (positive grain clips away in near-white regions, so the
-        //    surviving grain flips negative there).
-        float2 pp = pixelPos / size;
-        float3 noise = float3(EFX_Grain_Perlin3D(float3(pp, 1.0)),
-                              EFX_Grain_Perlin3D(float3(pp, 2.0)),
-                              EFX_Grain_Perlin3D(float3(pp, 3.0)));
+        // 6. Density Perlin: the z coordinate advances continuously through
+        // the smooth 3D field; highlight inversion remains unchanged.
+        const float2 pp = pixelPos / size;
+        const float zPhase = animationPhase * 0.31;
+        float3 noise = float3(
+            EFX_Grain_Perlin3D(float3(pp, 1.0 + zPhase)),
+            EFX_Grain_Perlin3D(float3(pp, 2.0 + zPhase)),
+            EFX_Grain_Perlin3D(float3(pp, 3.0 + zPhase)));
         noise = lerp(noise.r.xxx, noise, decorr);
         noise = pow(abs(noise), 1.3) * sign(noise);
-        float highlight = smoothstep(0.6, 1.0, luma);
+        const float highlight = smoothstep(0.6, 1.0, luma);
         noise = lerp(noise, -abs(noise) * 0.5, highlight * 0.5);
         return noise * (a * 0.7 * response);
     }
 
     if (implementation == 7)
     {
-        // 7. Quantized Halide: stochastic quantization - uniform noise
-        //    injected immediately before the level floor, so the grain lives
-        //    in the quantization error itself (organic sensor-cluster
-        //    character; Amount drives the level count).
-        float levels = 1.0 + 0.5 * (1.0 + pow(max(1.0 - a, 0.0), 2.0) * 255.0);
-        float2 cell = floor(pixelPos / max(size, 1.0));
-        float nMono = EFX_Deband_Hash12(cell);
-        float3 noise = float3(lerp(nMono, EFX_Deband_Hash12(cell + float2(13.0, 71.0)), decorr),
-                              lerp(nMono, EFX_Deband_Hash12(cell + float2(103.0, 7.0)), decorr),
-                              lerp(nMono, EFX_Deband_Hash12(cell + float2(29.0, 163.0)), decorr));
-        float3 quantized = floor(EFX_ToLinearHDR(max(color, 0.0)) * levels + noise) / levels;
-        float3 outColor = EFX_FromLinearHDR(max(quantized, 0.0));
+        // 7. Quantized Halide: per-exposure frame seeds animate stochastic
+        // quantization without changing the level count or the mean target.
+        const float levels = 1.0 + 0.5 * (1.0 + pow(max(1.0 - a, 0.0), 2.0) * 255.0);
+        const float2 cell = floor(pixelPos / max(size, 1.0));
+        const float frameSeed = EFX_Grain_FrameSeed(exposurePhase);
+        const float nMono = EFX_Grain_FrameHash(cell, frameSeed, float2(0.0, 0.0));
+        const float3 noise = float3(
+            lerp(nMono, EFX_Grain_FrameHash(cell, frameSeed, float2(13.0, 71.0)), decorr),
+            lerp(nMono, EFX_Grain_FrameHash(cell, frameSeed, float2(103.0, 7.0)), decorr),
+            lerp(nMono, EFX_Grain_FrameHash(cell, frameSeed, float2(29.0, 163.0)), decorr));
+        const float3 quantized = floor(EFX_ToLinearHDR(max(color, 0.0)) * levels + noise) / levels;
+        const float3 outColor = EFX_FromLinearHDR(max(quantized, 0.0));
         return (outColor - color) * response;
     }
 
     if (implementation == 9)
     {
-        // 9. Correlated Grain: a normalized 3x3-style spatial mix with a
-        // shared monochrome core and correlated RGB dye offsets. The channel
-        // matrix is strongest at low decorrelation and converges toward the
-        // independent dye channels as decorrelation approaches 1.
-        float2 pp = pixelPos / size;
-        float c = EFX_Grain_Cell(pixelPos, size, float2(0.0, 0.0));
-        float n = EFX_Grain_Cell(pixelPos, size, float2(0.0, -1.0));
-        float s = EFX_Grain_Cell(pixelPos, size, float2(0.0,  1.0));
-        float e = EFX_Grain_Cell(pixelPos, size, float2( 1.0, 0.0));
-        float w = EFX_Grain_Cell(pixelPos, size, float2(-1.0, 0.0));
-        float spatial = (c * 4.0 + n + s + e + w) / 8.0;
-        float rNoise = lerp(spatial, lerp(spatial, c + (e - w) * 0.35, decorr), decorr);
-        float gNoise = lerp(spatial, lerp(spatial, c + (n - s) * 0.35, decorr), decorr);
-        float bNoise = lerp(spatial, lerp(spatial, c + (n - e) * 0.35, decorr), decorr);
+        // 9. Correlated Grain: a five-tap neighborhood retains its spatial
+        // correlation while a smooth 2D lattice drift creates a slow shimmer.
+        const float2 drift = float2(animationPhase * 0.13,
+                                    sin(animationPhase * 0.41) * 0.10);
+        const float c = EFX_Grain_Cell(pixelPos, size, drift);
+        const float n = EFX_Grain_Cell(pixelPos, size, float2(0.0, -1.0) + drift);
+        const float s = EFX_Grain_Cell(pixelPos, size, float2(0.0,  1.0) + drift);
+        const float e = EFX_Grain_Cell(pixelPos, size, float2( 1.0, 0.0) + drift);
+        const float w = EFX_Grain_Cell(pixelPos, size, float2(-1.0, 0.0) + drift);
+        const float spatial = (c * 4.0 + n + s + e + w) / 8.0;
+        const float rNoise = lerp(spatial, lerp(spatial, c + (e - w) * 0.35, decorr), decorr);
+        const float gNoise = lerp(spatial, lerp(spatial, c + (n - s) * 0.35, decorr), decorr);
+        const float bNoise = lerp(spatial, lerp(spatial, c + (n - e) * 0.35, decorr), decorr);
         return float3(rNoise, gNoise, bNoise) * (a * 0.65 * response);
     }
 
-    // 8. Simplex Gradient: gradient-noise grain applied through the
-    //    per-channel anti-clip guard min(color, 1-color) - the grain
-    //    vanishes at pure black and pure white regardless of the window.
-    float2 pp = pixelPos / size;
-    float nMono = EFX_Grain_Simplex2(pp);
-    float3 noise = float3(lerp(nMono, EFX_Grain_Simplex2(pp + float2(13.7, 71.3)), decorr),
-                          lerp(nMono, EFX_Grain_Simplex2(pp + float2(103.1, 7.9)), decorr),
-                          lerp(nMono, EFX_Grain_Simplex2(pp + float2(29.3, 163.7)), decorr));
+    // 8. Simplex Gradient: a slow curled domain flow animates the triangular
+    // gradient field while preserving the original anti-clip behavior.
+    const float2 basePosition = pixelPos / size;
+    const float flowPhase = animationPhase * 0.43;
+    const float2 drift = float2(
+        sin(flowPhase * 0.71) * 0.18 + animationPhase * 0.035,
+        (1.0 - cos(flowPhase * 0.53)) * 0.18 + animationPhase * 0.025);
+    const float2 pp = basePosition + drift;
+    const float nMono = EFX_Grain_Simplex2(pp);
+    const float3 noise = float3(
+        lerp(nMono, EFX_Grain_Simplex2(pp + float2(13.7, 71.3)), decorr),
+        lerp(nMono, EFX_Grain_Simplex2(pp + float2(103.1, 7.9)), decorr),
+        lerp(nMono, EFX_Grain_Simplex2(pp + float2(29.3, 163.7)), decorr));
     return noise * (min(saturate(color), 1.0 - saturate(color)) * (a * 4.0 * response));
 }
 
@@ -448,7 +492,7 @@ float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float
         return 0.0.xxx;
     float3 delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
                                    state.anchor, state.shadowReach, state.highlightReach,
-                                   state.decorrelation, timerSeconds);
+                                   state.decorrelation, timerSeconds, state.animationSpeed);
     return delta * saturate(presence);
 }
 

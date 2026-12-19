@@ -146,13 +146,16 @@ uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "used by both volumetric dust elements.\n"
         ""; > = 0;
 
-uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
+uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places dust in the camera-relative frustum.\n"
         "Motion-Anchored adds 2D screen-motion compensation; it is\n"
         "not true 3D World Space and requires fresh, valid Framework\n"
         "Motion Vectors. Invalid or missing vectors fall back to\n"
         "View Space. Screen Space keeps the field fixed to display\n"
         "coordinates.\n"
+        "Depth-Aware Hybrid blends view/display projection with depth,\n"
+        "trusted Framework motion, and live mouse movement. It is a\n"
+        "3D-like screen-space approximation, not true world space.\n"
         ""; > = 0;
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -224,7 +227,7 @@ uniform float EFX_Dust_Haze_Humidity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Du
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the 2D motion-vector compensation applied to the haze\n"
-        "noise field in Motion-Anchored mode. This is a screen-flow\n"
+        "noise field in Motion-Anchored and Depth-Aware Hybrid modes. Hybrid also uses\nmouse movement. This is a screen-flow\n"
         "approximation, not true 3D World Space anchoring. It requires\n"
         "fresh, valid Framework Motion Vectors; otherwise the field\n"
         "falls back to its current-frame View Space reconstruction.\n"
@@ -413,7 +416,7 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales the 2D screen-motion compensation applied to the mote\n"
-        "cell field in Motion-Anchored mode. This is an approximation,\n"
+        "cell field in Motion-Anchored and Depth-Aware Hybrid modes. Hybrid also\nuses mouse movement. This is an approximation,\n"
         "not true 3D World Space positioning. 1 applies the full\n"
         "estimated offset; 0 leaves the field in View Space. It has no\n"
         "effect in View Space or Screen Space, and requires fresh,\n"
@@ -788,6 +791,15 @@ uniform float EFX_Dust_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "enabled. Mix between monochrome grain and independent\n"
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
+
+uniform float EFX_Dust_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
 
 // ===========================================================================
 // 6. Depth Buffer (centralized EchelonFX depth system + local override)
@@ -1369,7 +1381,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Dust_OverrideGrain, EFX_Dust_Grain, EFX_Dust_GrainAmount, EFX_Dust_GrainSize,
                                                             EFX_Dust_GrainAnchor, EFX_Dust_GrainShadowReach, EFX_Dust_GrainHighlightReach,
-                                                            EFX_Dust_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Dust_GrainDecorrelation, EFX_Dust_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(
         EFX_Dust_OverrideDD, EFX_Dust_DebandMode, EFX_Dust_DebandStrength, EFX_Dust_DebandThreshold,
         EFX_Dust_DebandSampling, EFX_Dust_DitherMode, EFX_Dust_DitherStrength, EFX_Dust_OutputBitDepth,
@@ -1535,7 +1547,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
-    [flatten] if (positionSpace == 1 && (hazeEvalEnabled || moteEvalEnabled))
+    [flatten] if ((positionSpace == 1 || positionSpace == 3) && (hazeEvalEnabled || moteEvalEnabled))
     {
         motionSample = EFX_Motion_Sample(uv);
         motionValid = EFX_Motion_IsValid(motionSample)
@@ -1775,8 +1787,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // EFX_Spatial_MotionAnchorOffset calls on every iteration.
         if (positionSpace == 1)
         {
-            // Resolve motion compensation only for elements still marched at
-            // full resolution. Reduced haze already carries its own anchor.
+            // Motion-Anchored mode uses the established 2D flow compensation.
             if (hazeEvalEnabled)
                 hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
                                                       stepDepth, tanV, tanH,
@@ -1786,9 +1797,13 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Mote_CameraResponse);
         }
-        float3 hazePos = EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                                   marchDistance, hazeMotionOffset,
-                                                   tanV, tanH);
+        float3 hazePos = (positionSpace == 3)
+            ? EFX_Spatial_HybridMarchPosition(
+                uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                EFX_Dust_Haze_CameraResponse, tanV, tanH)
+            : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                        marchDistance, hazeMotionOffset,
+                                        tanV, tanH);
         // Uniform-coherent dedup (the resolved Positioning Space is a
         // per-draw constant): the shared EFX_Spatial_MarchPosition reads its
         // motionOffset argument only in Motion-Anchored mode (space 1) - in View Space
@@ -1801,7 +1816,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             ? EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
                                         marchDistance, moteMotionOffset,
                                         tanV, tanH) + moteAdvect
-            : hazePos + moteAdvect;
+            : (positionSpace == 3
+                ? EFX_Spatial_HybridMarchPosition(
+                    uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                    EFX_Dust_Mote_CameraResponse, tanV, tanH) + moteAdvect
+                : hazePos + moteAdvect);
 
         float hazeD = 0.0;
         float moteD = 0.0;

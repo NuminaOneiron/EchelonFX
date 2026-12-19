@@ -1266,6 +1266,15 @@ uniform float EFX_AL_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "enabled. Mix between monochrome grain and independent\n"
         "per-channel dye-layer grain."; > = 0.0;
 
+uniform float EFX_AL_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // ---------------------------------------------------------------------------
 // 6. Depth Buffer (centralized; the optical features are depth-independent by default)
 // ---------------------------------------------------------------------------
@@ -3840,7 +3849,7 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_AL_OverrideGrain, EFX_AL_Grain, EFX_AL_GrainAmount, EFX_AL_GrainSize,
                                                             EFX_AL_GrainAnchor, EFX_AL_GrainShadowReach, EFX_AL_GrainHighlightReach,
-                                                            EFX_AL_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_AL_GrainDecorrelation, EFX_AL_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     // Chromatic Aberration resolution (the effect is CA-capable). None
     // bypasses the displaced-source fetch. The fringe itself is computed at

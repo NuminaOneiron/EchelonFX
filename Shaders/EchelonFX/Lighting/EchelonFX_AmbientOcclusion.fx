@@ -577,6 +577,15 @@ uniform float EFX_AO_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_AO_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 uniform bool  EFX_AO_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
@@ -2910,7 +2919,7 @@ void EFX_AO_CompositeBody(float4 pos, float2 uv, out float4 compositeOut)
     float4 EFX_FW11 = 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_AO_OverrideGrain, EFX_AO_Grain, EFX_AO_GrainAmount, EFX_AO_GrainSize,
                                                             EFX_AO_GrainAnchor, EFX_AO_GrainShadowReach, EFX_AO_GrainHighlightReach,
-                                                            EFX_AO_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_AO_GrainDecorrelation, EFX_AO_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     if (!depthState.usable)
     {
         compositeOut = EFX_DebugOutput(src, src, src, debugMode, float3(1.0, 0.0, 1.0), uv, EFX_FWActive,

@@ -32,13 +32,14 @@ positioning-space controls.
 
 #pragma once
 #include "EchelonFX_RayTracing.fxh"
+#include "EchelonFX_CameraProjection.fxh"
 
 #ifndef EFX_RAYTRACING_SPATIAL_FXH_INCLUDED
 #define EFX_RAYTRACING_SPATIAL_FXH_INCLUDED
 
 //
 // The centralized positioning contract shared by every effect that places a
-// pattern or an anchor in the scene. It exposes three deliberately different
+// pattern or an anchor in the scene. It exposes four deliberately different
 // placement modes. IMPORTANT: this module does NOT implement true 3D World
 // Space. The current ReShade-facing camera interface provides UV, depth, FOV
 // and 2D screen motion, but not a view matrix, inverse view matrix or inverse
@@ -77,6 +78,14 @@ positioning-space controls.
 //      volumetric marches still retain their sample-depth axis for depth fades
 //      and other per-step responses.
 //
+//   3  Depth-Aware Hybrid (View / Screen / Motion / Mouse)
+//      Blends current view-space reconstruction with a display-fixed
+//      reconstruction according to receiver depth and march progress. Fresh,
+//      valid Framework motion vectors add a damped counter-shift; ReShade
+//      mouse movement adds a small response-scaled parallax cue. Invalid motion
+//      data removes only the optical-flow term. This is a 3D-like screen-space
+//      composition, not a recovered world-space coordinate transform.
+//
 // TRUE 3D WORLD-SPACE REQUIREMENT
 //
 //   A real world-space implementation must obtain a camera transform from the
@@ -97,7 +106,7 @@ positioning-space controls.
 //   composed motion trust verdict: EFX_Motion_IsValid(sample) AND
 //   EFX_Motion_Published(frameCount). Invalid or stale input returns zero
 //   compensation and therefore the same current-frame reconstruction as
-//   View Space. Selector values outside 0..2 also degrade to View Space.
+//   View Space. Selector values outside 0..3 also degrade to View Space.
 //
 // All arithmetic remains SM3-safe. This module is pure math over caller-owned
 // inputs; it does not fetch textures or infer camera pose.
@@ -208,6 +217,36 @@ float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,
     return pos;
 }
 
+// Depth-aware hybrid march position. The depth buffer controls the View/Screen
+// blend, trusted optical flow adds the shared motion-anchor correction, and
+// mouse movement contributes a transient parallax cue. Camera Movement
+// Response scales both dynamic terms; depth blending remains active while idle.
+float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
+                                       float marchDistance, float receiverDepth,
+                                       float2 motionUV, bool motionValid,
+                                       float response, float tanV, float tanH)
+{
+    const float3 viewPos = EFX_RT_ViewPos(uv, sampleDepth, tanV, tanH);
+    float3 screenPos = EFX_RT_ViewPos(uv, max(marchDistance, 0.01), tanV, tanH);
+    screenPos.z = sampleDepth;
+
+    const float depthWeight = EFX_CameraProjection_HybridDepthWeight(
+        receiverDepth, sampleDepth, marchDistance);
+    float3 hybridPos = lerp(viewPos, screenPos, depthWeight);
+
+    const float3 motionOffset = EFX_Spatial_MotionAnchorOffset(
+        motionUV, motionValid, sampleDepth, tanV, tanH, response);
+    const float2 mouseUV = EFX_CameraProjection_MouseMotionUV(response);
+    const float3 mouseOffset = float3(
+        -mouseUV.x * 2.0 * tanH * sampleDepth,
+         mouseUV.y * 2.0 * tanV * sampleDepth,
+         0.0);
+
+    hybridPos += motionOffset * (1.0 - depthWeight * 0.35)
+               + mouseOffset * (0.25 + depthWeight * 0.75);
+    return hybridPos;
+}
+
 // The screen-anchor mapping for DISCRETE positioners (Virtual Lights' per-
 // light anchors): resolves a base position (NDC-like X/Y, Z the normalized
 // depth plane) to its screen UV under the space selector. Screen Space maps
@@ -226,6 +265,18 @@ float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)
     const float lz = max(pos.z, 0.01);
     const float3 viewPos = float3(pos.x * tanH * lz, pos.y * tanV * lz, lz);
     return EFX_RT_ViewToUV(viewPos, tanV, tanH);
+}
+
+// Hybrid projection for discrete anchors (Virtual Lights). Receiver depth at
+// the anchor steers the same near-View / far-Screen blend as volumetric rays.
+float2 EFX_Spatial_HybridScreenAnchor(float3 pos, float receiverDepth,
+                                      float tanV, float tanH)
+{
+    const float2 viewUV = EFX_Spatial_ScreenAnchor(0, pos, tanV, tanH);
+    const float2 screenUV = EFX_Spatial_ScreenAnchor(2, pos, tanV, tanH);
+    const float depthWeight = EFX_CameraProjection_HybridDepthWeight(
+        receiverDepth, pos.z, max(pos.z, 1.0));
+    return lerp(viewUV, screenUV, depthWeight);
 }
 
 // The bounded accumulator step for texture-integrated Motion-Anchored
@@ -247,6 +298,17 @@ float2 EFX_Spatial_IntegrateMotionAnchor(float2 accumulated, float2 motionUV,
         accumulated = clamp(accumulated, float2(-2.0, -2.0), float2(2.0, 2.0));
     }
     return accumulated;
+}
+
+// Hybrid anchor integration composes trusted Framework flow with per-frame
+// mouse displacement and keeps the persistent UV offset within the same bounds.
+float2 EFX_Spatial_IntegrateHybridAnchor(float2 accumulated, float2 motionUV,
+                                         bool motionValid, float response)
+{
+    float2 result = EFX_Spatial_IntegrateMotionAnchor(
+        accumulated, motionUV, motionValid, response);
+    result += EFX_CameraProjection_MouseMotionUV(response);
+    return clamp(result, float2(-2.0, -2.0), float2(2.0, 2.0));
 }
 
 #endif // EFX_RAYTRACING_SPATIAL_FXH_INCLUDED

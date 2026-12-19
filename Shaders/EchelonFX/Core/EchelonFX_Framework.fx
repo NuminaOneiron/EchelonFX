@@ -232,6 +232,16 @@ uniform float EFX_Framework_GrainDecorrelation <
         "every implementation.\n"
         "";
 > = 0.0;
+uniform float EFX_Framework_GrainAnimationSpeed <
+    __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain";
+    ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01;
+    ui_tooltip =
+        "Controls flicker and shimmer for every grain implementation.\n"
+        "0 freezes the pattern completely; 1 is nominal; higher\n"
+        "values accelerate the animation.";
+> = 1.0;
 
 // ---------------------------------------------------------------------------
 // 5. Global Depth Buffer. The presence-detection toggle is intentionally the
@@ -1028,7 +1038,7 @@ float4 EFX_Framework_GrainPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
                                    EFX_Framework_GrainAmount, EFX_Framework_GrainSize,
                                    EFX_Framework_GrainAnchor, EFX_Framework_GrainShadowReach,
                                    EFX_Framework_GrainHighlightReach, EFX_Framework_GrainDecorrelation,
-                                   EFX_Framework_Timer * 0.001);
+                                   EFX_Framework_Timer * 0.001, EFX_Framework_GrainAnimationSpeed);
     return float4(src.rgb + delta, src.a);
 }
 

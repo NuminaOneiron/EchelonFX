@@ -780,6 +780,15 @@ uniform float EFX_SSR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_SSR_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // ===========================================================================
 // Depth Buffer group.
 // ===========================================================================
@@ -3665,7 +3674,7 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     float4 EFX_FW5 = ddNeedsFramework ? EFX_Kernel_Texel(5) : 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_SSR_OverrideGrain, EFX_SSR_Grain, EFX_SSR_GrainAmount, EFX_SSR_GrainSize,
                                                             EFX_SSR_GrainAnchor, EFX_SSR_GrainShadowReach, EFX_SSR_GrainHighlightReach,
-                                                            EFX_SSR_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_SSR_GrainDecorrelation, EFX_SSR_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSR_OverrideDD, EFX_SSR_DebandMode, EFX_SSR_DebandStrength, EFX_SSR_DebandThreshold, EFX_SSR_DebandSampling, EFX_SSR_DitherMode, EFX_SSR_DitherStrength, EFX_SSR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     float4 stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     if (debugMode == 6) return float4(stored.rgb, 1.0);

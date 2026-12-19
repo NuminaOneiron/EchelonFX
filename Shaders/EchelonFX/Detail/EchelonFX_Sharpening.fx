@@ -415,6 +415,15 @@ uniform float EFX_Sharp_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1
         "";
 > = 0.0;
 
+uniform float EFX_Sharp_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 // Depth Buffer group (Override toggle first; inherits the framework globals while OFF).
 // Per-effect runtime source uniforms (the suite-wide frame-sources contract:
 // each effect declares its own hidden source uniforms - ReShade merges nothing;
@@ -602,7 +611,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float4 EFX_FW11 = EFX_Sharp_OverrideGrain ? EFX_Kernel_Texel(11) : 0.0.xxxx;
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Sharp_OverrideGrain, EFX_Sharp_Grain, EFX_Sharp_GrainAmount, EFX_Sharp_GrainSize,
                                                             EFX_Sharp_GrainAnchor, EFX_Sharp_GrainShadowReach, EFX_Sharp_GrainHighlightReach,
-                                                            EFX_Sharp_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Sharp_GrainDecorrelation, EFX_Sharp_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Sharp_OverrideDD, EFX_Sharp_DebandMode, EFX_Sharp_DebandStrength, EFX_Sharp_DebandThreshold, EFX_Sharp_DebandSampling, EFX_Sharp_DitherMode, EFX_Sharp_DitherStrength, EFX_Sharp_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
     // Strength-0 exact-identity bypass (the shared Detail contract - Clarity's
     // form, now held by every Detail effect): at Strength 0 the response is

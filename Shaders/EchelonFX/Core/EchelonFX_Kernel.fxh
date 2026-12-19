@@ -762,11 +762,12 @@ struct EFX_GrainState
     float shadowReach;     // resolved Grain Shadow Reach
     float highlightReach;  // resolved Grain Highlight Reach
     float decorrelation;   // resolved Grain Color Decorrelation in [0,1]
+    float animationSpeed;  // Local override speed in [0,4].
 };
 
 EFX_GrainState EFX_Kernel_GrainState(bool overrideGrain, int localImplementation, float localAmount,
                                      float localSize, float localAnchor, float localShadowReach,
-                                     float localHighlightReach, float localDecorrelation,
+                                     float localHighlightReach, float localDecorrelation, float localAnimationSpeed,
                                      bool frameworkActive, float4 texel10, float4 texel11)
 {
     EFX_GrainState state;
@@ -779,6 +780,7 @@ EFX_GrainState EFX_Kernel_GrainState(bool overrideGrain, int localImplementation
     state.shadowReach     = EFX_Kernel_PickF(overrideGrain, localShadowReach, frameworkActive, texel11.y, EFX_KERNEL_GRAIN_SHADOW_REACH);
     state.highlightReach  = EFX_Kernel_PickF(overrideGrain, localHighlightReach, frameworkActive, texel11.z, EFX_KERNEL_GRAIN_HIGHLIGHT_REACH);
     state.decorrelation   = EFX_Kernel_PickF(overrideGrain, localDecorrelation, frameworkActive, texel11.w, EFX_KERNEL_GRAIN_DECORRELATION);
+    state.animationSpeed  = clamp(localAnimationSpeed, 0.0, 4.0);
     return state;
 }
 

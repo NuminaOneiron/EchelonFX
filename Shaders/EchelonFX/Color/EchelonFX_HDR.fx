@@ -369,6 +369,15 @@ uniform float EFX_HDR_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_HDR_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 uniform bool EFX_HDR_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
@@ -1326,7 +1335,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_HDR_OverrideGrain, EFX_HDR_Grain, EFX_HDR_GrainAmount, EFX_HDR_GrainSize,
                                                             EFX_HDR_GrainAnchor, EFX_HDR_GrainShadowReach, EFX_HDR_GrainHighlightReach,
-                                                            EFX_HDR_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_HDR_GrainDecorrelation, EFX_HDR_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
 
     // 1. Exposure stage. The adapted state feeds auto exposure, the guided
     //    scene mean and the auto-exposure debug view; skip the fetch when

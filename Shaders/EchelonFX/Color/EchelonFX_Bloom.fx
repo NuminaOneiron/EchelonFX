@@ -307,6 +307,15 @@ uniform float EFX_Bloom_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_category
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_Bloom_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 uniform bool  EFX_Bloom_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
@@ -832,7 +841,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
     float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Bloom_OverrideGrain, EFX_Bloom_Grain, EFX_Bloom_GrainAmount, EFX_Bloom_GrainSize,
                                                             EFX_Bloom_GrainAnchor, EFX_Bloom_GrainShadowReach, EFX_Bloom_GrainHighlightReach,
-                                                            EFX_Bloom_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Bloom_GrainDecorrelation, EFX_Bloom_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Bloom_OverrideDD, EFX_Bloom_DebandMode, EFX_Bloom_DebandStrength, EFX_Bloom_DebandThreshold, EFX_Bloom_DebandSampling, EFX_Bloom_DitherMode, EFX_Bloom_DitherStrength, EFX_Bloom_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
 
     // Pass-through fast path: with the master Strength or Intensity at zero

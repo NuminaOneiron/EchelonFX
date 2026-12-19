@@ -315,6 +315,15 @@ uniform float EFX_Diffusion_GrainDecorrelation < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "per-channel dye-layer grain.\n"
         ""; > = 0.0;
 
+uniform float EFX_Diffusion_GrainAnimationSpeed < __UNIFORM_SLIDER_FLOAT1
+    ui_category = "Film Grain"; ui_label = "Grain Animation Speed";
+    ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
+        "LOCAL override of the Framework Grain Animation Speed.\n"
+        "0 freezes the selected pattern; 1 is nominal; higher values\n"
+        "accelerate its flicker or shimmer. Used only while Override\n"
+        "Film Grain is enabled.";
+> = 1.0;
+
 uniform bool  EFX_Diffusion_OverrideDepth < ui_category = "Depth Buffer"; ui_category_toggle = 1; ui_label = "Override Depth Buffer"; ui_tooltip =
         "When enabled, this effect uses its local Depth Range\n"
         "settings. Otherwise, it follows the Framework depth\n"
@@ -574,7 +583,7 @@ float4 EFX_Diffusion_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     float4 EFX_FW11 = grainNeeded ? EFX_Kernel_Texel(11) : float4(0.0, 0.0, 0.0, 0.0);
     const EFX_GrainState grainState = EFX_Kernel_GrainState(EFX_Diffusion_OverrideGrain, EFX_Diffusion_Grain, EFX_Diffusion_GrainAmount, EFX_Diffusion_GrainSize,
                                                             EFX_Diffusion_GrainAnchor, EFX_Diffusion_GrainShadowReach, EFX_Diffusion_GrainHighlightReach,
-                                                            EFX_Diffusion_GrainDecorrelation, EFX_FWActive, EFX_FW10, EFX_FW11);
+                                                            EFX_Diffusion_GrainDecorrelation, EFX_Diffusion_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_Diffusion_OverrideDD, EFX_Diffusion_DebandMode, EFX_Diffusion_DebandStrength, EFX_Diffusion_DebandThreshold, EFX_Diffusion_DebandSampling, EFX_Diffusion_DitherMode, EFX_Diffusion_DitherStrength, EFX_Diffusion_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
 
     // Pass-through fast path: with the master Strength or Intensity at zero

@@ -33,6 +33,32 @@ void EFX_CameraProjection_TangentPair(
     }
 }
 
+ 
+ // Per-frame mouse movement, in screen pixels. ReShade supplies the cursor
+ // delta directly, so detecting motion needs no persistent texture or state.
+ uniform float2 EFX_CameraProjection_MouseDelta < source = "mousedelta"; hidden = true; >;
+ 
+ // Convert cursor movement into a response-scaled UV displacement. Ignore
+ // tiny input jitter so idle pointers produce an exact zero offset.
+ float2 EFX_CameraProjection_MouseMotionUV(float response)
+ {
+     const float movementPixels = length(EFX_CameraProjection_MouseDelta);
+     const float movementGate = smoothstep(0.05, 1.0, movementPixels);
+     return EFX_CameraProjection_MouseDelta * ReShade::PixelSize
+          * movementGate * saturate(response);
+ }
+ 
+ // Blend weight for the hybrid positioning mode. Near receivers preserve
+ // view-space parallax; increasing scene depth and march progress blend toward
+ // a display-fixed footprint. Depth inputs use normalized EchelonFX depth.
+ float EFX_CameraProjection_HybridDepthWeight(float receiverDepth,
+                                               float sampleDepth,
+                                               float marchReach)
+ {
+     const float rayProgress = saturate(max(sampleDepth, 0.0) / max(marchReach, 0.01));
+     const float depthSignal = saturate(saturate(receiverDepth) * 0.65 + rayProgress * 0.35);
+     return smoothstep(0.12, 0.88, depthSignal);
+ }
 
 // Project a circular receiver-tangent sampling disc into screen space.
 // The unit receiver normal is supplied by the shared position reconstruction;
