@@ -2185,8 +2185,9 @@ def validate(root: Path) -> dict[str, Any]:
 
     grain_path = group / "Core" / "EchelonFX_FilmGrain.fxh"
     grain_source = grain_path.read_text(encoding="utf-8") if grain_path.is_file() else ""
-    check("pow(max(noise, 0.0), 2.2)" in grain_source,
-          "energy-conservative Film Grain must explicitly clamp its pow base to the non-negative hash-noise domain")
+    check("pow(max(hashA, 0.0), 2.2)" in grain_source
+          and "pow(max(hashB, 0.0), 2.2)" in grain_source,
+          "energy-conservative Film Grain must clamp each independently shaped hash sample before gamma conversion")
     ao_path = group / "Lighting" / "EchelonFX_AmbientOcclusion.fx"
     ao_source = ao_path.read_text(encoding="utf-8") if ao_path.is_file() else ""
     check("rcp(max(sectorBit, EFX_EPSILON))" in ao_source,

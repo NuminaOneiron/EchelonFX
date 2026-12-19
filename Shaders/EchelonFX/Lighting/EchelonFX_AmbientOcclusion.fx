@@ -216,7 +216,7 @@ uniform int EFX_AO_Quality < ui_category = "Ambient Occlusion"; ui_label = "Qual
         "increase sample density or filter detail where supported,\n"
         "at higher GPU cost. Global follows Framework Quality.\n"
         ""; > = 1;
-uniform int EFX_AO_Resolution < ui_category = "Ambient Occlusion"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
+uniform int EFX_AO_Resolution < ui_category = "Resolution"; ui_label = "Resolution"; ui_type = "combo"; ui_items = "Full\0Half\0Quarter\0Global\0"; ui_tooltip =
         "Resolution of the AO estimator. Half uses half width and\n"
         "height; Quarter uses one-quarter width and height.\n"
         "Depth-guided reconstruction restores AO and bent normals\n"
@@ -3389,7 +3389,7 @@ technique EchelonFX_AmbientOcclusion <
         "Temporal ray-marched modes also need fresh Framework\n"
         "motion vectors. Screen-space methods cannot see hidden\n"
         "or off-screen geometry.";
-    ui_category_order = "Ambient Occlusion\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
+    ui_category_order = "Ambient Occlusion\0Resolution\0Shadow Casting\0Blending\0Film Grain\0Depth Buffer\0Ray Tracing\0Adaptive Sampling\0Motion Vectors\0Debanding & Dithering\0Debug\0";
 >
 {
     pass AOHiZGenMip0   { VertexShader = PostProcessVS; PixelShader = EFX_AO_GenerateHiZMip0PS; RenderTarget0 = EchelonFX_HiZMip0; RenderTarget1 = EFX_AO_SmoothedNormals; }

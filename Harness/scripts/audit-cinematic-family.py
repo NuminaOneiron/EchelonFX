@@ -11,6 +11,7 @@ rendered-image harness. It does not claim shader compilation or visual parity.
 from __future__ import annotations
 
 import argparse
+import math
 import json
 import re
 import sys
