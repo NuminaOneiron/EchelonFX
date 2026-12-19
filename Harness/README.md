@@ -38,6 +38,8 @@ Edit only `sandbox/working/<run>/` between runs. Use `--run-id` to reuse a sandb
 ## EchelonFX checks
 
 ```sh
+python3 Harness/scripts/audit-echelonfx-ui.py --self-test
+python3 Harness/scripts/audit-echelonfx-ui.py --root .
 python3 Harness/scripts/echelonfx_validate.py --self-test
 python3 Harness/scripts/audit-lighting-family.py --self-test
 python3 Harness/scripts/audit-lighting-family.py
@@ -51,7 +53,7 @@ harness stress EchelonFX
 harness benchmark EchelonFX
 ```
 
-EchelonFX validation checks source/UI contracts, catalog freshness and declared texture budgets. The Lighting-family audit pins the lighting pass graphs, implementation/quality ordering, Framework override scope, USRR control publication, per-consumer contribution/normal/history contracts, and resource formats/lifetimes. It also guards against reusing region-local post-process contributions outside their intended scope. It also checks AO smoothed-normal endpoint coordinates, GI's lazy scene-openness probe and no-op-aware local post-process eligibility for USRR. The Cinematic-family audit pins the four cinematic technique graphs, UI/control coverage, shared Framework quality contract, implementation quality tiers, regional override scope, Adaptive Lens ambient-dirt early-outs, temporal reuse and resource lifetimes. Run both audit scripts directly with Python as shown above; the shell and PowerShell local CI runners execute both audits automatically. Resource audits are static estimates, not VRAM profilers.
+The unified EchelonFX UI audit reads the 21-effect contract in `Harness/config/echelonfx-ui-contracts.json` and verifies the live uniform declarations against their published category order, subgroup order, selected primary-control order and selector metadata. It is the single layout snapshot; intentional UI changes must update the manifest and source together. It also enforces the Virtual Lights contract that Shaft Intensity is the only per-light shaft activation control. EchelonFX validation checks deeper source/catalog contracts, implementation behavior and declared texture budgets. The Lighting-family audit pins lighting pass graphs, Framework override scope, USRR control publication, per-consumer contribution/normal/history contracts and resource lifetimes. The Cinematic-family audit pins cinematic technique graphs, implementation quality tiers, regional override scope, Adaptive Lens early-outs, temporal reuse and resource lifetimes. The source-specific audits complement rather than replace compiler, permutation, resource, regression and repository-wide hygiene checks. The shell and PowerShell local CI runners execute the UI, family, source and resource audits automatically. Resource audits are static estimates, not VRAM profilers.
 
 ### USRR scope
 
