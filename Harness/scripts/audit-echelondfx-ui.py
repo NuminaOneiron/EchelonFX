@@ -215,13 +215,16 @@ def _group_data(declarations: list[dict[str, Any]]) -> tuple[list[str], list[tup
     primary: dict[str, list[str]] = {}
     sections: dict[str, list[tuple[str, list[str]]]] = {}
     active_section: dict[str, int | None] = {}
+    last_category: str | None = None
 
     for declaration in declarations:
         category = declaration["category"]
         if not category or declaration["hidden"]:
             continue
-        if category not in primary:
+        if category != last_category:
             ordered_categories.append(category)
+            last_category = category
+        if category not in primary:
             primary[category] = []
             sections[category] = []
             active_section[category] = None
