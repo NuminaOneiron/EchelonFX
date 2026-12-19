@@ -405,7 +405,13 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
         if gate not in source:
             issues.append(f"{relative_path}: coarse shaft gate for light {slot} must require parent enable, light intensity and Shaft Intensity")
 
-    if "if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0) return 0.0.xxx;" not in source:
+    shaft_source = re.sub(r"\s+", " ", _strip_comments(source))
+    if re.search(
+        r"if\s*\(\s*!enable\s*\|\|\s*intensity\s*<=\s*0\.0\s*"
+        r"\|\|\s*shaftsIntensity\s*<=\s*0\.0\s*\)\s*"
+        r"return\s+0\.0\.xxx\s*;",
+        shaft_source,
+    ) is None:
         issues.append(f"{relative_path}: shaft source gathering must early-out when Shaft Intensity is zero")
     if "const bool shaftsActive = shaftsIntensity > 0.0;" not in source:
         issues.append(f"{relative_path}: Shaft Intensity must be the sole per-light shaft activation condition")
@@ -458,6 +464,36 @@ def _self_test() -> int:
     issues, _, _ = _audit_source(empty_group, contract, "SelfTest.fx")
     if not any("subgroup header order differs" in issue for issue in issues):
         print("self-test failed: subgroup drift was not detected", file=sys.stderr)
+        return 1
+
+    shaft_sample = r'''
+        uniform float EFX_VL_Light1ShaftsIntensity < ui_min = 0.0; > = 0.0;
+        uniform float EFX_VL_Light2ShaftsIntensity < ui_min = 0.0; > = 0.0;
+        uniform float EFX_VL_Light3ShaftsIntensity < ui_min = 0.0; > = 0.0;
+        bool EFX_VL_Light1Enable = true, EFX_VL_Light2Enable = true, EFX_VL_Light3Enable = true;
+        float EFX_VL_Light1Intensity = 1.0, EFX_VL_Light2Intensity = 1.0, EFX_VL_Light3Intensity = 1.0;
+        bool EFX_VL_CoarseShaftsAllowed() {
+            return (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
+                || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
+                || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
+        }
+        float3 EFX_VL_SampleShaftSourceForLight(bool enable, float intensity, float shaftsIntensity) {
+            if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
+                return 0.0.xxx;
+            return 1.0.xxx;
+        }
+        void EFX_VL_EvaluateLight(float shaftsIntensity) {
+            const bool shaftsActive = shaftsIntensity > 0.0;
+        }
+    '''
+    shaft_issues = _audit_virtual_light_shafts(shaft_sample, "VirtualLightsSelfTest.fx")
+    if shaft_issues:
+        print(f"self-test failed: line-wrapped Shaft Intensity gate: {shaft_issues}", file=sys.stderr)
+        return 1
+    separate_toggle = shaft_sample + '\nuniform bool EFX_VL_Light1ShaftsEnable < ui_label = "Enable Light Shafts"; > = false;'
+    if not any("separate per-light shaft-enable toggle" in issue
+               for issue in _audit_virtual_light_shafts(separate_toggle, "VirtualLightsSelfTest.fx")):
+        print("self-test failed: independent shaft-enable regression was not detected", file=sys.stderr)
         return 1
 
     print("EchelonFX UI audit self-test: PASS (parser, metadata, ordering and regression checks)")

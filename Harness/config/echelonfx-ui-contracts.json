@@ -2104,6 +2104,8 @@
                 "Max Distance",
                 "Extinction",
                 "Humidity",
+                "Plume Strength",
+                "Smoke Billows",
                 "Camera Movement Response"
               ]
             },
@@ -2175,6 +2177,8 @@
                 "Threshold",
                 "Radius Min",
                 "Radius Variation",
+                "Organic Clumping",
+                "Particle Softness",
                 "Extinction",
                 "Humidity"
               ]

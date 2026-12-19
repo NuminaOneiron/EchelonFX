@@ -1337,30 +1337,47 @@ def validate(root: Path) -> dict[str, Any]:
     framework_policy = next((entry for entry in resources
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_policy_notes = framework_policy.get("notes", "") if isinstance(framework_policy, dict) else ""
-    check("shared 15x1 RGBA16F control texture" in framework_policy_notes
-          and "shared 13x1 RGBA16F control texture" not in framework_policy_notes
-          and "shared 10x1 RGBA16F control texture" not in framework_policy_notes
-          and "shared 12x1 RGBA16F control texture" not in framework_policy_notes
-          and "EFX_Framework_Resolution" in framework_policy_notes
-          and "texel 8.y" in framework_policy_notes,
-          "Framework resource-policy notes must describe the 15x1 layout and the new texel 8.y Resolution publication")
     framework_effect = next((entry for entry in effects
                              if isinstance(entry, dict) and entry.get("id") == "EchelonFX_Framework"), {})
     framework_effect_notes = framework_effect.get("notes", "") if isinstance(framework_effect, dict) else ""
     motion_group_contract = catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("motionVectorsGroup", {})
     framework_control_resource = next((item for item in framework_policy.get("textures", [])
                                         if isinstance(item, dict) and item.get("name") == "EchelonFX_FrameworkControls"), {})
+    framework_source_path = group / "Core" / "EchelonFX_Framework.fx"
+    kernel_source_path = group / "Core" / "EchelonFX_Kernel.fxh"
+    framework_source = framework_source_path.read_text(encoding="utf-8") if framework_source_path.is_file() else ""
+    kernel_source = kernel_source_path.read_text(encoding="utf-8") if kernel_source_path.is_file() else ""
+    live_framework_order = _category_order(framework_source)
+    motion_index = live_framework_order.index("Motion Vectors") if "Motion Vectors" in live_framework_order else -1
+    ordinal = motion_index + 1
+    ordinal_suffix = "th" if 10 <= ordinal % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(ordinal % 10, "th")
+    position_note = (
+        f"{ordinal}{ordinal_suffix} framework group (between "
+        f"{live_framework_order[motion_index - 1]} and {live_framework_order[motion_index + 1]})"
+        if 0 < motion_index < len(live_framework_order) - 1 else ""
+    )
+    framework_texture_decl = re.search(
+        r"texture\s+EchelonFX_FrameworkControls\b[\s\S]*?Width\s*=\s*15\s*;\s*"
+        r"Height\s*=\s*1\s*;\s*Format\s*=\s*RGBA16F\s*;",
+        strip_source_comments(kernel_source), re.S)
+    check("shared 15x1 RGBA16F control texture" in framework_policy_notes
+          and "EFX_Framework_Resolution" in framework_policy_notes
+          and "texel 8.y" in framework_policy_notes
+          and framework_control_resource.get("width") == 15
+          and framework_control_resource.get("height") == 1
+          and framework_control_resource.get("format") == "RGBA16F",
+          "Framework resource policy must describe the live 15x1 RGBA16F control texture and texel 8.y Resolution publication")
     check("15x1 RGBA16F control texture" in framework_effect_notes
-          and "13x1 RGBA16F control texture" not in framework_effect_notes
-          and "12x1 RGBA16F control texture" not in framework_effect_notes
-          and "thirteen pixels" not in framework_effect_notes.lower()
           and "EFX_Framework_Resolution" in framework_effect_notes
           and "texel 8.y" in framework_effect_notes
+          and framework_texture_decl is not None
           and "15x1 texture dimensions are unchanged" in motion_group_contract.get("controlTexel", "")
           and "texel 8.y" in motion_group_contract.get("controlTexel", "")
-          and motion_group_contract.get("position") == "eighth framework group (between Adaptive Sampling and Radiance Reservoir)"
+          and motion_group_contract.get("position") == position_note
           and "texel 8.y" in framework_control_resource.get("notes", ""),
-          "effect-catalog and resource-policy Framework metadata must describe the unchanged 15x1 dimensions, texel 8.y Resolution field, and updated group order")
+          "Framework catalog metadata, source declaration and resource policy must agree on the control texture, live group position and Resolution channel")
+    check(live_framework_order == catalog.get("sharedContracts", {}).get("frameworkControlContract", {}).get("frameworkGroupOrder"),
+          "Framework catalog group order must match live ui_category_order")
     dither_contract = catalog.get("sharedContracts", {}).get("debandDitherContract", {}).get("ditheringModeSemantics", {})
     blue_noise_semantics = dither_contract.get("Blue Noise", "")
     check("blue-noise-inspired" in blue_noise_semantics
@@ -3782,12 +3799,16 @@ def validate(root: Path) -> dict[str, Any]:
                   and "Motion-Anchored (2D Approximation)" in src
                   and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
                   and "EFX_Fog_BoundaryIrregularity" in src
-                  and len(fog_position_tooltip.splitlines()) <= 8
-                  and "not true 3D World Space" in fog_position_tooltip_flat
-                  and "fresh Framework Motion Vectors" in fog_position_tooltip_flat
-                  and "falls back to View Space" in fog_position_tooltip_flat
-                  and "Screen Space fixes the field" in fog_position_tooltip_flat,
-                  f"{eid}: Motion-Anchored fog must use fresh Framework motion, document its 2D limitation and fallback, and keep the tooltip concise")
+                  and "normal is reconstructed from the selected ReShade depth buffer" in fog_position_tooltip_flat
+                  and "not true world-space camera tracking" in fog_position_tooltip_flat
+                  and "falls back to the screen-plane mouse response" in fog_position_tooltip_flat
+                  and len(fog_position_tooltip.splitlines()) <= 16
+                  and all(len(line) <= 76 for line in fog_position_tooltip.splitlines()),
+                  f"{eid}: Positioning Space must document the depth-derived normal, cursor-plane fallback and screen-space limitation")
+            check("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in src
+                  and "EFX_Fog_CameraResponse > 0.0" in src
+                  and "EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH" in src,
+                  f"{eid}: depth-normal cursor parallax must be gated by Camera Movement Response and passed into the shared hybrid projection")
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src
                   and "rtLightingStrength > 0.0 || debugMode == 13" in src
@@ -3804,12 +3825,54 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Spatial_MotionAnchorOffset" in src
                   and "positionSpace == 1" in src
                   and "Motion-Anchored (2D Approximation)" in src
-                  and len(dust_position_tooltip.splitlines()) <= 9
+                  and len(dust_position_tooltip.splitlines()) <= 16
                   and "not true 3D World Space" in dust_position_tooltip_flat
                   and "fresh, valid Framework Motion Vectors" in dust_position_tooltip_flat
                   and "fall back to View Space" in dust_position_tooltip_flat
-                  and "fixed to display coordinates" in dust_position_tooltip_flat,
-                  f"{eid}: Motion-Anchored dust must use trusted Framework motion and clearly document its 2D limitation and fallback")
+                  and "fixed to display coordinates" in dust_position_tooltip_flat
+                  and "normal is reconstructed from ReShade's selected depth buffer" in dust_position_tooltip_flat
+                  and "not true world-space tracking" in dust_position_tooltip_flat,
+                  f"{eid}: Positioning Space must document motion fallback, depth-derived surface normals and the screen-space limitation")
+            check("const bool hybridMouseNeeded = positionSpace == 3" in src
+                  and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in src
+                  and "EFX_Dust_Haze_CameraResponse > 0.0" in src
+                  and "EFX_Dust_Mote_CameraResponse > 0.0" in src
+                  and src.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
+                  and src.count("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)") == 1,
+                  f"{eid}: one cursor/depth/normal solve must be shared by both volume marches and gated by their Camera Movement Response controls")
+            new_controls = {
+                "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
+                "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
+                "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
+                "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
+            }
+            for control_name, (category, label) in new_controls.items():
+                declaration = uniforms.get(control_name)
+                check(declaration is not None
+                      and metadata_string(declaration[0], "ui_category") == category
+                      and metadata_string(declaration[0], "ui_label") == label
+                      and metadata_number(declaration[0], "ui_min") == 0.0
+                      and metadata_number(declaration[0], "ui_max") == 1.0
+                      and metadata_number(declaration[0], "ui_step") == 0.01
+                      and declaration[1] == "0.0",
+                      f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
+            haze_density_start = code.find("float EFX_Dust_HazeDensity(")
+            haze_density_body = braced_body(code, haze_density_start) if haze_density_start >= 0 else ""
+            mote_density_start = code.find("float EFX_Dust_MoteDensity(")
+            mote_density_body = braced_body(code, mote_density_start) if mote_density_start >= 0 else ""
+            check("if (EFX_Dust_Haze_PlumeStrength > 0.0)" in haze_density_body
+                  and "EFX_VCore_DomainWarp(" in haze_density_body
+                  and "plumeDomain" in haze_density_body
+                  and "if (EFX_Dust_Haze_SmokeBillows > 0.0)" in haze_density_body
+                  and "billowDomain" in haze_density_body
+                  and "EFX_VCore_FBM(billowDomain)" in haze_density_body,
+                  f"{eid}: plume and billow fields must be separate optional, warped 3D density paths")
+            check("if (EFX_Dust_Mote_OrganicClumping > 0.0)" in mote_density_body
+                  and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
+                  and "particleSoftness > 0.0" in mote_density_body
+                  and ": falloff * falloff" in mote_density_body
+                  and "sqrt(spriteCoverage)" in code,
+                  f"{eid}: clumping/softness must be explicitly gated while the zero-softness radial/sprite profile remains intact")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
                                     if title == "Dust Haze : Structure"), [])
