@@ -1038,7 +1038,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     ssr_source = sources.get("EchelonFX_Reflections", "")
     vl_source = sources.get("EchelonFX_VirtualLights", "")
     ssr_projection = re.sub(
-        r"\\s+", " ", shader_function_body(ssr_source, "EFX_SSR_CameraTangentPair"))
+        r"\s+", " ", shader_function_body(ssr_source, "EFX_SSR_CameraTangentPair"))
     check(
         "float frameworkFov" in ssr_projection
         and "EFX_Kernel_Texel(7)" not in ssr_projection,
@@ -1049,7 +1049,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ("Reflections composite", "EFX_SSR_CompositeBody"),
     ):
         body = re.sub(
-            r"\\s+", " ", shader_function_body(ssr_source, function_name))
+            r"\s+", " ", shader_function_body(ssr_source, function_name))
         check(
             "EFX_FWActive && EFX_SSR_FOVSource == 0" in body
             and "EFX_FW7Fov" in body
@@ -1062,7 +1062,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         ("Virtual Lights shaft estimate", "EFX_VL_ShaftEstimatePS", "frameworkActive"),
     ):
         body = re.sub(
-            r"\\s+", " ", shader_function_body(vl_source, function_name))
+            r"\s+", " ", shader_function_body(vl_source, function_name))
         check(
             f"{active_name} && EFX_VL_FOVSource == 0" in body
             and "fw7Fov" in body
