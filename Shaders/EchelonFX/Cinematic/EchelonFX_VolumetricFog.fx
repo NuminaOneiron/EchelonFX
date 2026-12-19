@@ -157,9 +157,14 @@ uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "
         "not true 3D World Space; it requires fresh Framework Motion\n"
         "Vectors and falls back to View Space when they are invalid.\n"
         "Screen Space fixes the field to display coordinates.\n"
-        "Depth-Aware Hybrid blends view/display projection by depth,\n"
-        "trusted Framework motion, and mouse movement. It is a\n"
-        "3D-like screen-space approximation, not world space.\n"
+        "Depth-Aware Hybrid blends view/display projection by depth.\n"
+        "Fresh Framework motion adds scene-flow compensation. Mouse\n"
+        "movement intersects the cursor ray with a depth-derived\n"
+        "surface tangent plane, using a normal reconstructed from\n"
+        "the selected ReShade depth buffer. This adds orientation-\n"
+        "aware parallax; it remains a 3D-like screen-space estimate,\n"
+        "not true world-space camera tracking. Invalid depth falls\n"
+        "back to the screen-plane mouse response.\n"
         ""; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -185,12 +190,14 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         ""; > = 0;
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the 2D motion-vector compensation applied to the\n"
-        "fog's noise fields in Motion-Anchored mode and scales mouse parallax in\nDepth-Aware Hybrid mode. This is a\n"
-        "screen-flow approximation, not true 3D World Space\n"
-        "anchoring. It requires fresh, valid Framework Motion\n"
-        "Vectors and an active consumer: Fog Motion with Motion\n"
-        "Strength above 0, or Organic Boundaries.\n"
+        "Scales Motion-Anchored flow compensation and the Depth-Aware\n"
+        "Hybrid cursor parallax. In Hybrid mode, the cursor ray is\n"
+        "intersected with a local plane whose normal is reconstructed\n"
+        "from ReShade depth; the resulting tangent displacement is\n"
+        "scaled by each sample's depth. This is still a screen-space\n"
+        "approximation, not a world-space camera transform. Motion\n"
+        "compensation requires fresh Framework vectors and an active\n"
+        "wind or organic-boundary consumer. 0 disables both offsets.\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
@@ -1060,6 +1067,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 3) ? EFX_Fog_PositionSpace : 0;
     float tanV, tanH;
     EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
+    // Resolve the mouse/depth/normal intersection once per receiver pixel,
+    // never per volumetric noise evaluation. A zero response is an exact
+    // no-cursor-work path; idle cursor input also exits inside the helper.
+    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
+    if (positionSpace == 3 && EFX_Fog_CameraResponse > 0.0)
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
     // The noise phase base: View Space (the default) anchors to the scene
     // depth through the shared EFX_VCore_DepthAnchoredPhase core (the depth *
     // 5.0 contract, bit-identical to the default behavior); Screen Space
@@ -1096,7 +1109,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         {
             noiseLateral = EFX_Spatial_HybridMarchPosition(
                 uv, fogDepth, 1.0, fogDepth, motionUV, motionValid,
-                EFX_Fog_CameraResponse, tanV, tanH).xy;
+                EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth,
+                tanV, tanH).xy;
         }
         else
         {

@@ -279,9 +279,13 @@ uniform int EFX_VL_Light1PositioningHeader <
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
-        "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
+        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
+        "combines depth blending and fresh Framework motion with cursor\n"
+        "parallax: the moved cursor ray intersects a local surface plane\n"
+        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
+        "This adds depth- and orientation-aware response, but remains a\n"
+        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -296,12 +300,13 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent motion and mouse parallax offset.\n"
-        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
-        "also reacts to live mouse movement. Both require this light to\n"
-        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
-        "Motion Vectors. This reduces screen drift; it does not create\n"
-        "a true 3D World Space position."; > = 1.0;
+        "Scales this light's persistent Framework-motion offset and its\n"
+        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
+        "with a local depth-derived surface plane; the resulting tangent\n"
+        "displacement is projected to this light's depth. This is a\n"
+        "screen-space approximation, not a world-space camera transform.\n"
+        "The light must be enabled with nonzero Intensity; motion requires\n"
+        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -672,9 +677,13 @@ uniform int EFX_VL_Light2PositioningHeader <
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
-        "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
+        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
+        "combines depth blending and fresh Framework motion with cursor\n"
+        "parallax: the moved cursor ray intersects a local surface plane\n"
+        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
+        "This adds depth- and orientation-aware response, but remains a\n"
+        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -689,12 +698,13 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent motion and mouse parallax offset.\n"
-        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
-        "also reacts to live mouse movement. Both require this light to\n"
-        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
-        "Motion Vectors. This reduces screen drift; it does not create\n"
-        "a true 3D World Space position."; > = 1.0;
+        "Scales this light's persistent Framework-motion offset and its\n"
+        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
+        "with a local depth-derived surface plane; the resulting tangent\n"
+        "displacement is projected to this light's depth. This is a\n"
+        "screen-space approximation, not a world-space camera transform.\n"
+        "The light must be enabled with nonzero Intensity; motion requires\n"
+        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1069,9 +1079,13 @@ uniform int EFX_VL_Light3PositioningHeader <
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
         "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds a persistent 2D motion offset; it reduces\n"
-        "drift but is not true 3D world positioning. Screen Space stays\n"
-        "fixed to the display. Depth-Aware Hybrid combines depth-aware\n"        "projection, fresh Framework motion and mouse movement."; > = 0;
+        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
+        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
+        "combines depth blending and fresh Framework motion with cursor\n"
+        "parallax: the moved cursor ray intersects a local surface plane\n"
+        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
+        "This adds depth- and orientation-aware response, but remains a\n"
+        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1086,12 +1100,13 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent motion and mouse parallax offset.\n"
-        "Used in Motion-Anchored and Depth-Aware Hybrid modes; the hybrid\n"
-        "also reacts to live mouse movement. Both require this light to\n"
-        "be enabled with nonzero Intensity plus fresh, valid Framework\n"
-        "Motion Vectors. This reduces screen drift; it does not create\n"
-        "a true 3D World Space position."; > = 1.0;
+        "Scales this light's persistent Framework-motion offset and its\n"
+        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
+        "with a local depth-derived surface plane; the resulting tangent\n"
+        "displacement is projected to this light's depth. This is a\n"
+        "screen-space approximation, not a world-space camera transform.\n"
+        "The light must be enabled with nonzero Intensity; motion requires\n"
+        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -2433,11 +2448,18 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float lz = max(basePos.z, 0.01);
     const float3 baseView = float3(basePos.x * tanH * lz, basePos.y * tanV * lz, lz);
     const float2 viewAnchorUV = EFX_ClampUV(EFX_RT_ViewToUV(baseView, tanV, tanH));
-    const float anchorDepth = (space == 3) ? EFX_SampleDepth(viewAnchorUV) : 0.0;
+    const float baseAnchorDepth = (space == 3) ? EFX_SampleDepth(viewAnchorUV) : 0.0;
     const float2 baseAnchorUV = (space == 3)
-        ? EFX_Spatial_HybridScreenAnchor(basePos, anchorDepth, tanV, tanH)
+        ? EFX_Spatial_HybridScreenAnchor(basePos, baseAnchorDepth, tanV, tanH)
         : viewAnchorUV;
     const float2 anchorUV = EFX_ClampUV(baseAnchorUV + old.xy);
+    // Re-sample at the actual integrated anchor rather than reusing the base
+    // point's depth. This keeps normal-aware cursor parallax tied to the
+    // selected receiver after motion history has shifted the anchor.
+    const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
+    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
+    if (space == 3 && response > 0.0)
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
     // Integrate the published camera-motion field (motion.rg points to the
     // previous-frame source location, so the content's per-frame shift is
     // -rg; the motion-anchored light follows it, scaled by the response).
@@ -2455,7 +2477,9 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
         && EFX_Motion_IsValid(motion)
         && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
     const float2 acc = (space == 3)
-        ? EFX_Spatial_IntegrateHybridAnchor(old.xy, motion.rg, motionTrusted, response)
+        ? EFX_Spatial_IntegrateHybridAnchor(
+            old.xy, motion.rg, motionTrusted, response,
+            anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH)
         : EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg, motionTrusted, response);
     return float4(acc, 0.0, 1.0);
 }
