@@ -1,0 +1,739 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "18c6c1f91e946465e0fa62a2a42752ab620c3279",
+  "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
+  "effects": {
+    "Core/EchelonFX_Framework.fx": {
+      "categoryOrder": [
+        "Quality",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Radiance Reservoir",
+        "Chromatic Aberration",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [],
+      "primaryControls": {
+        "Quality": [
+          "Quality",
+          "Resolution"
+        ]
+      }
+    },
+    "Lighting/EchelonFX_AmbientOcclusion.fx": {
+      "categoryOrder": [
+        "Ambient Occlusion",
+        "Shadow Casting",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Ambient Occlusion",
+          "Ambient Occlusion : Camera Projection"
+        ],
+        [
+          "Ambient Occlusion",
+          "Ambient Occlusion : Depth & Edge Protection"
+        ],
+        [
+          "Ambient Occlusion",
+          "Ambient Occlusion : Radius & Kernel Geometry"
+        ],
+        [
+          "Ambient Occlusion",
+          "Ambient Occlusion : Composite Response Shaping"
+        ],
+        [
+          "Ray Tracing",
+          "Ray Tracing : Advanced"
+        ]
+      ],
+      "primaryControls": {
+        "Ambient Occlusion": [
+          "Implementation",
+          "Quality",
+          "Resolution",
+          "Strength",
+          "Intensity"
+        ]
+      }
+    },
+    "Lighting/EchelonFX_GlobalIllumination.fx": {
+      "categoryOrder": [
+        "Global Illumination",
+        "Indirect Lighting",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Global Illumination",
+          "Global Illumination : Camera Projection"
+        ],
+        [
+          "Global Illumination",
+          "Global Illumination : Depth & Edge Protection"
+        ],
+        [
+          "Global Illumination",
+          "Global Illumination : Gather & Response"
+        ],
+        [
+          "Global Illumination",
+          "Global Illumination : Scene Adaptation & Protection"
+        ],
+        [
+          "Ray Tracing",
+          "Ray Tracing : Advanced"
+        ]
+      ],
+      "primaryControls": {
+        "Global Illumination": [
+          "Implementation",
+          "Quality",
+          "Resolution",
+          "Strength",
+          "Intensity"
+        ]
+      }
+    },
+    "Lighting/EchelonFX_Reflections.fx": {
+      "categoryOrder": [
+        "Reflections",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Reflections",
+          "Reflections : Camera Projection"
+        ],
+        [
+          "Reflections",
+          "Reflections : Surface Eligibility & Source"
+        ],
+        [
+          "Reflections",
+          "Reflections : Ray Tracing"
+        ],
+        [
+          "Reflections",
+          "Reflections : Surface Reconstruction & Filtering"
+        ],
+        [
+          "Reflections",
+          "Reflections : Hit Confidence & Edge Validation"
+        ],
+        [
+          "Reflections",
+          "Reflections : Fresnel & Composite Response"
+        ]
+      ],
+      "primaryControls": {
+        "Reflections": [
+          "Implementation",
+          "Quality",
+          "Strength",
+          "Intensity"
+        ]
+      }
+    },
+    "Lighting/EchelonFX_VirtualLights.fx": {
+      "categoryOrder": [
+        "Virtual Lights",
+        "Virtual Light 1",
+        "Virtual Light 2",
+        "Virtual Light 3",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Motion Vectors",
+        "Chromatic Aberration",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Virtual Lights",
+          "Virtual Lights : Camera Projection"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Positioning"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Lighting"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Light Shafts"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Highlights"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Color"
+        ],
+        [
+          "Virtual Light 1",
+          "Virtual Light 1 : Animations"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Positioning"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Lighting"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Light Shafts"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Highlights"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Color"
+        ],
+        [
+          "Virtual Light 2",
+          "Virtual Light 2 : Animations"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Positioning"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Lighting"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Light Shafts"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Highlights"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Color"
+        ],
+        [
+          "Virtual Light 3",
+          "Virtual Light 3 : Animations"
+        ],
+        [
+          "Ray Tracing",
+          "Ray Tracing : Advanced"
+        ]
+      ],
+      "primaryControls": {
+        "Virtual Lights": [
+          "Enable Virtual Lights",
+          "Quality",
+          "Resolution",
+          "Atmospheric Perspective",
+          "Scene Luminance Adaptation"
+        ],
+        "Virtual Light 1": [
+          "Enable Virtual Light 1"
+        ],
+        "Virtual Light 2": [
+          "Enable Virtual Light 2"
+        ],
+        "Virtual Light 3": [
+          "Enable Virtual Light 3"
+        ]
+      }
+    },
+    "Cinematic/EchelonFX_AdaptiveLens.fx": {
+      "categoryOrder": [
+        "Adaptive Lens",
+        "Lens Dirt",
+        "Lens Flare",
+        "Lens Vignette",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Chromatic Aberration",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Lens Dirt",
+          "Lens Dirt : Ambient Dirt"
+        ],
+        [
+          "Lens Dirt",
+          "Lens Dirt : Dirt Modulation"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Flare Sprite"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Flare Shafts"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Shaft Highlights"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Ghost Flares"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Chapman Flare"
+        ],
+        [
+          "Lens Flare",
+          "Lens Flare : Anamorphic Flare"
+        ],
+        [
+          "Lens Vignette",
+          "Lens Vignette : Cross-Effect & Optical Response"
+        ],
+        [
+          "Lens Vignette",
+          "Lens Vignette : Animation"
+        ]
+      ],
+      "primaryControls": {
+        "Adaptive Lens": [
+          "Enable Adaptive Lens",
+          "Quality",
+          "Dirt Presence Gain",
+          "Flare Presence Gain",
+          "Vignette Presence Gain"
+        ]
+      }
+    },
+    "Cinematic/EchelonFX_DepthOfField.fx": {
+      "categoryOrder": [
+        "Depth of Field",
+        "Focus System",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Chromatic Aberration",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Depth of Field",
+          "Depth of Field : Lens Geometry"
+        ],
+        [
+          "Depth of Field",
+          "Depth of Field : Bokeh Response"
+        ],
+        [
+          "Depth of Field",
+          "Depth of Field : Polygonal Bokeh"
+        ],
+        [
+          "Depth of Field",
+          "Depth of Field : Anamorphic Bokeh"
+        ],
+        [
+          "Depth of Field",
+          "Depth of Field : Layer Reconstruction"
+        ]
+      ]
+    },
+    "Cinematic/EchelonFX_VolumetricFog.fx": {
+      "categoryOrder": [
+        "Volumetric Fog",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Camera Projection"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Structure"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Lighting"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Color"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Atmospheric Motion"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Organic Boundaries"
+        ],
+        [
+          "Volumetric Fog",
+          "Volumetric Fog : Light Pulse"
+        ],
+        [
+          "Ray Tracing",
+          "Ray Tracing : Advanced"
+        ]
+      ],
+      "primaryControls": {
+        "Volumetric Fog": [
+          "Implementation",
+          "Quality",
+          "Resolution",
+          "Atmospheric Perspective",
+          "Scene Luminance Adaptation"
+        ]
+      }
+    },
+    "Cinematic/EchelonFX_VolumetricDust.fx": {
+      "categoryOrder": [
+        "Volumetric Dust",
+        "Dust Haze",
+        "Dust Mote",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Ray Tracing",
+        "Adaptive Sampling",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Volumetric Dust",
+          "Volumetric Dust : Camera Projection"
+        ],
+        [
+          "Dust Haze",
+          "Dust Haze : Structure"
+        ],
+        [
+          "Dust Haze",
+          "Dust Haze : Noise Field"
+        ],
+        [
+          "Dust Haze",
+          "Dust Haze : Lighting"
+        ],
+        [
+          "Dust Haze",
+          "Dust Haze : Color"
+        ],
+        [
+          "Dust Haze",
+          "Dust Haze : Atmospheric Motion"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Spatial Response"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Structure"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Sprite & Lifecycle"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Lighting"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Color"
+        ],
+        [
+          "Dust Mote",
+          "Dust Mote : Atmospheric Motion"
+        ],
+        [
+          "Ray Tracing",
+          "Ray Tracing : Advanced"
+        ]
+      ],
+      "primaryControls": {
+        "Volumetric Dust": [
+          "Implementation",
+          "Quality",
+          "Resolution",
+          "Atmospheric Perspective",
+          "Scene Luminance Adaptation"
+        ]
+      }
+    },
+    "Color/EchelonFX_Bloom.fx": {
+      "categoryOrder": [
+        "Bloom",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Bloom",
+          "Bloom : Glow Body"
+        ],
+        [
+          "Bloom",
+          "Bloom : Highlight Extraction"
+        ],
+        [
+          "Bloom",
+          "Bloom : Highlight Color"
+        ],
+        [
+          "Bloom",
+          "Bloom : Scene Adaptation"
+        ]
+      ]
+    },
+    "Color/EchelonFX_ColorTone.fx": {
+      "categoryOrder": [
+        "Color Tone",
+        "LUTs",
+        "Tone Mapping",
+        "Color Grading",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Tone Mapping",
+          "Tone Mapping : Parametric Filmic"
+        ],
+        [
+          "Tone Mapping",
+          "Tone Mapping : Piecewise Filmic"
+        ],
+        [
+          "Color Grading",
+          "Color Grading : Lift Gamma Gain"
+        ],
+        [
+          "Color Grading",
+          "Color Grading : Split Tone"
+        ],
+        [
+          "Color Grading",
+          "Color Grading : Lab Shift"
+        ],
+        [
+          "Color Grading",
+          "Color Grading : Hue Palette"
+        ]
+      ]
+    },
+    "Color/EchelonFX_Diffusion.fx": {
+      "categoryOrder": [
+        "Diffusion",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Diffusion",
+          "Diffusion : Source & Thresholding"
+        ],
+        [
+          "Diffusion",
+          "Diffusion : Spatial & Color Refinement"
+        ],
+        [
+          "Diffusion",
+          "Diffusion : Halation"
+        ]
+      ]
+    },
+    "Color/EchelonFX_HDR.fx": {
+      "categoryOrder": [
+        "HDR",
+        "Exposure",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "HDR",
+          "HDR : Highlight & Shadow Recovery"
+        ],
+        [
+          "HDR",
+          "HDR : Detail & Midtone Refinement"
+        ],
+        [
+          "HDR",
+          "HDR : Defog"
+        ]
+      ]
+    },
+    "Detail/EchelonFX_Clarity.fx": {
+      "categoryOrder": [
+        "Clarity",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Clarity",
+          "Clarity : Tonal & Halo Shaping"
+        ]
+      ]
+    },
+    "Detail/EchelonFX_LocalContrast.fx": {
+      "categoryOrder": [
+        "Local Contrast",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Local Contrast",
+          "Local Contrast : Tonal Targeting & Edge Protection"
+        ]
+      ]
+    },
+    "Detail/EchelonFX_Relief.fx": {
+      "categoryOrder": [
+        "Relief",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Relief",
+          "Relief : Surface Detail & Artifact Control"
+        ],
+        [
+          "Relief",
+          "Relief : Lighting Direction"
+        ]
+      ]
+    },
+    "Detail/EchelonFX_Sharpening.fx": {
+      "categoryOrder": [
+        "Sharpening",
+        "Blending",
+        "Film Grain",
+        "Depth Buffer",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Sharpening",
+          "Sharpening : Tonal Targeting"
+        ],
+        [
+          "Sharpening",
+          "Sharpening : Edge & Artifact Protection"
+        ]
+      ]
+    },
+    "Reconstruction/EchelonFX_AtrousDenoiser.fx": {
+      "categoryOrder": [
+        "Multi-Pass Atrous",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": []
+    },
+    "Reconstruction/EchelonFX_SpatialAA.fx": {
+      "categoryOrder": [
+        "Spatial Anti-Aliasing",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": []
+    },
+    "Reconstruction/EchelonFX_SpatialDenoiser.fx": {
+      "categoryOrder": [
+        "Spatial Denoising",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": []
+    },
+    "Reconstruction/EchelonFX_TemporalStabilization.fx": {
+      "categoryOrder": [
+        "Temporal Stabilization",
+        "Motion Vectors",
+        "Debanding & Dithering",
+        "Debug"
+      ],
+      "sections": [
+        [
+          "Temporal Stabilization",
+          "Temporal Stabilization : History Stabilization"
+        ]
+      ]
+    }
+  }
+}
