@@ -415,9 +415,6 @@ uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light1ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light1ShaftsEnable < ui_category = "Virtual Light 1"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Enables radial shafts for this light. Off skips source gathering\n"
-        "and shaft-field evaluation; Intensity 0 keeps the same bypass."; > = true;
 
 uniform float EFX_VL_Light1ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
@@ -811,9 +808,6 @@ uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light2ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light2ShaftsEnable < ui_category = "Virtual Light 2"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Enables radial shafts for this light. Off skips source gathering\n"
-        "and shaft-field evaluation; Intensity 0 keeps the same bypass."; > = true;
 
 uniform float EFX_VL_Light2ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
@@ -1211,9 +1205,6 @@ uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_cat
 uniform int EFX_VL_Light3ShaftsHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Light Shafts"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
         "below configure this light's radial shafts."; > = 0;
-uniform bool EFX_VL_Light3ShaftsEnable < ui_category = "Virtual Light 3"; ui_label = "Enable Light Shafts"; ui_tooltip =
-        "Enables radial shafts for this light. Off skips source gathering\n"
-        "and shaft-field evaluation; Intensity 0 keeps the same bypass."; > = true;
 
 uniform float EFX_VL_Light3ShaftsIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shaft Intensity"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Scales shaft radiance independently of this light's core\n"
@@ -2062,9 +2053,8 @@ float3 EFX_VL_SampleShaftSourceForLight(
 {
     const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
     const float intensity = lightIndex == 0 ? EFX_VL_Light1Intensity : lightIndex == 1 ? EFX_VL_Light2Intensity : EFX_VL_Light3Intensity;
-    const bool shaftsEnable = lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable;
     const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
-    if (!enable || !shaftsEnable || intensity <= 0.0 || shaftsIntensity <= 0.0)
+    if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
         return 0.0.xxx;
 
     const int space = lightIndex == 0 ? EFX_VL_Light1Space : lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space;
@@ -2114,9 +2104,9 @@ bool EFX_VL_CoarseShaftsAllowed()
     const int blendMode = EFX_Kernel_PickI(EFX_VL_OverrideBlend, EFX_VL_Blend,
         frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool anyShafts =
-        (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsEnable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsEnable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsEnable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
+        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
     return EFX_VL_Enable && anyShafts && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
 }
 
@@ -2136,7 +2126,7 @@ void EFX_VL_EvaluateLight(
     float highlightDepthBias, float highlightFalloff,
     float highlightDepthSensitivity, float highlightSurfaceResponse,
     EFX_Highlight_EdgeCache highlightEdgeCache,
-    bool shaftsEnable, float shaftsIntensity, float shaftsReach, float shaftsCurve, float shaftsAnisotropy,
+    float shaftsIntensity, float shaftsReach, float shaftsCurve, float shaftsAnisotropy,
     bool shaftsBrightPass, float shaftsThreshold, float shaftsSoftKnee,
     float shaftsNearDepthFloor, float shaftsExtinction,
     int animMode, float animSpeed, float animStrength,
@@ -2244,7 +2234,7 @@ void EFX_VL_EvaluateLight(
     // keep-alive exemption).
     float3 marchGlow = 0.0.xxx;
     float occ = 1.0;
-    const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;
+    const bool shaftsActive = shaftsIntensity > 0.0;
     const float marchRayLength = (rayLength > 0.0)
         ? rayLength : (shaftsActive ? 1.0 : 0.0);
     // Shaft-only pixels reuse the existing visibility march. When Framework
@@ -2870,7 +2860,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1HighlightDepthSensitivity : (lightIndex == 1 ? EFX_VL_Light2HighlightDepthSensitivity : EFX_VL_Light3HighlightDepthSensitivity)),
             (lightIndex == 0 ? EFX_VL_Light1HighlightSurfaceResponse : (lightIndex == 1 ? EFX_VL_Light2HighlightSurfaceResponse : EFX_VL_Light3HighlightSurfaceResponse)),
             highlightEdgeCache,
-            (lightIndex == 0 ? EFX_VL_Light1ShaftsEnable : (lightIndex == 1 ? EFX_VL_Light2ShaftsEnable : EFX_VL_Light3ShaftsEnable)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : (lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsReach : (lightIndex == 1 ? EFX_VL_Light2ShaftsReach : EFX_VL_Light3ShaftsReach)),
             (lightIndex == 0 ? EFX_VL_Light1ShaftsCurve : (lightIndex == 1 ? EFX_VL_Light2ShaftsCurve : EFX_VL_Light3ShaftsCurve)),

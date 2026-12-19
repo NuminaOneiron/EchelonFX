@@ -1002,7 +1002,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 check(shafts_header >= 0 and highlights_header > shafts_header,
                       f"Virtual Lights: Light {light_index} Light Shafts must precede Highlights")
                 required_controls = (
-                    "ShaftsEnable", "ShaftsIntensity", "ShaftsReach", "ShaftsCurve",
+                    "ShaftsIntensity", "ShaftsReach", "ShaftsCurve",
                     "ShaftsBrightPass", "ShaftsThreshold", "ShaftsSoftKnee",
                     "ShaftsNearDepthFloor", "ShaftsExtinction",
                 )
@@ -1057,7 +1057,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Virtual Lights Resolution must remain in the primary group before the per-light groups",
             )
             check(
-                "const bool shaftsActive = shaftsEnable && shaftsIntensity > 0.0;" in evaluate_body
+                "float shaftsIntensity, float shaftsReach" in signature
+                and "bool shaftsEnable" not in signature
+                and "EFX_VL_Light1ShaftsIntensity" in call
+                and "ShaftsEnable" not in call,
+                "Virtual Lights EvaluateLight must receive Shaft Intensity directly without an extra enable argument",
+            )
+            check(
+                "const bool shaftsActive = shaftsIntensity > 0.0;" in evaluate_body
                 and "const float marchRayLength = (rayLength > 0.0)" in evaluate_body
                 and "spatial > 1.0e-4 || shaftsActive || occlusionDebugKeepAlive" in evaluate_body
                 and "EFX_VL_LightShaftField(" in evaluate_body
@@ -1067,12 +1074,27 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             sample_shaft_source_body = shader_function_body(code, "EFX_VL_SampleShaftSourceForLight")
             sample_shaft_source_normalized = re.sub(r"\s+", " ", sample_shaft_source_body)
             coarse_shaft_body = shader_function_body(code, "EFX_VL_CoarseShaftsAllowed")
+            shaft_intensity_contracts = [
+                uniform_meta(source, f"EFX_VL_Light{slot}ShaftsIntensity", "float")
+                for slot in (1, 2, 3)
+            ]
             check(
-                all(re.search(rf'uniform\s+bool\s+EFX_VL_Light{slot}ShaftsEnable\s*<[^>]*>\s*=\s*true\s*;', source, re.S) is not None
-                    for slot in (1, 2, 3))
-                and "if (!enable || !shaftsEnable || intensity <= 0.0 || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
-                and all(f"EFX_VL_Light{slot}ShaftsEnable" in coarse_shaft_body for slot in (1, 2, 3)),
-                "Virtual Lights must provide three default-preserving per-light shaft gates and skip disabled source work",
+                "ShaftsEnable" not in source
+                and "Enable Light Shafts" not in source
+                and all(
+                    declaration is not None
+                    and declaration[1] == "0.0"
+                    and re.search(r"\bui_min\s*=\s*0\.0\s*;", declaration[0]) is not None
+                    for declaration in shaft_intensity_contracts
+                )
+                and "if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
+                and all(
+                    f"EFX_VL_Light{slot}Enable" in coarse_shaft_body
+                    and f"EFX_VL_Light{slot}Intensity > 0.0" in coarse_shaft_body
+                    and f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in coarse_shaft_body
+                    for slot in (1, 2, 3)
+                ),
+                "Virtual Lights must use Shaft Intensity as the sole shaft toggle: zero bypasses source work; positive intensity enables it",
             )
             check(
                 "settings.occlusionThickness = 0.0;" in shaft_body
