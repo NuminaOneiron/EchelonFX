@@ -3807,7 +3807,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Positioning Space must document the depth-derived normal, cursor-plane fallback and screen-space limitation")
             check("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in src
                   and "EFX_Fog_CameraResponse > 0.0" in src
-                  and "EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH" in src,
+                  and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", src) is not None,
                   f"{eid}: depth-normal cursor parallax must be gated by Camera Movement Response and passed into the shared hybrid projection")
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src

@@ -848,20 +848,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
                 and "EFX_Fog_CameraResponse > 0.0" in code
-                and "EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH" in code
+                and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", code) is not None
                 and code.find("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)")
                     < code.find("float fogAmount = 0.0;"),
                 "Volumetric Fog must precompute one depth/normal-aware cursor displacement per receiver before density and lighting work",
             )
 
         if name == "VolumetricDust":
-            sprite_mask_pos = code.find("moteD *= saturate(moteSpriteSample.a);")
+            sprite_mask_pos = code.find("moteD *= spriteCoverage;")
+            sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")
             check(
-                sprite_mask_pos >= 0 and mote_contribution_pos > sprite_mask_pos
+                sprite_mask_pos >= 0 and sprite_coverage_start >= 0
+                and sprite_mask_pos > sprite_coverage_start
+                and mote_contribution_pos > sprite_mask_pos
                 and "moteSpriteSample.rgb" in code
                 and "moteAtlasInset = 1.0 / 128.0" in code,
-                "Volumetric Dust sprite alpha must mask density before extinction, RGB must tint radiance, and atlas UVs must use a half-texel inset",
+                "Volumetric Dust sprite alpha must be softened before density reaches extinction, RGB must tint radiance, and atlas UVs must use a half-texel inset",
             )
             check(
                 "length(scaledDelta)" in code
