@@ -23,6 +23,119 @@
           "Quality",
           "Resolution"
         ]
+      },
+      "groups": {
+        "Quality": {
+          "primary": [
+            "Quality",
+            "Resolution"
+          ],
+          "sections": []
+        },
+        "Blending": {
+          "primary": [
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Enable Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Depth Buffer Presence Detection",
+            "Depth Buffer Baseline",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Enable Ray Tracing",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": []
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Enable Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio",
+            "Skip Low Depth-Weight Color"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Enable Motion Vectors",
+            "Implementation",
+            "Quality",
+            "Motion Search Radius (Pixels)",
+            "Confidence Threshold",
+            "Subpixel Refinement",
+            "Adaptive Search",
+            "Depth-Assisted Validation",
+            "Ambiguity Rejection",
+            "Maximum Accepted Displacement (Pixels)",
+            "Invalid-Vector Handling"
+          ],
+          "sections": []
+        },
+        "Radiance Reservoir": {
+          "primary": [
+            "Enable Unified Spatiotemporal Radiance Reservoir",
+            "Temporal Reuse",
+            "Spatial Reuse",
+            "Spatial Radius (Pixels)",
+            "Relative Depth Threshold",
+            "Motion Confidence Threshold"
+          ],
+          "sections": []
+        },
+        "Chromatic Aberration": {
+          "primary": [
+            "Implementation",
+            "CA Strength",
+            "CA Spread"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Split Screen Side",
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Lighting/EchelonFX_AmbientOcclusion.fx": {
@@ -68,6 +181,163 @@
           "Strength",
           "Intensity"
         ]
+      },
+      "groups": {
+        "Ambient Occlusion": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Resolution",
+            "Strength",
+            "Intensity"
+          ],
+          "sections": [
+            {
+              "title": "Ambient Occlusion : Camera Projection",
+              "controls": [
+                "Sampling Footprint",
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Ambient Occlusion : Depth & Edge Protection",
+              "controls": [
+                "Depth Falloff",
+                "Depth Bias",
+                "Normal Smoothing",
+                "Indoor/Outdoor Adaptation"
+              ]
+            },
+            {
+              "title": "Ambient Occlusion : Radius & Kernel Geometry",
+              "controls": [
+                "Occlusion Radius",
+                "HBAO+ View Bias",
+                "Geometric Horizon Fusion",
+                "Occluder Thickness",
+                "GTAO Radius Falloff",
+                "Far-Field Mip Sampling",
+                "Contact Radius Scale"
+              ]
+            },
+            {
+              "title": "Ambient Occlusion : Composite Response Shaping",
+              "controls": [
+                "Luminance Protection",
+                "Source Ambient Removal",
+                "Dark-Region AO Attenuation"
+              ]
+            }
+          ]
+        },
+        "Shadow Casting": {
+          "primary": [
+            "Enable Screen-Space Shadows",
+            "Light Direction X",
+            "Light Direction Y",
+            "Shadow Distance",
+            "Shadow Strength",
+            "Penumbra Softness",
+            "Shadow March Core",
+            "Shadow Shell Thickness",
+            "Penumbra Span",
+            "Blue-Noise Stride Decorrelation"
+          ],
+          "sections": []
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Override Ray Tracing",
+            "Implementation",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": [
+            {
+              "title": "Ray Tracing : Advanced",
+              "controls": [
+                "FAST Spatiotemporal Samples",
+                "Spatial Filter",
+                "Hi-Z Thickness Window"
+              ]
+            }
+          ]
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "History Weight",
+            "History Clamp",
+            "Adaptive Feedback",
+            "Motion Decay",
+            "History Sharpening"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Lighting/EchelonFX_GlobalIllumination.fx": {
@@ -113,6 +383,173 @@
           "Strength",
           "Intensity"
         ]
+      },
+      "groups": {
+        "Global Illumination": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Resolution",
+            "Strength",
+            "Intensity"
+          ],
+          "sections": [
+            {
+              "title": "Global Illumination : Camera Projection",
+              "controls": [
+                "Sampling Footprint",
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Global Illumination : Depth & Edge Protection",
+              "controls": [
+                "Depth Falloff",
+                "Depth Bias",
+                "Edge Protection",
+                "Contribution Limit",
+                "Indoor/Outdoor Adaptation"
+              ]
+            },
+            {
+              "title": "Global Illumination : Gather & Response",
+              "controls": [
+                "Gather Radius",
+                "Color Bleed",
+                "Gather Response Speed",
+                "Gather Transition Smoothness"
+              ]
+            },
+            {
+              "title": "Global Illumination : Scene Adaptation & Protection",
+              "controls": [
+                "Surface Uniformity",
+                "Vegetation Protection",
+                "Brightness Protection",
+                "HDR Lightmap",
+                "HDR Source Curve",
+                "Brightness Adaptive",
+                "Bright Source Threshold",
+                "Emitter Soft Knee",
+                "Emitter Gain"
+              ]
+            }
+          ]
+        },
+        "Indirect Lighting": {
+          "primary": [
+            "Enable Screen-Space Indirect Lighting",
+            "Indirect Intensity",
+            "Indirect Radius",
+            "Color Bleeding",
+            "Spread & Scattering"
+          ],
+          "sections": []
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Override Ray Tracing",
+            "Implementation",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": [
+            {
+              "title": "Ray Tracing : Advanced",
+              "controls": [
+                "Hit Bounce Strength",
+                "Spatial Filter",
+                "Glossy Roughness",
+                "Bent Normal Guidance",
+                "Specular Occlusion",
+                "Rank/Offset Stratification",
+                "FAST Spatiotemporal Samples",
+                "Cross-Effect Bounce",
+                "Oklab Distance Attenuation",
+                "Sky Horizon Color",
+                "Sky Zenith Color",
+                "Multi-Bounce"
+              ]
+            }
+          ]
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio",
+            "Skip Low Depth-Weight Color Taps"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "History Weight",
+            "History Clamp",
+            "Adaptive Feedback",
+            "Motion Decay",
+            "Oklab Temporal Blend",
+            "History Sharpening"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Lighting/EchelonFX_Reflections.fx": {
@@ -159,6 +596,156 @@
           "Strength",
           "Intensity"
         ]
+      },
+      "groups": {
+        "Reflections": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity"
+          ],
+          "sections": [
+            {
+              "title": "Reflections : Camera Projection",
+              "controls": [
+                "Sampling Footprint",
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Reflections : Surface Eligibility & Source",
+              "controls": [
+                "Surface Target Mode",
+                "Surface Angle Threshold",
+                "Reflection Source",
+                "Environment Color",
+                "Sky Fallback",
+                "Source Brightness Limit",
+                "Reflection Brightness Threshold"
+              ]
+            },
+            {
+              "title": "Reflections : Ray Tracing",
+              "controls": [
+                "Ray Length",
+                "Thickness Scale",
+                "Roughness",
+                "Lobe Roughness",
+                "Jitter Pattern",
+                "Stride Jitter"
+              ]
+            },
+            {
+              "title": "Reflections : Surface Reconstruction & Filtering",
+              "controls": [
+                "Resolution",
+                "Detail",
+                "Detail Frame Source",
+                "Detail Radius",
+                "Normal Sample Radius",
+                "Normal-Aware Filter",
+                "Filter Radius",
+                "Roughness Cone Tracing",
+                "Surface Roughness",
+                "Bent Normal Guidance",
+                "Specular Occlusion"
+              ]
+            },
+            {
+              "title": "Reflections : Hit Confidence & Edge Validation",
+              "controls": [
+                "Confidence Threshold",
+                "Geometry Edge Masking",
+                "Reflection Motion Fade"
+              ]
+            },
+            {
+              "title": "Reflections : Fresnel & Composite Response",
+              "controls": [
+                "Reflection Exponent",
+                "Base Reflectivity (F0)"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold",
+            "History Weight",
+            "History Clamp",
+            "Adaptive Feedback",
+            "Motion Decay",
+            "Oklab Temporal Blend",
+            "History Sharpening",
+            "Temporal Accumulation"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Lighting/EchelonFX_VirtualLights.fx": {
@@ -276,6 +863,394 @@
         "Virtual Light 3": [
           "Enable Virtual Light 3"
         ]
+      },
+      "groups": {
+        "Virtual Lights": {
+          "primary": [
+            "Enable Virtual Lights",
+            "Quality",
+            "Resolution",
+            "Atmospheric Perspective",
+            "Scene Luminance Adaptation"
+          ],
+          "sections": [
+            {
+              "title": "Virtual Lights : Camera Projection",
+              "controls": [
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis"
+              ]
+            }
+          ]
+        },
+        "Virtual Light 1": {
+          "primary": [
+            "Enable Virtual Light 1"
+          ],
+          "sections": [
+            {
+              "title": "Virtual Light 1 : Positioning",
+              "controls": [
+                "Positioning Space",
+                "Position",
+                "Scale",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 1 : Lighting",
+              "controls": [
+                "Intensity",
+                "Light Size",
+                "Softness",
+                "Bloom Radius",
+                "Luminescence",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Ambient Response",
+                "Surface Response",
+                "Glow Intensity",
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy"
+              ]
+            },
+            {
+              "title": "Virtual Light 1 : Light Shafts",
+              "controls": [
+                "Shaft Intensity",
+                "Shaft Reach",
+                "Shaft Curve",
+                "Shaft Anisotropy",
+                "Bright-Source Extraction",
+                "Source Threshold",
+                "Source Soft Knee",
+                "Shaft Near-Depth Floor",
+                "Shaft Extinction"
+              ]
+            },
+            {
+              "title": "Virtual Light 1 : Highlights",
+              "controls": [
+                "Highlights",
+                "Highlight Threshold",
+                "Edge Detection Radius",
+                "Edge Feathering",
+                "Edge Band Thickness",
+                "Edge Side Bias",
+                "Edge Concentration",
+                "Secondary Edge Glow",
+                "Edge Softening",
+                "Highlight Depth Bias",
+                "Highlight Depth Falloff",
+                "Edge Depth Noise Rejection",
+                "Light-Facing Surface Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 1 : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation",
+                "CA Visibility"
+              ]
+            },
+            {
+              "title": "Virtual Light 1 : Animations",
+              "controls": [
+                "Animation",
+                "Anim Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts"
+              ]
+            }
+          ]
+        },
+        "Virtual Light 2": {
+          "primary": [
+            "Enable Virtual Light 2"
+          ],
+          "sections": [
+            {
+              "title": "Virtual Light 2 : Positioning",
+              "controls": [
+                "Positioning Space",
+                "Position",
+                "Scale",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 2 : Lighting",
+              "controls": [
+                "Intensity",
+                "Light Size",
+                "Softness",
+                "Bloom Radius",
+                "Luminescence",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Ambient Response",
+                "Surface Response",
+                "Glow Intensity",
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy"
+              ]
+            },
+            {
+              "title": "Virtual Light 2 : Light Shafts",
+              "controls": [
+                "Shaft Intensity",
+                "Shaft Reach",
+                "Shaft Curve",
+                "Shaft Anisotropy",
+                "Bright-Source Extraction",
+                "Source Threshold",
+                "Source Soft Knee",
+                "Shaft Near-Depth Floor",
+                "Shaft Extinction"
+              ]
+            },
+            {
+              "title": "Virtual Light 2 : Highlights",
+              "controls": [
+                "Highlights",
+                "Highlight Threshold",
+                "Edge Detection Radius",
+                "Edge Feathering",
+                "Edge Band Thickness",
+                "Edge Side Bias",
+                "Edge Concentration",
+                "Secondary Edge Glow",
+                "Edge Softening",
+                "Highlight Depth Bias",
+                "Highlight Depth Falloff",
+                "Edge Depth Noise Rejection",
+                "Light-Facing Surface Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 2 : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation",
+                "CA Visibility"
+              ]
+            },
+            {
+              "title": "Virtual Light 2 : Animations",
+              "controls": [
+                "Animation",
+                "Anim Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts"
+              ]
+            }
+          ]
+        },
+        "Virtual Light 3": {
+          "primary": [
+            "Enable Virtual Light 3"
+          ],
+          "sections": [
+            {
+              "title": "Virtual Light 3 : Positioning",
+              "controls": [
+                "Positioning Space",
+                "Position",
+                "Scale",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 3 : Lighting",
+              "controls": [
+                "Intensity",
+                "Light Size",
+                "Softness",
+                "Bloom Radius",
+                "Luminescence",
+                "Distance Attenuation",
+                "Depth Perception",
+                "Ambient Response",
+                "Surface Response",
+                "Glow Intensity",
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy"
+              ]
+            },
+            {
+              "title": "Virtual Light 3 : Light Shafts",
+              "controls": [
+                "Shaft Intensity",
+                "Shaft Reach",
+                "Shaft Curve",
+                "Shaft Anisotropy",
+                "Bright-Source Extraction",
+                "Source Threshold",
+                "Source Soft Knee",
+                "Shaft Near-Depth Floor",
+                "Shaft Extinction"
+              ]
+            },
+            {
+              "title": "Virtual Light 3 : Highlights",
+              "controls": [
+                "Highlights",
+                "Highlight Threshold",
+                "Edge Detection Radius",
+                "Edge Feathering",
+                "Edge Band Thickness",
+                "Edge Side Bias",
+                "Edge Concentration",
+                "Secondary Edge Glow",
+                "Edge Softening",
+                "Highlight Depth Bias",
+                "Highlight Depth Falloff",
+                "Edge Depth Noise Rejection",
+                "Light-Facing Surface Response"
+              ]
+            },
+            {
+              "title": "Virtual Light 3 : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation",
+                "CA Visibility"
+              ]
+            },
+            {
+              "title": "Virtual Light 3 : Animations",
+              "controls": [
+                "Animation",
+                "Anim Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Override Ray Tracing",
+            "Implementation",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": [
+            {
+              "title": "Ray Tracing : Advanced",
+              "controls": [
+                "March Step Length",
+                "Occlusion Shell Thickness",
+                "Occlusion Density"
+              ]
+            }
+          ]
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Motion Vectors": {
+          "primary": [
+            "Override Motion Vectors",
+            "Confidence Threshold"
+          ],
+          "sections": []
+        },
+        "Chromatic Aberration": {
+          "primary": [
+            "Override Chromatic Aberration",
+            "Implementation",
+            "CA Strength",
+            "CA Spread"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Cinematic/EchelonFX_AdaptiveLens.fx": {
@@ -341,6 +1316,288 @@
           "Flare Presence Gain",
           "Vignette Presence Gain"
         ]
+      },
+      "groups": {
+        "Adaptive Lens": {
+          "primary": [
+            "Enable Adaptive Lens",
+            "Quality",
+            "Dirt Presence Gain",
+            "Flare Presence Gain",
+            "Vignette Presence Gain"
+          ],
+          "sections": []
+        },
+        "Lens Dirt": {
+          "primary": [],
+          "sections": [
+            {
+              "title": "Lens Dirt : Ambient Dirt",
+              "controls": [
+                "Enable Ambient Dirt",
+                "Dirt Texture",
+                "Coverage",
+                "Horizontal Texture Orientation",
+                "Vertical Texture Orientation",
+                "Dirt Texture Sharpness",
+                "Bright-Pass Gate",
+                "Dirt Lens Threshold",
+                "Dirt Lens Intensity",
+                "Light Intensity",
+                "Dirt Intensity",
+                "Dirt Texture Overlay",
+                "Color Tint Mode",
+                "Dirt Tint",
+                "Color Response",
+                "Color Adaptation"
+              ]
+            },
+            {
+              "title": "Lens Dirt : Dirt Modulation",
+              "controls": [
+                "Enable Dirt Modulation",
+                "Dirt Texture",
+                "Coverage",
+                "Horizontal Texture Orientation",
+                "Vertical Texture Orientation",
+                "Dirt Texture Sharpness",
+                "Source Sensitivity",
+                "Light Local Threshold",
+                "Dirt Modulation Strength",
+                "Atmospheric Response",
+                "Dirt Texture Overlay",
+                "Sensor-Dust Shadow Mode",
+                "Color Tint Mode",
+                "Dirt Tint",
+                "Color Response",
+                "Color Adaptation"
+              ]
+            }
+          ]
+        },
+        "Lens Flare": {
+          "primary": [],
+          "sections": [
+            {
+              "title": "Lens Flare : Flare Sprite",
+              "controls": [
+                "Enable Flare Sprite",
+                "Star Geometry",
+                "Star Rays",
+                "Sprite Brightness",
+                "Sprite Tint Mode",
+                "Sprite Tint",
+                "Sprite CA Visibility",
+                "Starburst Pulsation",
+                "Starburst Flickering",
+                "Starburst Range",
+                "Starburst Rotation"
+              ]
+            },
+            {
+              "title": "Lens Flare : Flare Shafts",
+              "controls": [
+                "Enable Flare Shafts",
+                "Shaft Intensity",
+                "Shaft Scale",
+                "Shaft Curve",
+                "Shaft Response",
+                "Shaft Source Mode",
+                "Shaft Bright-Source Extraction",
+                "Shaft Atmospheric Tint",
+                "Shaft Tint Strength",
+                "Shaft Source Threshold",
+                "Shaft Source Soft Knee",
+                "Shaft Source Association",
+                "Shaft Tracking Stability",
+                "Shaft Tracking Radius",
+                "Shaft Tracking Smoothing",
+                "Manual Shaft Source X",
+                "Manual Shaft Source Y",
+                "Shaft Temporal Weight",
+                "Shaft Temporal Depth Threshold",
+                "Shaft Motion Confidence",
+                "Shaft Adaptive Sampling",
+                "Shaft Anisotropy",
+                "Shaft Extinction",
+                "Shaft Camera FOV Source",
+                "Shaft Camera Field of View",
+                "Shaft Field of View Axis",
+                "Shaft Occlusion Thickness",
+                "Shaft Occlusion Density"
+              ]
+            },
+            {
+              "title": "Lens Flare : Shaft Highlights",
+              "controls": [
+                "Highlights",
+                "Highlight Threshold",
+                "Edge Detection Radius",
+                "Edge Feathering",
+                "Edge Band Thickness",
+                "Edge Side Bias",
+                "Edge Concentration",
+                "Secondary Edge Glow",
+                "Edge Softening",
+                "Highlight Depth Bias",
+                "Highlight Depth Falloff",
+                "Edge Depth Noise Rejection",
+                "Light-Facing Surface Response",
+                "Highlight Near-Depth Floor"
+              ]
+            },
+            {
+              "title": "Lens Flare : Ghost Flares",
+              "controls": [
+                "Enable Ghost Flare",
+                "Flare Sharpness",
+                "Ghost Flare Intensity",
+                "Ghost Flare Threshold",
+                "Ghost Flare Color Boost"
+              ]
+            },
+            {
+              "title": "Lens Flare : Chapman Flare",
+              "controls": [
+                "Enable Chapman Flare",
+                "Flare Sharpness",
+                "Chapman Threshold",
+                "Chapman Intensity",
+                "Chapman Count",
+                "Chapman Dispersal",
+                "Chapman Halo Size",
+                "Chapman Defocus",
+                "Chapman Dispersion"
+              ]
+            },
+            {
+              "title": "Lens Flare : Anamorphic Flare",
+              "controls": [
+                "Enable Anamorphic Flare",
+                "Streak Threshold",
+                "Streak Source Size",
+                "Streak Source Aspect",
+                "Streak Rectangularity",
+                "Streak Intensity",
+                "Streak Ratio",
+                "Streak Length",
+                "Streak Width",
+                "Streak Kernel Softness",
+                "Streak Core Intensity",
+                "Streak Halo Intensity",
+                "Streak Height",
+                "Streak Near Depth Floor",
+                "Streak Sharpness",
+                "Streak Count",
+                "Streak Rotation",
+                "Streak Blend",
+                "Streak Tail Falloff",
+                "Streak Mode",
+                "Lens-Surface Texture Strength",
+                "Streak Tint Mode",
+                "Streak Tint",
+                "Anamorphic CA Visibility",
+                "Daytime Bypass",
+                "Daytime Threshold",
+                "Nighttime Threshold"
+              ]
+            }
+          ]
+        },
+        "Lens Vignette": {
+          "primary": [
+            "Enable Lens Vignette",
+            "Vignette Model",
+            "Strength",
+            "Radius",
+            "Softness",
+            "Shape",
+            "Corner Radius",
+            "Left Side",
+            "Right Side",
+            "Top Side",
+            "Bottom Side"
+          ],
+          "sections": [
+            {
+              "title": "Lens Vignette : Cross-Effect & Optical Response",
+              "controls": [
+                "Lens Dirt Response",
+                "Lens Flare Response",
+                "Vignette CA Visibility"
+              ]
+            },
+            {
+              "title": "Lens Vignette : Animation",
+              "controls": [
+                "Enable Lens Vignette Animation",
+                "Motion Adaptation Speed",
+                "Radius Response",
+                "Softness Response"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Chromatic Aberration": {
+          "primary": [
+            "Override Chromatic Aberration",
+            "Implementation",
+            "CA Strength",
+            "CA Spread"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Cinematic/EchelonFX_DepthOfField.fx": {
@@ -375,7 +1632,143 @@
           "Depth of Field",
           "Depth of Field : Layer Reconstruction"
         ]
-      ]
+      ],
+      "groups": {
+        "Depth of Field": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity",
+            "Aperture",
+            "Maximum Blur Radius (Pixels)",
+            "Near-Field Blur",
+            "Far-Field Blur"
+          ],
+          "sections": [
+            {
+              "title": "Depth of Field : Lens Geometry",
+              "controls": [
+                "Focal Length (100mm units)",
+                "F Number (f-stops)"
+              ]
+            },
+            {
+              "title": "Depth of Field : Bokeh Response",
+              "controls": [
+                "Bokeh Threshold",
+                "Bokeh Intensity",
+                "Bokeh Scale",
+                "Bokeh Tint Mode",
+                "Bokeh Tint"
+              ]
+            },
+            {
+              "title": "Depth of Field : Polygonal Bokeh",
+              "controls": [
+                "FAST Circle Sampling",
+                "Bokeh Shape",
+                "Bokeh Rotation (Degrees)",
+                "Optical Vignette",
+                "Spherical Aberration"
+              ]
+            },
+            {
+              "title": "Depth of Field : Anamorphic Bokeh",
+              "controls": [
+                "Anamorphic Stretch",
+                "Anamorphic Spread",
+                "Anamorphic Alignment"
+              ]
+            },
+            {
+              "title": "Depth of Field : Layer Reconstruction",
+              "controls": [
+                "Edge-Aware Layer Lift",
+                "Lift Depth Threshold"
+              ]
+            }
+          ]
+        },
+        "Focus System": {
+          "primary": [
+            "Enable Autofocus",
+            "Autofocus Target",
+            "Autofocus Spread",
+            "Enable Mouse-Driven Focus",
+            "Focus Smoothing",
+            "Focus Distance",
+            "Focal Range",
+            "Near Focal Range",
+            "Far Focal Range"
+          ],
+          "sections": []
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Chromatic Aberration": {
+          "primary": [
+            "Override Chromatic Aberration",
+            "Implementation",
+            "CA Strength",
+            "CA Spread",
+            "CA Far-Field Cutoff",
+            "CA Radial Power",
+            "CA Streak Axis",
+            "CA Blade Edge Gain"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Cinematic/EchelonFX_VolumetricFog.fx": {
       "categoryOrder": [
@@ -430,6 +1823,177 @@
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
+      },
+      "groups": {
+        "Volumetric Fog": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Resolution",
+            "Atmospheric Perspective",
+            "Scene Luminance Adaptation"
+          ],
+          "sections": [
+            {
+              "title": "Volumetric Fog : Camera Projection",
+              "controls": [
+                "Positioning Space",
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Structure",
+              "controls": [
+                "Strength",
+                "Fog Density",
+                "Fog Radius",
+                "Fog Start",
+                "Fog End",
+                "Fog Height",
+                "Fog Curve",
+                "Edge Protection",
+                "Humidity"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Lighting",
+              "controls": [
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy",
+                "Glow Gain",
+                "Visibility"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Atmospheric Motion",
+              "controls": [
+                "Enable Fog Motion",
+                "Motion Behavior",
+                "Motion Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Organic Boundaries",
+              "controls": [
+                "Enable Organic Boundaries",
+                "Boundary Noise Scale",
+                "Boundary Noise Strength",
+                "Boundary Drift Speed"
+              ]
+            },
+            {
+              "title": "Volumetric Fog : Light Pulse",
+              "controls": [
+                "Enable Light Pulse",
+                "Pulse Interval",
+                "Pulse Depth",
+                "Pulse Color"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Override Ray Tracing",
+            "Implementation",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": [
+            {
+              "title": "Ray Tracing : Advanced",
+              "controls": [
+                "FAST Spatiotemporal Samples",
+                "March Step Length",
+                "Occlusion Shell Thickness",
+                "Scattering Albedo",
+                "Hybrid Weight",
+                "Path-Traced Lighting Strength"
+              ]
+            }
+          ]
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Cinematic/EchelonFX_VolumetricDust.fx": {
@@ -507,6 +2071,247 @@
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
+      },
+      "groups": {
+        "Volumetric Dust": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Resolution",
+            "Atmospheric Perspective",
+            "Scene Luminance Adaptation"
+          ],
+          "sections": [
+            {
+              "title": "Volumetric Dust : Camera Projection",
+              "controls": [
+                "Positioning Space",
+                "Camera Field of View Source",
+                "Camera Field of View",
+                "Field of View Axis"
+              ]
+            }
+          ]
+        },
+        "Dust Haze": {
+          "primary": [],
+          "sections": [
+            {
+              "title": "Dust Haze : Structure",
+              "controls": [
+                "Strength",
+                "Density",
+                "Max Distance",
+                "Extinction",
+                "Humidity",
+                "Camera Movement Response"
+              ]
+            },
+            {
+              "title": "Dust Haze : Noise Field",
+              "controls": [
+                "Noise Scale",
+                "Noise Strength",
+                "Cluster Strength",
+                "Dark Floor"
+              ]
+            },
+            {
+              "title": "Dust Haze : Lighting",
+              "controls": [
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy",
+                "Visibility"
+              ]
+            },
+            {
+              "title": "Dust Haze : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation"
+              ]
+            },
+            {
+              "title": "Dust Haze : Atmospheric Motion",
+              "controls": [
+                "Enable Dust Motion",
+                "Motion Behavior",
+                "Motion Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts"
+              ]
+            }
+          ]
+        },
+        "Dust Mote": {
+          "primary": [],
+          "sections": [
+            {
+              "title": "Dust Mote : Spatial Response",
+              "controls": [
+                "Camera Movement Response",
+                "3D Wander",
+                "Wander Speed"
+              ]
+            },
+            {
+              "title": "Dust Mote : Structure",
+              "controls": [
+                "Strength",
+                "Density",
+                "Max Distance",
+                "Size",
+                "Near Depth Size",
+                "Far Depth Size",
+                "Threshold",
+                "Radius Min",
+                "Radius Variation",
+                "Extinction",
+                "Humidity"
+              ]
+            },
+            {
+              "title": "Dust Mote : Sprite & Lifecycle",
+              "controls": [
+                "Use Sprite Texture",
+                "Enable Lifecycle",
+                "Lifetime",
+                "Spawn Rate",
+                "Fade Duration"
+              ]
+            },
+            {
+              "title": "Dust Mote : Lighting",
+              "controls": [
+                "Scattering Intensity",
+                "Brightness Threshold",
+                "Luminance Response",
+                "Lighting Contrast",
+                "Anisotropy",
+                "Glint Threshold",
+                "Glint Strength",
+                "Light Emission",
+                "Visibility"
+              ]
+            },
+            {
+              "title": "Dust Mote : Color",
+              "controls": [
+                "Color Preset",
+                "Color",
+                "Color Adaptation",
+                "Color Scattering",
+                "Ambient Color Response",
+                "Atmospheric Tint",
+                "Saturation"
+              ]
+            },
+            {
+              "title": "Dust Mote : Atmospheric Motion",
+              "controls": [
+                "Enable Dust Motion",
+                "Motion Behavior",
+                "Motion Speed",
+                "Motion Strength",
+                "Turbulence",
+                "Gusts",
+                "Float Speed",
+                "Float Strength"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Ray Tracing": {
+          "primary": [
+            "Override Ray Tracing",
+            "Implementation",
+            "Ray Length",
+            "Jitter Pattern"
+          ],
+          "sections": [
+            {
+              "title": "Ray Tracing : Advanced",
+              "controls": [
+                "FAST Spatiotemporal Samples",
+                "Gather Radius",
+                "March Step Length",
+                "Occlusion Shell Thickness",
+                "Scattering Albedo",
+                "Hybrid Weight",
+                "Path-Traced Lighting Strength"
+              ]
+            }
+          ]
+        },
+        "Adaptive Sampling": {
+          "primary": [
+            "Override Adaptive Sampling",
+            "Sampling Policy",
+            "Target Frame Time (Ms)",
+            "Minimum Sample Budget Ratio"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
       }
     },
     "Color/EchelonFX_Bloom.fx": {
@@ -535,7 +2340,101 @@
           "Bloom",
           "Bloom : Scene Adaptation"
         ]
-      ]
+      ],
+      "groups": {
+        "Bloom": {
+          "primary": [
+            "Implementation",
+            "Quality",
+            "Strength",
+            "Intensity"
+          ],
+          "sections": [
+            {
+              "title": "Bloom : Glow Body",
+              "controls": [
+                "Radius",
+                "Blur Intensity",
+                "Bloom Curve Spread",
+                "Edge Protection"
+              ]
+            },
+            {
+              "title": "Bloom : Highlight Extraction",
+              "controls": [
+                "Highlight Threshold",
+                "Highlight Knee",
+                "Highlight Expansion Ceiling"
+              ]
+            },
+            {
+              "title": "Bloom : Highlight Color",
+              "controls": [
+                "Highlight Saturation",
+                "Highlight Tint"
+              ]
+            },
+            {
+              "title": "Bloom : Scene Adaptation",
+              "controls": [
+                "Scene-Adaptive Intensity",
+                "Scene-Adaptive Saturation"
+              ]
+            }
+          ]
+        },
+        "Blending": {
+          "primary": [
+            "Override Blending Mode",
+            "Blend Mode",
+            "Opacity"
+          ],
+          "sections": []
+        },
+        "Film Grain": {
+          "primary": [
+            "Override Film Grain",
+            "Implementation",
+            "Film Grain Amount",
+            "Film Grain Size",
+            "Grain Anchor",
+            "Grain Shadow Reach",
+            "Grain Highlight Reach",
+            "Grain Color Decorrelation",
+            "Grain Animation Speed"
+          ],
+          "sections": []
+        },
+        "Depth Buffer": {
+          "primary": [
+            "Override Depth Buffer",
+            "Depth Range",
+            "Near Depth Layer",
+            "Far Depth Layer",
+            "Culling Softness"
+          ],
+          "sections": []
+        },
+        "Debanding & Dithering": {
+          "primary": [
+            "Override Debanding & Dithering",
+            "Debanding System",
+            "Debanding Strength",
+            "Banding Detection Threshold",
+            "Sampling Quality",
+            "Dithering System",
+            "Dithering Strength",
+            "Output Bit Depth"
+          ],
+          "sections": []
+        },
+        "Debug": {
+          "primary": [
+            "Debug View"
+          ],
+          "sections": []
+        }
+      }
     },
     "Color/EchelonFX_ColorTone.fx": {
       "categoryOrder": [
