@@ -564,7 +564,7 @@ uniform float EFX_SSR_FilterRadius < __UNIFORM_SLIDER_FLOAT1
 
 
 uniform int EFX_SSR_RoughResolution <
-    ui_category = "Reflections"; ui_label = "Resolution"; ui_type = "combo";
+    ui_category = "Reflections"; ui_label = "Rough Filter Resolution"; ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
         "Resolution of the post-trace rough-reflection spatial filter.\n"

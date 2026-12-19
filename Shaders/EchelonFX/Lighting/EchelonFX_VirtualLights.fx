@@ -176,18 +176,7 @@ uniform int EFX_VL_Quality <
         "Adaptive Sampling scales march steps only. Global follows\n"
         "Framework Quality; Balanced is the inactive fallback.";
 > = 1;
-uniform int EFX_VL_Resolution <
-    ui_category = "Resolution";
-    ui_label = "Resolution";
-    ui_type = "combo";
-    ui_items = "Full\0Half\0Quarter\0Global\0";
-    ui_tooltip =
-        "Resolution of the three radial shaft source-integration fields.\n"
-        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
-        "receiver-depth shaping, highlights, composition and temporal\n"
-        "histories stay full resolution. Global follows Framework Resolution.\n";
-    
-> = 3;
+
 
 // The two shared scene responses of the Volumetric Fog / Dust principles,
 // carried by every EchelonFX volumetric lighting effect in the same primary-
@@ -256,6 +245,19 @@ uniform int EFX_VL_FieldOfViewAxis < ui_category = "Virtual Lights"; ui_label = 
 //    own scene response controls and the Color section closes with its own
 
 // ===========================================================================
+
+uniform int EFX_VL_Resolution <
+    ui_category = "Resolution";
+    ui_label = "Resolution"; ui_category_closed = 1;
+    ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Resolution of the three radial shaft source-integration fields.\n"
+        "Only radial scene-source taps are reduced. Light cores, visibility,\n"
+        "receiver-depth shaping, highlights, composition and temporal\n"
+        "histories stay full resolution. Global follows Framework Resolution.\n";
+    
+> = 3;
 
 uniform bool  EFX_VL_Light1Enable       < ui_category = "Virtual Light 1"; ui_label = "Enable Virtual Light 1"; ui_tooltip =
         "Toggle the first virtual light source on or off. When off,\n"
