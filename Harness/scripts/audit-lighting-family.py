@@ -356,7 +356,7 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     required = (
         "if (space == 3 && response > 0.0)",
         "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)",
-        "const float anchorDepth = EFX_SampleDepth(anchorUV);",
+        "const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;",
         "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
     )
     return [fragment for fragment in required if fragment not in code]

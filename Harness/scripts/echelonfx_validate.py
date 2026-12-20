@@ -3864,10 +3864,13 @@ def validate(root: Path) -> dict[str, Any]:
                       and _annotation_default(attrs.get("ui_step")) == 0.01
                       and _annotation_default(default_value) == 0.0,
                       f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
-            haze_density_start = code.find("float EFX_Dust_HazeDensity(")
-            haze_density_body = braced_body(code, haze_density_start) if haze_density_start >= 0 else ""
-            mote_density_start = code.find("float EFX_Dust_MoteDensity(")
-            mote_density_body = braced_body(code, mote_density_start) if mote_density_start >= 0 else ""
+            # The effect source is the comment-free input for the helper
+            # extraction in this validation branch; keep the same source
+            # variable for searches and brace-balanced body extraction.
+            haze_density_start = src.find("float EFX_Dust_HazeDensity(")
+            haze_density_body = braced_body(src, haze_density_start) if haze_density_start >= 0 else ""
+            mote_density_start = src.find("float EFX_Dust_MoteDensity(")
+            mote_density_body = braced_body(src, mote_density_start) if mote_density_start >= 0 else ""
             check("if (EFX_Dust_Haze_PlumeStrength > 0.0)" in haze_density_body
                   and "EFX_VCore_DomainWarp(" in haze_density_body
                   and "plumeDomain" in haze_density_body
@@ -3879,7 +3882,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
                   and "particleSoftness > 0.0" in mote_density_body
                   and ": falloff * falloff" in mote_density_body
-                  and "sqrt(spriteCoverage)" in code,
+                  and "sqrt(spriteCoverage)" in src,
                   f"{eid}: clumping/softness must be explicitly gated while the zero-softness radial/sprite profile remains intact")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
