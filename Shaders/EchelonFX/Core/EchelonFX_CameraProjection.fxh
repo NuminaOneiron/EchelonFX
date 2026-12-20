@@ -56,16 +56,27 @@ uniform float2 EFX_CameraProjection_MousePoint < source = "mousepoint"; hidden =
           * movementGate * saturate(response);
  }
  
- // Blend weight for the hybrid positioning mode. Near receivers preserve
- // view-space parallax; increasing scene depth and march progress blend toward
- // a display-fixed footprint. Depth inputs use normalized EchelonFX depth.
+ // Motion-weighted temporal / spatial support. Confidence removes uncertain
+ // block matches, while speed attenuation limits large displacements where
+ // correspondence is more likely to cross a disocclusion.
+ float EFX_CameraProjection_MotionWeightedFactor(float confidence, float motionPixels)
+ {
+     const float confidenceWeight = smoothstep(0.15, 0.90, saturate(confidence));
+     const float speedWeight = 1.0 - 0.35 * saturate(motionPixels / 64.0);
+     return confidenceWeight * speedWeight;
+ }
+
+ // Blend weight for the Receiver-Tangent positioning space. View Space is
+ // intentionally dominant: depth and march progress may add at most 25%
+ // display-space influence, while the receiver surface fit supplies the
+ // orientation-aware camera displacement. Depth uses normalized EchelonFX units.
  float EFX_CameraProjection_HybridDepthWeight(float receiverDepth,
                                                float sampleDepth,
                                                float marchReach)
  {
      const float rayProgress = saturate(max(sampleDepth, 0.0) / max(marchReach, 0.01));
      const float depthSignal = saturate(saturate(receiverDepth) * 0.65 + rayProgress * 0.35);
-     return smoothstep(0.12, 0.88, depthSignal);
+     return 0.25 * smoothstep(0.12, 0.88, depthSignal);
  }
 
 // Project a circular receiver-tangent sampling disc into screen space.

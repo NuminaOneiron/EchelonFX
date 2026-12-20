@@ -180,6 +180,59 @@ float3 EFX_Spatial_MotionAnchorOffset(float2 motionUV, bool motionValid,
     return offset;
 }
 
+// Confidence-weighted Framework flow for the Motion-Weighted space.
+float3 EFX_Spatial_MotionAnchorOffsetWeighted(
+    float2 motionUV, bool motionValid, float confidence,
+    float stepDepth, float tanV, float tanH, float response)
+{
+    if (!motionValid || response <= 0.0)
+        return 0.0.xxx;
+    const float confidenceWeight = lerp(
+        1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+    return EFX_Spatial_MotionAnchorOffset(
+        motionUV * confidenceWeight, true, stepDepth, tanV, tanH, response);
+}
+
+// View-Space cursor displacement is depth-proportional and uses the
+// depth-derived receiver tangent calculated once at the cursor.
+float3 EFX_Spatial_ViewMouseOffset(
+    float3 mouseOffsetPerDepth, float sampleDepth, float response)
+{
+    if (response <= 0.0)
+        return 0.0.xxx;
+    return mouseOffsetPerDepth * (max(sampleDepth, 0.0) * saturate(response));
+}
+
+// Display-plane camera movement. The base remains screen-space; this optional
+// shift combines trusted Framework flow with the ReShade mouse delta.
+float2 EFX_Spatial_ScreenCameraOffsetUV(
+    float2 motionUV, bool motionValid, float confidence, float response)
+{
+    if (response <= 0.0)
+        return 0.0.xx;
+    float2 result = EFX_CameraProjection_MouseMotionUV(response);
+    if (motionValid)
+    {
+        const float confidenceWeight = lerp(
+            1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+        result += motionUV * confidenceWeight * saturate(response);
+    }
+    return result;
+}
+
+float3 EFX_Spatial_ScreenCameraOffset(
+    float2 motionUV, bool motionValid, float confidence,
+    float marchDistance, float tanV, float tanH, float response)
+{
+    const float2 deltaUV = EFX_Spatial_ScreenCameraOffsetUV(
+        motionUV, motionValid, confidence, response);
+    if (response <= 0.0 || dot(deltaUV, deltaUV) <= 1.0e-16)
+        return 0.0.xxx;
+    const float depth = max(marchDistance, 0.01);
+    return float3(-deltaUV.x * 2.0 * tanH * depth,
+                   deltaUV.y * 2.0 * tanV * depth, 0.0);
+}
+
 // Reconstruct a per-unit-depth cursor displacement by intersecting the moved
 // cursor ray with the local surface plane inferred from ReShade's linearized
 // depth buffer. ReShade does not expose a portable game-world normal texture to
@@ -353,13 +406,15 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
     return (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
 }
 
-// The legacy View / Motion-Anchored / Screen base mappings for volumetric
-// marches. Depth-Aware Hybrid uses EFX_Spatial_HybridMarchPosition below;
-// Virtual Lights use the corresponding HybridScreenAnchor discrete mapping.
+// Shared View / Motion-Weighted / Screen / Receiver-Tangent mappings for
+// volumetric marches. Receiver-Tangent uses the view-space frustum as its
+// primary coordinate frame, bounded depth blending, and a local cursor-plane
+// displacement. Virtual Lights use the matching discrete anchor functions.
 //
-// space:        0 View (per-step view-space reconstruction), 1 Motion-Anchored (the
-//               reconstruction plus the caller's motion-compensation offset
-//               from EFX_Spatial_MotionAnchorOffset), 2 Screen (display-fixed).
+// space:        0 View (depth-proportional view coordinates plus cursor-plane
+//               movement), 1 Motion-Weighted (view coordinates plus trusted
+//               flow compensation), 2 Screen (display coordinates plus an
+//               optional 2D camera offset).
 //               Any other value degrades to View Space (hand-edited presets
 //               never corrupt).
 // uv:           the pixel's UV (the reconstruction origin).
@@ -369,35 +424,35 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
 //               Space mapping (the field's lateral span matches the
 //               View Space pattern at the march's end, but stays constant
 //               along the ray: no depth parallax, no camera reaction).
-// motionOffset: the caller's resolved motion-anchor compensation offset
-//               (EFX_Spatial_MotionAnchorOffset); consumed in Motion-Anchored mode only.
+// motionOffset: the caller's camera offset. View consumes the cursor-plane
+//               displacement; Motion-Weighted consumes confidence-weighted
+//               flow; Screen consumes the display-plane offset. All are zero
+//               when Camera Movement Response is zero.
 // tanV, tanH:   the shared FOV tangent pair.
 float3 EFX_Spatial_MarchPosition(int space, float2 uv, float stepDepth,
                                  float marchDistance, float3 motionOffset,
                                  float tanV, float tanH)
 {
-    // Screen Space (Display-Fixed): the lateral axes reconstruct once at
-    // the march reach instead of at each step's depth, so the noise field
-    // hangs on the display; the depth axis still carries the march for the
-    // volumetric fade, the atmospheric perspective and the mote sizing.
+    // Screen Space keeps the display-space base coordinates. Camera response
+    // can shift the pattern on this fixed plane without adding depth parallax.
     [flatten] if (space == 2)
     {
         float3 fixedPos = EFX_RT_ViewPos(uv, marchDistance, tanV, tanH);
+        fixedPos += motionOffset;
         fixedPos.z = stepDepth;
         return fixedPos;
     }
-    // View Space and Motion-Anchored share the per-step view-space
-    // reconstruction; Motion-Anchored adds only the 2D flow-derived offset.
+    // View Space and Motion-Weighted share the per-step view reconstruction.
+    // Their distinct response offsets are resolved by the calling effect.
     float3 pos = EFX_RT_ViewPos(uv, stepDepth, tanV, tanH);
-    [flatten] if (space == 1)
-        pos += motionOffset;
+    pos += motionOffset;
     return pos;
 }
 
-// Depth-aware hybrid march position. The depth buffer controls the View/Screen
-// blend, trusted optical flow adds the shared motion-anchor correction, and
-// mouse movement contributes a transient parallax cue. Camera Movement
-// Response scales both dynamic terms; depth blending remains active while idle.
+// Receiver-Tangent march position. The view-space frame remains dominant;
+// depth contributes at most 25% display-space influence for distant samples.
+// Trusted optical flow and the depth-derived cursor tangent add transient
+// movement. Camera Movement Response zero bypasses both dynamic terms.
 float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
                                        float marchDistance, float receiverDepth,
                                        float2 motionUV, bool motionValid,
@@ -426,8 +481,8 @@ float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
 
 // The screen-anchor mapping for DISCRETE positioners (Virtual Lights' per-
 // light anchors): resolves a base position (NDC-like X/Y, Z the normalized
-// depth plane) to its screen UV for the three legacy spaces. Mode 3 is handled
-// by EFX_Spatial_HybridScreenAnchor below. Screen Space maps
+// depth plane) to screen UV. Receiver-Tangent mode is handled by the
+// EFX_Spatial_HybridScreenAnchor function below. Screen Space maps
 // X/Y directly onto the display (Y TOP TO BOTTOM, +1 = the BOTTOM edge);
 // View Space and Motion-Anchored both reconstruct through the aspect-corrected
 // view frustum at
@@ -445,8 +500,8 @@ float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)
     return EFX_RT_ViewToUV(viewPos, tanV, tanH);
 }
 
-// Hybrid projection for discrete anchors (Virtual Lights). Receiver depth at
-// the anchor steers the same near-View / far-Screen blend as volumetric rays.
+// Receiver-Tangent projection for discrete anchors (Virtual Lights). The
+// view-space anchor remains dominant, with a bounded far-field display blend.
 float2 EFX_Spatial_HybridScreenAnchor(float3 pos, float receiverDepth,
                                       float tanV, float tanH)
 {
@@ -457,7 +512,7 @@ float2 EFX_Spatial_HybridScreenAnchor(float3 pos, float receiverDepth,
     return lerp(viewUV, screenUV, depthWeight);
 }
 
-// The bounded accumulator step for texture-integrated Motion-Anchored
+// The bounded accumulator step for texture-integrated Motion-Weighted
 // screen positions
 // (the Virtual Lights 3x1 ping-pong pattern): counter-shifts the accumulated
 // anchor offset by the sampled motion vector, scaled by the anchor's Camera
@@ -476,6 +531,25 @@ float2 EFX_Spatial_IntegrateMotionAnchor(float2 accumulated, float2 motionUV,
         accumulated = clamp(accumulated, float2(-2.0, -2.0), float2(2.0, 2.0));
     }
     return accumulated;
+}
+
+// Screen-space anchor integration. The anchor stays display-fixed unless
+// Camera Movement Response enables trusted motion and mouse deltas.
+float2 EFX_Spatial_IntegrateScreenAnchor(float2 accumulated,
+                                         float2 motionUV, bool motionValid,
+                                         float confidence, float response)
+{
+    if (response <= 0.0)
+        return 0.0.xx;
+    float2 cameraDelta = EFX_CameraProjection_MouseMotionUV(response);
+    if (motionValid)
+    {
+        const float confidenceWeight = lerp(
+            1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+        cameraDelta += motionUV * confidenceWeight * saturate(response);
+    }
+    accumulated -= cameraDelta;
+    return clamp(accumulated, float2(-2.0, -2.0), float2(2.0, 2.0));
 }
 
 // Hybrid anchor integration composes trusted Framework flow with per-frame
