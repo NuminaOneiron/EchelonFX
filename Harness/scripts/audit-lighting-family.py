@@ -2227,6 +2227,9 @@ def self_test() -> int:
                 && historyWeight > 0.0 && EFX_Motion_Published(frameCount)) {
                 aoTemporalMotion = EFX_Motion_Sample(uv);
             }
+            if (aoTemporalMotionAvailable) {
+                EFX_RT_TemporalHistory(uv, depth, aoTemporalMotion);
+            }
         }
     '''
     expect(not regional_motion_fetch_contract_issues(
@@ -2253,6 +2256,9 @@ def self_test() -> int:
             if (giActive && rtEnableResolved && EFX_SSGI_HistoryWeight > 0.0
                 && EFX_Motion_Published(frameCount)) {
                 giTemporalMotion = EFX_Motion_Sample(uv);
+            }
+            if (giTemporalMotionAvailable) {
+                EFX_RT_TemporalHistory(uv, depth, giTemporalMotion);
             }
         }
     '''
