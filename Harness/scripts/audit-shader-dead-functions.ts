@@ -565,7 +565,7 @@ export function runSelfTest(): boolean {
     );
 
     const res = collectDeadShaderFunctions(shaders, fixtures, {});
-    const deadKeys = new Set(res.dead.map((d) => `${d.group}/${d.file}:${d.name}`));
+    const deadKeys = new Set(res.dead.map((d) => `${d.group}/${d.file.replace(/\\/g, '/')}:${d.name}`));
     // Keys are `<group>/<rel>:<name>`; for regular groups rel already carries
     // the group directory prefix, for the _root pseudo-group it does not.
     const deadOf = (group: string, rel: string, name: string): string => `${group}/${rel}:${name}`;
