@@ -978,13 +978,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
             fog_motion_start = code.find(
-                "[flatten] if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable"
+                "if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable"
             )
             fog_motion_body = braced_body(code, fog_motion_start) if fog_motion_start >= 0 else ""
             fog_usrr_start = code.find("void EFX_Fog_USRRResolvePS(")
             fog_usrr_body = braced_body(code, fog_usrr_start) if fog_usrr_start >= 0 else ""
             check(
                 bool(fog_motion_body)
+                and renderer_specialized_branch(
+                    code,
+                    "(positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity)",
+                )
                 and "[branch] if (EFX_Motion_Published(EFX_Fog_FrameCount))" in fog_motion_body
                 and fog_motion_body.find("EFX_Motion_Published") < fog_motion_body.find("EFX_Motion_Sample(uv)")
                 and bool(fog_usrr_body)
