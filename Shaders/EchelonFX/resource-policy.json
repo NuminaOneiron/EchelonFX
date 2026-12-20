@@ -1731,8 +1731,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 27,
-          "lastPass": 27,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "The 4x4 sprite-mask atlas stores sixteen 480x270 cells in one 1920x1080 RGBA8 texture. The cells provide the Ghost, Chapman and Anamorphic flare collections, scenario extensions and a shared dim-light veil. The composite selects and blends atlas cells using the flare field's intensity, chroma and radial position. Generated variants are level-lifted to a near-white multiplicative mask with a 0.5 floor and stored in Textures/EchelonFX/."
         }
       ],

@@ -1225,6 +1225,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 braced_body(code, sprite_cell_start)
                 if sprite_cell_start >= 0 else ""
             )
+            sprite_first_pass = (
+                pass_names.index("FlarePass0") if "FlarePass0" in pass_names else -1
+            )
+            sprite_last_pass = (
+                pass_names.index("AdaptiveLens") if "AdaptiveLens" in pass_names else -1
+            )
             check(
                 sprite_asset is not None
                 and sprite_asset.get("source") == "EchelonFX/EFX_LensSpriteSet.png"
@@ -1233,8 +1239,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and sprite_asset.get("depth") == 1
                 and sprite_asset.get("format") == "RGBA8"
                 and sprite_asset.get("pooled") is False
-                and (sprite_asset.get("firstPass"), sprite_asset.get("lastPass")) == (27, 27),
-                "Adaptive Lens sprite asset must be the unpooled 1920x1080 RGBA8 source used by the final composite",
+                and sprite_first_pass >= 0 and sprite_last_pass > sprite_first_pass
+                and (sprite_asset.get("firstPass"), sprite_asset.get("lastPass"))
+                    == (sprite_first_pass, sprite_last_pass),
+                "Adaptive Lens sprite atlas must remain live from FlarePass0 through the final composite",
             )
             check(
                 "cellU % 4u" in sprite_cell_body
