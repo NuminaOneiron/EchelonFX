@@ -3121,7 +3121,7 @@ float2 EFX_SSR_SnapTraceUV(float2 uv, int traceResolution)
     const float2 p = clamp(uv * dimensions - 0.5, 0.0.xx, dimensions - 1.0);
     return EFX_ClampUV((floor(p + 0.5) + 0.5) / dimensions);
 }
-void EFX_SSR_EstimateCore(float4 pos, float2 uv, int targetResolution,
+void EFX_SSR_EstimateCore(float2 uv, int targetResolution,
                           out float4 payloadOut, out float4 normalOut)
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -3533,13 +3533,13 @@ void EFX_SSR_EstimateCore(float4 pos, float2 uv, int targetResolution,
 
 void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                         out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
-{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_FULL, payloadOut, normalOut); }
+{ EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_FULL, payloadOut, normalOut); }
 void EFX_SSR_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                             out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
-{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_HALF, payloadOut, normalOut); }
+{ EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_HALF, payloadOut, normalOut); }
 void EFX_SSR_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
-{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_QUARTER, payloadOut, normalOut); }
+{ EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_QUARTER, payloadOut, normalOut); }
 
 float4 EFX_SSR_SampleTraceMeta(float2 uv, int traceResolution)
 {
@@ -3686,10 +3686,13 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
         sincos(angle, dir.y, dir.x);
         float2 sampleUV = EFX_ClampUV(uv + dir * px);
         float4 tapMeta;
+        const float depthWeight = exp2(-abs(EFX_SampleDepth(sampleUV) - centerDepth)
+                                        / bilateralDepthThreshold);
         float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, centerDepth, traceResolution, tapMeta);
         const float tapCoverage = saturate(sampleData.a);
         float3 delta = abs(sampleData.rgb - estimate);
-        float weight = tapCoverage / (1.0 + max(max(delta.x, delta.y), delta.z));
+        float weight = depthWeight * tapCoverage
+                     / (1.0 + max(max(delta.x, delta.y), delta.z));
         if (normalStop > 0.0 && centerValid && all(abs(tapMeta.xy) <= 1.5))
             weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapMeta.xy))), normalStop);
         accum += sampleData.rgb * weight;
