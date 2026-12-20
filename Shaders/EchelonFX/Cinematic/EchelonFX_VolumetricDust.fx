@@ -1165,6 +1165,12 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
     // Optional broad plume columns. An anisotropic 3D domain is warped in
     // its horizontal plane so the columns bend and merge rather than reading
     // as vertical cylinders. This entire extra field is skipped at zero.
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Plume Strength is uniform; skip its warped 3D FBM field when disabled.
+    [branch]
+#endif
     if (EFX_Dust_Haze_PlumeStrength > 0.0)
     {
         const float2 plumeWarp = EFX_VCore_DomainWarp(
@@ -1183,6 +1189,12 @@ float EFX_Dust_HazeDensity(float3 pos, float stepDepth, float marchDistance,
     // Optional smoke billows use a lower-frequency curled domain. They modulate
     // the base/plume density with broad pockets instead of adding a second
     // independent layer of pixel-scale grain.
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Smoke Billows is uniform; skip its warped 3D FBM field when disabled.
+    [branch]
+#endif
     if (EFX_Dust_Haze_SmokeBillows > 0.0)
     {
         float3 billowDomain = p * 0.46 + float3(17.3, 4.1, 23.7);
@@ -1269,6 +1281,12 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Low-frequency volume clustering biases entire neighborhoods toward
     // occupancy or clear air. At zero, retain the original independent-cell
     // threshold exactly and avoid the extra FBM evaluation.
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Organic Clumping is uniform; skip the extra cell-cluster FBM when disabled.
+    [branch]
+#endif
     if (EFX_Dust_Mote_OrganicClumping > 0.0)
     {
         const float clusterField = EFX_VCore_FBM(
@@ -1286,7 +1304,13 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         cell * 17.0 + float3(17.17, 31.41, 47.23));
 
     float lifecycleOpacity = 1.0;
-    [flatten] if (EFX_Dust_Mote_LifecycleEnable)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Lifecycle Enable is uniform; skip per-mote age/fade evaluation when disabled.
+    [branch]
+#endif
+    if (EFX_Dust_Mote_LifecycleEnable)
     {
         lifecycleOpacity = EFX_VCore_MoteLifecycleOpacity(
             cellHash.z, timeSeconds, EFX_Dust_Mote_Lifetime,

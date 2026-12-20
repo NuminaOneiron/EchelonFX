@@ -1171,6 +1171,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             haze_density_body = braced_body(code, haze_density_start) if haze_density_start >= 0 else ""
             mote_density_start = code.find("float EFX_Dust_MoteDensity(")
             mote_density_body = braced_body(code, mote_density_start) if mote_density_start >= 0 else ""
+            optional_uniform_branch_conditions = (
+                "EFX_Dust_Haze_PlumeStrength > 0.0",
+                "EFX_Dust_Haze_SmokeBillows > 0.0",
+                "EFX_Dust_Mote_OrganicClumping > 0.0",
+                "EFX_Dust_Mote_LifecycleEnable",
+            )
+            check(
+                all(renderer_specialized_branch(code, condition)
+                    for condition in optional_uniform_branch_conditions),
+                "Volumetric Dust optional plume, billow, clumping and lifecycle controls must skip their procedural work on modern targets while retaining D3D9 flattening",
+            )
             check(
                 "if (EFX_Dust_Haze_PlumeStrength > 0.0)" in haze_density_body
                 and "EFX_VCore_DomainWarp(" in haze_density_body
