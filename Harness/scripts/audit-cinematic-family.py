@@ -1099,8 +1099,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and renderer_specialized_branch(
                     mote_float_body, "floatStrength > 0.0 && floatSpeed > 0.0"
                 )
-                and re.search(r"\\btex2D(?:lod|grad)?\\s*\\(", wind_body) is None
-                and re.search(r"\\btex2D(?:lod|grad)?\\s*\\(", mote_float_body) is None,
+                and re.search(r"\btex2D(?:lod|grad)?\s*\(", wind_body) is None
+                and re.search(r"\btex2D(?:lod|grad)?\s*\(", mote_float_body) is None,
                 "Volumetric Dust wind and float helpers must branch only on uniform controls and keep their procedural paths texture-free",
             )
             lifecycle_start = dust_core_code.find("float EFX_VCore_MoteLifecycleOpacity(")
