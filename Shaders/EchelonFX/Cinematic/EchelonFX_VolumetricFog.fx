@@ -150,21 +150,16 @@ uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "V
         "and response to trusted camera motion.\n"
         ""; > = 0;
 
-uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "Controls the coordinate space for fog noise and organic\n"
-        "boundaries. View Space is depth-anchored to the current\n"
-        "camera. Motion-Anchored adds 2D screen-motion compensation,\n"
-        "not true 3D World Space; it requires fresh Framework Motion\n"
-        "Vectors and falls back to View Space when they are invalid.\n"
-        "Screen Space fixes the field to display coordinates.\n"
-        "Depth-Aware Hybrid blends view/display projection by depth.\n"
-        "Fresh Framework motion adds scene-flow compensation. Mouse\n"
-        "movement intersects the cursor ray with a local surface plane\n"
-        "whose normal is reconstructed from the selected ReShade depth\n"
-        "buffer. This adds orientation-aware parallax, but remains a\n"
-        "3D-like screen-space estimate, not true world-space camera\n"
-        "tracking. Invalid depth falls back to the screen-plane mouse\n"
-        "response; Camera Movement Response scales the displacement.\n"
+uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
+        "View Space is the primary depth-proportional camera frame.\n"
+        "Motion-Weighted adds trusted Framework flow, weighted by\n"
+        "vector confidence and motion speed. Screen Space keeps a\n"
+        "display-fixed base with optional 2D camera movement.\n"
+        "Receiver-Tangent combines flow with cursor-ray parallax from\n"
+        "a local surface normal reconstructed from ReShade depth;\n"
+        "the view-space projection remains dominant. Camera Movement\n"
+        "Response controls every mode; 0 bypasses mouse and motion.\n"
+        "Normals are depth-derived, not game-authored normal maps.\n"
         ""; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
@@ -189,23 +184,13 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         "always vertical.\n"
         ""; > = 0;
 
-uniform float EFX_Fog_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
-        "a wider depth-derived surface-normal estimate when it agrees\n"
-        "with the local normal, and weights motion by published flow\n"
-        "confidence. 0 preserves the original projection and motion.\n"
-        "Camera Movement Response remains the displacement sensitivity.\n"
-        ""; > = 0.0;
-
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales Motion-Anchored flow compensation and the Depth-Aware\n"
-        "Hybrid cursor parallax. In Hybrid mode, the cursor ray is\n"
-        "intersected with a local plane whose normal is reconstructed\n"
-        "from ReShade depth; the resulting tangent displacement is\n"
-        "scaled by each sample's depth. This is still a screen-space\n"
-        "approximation, not a world-space camera transform. Motion\n"
-        "compensation requires fresh Framework vectors and an active\n"
-        "wind or organic-boundary consumer. 0 disables both offsets.\n"
+        "Controls movement in every Positioning Space. View uses\n"
+        "depth-derived cursor parallax; Motion-Weighted uses confidence-\n"
+        "and speed-weighted Framework flow; Screen Space uses a 2D\n"
+        "display-plane shift; Receiver-Tangent combines flow with the\n"
+        "depth-derived cursor normal. View Space remains primary.\n"
+        "0 bypasses mouse, depth-neighborhood and motion sampling.\n"
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =
@@ -1089,76 +1074,80 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Camera Field of View contract; one camera, one FOV).
     // ---------------------------------------------------------------------
     const int positionSpace = (EFX_Fog_PositionSpace >= 0 && EFX_Fog_PositionSpace <= 3) ? EFX_Fog_PositionSpace : 0;
+    const float cameraResponse = saturate(EFX_Fog_CameraResponse);
     float tanV, tanH;
     EFX_Fog_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
-    // Resolve the mouse/depth/normal intersection once per receiver pixel,
-    // never per volumetric noise evaluation. A zero response is an exact
-    // no-cursor-work path; idle cursor input also exits inside the helper.
-    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
-    if (positionSpace == 3 && EFX_Fog_CameraResponse > 0.0)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
-            tanV, tanH, EFX_Fog_DepthAwareRefinement);
-    // The noise phase base: View Space (the default) anchors to the scene
-    // depth through the shared EFX_VCore_DepthAnchoredPhase core (the depth *
-    // 5.0 contract, bit-identical to the default behavior); Screen Space
-    // keys on the display coordinates instead (the pattern hangs on the
-    // screen - no depth parallax, no camera reaction).
-    float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
-    const float screenPhaseBase = dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
-    [flatten] if (positionSpace == 2)
-        noisePhaseBase = screenPhaseBase;
-    else if (positionSpace == 3)
-        noisePhaseBase = lerp(noisePhaseBase, screenPhaseBase,
-            EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
-    // Motion-Anchored (2D Approximation): the noise domain carries the pixel's
-    // motion-compensated lateral position. The lateral term reconstructs
-    // the view-space position at the pixel's fog depth (through the shared
-    // tangent pair) and the compensation counter-shifts it by the published
-    // camera motion (EFX_Spatial_MotionAnchorOffset, scaled by the Camera Movement
-    // Response control - the same instantaneous compensation the Volumetric
-    // Dust's continuous noise fields consume; the sub-pixel ease-in and the
-    // far-field damping ride inside the shared component). While the
-    // provider is not publishing or the vector is untrusted (the
-    // frame-tag/epoch freshness check), the compensation collapses to zero -
-    // the safe degradation to the uncompensated lateral view-space read,
-    // never corruption. The motion fetch runs ONLY while an animation
-    // system that consumes the noise fields is active.
-    float2 noiseLateral = 0.0;
+    const bool spatialFieldActive =
+        (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
+        || EFX_Fog_BoundaryIrregularity;
+
+    // View and Receiver-Tangent share one depth/normal cursor-plane fit.
+    // Camera Movement Response also controls its multi-baseline refinement.
+    float3 mouseOffsetPerDepth = 0.0.xxx;
+    if (cameraResponse > 0.0 && spatialFieldActive
+        && (positionSpace == 0 || positionSpace == 3))
+        mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, cameraResponse);
+
+    // Flow is consumed by Motion-Weighted, Screen Space and Receiver-Tangent.
+    // Zero response skips publication and per-pixel motion-texture sampling.
+    float2 motionUV = 0.0.xx;
     bool motionValid = false;
-    float2 motionUV = 0.0;
+    float motionConfidence = 0.0;
+    const bool motionConsumerActive = cameraResponse > 0.0 && spatialFieldActive
+        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3);
 #if __RENDERER__ == 0x9000
     [flatten]
 #else
     [branch]
 #endif
-    if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
+    if (motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount))
     {
-        // Publication is frame-wide, so reject stale data before fetching
-        // the per-pixel vector from the motion texture.
-        [branch] if (EFX_Motion_Published(EFX_Fog_FrameCount))
-        {
-            const float4 motionSample = EFX_Motion_Sample(uv);
-            motionValid = EFX_Motion_IsValid(motionSample);
-            const float motionConfidenceWeight = lerp(
-                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motionSample)),
-                positionSpace == 3 ? saturate(EFX_Fog_DepthAwareRefinement) : 0.0);
-            motionUV = motionValid
-                ? motionSample.rg * motionConfidenceWeight : 0.0;
-        }
-        if (positionSpace == 3)
-        {
-            noiseLateral = EFX_Spatial_HybridMarchPosition(
-                uv, fogDepth, 1.0, fogDepth, motionUV, motionValid,
-                EFX_Fog_CameraResponse, hybridMouseOffsetPerDepth,
-                tanV, tanH).xy;
-        }
-        else
-        {
-            const float3 viewPosN = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
-            noiseLateral = viewPosN.xy + EFX_Spatial_MotionAnchorOffset(
-                motionUV, motionValid, fogDepth, tanV, tanH,
-                EFX_Fog_CameraResponse).xy;
-        }
+        const float4 motionSample = EFX_Motion_Sample(uv);
+        motionValid = EFX_Motion_IsValid(motionSample);
+        motionConfidence = EFX_Motion_Confidence(motionSample);
+        motionUV = motionSample.rg;
+    }
+
+    const float2 screenCameraUV = (positionSpace == 2)
+        ? EFX_Spatial_ScreenCameraOffsetUV(
+            motionUV, motionValid, motionConfidence, cameraResponse)
+        : 0.0.xx;
+
+    // View Space is depth-anchored. Screen Space remains display-fixed,
+    // while Receiver-Tangent preserves at least 75% of view-space placement.
+    float noisePhaseBase = EFX_VCore_DepthAnchoredPhase(fogDepth);
+    const float screenPhaseBase = dot(
+        uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0)) * 5.0;
+    [flatten] if (positionSpace == 2)
+        noisePhaseBase = screenPhaseBase;
+    else if (positionSpace == 3)
+        noisePhaseBase = lerp(
+            noisePhaseBase, screenPhaseBase,
+            EFX_CameraProjection_HybridDepthWeight(fogDepth, fogDepth, 1.0));
+
+    // View = cursor/depth parallax; Motion-Weighted = confidence-weighted
+    // flow; Screen = screenCameraUV above; Receiver-Tangent combines flow
+    // with the depth-derived cursor-plane movement.
+    float2 noiseLateral = 0.0.xx;
+    if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 0)
+    {
+        const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
+        noiseLateral = viewPosition.xy + EFX_Spatial_ViewMouseOffset(
+            mouseOffsetPerDepth, fogDepth, cameraResponse).xy;
+    }
+    else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 1)
+    {
+        const float3 viewPosition = EFX_RT_ViewPos(uv, fogDepth, tanV, tanH);
+        noiseLateral = viewPosition.xy + EFX_Spatial_MotionAnchorOffsetWeighted(
+            motionUV, motionValid, motionConfidence, fogDepth,
+            tanV, tanH, cameraResponse).xy;
+    }
+    else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 3)
+    {
+        noiseLateral = EFX_Spatial_HybridMarchPosition(
+            uv, fogDepth, 1.0, fogDepth, motionUV, motionValid,
+            cameraResponse, mouseOffsetPerDepth, tanV, tanH).xy;
     }
 
     // -------------------------------------------------------------------------
@@ -1279,7 +1268,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         float2 bShift = noiseLateral * EFX_Fog_BoundaryNoiseScale;
         float boundaryPhase = fogDepth * EFX_Fog_BoundaryNoiseScale;
         const float screenBoundaryPhase =
-            dot(uv, float2(BUFFER_ASPECT_RATIO, 1.0)) * EFX_Fog_BoundaryNoiseScale;
+            dot(uv - screenCameraUV, float2(BUFFER_ASPECT_RATIO, 1.0))
+            * EFX_Fog_BoundaryNoiseScale;
         [flatten] if (positionSpace == 2)
             boundaryPhase = screenBoundaryPhase;
         else if (positionSpace == 3)

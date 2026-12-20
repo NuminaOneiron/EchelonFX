@@ -146,28 +146,17 @@ uniform int EFX_Dust_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "used by both volumetric dust elements.\n"
         ""; > = 0;
 
-uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space places dust in the camera-relative frustum.\n"
-        "Motion-Anchored adds 2D screen-motion compensation; it is\n"
-        "not true 3D World Space and requires fresh, valid Framework\n"
-        "Motion Vectors. Invalid or missing vectors fall back to\n"
-        "View Space. Screen Space keeps the field fixed to display\n"
-        "coordinates.\n"
-        "Depth-Aware Hybrid uses depth to blend view/display placement\n"
-        "and fresh Framework motion for scene-flow compensation. Mouse\n"
-        "movement intersects the cursor ray with a tangent plane whose\n"
-        "normal is reconstructed from ReShade's selected depth buffer.\n"
-        "This adds orientation-aware parallax, but remains a 3D-like\n"
-        "screen-space approximation, not true world-space tracking.\n"
+uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
+        "View Space is the primary depth-proportional camera frame.\n"
+        "Motion-Weighted adds trusted Framework flow, weighted by\n"
+        "vector confidence and motion speed. Screen Space keeps a\n"
+        "display-fixed base with optional 2D camera movement.\n"
+        "Receiver-Tangent combines flow with cursor-ray parallax from\n"
+        "a local surface normal reconstructed from ReShade depth;\n"
+        "the view-space projection remains dominant. Each element\n"
+        "uses its own Camera Movement Response. 0 bypasses movement.\n"
+        "Normals are depth-derived, not game-authored normal maps.\n"
         ""; > = 0;
-uniform float EFX_Dust_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
-        "a wider depth-derived surface-normal estimate when it agrees\n"
-        "with the local normal, and weights motion by published flow\n"
-        "confidence. 0 preserves the original projection and motion.\n"
-        "Camera Movement Response remains the displacement sensitivity.\n"
-        ""; > = 0.0;
-
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view while the\n"
@@ -249,13 +238,12 @@ uniform float EFX_Dust_Haze_SmokeBillows < __UNIFORM_SLIDER_FLOAT1 ui_category =
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales Motion-Anchored scene-flow compensation and the\n"
-        "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
-        "moved cursor ray with a local tangent plane whose normal is\n"
-        "reconstructed from ReShade depth; sample depth scales the\n"
-        "result. This remains a screen-space approximation, not a\n"
-        "world-space camera transform. 0 disables both offsets; stale\n"
-        "or invalid Framework motion removes only the flow term.\n"
+        "Controls this element's movement in every Positioning Space.\n"
+        "View uses depth-derived cursor parallax; Motion-Weighted uses\n"
+        "confidence- and speed-weighted Framework flow; Screen Space\n"
+        "uses a display-plane shift; Receiver-Tangent combines flow\n"
+        "with a local depth-derived receiver normal. 0 skips mouse and\n"
+        "motion sampling for this element.\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -461,13 +449,12 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales Motion-Anchored scene-flow compensation and the\n"
-        "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
-        "moved cursor ray with a local tangent plane whose normal is\n"
-        "reconstructed from ReShade depth; sample depth scales the\n"
-        "result. This remains a screen-space approximation, not a\n"
-        "world-space camera transform. 0 disables both offsets; stale\n"
-        "or invalid Framework motion removes only the flow term.\n"
+        "Controls this element's movement in every Positioning Space.\n"
+        "View uses depth-derived cursor parallax; Motion-Weighted uses\n"
+        "confidence- and speed-weighted Framework flow; Screen Space\n"
+        "uses a display-plane shift; Receiver-Tangent combines flow\n"
+        "with a local depth-derived receiver normal. 0 skips mouse and\n"
+        "motion sampling for this element.\n"
         ""; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"
@@ -1719,42 +1706,42 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     float tanV, tanH;
     EFX_Dust_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, tanV, tanH);
     const int positionSpace = (EFX_Dust_PositionSpace >= 0 && EFX_Dust_PositionSpace <= 3) ? EFX_Dust_PositionSpace : 0;
-    // One depth/normal-aware mouse projection per receiver pixel. Reusing this
-    // value across both element marches avoids repeating four neighbor-depth
-    // fetches for every volumetric step.
-    const bool hybridMouseNeeded = positionSpace == 3
-        && ((hazeEvalEnabled && EFX_Dust_Haze_CameraResponse > 0.0)
-            || (moteEvalEnabled && EFX_Dust_Mote_CameraResponse > 0.0));
-    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
-    if (hybridMouseNeeded)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
-            tanV, tanH, EFX_Dust_DepthAwareRefinement);
+    const float hazeCameraResponse = hazeEvalEnabled
+        ? saturate(EFX_Dust_Haze_CameraResponse) : 0.0;
+    const float moteCameraResponse = moteEvalEnabled
+        ? saturate(EFX_Dust_Mote_CameraResponse) : 0.0;
+    const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);
+
+    // Share one depth-derived cursor surface fit across the two elements.
+    // The combined Camera Movement Response also drives normal refinement.
+    float3 mouseOffsetPerDepth = 0.0.xxx;
+    if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))
+        mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, maxCameraResponse);
+
+    // Share one trusted Framework flow sample. A zero response bypasses both
+    // publication checks and the per-pixel motion texture fetch.
+    bool motionValid = false;
+    float2 motionUV = 0.0.xx;
+    float motionConfidence = 0.0;
+    const bool motionConsumerActive = maxCameraResponse > 0.0
+        && (positionSpace == 1 || positionSpace == 2 || positionSpace == 3)
+        && (hazeEvalEnabled || moteEvalEnabled);
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
+    if (motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount))
+    {
+        const float4 motionSample = EFX_Motion_Sample(uv);
+        motionValid = EFX_Motion_IsValid(motionSample);
+        motionConfidence = EFX_Motion_Confidence(motionSample);
+        motionUV = motionSample.rg;
+    }
 
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
-
-    // Motion-Anchored and Depth-Aware Hybrid modes sample the Framework motion
-    // field only when selected. Accept the vector only when both its validity flag and
-    // frame/epoch publication tags match; otherwise use the view-space
-    // position with no motion compensation. Per-element Camera Movement
-    // Response scaling is applied by the shared spatial helpers.
-    bool motionValid = false;
-    float2 motionUV = 0.0;
-    [flatten] if ((positionSpace == 1 || positionSpace == 3) && (hazeEvalEnabled || moteEvalEnabled))
-    {
-        // Publication is frame-wide, so reject stale data before fetching
-        // the per-pixel vector from the motion texture.
-        [branch] if (EFX_Motion_Published(EFX_Dust_FrameCount))
-        {
-            const float4 motionSample = EFX_Motion_Sample(uv);
-            motionValid = EFX_Motion_IsValid(motionSample);
-            const float motionConfidenceWeight = lerp(
-                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motionSample)),
-                positionSpace == 3 ? saturate(EFX_Dust_DepthAwareRefinement) : 0.0);
-            motionUV = motionValid
-                ? motionSample.rg * motionConfidenceWeight : 0.0;
-        }
-    }
 
     // Per-element depth-anchored wind evaluations (each system's own chain).
     // The wind phase is anchored to the scene depth so the motion does NOT
@@ -2000,55 +1987,57 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // stepDepth for the depth-based fade in every space (the
         // positioning affects WHERE the noise field is sampled, not how
         // the depth-based responses read the ray).
-        float3 hazeMotionOffset = 0.0.xxx;
-        float3 moteMotionOffset = 0.0.xxx;
-        // Uniform-coherent guard (the resolved Positioning Mode is a
-        // per-draw constant): a real branch skips the Motion-Anchored
-        // compensation pair entirely outside mode 1. The hybrid mode
-        // resolves its own depth/motion/mouse terms in one helper call instead of
-        // repeating separate EFX_Spatial_MotionAnchorOffset calls per iteration.
-        if (positionSpace == 1)
-        {
-            // Motion-Anchored mode uses the established 2D flow compensation.
-            if (hazeEvalEnabled)
-                hazeMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
-                                                      stepDepth, tanV, tanH,
-                                                      EFX_Dust_Haze_CameraResponse);
-            if (moteEvalEnabled)
-                moteMotionOffset = EFX_Spatial_MotionAnchorOffset(motionUV, motionValid,
-                                                      stepDepth, tanV, tanH,
-                                                      EFX_Dust_Mote_CameraResponse);
-        }
-        // A Haze-only draw does not need any mote sample-position math. In
-        // view/screen modes, the Mote element can reuse the Haze reconstruction;
-        // its independent Motion-Anchored/Hybrid position is built only when
-        // Motes are active. These are uniform-coherent guards and do not alter
-        // either element's coordinates when that element contributes.
+        // Each element resolves its own Camera Movement Response. Inactive
+        // elements avoid all per-step positioning math; at response 0 the
+        // shared helpers return exact neutral offsets.
         float3 hazePos = 0.0.xxx;
-        if (hazeEvalEnabled
-            || (moteEvalEnabled && positionSpace != 1 && positionSpace != 3))
+        if (hazeEvalEnabled)
         {
-            hazePos = (positionSpace == 3)
+            float3 hazeCameraOffset = 0.0.xxx;
+            if (positionSpace == 0)
+                hazeCameraOffset = EFX_Spatial_ViewMouseOffset(
+                    mouseOffsetPerDepth, stepDepth, hazeCameraResponse);
+            else if (positionSpace == 1)
+                hazeCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                    motionUV, motionValid, motionConfidence, stepDepth,
+                    tanV, tanH, hazeCameraResponse);
+            else if (positionSpace == 2)
+                hazeCameraOffset = EFX_Spatial_ScreenCameraOffset(
+                    motionUV, motionValid, motionConfidence, marchDistance,
+                    tanV, tanH, hazeCameraResponse);
+
+            hazePos = positionSpace == 3
                 ? EFX_Spatial_HybridMarchPosition(
                     uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                    EFX_Dust_Haze_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH)
+                    hazeCameraResponse, mouseOffsetPerDepth, tanV, tanH)
                 : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                            marchDistance, hazeMotionOffset,
+                                            marchDistance, hazeCameraOffset,
                                             tanV, tanH);
         }
 
         float3 motePos = 0.0.xxx;
         [branch] if (moteEvalEnabled)
         {
-            motePos = (positionSpace == 1)
-                ? EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                            marchDistance, moteMotionOffset,
-                                            tanV, tanH) + moteAdvect
-                : (positionSpace == 3
-                    ? EFX_Spatial_HybridMarchPosition(
-                        uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                        EFX_Dust_Mote_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH) + moteAdvect
-                    : hazePos + moteAdvect);
+            float3 moteCameraOffset = 0.0.xxx;
+            if (positionSpace == 0)
+                moteCameraOffset = EFX_Spatial_ViewMouseOffset(
+                    mouseOffsetPerDepth, stepDepth, moteCameraResponse);
+            else if (positionSpace == 1)
+                moteCameraOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                    motionUV, motionValid, motionConfidence, stepDepth,
+                    tanV, tanH, moteCameraResponse);
+            else if (positionSpace == 2)
+                moteCameraOffset = EFX_Spatial_ScreenCameraOffset(
+                    motionUV, motionValid, motionConfidence, marchDistance,
+                    tanV, tanH, moteCameraResponse);
+
+            motePos = positionSpace == 3
+                ? EFX_Spatial_HybridMarchPosition(
+                    uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                    moteCameraResponse, mouseOffsetPerDepth, tanV, tanH) + moteAdvect
+                : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                            marchDistance, moteCameraOffset,
+                                            tanV, tanH) + moteAdvect;
         }
 
         float hazeD = 0.0;
