@@ -6429,8 +6429,18 @@ def validate(root: Path) -> dict[str, Any]:
             check(selector_items(src, "EFX_Fog_Resolution") == ["Full", "Half", "Quarter", "Global"]
                   and re.search(r"uniform\s+int\s+EFX_Fog_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
-            check("EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, (int)fw8.y)" in src,
-                  f"{eid}: Fog resolution must use the shared Framework/global selector contract")
+            fog_resolution_body = _function_body_text(src, "EFX_Fog_ResolvedResolution") or ""
+            check(
+                "if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
+                    < fog_resolution_body.find("EFX_Kernel_Texel(0)")
+                and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);" in fog_resolution_body
+                and "const int frameworkResolution = frameworkActive" in fog_resolution_body
+                and "EFX_Kernel_Texel(8)" in fog_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body,
+                f"{eid}: explicit resolution must short-circuit Framework reads while Global inherits its resolution tier",
+            )
             check(all(name in src for name in (
                       "EFX_Fog_HalfDepthGuide", "EFX_Fog_QuarterDepthGuide",
                       "EFX_Fog_HalfLayer", "EFX_Fog_QuarterLayer"))
