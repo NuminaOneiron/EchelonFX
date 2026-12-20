@@ -3498,15 +3498,16 @@ def validate(root: Path) -> dict[str, Any]:
             motion_response_body = _function_body_text(src, "EFX_AL_MotionResponsePS") or ""
             motion_history_body = _function_body_text(src, "EFX_AL_MotionHistoryPS") or ""
             check(
-                "EFX_AL_MotionMetaSampler" in motion_response_body
+                "EFX_AL_MotionPreviousSampler" in motion_response_body
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
-                and "historyMeta.z > 0.5" in motion_response_body
+                and "historyMeta.b" in motion_response_body
+                and "historyMeta.a" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
-                and "out float4 metaOut : SV_Target1" in motion_history_body
+                and "out float4 previousOut : SV_Target" in motion_history_body
                 and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
                 and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
-                and "RenderTarget1 = EFX_AL_MotionMetaTex" in src,
+                and "RenderTarget = EFX_AL_MotionPreviousTex" in src,
                 f"{eid}: vignette history must reject stale luminance after technique reactivation using frame/epoch metadata",
             )
             # A disabled lens has no active contribution region. Its output

@@ -56,7 +56,6 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftHistoryTex": (36, 41),
         "EFX_AL_ShaftHistoryMetaTex": (33, 38),
         "EFX_AL_MotionPreviousTex": (39, 40),
-        "EFX_AL_MotionMetaTex": (39, 40),
         "EFX_AL_MotionMetricTex": (39, 41),
     },
     "EchelonFX_VolumetricFog": {
@@ -1638,23 +1637,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 motion_response_index >= 0 and motion_history_index > motion_response_index
                 and bool(motion_response_body) and bool(motion_history_body)
-                and "EFX_AL_MotionMetaSampler" in motion_response_body
+                and "EFX_AL_MotionPreviousSampler" in motion_response_body
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
+                and "historyMeta.b" in motion_response_body
+                and "historyMeta.a" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "if (!historyFresh)" in motion_response_body
-                and "out float2 previousOut : SV_Target0" in motion_history_body
-                and "out float4 metaOut : SV_Target1" in motion_history_body
+                and "out float4 previousOut : SV_Target" in motion_history_body
                 and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
                 and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
-                and "RenderTarget0 = EFX_AL_MotionPreviousTex" in code
-                and "RenderTarget1 = EFX_AL_MotionMetaTex" in code,
+                and "RenderTarget = EFX_AL_MotionPreviousTex" in code,
                 "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh both targets in one pass",
             )
             check(
-                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_MotionMetaTex")
+                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_MotionPreviousTex")
                     == (motion_response_index, motion_history_index),
-                "Adaptive Lens motion metadata lifetime must span previous-frame read and current-frame write",
+                "Adaptive Lens packed motion-history lifetime must span previous-frame read and current-frame write",
             )
 
             shaft_track_index = pass_names.index("ShaftTrack") if "ShaftTrack" in pass_names else -1
@@ -1686,7 +1685,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             persistent = {
                 "EFX_AL_ShaftPivotHistTex", "EFX_AL_ShaftHistoryTex",
                 "EFX_AL_ShaftHistoryMetaTex", "EFX_AL_MotionPreviousTex",
-                "EFX_AL_MotionMetaTex",
             }
             by_name = {
                 item.get("name"): item
@@ -1703,6 +1701,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                       f"{name}/{texture_name}: cross-frame history must be explicitly unpooled")
                 check(texture_name in by_name and by_name[texture_name].get("pooled") is False,
                       f"{name}/{texture_name}: policy must keep temporal history unpooled")
+            check(
+                texture_pool_flag(source, "EFX_AL_MotionPreviousTex") is False
+                and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RGBA32F",
+                f"{name}/EFX_AL_MotionPreviousTex: packed frame/epoch metadata must remain in persistent RGBA32F history",
+            )
             check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,
                   f"{name}/EFX_AL_SpriteTex: source sprite asset must not be pooled")
 
