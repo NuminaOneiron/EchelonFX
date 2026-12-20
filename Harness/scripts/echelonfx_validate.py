@@ -3846,15 +3846,23 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
             }
+            # Reuse the validator's string-aware uniform scanner so metadata
+            # strings, numeric bounds and defaults are parsed exactly as in
+            # the repository-wide UI contract checks.
+            uniforms = {
+                name: (_annotation_attrs(annotation), default_value)
+                for _type, name, annotation, default_value in _scan_uniforms(src)
+            }
             for control_name, (category, label) in new_controls.items():
                 declaration = uniforms.get(control_name)
+                attrs, default_value = declaration if declaration is not None else ({}, "")
                 check(declaration is not None
-                      and metadata_string(declaration[0], "ui_category") == category
-                      and metadata_string(declaration[0], "ui_label") == label
-                      and metadata_number(declaration[0], "ui_min") == 0.0
-                      and metadata_number(declaration[0], "ui_max") == 1.0
-                      and metadata_number(declaration[0], "ui_step") == 0.01
-                      and declaration[1] == "0.0",
+                      and attrs.get("ui_category") == category
+                      and attrs.get("ui_label") == label
+                      and _annotation_default(attrs.get("ui_min")) == 0.0
+                      and _annotation_default(attrs.get("ui_max")) == 1.0
+                      and _annotation_default(attrs.get("ui_step")) == 0.01
+                      and _annotation_default(default_value) == 0.0,
                       f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
             haze_density_start = code.find("float EFX_Dust_HazeDensity(")
             haze_density_body = braced_body(code, haze_density_start) if haze_density_start >= 0 else ""

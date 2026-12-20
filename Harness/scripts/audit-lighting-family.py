@@ -349,6 +349,19 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
     return [fragment for fragment in required if fragment not in code]
 
 
+def hybrid_anchor_contract_issues(source: str) -> list[str]:
+    """Validate depth-aware cursor integration without depending on line wrapping."""
+    body = shader_function_body(source, "EFX_VL_AnchorPS")
+    code = re.sub(r"\\s+", " ", body)
+    required = (
+        "if (space == 3 && response > 0.0)",
+        "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)",
+        "const float anchorDepth = EFX_SampleDepth(anchorUV);",
+        "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
+    )
+    return [fragment for fragment in required if fragment not in code]
+
+
 def usrr_local_postprocess_contract_issues(source: str, prefix: str,
                                            includes_ca: bool = False) -> list[str]:
     """Keep reservoir reuse disabled only when active local processing changes the layer."""
@@ -1006,14 +1019,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "abs(fringeDelta * caCompositeRegion * saturate(opacity))" in code,
                 "Virtual Lights CA must compensate artistic-region presence and keep the diagnostic equal to the final scoped contribution",
             )
-            anchor_start = code.find("float4 EFX_VL_AnchorPS(")
-            anchor_body = extract_braced_body(code, anchor_start) if anchor_start >= 0 else ""
+            anchor_issues = hybrid_anchor_contract_issues(source)
             check(
-                "if (space == 3 && response > 0.0)" in anchor_body
-                and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in anchor_body
-                and "const float anchorDepth = EFX_SampleDepth(anchorUV);" in anchor_body
-                and "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH" in anchor_body,
-                "Virtual Lights must integrate cursor parallax at the final anchor depth through the shared depth/normal projection",
+                not anchor_issues,
+                "Virtual Lights must integrate cursor parallax at the final anchor depth "
+                f"through the shared depth/normal projection: {anchor_issues[:4]!r}",
             )
 
         if effect_id == "EchelonFX_VirtualLights":
@@ -2136,6 +2146,26 @@ def self_test() -> int:
     broken_ao_normal = ao_normal_sample.replace("pA = pL;", "pA = pC;", 1)
     expect(bool(ao_smoothed_normal_contract_issues(broken_ao_normal)),
            "AO normal-smoothing test catches a center-ray endpoint regression")
+
+    hybrid_anchor_sample = r'''
+        float4 EFX_VL_AnchorPS() {
+            if (space == 3 && response > 0.0)
+                hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
+            const float anchorDepth = EFX_SampleDepth(anchorUV);
+            const float2 acc = EFX_Spatial_IntegrateHybridAnchor(
+                old.xy, motion.rg, motionTrusted, response,
+                anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH);
+            return float4(acc, 0.0, 1.0);
+        }
+    '''
+    expect(not hybrid_anchor_contract_issues(hybrid_anchor_sample),
+           "hybrid-anchor audit accepts multiline parameter formatting")
+    broken_hybrid_anchor = hybrid_anchor_sample.replace(
+        "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
+        "anchorUV, anchorDepth, tanV, tanH",
+    )
+    expect(bool(hybrid_anchor_contract_issues(broken_hybrid_anchor)),
+           "hybrid-anchor audit catches a missing shared cursor-offset argument")
 
     gi_openness_sample = r'''
         float4 EFX_SSGI_EnvironmentOpennessPS() {
