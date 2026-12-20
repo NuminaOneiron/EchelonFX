@@ -1904,7 +1904,11 @@ float4 EFX_Fog_BuildDepthGuideQuarter(float4 pos, float2 uv)
 void EFX_Fog_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                             out float4 guideOut : SV_Target0, out float4 layerOut : SV_Target1)
 {
-    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF || !EFX_Fog_CoarsePathAllowed())
+    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
+    }
+    if (!EFX_Fog_CoarsePathAllowed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
     }
@@ -1919,7 +1923,11 @@ void EFX_Fog_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 void EFX_Fog_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                               out float4 guideOut : SV_Target0, out float4 layerOut : SV_Target1)
 {
-    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER || !EFX_Fog_CoarsePathAllowed())
+    if (EFX_Fog_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
+    }
+    if (!EFX_Fog_CoarsePathAllowed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0); layerOut = 0.0.xxxx; return;
     }
@@ -1938,12 +1946,14 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                             out float4 physicalLayerOut)
 {
     float receiverDepth = -1.0;
-    if (allowCoarse && EFX_Fog_CoarsePathAllowed())
+    if (allowCoarse)
     {
         const int resolvedResolution = EFX_Fog_ResolvedResolution();
         if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF
             || resolvedResolution == EFX_KERNEL_RESOLUTION_QUARTER)
         {
+            if (EFX_Fog_CoarsePathAllowed())
+            {
             const float4 fw0 = EFX_Kernel_Texel(0);
             const float4 fw1 = EFX_Kernel_Texel(1);
             const float4 fw2 = EFX_Kernel_Texel(2);
@@ -1994,6 +2004,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                         frameworkActive, depthState.layer, depthState.nearBound,
                         depthState.farBound, depthState.cull, depthState.usable);
                 }
+            }
             }
         }
     }

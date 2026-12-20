@@ -1059,6 +1059,25 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             fog_humidity_apply_pos = code.find("density = density + 0.10 * fogHumidity;")
             fog_coarse_start = code.find("bool EFX_Fog_CoarsePathAllowed()")
             fog_coarse_body = braced_body(code, fog_coarse_start) if fog_coarse_start >= 0 else ""
+            fog_half_start = code.find("void EFX_Fog_EstimateHalfPS(")
+            fog_quarter_start = code.find("void EFX_Fog_EstimateQuarterPS(")
+            fog_half_body = braced_body(code, fog_half_start) if fog_half_start >= 0 else ""
+            fog_quarter_body = braced_body(code, fog_quarter_start) if fog_quarter_start >= 0 else ""
+            fog_wrapper_start = code.find("float4 EFX_Fog_CompositeBody(")
+            fog_wrapper_body = braced_body(code, fog_wrapper_start) if fog_wrapper_start >= 0 else ""
+            check(
+                bool(fog_half_body) and bool(fog_quarter_body)
+                and fog_half_body.find("EFX_Fog_ResolvedResolution()")
+                    < fog_half_body.find("EFX_Fog_CoarsePathAllowed()")
+                and fog_half_body.find("return;") < fog_half_body.find("EFX_Fog_CoarsePathAllowed()")
+                and fog_quarter_body.find("EFX_Fog_ResolvedResolution()")
+                    < fog_quarter_body.find("EFX_Fog_CoarsePathAllowed()")
+                and fog_quarter_body.find("return;") < fog_quarter_body.find("EFX_Fog_CoarsePathAllowed()")
+                and bool(fog_wrapper_body)
+                and fog_wrapper_body.find("EFX_Fog_ResolvedResolution()")
+                    < fog_wrapper_body.find("EFX_Fog_CoarsePathAllowed()"),
+                "Volumetric Fog inactive resolution passes and Full-resolution receiver must resolve the tier before checking coarse eligibility",
+            )
             check(
                 fog_density_pos >= 0
                 and fog_density_pos < fog_bypass_pos < fog_humidity_pos < fog_humidity_apply_pos
