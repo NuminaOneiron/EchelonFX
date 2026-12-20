@@ -6068,13 +6068,16 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
                   and "EFX_SSGI_FieldOfViewAxis" in gi_projection,
                   f"{eid}: deterministic gather, SSIL normals and ray tracing must share the Framework/Custom camera-projection resolver")
-            check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
-                  and "EFX_RT_TemporalHistory(" in src
-                  and "positionSpace != 2" in src
-                  and "EFX_SSGI_CameraResponse" in src
-                  and "EFX_RT_TemporalHistory(uv, centerDepth, EFX_SSGI_HistoryPoint" in src
-                  and "motion, (float)EFX_SSGI_FrameCount" in src,
-                  f"{eid}: View Space and Receiver-Tangent must use validated motion reprojection")
+             check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
+                   and "EFX_RT_TemporalHistory(" in src
+                   and "EFX_SSGI_CameraResponse" in src
+                   and "positionSpace == 3" in src
+                   and "EFX_CameraProjection_MotionWeightedFactor(" in src
+                   and "float previousRadius = (positionSpace == 2)" in src
+                   and "positionSpace >= 2" not in src
+                   and "if (!rtEnableResolved && gatherHistoryValid > 0.5)" in src
+                   and "motion, (float)EFX_SSGI_FrameCount" in src,
+                   f"{eid}: Camera Movement Response must enable Screen-Space history while Motion-Weighted history receives confidence/speed attenuation")
             check("texture2D EFX_SSGI_EnvironmentState < pooled = true; >" in src
                   and "Width = 1;" in src and "Height = 1;" in src
                   and "Format = RGBA16F;" in src
