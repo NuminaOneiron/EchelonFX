@@ -819,6 +819,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "if (b < blades)" not in streak_body,
                 "Adaptive Lens blade loop must not carry a redundant in-range branch",
             )
+            displacement_pattern = re.compile(
+                r"#if\\s+__RENDERER__\\s*==\\s*0x9000\\s*"
+                r"\\[flatten\\]\\s*#else\\s*\\[branch\\]\\s*#endif\\s*"
+                r"if\\s*\\(anamCADisplaced\\)"
+            )
+            displacement_sites = list(displacement_pattern.finditer(streak_body))
+            displacement_bodies = [
+                braced_body(streak_body, match.start()) for match in displacement_sites
+            ]
+            check(
+                len(displacement_sites) == 2
+                and all(body and "tex2Dlod(" in body
+                        and re.search(r"\\btex2D\\s*\\(", body) is None
+                        for body in displacement_bodies)
+                and "const bool anamCADisplaced = anamCAActive && anamCAOffsetUV > 0.0;" in streak_body
+                and "const int anamCAMode = EFX_AL_OverrideCA ? EFX_AL_CA : 0;" in streak_body,
+                "Adaptive Lens uniform chromatic displacement must branch before shifted samples while retaining the D3D9 flattened path",
+            )
             stale_comment_fragments = (
                 "re-added the 4 axis neighbors",
                 "double-counting them",

@@ -2550,7 +2550,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
             const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
             float3 pair;
-            [flatten] if (anamCADisplaced)
+#if __RENDERER__ == 0x9000
+            // Keep D3D9 flattened to avoid consuming Shader Model 3 dynamic-branch resources.
+            [flatten]
+#else
+            // The control-derived predicate is draw-uniform; branch skips shifted taps when CA is inactive.
+            [branch]
+#endif
+            if (anamCADisplaced)
             {
                 // Per-channel displaced fetch red shifts
                 // forward along bdir (+caOff), blue shifts backward
@@ -2585,7 +2592,14 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
             const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
             float3 pair;
-            [flatten] if (anamCADisplaced)
+#if __RENDERER__ == 0x9000
+            // Keep D3D9 flattened to avoid consuming Shader Model 3 dynamic-branch resources.
+            [flatten]
+#else
+            // The control-derived predicate is draw-uniform; branch skips shifted taps when CA is inactive.
+            [branch]
+#endif
+            if (anamCADisplaced)
             {
                 pair.r = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off + caOff, 0.0, 0.0)).r
                        + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off + caOff, 0.0, 0.0)).r;
