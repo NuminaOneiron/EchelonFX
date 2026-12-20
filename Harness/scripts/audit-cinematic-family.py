@@ -764,7 +764,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             distance_else_start = -1
             if implementation_positions[2] >= 0 and branch_bodies[2]:
                 tail_start = implementation_positions[2] + len(branch_bodies[2])
-                distance_match = re.search(r"\\belse\\s*\\{", code[tail_start:])
+                distance_match = re.search(r"\belse\s*\{", code[tail_start:])
                 if distance_match is not None:
                     distance_else_start = tail_start + distance_match.start()
             distance_body = (
