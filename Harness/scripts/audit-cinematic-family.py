@@ -811,6 +811,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "acc += (sourceRadiusPx > 0.0)" not in source_body,
                 "Adaptive Lens zero-radius source dilation must skip the complete 8-tap gather while preserving the nonzero tap path",
             )
+            streak_start = code.find("void EFX_AL_AnamStreakPS(")
+            streak_body = braced_body(code, streak_start) if streak_start >= 0 else ""
+            check(
+                bool(streak_body)
+                and "for (int b = 0; b < blades; ++b)" in streak_body
+                and "if (b < blades)" not in streak_body,
+                "Adaptive Lens blade loop must not carry a redundant in-range branch",
+            )
             stale_comment_fragments = (
                 "re-added the 4 axis neighbors",
                 "double-counting them",

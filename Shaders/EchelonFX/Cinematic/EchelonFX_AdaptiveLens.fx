@@ -2522,92 +2522,87 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // Every fetch uses explicit LOD-0 sampling (tex2Dlod): these flare-chain
     // render targets are single-mip resources, so this preserves the same
     // sample locations while avoiding implicit derivatives in a fastopt loop.
-    // The if (b < blades) guard is retained for structural continuity
-    // (always-true under the loop bound, compiler-eliminated).
     float3 streak = 0.0.xxx;
 
     [loop]
     for (int b = 0; b < blades; ++b)
     {
-        if (b < blades)
+        const float bladeAngle = (float(b) / float(blades)) * 3.14159265 + rotation * 6.2831853;
+        const float2 bdir = float2(cos(bladeAngle), sin(bladeAngle));
+        // The per-channel CA offset along the blade direction (constant
+        // per-blade — the streak-axis CA is uniform along the streak).
+        const float2 caOff = bdir * anamCAOffsetUV;
+        // Keep the two ten-tap ranges separate so their sampling order
+        // remains explicit. Modern targets roll each range; D3D9 retains
+        // the fixed unrolled form and its compile-time array indices.
+#if __RENDERER__ == 0x9000
+        [unroll]
+#else
+        [loop]
+#endif
+        for (int j = 1; j <= 10; ++j)
         {
-            const float bladeAngle = (float(b) / float(blades)) * 3.14159265 + rotation * 6.2831853;
-            const float2 bdir = float2(cos(bladeAngle), sin(bladeAngle));
-            // The per-channel CA offset along the blade direction (constant
-            // per-blade — the streak-axis CA is uniform along the streak).
-            const float2 caOff = bdir * anamCAOffsetUV;
-            // Keep the two ten-tap ranges separate so their sampling order
-            // remains explicit. Modern targets roll each range; D3D9 retains
-            // the fixed unrolled form and its compile-time array indices.
-#if __RENDERER__ == 0x9000
-            [unroll]
-#else
-            [loop]
-#endif
-            for (int j = 1; j <= 10; ++j)
-            {
-                const float t = tapT[j - 1];
-                const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
-                // Center-pair fetches hoisted ahead of the branch: the green
-                // center in the displaced form and the rgb pair in the plain
-                // form are textually AND runtime identical coordinates, so a
-                // single fetch per coordinate serves both branches (the
+            const float t = tapT[j - 1];
+            const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
+            // Center-pair fetches hoisted ahead of the branch: the green
+            // center in the displaced form and the rgb pair in the plain
+            // form are textually AND runtime identical coordinates, so a
+            // single fetch per coordinate serves both branches (the
 
-                // pair where 10 suffice and relied on compiler CSE for the
-                // duplicated centers).
-                const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
-                const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
-                float3 pair;
-                [flatten] if (anamCADisplaced)
-                {
-                    // Per-channel displaced fetch red shifts
-                    // forward along bdir (+caOff), blue shifts backward
-                    // (-caOff), green stays at the center. The offset is
-                    // the same on both sides of the pair (the streak is
-                    // bilateral, so both the +off and -off sides get the
-                    // same per-channel displacement). 4 fetches per tap
-                    // (the center pair is shared with the plain form).
-                    pair.r = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off + caOff, 0.0, 0.0)).r
-                           + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off + caOff, 0.0, 0.0)).r;
-                    pair.g = centerPlus.g + centerMinus.g;
-                    pair.b = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off - caOff, 0.0, 0.0)).b
-                           + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off - caOff, 0.0, 0.0)).b;
-                }
-                else
-                {
-                    pair = centerPlus + centerMinus;
-                }
-                streak += pair * (w[j - 1] * (0.5 / float(blades)));
-            }
-#if __RENDERER__ == 0x9000
-            [unroll]
-#else
-            [loop]
-#endif
-            for (int j2 = 0; j2 < 10; ++j2)
+            // pair where 10 suffice and relied on compiler CSE for the
+            // duplicated centers).
+            const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
+            const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
+            float3 pair;
+            [flatten] if (anamCADisplaced)
             {
-                const int j = 11 + j2;
-                const float t = tapT[j - 1];
-                const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
-                // Center-pair hoist (see the first half above).
-                const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
-                const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
-                float3 pair;
-                [flatten] if (anamCADisplaced)
-                {
-                    pair.r = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off + caOff, 0.0, 0.0)).r
-                           + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off + caOff, 0.0, 0.0)).r;
-                    pair.g = centerPlus.g + centerMinus.g;
-                    pair.b = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off - caOff, 0.0, 0.0)).b
-                           + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off - caOff, 0.0, 0.0)).b;
-                }
-                else
-                {
-                    pair = centerPlus + centerMinus;
-                }
-                streak += pair * (w[j - 1] * (0.5 / float(blades)));
+                // Per-channel displaced fetch red shifts
+                // forward along bdir (+caOff), blue shifts backward
+                // (-caOff), green stays at the center. The offset is
+                // the same on both sides of the pair (the streak is
+                // bilateral, so both the +off and -off sides get the
+                // same per-channel displacement). 4 fetches per tap
+                // (the center pair is shared with the plain form).
+                pair.r = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off + caOff, 0.0, 0.0)).r
+                       + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off + caOff, 0.0, 0.0)).r;
+                pair.g = centerPlus.g + centerMinus.g;
+                pair.b = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off - caOff, 0.0, 0.0)).b
+                       + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off - caOff, 0.0, 0.0)).b;
             }
+            else
+            {
+                pair = centerPlus + centerMinus;
+            }
+            streak += pair * (w[j - 1] * (0.5 / float(blades)));
         }
+#if __RENDERER__ == 0x9000
+        [unroll]
+#else
+        [loop]
+#endif
+        for (int j2 = 0; j2 < 10; ++j2)
+        {
+            const int j = 11 + j2;
+            const float t = tapT[j - 1];
+            const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
+            // Center-pair hoist (see the first half above).
+            const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
+            const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
+            float3 pair;
+            [flatten] if (anamCADisplaced)
+            {
+                pair.r = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off + caOff, 0.0, 0.0)).r
+                       + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off + caOff, 0.0, 0.0)).r;
+                pair.g = centerPlus.g + centerMinus.g;
+                pair.b = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off - caOff, 0.0, 0.0)).b
+                       + tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off - caOff, 0.0, 0.0)).b;
+            }
+            else
+            {
+                pair = centerPlus + centerMinus;
+            }
+            streak += pair * (w[j - 1] * (0.5 / float(blades)));
+            }
     }
 
     // The cone-overlap desaturation (the reference's physical chromatic
