@@ -52,7 +52,7 @@ float EFX_VCore_FBM(float3 p)
 {
     float v = 0.0;
     float a = 0.5;
-    [loop] for (int i = 0; i < 4; i++)
+    [unroll] for (int i = 0; i < 4; i++)
     {
         v += a * EFX_VCore_ValueNoise3(p);
         p *= 2.0;

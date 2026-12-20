@@ -45,14 +45,17 @@ float EFX_VCore_ValueNoise3(float3 p)
     float3 i = floor(p);
     float3 f = frac(p);
     f = f * f * (3.0 - 2.0 * f);
-    float n000 = EFX_VCore_Hash31(dot(i + float3(0,0,0), float3(1,57,113)));
-    float n100 = EFX_VCore_Hash31(dot(i + float3(1,0,0), float3(1,57,113)));
-    float n010 = EFX_VCore_Hash31(dot(i + float3(0,1,0), float3(1,57,113)));
-    float n110 = EFX_VCore_Hash31(dot(i + float3(1,1,0), float3(1,57,113)));
-    float n001 = EFX_VCore_Hash31(dot(i + float3(0,0,1), float3(1,57,113)));
-    float n101 = EFX_VCore_Hash31(dot(i + float3(1,0,1), float3(1,57,113)));
-    float n011 = EFX_VCore_Hash31(dot(i + float3(0,1,1), float3(1,57,113)));
-    float n111 = EFX_VCore_Hash31(dot(i + float3(1,1,1), float3(1,57,113)));
+    // Every corner is the same integer lattice dot plus a fixed scalar offset.
+    // Factor the shared dot once instead of issuing eight identical vector dots.
+    const float latticeBase = dot(i, float3(1.0, 57.0, 113.0));
+    float n000 = EFX_VCore_Hash31(latticeBase);
+    float n100 = EFX_VCore_Hash31(latticeBase + 1.0);
+    float n010 = EFX_VCore_Hash31(latticeBase + 57.0);
+    float n110 = EFX_VCore_Hash31(latticeBase + 58.0);
+    float n001 = EFX_VCore_Hash31(latticeBase + 113.0);
+    float n101 = EFX_VCore_Hash31(latticeBase + 114.0);
+    float n011 = EFX_VCore_Hash31(latticeBase + 170.0);
+    float n111 = EFX_VCore_Hash31(latticeBase + 171.0);
     float nx00 = lerp(n000, n100, f.x);
     float nx10 = lerp(n010, n110, f.x);
     float nx01 = lerp(n001, n101, f.x);
