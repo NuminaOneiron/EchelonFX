@@ -820,7 +820,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 renderer_specialized_branch(code, "EFX_AL_AnamorphicDaytimeBypass")
                 and bool(daytime_body)
-                and daytime_body.count("EFX_SampleColor(") == 5
+                and "[unroll] for (int s = 0; s < 5; s++)" in daytime_body
+                and daytime_body.count("EFX_SampleColor(") == 1
                 and "tex2Dlod(ReShade::BackBuffer" in sample_body
                 and "tex2D(" not in sample_body,
                 "Adaptive Lens daytime bypass must skip its five fixed-screen color samples on modern targets while retaining D3D9 flattening and explicit-LOD sampling",
