@@ -1793,6 +1793,14 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
 
     float3 defocused;
     float coverage;
+    // The far-layer pass is a fill source only in the fully-near region. At
+    // zero amount it must remain the original zero-coverage/source fallback;
+    // outside this region it remains the ordinary far-field gather.
+    const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
+    const bool holeFillActive = EFX_DOF_Implementation != 0
+        && EFX_DOF_ForegroundHoleFill > 0.0
+        && EFX_DOF_NearBlur > 0.0
+        && nearW >= 0.998;
     if (EFX_DOF_Implementation == 1)
     {
         // Foreground/background separation composites the far blur over the
@@ -1800,27 +1808,35 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // This preserves foreground occlusion: near blur covers far blur.
         // `baseColor` avoids the HLSL-reserved identifier `base`, which FXC
         // rejects even though ReShade's parser accepts it.
-        // At a near-field center, FarLayer can carry the opt-in background
-        // extrapolation rather than a normal far blur. Scale its coverage by
-        // the user amount, then composite the near layer over that fill.
-        const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
-        const float farCoverage = farLayer.a
-            * lerp(1.0, saturate(EFX_DOF_ForegroundHoleFill), nearFillWeight);
+        const float farFillScale = holeFillActive
+            ? saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight
+            : 1.0;
+        const float farCoverage = farLayer.a * farFillScale;
         float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farCoverage));
         float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
         defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
-        coverage = saturate(max(farLayer.a * (1.0 - nearW), nearLayer.a * nearW));
+        coverage = holeFillActive
+            ? saturate(farCoverage + nearLayer.a * nearW * (1.0 - farCoverage))
+            : saturate(max(farLayer.a * (1.0 - nearW), nearLayer.a * nearW));
+    }
+    else if (holeFillActive)
+    {
+        // When enabled, compose the reconstructed far background beneath the
+        // foreground layer. This branch is unreachable at the zero default,
+        // where the original symmetric layer pick below remains unchanged.
+        const float fillCoverage = saturate(
+            farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight);
+        const float fillAlpha = saturate(cocGate * fillCoverage);
+        const float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
+        const float3 baseColor = lerp(src.rgb, farLayer.rgb, fillAlpha);
+        defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
+        coverage = saturate(fillCoverage + nearLayer.a * nearW * (1.0 - fillCoverage));
     }
     else
     {
-        // Symmetric pick: the center pixel's classification chooses the layer.
-        // In the near field, use the far layer's background-only fill beneath
-        // the near blur; far-field centers keep the original layer choice.
-        const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
-        const float fillBlend = saturate(
-            EFX_DOF_ForegroundHoleFill * farLayer.a * nearFillWeight);
-        const float3 nearLayerColor = lerp(nearLayer.rgb, farLayer.rgb, fillBlend);
-        float3 layerColor = lerp(farLayer.rgb, nearLayerColor, nearW);
+        // The original symmetric pick is preserved exactly unless opt-in
+        // foreground hole fill is active.
+        float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);
         coverage = lerp(farLayer.a, nearLayer.a, nearW);
         defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));
     }

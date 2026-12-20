@@ -6280,7 +6280,13 @@ def validate(root: Path) -> dict[str, Any]:
                 and "nearFillWeight >= 0.998 && layerGate <= 0.002" in hole_filter
                 and "ctx.fillOnly = fillOnly;" in hole_filter
                 and "w = ctx.fillOnly" in hole_accumulate
-                and "EFX_DOF_ForegroundHoleFill * farLayer.a" in hole_composite,
+                and "const bool holeFillActive = EFX_DOF_Implementation != 0" in hole_composite
+                and "EFX_DOF_ForegroundHoleFill > 0.0" in hole_composite
+                and "const float farFillScale = holeFillActive" in hole_composite
+                and ": 1.0;" in hole_composite
+                and "else if (holeFillActive)" in hole_composite
+                and "farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight" in hole_composite
+                and "The original symmetric pick is preserved exactly unless" in hole_composite,
                 f"{eid}: background fill must be restricted to near-field centers and composited beneath the near layer",
             )
             # Subgroup order follows visual progression: lens geometry, general bokeh response,

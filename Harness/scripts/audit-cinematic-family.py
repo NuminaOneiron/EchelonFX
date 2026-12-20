@@ -757,7 +757,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "ctx.fillOnly = fillOnly;" in hole_filter_body
                 and "w = ctx.fillOnly" in hole_accumulate_body
                 and "tapGate" in hole_accumulate_body
-                and "EFX_DOF_ForegroundHoleFill * farLayer.a" in hole_composite_body
+                and "const bool holeFillActive = EFX_DOF_Implementation != 0" in hole_composite_body
+                and "EFX_DOF_ForegroundHoleFill > 0.0" in hole_composite_body
+                and "const float farFillScale = holeFillActive" in hole_composite_body
+                and ": 1.0;" in hole_composite_body
+                and "else if (holeFillActive)" in hole_composite_body
+                and "farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight" in hole_composite_body
+                and "The original symmetric pick is preserved exactly unless" in hole_composite_body
                 and "EFX_DOF_NearBlur" in hole_filter_body
                 and "EFX_DOF_FarBlur" in hole_filter_body,
                 "Depth of Field hole fill must gather far-field taps only for near centers, use Near Blur radius and composite behind the foreground layer",
