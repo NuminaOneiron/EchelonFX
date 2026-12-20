@@ -783,6 +783,40 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density)" in distance_body,
                 "Volumetric Fog Implementation must dispatch Homogeneous, Depth Band and Scattered models explicitly, with Distance Fog as the Beer-Lambert fallback for option 0",
             )
+            fog_contrast_controls = (
+                ("EFX_Fog_LightingCurve", "Lighting Response Curve", "int", None, None, "0"),
+                ("EFX_Fog_ContrastPivotOffset", "Contrast Pivot Offset", "float", -0.25, 0.25, "0.0"),
+                ("EFX_Fog_ShadowToe", "Shadow Toe", "float", 0.0, 1.0, "0.0"),
+                ("EFX_Fog_HighlightShoulder", "Highlight Shoulder", "float", 0.0, 1.0, "0.0"),
+            )
+            for uniform_name, label, kind, minimum, maximum, default in fog_contrast_controls:
+                declaration = uniforms.get(uniform_name)
+                metadata, actual_default = declaration if declaration else ("", "")
+                valid = (
+                    declaration is not None
+                    and metadata_string(metadata, "ui_label") == label
+                    and actual_default == default
+                    and metadata_string(metadata, "ui_category") == "Volumetric Fog"
+                )
+                if uniform_name.endswith("LightingCurve"):
+                    valid = valid and selector_items(metadata) == [
+                        "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                    ]
+                else:
+                    valid = (
+                        valid
+                        and metadata_number(metadata, "ui_min") == minimum
+                        and metadata_number(metadata, "ui_max") == maximum
+                    )
+                check(valid, f"Volumetric Fog: {uniform_name} must be neutral, zero-default and in its Lighting subgroup")
+            check(
+                "EFX_VCore_LightResponseAdvanced(" in code
+                and "EFX_Fog_LightingCurve" in code
+                and "EFX_Fog_ContrastPivotOffset" in code
+                and "EFX_Fog_ShadowToe" in code
+                and "EFX_Fog_HighlightShoulder" in code,
+                "Volumetric Fog must route its lighting response through the shared advanced contrast operator",
+            )
         elif name == "VolumetricDust":
             haze_start = code.find("bool enableHaze = false;")
             strength_start = code.find("const float hazeStrength", haze_start)
@@ -812,6 +846,43 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "const float hazeStrength = enableHaze ?" in code
                 and "const float moteStrength = enableMote ?" in code,
                 "Volumetric Dust Implementation must map Haze, Motes and Composite to the correct element flags, while reduced haze estimation suppresses motes",
+            )
+            for element, category in (("Haze", "Dust Haze"), ("Mote", "Dust Mote")):
+                prefix = f"EFX_Dust_{element}_"
+                controls = (
+                    ("LightingCurve", "Lighting Response Curve", "int", None, None, "0"),
+                    ("ContrastPivotOffset", "Contrast Pivot Offset", "float", -0.25, 0.25, "0.0"),
+                    ("ShadowToe", "Shadow Toe", "float", 0.0, 1.0, "0.0"),
+                    ("HighlightShoulder", "Highlight Shoulder", "float", 0.0, 1.0, "0.0"),
+                )
+                for suffix, label, kind, minimum, maximum, default in controls:
+                    uniform_name = prefix + suffix
+                    declaration = uniforms.get(uniform_name)
+                    metadata, actual_default = declaration if declaration else ("", "")
+                    valid = (
+                        declaration is not None
+                        and metadata_string(metadata, "ui_label") == label
+                        and actual_default == default
+                        and metadata_string(metadata, "ui_category") == category
+                    )
+                    if suffix == "LightingCurve":
+                        valid = valid and selector_items(metadata) == [
+                            "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                        ]
+                    else:
+                        valid = (
+                            valid
+                            and metadata_number(metadata, "ui_min") == minimum
+                            and metadata_number(metadata, "ui_max") == maximum
+                        )
+                    check(valid, f"Volumetric Dust: {uniform_name} must be neutral, zero-default and in its Lighting subgroup")
+            check(
+                code.count("EFX_VCore_LightResponseAdvanced(") == 2
+                and "EFX_Dust_Haze_LightingCurve" in code
+                and "EFX_Dust_Mote_LightingCurve" in code
+                and "hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" in code
+                and "legacy" in metadata_string(uniforms["EFX_Dust_Haze_LightingContrast"][0], "ui_tooltip").lower(),
+                "Volumetric Dust must use advanced contrast for Haze/Mote radiance while retaining and documenting the legacy Haze density modulation",
             )
 
         implementation_tooltips = {
