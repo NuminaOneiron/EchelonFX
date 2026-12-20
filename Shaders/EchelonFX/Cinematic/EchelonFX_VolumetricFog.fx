@@ -337,6 +337,27 @@ uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "flattens the response; above 1 makes bright regions\n"
         "contribute more strongly and dim regions less.\n"
         ""; > = 1.0;
+uniform int EFX_Fog_LightingCurve < ui_category = "Volumetric Fog"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_Fog_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_Fog_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_Fog_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
+
 
 uniform float EFX_Fog_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "The Henyey-Greenstein phase function asymmetry parameter.\n"
@@ -1051,8 +1072,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // Dust effect consumes - one shared implementation instead of a
 
     // including the neutral 1.0 return when threshold or response is 0).
-    const float fogLightResponse = EFX_VCore_LightResponse(EFX_VCore_ToneMappedLuma(lumaC),
-                                                           EFX_Fog_BrightnessThreshold, EFX_Fog_LightResponse, EFX_Fog_LightingContrast);
+    const float fogLightResponse = EFX_VCore_LightResponseAdvanced(
+        EFX_VCore_ToneMappedLuma(lumaC), EFX_Fog_BrightnessThreshold,
+        EFX_Fog_LightResponse, EFX_Fog_LightingContrast,
+        EFX_Fog_LightingCurve, EFX_Fog_ContrastPivotOffset,
+        EFX_Fog_ShadowToe, EFX_Fog_HighlightShoulder);
 
     // ---------------------------------------------------------------------
     // Positioning Space resolution (the centralized EFX_Spatial_ contract,

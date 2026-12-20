@@ -316,10 +316,31 @@ uniform float EFX_Dust_Haze_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "Shapes the contrast of the haze's scene-driven\n"
         "illumination after its Brightness Threshold gate. Below 1\n"
         "flattens the response; above 1 makes bright regions\n"
-        "contribute more strongly and dim regions less. Density and\n"
-        "extinction are unaffected. 1.0 preserves the current\n"
-        "lighting response.\n"
+        "contribute more strongly and dim regions less. The legacy\n"
+        "contrast value also affects Haze density modulation; the\n"
+        "new curve, pivot, toe and shoulder affect radiance only.\n"
         ""; > = 1.0;
+uniform int EFX_Dust_Haze_LightingCurve < ui_category = "Dust Haze"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_Dust_Haze_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Haze_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Haze_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
+
 
 uniform float EFX_Dust_Haze_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "The Henyey-Greenstein phase function asymmetry of the\n"
@@ -619,6 +640,27 @@ uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "density and extinction are unaffected. 1.0 preserves the\n"
         "current lighting response.\n"
         ""; > = 1.0;
+uniform int EFX_Dust_Mote_LightingCurve < ui_category = "Dust Mote"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_Dust_Mote_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Mote_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_Dust_Mote_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
+
 
 uniform float EFX_Dust_Mote_Anisotropy < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "Controls the dual-lobe HG-inspired response used for mote\n"
@@ -1892,7 +1934,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     {
         hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold), EFX_Dust_Haze_LightingContrast);
         hazeLightResponseVal = EFX_VCore_HGLightResponse(lumaC,
-            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold, EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast),
+            EFX_VCore_LightResponseAdvanced(
+                toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold,
+                EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast,
+                EFX_Dust_Haze_LightingCurve, EFX_Dust_Haze_ContrastPivotOffset,
+        EFX_Dust_Haze_ShadowToe, EFX_Dust_Haze_HighlightShoulder),
             EFX_Dust_Haze_Anisotropy);
     }
 #if __RENDERER__ == 0x9000
@@ -1904,7 +1950,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     if (moteStrength > 0.0)
     {
         moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
-            EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast),
+            EFX_VCore_LightResponseAdvanced(
+                toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
+                EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
+                EFX_Dust_Mote_LightingCurve, EFX_Dust_Mote_ContrastPivotOffset,
+        EFX_Dust_Mote_ShadowToe, EFX_Dust_Mote_HighlightShoulder),
             EFX_Dust_Mote_Anisotropy);
     }
 

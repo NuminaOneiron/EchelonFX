@@ -115,6 +115,68 @@ float EFX_VCore_ContrastResponse(float response, float contrast)
     return saturate((response - 0.5) * c + 0.5);
 }
 
+// Extended lighting-gate shaping shared by Virtual Lights, Volumetric Fog
+// and both Volumetric Dust elements.
+//
+// curveMode: 0 = exact legacy linear gate, 1 = cubic smooth S-curve,
+//            2 = rational S-curve.
+// pivotOffset: moves the existing 0.5 contrast pivot; zero preserves it.
+// shadowToe: lifts the lower half while preserving black and midpoint.
+// highlightShoulder: compresses the upper half while preserving midpoint/white.
+//
+// Neutral UI values use the original function result exactly and return
+// before executing any advanced curve mathematics.
+float EFX_VCore_AdvancedContrastResponse(
+    float response, float contrast, int curveMode,
+    float pivotOffset, float shadowToe, float highlightShoulder)
+{
+    const float legacy = EFX_VCore_ContrastResponse(response, contrast);
+    const float pivotDelta = clamp(pivotOffset, -0.25, 0.25);
+    const float toe = saturate(shadowToe);
+    const float shoulder = saturate(highlightShoulder);
+
+    if (curveMode == 0 && pivotDelta == 0.0
+        && toe == 0.0 && shoulder == 0.0)
+        return legacy;
+
+    const float pivot = clamp(0.5 + pivotDelta, 0.05, 0.95);
+    float shaped = saturate((response - pivot)
+        * clamp(contrast, 0.25, 2.0) + pivot);
+
+    // Both selectable curves preserve black, white and a 0.5 midpoint.
+    if (curveMode == 1)
+    {
+        shaped = shaped * shaped * (3.0 - 2.0 * shaped);
+    }
+    else if (curveMode == 2)
+    {
+        const float inverse = 1.0 - shaped;
+        const float numerator = shaped * shaped;
+        shaped = numerator / max(
+            numerator + inverse * inverse, EFX_EPSILON);
+    }
+
+    // Shadow toe: lift only the lower half. Black and the 0.5 pivot remain
+    // fixed, and the transfer remains monotonic for toe in [0,1].
+    const float lower = min(shaped * 2.0, 1.0);
+    const float liftedLower = 0.5 * (
+        lower + 0.5 * toe * lower * (1.0 - lower));
+    shaped = lerp(shaped, liftedLower,
+        toe * (1.0 - step(0.5, shaped)));
+
+    // Highlight shoulder: a bounded rational compression of the upper half.
+    // The midpoint and white endpoint remain unchanged.
+    const float upper = max((shaped - 0.5) * 2.0, 0.0);
+    const float compressedUpper = upper / max(
+        1.0 + 2.0 * shoulder * upper * (1.0 - upper),
+        EFX_EPSILON);
+    const float shoulderResult = 0.5 + 0.5 * compressedUpper;
+    shaped = lerp(shaped, shoulderResult,
+        shoulder * step(0.5, shaped));
+
+    return saturate(shaped);
+}
+
 // Henyey-Greenstein phase function value (unbounded — the caller weights it).
 float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 {

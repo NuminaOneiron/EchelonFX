@@ -412,6 +412,27 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
 
+uniform int EFX_VL_Light1LightingCurve < ui_category = "Virtual Light 1"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_VL_Light1ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light1ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light1HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
+
 uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
         "routed through the shared phase-response core (the same\n"
@@ -814,6 +835,27 @@ uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "dim regions less. The light's base emission and spatial\n"
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
+
+uniform int EFX_VL_Light2LightingCurve < ui_category = "Virtual Light 2"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_VL_Light2ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light2ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light2HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
 
 uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
@@ -1221,6 +1263,27 @@ uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "dim regions less. The light's base emission and spatial\n"
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
+
+uniform int EFX_VL_Light3LightingCurve < ui_category = "Virtual Light 3"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+        "Legacy preserves the existing linear contrast response.\n"
+        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
+        "provides stronger midtone separation. 0 preserves legacy.\n"
+        ""; > = 0;
+uniform float EFX_VL_Light3ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
+        "Moves the existing 0.5 contrast pivot within a bounded range.\n"
+        "Negative values move it toward shadows; positive values move\n"
+        "it toward highlights. 0 preserves the original pivot.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light3ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Lifts the lower half of the lighting gate while preserving\n"
+        "black and the midpoint. Higher values reveal more shadow-side\n"
+        "illumination without changing the white endpoint. 0 disables it.\n"
+        ""; > = 0.0;
+uniform float EFX_VL_Light3HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Compresses the upper half of the lighting gate toward the\n"
+        "midpoint while preserving the midpoint and white endpoint.\n"
+        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
+        ""; > = 0.0;
 
 uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
         "THIS light's Henyey-Greenstein phase function asymmetry,\n"
@@ -2148,7 +2211,9 @@ void EFX_VL_EvaluateLight(
     float3 color, float intensity, float size, float bloom, float scale,
     float3 coarseShaftSource, bool coarseShaftSourceValid,
     float softness, float luminescence, float attenuation,
-    float brightThreshold, float lightingContrast, float luminanceResponse, float ambientResponse,
+    float brightThreshold, float lightingContrast,
+    int lightingCurve, float contrastPivotOffset, float shadowToe,
+    float highlightShoulder, float luminanceResponse, float ambientResponse,
     float scattering, float glow, float anisotropy, float depthPerception,
     float highlights, float highlightThreshold, float highlightSpread, float highlightScattering,
     float highlightThickness, float highlightOcclusion, float highlightGloss,
@@ -2286,7 +2351,10 @@ void EFX_VL_EvaluateLight(
     // the light's LUMINANCE RESPONSE VERDICT - it scales the contribution
     // weight AND, further down, gates this light's Shaft Highlight edge-boost
     // (the scene-luminescence linkage).
-    const float lightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate(sceneLuma, brightThreshold), lightingContrast);
+    const float lightGate = EFX_VCore_AdvancedContrastResponse(
+        EFX_VCore_BrightnessGate(sceneLuma, brightThreshold),
+        lightingContrast, lightingCurve, contrastPivotOffset,
+        shadowToe, highlightShoulder);
     const float ambientBoost = 1.0 + lightGate * saturate(ambientResponse) * saturate(luminanceResponse);
     float lumResponse = lerp(1.0, lightGate, saturate(luminescence));
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
@@ -2899,6 +2967,10 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1Attenuation : (lightIndex == 1 ? EFX_VL_Light2Attenuation : EFX_VL_Light3Attenuation)),
             (lightIndex == 0 ? EFX_VL_Light1BrightnessThreshold : (lightIndex == 1 ? EFX_VL_Light2BrightnessThreshold : EFX_VL_Light3BrightnessThreshold)),
             (lightIndex == 0 ? EFX_VL_Light1LightingContrast : (lightIndex == 1 ? EFX_VL_Light2LightingContrast : EFX_VL_Light3LightingContrast)),
+            (lightIndex == 0 ? EFX_VL_Light1LightingCurve : (lightIndex == 1 ? EFX_VL_Light2LightingCurve : EFX_VL_Light3LightingCurve)),
+            (lightIndex == 0 ? EFX_VL_Light1ContrastPivotOffset : (lightIndex == 1 ? EFX_VL_Light2ContrastPivotOffset : EFX_VL_Light3ContrastPivotOffset)),
+            (lightIndex == 0 ? EFX_VL_Light1ShadowToe : (lightIndex == 1 ? EFX_VL_Light2ShadowToe : EFX_VL_Light3ShadowToe)),
+            (lightIndex == 0 ? EFX_VL_Light1HighlightShoulder : (lightIndex == 1 ? EFX_VL_Light2HighlightShoulder : EFX_VL_Light3HighlightShoulder)),
             (lightIndex == 0 ? EFX_VL_Light1LuminanceResponse : (lightIndex == 1 ? EFX_VL_Light2LuminanceResponse : EFX_VL_Light3LuminanceResponse)),
             (lightIndex == 0 ? EFX_VL_Light1AmbientResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientResponse : EFX_VL_Light3AmbientResponse)),
             (lightIndex == 0 ? EFX_VL_Light1Scattering : (lightIndex == 1 ? EFX_VL_Light2Scattering : EFX_VL_Light3Scattering)),
