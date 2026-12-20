@@ -1694,11 +1694,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "if (!historyFresh)" in motion_response_body
-                and "out float4 previousOut : SV_Target" in motion_history_body
+                and "void EFX_AL_MotionHistoryPS(" in code
+                and "out float4 previousOut : SV_Target" in code
                 and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
                 and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
                 and "RenderTarget = EFX_AL_MotionPreviousTex" in code,
-                "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh both targets in one pass",
+                "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh the packed history in one pass",
             )
             check(
                 RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_MotionPreviousTex")

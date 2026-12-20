@@ -3504,7 +3504,8 @@ def validate(root: Path) -> dict[str, Any]:
                 and "historyMeta.a" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
-                and "out float4 previousOut : SV_Target" in motion_history_body
+                and "void EFX_AL_MotionHistoryPS(" in src
+                and "out float4 previousOut : SV_Target" in src
                 and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
                 and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
                 and "RenderTarget = EFX_AL_MotionPreviousTex" in src,

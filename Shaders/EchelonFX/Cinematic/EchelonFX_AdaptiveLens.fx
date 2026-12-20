@@ -3380,9 +3380,9 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
 
 // MotionFocus-inspired temporal detector. The 1x1 response pass compares
 // the current frame against the packed previous-frame luma field at a 16x9
-// grid of positions. The previous filtered response is stored in the G
-// channel of the same 1/8-resolution RG16F history texture. A second pass
-// refreshes that packed history after the response has been calculated.
+// grid of positions. The 1/8-resolution RGBA16F history stores luminance,
+// filtered response and frame/epoch freshness. The history pass refreshes
+// all four channels after the response has been calculated.
 void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float responseOut : SV_Target)
 {
     responseOut = 0.0;
