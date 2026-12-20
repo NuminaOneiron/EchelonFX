@@ -3911,9 +3911,21 @@ def validate(root: Path) -> dict[str, Any]:
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections
                                     if title == "Dust Haze : Structure"), [])
-            check("Humidity" in haze_structure and "Camera Movement Response" in haze_structure
-                  and haze_structure.index("Camera Movement Response") == haze_structure.index("Humidity") + 1,
-                  f"{eid}: Dust Haze Camera Movement Response must sit immediately after Humidity in Dust Haze : Structure")
+            haze_structure_order = [
+                "Humidity",
+                "Plume Strength",
+                "Smoke Billows",
+                "Camera Movement Response",
+            ]
+            haze_structure_positions = [
+                haze_structure.index(label) for label in haze_structure_order
+                if label in haze_structure
+            ]
+            check(
+                len(haze_structure_positions) == len(haze_structure_order)
+                and haze_structure_positions == sorted(haze_structure_positions),
+                f"{eid}: Dust Haze structure controls must retain their declared density/response order",
+            )
         if eid == "EchelonFX_VirtualLights":
             check(src.count('ui_label = "Positioning Space"') == 3
                   and 'ui_label = "Position Space"' not in src
