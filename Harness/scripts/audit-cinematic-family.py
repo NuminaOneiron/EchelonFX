@@ -1641,6 +1641,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
                 and "historyMeta.b" in motion_response_body
                 and "historyMeta.a" in motion_response_body
+                and "const float previousMotion = historyMeta.g;" in motion_response_body
+                and "tex2D(EFX_AL_MotionPreviousSampler, float2(0.5, 0.5)).g" not in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "if (!historyFresh)" in motion_response_body

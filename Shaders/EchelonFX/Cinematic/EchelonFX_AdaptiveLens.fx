@@ -3428,7 +3428,7 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         }
     }
     const float rawMotion = saturate((motionSum * (1.0 / 144.0)) * 20.0 + motionPeak * 0.18);
-    const float previousMotion = tex2D(EFX_AL_MotionPreviousSampler, float2(0.5, 0.5)).g;
+    const float previousMotion = historyMeta.g;
     const float dt = clamp(EFX_AL_FrameTime * 0.001, 1.0 / 240.0, 0.1);
     const float adaptationRate = lerp(1.5, 18.0, saturate(EFX_AL_VignetteAnimSpeed * 0.5));
     float blend = 1.0 - exp(-adaptationRate * dt);
