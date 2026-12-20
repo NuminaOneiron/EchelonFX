@@ -2105,8 +2105,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check("eight-pass technique" in virtual_lights_notes and "six-pass technique" not in virtual_lights_notes,
           "Virtual Lights must be documented as an eight-pass technique")
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
-    check("eighteen-pass chain" in reflections_notes,
-          "Reflections must be documented as an eighteen-pass chain with hit-history stores after temporal readers")
+    check(
+        re.search(r"\b(?:18|eighteen)-pass chain\b", reflections_notes) is not None
+        and "hit-history publication" in reflections_notes,
+        "Reflections must document its 18-pass chain and hit-history publication",
+    )
 
     return checks, errors
 
