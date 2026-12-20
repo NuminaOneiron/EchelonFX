@@ -980,6 +980,48 @@ def _policy_declared_mib(effect: dict, width: int, height: int) -> float:
             total += base_bytes * mip_factor
     return total / (1024 * 1024)
 
+def _advanced_contrast_control_issues(src: str, prefix: str, category: str) -> list[str]:
+    """Validate the four opt-in curve/pivot/toe/shoulder controls for one lighting consumer."""
+    uniforms = {
+        name: (kind, _annotation_attrs(annotation), default)
+        for kind, name, annotation, default in _scan_uniforms(src)
+    }
+    issues: list[str] = []
+    curve_name = prefix + "LightingCurve"
+    curve = uniforms.get(curve_name)
+    if curve is None or curve[0] != "int":
+        issues.append(f"{curve_name}: missing integer curve selector")
+    else:
+        _kind, attrs, default = curve
+        if (attrs.get("ui_category") != category
+                or attrs.get("ui_label") != "Lighting Response Curve"
+                or _annotation_default(default) != 0.0
+                or selector_items(src, curve_name) != [
+                    "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                ]):
+            issues.append(f"{curve_name}: selector/category/default contract changed")
+
+    for suffix, label, minimum, maximum in (
+        ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
+        ("ShadowToe", "Shadow Toe", 0.0, 1.0),
+        ("HighlightShoulder", "Highlight Shoulder", 0.0, 1.0),
+    ):
+        name = prefix + suffix
+        declaration = uniforms.get(name)
+        if declaration is None or declaration[0] != "float":
+            issues.append(f"{name}: missing float control")
+            continue
+        _kind, attrs, default = declaration
+        if (attrs.get("ui_category") != category
+                or attrs.get("ui_label") != label
+                or _annotation_default(attrs.get("ui_min")) != minimum
+                or _annotation_default(attrs.get("ui_max")) != maximum
+                or _annotation_default(attrs.get("ui_step")) != 0.01
+                or _annotation_default(default) != 0.0):
+            issues.append(f"{name}: bounds, category, label or zero default changed")
+    return issues
+
+
 def selector_items(source: str, uniform_name: str) -> list[str]:
     match = re.search(r"uniform\s+int\s+" + re.escape(uniform_name) + r"\s*<(?P<attrs>.*?)>\s*=\s*\d+\s*;", source, re.S)
     if not match:
@@ -3469,6 +3511,23 @@ def validate(root: Path) -> dict[str, Any]:
                 f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override",
             )
         if eid == "EchelonFX_VirtualLights":
+            for light_index in (1, 2, 3):
+                contrast_issues = _advanced_contrast_control_issues(
+                    src, f"EFX_VL_Light{light_index}", f"Virtual Light {light_index}"
+                )
+                check(
+                    not contrast_issues,
+                    f"{eid}: Light {light_index} advanced contrast controls must remain zero-default and independently categorized: {contrast_issues!r}",
+                )
+            evaluator_body = _function_body_text(src, "EFX_VL_EvaluateLight") or ""
+            check(
+                "EFX_VCore_AdvancedContrastResponse(" in evaluator_body
+                and "lightingCurve" in evaluator_body
+                and "contrastPivotOffset" in evaluator_body
+                and "shadowToe" in evaluator_body
+                and "highlightShoulder" in evaluator_body,
+                f"{eid}: each light must use the shared advanced lighting-gate operator",
+            )
             signature_start = src.find("void EFX_VL_EvaluateLight(")
             signature_end = src.find(")", signature_start)
             call_start = src.find("EFX_VL_EvaluateLight(\n", src.find("void EFX_VL_CompositeBody("))
@@ -3818,6 +3877,15 @@ def validate(root: Path) -> dict[str, Any]:
                 check(max(projection_positions) < light1_pos,
                       f"{eid}: Camera Projection subgroup must finish before the Virtual Light 1 group begins")
         if eid == "EchelonFX_VolumetricFog":
+            fog_contrast_issues = _advanced_contrast_control_issues(
+                src, "EFX_Fog_", "Volumetric Fog"
+            )
+            check(
+                not fog_contrast_issues
+                and "EFX_VCore_LightResponseAdvanced(" in src
+                and "EFX_Fog_LightingCurve" in src,
+                f"{eid}: shared Lighting Contrast curves must expose neutral optional controls and drive base fog scattering: {fog_contrast_issues!r}",
+            )
             fog_position_tooltip = get_uniform_tooltip_text(src, "EFX_Fog_PositionSpace")
             fog_position_tooltip_flat = " ".join(fog_position_tooltip.split())
             check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
@@ -3896,6 +3964,21 @@ def validate(root: Path) -> dict[str, Any]:
                       and _annotation_default(attrs.get("ui_step")) == 0.01
                       and _annotation_default(default_value) == 0.0,
                       f"{eid}: {control_name} must be an opt-in 0-1 control with a neutral 0 default")
+            haze_contrast_issues = _advanced_contrast_control_issues(
+                src, "EFX_Dust_Haze_", "Dust Haze"
+            )
+            mote_contrast_issues = _advanced_contrast_control_issues(
+                src, "EFX_Dust_Mote_", "Dust Mote"
+            )
+            check(
+                not haze_contrast_issues and not mote_contrast_issues
+                and src.count("EFX_VCore_LightResponseAdvanced(") == 2
+                and "hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" in src
+                and "legacy" in get_uniform_tooltip_text(
+                    src, "EFX_Dust_Haze_LightingContrast"
+                ).lower(),
+                f"{eid}: Haze/Mote must use the shared optional curve while retaining the documented legacy Haze density gate: haze={haze_contrast_issues!r}, mote={mote_contrast_issues!r}",
+            )
             # Reuse the validator's balanced function-body extractor so
             # comments and nested control blocks cannot truncate the checks.
             haze_density_body = _function_body_text(src, "EFX_Dust_HazeDensity") or ""

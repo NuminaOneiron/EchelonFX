@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "f99030461c08f04edffa9de5ee602c31f597b0cc",
+  "sourceRevision": "db9d9bc8e068cdb91381640ac36704a0c646333a",
   "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
   "effects": {
     "Core/EchelonFX_Framework.fx": {
@@ -918,6 +918,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1010,6 +1014,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1102,6 +1110,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1871,6 +1883,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy",
                 "Glow Gain",
                 "Visibility"
@@ -2132,6 +2148,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy",
                 "Visibility"
               ]
@@ -2207,6 +2227,10 @@
                 "Brightness Threshold",
                 "Luminance Response",
                 "Lighting Contrast",
+                "Lighting Response Curve",
+                "Contrast Pivot Offset",
+                "Shadow Toe",
+                "Highlight Shoulder",
                 "Anisotropy",
                 "Glint Threshold",
                 "Glint Strength",

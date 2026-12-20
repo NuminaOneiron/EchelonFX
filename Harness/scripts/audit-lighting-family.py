@@ -502,6 +502,16 @@ def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) ->
             issues.append(f"{name}: maximum changed")
         if default not in ("0", "0.0") or uniform_ui_category(source, name) != category:
             issues.append(f"{name}: must be zero-default in {category}")
+    expected_order = [
+        prefix + "LightingContrast",
+        prefix + "LightingCurve",
+        prefix + "ContrastPivotOffset",
+        prefix + "ShadowToe",
+        prefix + "HighlightShoulder",
+        prefix.replace("Lighting", "") + "Anisotropy",
+    ]
+    if not uniform_declarations_ordered(source, expected_order):
+        issues.append(f"{prefix}: Lighting Contrast controls must remain grouped before Anisotropy")
     return issues
 
 
