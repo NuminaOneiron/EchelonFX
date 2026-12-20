@@ -1643,6 +1643,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const bool hazeEvalEnabled = hazeStrength > 0.0 && hazeDensity > 0.0 && !useReducedHaze;
     const bool moteEvalEnabled = moteStrength > 0.0 && moteDensity > 0.0;
 
+    // Mote sizing controls are draw-uniform. Clamp them once per receiver
+    // pixel rather than rebuilding the same bounds at every march step.
+    const float moteBaseSize = max(EFX_Dust_Mote_Size, 0.1);
+    const float moteNearSize = max(EFX_Dust_Mote_NearSize, 0.25);
+    const float moteFarSize = max(EFX_Dust_Mote_FarSize, 0.25);
+
     // Reduced haze is reconstructed only by the full-resolution owner pass.
     const float lumaC = EFX_Luma(src.rgb);
 
@@ -1844,13 +1850,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     int stepCount = requestedSteps;
     if (moteEvalEnabled)
     {
-        const float nearSizeScale = max(EFX_Dust_Mote_NearSize, 0.25);
-        const float farSizeScale = max(EFX_Dust_Mote_FarSize, 0.25);
         const float smallestDepthScale = lerp(
-            nearSizeScale, min(nearSizeScale, farSizeScale),
+            moteNearSize, min(moteNearSize, moteFarSize),
             saturate(atmosphericPerspective));
         const float smallestMoteCell = max(
-            max(EFX_Dust_Mote_Size, 0.1) * smallestDepthScale, 0.1);
+            moteBaseSize * smallestDepthScale, 0.1);
         const float tierStepScale = lerp(0.48, 0.32,
                                          saturate((float)quality / 3.0));
         const float targetMoteStep = max(smallestMoteCell * tierStepScale, 0.75);
@@ -1908,7 +1912,9 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // The mote wind's cell-field advection (the wind offset + the floating
     // drift advect the mote hash lattice through the heritage scale, so the
     // wind and float controls genuinely move the particles through space).
-    const float3 moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE;
+    float3 moteAdvect = 0.0.xxx;
+    [branch] if (moteEvalEnabled)
+        moteAdvect = moteWindOffset * EFX_DUST_MOTE_FIELD_ADVECTION_SCALE;
 
     // Loop-invariant hoists (the Fog march's documented hoisting discipline):
     // the per-step length, the glint chain (a function of the pixel's own
@@ -1964,30 +1970,37 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                                                       stepDepth, tanV, tanH,
                                                       EFX_Dust_Mote_CameraResponse);
         }
-        float3 hazePos = (positionSpace == 3)
-            ? EFX_Spatial_HybridMarchPosition(
-                uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                EFX_Dust_Haze_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH)
-            : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                        marchDistance, hazeMotionOffset,
-                                        tanV, tanH);
-        // Uniform-coherent dedup (the resolved Positioning Space is a
-        // per-draw constant): the shared EFX_Spatial_MarchPosition reads its
-        // motionOffset argument only in Motion-Anchored mode (space 1) - in View Space
-        // (the default) and Screen Space both elements' offsets are provably
-        // zero and both calls return the identical reconstruction, so the
-        // mote position reuses the haze position there instead of repeating
-        // the full view-space reconstruction per march step (8-20 steps per
-        // pixel, every frame the effect is on; bit-identical everywhere).
-        float3 motePos = (positionSpace == 1)
-            ? EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
-                                        marchDistance, moteMotionOffset,
-                                        tanV, tanH) + moteAdvect
-            : (positionSpace == 3
+        // A Haze-only draw does not need any mote sample-position math. In
+        // view/screen modes, the Mote element can reuse the Haze reconstruction;
+        // its independent Motion-Anchored/Hybrid position is built only when
+        // Motes are active. These are uniform-coherent guards and do not alter
+        // either element's coordinates when that element contributes.
+        float3 hazePos = 0.0.xxx;
+        if (hazeEvalEnabled
+            || (moteEvalEnabled && positionSpace != 1 && positionSpace != 3))
+        {
+            hazePos = (positionSpace == 3)
                 ? EFX_Spatial_HybridMarchPosition(
                     uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
-                    EFX_Dust_Mote_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH) + moteAdvect
-                : hazePos + moteAdvect);
+                    EFX_Dust_Haze_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH)
+                : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                            marchDistance, hazeMotionOffset,
+                                            tanV, tanH);
+        }
+
+        float3 motePos = 0.0.xxx;
+        [branch] if (moteEvalEnabled)
+        {
+            motePos = (positionSpace == 1)
+                ? EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
+                                            marchDistance, moteMotionOffset,
+                                            tanV, tanH) + moteAdvect
+                : (positionSpace == 3
+                    ? EFX_Spatial_HybridMarchPosition(
+                        uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                        EFX_Dust_Mote_CameraResponse, hybridMouseOffsetPerDepth, tanV, tanH) + moteAdvect
+                    : hazePos + moteAdvect);
+        }
 
         float hazeD = 0.0;
         float moteD = 0.0;
@@ -2021,9 +2034,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         {
             // Mote size scales with depth — larger near, smaller far
             // (the Near/Far Depth Size pair above).
-            float depthRatio = EFX_VCore_DepthRatio(stepDepth, marchDistance);
-            float moteSizeFade = lerp(EFX_Dust_Mote_NearSize, EFX_Dust_Mote_FarSize, saturate(depthRatio * atmosphericPerspective));
-            float effectiveMoteSize = max(EFX_Dust_Mote_Size, 0.1) * moteSizeFade;
+            const float depthRatio = EFX_VCore_DepthRatio(stepDepth, marchDistance);
+            const float moteSizeFade = lerp(
+                moteNearSize, moteFarSize,
+                saturate(depthRatio * atmosphericPerspective));
+            const float effectiveMoteSize = moteBaseSize * moteSizeFade;
             moteD = EFX_Dust_MoteDensity(motePos, effectiveMoteSize,
                 timeSeconds, moteTexUV, stepMoteDebug);
             // Atlas alpha is actual particle coverage, so it masks the
