@@ -187,8 +187,9 @@ float3 EFX_Spatial_MotionAnchorOffsetWeighted(
 {
     if (!motionValid || response <= 0.0)
         return 0.0.xxx;
-    const float confidenceWeight = lerp(
-        1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+    const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+        confidence, motionPixels);
     return EFX_Spatial_MotionAnchorOffset(
         motionUV * confidenceWeight, true, stepDepth, tanV, tanH, response);
 }
@@ -213,8 +214,9 @@ float2 EFX_Spatial_ScreenCameraOffsetUV(
     float2 result = EFX_CameraProjection_MouseMotionUV(response);
     if (motionValid)
     {
-        const float confidenceWeight = lerp(
-            1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+            confidence, motionPixels);
         result += motionUV * confidenceWeight * saturate(response);
     }
     return result;
