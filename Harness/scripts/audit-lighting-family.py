@@ -459,6 +459,52 @@ def uniform_meta(source: str, name: str, kind: str = "int") -> tuple[str, str] |
     return (match.group("meta"), match.group("default")) if match else None
 
 
+def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) -> list[str]:
+    """Validate an opt-in advanced Lighting Contrast control set."""
+    issues: list[str] = []
+    curve_name = prefix + "LightingCurve"
+    curve_decl = uniform_meta(source, curve_name, "int")
+    if curve_decl is None:
+        issues.append(f"{curve_name}: curve selector is missing")
+    else:
+        curve_meta, curve_default = curve_decl
+        curve_label = re.search(r'\bui_label\s*=\s*"([^"]+)"', curve_meta)
+        curve_items = re.search(r'\bui_items\s*=\s*"([^"]*)"', curve_meta)
+        if curve_label is None or curve_label.group(1) != "Lighting Response Curve":
+            issues.append(f"{curve_name}: label changed")
+        if curve_items is None or curve_items.group(1) != (
+            r"Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"
+        ):
+            issues.append(f"{curve_name}: curve choices/order changed")
+        if curve_default != "0" or uniform_ui_category(source, curve_name) != category:
+            issues.append(f"{curve_name}: must default to Legacy in {category}")
+
+    controls = (
+        ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
+        ("ShadowToe", "Shadow Toe", 0.0, 1.0),
+        ("HighlightShoulder", "Highlight Shoulder", 0.0, 1.0),
+    )
+    for suffix, label, minimum, maximum in controls:
+        name = prefix + suffix
+        declaration = uniform_meta(source, name, "float")
+        if declaration is None:
+            issues.append(f"{name}: control is missing")
+            continue
+        metadata, default = declaration
+        label_match = re.search(r'\bui_label\s*=\s*"([^"]+)"', metadata)
+        minimum_match = re.search(r"\bui_min\s*=\s*(-?[0-9.]+)", metadata)
+        maximum_match = re.search(r"\bui_max\s*=\s*(-?[0-9.]+)", metadata)
+        if label_match is None or label_match.group(1) != label:
+            issues.append(f"{name}: label changed")
+        if minimum_match is None or float(minimum_match.group(1)) != minimum:
+            issues.append(f"{name}: minimum changed")
+        if maximum_match is None or float(maximum_match.group(1)) != maximum:
+            issues.append(f"{name}: maximum changed")
+        if default not in ("0", "0.0") or uniform_ui_category(source, name) != category:
+            issues.append(f"{name}: must be zero-default in {category}")
+    return issues
+
+
 def uniform_ui_category(source: str, name: str) -> str | None:
     """Return the UI category assigned to a source-declared uniform."""
     match = re.search(
@@ -803,6 +849,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "shared Lighting position core must project ReShade cursor motion onto a depth-derived surface tangent plane",
     )
 
+    contrast_core_path = group / "Core" / "EchelonFX_VolumetricCore.fxh"
+    try:
+        contrast_core = strip_comments(contrast_core_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        check(False, f"Shared Lighting Contrast core unavailable: {exc}")
+        contrast_core = ""
+    advanced_curve_start = contrast_core.find("float EFX_VCore_AdvancedContrastResponse(")
+    advanced_curve_body = (
+        extract_braced_body(contrast_core, advanced_curve_start)
+        if advanced_curve_start >= 0 else ""
+    )
+    check(
+        bool(advanced_curve_body)
+        and "return legacy;" in advanced_curve_body
+        and "shaped * shaped * (3.0 - 2.0 * shaped)" in advanced_curve_body
+        and "numerator / max(" in advanced_curve_body
+        and "liftedLower" in advanced_curve_body
+        and "compressedUpper" in advanced_curve_body
+        and "return saturate(shaped);" in advanced_curve_body,
+        "Shared Lighting Contrast must retain the exact Legacy bypass and bounded cubic/rational, toe and shoulder operators",
+    )
+
     sources: dict[str, str] = {}
     for effect_id, spec in EFFECTS.items():
         path = group / spec["file"]
@@ -1129,6 +1197,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
         if effect_id == "EchelonFX_VirtualLights":
             for light_index in (1, 2, 3):
+                contrast_issues = advanced_contrast_uniform_issues(
+                    source, f"EFX_VL_Light{light_index}", f"Virtual Light {light_index}"
+                )
+                check(
+                    not contrast_issues,
+                    f"Virtual Light {light_index}: advanced Lighting Contrast controls must remain independent, ordered, bounded and zero-default: {contrast_issues!r}",
+                )
                 refinement_name = f"EFX_VL_Light{light_index}DepthAwareRefinement"
                 refinement_decl = uniform_meta(source, refinement_name, "float")
                 refinement_meta, refinement_default = (
@@ -1154,6 +1229,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     and refinement_default == "0.0",
                     f"Virtual Light {light_index}: Depth-Aware Refinement must be an opt-in 0-default control",
                 )
+            evaluator_body = shader_function_body(source, "EFX_VL_EvaluateLight")
+            check(
+                "EFX_VCore_AdvancedContrastResponse(" in evaluator_body
+                and "lightingCurve" in evaluator_body
+                and "contrastPivotOffset" in evaluator_body
+                and "shadowToe" in evaluator_body
+                and "highlightShoulder" in evaluator_body
+                and "EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" not in evaluator_body,
+                "Virtual Lights must route every light through the shared advanced contrast operator",
+            )
             shaft_core_path = group / "Core" / "EchelonFX_LightShaftCore.fxh"
             try:
                 shaft_core = shaft_core_path.read_text(encoding="utf-8")
