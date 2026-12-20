@@ -981,7 +981,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 r"const int ringCount = \(quality >= 3\) \? 5\s*:\s*\(quality >= 2\) \? 3\s*:\s*\(quality >= 1\) \? 2 : 1;",
                 r"const int ringCount = quality \+ 1;",
                 r"int ringCount = quality \+ 1;",
-                r"float radius = EFX_DOF_MaxRadius \* centerCoC \* max\(EFX_DOF_Aperture, 0\.0\)\s*\* \(nearLayer \? saturate\(EFX_DOF_NearBlur\) : saturate\(EFX_DOF_FarBlur\)\);",
+                r"float radius = EFX_DOF_MaxRadius \* centerCoC \* max\(EFX_DOF_Aperture, 0\.0\)\s*\* \(\(nearLayer \|\| fillOnly\) \? saturate\(EFX_DOF_NearBlur\) : saturate\(EFX_DOF_FarBlur\)\);",
             ],
             "AdaptiveLens": [
                 r"if \(quality >= 1\)[\s\S]*?count = 5\.0;",

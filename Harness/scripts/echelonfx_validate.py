@@ -6375,7 +6375,9 @@ def validate(root: Path) -> dict[str, Any]:
             # fidelity through tap density, never through the disc size (the former
             # EFX_QualityScale factor changed a preset's defocus size with the tier
             # and contradicted the Maximum Blur Radius slider contract).
-            check("float radius = EFX_DOF_MaxRadius * centerCoC * max(EFX_DOF_Aperture, 0.0)\n                 * (nearLayer ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));" in src,
+            check("float radius = EFX_DOF_MaxRadius * centerCoC * max(EFX_DOF_Aperture, 0.0)\n                 * ((nearLayer || fillOnly) ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));" in src
+                  and "EFX_DOF_ForegroundHoleFill > 0.0" in src
+                  and _annotation_default(hole_default) == 0.0,
                   f"{eid}: the blur radius must be tier-invariant (the former quality-scale factor changed the defocus size with the quality tier; the tiers differentiate through tap density)")
             check(re.search(r"EFX_DOF_MouseFocus \? EFX_DOF_MouseUV\(\)", src) is not None and "rawTarget = EFX_DOF_AutofocusDepth(target);" in src, f"{eid}: mouse-driven focus must relocate the autofocus target (converted mouse UV)")
             # mousepoint coordinate-space contract: the ReShade runtime reports
