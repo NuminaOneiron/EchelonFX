@@ -897,6 +897,7 @@
                 "Positioning Space",
                 "Position",
                 "Scale",
+                "Depth-Aware Refinement",
                 "Camera Movement Response"
               ]
             },
@@ -988,6 +989,7 @@
                 "Positioning Space",
                 "Position",
                 "Scale",
+                "Depth-Aware Refinement",
                 "Camera Movement Response"
               ]
             },
@@ -1079,6 +1081,7 @@
                 "Positioning Space",
                 "Position",
                 "Scale",
+                "Depth-Aware Refinement",
                 "Camera Movement Response"
               ]
             },
@@ -1843,6 +1846,7 @@
                 "Camera Field of View Source",
                 "Camera Field of View",
                 "Field of View Axis",
+                "Depth-Aware Refinement",
                 "Camera Movement Response"
               ]
             },
