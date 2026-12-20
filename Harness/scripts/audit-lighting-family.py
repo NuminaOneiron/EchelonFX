@@ -1809,8 +1809,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and bool(response_gate)
             and response_gate_pos >= 0
             and motion_sample_pos > response_gate_pos
-            and resolve_body.find("if (settings0.z > 0.0)") < 0
-                or resolve_body.find("if (settings0.z > 0.0)") < response_gate_pos,
+            and "if (settings0.z > 0.0)" in resolve_body
+            and resolve_body.find("if (settings0.z > 0.0)")
+                < resolve_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
             f"{effect_id}: temporal USRR motion reads must require nonzero Camera Movement Response while spatial-only reuse stays available",
         )
         check(

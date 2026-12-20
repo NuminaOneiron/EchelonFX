@@ -5242,7 +5242,15 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_Motion_IsValid(" in src
                       and "EFX_Motion_ReprojectionInFrame(" in src,
                       f"{eid}: temporal reuse must require a fresh, valid, in-frame motion reprojection")
-                usrr_resolve_body = _function_body_text(src, spec["resolve_function"]) if spec.get("resolve_function") else ""
+                usrr_resolve_functions = {
+                    "EchelonFX_AmbientOcclusion": "EFX_AO_USRRResolvePS",
+                    "EchelonFX_GlobalIllumination": "EFX_SSGI_USRRResolvePS",
+                    "EchelonFX_Reflections": "EFX_SSR_USRRResolvePS",
+                    "EchelonFX_VirtualLights": "EFX_VL_USRRResolvePS",
+                    "EchelonFX_VolumetricFog": "EFX_Fog_USRRResolvePS",
+                    "EchelonFX_VolumetricDust": "EFX_Dust_USRRResolvePS",
+                }
+                usrr_resolve_body = _function_body_text(src, usrr_resolve_functions[eid]) or ""
                 response_gates = {
                     "EchelonFX_AmbientOcclusion": "settings0.y > 0.0 && EFX_AO_CameraResponse > 0.0",
                     "EchelonFX_GlobalIllumination": "settings0.y > 0.0 && EFX_SSGI_CameraResponse > 0.0",
