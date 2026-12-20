@@ -157,8 +157,6 @@ jobs:
       - name: Validate all shader groups vs baseline (Windows)
         if: matrix.os == 'windows-2025'
         shell: pwsh
-        env:
-          HARNESS_PROFILE_ENTRY_POINTS: '1'
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File Harness/ci/run-local.ps1 -SkipSetup
 
       - name: Upload reports, compile timings and diagnostics
