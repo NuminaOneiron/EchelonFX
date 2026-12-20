@@ -2272,7 +2272,7 @@ def self_test() -> int:
         float4 EFX_VL_AnchorPS() {
             if (space == 3 && response > 0.0)
                 hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
-            const float anchorDepth = EFX_SampleDepth(anchorUV);
+            const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
             const float2 acc = EFX_Spatial_IntegrateHybridAnchor(
                 old.xy, motion.rg, motionTrusted, response,
                 anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH);
