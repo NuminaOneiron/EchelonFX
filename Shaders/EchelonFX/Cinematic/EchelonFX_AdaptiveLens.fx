@@ -2544,13 +2544,9 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         {
             const float t = tapT[j - 1];
             const float2 off = bdir * (t * spanPx) * ReShade::PixelSize;
-            // Center-pair fetches hoisted ahead of the branch: the green
-            // center in the displaced form and the rgb pair in the plain
-            // form are textually AND runtime identical coordinates, so a
-            // single fetch per coordinate serves both branches (the
-
-            // pair where 10 suffice and relied on compiler CSE for the
-            // duplicated centers).
+            // These center samples serve both branches. The plain path
+            // adds both RGB samples; the displaced path reuses their green
+            // channels and fetches only the shifted red and blue channels.
             const float3 centerPlus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord + off, 0.0, 0.0)).rgb;
             const float3 centerMinus = tex2Dlod(EFX_AL_Flare1Sampler, float4(texcoord - off, 0.0, 0.0)).rgb;
             float3 pair;
@@ -2602,7 +2598,7 @@ void EFX_AL_AnamStreakPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
                 pair = centerPlus + centerMinus;
             }
             streak += pair * (w[j - 1] * (0.5 / float(blades)));
-            }
+        }
     }
 
     // The cone-overlap desaturation (the reference's physical chromatic
