@@ -223,8 +223,8 @@ def comment_hygiene_issues(source: str) -> list[int]:
     return [
         line_number
         for line_number, line in enumerate(source.splitlines(), 1)
-        if re.search(r"\\bX(?:3511|3556|3570)\\b", line)
-        or re.search(r"//[^\\r\\n]*\\s{2,}//", line)
+        if re.search(r"\bX(?:3511|3556|3570)\b", line)
+        or re.search(r"//[^\r\n]*\s{2,}//", line)
     ]
 
 
@@ -2431,7 +2431,7 @@ def self_test() -> int:
     if technique_passes(example, "Test") != ["First", "Second"]:
         print("self-test failed: technique parsing", file=sys.stderr)
         return 1
-    if comment_hygiene_issues("// stale X3511 compiler note\\n// malformed note  // duplicate marker") != [1, 2]:
+    if comment_hygiene_issues("// stale X3511 compiler note\n// malformed note  // duplicate marker") != [1, 2]:
         print("self-test failed: comment hygiene detection", file=sys.stderr)
         return 1
     if comment_hygiene_issues("// bounded loops limit code expansion.") != []:
