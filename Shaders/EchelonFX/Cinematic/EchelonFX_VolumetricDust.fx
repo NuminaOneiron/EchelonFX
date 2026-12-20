@@ -1739,6 +1739,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         motionConfidence = EFX_Motion_Confidence(motionSample);
         motionUV = motionSample.rg;
     }
+    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+    const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
+        ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
+            motionConfidence, motionPixels)
+        : motionUV;
 
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
@@ -2008,7 +2013,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 
             hazePos = positionSpace == 3
                 ? EFX_Spatial_HybridMarchPosition(
-                    uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                    uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
                     hazeCameraResponse, mouseOffsetPerDepth, tanV, tanH)
                 : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
                                             marchDistance, hazeCameraOffset,
@@ -2033,7 +2038,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 
             motePos = positionSpace == 3
                 ? EFX_Spatial_HybridMarchPosition(
-                    uv, stepDepth, marchDistance, dustDepth, motionUV, motionValid,
+                    uv, stepDepth, marchDistance, dustDepth, receiverTangentMotionUV, motionValid,
                     moteCameraResponse, mouseOffsetPerDepth, tanV, tanH) + moteAdvect
                 : EFX_Spatial_MarchPosition(positionSpace, uv, stepDepth,
                                             marchDistance, moteCameraOffset,

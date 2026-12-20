@@ -516,8 +516,9 @@ float2 EFX_Spatial_IntegrateScreenAnchor(float2 accumulated,
     float2 cameraDelta = EFX_CameraProjection_MouseMotionUV(response);
     if (motionValid)
     {
-        const float confidenceWeight = lerp(
-            1.0, smoothstep(0.15, 0.90, saturate(confidence)), saturate(response));
+        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+            confidence, motionPixels);
         cameraDelta += motionUV * confidenceWeight * saturate(response);
     }
     accumulated -= cameraDelta;

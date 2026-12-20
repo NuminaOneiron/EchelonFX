@@ -875,6 +875,7 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
 {
     support = 0.0;
     if (EFX_SSGI_FrameCount <= 0 || EFX_SSGI_MultiBounce <= 0.0
+        || EFX_SSGI_CameraResponse <= 0.0
         || !EFX_Motion_Published(EFX_SSGI_FrameCount))
         return 0.0.xxx;
     const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
@@ -925,8 +926,11 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
     const float motionSupport = 1.0 - saturate(
         motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
         * saturate(EFX_SSGI_MotionDecay);
+    const float motionWeight = (positionSpace == 3)
+        ? EFX_CameraProjection_MotionWeightedFactor(confidence, motionPixels)
+        : 1.0;
     support = saturate(confidence) * depthSupport * normalSupport
-        * motionSupport * saturate(EFX_SSGI_CameraResponse);
+        * motionSupport * motionWeight * saturate(EFX_SSGI_CameraResponse);
     return max(previousGI.rgb, 0.0);
 }
 

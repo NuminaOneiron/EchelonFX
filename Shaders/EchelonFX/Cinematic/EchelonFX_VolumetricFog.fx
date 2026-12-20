@@ -1113,6 +1113,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         ? EFX_Spatial_ScreenCameraOffsetUV(
             motionUV, motionValid, motionConfidence, cameraResponse)
         : 0.0.xx;
+    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+    const float2 receiverTangentMotionUV = (positionSpace == 3 && motionValid)
+        ? motionUV * EFX_CameraProjection_MotionWeightedFactor(
+            motionConfidence, motionPixels)
+        : motionUV;
 
     // View Space is depth-anchored. Screen Space remains display-fixed,
     // while Receiver-Tangent preserves at least 75% of view-space placement.
@@ -1146,7 +1151,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     else if (cameraResponse > 0.0 && spatialFieldActive && positionSpace == 3)
     {
         noiseLateral = EFX_Spatial_HybridMarchPosition(
-            uv, fogDepth, 1.0, fogDepth, motionUV, motionValid,
+            uv, fogDepth, 1.0, fogDepth, receiverTangentMotionUV, motionValid,
             cameraResponse, mouseOffsetPerDepth, tanV, tanH).xy;
     }
 
