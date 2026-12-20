@@ -2304,14 +2304,18 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
         float2( corner,  corner), float2(-corner,  corner),
         float2( corner, -corner), float2(-corner, -corner)
     };
-    [unroll]
-    for (int i = 0; i < 8; ++i)
+    // A zero radius is the documented center-only footprint. Guard the
+    // complete gather once so this neutral setting performs no redundant taps.
+    // The nonzero path preserves the original tap coordinates and order.
+    if (sourceRadiusPx > 0.0)
     {
-        const float2 offsetPixels = sourceAxis * (sourceDirs[i].x * sourceMajorPx)
-                                  + sourceNormal * (sourceDirs[i].y * sourceMinorPx);
-        acc += (sourceRadiusPx > 0.0)
-            ? EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize)
-            : 0.0;
+        [unroll]
+        for (int i = 0; i < 8; ++i)
+        {
+            const float2 offsetPixels = sourceAxis * (sourceDirs[i].x * sourceMajorPx)
+                                      + sourceNormal * (sourceDirs[i].y * sourceMinorPx);
+            acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize);
+        }
     }
     // The optional near-depth floor suppresses close light sources without
     // changing Ghost or Chapman. Depth is fetched only when the control is

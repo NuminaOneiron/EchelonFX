@@ -795,6 +795,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "pow(max(t, 0.0), tailExponent)" in code,
                 "Adaptive Lens anamorphic kernel must prove non-negative bases for fractional pow operations",
             )
+            source_start = code.find("void EFX_AL_AnamSourcePS(")
+            source_body = braced_body(code, source_start) if source_start >= 0 else ""
+            source_guard_start = source_body.find("if (sourceRadiusPx > 0.0)")
+            source_guard_body = (
+                braced_body(source_body, source_guard_start)
+                if source_guard_start >= 0 else ""
+            )
+            source_loop = source_guard_body.find("[unroll]") if source_guard_body else -1
+            check(
+                bool(source_guard_body)
+                and source_loop >= 0
+                and "for (int i = 0; i < 8; ++i)" in source_guard_body[source_loop:]
+                and "acc += EFX_AL_AnSourceGate(texcoord + offsetPixels * ReShade::PixelSize);" in source_guard_body
+                and "acc += (sourceRadiusPx > 0.0)" not in source_body,
+                "Adaptive Lens zero-radius source dilation must skip the complete 8-tap gather while preserving the nonzero tap path",
+            )
             stale_comment_fragments = (
                 "re-added the 4 axis neighbors",
                 "double-counting them",
