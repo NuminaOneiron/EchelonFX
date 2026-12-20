@@ -1411,7 +1411,7 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float class1 = classGe1 - classGe2;
     const float class2 = classGe2 - classGe3;
     const float class3 = classGe3;
-    const float3 shapeAxis =
+    float3 shapeAxis =
           float3(1.0, 0.92, 1.05) * class0
         + float3(1.18, 0.92, 0.72) * class1
         + float3(0.54, 1.42, 0.82) * class2

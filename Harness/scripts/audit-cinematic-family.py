@@ -1437,6 +1437,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust must branch around optional plume/billow/clumping/lifecycle/wander work inside their owning functions and preserve the positive mote-size invariant",
             )
             check(
+                "float3 shapeAxis =" in mote_density_body
+                and "const float3 shapeAxis =" not in mote_density_body
+                and "shapeAxis.x *=" in mote_density_body,
+                "Volumetric Dust mote shape axis must be mutable because its X component receives bounded per-cell variation",
+            )
+            check(
                 "const float classGe1 = step(0.5, shapeClass);" in mote_density_body
                 and "const float classGe2 = step(1.5, shapeClass);" in mote_density_body
                 and "const float classGe3 = step(2.5, shapeClass);" in mote_density_body
