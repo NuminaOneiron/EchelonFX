@@ -1135,13 +1135,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     refinement_decl if refinement_decl is not None else ("", "")
                 )
                 refinement_label = re.search(
-                    r'ui_label\\s*=\\s*"([^"]+)"', refinement_meta
+                    r'ui_label\s*=\s*"([^"]+)"', refinement_meta
                 )
                 refinement_min = re.search(
-                    r"ui_min\\s*=\\s*([0-9.]+)", refinement_meta
+                    r"ui_min\s*=\s*([0-9.]+)", refinement_meta
                 )
                 refinement_max = re.search(
-                    r"ui_max\\s*=\\s*([0-9.]+)", refinement_meta
+                    r"ui_max\s*=\s*([0-9.]+)", refinement_meta
                 )
                 check(
                     refinement_decl is not None
