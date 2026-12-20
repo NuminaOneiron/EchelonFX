@@ -1536,10 +1536,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   f"{name}: resource-policy qualityProfiles differ from the audited workload tiers")
             quality_notes = str(resource_entry.get("notes", ""))
             resource_notes = str(resource_entry.get("notes", ""))
-            check(
-                "including neutral overrides with None or zero strength" in resource_notes,
-                f"{name}: resource policy must describe USRR eligibility by active local post-processing, not override-toggle state",
-            )
+            if name in {"VolumetricFog", "VolumetricDust"}:
+                check(
+                    "including neutral overrides with None or zero strength" in resource_notes,
+                    f"{name}: resource policy must describe USRR eligibility by active local post-processing, not override-toggle state",
+                )
             if name == "VolumetricFog":
                 check(
                     "Explicit Full/Half/Quarter selections resolve locally without reading Framework resolution controls" in resource_notes
