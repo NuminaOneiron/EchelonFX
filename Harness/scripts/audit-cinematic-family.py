@@ -54,7 +54,7 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftCurrentTex": (35, 36),
         "EFX_AL_ShaftHistoryNextTex": (36, 37),
         "EFX_AL_ShaftHistoryTex": (36, 41),
-        "EFX_AL_ShaftHistoryMetaTex": (36, 38),
+        "EFX_AL_ShaftHistoryMetaTex": (33, 38),
         "EFX_AL_MotionPreviousTex": (39, 40),
         "EFX_AL_MotionMetricTex": (39, 41),
     },
