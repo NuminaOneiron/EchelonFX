@@ -277,13 +277,14 @@ uniform int EFX_VL_Light1PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space follows the camera at the light's depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion.\n"
-        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
-        "adds depth blending and cursor parallax using a local\n"
-        "surface normal reconstructed from ReShade depth.\n"
-        "It remains screen-space, not true 3D tracking."; > = 0;
+uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
+        "View Space uses depth-proportional camera coordinates and\n"
+        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
+        "confidence-weighted Framework flow. Screen Space keeps a\n"
+        "display-fixed base with optional screen-plane movement.\n"
+        "Receiver-Tangent combines flow with cursor parallax from a\n"
+        "local depth-derived surface normal. View Space remains the\n"
+        "primary projection; 0 response bypasses all movement."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -297,21 +298,13 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
 
-uniform float EFX_VL_Light1DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional depth-aware projection refinement. Blends a wider\n"
-        "depth-derived surface normal when it agrees with the local fit\n"
-        "and weights motion by flow confidence. 0 preserves the legacy\n"
-        "projection. Camera Movement Response controls sensitivity.\n"
-        ""; > = 0.0;
-
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent Framework-motion offset and its\n"
-        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
-        "with a local depth-derived surface plane; the resulting tangent\n"
-        "displacement is projected to this light's depth. This is a\n"
-        "screen-space approximation, not a world-space camera transform.\n"
-        "The light must be enabled with nonzero Intensity; motion requires\n"
-        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
+        "Controls this light's camera movement in every Positioning\n"
+        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
+        "uses confidence-weighted Framework flow; Screen Space shifts\n"
+        "the display anchor; Receiver-Tangent combines flow with the\n"
+        "local depth-derived surface normal. View Space remains primary.\n"
+        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -701,13 +694,14 @@ uniform int EFX_VL_Light2PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space follows the camera at the light's depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion.\n"
-        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
-        "adds depth blending and cursor parallax using a local\n"
-        "surface normal reconstructed from ReShade depth.\n"
-        "It remains screen-space, not true 3D tracking."; > = 0;
+uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
+        "View Space uses depth-proportional camera coordinates and\n"
+        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
+        "confidence-weighted Framework flow. Screen Space keeps a\n"
+        "display-fixed base with optional screen-plane movement.\n"
+        "Receiver-Tangent combines flow with cursor parallax from a\n"
+        "local depth-derived surface normal. View Space remains the\n"
+        "primary projection; 0 response bypasses all movement."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -721,21 +715,13 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
 
-uniform float EFX_VL_Light2DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional depth-aware projection refinement. Blends a wider\n"
-        "depth-derived surface normal when it agrees with the local fit\n"
-        "and weights motion by flow confidence. 0 preserves the legacy\n"
-        "projection. Camera Movement Response controls sensitivity.\n"
-        ""; > = 0.0;
-
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent Framework-motion offset and its\n"
-        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
-        "with a local depth-derived surface plane; the resulting tangent\n"
-        "displacement is projected to this light's depth. This is a\n"
-        "screen-space approximation, not a world-space camera transform.\n"
-        "The light must be enabled with nonzero Intensity; motion requires\n"
-        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
+        "Controls this light's camera movement in every Positioning\n"
+        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
+        "uses confidence-weighted Framework flow; Screen Space shifts\n"
+        "the display anchor; Receiver-Tangent combines flow with the\n"
+        "local depth-derived surface normal. View Space remains primary.\n"
+        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1129,13 +1115,14 @@ uniform int EFX_VL_Light3PositioningHeader <
         "below configure positioning.";
 > = 0;
 
-uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space follows the camera at the light's depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion.\n"
-        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
-        "adds depth blending and cursor parallax using a local\n"
-        "surface normal reconstructed from ReShade depth.\n"
-        "It remains screen-space, not true 3D tracking."; > = 0;
+uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
+        "View Space uses depth-proportional camera coordinates and\n"
+        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
+        "confidence-weighted Framework flow. Screen Space keeps a\n"
+        "display-fixed base with optional screen-plane movement.\n"
+        "Receiver-Tangent combines flow with cursor parallax from a\n"
+        "local depth-derived surface normal. View Space remains the\n"
+        "primary projection; 0 response bypasses all movement."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1149,21 +1136,13 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
 
-uniform float EFX_VL_Light3DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional depth-aware projection refinement. Blends a wider\n"
-        "depth-derived surface normal when it agrees with the local fit\n"
-        "and weights motion by flow confidence. 0 preserves the legacy\n"
-        "projection. Camera Movement Response controls sensitivity.\n"
-        ""; > = 0.0;
-
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales this light's persistent Framework-motion offset and its\n"
-        "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
-        "with a local depth-derived surface plane; the resulting tangent\n"
-        "displacement is projected to this light's depth. This is a\n"
-        "screen-space approximation, not a world-space camera transform.\n"
-        "The light must be enabled with nonzero Intensity; motion requires\n"
-        "fresh Framework vectors. 0 disables both response offsets."; > = 1.0;
+        "Controls this light's camera movement in every Positioning\n"
+        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
+        "uses confidence-weighted Framework flow; Screen Space shifts\n"
+        "the display anchor; Receiver-Tangent combines flow with the\n"
+        "local depth-derived surface normal. View Space remains primary.\n"
+        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -2505,31 +2484,27 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const int idx = (int)floor(pos.x);
     const float4 old = tex2Dlod(EFX_VL_AnchorHistSampler,
                                 float4(((float)idx + 0.5) / 3.0, 0.5, 0.0, 0.0));
-    // Resolve each slot's state (the three lights' enable/space/response are
-    // distinct uniforms, so the selection is explicit).
-    bool enabled; int space; float3 basePos; float response; float refinement;
+    // Resolve each slot's state; each light has independent movement response.
+    bool enabled; int space; float3 basePos; float response;
     if (idx == 0)
     {
         enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space;
         basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse;
-        refinement = EFX_VL_Light1DepthAwareRefinement;
     }
     else if (idx == 1)
     {
         enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space;
         basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse;
-        refinement = EFX_VL_Light2DepthAwareRefinement;
     }
     else
     {
         enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space;
         basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse;
-        refinement = EFX_VL_Light3DepthAwareRefinement;
     }
-    // Non-motion-anchored modes (and disabled lights) snap to zero: the accumulator
-    // never carries stale offsets across space switches.
-    if (!EFX_VL_Enable || !enabled || (space != 1 && space != 3))
-        return float4(0.0, 0.0, 0.0, 1.0);
+    // Zero is a hard bypass: the base Position is used without mouse,
+    // depth-neighborhood or Framework motion sampling.
+    if (!EFX_VL_Enable || !enabled || response <= 0.0)
+        return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
     // The framework's resolved camera FOV (the same resolution the main pass
     // applies; the local override and the framework global route identically).
     // The verdict is the freshness-aware canonical form: the texel 0 magic
@@ -2546,19 +2521,25 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float lz = max(basePos.z, 0.01);
     const float3 baseView = float3(basePos.x * tanH * lz, basePos.y * tanV * lz, lz);
     const float2 viewAnchorUV = EFX_ClampUV(EFX_RT_ViewToUV(baseView, tanV, tanH));
-    const float baseAnchorDepth = (space == 3) ? EFX_SampleDepth(viewAnchorUV) : 0.0;
-    const float2 baseAnchorUV = (space == 3)
-        ? EFX_Spatial_HybridScreenAnchor(basePos, baseAnchorDepth, tanV, tanH)
-        : viewAnchorUV;
-    const float2 anchorUV = EFX_ClampUV(baseAnchorUV + old.xy);
-    // Re-sample at the actual integrated anchor rather than reusing the base
-    // point's depth. This keeps normal-aware cursor parallax tied to the
-    // selected receiver after motion history has shifted the anchor.
-    const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
-    float3 hybridMouseOffsetPerDepth = 0.0.xxx;
-    if (space == 3 && response > 0.0)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
-            tanV, tanH, refinement);
+    const float baseAnchorDepth = (space == 0 || space == 3)
+        ? EFX_SampleDepth(viewAnchorUV) : 0.0;
+    const float2 baseAnchorUV = (space == 2)
+        ? EFX_Spatial_ScreenAnchor(2, basePos, tanV, tanH)
+        : ((space == 3)
+            ? EFX_Spatial_HybridScreenAnchor(basePos, baseAnchorDepth, tanV, tanH)
+            : viewAnchorUV);
+    const int previousFrame = EFX_PreviousFrameIndex(EFX_VL_FrameCount);
+    const bool anchorHistoryFresh = EFX_VL_FrameCount > 1
+        && abs(old.a - EFX_FrameTag(previousFrame)) < 0.25
+        && abs(old.b - (float)space) < 0.25;
+    const float2 accumulatedOffset = anchorHistoryFresh ? old.xy : 0.0.xx;
+    const float2 anchorUV = EFX_ClampUV(baseAnchorUV + accumulatedOffset);
+    const float anchorDepth = (space == 0 || space == 3)
+        ? EFX_SampleDepth(anchorUV) : 0.0;
+    float3 mouseOffsetPerDepth = 0.0.xxx;
+    if (space == 0 || space == 3)
+        mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, response);
     // Integrate the published camera-motion field (motion.rg points to the
     // previous-frame source location, so the content's per-frame shift is
     // -rg; the motion-anchored light follows it, scaled by the response).
@@ -2568,23 +2549,45 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // the suite consumes: counter-shift by the sampled vector, the response
     // applied once at integration time, the +-2 clamp - bit-identical to the
 
-    const float4 motion = EFX_Motion_Sample(anchorUV);
-    // Require both a valid vector and a fresh Framework publication. This
-    // prevents an old motion field from being reused after the provider stops
-    // publishing new vectors.
-    const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
-        && EFX_Motion_IsValid(motion)
-        && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
-    const float motionConfidenceWeight = lerp(
-        1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motion)),
-        space == 3 ? saturate(refinement) : 0.0);
-    const float2 weightedMotionUV = motion.rg * motionConfidenceWeight;
-    const float2 acc = (space == 3)
-        ? EFX_Spatial_IntegrateHybridAnchor(
-            old.xy, weightedMotionUV, motionTrusted, response,
-            anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH)
-        : EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg, motionTrusted, response);
-    return float4(acc, 0.0, 1.0);
+    float4 motion = 0.0.xxxx;
+    bool motionTrusted = false;
+    const bool motionNeeded = (space == 1 || space == 2 || space == 3);
+    if (motionNeeded && EFX_Motion_Published(EFX_VL_FrameCount))
+    {
+        motion = EFX_Motion_Sample(anchorUV);
+        motionTrusted = EFX_Motion_IsValid(motion)
+            && (!EFX_VL_OverrideMotion
+                || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
+    }
+    const float confidence = EFX_Motion_Confidence(motion);
+    float2 acc = 0.0.xx;
+    if (space == 0)
+    {
+        acc = EFX_Spatial_IntegrateHybridAnchor(
+            accumulatedOffset, 0.0.xx, false, response,
+            anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
+    }
+    else if (space == 1)
+    {
+        const float motionWeight = EFX_CameraProjection_MotionWeightedFactor(
+            confidence, EFX_Motion_VelocityPixels(motion));
+        acc = EFX_Spatial_IntegrateMotionAnchor(
+            accumulatedOffset, motion.rg * motionWeight, motionTrusted, response);
+    }
+    else if (space == 2)
+    {
+        acc = EFX_Spatial_IntegrateScreenAnchor(
+            accumulatedOffset, motion.rg, motionTrusted, confidence, response);
+    }
+    else
+    {
+        const float motionWeight = EFX_CameraProjection_MotionWeightedFactor(
+            confidence, EFX_Motion_VelocityPixels(motion));
+        acc = EFX_Spatial_IntegrateHybridAnchor(
+            accumulatedOffset, motion.rg * motionWeight, motionTrusted, response,
+            anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
+    }
+    return float4(acc, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
 }
 
 // ===========================================================================
