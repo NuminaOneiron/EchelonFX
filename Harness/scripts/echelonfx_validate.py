@@ -6254,6 +6254,32 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(p >= 0 for p in ssgi_order_positions) and ssgi_order_positions == sorted(ssgi_order_positions),
                   f"{eid}: settings groups must appear in the order Global Illumination -> Indirect Lighting -> Blending -> Film Grain -> Depth Buffer -> Ray Tracing -> Adaptive Sampling -> Motion Vectors -> Debanding & Dithering -> Debug (Indirect Lighting remains directly below the primary Global Illumination group; Film Grain remains between Blending and Depth Buffer)")
         if eid == "EchelonFX_DepthOfField":
+            dof_uniforms = {
+                name: (_annotation_attrs(annotation), default_value)
+                for _type, name, annotation, default_value in _scan_uniforms(src)
+            }
+            hole_decl = dof_uniforms.get("EFX_DOF_ForegroundHoleFill")
+            hole_attrs, hole_default = hole_decl if hole_decl is not None else ({}, "")
+            hole_filter = _function_body_text(src, "EFX_DOF_FilterLayer") or ""
+            hole_accumulate = _function_body_text(src, "EFX_DOF_Accumulate") or ""
+            hole_composite = _function_body_text(src, "EFX_DOF_CompositePS") or ""
+            check(
+                hole_decl is not None
+                and hole_attrs.get("ui_category") == "Depth of Field"
+                and hole_attrs.get("ui_label") == "Foreground Hole Fill"
+                and _annotation_default(hole_attrs.get("ui_min")) == 0.0
+                and _annotation_default(hole_attrs.get("ui_max")) == 1.0
+                and _annotation_default(hole_default) == 0.0,
+                f"{eid}: foreground hole fill must be an optional, bounded, zero-default control",
+            )
+            check(
+                "const bool fillOnly = holeFillRequested && depthAware" in hole_filter
+                and "signedCoC < 0.0 && layerGate <= 0.002" in hole_filter
+                and "ctx.fillOnly = fillOnly;" in hole_filter
+                and "w = ctx.fillOnly" in hole_accumulate
+                and "EFX_DOF_ForegroundHoleFill * farLayer.a" in hole_composite,
+                f"{eid}: background fill must be restricted to near-field centers and composited beneath the near layer",
+            )
             # Subgroup order follows visual progression: lens geometry, general bokeh response,
             # aperture shape refinements, anamorphic refinements, then layer reconstruction.
             _lens_hdr = _uniform_decl_pos(src, "int", "EFX_DOF_PhysicalBokehHeader")
@@ -6266,7 +6292,9 @@ def validate(root: Path) -> dict[str, Any]:
                   < _uniform_decl_pos(src, "float", "EFX_DOF_BokehThreshold") < _poly_hdr
                   < _uniform_decl_pos(src, "int", "EFX_DOF_BokehShape") < _anam_hdr
                   < _uniform_decl_pos(src, "float", "EFX_DOF_Anamorphic") < _layer_hdr
-                  < _uniform_decl_pos(src, "bool", "EFX_DOF_EdgeAwareLift"),
+                  < _uniform_decl_pos(src, "bool", "EFX_DOF_EdgeAwareLift")
+                  < _uniform_decl_pos(src, "float", "EFX_DOF_LiftDepthThreshold")
+                  < _uniform_decl_pos(src, "float", "EFX_DOF_ForegroundHoleFill"),
                   f"{eid}: Depth of Field subgroups must follow Lens Geometry -> Bokeh Response -> Polygonal Bokeh -> Anamorphic Bokeh -> Layer Reconstruction")
             check('ui_text = "\\nDepth of Field : Lens Geometry"' in src
                   and 'ui_text = "\\nDepth of Field : Bokeh Response"' in src

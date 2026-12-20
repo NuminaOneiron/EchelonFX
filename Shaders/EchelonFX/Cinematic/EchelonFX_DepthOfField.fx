@@ -276,6 +276,12 @@ uniform float EFX_DOF_LiftDepthThreshold < __UNIFORM_SLIDER_FLOAT1 ui_category =
         "(sharper edges, more disocclusion fallbacks); larger\n"
         "values tolerate depth variation (softer edges)."; > = 0.02;
 
+uniform float EFX_DOF_ForegroundHoleFill < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth of Field"; ui_label = "Foreground Hole Fill"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
+        "For depth-aware implementations, gathers nearby background\n"
+        "taps behind blurred foreground silhouettes. The fill is\n"
+        "composited beneath the near layer to reduce edge shrinkage.\n"
+        "0 disables the additional gather."; > = 0.0;
+
 // Tier 2 opt-in composite lift (the shared EchelonFX_Common.fxh bilateral
 // upsample core): the half-resolution near/far layers lift edge-aware
 // against the receiver's full-resolution depth instead of plain bilinear.
@@ -666,6 +672,7 @@ struct EFX_DOF_LayerCtx
     bool   nearLayer;     // true: gathering the near field
     bool   hardMode;      // true: hard focus-plane classification (impl 1)
     bool   depthAware;    // false: Fast Defocus (no per-tap depth work)
+    bool   fillOnly;       // true: background-only gather behind a near-field center
     bool   bokehWeight;
     float3 bokehTint;     // the resolved disc tint (the centralized Custom
                           // Preset table): multiplies the highlight discs'
@@ -705,7 +712,12 @@ void EFX_DOF_Accumulate(float2 uv, float spatial, EFX_DOF_LayerCtx ctx, inout fl
         float tapSigned = tapDepth - ctx.focus;
         float tapGate = EFX_DOF_ClassificationGate(tapSigned, ctx.nearLayer, ctx.hardMode);
         tapCoC = EFX_DOF_CoCRamp(tapDepth, ctx.focus);
-        w = EFX_DOF_TapWeight(spatial, tapGate, tapCoC, ctx.centerCoC, abs(ctx.centerDepth - tapDepth));
+        // Hole-fill taps intentionally collect background evidence across the
+        // foreground depth discontinuity. Classification still rejects near
+        // taps; only the bilateral depth-delta term is relaxed for this mode.
+        w = ctx.fillOnly
+            ? spatial * tapGate * lerp(0.20, 1.0, tapCoC)
+            : EFX_DOF_TapWeight(spatial, tapGate, tapCoC, ctx.centerCoC, abs(ctx.centerDepth - tapDepth));
     }
     if (ctx.bokehWeight)
     {
@@ -740,7 +752,9 @@ void EFX_DOF_AccumulateCenter(float3 tapColor, float tapDepth, EFX_DOF_LayerCtx 
     float w = 1.5;
     if (ctx.depthAware)
     {
-        float tapGate = EFX_DOF_ClassificationGate(tapDepth - ctx.focus, ctx.nearLayer, ctx.hardMode);
+        float tapGate = ctx.fillOnly
+            ? 0.0
+            : EFX_DOF_ClassificationGate(tapDepth - ctx.focus, ctx.nearLayer, ctx.hardMode);
         w = EFX_DOF_TapWeight(1.5, tapGate, ctx.centerCoC, ctx.centerCoC, 0.0);
     }
     if (ctx.bokehWeight)
@@ -1085,13 +1099,17 @@ void EFX_DOF_AnamorphicLadder(float2 uv, float2 px, float2 rot, int quality,
 // ---------------------------------------------------------------------------
 float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthState depthState, int debugMode)
 {
-    // Field-strength early-out: the field's blur strength scales the radius
-    // to exactly 0 below, so every later path of this pass returns zero
-    // coverage - and the composite never reads the layer color where the
-    // coverage is 0. The whole body, including the back-buffer fetch, folds
-    // out for a disabled field (the default Near Blur 0 skips the near pass
-    // entirely). The layer debug views keep the kernel alive.
-    if (!(debugMode >= 7 && debugMode <= 8) && (nearLayer ? (EFX_DOF_NearBlur <= 0.0) : (EFX_DOF_FarBlur <= 0.0)))
+    // The far layer can also carry a background-only fill for near-field
+    // centers. It uses the Near Blur radius and remains disabled by default.
+    const bool holeFillRequested = !nearLayer
+        && EFX_DOF_Implementation != 0
+        && EFX_DOF_ForegroundHoleFill > 0.0
+        && EFX_DOF_NearBlur > 0.0;
+    // Field-strength early-out: preserve the original field gates unless the
+    // opt-in fill has a nonzero near-field radius to reconstruct.
+    if (!(debugMode >= 7 && debugMode <= 8)
+        && (nearLayer ? (EFX_DOF_NearBlur <= 0.0)
+                      : (EFX_DOF_FarBlur <= 0.0 && !holeFillRequested)))
         return 0.0.xxxx;
     float4 src = EFX_SampleColor(uv);
     if (!depthState.usable)
@@ -1135,15 +1153,21 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // implementations express their depth rejection through the bilateral
     // weight in EFX_DOF_TapWeight).
     bool hardMode = (EFX_DOF_Implementation == 1);
-    float layerGate = EFX_DOF_ClassificationGate(signedCoC, nearLayer, hardMode);
-    if (layerGate <= 0.002)
+    bool depthAware = (EFX_DOF_Implementation != 0);
+    // Only the far-layer gather can act as a fill source, and only where its
+    // ordinary far-field classification would otherwise return no coverage.
+    const float layerGate = EFX_DOF_ClassificationGate(signedCoC, nearLayer, hardMode);
+    const bool fillOnly = holeFillRequested && depthAware
+        && signedCoC < 0.0 && layerGate <= 0.002;
+    if (layerGate <= 0.002 && !fillOnly)
         return float4(src.rgb, 0.0);
 
     // All quality tiers sample the same blur radius; higher tiers increase
-    // tap density rather than changing apparent defocus. Fast Defocus uses
-    // the CoC ramp as coverage because it has no per-tap depth rejection.
+    // tap density rather than changing apparent defocus. The fill uses the
+    // foreground center's near-field radius; standard far gathers remain
+    // controlled by Far Blur.
     float radius = EFX_DOF_MaxRadius * centerCoC * max(EFX_DOF_Aperture, 0.0)
-                 * (nearLayer ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));
+                 * ((nearLayer || fillOnly) ? saturate(EFX_DOF_NearBlur) : saturate(EFX_DOF_FarBlur));
     // Bokeh Scale: the shaped-aperture bokeh implementations (Polygonal,
     // Anamorphic and Physically-based) scale the gather radius uniformly in
     // both axes so the bokeh shapes enlarge (or shrink below 1.0) without
@@ -1160,7 +1184,6 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // source with zero coverage makes the contract exact and skips the kernel.
     if (radius <= 0.0)
         return float4(src.rgb, 0.0);
-    bool depthAware = (EFX_DOF_Implementation != 0);
     float coverage = depthAware ? 0.0 : centerCoC;
     float2 px = ReShade::PixelSize * max(radius, 0.5);
 
@@ -1171,6 +1194,7 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     ctx.nearLayer = nearLayer;
     ctx.hardMode = hardMode;
     ctx.depthAware = depthAware;
+    ctx.fillOnly = fillOnly;
     ctx.bokehWeight = (EFX_DOF_Implementation == 3 || EFX_DOF_Implementation == 4 || EFX_DOF_Implementation == 5);
     // The bokeh disc tint, resolved ONCE per pixel through the centralized
     // Color Preset table (Core/EchelonFX_SceneColor.fxh): Natural is the subtle
@@ -1773,7 +1797,13 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // This preserves foreground occlusion: near blur covers far blur.
         // `baseColor` avoids the HLSL-reserved identifier `base`, which FXC
         // rejects even though ReShade's parser accepts it.
-        float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farLayer.a));
+        // At a near-field center, FarLayer can carry the opt-in background
+        // extrapolation rather than a normal far blur. Scale its coverage by
+        // the user amount, then composite the near layer over that fill.
+        const float nearFillRegion = step(0.998, nearW);
+        const float farCoverage = farLayer.a
+            * lerp(1.0, saturate(EFX_DOF_ForegroundHoleFill), nearFillRegion);
+        float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farCoverage));
         float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
         defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
         coverage = saturate(max(farLayer.a * (1.0 - nearW), nearLayer.a * nearW));
@@ -1781,7 +1811,13 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     else
     {
         // Symmetric pick: the center pixel's classification chooses the layer.
-        float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);
+        // In the near field, use the far layer's background-only fill beneath
+        // the near blur; far-field centers keep the original layer choice.
+        const float nearFillRegion = step(0.998, nearW);
+        const float fillBlend = saturate(
+            EFX_DOF_ForegroundHoleFill * farLayer.a * nearFillRegion);
+        const float3 nearLayerColor = lerp(nearLayer.rgb, farLayer.rgb, fillBlend);
+        float3 layerColor = lerp(farLayer.rgb, nearLayerColor, nearW);
         coverage = lerp(farLayer.a, nearLayer.a, nearW);
         defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));
     }

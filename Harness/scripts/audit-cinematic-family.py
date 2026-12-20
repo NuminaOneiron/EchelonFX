@@ -732,6 +732,35 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         # compilation alone cannot detect a selector value that falls through
         # to the wrong algorithm.
         if name == "DepthOfField":
+            hole_fill_decl = uniforms.get("EFX_DOF_ForegroundHoleFill")
+            hole_filter_start = code.find("float4 EFX_DOF_FilterLayer(")
+            hole_filter_body = braced_body(code, hole_filter_start) if hole_filter_start >= 0 else ""
+            hole_accumulate_start = code.find("void EFX_DOF_Accumulate(")
+            hole_accumulate_body = braced_body(code, hole_accumulate_start) if hole_accumulate_start >= 0 else ""
+            hole_composite_start = code.find("float4 EFX_DOF_CompositePS(")
+            hole_composite_body = braced_body(code, hole_composite_start) if hole_composite_start >= 0 else ""
+            check(
+                hole_fill_decl is not None
+                and metadata_string(hole_fill_decl[0], "ui_label") == "Foreground Hole Fill"
+                and metadata_string(hole_fill_decl[0], "ui_category") == "Depth of Field"
+                and metadata_number(hole_fill_decl[0], "ui_min") == 0.0
+                and metadata_number(hole_fill_decl[0], "ui_max") == 1.0
+                and hole_fill_decl[1] == "0.0",
+                "Depth of Field foreground hole fill must be opt-in, bounded and zero-default",
+            )
+            check(
+                bool(hole_filter_body) and bool(hole_accumulate_body) and bool(hole_composite_body)
+                and "holeFillRequested" in hole_filter_body
+                and "const bool fillOnly = holeFillRequested && depthAware" in hole_filter_body
+                and "signedCoC < 0.0 && layerGate <= 0.002" in hole_filter_body
+                and "ctx.fillOnly = fillOnly;" in hole_filter_body
+                and "w = ctx.fillOnly" in hole_accumulate_body
+                and "tapGate" in hole_accumulate_body
+                and "EFX_DOF_ForegroundHoleFill * farLayer.a" in hole_composite_body
+                and "EFX_DOF_NearBlur" in hole_filter_body
+                and "EFX_DOF_FarBlur" in hole_filter_body,
+                "Depth of Field hole fill must gather far-field taps only for near centers, use Near Blur radius and composite behind the foreground layer",
+            )
             layer_start = code.find("float4 EFX_DOF_FilterLayer(")
             layer_body = braced_body(code, layer_start) if layer_start >= 0 else ""
             check(

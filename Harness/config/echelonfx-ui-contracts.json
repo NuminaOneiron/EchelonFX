@@ -1702,7 +1702,8 @@
               "title": "Depth of Field : Layer Reconstruction",
               "controls": [
                 "Edge-Aware Layer Lift",
-                "Lift Depth Threshold"
+                "Lift Depth Threshold",
+                "Foreground Hole Fill"
               ]
             }
           ]
