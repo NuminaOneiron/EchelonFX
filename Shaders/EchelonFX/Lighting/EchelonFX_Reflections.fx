@@ -178,6 +178,26 @@ sampler2D EFX_SSR_TemporalPoint { Texture = EFX_SSR_Temporal; AddressU = CLAMP; 
 texture2D EFX_SSR_HitNormals < pooled = true; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler2D EFX_SSR_HitNormalsPoint { Texture = EFX_SSR_HitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
 
+// Fixed-size, frame-local trace targets. The selected estimate pass writes one
+// pair; later consumers reconstruct the chosen grid into full-resolution output.
+texture2D EFX_SSR_HalfTemporal < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSR_HalfTemporalPoint
+{ Texture = EFX_SSR_HalfTemporal; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+texture2D EFX_SSR_HalfHitNormals < pooled = true; >
+{ Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
+sampler2D EFX_SSR_HalfHitNormalsPoint
+{ Texture = EFX_SSR_HalfHitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+
+texture2D EFX_SSR_QuarterTemporal < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSR_QuarterTemporalPoint
+{ Texture = EFX_SSR_QuarterTemporal; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+texture2D EFX_SSR_QuarterHitNormals < pooled = true; >
+{ Width = (BUFFER_WIDTH + 3) / 4; Height = (BUFFER_HEIGHT + 3) / 4; Format = RGBA16F; };
+sampler2D EFX_SSR_QuarterHitNormalsPoint
+{ Texture = EFX_SSR_QuarterHitNormals; AddressU = CLAMP; AddressV = CLAMP; MinFilter = POINT; MagFilter = POINT; };
+
 /* Reduced rough-filter scratch; ray tracing, hit metadata and histories stay full resolution. */
 texture2D EFX_SSR_HalfRoughGuide < pooled = true; >
 { Width = (BUFFER_WIDTH + 1) / 2; Height = (BUFFER_HEIGHT + 1) / 2; Format = RGBA16F; };
@@ -262,11 +282,25 @@ uniform int EFX_SSR_Quality <
     ui_category = "Reflections"; ui_label = "Quality"; ui_type = "combo";
     ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
     ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality.\n"
+        "Controls per-ray traversal and hit-refinement budgets.\n"
+        "Higher tiers increase ray steps and refinement where\n"
+        "supported. Resolution independently controls the trace\n"
+        "sample grid. Global follows Framework Quality.\n"
         "";
 > = 1;
+
+uniform int EFX_SSR_Resolution <
+    ui_category = "Reflections"; ui_label = "Resolution"; ui_type = "combo";
+    ui_items = "Full\0Half\0Quarter\0Global\0";
+    ui_tooltip =
+        "Controls the resolution of the reflection ray-sample grid.\n"
+        "Full traces every receiver pixel. Half and Quarter trace\n"
+        "at half or quarter dimensions with depth/normal-guided\n"
+        "reconstruction between samples. Global follows Framework\n"
+        "Resolution. Quality still controls each ray's step and\n"
+        "refinement budget; Filter Resolution remains independent.\n"
+        "";
+> = 0;
 
 uniform float EFX_SSR_Strength < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05;
@@ -3064,9 +3098,31 @@ void EFX_SSR_CameraTangentPair(bool frameworkActive, float frameworkFov,
         EFX_SSR_FieldOfViewAxis, tanV, tanH);
 }
 
-void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
-                        out float4 payloadOut : SV_Target0,
-                        out float4 normalOut : SV_Target1)
+int EFX_SSR_ResolveTraceResolution(bool frameworkActive)
+{
+    int frameworkResolution = 0;
+    if (frameworkActive && EFX_SSR_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+        frameworkResolution = (int)EFX_Kernel_Texel(8).y;
+    return EFX_Kernel_Resolution(EFX_SSR_Resolution, frameworkActive, frameworkResolution);
+}
+float2 EFX_SSR_TraceDimensions(int traceResolution)
+{
+    return (traceResolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        ? float2((BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4)
+        : (traceResolution == EFX_KERNEL_RESOLUTION_HALF)
+        ? float2((BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2)
+        : float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+}
+float2 EFX_SSR_SnapTraceUV(float2 uv, int traceResolution)
+{
+    if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
+        return EFX_ClampUV(uv);
+    const float2 dimensions = EFX_SSR_TraceDimensions(traceResolution);
+    const float2 p = clamp(uv * dimensions - 0.5, 0.0.xx, dimensions - 1.0);
+    return EFX_ClampUV((floor(p + 0.5) + 0.5) / dimensions);
+}
+void EFX_SSR_EstimateCore(float4 pos, float2 uv, int targetResolution,
+                          out float4 payloadOut, out float4 normalOut)
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -3075,6 +3131,15 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSR_OverrideDepth, EFX_SSR_DepthLayer, EFX_SSR_DepthNear, EFX_SSR_DepthFar, EFX_SSR_DepthCull, EFX_SSR_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_SSR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const int selectedResolution = EFX_SSR_ResolveTraceResolution(EFX_FWActive);
+    const int traceResolution = (debugMode == 6) ? EFX_KERNEL_RESOLUTION_FULL : selectedResolution;
+    if (targetResolution != traceResolution)
+    {
+        payloadOut = 0.0.xxxx;
+        normalOut = float4(2.0, 2.0, -1.0, -1.0);
+        return;
+    }
+    const float2 pixelCoord = uv * float2(BUFFER_WIDTH, BUFFER_HEIGHT);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -3251,7 +3316,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (ssrMotionPublished) ssrMotion = EFX_Motion_Sample(uv);
         }
         bool temporalPhase = ssrMotionPublished && EFX_Motion_IsValid(ssrMotion);
-        float jitter = EFX_RT_JitterFromSelection(pos.xy, temporalPhase, EFX_SSR_JitterPattern);
+        float jitter = EFX_RT_JitterFromSelection(pixelCoord, temporalPhase, EFX_SSR_JitterPattern);
         float2 noise = EFX_RT_SampleXi(jitter, 0);
         // The Glossy core draws its hemisphere direction from THREE
         // decorrelated channels (the reference's float3 draw) and its stride
@@ -3295,7 +3360,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         // The filter above widens with Roughness, so a reduced amplitude still reads
         // as a glossy blur while keeping the dither under what the filter can absorb.
         setup.scatterScale = (EFX_SSR_UseMotionHistory ? 1.0 : 0.35);
-        setup.pixel = pos.xy;
+        setup.pixel = pixelCoord;
 
         EFX_SSR_TraceResult traced = EFX_SSR_TraceResultEmpty();
         float3 traceRayDir = reflect(-viewDir, normal);
@@ -3465,6 +3530,123 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 
 // ===========================================================================
 // ---------------------------------------------------------------------------
+
+void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                        out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
+{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_FULL, payloadOut, normalOut); }
+void EFX_SSR_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                            out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
+{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_HALF, payloadOut, normalOut); }
+void EFX_SSR_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
+                               out float4 payloadOut : SV_Target0, out float4 normalOut : SV_Target1)
+{ EFX_SSR_EstimateCore(pos, uv, EFX_KERNEL_RESOLUTION_QUARTER, payloadOut, normalOut); }
+
+float4 EFX_SSR_SampleTraceMeta(float2 uv, int traceResolution)
+{
+    const float2 sampleUV = EFX_SSR_SnapTraceUV(uv, traceResolution);
+    if (traceResolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        return tex2Dlod(EFX_SSR_QuarterHitNormalsPoint, float4(sampleUV, 0.0, 0.0));
+    if (traceResolution == EFX_KERNEL_RESOLUTION_HALF)
+        return tex2Dlod(EFX_SSR_HalfHitNormalsPoint, float4(sampleUV, 0.0, 0.0));
+    return tex2Dlod(EFX_SSR_HitNormalsPoint, float4(sampleUV, 0.0, 0.0));
+}
+
+// Bilinear, coverage-premultiplied trace reconstruction with receiver-depth
+// and nearest-normal rejection. Source hit UVs are selected, never averaged.
+float4 EFX_SSR_SampleTracePayload(float2 uv, float receiverDepth,
+                                  int traceResolution, out float4 hitMeta)
+{
+    if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
+    {
+        hitMeta = tex2Dlod(EFX_SSR_HitNormalsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        return tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    }
+    const float2 dimensions = EFX_SSR_TraceDimensions(traceResolution);
+    const float2 p = clamp(uv * dimensions - 0.5, 0.0.xx, dimensions - 1.0);
+    const float2 p0 = floor(p), p1 = min(floor(p) + 1.0, dimensions - 1.0);
+    const float2 f = p - p0;
+    const float2 uv00 = (p0 + 0.5) / dimensions;
+    const float2 uv10 = (float2(p1.x, p0.y) + 0.5) / dimensions;
+    const float2 uv01 = (float2(p0.x, p1.y) + 0.5) / dimensions;
+    const float2 uv11 = (p1 + 0.5) / dimensions;
+    float4 c00, c10, c01, c11, m00, m10, m01, m11;
+    if (traceResolution == EFX_KERNEL_RESOLUTION_QUARTER)
+    {
+        c00 = tex2Dlod(EFX_SSR_QuarterTemporalPoint, float4(uv00, 0.0, 0.0));
+        c10 = tex2Dlod(EFX_SSR_QuarterTemporalPoint, float4(uv10, 0.0, 0.0));
+        c01 = tex2Dlod(EFX_SSR_QuarterTemporalPoint, float4(uv01, 0.0, 0.0));
+        c11 = tex2Dlod(EFX_SSR_QuarterTemporalPoint, float4(uv11, 0.0, 0.0));
+        m00 = tex2Dlod(EFX_SSR_QuarterHitNormalsPoint, float4(uv00, 0.0, 0.0));
+        m10 = tex2Dlod(EFX_SSR_QuarterHitNormalsPoint, float4(uv10, 0.0, 0.0));
+        m01 = tex2Dlod(EFX_SSR_QuarterHitNormalsPoint, float4(uv01, 0.0, 0.0));
+        m11 = tex2Dlod(EFX_SSR_QuarterHitNormalsPoint, float4(uv11, 0.0, 0.0));
+    }
+    else
+    {
+        c00 = tex2Dlod(EFX_SSR_HalfTemporalPoint, float4(uv00, 0.0, 0.0));
+        c10 = tex2Dlod(EFX_SSR_HalfTemporalPoint, float4(uv10, 0.0, 0.0));
+        c01 = tex2Dlod(EFX_SSR_HalfTemporalPoint, float4(uv01, 0.0, 0.0));
+        c11 = tex2Dlod(EFX_SSR_HalfTemporalPoint, float4(uv11, 0.0, 0.0));
+        m00 = tex2Dlod(EFX_SSR_HalfHitNormalsPoint, float4(uv00, 0.0, 0.0));
+        m10 = tex2Dlod(EFX_SSR_HalfHitNormalsPoint, float4(uv10, 0.0, 0.0));
+        m01 = tex2Dlod(EFX_SSR_HalfHitNormalsPoint, float4(uv01, 0.0, 0.0));
+        m11 = tex2Dlod(EFX_SSR_HalfHitNormalsPoint, float4(uv11, 0.0, 0.0));
+    }
+    const float d00 = EFX_SampleDepth(uv00), d10 = EFX_SampleDepth(uv10);
+    const float d01 = EFX_SampleDepth(uv01), d11 = EFX_SampleDepth(uv11);
+    const float tolerance = max(max(receiverDepth, 0.05) * 0.02, 0.001);
+    const float4 depthWeight = exp2(-float4(abs(d00 - receiverDepth), abs(d10 - receiverDepth),
+                                           abs(d01 - receiverDepth), abs(d11 - receiverDepth)) / tolerance);
+    const float4 bilinear = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y),
+                                   (1.0 - f.x) * f.y, f.x * f.y);
+    const float4 centerMeta = (f.y < 0.5)
+        ? ((f.x < 0.5) ? m00 : m10) : ((f.x < 0.5) ? m01 : m11);
+    const bool centerNormalValid = all(abs(centerMeta.xy) <= 1.5);
+    const float3 centerNormal = centerNormalValid ? EFX_RT_OctDecode(centerMeta.xy) : 0.0.xxx;
+    const bool v00 = all(abs(m00.xy) <= 1.5), v10 = all(abs(m10.xy) <= 1.5);
+    const bool v01 = all(abs(m01.xy) <= 1.5), v11 = all(abs(m11.xy) <= 1.5);
+    const float3 n00 = v00 ? EFX_RT_OctDecode(m00.xy) : 0.0.xxx;
+    const float3 n10 = v10 ? EFX_RT_OctDecode(m10.xy) : 0.0.xxx;
+    const float3 n01 = v01 ? EFX_RT_OctDecode(m01.xy) : 0.0.xxx;
+    const float3 n11 = v11 ? EFX_RT_OctDecode(m11.xy) : 0.0.xxx;
+    const float4 normalWeight = centerNormalValid
+        ? float4(v00 ? lerp(0.05, 1.0, saturate(dot(centerNormal, n00))) : 1.0,
+                 v10 ? lerp(0.05, 1.0, saturate(dot(centerNormal, n10))) : 1.0,
+                 v01 ? lerp(0.05, 1.0, saturate(dot(centerNormal, n01))) : 1.0,
+                 v11 ? lerp(0.05, 1.0, saturate(dot(centerNormal, n11))) : 1.0)
+        : 1.0.xxxx;
+    const float4 baseWeight = bilinear * depthWeight * normalWeight;
+    const float4 coverage = saturate(float4(c00.a, c10.a, c01.a, c11.a));
+    const float4 weights = baseWeight * coverage;
+    const float baseSum = dot(baseWeight, 1.0.xxxx), coveredSum = dot(weights, 1.0.xxxx);
+    if (baseSum <= EFX_EPSILON || coveredSum <= EFX_EPSILON)
+    { hitMeta = float4(2.0, 2.0, -1.0, -1.0); return 0.0.xxxx; }
+
+    const float3 radiance = (c00.rgb * weights.x + c10.rgb * weights.y
+                           + c01.rgb * weights.z + c11.rgb * weights.w) / coveredSum;
+    const float coverageOut = saturate(coveredSum / baseSum);
+    float3 normalSum = 0.0.xxx;
+    if (v00) normalSum += n00 * weights.x;
+    if (v10) normalSum += n10 * weights.y;
+    if (v01) normalSum += n01 * weights.z;
+    if (v11) normalSum += n11 * weights.w;
+    const float normalLength2 = dot(normalSum, normalSum);
+    const float2 encodedNormal = normalLength2 > 1.0e-8
+        ? EFX_RT_OctEncode(normalSum * rsqrt(normalLength2)) : float2(2.0, 2.0);
+    float bestWeight = 0.0;
+    float2 hitUV = float2(-1.0, -1.0);
+    if (v00 && all(m00.zw >= 0.0) && all(m00.zw <= 1.0) && weights.x > bestWeight)
+    { bestWeight = weights.x; hitUV = m00.zw; }
+    if (v10 && all(m10.zw >= 0.0) && all(m10.zw <= 1.0) && weights.y > bestWeight)
+    { bestWeight = weights.y; hitUV = m10.zw; }
+    if (v01 && all(m01.zw >= 0.0) && all(m01.zw <= 1.0) && weights.z > bestWeight)
+    { bestWeight = weights.z; hitUV = m01.zw; }
+    if (v11 && all(m11.zw >= 0.0) && all(m11.zw <= 1.0) && weights.w > bestWeight)
+    { bestWeight = weights.w; hitUV = m11.zw; }
+    hitMeta = float4(encodedNormal, hitUV);
+    return float4(radiance, coverageOut);
+}
+
 // Spatial filter. The shared helper uses fixed 3x3 offsets, so SSR scales
 // tap spacing by Filter Radius to control the kernel footprint. A rotated
 // eight-point ring distributes taps across the disc without an axis-aligned
@@ -3472,19 +3654,16 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // neither radiance nor weight. The depth tolerance scales with receiver depth
 // to protect near contact while remaining stable for distant receivers.
 // ---------------------------------------------------------------------------
-float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint,
-                             float centerDepth, float radiusPixels, float strength, float normalStop)
+float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
+                             float centerDepth, float radiusPixels, float strength,
+                             float normalStop, int traceResolution, float3 centerNormal)
 {
     if (strength <= 0.0) return estimate;
-    float2 px = ReShade::PixelSize * radiusPixels;
-    float3 centerN = 0.0.xxx;
-    bool centerValid = false;
-    if (normalStop > 0.0)
-    {
-        float2 oct = tex2Dlod(EFX_SSR_HitNormalsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).xy;
-        centerValid = all(abs(oct) <= 1.5); // 1.5 rejects the (2,2) no-data sentinel
-        centerN = EFX_RT_OctDecode(oct);
-    }
+    const float stride = (traceResolution == EFX_KERNEL_RESOLUTION_QUARTER) ? 4.0
+                       : (traceResolution == EFX_KERNEL_RESOLUTION_HALF) ? 2.0 : 1.0;
+    const float2 px = ReShade::PixelSize * radiusPixels * stride;
+    const float3 centerN = centerNormal;
+    const bool centerValid = dot(centerN, centerN) > 1.0e-6;
     // A rotated eight-point ring rather than a 3x3 lattice. A square grid at a
     // non-integer spacing leaves the grid itself in the output - the tiny
     // cross-hatch of dots on the reflection - because the taps are sparse and their
@@ -3506,19 +3685,13 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate, sampler2D estimatePoint
         float2 dir;
         sincos(angle, dir.y, dir.x);
         float2 sampleUV = EFX_ClampUV(uv + dir * px);
-        float depthWeight = exp2(-abs(EFX_SampleDepth(sampleUV) - centerDepth) / bilateralDepthThreshold);
-        float4 sampleData = tex2Dlod(estimatePoint, float4(sampleUV, 0.0, 0.0));
-        // The tap's own coverage (the published region alpha) scales its weight:
-        // a miss contributes nothing to either sum instead of averaging in black.
-        float tapCoverage = saturate(sampleData.a);
+        float4 tapMeta;
+        float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, centerDepth, traceResolution, tapMeta);
+        const float tapCoverage = saturate(sampleData.a);
         float3 delta = abs(sampleData.rgb - estimate);
-        float weight = depthWeight * tapCoverage / (1.0 + max(max(delta.x, delta.y), delta.z));
-        if (normalStop > 0.0 && centerValid)
-        {
-            float2 tapOct = tex2Dlod(EFX_SSR_HitNormalsPoint, float4(sampleUV, 0.0, 0.0)).xy;
-            if (all(abs(tapOct) <= 1.5))
-                weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapOct))), normalStop);
-        }
+        float weight = tapCoverage / (1.0 + max(max(delta.x, delta.y), delta.z));
+        if (normalStop > 0.0 && centerValid && all(abs(tapMeta.xy) <= 1.5))
+            weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapMeta.xy))), normalStop);
         accum += sampleData.rgb * weight;
         float sampleLuma = EFX_Luma(sampleData.rgb);
         lumaSum += sampleLuma * weight;
@@ -3556,7 +3729,7 @@ int EFX_SSR_ResolveRoughResolution(bool frameworkActive)
 /* Reconstruct premultiplied filtered radiance with depth-range and receiver-normal guidance. */
 float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
     sampler2D coarseRadiance,sampler2D coarseGuide,float2 coarseTexel,
-    float depthThreshold,float normalStop)
+    float depthThreshold,float normalStop,int traceResolution)
 {
     const float2 p=uv/max(coarseTexel,EFX_EPSILON.xx)-0.5;
     const float2 lo=floor(p),f=frac(p);
@@ -3580,19 +3753,19 @@ float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
     w*=exp2(-float4(g00.a,g10.a,g01.a,g11.a)/(depthScale*threshold));
     if(normalStop>0.0)
     {
-        const float2 centerOct=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(uv),0.0,0.0)).rg;
-        if(all(abs(centerOct)<=1.5))
+        const float4 centerMeta=EFX_SSR_SampleTraceMeta(uv,traceResolution);
+        if(all(abs(centerMeta.xy)<=1.5))
         {
-            const float3 centerNormal=EFX_RT_OctDecode(centerOct);
+            const float3 centerNormal=EFX_RT_OctDecode(centerMeta.xy);
             const float2 px=ReShade::PixelSize;
-            const float2 n00=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u00+g00.gb*px),0.0,0.0)).rg;
-            const float2 n10=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u10+g10.gb*px),0.0,0.0)).rg;
-            const float2 n01=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u01+g01.gb*px),0.0,0.0)).rg;
-            const float2 n11=tex2Dlod(EFX_SSR_HitNormalsPoint,float4(EFX_ClampUV(u11+g11.gb*px),0.0,0.0)).rg;
-            if(all(abs(n00)<=1.5))w.x*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n00))),normalStop);
-            if(all(abs(n10)<=1.5))w.y*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n10))),normalStop);
-            if(all(abs(n01)<=1.5))w.z*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n01))),normalStop);
-            if(all(abs(n11)<=1.5))w.w*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n11))),normalStop);
+            const float4 n00=EFX_SSR_SampleTraceMeta(u00+g00.gb*px,traceResolution);
+            const float4 n10=EFX_SSR_SampleTraceMeta(u10+g10.gb*px,traceResolution);
+            const float4 n01=EFX_SSR_SampleTraceMeta(u01+g01.gb*px,traceResolution);
+            const float4 n11=EFX_SSR_SampleTraceMeta(u11+g11.gb*px,traceResolution);
+            if(all(abs(n00.xy)<=1.5))w.x*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n00.xy))),normalStop);
+            if(all(abs(n10.xy)<=1.5))w.y*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n10.xy))),normalStop);
+            if(all(abs(n01.xy)<=1.5))w.z*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n01.xy))),normalStop);
+            if(all(abs(n11.xy)<=1.5))w.w*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n11.xy))),normalStop);
         }
     }
     const float sum=w.x+w.y+w.z+w.w;
@@ -3634,13 +3807,16 @@ void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
     {guideOut=float4(1.0,0.0,0.0,1.0);radianceOut=0.0.xxxx;return;}
     guideOut=EFX_SSR_BuildRoughDepthGuide(pos,uv,quarter);
     const float2 sampleUV=EFX_ClampUV(uv+guideOut.gb*ReShade::PixelSize);
-    const float4 source=tex2Dlod(EFX_SSR_TemporalPoint,float4(sampleUV,0.0,0.0));
-    if(source.a<=1.0e-5){radianceOut=0.0.xxxx;return;}
+    const int traceResolution=EFX_SSR_ResolveTraceResolution(fwActive);
     const float receiverDepth=EFX_SampleDepth(sampleUV);
+    float4 traceMeta;
+    const float4 source=EFX_SSR_SampleTracePayload(sampleUV,receiverDepth,traceResolution,traceMeta);
+    if(source.a<=1.0e-5){radianceOut=0.0.xxxx;return;}
     const float kernelPixels=EFX_SSR_RoughFilterKernelPixels(receiverDepth);
     if(kernelPixels<=0.4){radianceOut=0.0.xxxx;return;}
-    const float3 filtered=EFX_SSR_SpatialFilter(sampleUV,source.rgb,EFX_SSR_TemporalPoint,
-        receiverDepth,kernelPixels,EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter);
+    const float3 centerNormal=all(abs(traceMeta.xy)<=1.5)?EFX_RT_OctDecode(traceMeta.xy):0.0.xxx;
+    const float3 filtered=EFX_SSR_SpatialFilter(sampleUV,source.rgb,receiverDepth,kernelPixels,
+        EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter,traceResolution,centerNormal);
     radianceOut=float4(filtered*source.a,source.a);
 }
 void EFX_SSR_RoughFilterHalfPS(float4 pos:SV_Position,float2 uv:TEXCOORD,
@@ -3679,18 +3855,30 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
                                                             EFX_SSR_GrainAnchor, EFX_SSR_GrainShadowReach, EFX_SSR_GrainHighlightReach,
                                                             EFX_SSR_GrainDecorrelation, EFX_SSR_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSR_OverrideDD, EFX_SSR_DebandMode, EFX_SSR_DebandStrength, EFX_SSR_DebandThreshold, EFX_SSR_DebandSampling, EFX_SSR_DitherMode, EFX_SSR_DitherStrength, EFX_SSR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    float4 stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const int traceResolution = (debugMode == 6)
+        ? EFX_KERNEL_RESOLUTION_FULL : EFX_SSR_ResolveTraceResolution(EFX_FWActive);
+    float receiverDepth = 1.0;
+    float4 traceMeta;
+    float4 stored;
+    if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
+        stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    else
+    {
+        receiverDepth = EFX_SampleDepth(uv);
+        stored = EFX_SSR_SampleTracePayload(uv, receiverDepth, traceResolution, traceMeta);
+    }
     if (debugMode == 6) return float4(stored.rgb, 1.0);
 
     float3 payload = stored.rgb;
-    // stored.a is the composite coverage (depth region x trace mask); the depth
-    // region alone is what gates the filter and the shaping below, so both use it.
     float region = stored.a;
     float3 rawColor = src.rgb;
     float compositeWeight = 0.0;
     if (region > 0.0)
     {
-        float depth = EFX_SampleDepth(uv);
+        float depth = (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
+            ? EFX_SampleDepth(uv) : receiverDepth;
+        if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
+            traceMeta = tex2Dlod(EFX_SSR_HitNormalsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
         // The spatial filter is shared by all implementations. Filter Radius
         // controls tap spacing independently of Roughness, which controls the
         // filter blend. A zero radius returns the center sample without taps.
@@ -3711,18 +3899,24 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
                 const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+1)/2,(BUFFER_HEIGHT+1)/2));
                 coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
                     EFX_SSR_HalfRoughRadiancePoint,EFX_SSR_HalfRoughGuidePoint,
-                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter,traceResolution);
             }
             else if(debugMode==0&&roughResolution==EFX_KERNEL_RESOLUTION_QUARTER)
             {
                 const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+3)/4,(BUFFER_HEIGHT+3)/4));
                 coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
                     EFX_SSR_QuarterRoughRadiancePoint,EFX_SSR_QuarterRoughGuidePoint,
-                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter,traceResolution);
             }
             if(coarseFiltered.a>1.0e-4)payload=coarseFiltered.rgb/coarseFiltered.a;
-            else payload=EFX_SSR_SpatialFilter(uv,payload,EFX_SSR_TemporalPoint,depth,
-                kernelPixels,EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter);
+            else
+            {
+                const float3 traceNormal = all(abs(traceMeta.xy)<=1.5)
+                    ? EFX_RT_OctDecode(traceMeta.xy) : 0.0.xxx;
+                payload=EFX_SSR_SpatialFilter(uv,payload,depth,kernelPixels,
+                    EFX_SSR_RoughFilterStrength(),EFX_SSR_NormalAwareFilter,
+                    traceResolution,traceNormal);
+            }
         }
         if (dot(payload, payload) > 0.0)
         {
@@ -3841,10 +4035,13 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
 
 float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    float4 currentPayload = tex2Dlod(EFX_SSR_TemporalPoint,
-                                     float4(EFX_ClampUV(uv), 0.0, 0.0));
-    float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
-                                   float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
+    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
+    const float depth = EFX_SampleDepth(uv);
+    float4 currentPayloadMeta;
+    const float4 currentPayload = EFX_SSR_SampleTracePayload(uv, depth, traceResolution, currentPayloadMeta);
+    const float2 currentHitUV = currentPayloadMeta.zw;
     float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
                                         float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
     float expectedCurrentTag = EFX_FrameTag(EFX_SSR_FrameCount);
@@ -3876,7 +4073,10 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (depth >= EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
         return float4(0.0, 0.0, 0.0, -(EFX_FrameTag(EFX_SSR_FrameCount) + 1.0));
 
-    float4 stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    const int traceResolution = (debugMode == 6)
+        ? EFX_KERNEL_RESOLUTION_FULL : EFX_SSR_ResolveTraceResolution(EFX_FWActive);
+    float4 traceMeta;
+    float4 stored = EFX_SSR_SampleTracePayload(uv, depth, traceResolution, traceMeta);
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp). The 0.0001
     // floor marks valid history data so a fully-dark reflection keeps a nonzero
     // seed: the composite multiplies history by Fresnel x depth fade x intensity,
@@ -3889,7 +4089,8 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // and diagnostic frames join the guard: their stored payload is discarded
     // and the tag poisoned below, so the clamp is equally unobservable there
     // (AO's store pass guards the same way).
-    float3 storedPayload = (EFX_SSR_UseMotionHistory && EFX_SSR_HistoryWeight > 0.0
+    float3 storedPayload = (traceResolution == EFX_KERNEL_RESOLUTION_FULL
+                            && EFX_SSR_UseMotionHistory && EFX_SSR_HistoryWeight > 0.0
                             && stored.a > 0.0 && debugMode != 6)
         ? max(EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSR_TemporalPoint, EFX_SSR_HistoryClamp), 0.0001)
         : max(stored.rgb, 0.0001);
@@ -3902,13 +4103,13 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
 }
 
 
-float3 EFX_SSR_USRRNormalAt(float2 uv)
+float3 EFX_SSR_USRRNormalAt(float2 uv, int traceResolution, out float2 hitUV)
 {
-    const float2 encoded = tex2Dlod(EFX_SSR_HitNormalsPoint,
-                                    float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
-    if (any(abs(encoded) > 1.5))
+    const float4 metadata = EFX_SSR_SampleTraceMeta(uv, traceResolution);
+    hitUV = metadata.zw;
+    if (any(abs(metadata.xy) > 1.5))
         return 0.0.xxx;
-    return EFX_RT_OctDecode(encoded);
+    return EFX_RT_OctDecode(metadata.xy);
 }
 
 float4 EFX_SSR_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -3966,7 +4167,9 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         weightSum = 1.0;
         return;
     }
-    const float3 centerNormal = EFX_SSR_USRRNormalAt(uv);
+    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
+    float2 currentHitUV;
+    const float3 centerNormal = EFX_SSR_USRRNormalAt(uv, traceResolution, currentHitUV);
     const float4 motion = EFX_Motion_Sample(uv);
     const bool motionPublished = EFX_Motion_Published(EFX_SSR_FrameCount);
     float4 previousReservoir = 0.0.xxxx;
@@ -3983,8 +4186,6 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             EFX_SSR_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg);
         if (previousReservoir.a > 0.0)
         {
-            float2 currentHitUV = tex2Dlod(EFX_SSR_HitNormalsPoint,
-                float4(EFX_ClampUV(uv), 0.0, 0.0)).zw;
             bool sourceStable = all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
             float2 expectedPreviousHitUV = float2(0.0, 0.0);
             if (sourceStable)
@@ -4024,6 +4225,8 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float leftDepth = 1.0, rightDepth = 1.0, upDepth = 1.0, downDepth = 1.0;
     float3 leftNormal = 0.0.xxx, rightNormal = 0.0.xxx;
     float3 upNormal = 0.0.xxx, downNormal = 0.0.xxx;
+    float2 leftHitUV = float2(-1.0, -1.0), rightHitUV = float2(-1.0, -1.0);
+    float2 upHitUV = float2(-1.0, -1.0), downHitUV = float2(-1.0, -1.0);
     if (settings0.z > 0.0)
     {
         const float2 radiusUV = ReShade::PixelSize * max(settings0.w, 1.0);
@@ -4036,7 +4239,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (leftSample.a > 0.0)
             {
                 leftDepth = EFX_SampleDepth(leftUV);
-                leftNormal = EFX_SSR_USRRNormalAt(leftUV);
+                leftNormal = EFX_SSR_USRRNormalAt(leftUV, traceResolution, leftHitUV);
             }
         }
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
@@ -4047,7 +4250,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (rightSample.a > 0.0)
             {
                 rightDepth = EFX_SampleDepth(rightUV);
-                rightNormal = EFX_SSR_USRRNormalAt(rightUV);
+                rightNormal = EFX_SSR_USRRNormalAt(rightUV, traceResolution, rightHitUV);
             }
         }
         const float2 upUV = uv - float2(0.0, radiusUV.y);
@@ -4058,7 +4261,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (upSample.a > 0.0)
             {
                 upDepth = EFX_SampleDepth(upUV);
-                upNormal = EFX_SSR_USRRNormalAt(upUV);
+                upNormal = EFX_SSR_USRRNormalAt(upUV, traceResolution, upHitUV);
             }
         }
         const float2 downUV = uv + float2(0.0, radiusUV.y);
@@ -4069,7 +4272,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (downSample.a > 0.0)
             {
                 downDepth = EFX_SampleDepth(downUV);
-                downNormal = EFX_SSR_USRRNormalAt(downUV);
+                downNormal = EFX_SSR_USRRNormalAt(downUV, traceResolution, downHitUV);
             }
         }
     }
@@ -4118,7 +4321,9 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
     const float depth = EFX_SampleDepth(uv);
-    const float3 receiverNormal = EFX_SSR_USRRNormalAt(uv);
+    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
+    float2 receiverHitUV;
+    const float3 receiverNormal = EFX_SSR_USRRNormalAt(uv, traceResolution, receiverHitUV);
     const bool valid = EFX_SSR_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
         && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;
@@ -4152,7 +4357,9 @@ technique EchelonFX_Reflections <
     pass SSRHiZReduceMip3 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip3PS; RenderTarget = EFX_SSR_HiZMip3; }
     pass SSRHiZReduceMip4 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip4PS; RenderTarget = EFX_SSR_HiZMip4; }
     pass SSRHiZReduceMip5 { VertexShader = PostProcessVS; PixelShader = EFX_SSR_ReduceHiZMip5PS; RenderTarget = EFX_SSR_HiZMip5; }
-    pass SSREstimate     { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimatePS;  RenderTarget0 = EFX_SSR_Temporal; RenderTarget1 = EFX_SSR_HitNormals; }
+    pass SSREstimate          { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimatePS;        RenderTarget0 = EFX_SSR_Temporal; RenderTarget1 = EFX_SSR_HitNormals; }
+    pass SSREstimateHalf      { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimateHalfPS;    RenderTarget0 = EFX_SSR_HalfTemporal; RenderTarget1 = EFX_SSR_HalfHitNormals; }
+    pass SSREstimateQuarter   { VertexShader = PostProcessVS; PixelShader = EFX_SSR_EstimateQuarterPS; RenderTarget0 = EFX_SSR_QuarterTemporal; RenderTarget1 = EFX_SSR_QuarterHitNormals; }
     pass SSRRoughFilterHalf
     {
         VertexShader = PostProcessVS;
