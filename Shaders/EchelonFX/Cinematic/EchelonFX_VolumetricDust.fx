@@ -1402,10 +1402,9 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float sizeSample = shapeHash.z * shapeHash.z;
     const float organicRadiusBias =
         (clusterField - 0.5) * 0.10 * saturate(EFX_Dust_Mote_OrganicClumping);
-    const float radiusBase = saturate(
-        EFX_Dust_Mote_RadiusMin
-        + sizeSample * saturate(EFX_Dust_Mote_RadiusVar)
-        + organicRadiusBias);
+    const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
+                           + sizeSample * saturate(EFX_Dust_Mote_RadiusVar)
+                           + organicRadiusBias;
     const float moteRadius = clamp(
         radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale,
         0.08, 0.48);
@@ -1420,13 +1419,15 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
         * sin(scaledDelta.y * 2.1 + shapeHash.z * 6.2831853);
     const float normalizedDistance = distanceToSurface / max(edgeWarp, 0.90);
     const float particleSoftness = saturate(EFX_Dust_Mote_ParticleSoftness);
-    const float softenedEdge = 1.0 + particleSoftness * 0.30;
+    // Softness broadens the radial transition but does not grow the particle's
+    // outer radius; large motes therefore remain the same size as softness rises.
+    const float softenedEdge = 1.0;
     [flatten] if (normalizedDistance >= softenedEdge)
         return 0.0;
 
     // Zero softness keeps the original squared falloff exactly. Positive
     // values widen and soften the rim, reducing isolated high-contrast specks.
-    const float falloffStart = lerp(0.58, 0.30, particleSoftness);
+    const float falloffStart = lerp(0.58, 0.42, particleSoftness);
     const float falloff = 1.0 - smoothstep(falloffStart, softenedEdge, normalizedDistance);
     const float density = (particleSoftness > 0.0
         ? falloff * lerp(falloff, 1.0, particleSoftness * 0.65)
@@ -1498,11 +1499,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         EFX_Dust_OverrideDepth, EFX_Dust_DepthLayer, EFX_Dust_DepthNear, EFX_Dust_DepthFar,
         EFX_Dust_DepthCull, EFX_Dust_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int   blendMode = EFX_Kernel_PickI(EFX_Dust_OverrideBlend, EFX_Dust_Blend,   EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
-    debugModeOut = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
     blendModeOut = blendMode;
     const float opacity   = EFX_Kernel_PickF(EFX_Dust_OverrideBlend, EFX_Dust_Opacity, EFX_FWActive,      EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int   quality   = EFX_Kernel_Quality(EFX_Dust_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int   debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    debugModeOut = debugMode;
 
     // Framework DD controls are read only for a global diagnostic preview.
     // A local override resolves directly from its uniforms; normal output
@@ -2496,7 +2497,8 @@ void EFX_Dust_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 hazeLayer;
-    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer);
+    int ignoredDebugMode, ignoredBlendMode;
+    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer, ignoredDebugMode, ignoredBlendMode);
     hazeOut = hazeLayer;
 }
 
