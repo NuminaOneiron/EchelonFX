@@ -1577,7 +1577,7 @@
           "height": 1,
           "format": "RGBA32F",
           "pooled": false,
-          "firstPass": 36,
+          "firstPass": 33,
           "lastPass": 38,
           "purpose": "Persistent one-texel previous frame tag, epoch, source confidence and validity."
         }

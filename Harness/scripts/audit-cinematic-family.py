@@ -1165,6 +1165,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
 
         if name == "AdaptiveLens":
+            shaft_track_index = pass_names.index("ShaftTrack") if "ShaftTrack" in pass_names else -1
+            shaft_meta_index = pass_names.index("ShaftHistoryMeta") if "ShaftHistoryMeta" in pass_names else -1
+            shaft_track_start = code.find("void EFX_AL_ShaftTrackPS(")
+            shaft_track_body = (
+                braced_body(code, shaft_track_start)
+                if shaft_track_start >= 0 else ""
+            )
+            check(
+                shaft_track_index >= 0 and shaft_meta_index > shaft_track_index
+                and "EFX_AL_ShaftHistoryMetaSampler" in shaft_track_body,
+                "Adaptive Lens shaft tracking must read persistent history metadata before the metadata refresh pass",
+            )
+            check(
+                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_ShaftHistoryMetaTex")
+                    == (shaft_track_index, shaft_meta_index),
+                "Adaptive Lens shaft metadata lifetime must begin at its ShaftTrack read and end at ShaftHistoryMeta write",
+            )
+
             pooled_scratch = {
                 "EFX_AL_AlInTex", "EFX_AL_AlOutTex",
                 "EFX_AL_FlareTex1", "EFX_AL_FlareTex2",
