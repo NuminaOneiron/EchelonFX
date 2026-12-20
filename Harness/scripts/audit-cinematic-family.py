@@ -820,9 +820,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Adaptive Lens blade loop must not carry a redundant in-range branch",
             )
             displacement_pattern = re.compile(
-                r"#if\\s+__RENDERER__\\s*==\\s*0x9000\\s*"
-                r"\\[flatten\\]\\s*#else\\s*\\[branch\\]\\s*#endif\\s*"
-                r"if\\s*\\(anamCADisplaced\\)"
+                r"#if\s+__RENDERER__\s*==\s*0x9000\s*"
+                r"\[flatten\]\s*#else\s*\[branch\]\s*#endif\s*"
+                r"if\s*\(anamCADisplaced\)"
             )
             displacement_sites = list(displacement_pattern.finditer(streak_body))
             displacement_bodies = [
@@ -831,7 +831,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(
                 len(displacement_sites) == 2
                 and all(body and "tex2Dlod(" in body
-                        and re.search(r"\\btex2D\\s*\\(", body) is None
+                        and re.search(r"\btex2D\s*\(", body) is None
                         for body in displacement_bodies)
                 and "const bool anamCADisplaced = anamCAActive && anamCAOffsetUV > 0.0;" in streak_body
                 and "const int anamCAMode = EFX_AL_OverrideCA ? EFX_AL_CA : 0;" in streak_body,
