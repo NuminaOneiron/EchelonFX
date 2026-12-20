@@ -1349,8 +1349,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "[branch] if (moteEvalEnabled)" in dust_march_body
                 and dust_march_body.find("[branch] if (moteEvalEnabled)")
                     < dust_march_body.find("motePos =")
-                and "moteNearSize" in code
-                and "moteFarSize" in code
+                and "moteNearSizeForBudget" in code
+                and "moteFarSizeForBudget" in code
+                and "moteNearSize, moteFarSize" in code
                 and "moteBaseSize" in code,
                 "Volumetric Dust must skip inactive-element ray-position reconstruction and hoist mote size controls outside the march",
             )

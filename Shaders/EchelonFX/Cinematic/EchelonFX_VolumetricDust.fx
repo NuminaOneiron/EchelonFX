@@ -1646,8 +1646,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // Mote sizing controls are draw-uniform. Clamp them once per receiver
     // pixel rather than rebuilding the same bounds at every march step.
     const float moteBaseSize = max(EFX_Dust_Mote_Size, 0.1);
-    const float moteNearSize = max(EFX_Dust_Mote_NearSize, 0.25);
-    const float moteFarSize = max(EFX_Dust_Mote_FarSize, 0.25);
+    // The march interpolates the original raw Near/Far values. Their clamped
+    // counterparts are used only by the adaptive step-coverage estimate.
+    const float moteNearSize = EFX_Dust_Mote_NearSize;
+    const float moteFarSize = EFX_Dust_Mote_FarSize;
+    const float moteNearSizeForBudget = max(moteNearSize, 0.25);
+    const float moteFarSizeForBudget = max(moteFarSize, 0.25);
 
     // Reduced haze is reconstructed only by the full-resolution owner pass.
     const float lumaC = EFX_Luma(src.rgb);
@@ -1851,7 +1855,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     if (moteEvalEnabled)
     {
         const float smallestDepthScale = lerp(
-            moteNearSize, min(moteNearSize, moteFarSize),
+            moteNearSizeForBudget,
+            min(moteNearSizeForBudget, moteFarSizeForBudget),
             saturate(atmosphericPerspective));
         const float smallestMoteCell = max(
             moteBaseSize * smallestDepthScale, 0.1);
