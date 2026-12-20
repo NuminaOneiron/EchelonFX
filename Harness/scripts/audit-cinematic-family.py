@@ -1100,7 +1100,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_Motion_Confidence(motionSample)" in code
                 and "EFX_Fog_CameraResponse > 0.0" in code
                 and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", code) is not None
-                and code.find("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)")
+                and code.find("EFX_Spatial_HybridMouseOffsetPerDepthRefined(")
                     < code.find("float fogAmount = 0.0;"),
                 "Volumetric Fog must precompute one depth/normal-aware cursor displacement per receiver before density and lighting work",
             )
