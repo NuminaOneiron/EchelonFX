@@ -2388,11 +2388,16 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 // ---------------------------------------------------------------------------
 int EFX_Dust_ResolvedResolution()
 {
+    // Explicit Full/Half/Quarter selections are entirely local. Resolve them
+    // before touching the Framework control texture: the common Full path
+    // therefore avoids a per-pixel FW0 fetch (and the Global-only FW8 fetch).
+    if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)
+        return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);
+
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
-    int frameworkResolution = 0;
-    if (frameworkActive && EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
-        frameworkResolution = (int)EFX_Kernel_Texel(8).y;
+    const int frameworkResolution = frameworkActive
+        ? (int)EFX_Kernel_Texel(8).y : 0;
     return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);
 }
 
