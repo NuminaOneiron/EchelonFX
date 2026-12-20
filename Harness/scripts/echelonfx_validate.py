@@ -3572,6 +3572,18 @@ def validate(root: Path) -> dict[str, Any]:
                   and "effectiveDD.ditherStrength *=" not in src,
                   f"{eid}: local Debanding & Dithering must use the contribution mask, not globally scale filter strength")
         if eid == "EchelonFX_VolumetricFog":
+            fog_resolution_body = _function_body_text(src, "EFX_Fog_ResolvedResolution") or ""
+            check(
+                "if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
+                    < fog_resolution_body.find("EFX_Kernel_Texel(0)")
+                and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);" in fog_resolution_body
+                and "const int frameworkResolution = frameworkActive" in fog_resolution_body
+                and "EFX_Kernel_Texel(8)" in fog_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body,
+                f"{eid}: explicit Full/Half/Quarter resolution must avoid Framework reads; only Global may resolve Framework Resolution",
+            )
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             fog_sections = [
                 'ui_text = "\\nVolumetric Fog : Atmospheric Motion"',
