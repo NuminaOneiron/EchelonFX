@@ -1263,10 +1263,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             expected_dirt_names = {
                 f"EFX_Catalog_Dirt{index}" for index in range(9)
             }
-            catalog_dirt_names = set(re.findall(
-                r"\\btexture2D\\s+(EFX_Catalog_Dirt[0-8])\\b",
-                dirt_catalog_source,
-            ))
+            catalog_dirt_names = {
+                f"EFX_Catalog_Dirt{index}"
+                for index in range(9)
+                if f"texture2D EFX_Catalog_Dirt{index} " in dirt_catalog_source
+            }
             policy_dirt_assets = [
                 asset for asset in resource_entry.get("assets", [])
                 if str(asset.get("name", "")).startswith("EFX_Catalog_Dirt")
