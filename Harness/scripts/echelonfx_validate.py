@@ -1776,8 +1776,12 @@ def validate(root: Path) -> dict[str, Any]:
           "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
     check("EFX_SSR_BilateralUpsampleRough(" in reflection_source
           and re.search(r"coarseFiltered\.a\s*>\s*1\.0e-4", reflection_source) is not None
-          and re.search(r"else\s+payload\s*=\s*EFX_SSR_SpatialFilter\s*\(", reflection_source) is not None,
-          "Reflections must use depth/range/normal reconstruction with full-resolution filter fallback")
+          and re.search(
+              r"else\s*\{\s*const\s+float3\s+traceNormal[\s\S]*?"
+              r"payload\s*=\s*EFX_SSR_SpatialFilter\s*\(",
+              reflection_source,
+          ) is not None,
+          "Reflections must use depth/range/normal reconstruction with a braced full-resolution filter fallback")
     check("EFX_SSR_HalfRoughGuide" in reflection_source and "EFX_SSR_HalfRoughRadiance" in reflection_source
           and "EFX_SSR_QuarterRoughGuide" in reflection_source and "EFX_SSR_QuarterRoughRadiance" in reflection_source
           and "EFX_SSR_HiZMip5Point" in reflection_source,
