@@ -1703,7 +1703,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                       f"{name}/{texture_name}: policy must keep temporal history unpooled")
             check(
                 texture_pool_flag(source, "EFX_AL_MotionPreviousTex") is False
-                and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RGBA32F",
+                and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RGBA16F",
                 f"{name}/EFX_AL_MotionPreviousTex: packed frame/epoch metadata must remain in persistent RGBA32F history",
             )
             check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,

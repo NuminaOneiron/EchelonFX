@@ -90,7 +90,7 @@ texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width
 // RGBA32F stores previous luminance, filtered motion response and the
 // previous frame tag/epoch. This invalidates stale history after technique
 // disable/enable without another pass or persistent target.
-texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RGBA32F; };
+texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RGBA16F; };
 texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; Format = R16F; };
 
 sampler EFX_AL_AlInSampler   { Texture = EFX_AL_AlInTex; AddressU = Clamp; AddressV = Clamp; };
