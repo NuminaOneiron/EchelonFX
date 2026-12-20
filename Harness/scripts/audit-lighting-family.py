@@ -2431,8 +2431,10 @@ def self_test() -> int:
             if (!EFX_VL_Enable || !enabled || response <= 0.0)
                 return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
             const bool anchorHistoryFresh = true;
-            const float3 mouseOffsetPerDepth =
-                EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, response);
+            float3 mouseOffsetPerDepth = 0.0.xxx;
+            if (space == 0 || space == 3)
+                mouseOffsetPerDepth =
+                    EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, response);
             const float2 accumulatedOffset = anchorHistoryFresh ? old.xy : 0.0.xx;
             if (space == 0) {
                 acc = EFX_Spatial_IntegrateHybridAnchor(accumulatedOffset,
