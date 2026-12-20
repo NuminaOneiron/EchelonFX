@@ -797,7 +797,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             source_start = code.find("void EFX_AL_AnamSourcePS(")
             source_body = braced_body(code, source_start) if source_start >= 0 else ""
-            source_guard_start = source_body.find("if (sourceRadiusPx > 0.0)")
+            source_guard_start = source_body.find("[branch] if (sourceRadiusPx > 0.0)")
             source_guard_body = (
                 braced_body(source_body, source_guard_start)
                 if source_guard_start >= 0 else ""

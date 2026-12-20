@@ -2307,7 +2307,8 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
     // A zero radius is the documented center-only footprint. Guard the
     // complete gather once so this neutral setting performs no redundant taps.
     // The nonzero path preserves the original tap coordinates and order.
-    if (sourceRadiusPx > 0.0)
+    // sourceRadiusPx is a draw-uniform value, so all pixels take the same path.
+    [branch] if (sourceRadiusPx > 0.0)
     {
         [unroll]
         for (int i = 0; i < 8; ++i)
