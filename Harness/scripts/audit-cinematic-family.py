@@ -118,8 +118,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "AmbientDirtH11", "AmbientDirtV11", "AmbientDirtH12", "AmbientDirtV12",
             "FlarePass0", "FlareBlurV", "FlareBlurH",
             "ShaftCoarse", "ShaftTrack", "ShaftSavePivot",
-            "ShaftResolve", "ShaftTemporal", "ShaftHistorySave", "ShaftHistoryMeta",
-            "VignetteMotionResponse", "VignetteMotionHistory", "AdaptiveLens",
+            "ShaftResolve", "ShaftTemporal", "ShaftHistorySave",
+            "VignetteMotionResponse", "ShaftHistoryMeta",
+            "VignetteMotionHistory", "AdaptiveLens",
         ],
         "selectors": {
             "EFX_AL_Quality": QUALITY,
@@ -1698,7 +1699,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "historyMeta.x" in motion_response_body
                 and "historyMeta.y" in motion_response_body
                 and "EFX_AL_MotionPreviousSampler" in motion_response_body
-                and "tex2Dlod(EFX_AL_MotionPreviousSampler, float4(0.5, 0.5, 0.0, 0.0)).g" in motion_response_body
+                and "const float previousMotion = tex2Dlod(" in motion_response_body
+                and "EFX_AL_MotionPreviousSampler, float4(0.5, 0.5, 0.0, 0.0)).g;" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "if (!historyFresh)" in motion_response_body
@@ -1706,12 +1708,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "out float2 previousOut : SV_Target" in code
                 and "tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r" in motion_history_body
                 and "RenderTarget = EFX_AL_MotionPreviousTex" in code,
-                "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh the packed history in one pass",
+                "Adaptive Lens vignette motion history must validate the shared previous-frame stamp and refresh RG16F luma/response history",
             )
             check(
                 RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_MotionPreviousTex")
                     == (motion_response_index, motion_history_index),
-                "Adaptive Lens packed motion-history lifetime must span previous-frame read and current-frame write",
+                "Adaptive Lens RG16F motion-history lifetime must span previous-frame read and current-frame write",
             )
 
             shaft_track_index = pass_names.index("ShaftTrack") if "ShaftTrack" in pass_names else -1
