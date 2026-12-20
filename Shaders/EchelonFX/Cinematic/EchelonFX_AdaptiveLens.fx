@@ -3951,15 +3951,9 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (EFX_AL_Enable && EFX_AL_UseLensDirt
         && (EFX_AL_DirtStrength > 0.0 || debugMode == 6))
     {
-        // sourceMask (returned by EFX_AL_SourceMaskLadder above) is already
-        // the 5/9/13-tap neighborhood average at quality >= 1 (Performance
-
-        // re-added the 4 axis neighbors via neighborMaskSum and divided by
-        // 5, double-counting them: sourceMask already includes them once, so
-        // the re-add gave (center + 6N)/25 instead of the correct 5-tap
-        // average (5*center + 5*N)/25 - the 4 neighbors got 6x the center's
-        // weight instead of equal 1x each, underweighting isolated bright
-        // sources ~5x and overweighting dim pixels with bright neighbors.
+        // The source-mask ladder already returns the quality-selected
+        // neighborhood average. Reuse it directly so the center and axis
+        // samples are not counted a second time.
         float screenMask = sourceMask;
         float srcSum = max(src.r + src.g + src.b, EFX_EPSILON);
         float3 chroma = float3(src.r, src.g, src.b) * rcp(srcSum);

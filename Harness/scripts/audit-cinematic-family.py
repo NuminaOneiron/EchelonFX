@@ -773,6 +773,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "pow(max(t, 0.0), tailExponent)" in code,
                 "Adaptive Lens anamorphic kernel must prove non-negative bases for fractional pow operations",
             )
+            stale_comment_fragments = (
+                "re-added the 4 axis neighbors",
+                "double-counting them",
+                "underweighting isolated bright",
+            )
+            check(
+                not any(fragment in source for fragment in stale_comment_fragments)
+                and "(Performance\n\n" not in source,
+                "Adaptive Lens comments must not retain obsolete or incomplete source-mask fix notes",
+            )
 
         if name == "VolumetricFog":
             height_uniform = uniforms.get("EFX_Fog_FogHeight")
@@ -1249,6 +1259,37 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and ("EFX_Kernel_DebandDitherScoped(" in code or "ddScope" in code or "lensPresence" in code),
                 f"{name}: local Debanding/Dithering must be scoped to effect contribution",
             )
+
+        # Local post-processing must follow the actual effect contribution,
+        # not merely the selected depth band. This guards the per-effect
+        # contract independently of the shared resolver and UI tooltips.
+        regional_scope_contracts = {
+            "DepthOfField": (
+                "const float fringeGate = depthRegion * defocusGate;" in code
+                and "EFX_DOF_OverrideGrain && dofPresence > 0.0" in code
+                and "ddScope = saturate(dofPresence * ddDepthRegion);" in code
+            ),
+            "AdaptiveLens": (
+                "EFX_CompositeScoping(activeBlend, opacity, region, lensPresence," in code
+                and "lensPresenceMask > 0.0 && region > 0.0" in code
+                and "EFX_AL_OverrideGrain && lensPresence > 0.0" in code
+                and "saturate(region * lensPresence)" in code
+            ),
+            "VolumetricFog": (
+                "float effectiveRegion = (blendMode != 0) ? region * fogPresence : region;" in code
+                and "const float grainPresence = (blendMode != 0) ? 1.0 : fogPresence;" in code
+                and "saturate(region * fogPresence)" in code
+            ),
+            "VolumetricDust": (
+                "float effectiveRegion = (blendMode != 0) ? region * dustPresence : region;" in code
+                and "const float grainPresence = (blendMode != 0) ? 1.0 : dustPresence;" in code
+                and "saturate(region * dustPresence)" in code
+            ),
+        }
+        check(
+            regional_scope_contracts.get(name, False),
+            f"{name}: local blend/CA/grain/DD must be confined to the active effect contribution and resolved depth region",
+        )
         if "CA" in spec["overrides"]:
             check(prefix + "OverrideCA" in code,
                   f"{name}: local Chromatic Aberration override is not connected")
