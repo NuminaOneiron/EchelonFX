@@ -563,6 +563,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         'source = "mousepoint"' in camera_projection_code
         and 'source = "mousedelta"' in camera_projection_code
         and "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepthRefined" in spatial_code
+        and "if (refine <= 0.0)" in spatial_code
+        and "cursorUV - float2(px.x * 2.0, 0.0)" in spatial_code
         and "EFX_RT_NormalFromPositions(" in spatial_code
         and "EFX_SampleDepth(" in spatial_code
         and "dot(cursorNormal, movedRay)" in spatial_code,
@@ -1085,8 +1088,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     < fog_usrr_body.find("EFX_Motion_Sample(uv)"),
                 "Volumetric Fog must validate current-frame motion publication before fetching per-pixel vectors",
             )
+            fog_refinement = uniforms.get("EFX_Fog_DepthAwareRefinement")
             check(
-                "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
+                fog_refinement is not None
+                and metadata_string(fog_refinement[0], "ui_label") == "Depth-Aware Refinement"
+                and metadata_number(fog_refinement[0], "ui_min") == 0.0
+                and metadata_number(fog_refinement[0], "ui_max") == 1.0
+                and fog_refinement[1] == "0.0"
+                and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in code
+                and "EFX_Fog_DepthAwareRefinement" in code
+                and "EFX_Motion_Confidence(motionSample)" in code
                 and "EFX_Fog_CameraResponse > 0.0" in code
                 and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", code) is not None
                 and code.find("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)")
@@ -1245,6 +1256,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
+                "EFX_Dust_DepthAwareRefinement": ("Volumetric Dust", "Depth-Aware Refinement"),
             }
             for control_name, (category, label) in optional_controls.items():
                 declaration = uniforms.get(control_name)
@@ -1295,16 +1307,35 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
                 and "particleSoftness > 0.0" in mote_density_body
                 and ": falloff * falloff" in mote_density_body
-                and "sqrt(spriteCoverage)" in code,
+                and "const float softenedEdge = 1.0;" in mote_density_body
+                and "const float falloffStart = lerp(0.58, 0.42, particleSoftness);" in mote_density_body
+                and "smoothstep(0.08, 0.92, spriteCoverage)" in code
+                and "const float cellHashX = EFX_VCore_Hash31(" in mote_density_body
+                and "[flatten] if (cellHashX < effectiveThreshold)" in mote_density_body
+                and mote_density_body.find("if (cellHashX < effectiveThreshold)")
+                    < mote_density_body.find("const float3 cellHash =")
+                and "organicRadiusBias" in mote_density_body,
                 "Volumetric Dust clumping and particle softness must be explicitly gated and preserve the original zero-softness falloff",
+            )
+            dust_owner_start = code.find("float4 EFX_Dust_USRRLayerPS(")
+            dust_owner_body = braced_body(code, dust_owner_start) if dust_owner_start >= 0 else ""
+            check(
+                bool(dust_owner_body)
+                and dust_owner_body.find("const int resolution = EFX_Dust_ResolvedResolution();")
+                    < dust_owner_body.find("EFX_Dust_CoarseHazeAllowed()")
+                and "resolution == EFX_KERNEL_RESOLUTION_HALF" in dust_owner_body
+                and "resolution == EFX_KERNEL_RESOLUTION_QUARTER" in dust_owner_body,
+                "Volumetric Dust Full/Global resolution must bypass coarse-haze eligibility and depth-state work",
             )
             check(
                 "const bool hybridMouseNeeded = positionSpace == 3" in code
-                and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
+                and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in code
+                and "EFX_Dust_DepthAwareRefinement" in code
                 and "EFX_Dust_Haze_CameraResponse > 0.0" in code
                 and "EFX_Dust_Mote_CameraResponse > 0.0" in code
+                and "EFX_Motion_Confidence(motionSample)" in code
                 and code.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
-                and code.count("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)") == 1,
+                and code.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1,
                 "Volumetric Dust must share one response-gated cursor/depth/normal solve between both volume marches",
             )
 

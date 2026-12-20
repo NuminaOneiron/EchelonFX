@@ -389,7 +389,7 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     code = " ".join(body.split())
     required = (
         "if (space == 3 && response > 0.0)",
-        "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)",
+        "EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, refinement)",
         "const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;",
         "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
     )
@@ -787,6 +787,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         'source = "mousepoint"' in camera_projection_code
         and 'source = "mousedelta"' in camera_projection_code
         and "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepthRefined" in spatial_code
+        and "if (refine <= 0.0)" in spatial_code
+        and "cursorUV - float2(px.x * 2.0, 0.0)" in spatial_code
         and "EFX_RT_NormalFromPositions(" in spatial_code
         and "dot(cursorNormal, movedRay)" in spatial_code,
         "shared Lighting position core must project ReShade cursor motion onto a depth-derived surface tangent plane",
@@ -2307,10 +2310,13 @@ def self_test() -> int:
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {
             if (space == 3 && response > 0.0)
-                hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
+                hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, refinement);
             const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
+            const float2 weightedMotionUV = motion.rg * lerp(
+                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motion)),
+                saturate(refinement));
             const float2 acc = EFX_Spatial_IntegrateHybridAnchor(
-                old.xy, motion.rg, motionTrusted, response,
+                old.xy, weightedMotionUV, motionTrusted, response,
                 anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH);
             return float4(acc, 0.0, 1.0);
         }
