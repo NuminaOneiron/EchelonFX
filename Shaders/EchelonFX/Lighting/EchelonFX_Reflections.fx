@@ -3871,20 +3871,16 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     normalOut = reconstructedMeta;
 }
 
-float4 EFX_SSR_SampleTraceMeta(float2 uv, int traceResolution)
+float4 EFX_SSR_SampleTraceMeta(float2 uv)
 {
-    // Metadata is published at full resolution by EFX_SSR_EstimatePS. The
-    // retained parameter keeps existing stage callsites source-compatible.
     return tex2Dlod(EFX_SSR_HitNormalsPoint,
                     float4(EFX_ClampUV(uv), 0.0, 0.0));
 }
 
-float4 EFX_SSR_SampleTracePayload(float2 uv, float receiverDepth,
-                                  int traceResolution, out float4 hitMeta)
+float4 EFX_SSR_SampleTracePayload(float2 uv, out float4 hitMeta)
 {
-    // All consumers observe the reconstructed full-resolution handoff. This
-    // prevents history and USRR from sampling a different surface footprint.
-    hitMeta = EFX_SSR_SampleTraceMeta(uv, traceResolution);
+    // Every consumer reads the reconstructed full-resolution handoff.
+    hitMeta = EFX_SSR_SampleTraceMeta(uv);
     return tex2Dlod(EFX_SSR_TemporalPoint,
                     float4(EFX_ClampUV(uv), 0.0, 0.0));
 }
@@ -3928,7 +3924,7 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
         float4 tapMeta;
         const float depthWeight = exp2(-abs(EFX_SampleDepth(sampleUV) - centerDepth)
                                         / bilateralDepthThreshold);
-        float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, centerDepth, traceResolution, tapMeta);
+        float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, tapMeta);
         const float tapCoverage = saturate(sampleData.a);
         float3 delta = abs(sampleData.rgb - estimate);
         float weight = depthWeight * tapCoverage
@@ -3972,7 +3968,7 @@ int EFX_SSR_ResolveRoughResolution(bool frameworkActive)
 /* Reconstruct premultiplied filtered radiance with depth-range and receiver-normal guidance. */
 float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
     sampler2D coarseRadiance,sampler2D coarseGuide,float2 coarseTexel,
-    float depthThreshold,float normalStop,int traceResolution)
+    float depthThreshold,float normalStop)
 {
     const float2 p=uv/max(coarseTexel,EFX_EPSILON.xx)-0.5;
     const float2 lo=floor(p),f=frac(p);
@@ -3996,15 +3992,15 @@ float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
     w*=exp2(-float4(g00.a,g10.a,g01.a,g11.a)/(depthScale*threshold));
     if(normalStop>0.0)
     {
-        const float4 centerMeta=EFX_SSR_SampleTraceMeta(uv,traceResolution);
+        const float4 centerMeta=EFX_SSR_SampleTraceMeta(uv);
         if(all(abs(centerMeta.xy)<=1.5))
         {
             const float3 centerNormal=EFX_RT_OctDecode(centerMeta.xy);
             const float2 px=ReShade::PixelSize;
-            const float4 n00=EFX_SSR_SampleTraceMeta(u00+g00.gb*px,traceResolution);
-            const float4 n10=EFX_SSR_SampleTraceMeta(u10+g10.gb*px,traceResolution);
-            const float4 n01=EFX_SSR_SampleTraceMeta(u01+g01.gb*px,traceResolution);
-            const float4 n11=EFX_SSR_SampleTraceMeta(u11+g11.gb*px,traceResolution);
+            const float4 n00=EFX_SSR_SampleTraceMeta(u00+g00.gb*px);
+            const float4 n10=EFX_SSR_SampleTraceMeta(u10+g10.gb*px);
+            const float4 n01=EFX_SSR_SampleTraceMeta(u01+g01.gb*px);
+            const float4 n11=EFX_SSR_SampleTraceMeta(u11+g11.gb*px);
             if(all(abs(n00.xy)<=1.5))w.x*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n00.xy))),normalStop);
             if(all(abs(n10.xy)<=1.5))w.y*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n10.xy))),normalStop);
             if(all(abs(n01.xy)<=1.5))w.z*=lerp(1.0,saturate(dot(centerNormal,EFX_RT_OctDecode(n01.xy))),normalStop);
@@ -4050,10 +4046,9 @@ void EFX_SSR_RoughFilterEstimatePS(float4 pos:SV_Position,float2 uv:TEXCOORD,
     {guideOut=float4(1.0,0.0,0.0,1.0);radianceOut=0.0.xxxx;return;}
     guideOut=EFX_SSR_BuildRoughDepthGuide(pos,uv,quarter);
     const float2 sampleUV=EFX_ClampUV(uv+guideOut.gb*ReShade::PixelSize);
-    const int traceResolution=EFX_SSR_ResolveTraceResolution(fwActive);
     const float receiverDepth=EFX_SampleDepth(sampleUV);
     float4 traceMeta;
-    const float4 source=EFX_SSR_SampleTracePayload(sampleUV,receiverDepth,traceResolution,traceMeta);
+    const float4 source=EFX_SSR_SampleTracePayload(sampleUV,traceMeta);
     if(source.a<=1.0e-5){radianceOut=0.0.xxxx;return;}
     const float kernelPixels=EFX_SSR_RoughFilterKernelPixels(receiverDepth);
     if(kernelPixels<=0.4){radianceOut=0.0.xxxx;return;}
@@ -4098,18 +4093,9 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
                                                             EFX_SSR_GrainAnchor, EFX_SSR_GrainShadowReach, EFX_SSR_GrainHighlightReach,
                                                             EFX_SSR_GrainDecorrelation, EFX_SSR_GrainAnimationSpeed, EFX_FWActive, EFX_FW10, EFX_FW11);
     const EFX_DebandDitherState ddState = EFX_Kernel_DebandDitherState(EFX_SSR_OverrideDD, EFX_SSR_DebandMode, EFX_SSR_DebandStrength, EFX_SSR_DebandThreshold, EFX_SSR_DebandSampling, EFX_SSR_DitherMode, EFX_SSR_DitherStrength, EFX_SSR_OutputBitDepth, EFX_FWActive, EFX_FW4, EFX_FW5, (int)EFX_FW2.z);
-    const int traceResolution = (debugMode == 6)
-        ? EFX_KERNEL_RESOLUTION_FULL : EFX_SSR_ResolveTraceResolution(EFX_FWActive);
-    float receiverDepth = 1.0;
+    const float receiverDepth = EFX_SampleDepth(uv);
     float4 traceMeta;
-    float4 stored;
-    if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
-        stored = tex2Dlod(EFX_SSR_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
-    else
-    {
-        receiverDepth = EFX_SampleDepth(uv);
-        stored = EFX_SSR_SampleTracePayload(uv, receiverDepth, traceResolution, traceMeta);
-    }
+    const float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
     if (debugMode == 6) return float4(stored.rgb, 1.0);
 
     float3 payload = stored.rgb;
@@ -4118,10 +4104,7 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
     float compositeWeight = 0.0;
     if (region > 0.0)
     {
-        float depth = (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
-            ? EFX_SampleDepth(uv) : receiverDepth;
-        if (traceResolution == EFX_KERNEL_RESOLUTION_FULL)
-            traceMeta = tex2Dlod(EFX_SSR_HitNormalsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
+        const float depth = receiverDepth;
         // The spatial filter is shared by all implementations. Filter Radius
         // controls tap spacing independently of Roughness, which controls the
         // filter blend. A zero radius returns the center sample without taps.
@@ -4142,14 +4125,14 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
                 const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+1)/2,(BUFFER_HEIGHT+1)/2));
                 coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
                     EFX_SSR_HalfRoughRadiancePoint,EFX_SSR_HalfRoughGuidePoint,
-                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter,traceResolution);
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
             }
             else if(debugMode==0&&roughResolution==EFX_KERNEL_RESOLUTION_QUARTER)
             {
                 const float2 coarseTexel=rcp(float2((BUFFER_WIDTH+3)/4,(BUFFER_HEIGHT+3)/4));
                 coarseFiltered=EFX_SSR_BilateralUpsampleRough(uv,depth,
                     EFX_SSR_QuarterRoughRadiancePoint,EFX_SSR_QuarterRoughGuidePoint,
-                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter,traceResolution);
+                    coarseTexel,0.02,EFX_SSR_NormalAwareFilter);
             }
             if(coarseFiltered.a>1.0e-4)payload=coarseFiltered.rgb/coarseFiltered.a;
             else
@@ -4277,12 +4260,8 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
 
 float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
-    const float depth = EFX_SampleDepth(uv);
     float4 currentPayloadMeta;
-    const float4 currentPayload = EFX_SSR_SampleTracePayload(uv, depth, traceResolution, currentPayloadMeta);
+    const float4 currentPayload = EFX_SSR_SampleTracePayload(uv, currentPayloadMeta);
     const float2 currentHitUV = currentPayloadMeta.zw;
     float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
                                         float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
@@ -4315,10 +4294,8 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     if (depth >= EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
         return float4(0.0, 0.0, 0.0, -(EFX_FrameTag(EFX_SSR_FrameCount) + 1.0));
 
-    const int traceResolution = (debugMode == 6)
-        ? EFX_KERNEL_RESOLUTION_FULL : EFX_SSR_ResolveTraceResolution(EFX_FWActive);
     float4 traceMeta;
-    float4 stored = EFX_SSR_SampleTracePayload(uv, depth, traceResolution, traceMeta);
+    float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp). The 0.0001
     // floor marks valid history data so a fully-dark reflection keeps a nonzero
     // seed: the composite multiplies history by Fresnel x depth fade x intensity,
@@ -4344,9 +4321,9 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
 }
 
 
-float3 EFX_SSR_USRRNormalAt(float2 uv, int traceResolution, out float2 hitUV)
+float3 EFX_SSR_USRRNormalAt(float2 uv, out float2 hitUV)
 {
-    const float4 metadata = EFX_SSR_SampleTraceMeta(uv, traceResolution);
+    const float4 metadata = EFX_SSR_SampleTraceMeta(uv);
     hitUV = metadata.zw;
     if (any(abs(metadata.xy) > 1.5))
         return 0.0.xxx;
@@ -4408,9 +4385,8 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         weightSum = 1.0;
         return;
     }
-    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
     float2 currentHitUV;
-    const float3 centerNormal = EFX_SSR_USRRNormalAt(uv, traceResolution, currentHitUV);
+    const float3 centerNormal = EFX_SSR_USRRNormalAt(uv, currentHitUV);
     const float4 motion = EFX_Motion_Sample(uv);
     const bool motionPublished = EFX_Motion_Published(EFX_SSR_FrameCount);
     float4 previousReservoir = 0.0.xxxx;
@@ -4480,7 +4456,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (leftSample.a > 0.0)
             {
                 leftDepth = EFX_SampleDepth(leftUV);
-                leftNormal = EFX_SSR_USRRNormalAt(leftUV, traceResolution, leftHitUV);
+                leftNormal = EFX_SSR_USRRNormalAt(leftUV, leftHitUV);
             }
         }
         const float2 rightUV = uv + float2(radiusUV.x, 0.0);
@@ -4491,7 +4467,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (rightSample.a > 0.0)
             {
                 rightDepth = EFX_SampleDepth(rightUV);
-                rightNormal = EFX_SSR_USRRNormalAt(rightUV, traceResolution, rightHitUV);
+                rightNormal = EFX_SSR_USRRNormalAt(rightUV, rightHitUV);
             }
         }
         const float2 upUV = uv - float2(0.0, radiusUV.y);
@@ -4502,7 +4478,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (upSample.a > 0.0)
             {
                 upDepth = EFX_SampleDepth(upUV);
-                upNormal = EFX_SSR_USRRNormalAt(upUV, traceResolution, upHitUV);
+                upNormal = EFX_SSR_USRRNormalAt(upUV, upHitUV);
             }
         }
         const float2 downUV = uv + float2(0.0, radiusUV.y);
@@ -4513,7 +4489,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             if (downSample.a > 0.0)
             {
                 downDepth = EFX_SampleDepth(downUV);
-                downNormal = EFX_SSR_USRRNormalAt(downUV, traceResolution, downHitUV);
+                downNormal = EFX_SSR_USRRNormalAt(downUV, downHitUV);
             }
         }
     }
@@ -4562,9 +4538,8 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
     const float depth = EFX_SampleDepth(uv);
-    const int traceResolution = EFX_SSR_ResolveTraceResolution(frameworkActive);
     float2 receiverHitUV;
-    const float3 receiverNormal = EFX_SSR_USRRNormalAt(uv, traceResolution, receiverHitUV);
+    const float3 receiverNormal = EFX_SSR_USRRNormalAt(uv, receiverHitUV);
     const bool valid = EFX_SSR_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
         && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;
