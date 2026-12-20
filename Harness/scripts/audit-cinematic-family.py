@@ -752,7 +752,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 bool(hole_filter_body) and bool(hole_accumulate_body) and bool(hole_composite_body)
                 and "holeFillRequested" in hole_filter_body
                 and "const bool fillOnly = holeFillRequested && depthAware" in hole_filter_body
-                and "signedCoC < 0.0 && layerGate <= 0.002" in hole_filter_body
+                and "nearFillWeight >= 0.998 && layerGate <= 0.002" in hole_filter_body
                 and "ctx.fillOnly = fillOnly;" in hole_filter_body
                 and "w = ctx.fillOnly" in hole_accumulate_body
                 and "tapGate" in hole_accumulate_body

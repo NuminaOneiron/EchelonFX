@@ -1157,8 +1157,11 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // Only the far-layer gather can act as a fill source, and only where its
     // ordinary far-field classification would otherwise return no coverage.
     const float layerGate = EFX_DOF_ClassificationGate(signedCoC, nearLayer, hardMode);
+    const float nearFillWeight = EFX_DOF_NearGate(signedCoC);
+    // Match the composite's fill transition so hard-mode classification does
+    // not run a background gather in the near/focus feather where it is unused.
     const bool fillOnly = holeFillRequested && depthAware
-        && signedCoC < 0.0 && layerGate <= 0.002;
+        && nearFillWeight >= 0.998 && layerGate <= 0.002;
     if (layerGate <= 0.002 && !fillOnly)
         return float4(src.rgb, 0.0);
 
@@ -1800,9 +1803,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // At a near-field center, FarLayer can carry the opt-in background
         // extrapolation rather than a normal far blur. Scale its coverage by
         // the user amount, then composite the near layer over that fill.
-        const float nearFillRegion = step(0.998, nearW);
+        const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
         const float farCoverage = farLayer.a
-            * lerp(1.0, saturate(EFX_DOF_ForegroundHoleFill), nearFillRegion);
+            * lerp(1.0, saturate(EFX_DOF_ForegroundHoleFill), nearFillWeight);
         float3 baseColor = lerp(src.rgb, farLayer.rgb, saturate(cocGate * farCoverage));
         float nearAlpha = saturate(nearLayer.a * nearW * cocGate);
         defocused = lerp(baseColor, nearLayer.rgb, nearAlpha);
@@ -1813,9 +1816,9 @@ float4 EFX_DOF_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
         // Symmetric pick: the center pixel's classification chooses the layer.
         // In the near field, use the far layer's background-only fill beneath
         // the near blur; far-field centers keep the original layer choice.
-        const float nearFillRegion = step(0.998, nearW);
+        const float nearFillWeight = smoothstep(0.998, 1.0, nearW);
         const float fillBlend = saturate(
-            EFX_DOF_ForegroundHoleFill * farLayer.a * nearFillRegion);
+            EFX_DOF_ForegroundHoleFill * farLayer.a * nearFillWeight);
         const float3 nearLayerColor = lerp(nearLayer.rgb, farLayer.rgb, fillBlend);
         float3 layerColor = lerp(farLayer.rgb, nearLayerColor, nearW);
         coverage = lerp(farLayer.a, nearLayer.a, nearW);

@@ -6275,7 +6275,7 @@ def validate(root: Path) -> dict[str, Any]:
             )
             check(
                 "const bool fillOnly = holeFillRequested && depthAware" in hole_filter
-                and "signedCoC < 0.0 && layerGate <= 0.002" in hole_filter
+                and "nearFillWeight >= 0.998 && layerGate <= 0.002" in hole_filter
                 and "ctx.fillOnly = fillOnly;" in hole_filter
                 and "w = ctx.fillOnly" in hole_accumulate
                 and "EFX_DOF_ForegroundHoleFill * farLayer.a" in hole_composite,
