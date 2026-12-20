@@ -1191,7 +1191,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     // Invalid hand-edited selector values degrade to camera-relative View Space.
-    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -2016,7 +2016,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // Reuse the previous-frame depth footprint resolved before sampling.
         // Per-radiance-tap frame tags further reduce support at disocclusions;
         // response speed and transition smoothness are shared with the radius.
-        if (!rtEnableResolved && positionSpace != 2 && gatherHistoryValid > 0.5)
+        if (!rtEnableResolved && gatherHistoryValid > 0.5)
         {
             const float4 gatherHistory = EFX_SSGI_ResolveGatherRadiance(
                 gatherHistoryPreviousUV, gatherHistoryDepthWeights,
@@ -2541,7 +2541,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     const float4 EFX_FW8RT = 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_SSGI_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_SSGI_RTRayLength, EFX_SSGI_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
-    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
     float4 stored = tex2Dlod(EFX_SSGI_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): temporal
@@ -2588,7 +2588,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
 float4 EFX_SSGI_GatherFrameMetaStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     // Global record validates per-pixel depth/tag/epoch for gather and bounce.
-    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 2);
+    const int positionSpace = clamp(EFX_SSGI_PositioningSpace, 0, 3);
     const float valid = (EFX_SSGI_FrameCount > 0) ? 1.0 : 0.0;
     return float4(EFX_FrameTag(EFX_SSGI_FrameCount),
                   EFX_FrameEpoch(EFX_SSGI_FrameCount),
