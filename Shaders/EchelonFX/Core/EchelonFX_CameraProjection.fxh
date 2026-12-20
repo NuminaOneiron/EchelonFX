@@ -1,5 +1,6 @@
 /*
- * Shared camera projection resolver for the EchelonFX lighting family.
+ * Shared camera projection resolver for the EchelonFX lighting and
+ * volumetric positioning systems.
  *
  * Every consumer uses the same Framework/custom FOV precedence and the same
  * aspect-correct conversion to vertical/horizontal view-space tangents. This

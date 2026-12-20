@@ -59,7 +59,7 @@ methods.
 // Angle Threshold, Reflection Source, Environment Color, Sky Fallback,
 // Source Brightness Limit and Reflection Brightness Threshold.
 //
-// Reflections : Camera Projection: Sampling Footprint, Camera Field of View
+// Reflections : Camera Projection: Positioning Space, Camera Field of View
 // Source, Camera Field of View and Field of View Axis.
 //
 // Reflections : Ray Tracing: Ray Length, Thickness Scale,
@@ -387,7 +387,7 @@ uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
         "Scales validated motion-reprojected reflection history in all\n"
-        "Sampling Footprint modes. Motion-Weighted adds confidence and\n"
+        "Positioning Space modes. Motion-Weighted adds confidence and\n"
         "speed attenuation; View, Receiver-Tangent and Screen retain their\n"
         "selected spatial footprints. 0 skips motion sampling and uses\n"
         "the current-frame reflection trace only.\n"

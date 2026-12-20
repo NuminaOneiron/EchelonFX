@@ -22,9 +22,11 @@ SOFTWARE.
 
 EchelonFX | Ray-Tracing Spatial
 
-Optional View / World / Screen positioning math for volumetric fields and
-persistent screen anchors. Import only in effects that expose the shared
-positioning-space controls.
+Shared View-Space, Motion-Weighted, Screen-Space and Receiver-Tangent
+positioning math for volumetric fields and persistent screen anchors. The
+receiver tangent is reconstructed from depth-neighborhood differentials; it
+does not consume a portable game-authored normal-map texture. Import only in
+effects that expose the shared positioning-space controls.
 
 ===============================================================================*/
 
