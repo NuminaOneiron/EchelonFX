@@ -1252,6 +1252,39 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "sixteen 480x270 cells" in (sprite_asset or {}).get("notes", ""),
                 "Adaptive Lens shader addressing and resource metadata must agree on sixteen 480x270 cells in a 4x4 atlas",
             )
+            dirt_catalog_path = base / "Catalogs" / "EchelonFX_DirtCatalog.fxh"
+            try:
+                dirt_catalog_source = strip_comments(
+                    dirt_catalog_path.read_text(encoding="utf-8")
+                )
+            except OSError as exc:
+                check(False, f"Adaptive Lens dirt catalog dependency unavailable: {exc}")
+                dirt_catalog_source = ""
+            expected_dirt_names = {
+                f"EFX_Catalog_Dirt{index}" for index in range(9)
+            }
+            catalog_dirt_names = set(re.findall(
+                r"\\btexture2D\\s+(EFX_Catalog_Dirt[0-8])\\b",
+                dirt_catalog_source,
+            ))
+            policy_dirt_assets = [
+                asset for asset in resource_entry.get("assets", [])
+                if str(asset.get("name", "")).startswith("EFX_Catalog_Dirt")
+            ]
+            policy_dirt_names = {
+                asset.get("name") for asset in policy_dirt_assets
+            }
+            check(
+                catalog_dirt_names == expected_dirt_names
+                and policy_dirt_names == expected_dirt_names,
+                "Adaptive Lens dirt catalog policy must account for every generated 0-8 source texture",
+            )
+            for asset in policy_dirt_assets:
+                check(
+                    (asset.get("firstPass"), asset.get("lastPass"))
+                        == (sprite_first_pass, sprite_last_pass),
+                    f"{name}/{asset.get('name')}: dirt catalog asset must remain live from FlarePass0 through the final composite",
+                )
             check(
                 (root / "Textures" / "EchelonFX" / "EFX_LensSpriteSet.png").is_file(),
                 "Adaptive Lens source-backed sprite atlas must exist under Textures/EchelonFX",

@@ -1614,8 +1614,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "Stable-prefix lens-dirt catalog texture 0 (Cosmic Dirty Lens Flare Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1627,8 +1627,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "Stable-prefix lens-dirt catalog texture 1 (Dirty Lens Grunge Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1640,8 +1640,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "Stable-prefix lens-dirt catalog texture 2 (Prismatic Cracked Lens Flare.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1653,8 +1653,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "Stable-prefix lens-dirt catalog texture 3 (Prismatic Grime Lens Overlay.png); one RGBA8 texture per discovered PNG, standardized to the 1920x1080 lens-dirt resolution by Harness/tools/native/efx_texresize/efx_texresize.c (native-resolution before 2026-10-19), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog/efx_catalog.c."
         },
         {
@@ -1666,8 +1666,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "User-added lens-dirt catalog texture 4 (Cinematic Grime and Rainbow Lens Flare.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1679,8 +1679,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "User-added lens-dirt catalog texture 5 (Cracked Lens in Prismatic Shadows.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1692,8 +1692,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "User-added lens-dirt catalog texture 6 (Dusty Lens in Cinematic Light.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
@@ -1705,8 +1705,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "User-added lens-dirt catalog texture (Neon Bokeh Through Grimy Glass.png), standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3) and wired by Harness/tools/native/efx_catalog. Shipped catalog entries retain indices 0-8; user-added entries append in case-insensitive filename order."
         },
         {
@@ -1718,8 +1718,8 @@
           "depth": 1,
           "format": "RGBA8",
           "pooled": false,
-          "firstPass": 0,
-          "lastPass": 0,
+          "firstPass": 29,
+          "lastPass": 41,
           "notes": "User-added lens-dirt catalog texture 8 (Scratched Lens Prism in the Dark.png); standardized to 1920x1080 RGBA8 by Harness/tools/native/efx_texresize (Lanczos3), generated wiring in Catalogs/EchelonFX_DirtCatalog.fxh by Harness/tools/native/efx_catalog. Stable-prefix contract: shipped 9 at indices 0-8, user files append in case-insensitive filename order."
         },
         {
