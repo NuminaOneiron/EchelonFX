@@ -1787,6 +1787,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             source, f"EFX_{symbol}", effect_id == "EchelonFX_VirtualLights")
         check(not postprocess_issues,
               f"{effect_id}: USRR eligibility must exclude active regional Grain/DD/CA, not no-op override toggles: {postprocess_issues!r}")
+        response_gate = {
+            "EchelonFX_AmbientOcclusion": "settings0.y > 0.0 && EFX_AO_CameraResponse > 0.0",
+            "EchelonFX_GlobalIllumination": "settings0.y > 0.0 && EFX_SSGI_CameraResponse > 0.0",
+            "EchelonFX_Reflections": "settings0.y > 0.0 && EFX_SSR_CameraResponse > 0.0",
+            "EchelonFX_VirtualLights": "settings0.y > 0.0 && anyCameraResponse",
+        }.get(effect_id, "")
+        motion_sample_pos = resolve_body.find("EFX_Motion_Sample(uv)")
+        response_gate_pos = resolve_body.find(response_gate) if response_gate else -1
         check(
             bool(resolve_body)
             and "EFX_Kernel_Texel(13)" in resolve_body
@@ -1797,8 +1805,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 r"EFX_USRR_ResolveCandidates\s*\(.*?settings0\s*,\s*settings1\s*,\s*true\s*,\s*true\s*,\s*weightSum\s*\)",
                 resolve_body,
                 re.S,
-            ) is not None,
-            f"{effect_id}: resolve must consume Framework enable/radius/settings and validate signed surface candidates",
+            ) is not None
+            and bool(response_gate)
+            and response_gate_pos >= 0
+            and motion_sample_pos > response_gate_pos
+            and resolve_body.find("if (settings0.z > 0.0)") < 0
+                or resolve_body.find("if (settings0.z > 0.0)") < response_gate_pos,
+            f"{effect_id}: temporal USRR motion reads must require nonzero Camera Movement Response while spatial-only reuse stays available",
         )
         check(
             bool(composite_body)

@@ -5242,6 +5242,24 @@ def validate(root: Path) -> dict[str, Any]:
                       and "EFX_Motion_IsValid(" in src
                       and "EFX_Motion_ReprojectionInFrame(" in src,
                       f"{eid}: temporal reuse must require a fresh, valid, in-frame motion reprojection")
+                usrr_resolve_body = _function_body_text(src, spec["resolve_function"]) if spec.get("resolve_function") else ""
+                response_gates = {
+                    "EchelonFX_AmbientOcclusion": "settings0.y > 0.0 && EFX_AO_CameraResponse > 0.0",
+                    "EchelonFX_GlobalIllumination": "settings0.y > 0.0 && EFX_SSGI_CameraResponse > 0.0",
+                    "EchelonFX_Reflections": "settings0.y > 0.0 && EFX_SSR_CameraResponse > 0.0",
+                    "EchelonFX_VirtualLights": "settings0.y > 0.0 && anyCameraResponse",
+                    "EchelonFX_VolumetricFog": "settings0.y > 0.0 && EFX_Fog_CameraResponse > 0.0",
+                    "EchelonFX_VolumetricDust": "settings0.y > 0.0 && maxCameraResponse > 0.0",
+                }
+                response_gate = response_gates.get(eid, "")
+                response_gate_pos = usrr_resolve_body.find(response_gate) if response_gate else -1
+                motion_sample_pos = usrr_resolve_body.find("EFX_Motion_Sample(uv)")
+                check(
+                    bool(usrr_resolve_body) and bool(response_gate)
+                    and response_gate_pos >= 0
+                    and motion_sample_pos > response_gate_pos,
+                    f"{eid}: temporal USRR must not sample Framework motion when Camera Movement Response is zero; spatial-only reuse remains independent",
+                )
                 resolve_start = src.find("EFX_USRR_ResolveCandidates(")
                 resolve_end = src.find(";", resolve_start)
                 resolve_call = src[resolve_start:resolve_end] if resolve_start >= 0 and resolve_end > resolve_start else ""

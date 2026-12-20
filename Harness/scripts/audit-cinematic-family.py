@@ -1232,11 +1232,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 )
                 and fog_motion_body.find("EFX_Motion_Published") <= fog_motion_body.find("EFX_Motion_Sample(uv)")
                 and bool(fog_usrr_body)
-                and "motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);" in fog_usrr_body
+                and "settings0.y > 0.0 && EFX_Fog_CameraResponse > 0.0" in fog_usrr_body
+                and fog_usrr_body.find("settings0.y > 0.0 && EFX_Fog_CameraResponse > 0.0")
+                    < fog_usrr_body.find("motionPublished = EFX_Motion_Published")
+                    < fog_usrr_body.find("EFX_Motion_Sample(uv)")
                 and fog_usrr_body.find("motionPublished = EFX_Motion_Published")
                     < fog_usrr_body.find("[branch] if (motionPublished)")
                     < fog_usrr_body.find("EFX_Motion_Sample(uv)"),
-                "Volumetric Fog must validate current-frame motion publication before fetching per-pixel vectors",
+                "Volumetric Fog must bypass temporal reservoir motion reads at response zero and validate publication before sampling",
             )
             fog_response = uniforms.get("EFX_Fog_CameraResponse")
             check(
@@ -1275,11 +1278,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 )
                 and dust_motion_body.find("EFX_Motion_Published") <= dust_motion_body.find("EFX_Motion_Sample(uv)")
                 and bool(dust_usrr_body)
-                and "motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);" in dust_usrr_body
+                and "settings0.y > 0.0 && maxCameraResponse > 0.0" in dust_usrr_body
+                and dust_usrr_body.find("settings0.y > 0.0 && maxCameraResponse > 0.0")
+                    < dust_usrr_body.find("motionPublished = EFX_Motion_Published")
+                    < dust_usrr_body.find("EFX_Motion_Sample(uv)")
                 and dust_usrr_body.find("motionPublished = EFX_Motion_Published")
                     < dust_usrr_body.find("[branch] if (motionPublished)")
                     < dust_usrr_body.find("EFX_Motion_Sample(uv)"),
-                "Volumetric Dust must validate current-frame motion publication before fetching per-pixel vectors",
+                "Volumetric Dust must bypass temporal reservoir motion reads when both active element responses are zero",
             )
             sprite_mask_pos = code.find("moteD *= spriteCoverage;")
             sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
