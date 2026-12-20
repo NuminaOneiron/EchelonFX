@@ -1091,12 +1091,18 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // never corruption. The motion fetch runs ONLY while an animation
     // system that consumes the noise fields is active.
     float2 noiseLateral = 0.0;
+    bool motionValid = false;
+    float2 motionUV = 0.0;
     [flatten] if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
     {
-        const float4 motionSample = EFX_Motion_Sample(uv);
-        const bool motionValid = EFX_Motion_IsValid(motionSample)
-                                 && EFX_Motion_Published(EFX_Fog_FrameCount);
-        const float2 motionUV = motionValid ? motionSample.rg : 0.0;
+        // Publication is frame-wide, so reject stale data before fetching
+        // the per-pixel vector from the motion texture.
+        [branch] if (EFX_Motion_Published(EFX_Fog_FrameCount))
+        {
+            const float4 motionSample = EFX_Motion_Sample(uv);
+            motionValid = EFX_Motion_IsValid(motionSample);
+            motionUV = motionValid ? motionSample.rg : 0.0;
+        }
         if (positionSpace == 3)
         {
             noiseLateral = EFX_Spatial_HybridMarchPosition(
@@ -2000,8 +2006,9 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     bool motionPublished = false;
     if (settings0.y > 0.0)
     {
-        motion = EFX_Motion_Sample(uv);
         motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
     }
 
     float4 previousReservoir = 0.0.xxxx;

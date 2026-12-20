@@ -894,6 +894,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in code,
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
+            fog_motion_start = code.find(
+                "[flatten] if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable"
+            )
+            fog_motion_body = braced_body(code, fog_motion_start) if fog_motion_start >= 0 else ""
+            fog_usrr_start = code.find("void EFX_Fog_USRRResolvePS(")
+            fog_usrr_body = braced_body(code, fog_usrr_start) if fog_usrr_start >= 0 else ""
+            check(
+                bool(fog_motion_body)
+                and "[branch] if (EFX_Motion_Published(EFX_Fog_FrameCount))" in fog_motion_body
+                and fog_motion_body.find("EFX_Motion_Published") < fog_motion_body.find("EFX_Motion_Sample(uv)")
+                and bool(fog_usrr_body)
+                and "motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);" in fog_usrr_body
+                and fog_usrr_body.find("motionPublished = EFX_Motion_Published")
+                    < fog_usrr_body.find("[branch] if (motionPublished)")
+                    < fog_usrr_body.find("EFX_Motion_Sample(uv)"),
+                "Volumetric Fog must validate current-frame motion publication before fetching per-pixel vectors",
+            )
             check(
                 "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in code
                 and "EFX_Fog_CameraResponse > 0.0" in code
@@ -904,6 +921,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
         if name == "VolumetricDust":
+            dust_motion_start = code.find(
+                "[flatten] if ((positionSpace == 1 || positionSpace == 3) && (hazeEvalEnabled || moteEvalEnabled))"
+            )
+            dust_motion_body = braced_body(code, dust_motion_start) if dust_motion_start >= 0 else ""
+            dust_usrr_start = code.find("void EFX_Dust_USRRResolvePS(")
+            dust_usrr_body = braced_body(code, dust_usrr_start) if dust_usrr_start >= 0 else ""
+            check(
+                bool(dust_motion_body)
+                and "[branch] if (EFX_Motion_Published(EFX_Dust_FrameCount))" in dust_motion_body
+                and dust_motion_body.find("EFX_Motion_Published") < dust_motion_body.find("EFX_Motion_Sample(uv)")
+                and bool(dust_usrr_body)
+                and "motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);" in dust_usrr_body
+                and dust_usrr_body.find("motionPublished = EFX_Motion_Published")
+                    < dust_usrr_body.find("[branch] if (motionPublished)")
+                    < dust_usrr_body.find("EFX_Motion_Sample(uv)"),
+                "Volumetric Dust must validate current-frame motion publication before fetching per-pixel vectors",
+            )
             sprite_mask_pos = code.find("moteD *= spriteCoverage;")
             sprite_coverage_start = code.find("float spriteCoverage = saturate(moteSpriteSample.a);")
             mote_contribution_pos = code.find("const float moteContribution =")

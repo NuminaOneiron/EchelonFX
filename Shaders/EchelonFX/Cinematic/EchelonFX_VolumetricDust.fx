@@ -1634,15 +1634,18 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // frame/epoch publication tags match; otherwise use the view-space
     // position with no motion compensation. Per-element Camera Movement
     // Response scaling is applied by the shared spatial helpers.
-    float4 motionSample = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
     [flatten] if ((positionSpace == 1 || positionSpace == 3) && (hazeEvalEnabled || moteEvalEnabled))
     {
-        motionSample = EFX_Motion_Sample(uv);
-        motionValid = EFX_Motion_IsValid(motionSample)
-                      && EFX_Motion_Published(EFX_Dust_FrameCount);
-        motionUV = motionValid ? motionSample.rg : 0.0;
+        // Publication is frame-wide, so reject stale data before fetching
+        // the per-pixel vector from the motion texture.
+        [branch] if (EFX_Motion_Published(EFX_Dust_FrameCount))
+        {
+            const float4 motionSample = EFX_Motion_Sample(uv);
+            motionValid = EFX_Motion_IsValid(motionSample);
+            motionUV = motionValid ? motionSample.rg : 0.0;
+        }
     }
 
     // Per-element depth-anchored wind evaluations (each system's own chain).
@@ -2531,8 +2534,9 @@ void EFX_Dust_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     bool motionPublished = false;
     if (settings0.y > 0.0)
     {
-        motion = EFX_Motion_Sample(uv);
         motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
     }
 
     float4 previousReservoir = 0.0.xxxx;
