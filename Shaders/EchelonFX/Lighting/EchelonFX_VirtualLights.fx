@@ -297,6 +297,13 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
 
+uniform float EFX_VL_Light1DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional depth-aware projection refinement. Blends a wider\n"
+        "depth-derived surface normal when it agrees with the local fit\n"
+        "and weights motion by flow confidence. 0 preserves the legacy\n"
+        "projection. Camera Movement Response controls sensitivity.\n"
+        ""; > = 0.0;
+
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's persistent Framework-motion offset and its\n"
         "Depth-Aware Hybrid cursor parallax. The cursor ray is intersected\n"
@@ -692,6 +699,13 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "falloff reach together. 1.0 (the default) keeps the\n"
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
+
+uniform float EFX_VL_Light2DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional depth-aware projection refinement. Blends a wider\n"
+        "depth-derived surface normal when it agrees with the local fit\n"
+        "and weights motion by flow confidence. 0 preserves the legacy\n"
+        "projection. Camera Movement Response controls sensitivity.\n"
+        ""; > = 0.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's persistent Framework-motion offset and its\n"
@@ -1092,6 +1106,13 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "falloff reach together. 1.0 (the default) keeps the\n"
         "calibrated sizes; 0.25 = quarter-size footprint; 4 =\n"
         "quadruple."; > = 1.0;
+
+uniform float EFX_VL_Light3DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional depth-aware projection refinement. Blends a wider\n"
+        "depth-derived surface normal when it agrees with the local fit\n"
+        "and weights motion by flow confidence. 0 preserves the legacy\n"
+        "projection. Camera Movement Response controls sensitivity.\n"
+        ""; > = 0.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales this light's persistent Framework-motion offset and its\n"
@@ -2418,10 +2439,25 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
                                 float4(((float)idx + 0.5) / 3.0, 0.5, 0.0, 0.0));
     // Resolve each slot's state (the three lights' enable/space/response are
     // distinct uniforms, so the selection is explicit).
-    bool  enabled; int space; float3 basePos; float response;
-    if (idx == 0) { enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space; basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse; }
-    else if (idx == 1) { enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space; basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse; }
-    else { enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space; basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse; }
+    bool enabled; int space; float3 basePos; float response; float refinement;
+    if (idx == 0)
+    {
+        enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space;
+        basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse;
+        refinement = EFX_VL_Light1DepthAwareRefinement;
+    }
+    else if (idx == 1)
+    {
+        enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space;
+        basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse;
+        refinement = EFX_VL_Light2DepthAwareRefinement;
+    }
+    else
+    {
+        enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space;
+        basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse;
+        refinement = EFX_VL_Light3DepthAwareRefinement;
+    }
     // Non-motion-anchored modes (and disabled lights) snap to zero: the accumulator
     // never carries stale offsets across space switches.
     if (!EFX_VL_Enable || !enabled || (space != 1 && space != 3))
@@ -2453,7 +2489,8 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
     float3 hybridMouseOffsetPerDepth = 0.0.xxx;
     if (space == 3 && response > 0.0)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, refinement);
     // Integrate the published camera-motion field (motion.rg points to the
     // previous-frame source location, so the content's per-frame shift is
     // -rg; the motion-anchored light follows it, scaled by the response).
@@ -2470,9 +2507,13 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const bool motionTrusted = EFX_Motion_Published(EFX_VL_FrameCount)
         && EFX_Motion_IsValid(motion)
         && (!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence);
+    const float motionConfidenceWeight = lerp(
+        1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motion)),
+        space == 3 ? saturate(refinement) : 0.0);
+    const float2 weightedMotionUV = motion.rg * motionConfidenceWeight;
     const float2 acc = (space == 3)
         ? EFX_Spatial_IntegrateHybridAnchor(
-            old.xy, motion.rg, motionTrusted, response,
+            old.xy, weightedMotionUV, motionTrusted, response,
             anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH)
         : EFX_Spatial_IntegrateMotionAnchor(old.xy, motion.rg, motionTrusted, response);
     return float4(acc, 0.0, 1.0);

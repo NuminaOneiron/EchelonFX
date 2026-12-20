@@ -189,6 +189,14 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         "always vertical.\n"
         ""; > = 0;
 
+uniform float EFX_Fog_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
+        "a wider depth-derived surface-normal estimate when it agrees\n"
+        "with the local normal, and weights motion by published flow\n"
+        "confidence. 0 preserves the original projection and motion.\n"
+        "Camera Movement Response remains the displacement sensitivity.\n"
+        ""; > = 0.0;
+
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales Motion-Anchored flow compensation and the Depth-Aware\n"
         "Hybrid cursor parallax. In Hybrid mode, the cursor ray is\n"
@@ -1064,7 +1072,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // no-cursor-work path; idle cursor input also exits inside the helper.
     float3 hybridMouseOffsetPerDepth = 0.0.xxx;
     if (positionSpace == 3 && EFX_Fog_CameraResponse > 0.0)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, EFX_Fog_DepthAwareRefinement);
     // The noise phase base: View Space (the default) anchors to the scene
     // depth through the shared EFX_VCore_DepthAnchoredPhase core (the depth *
     // 5.0 contract, bit-identical to the default behavior); Screen Space
@@ -1106,7 +1115,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         {
             const float4 motionSample = EFX_Motion_Sample(uv);
             motionValid = EFX_Motion_IsValid(motionSample);
-            motionUV = motionValid ? motionSample.rg : 0.0;
+            const float motionConfidenceWeight = lerp(
+                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motionSample)),
+                positionSpace == 3 ? saturate(EFX_Fog_DepthAwareRefinement) : 0.0);
+            motionUV = motionValid
+                ? motionSample.rg * motionConfidenceWeight : 0.0;
         }
         if (positionSpace == 3)
         {
