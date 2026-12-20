@@ -1294,6 +1294,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust must branch around optional plume/billow/clumping/lifecycle/wander work inside their owning functions and preserve the positive mote-size invariant",
             )
             check(
+                "const float classGe1 = step(0.5, shapeClass);" in mote_density_body
+                and "const float classGe2 = step(1.5, shapeClass);" in mote_density_body
+                and "const float classGe3 = step(2.5, shapeClass);" in mote_density_body
+                and not re.search(r"\belse\s+if\s*\(shapeClass", mote_density_body),
+                "Volumetric Dust varying particle-shape classes must use branchless one-hot selection",
+            )
+            check(
                 "if (EFX_Dust_Haze_PlumeStrength > 0.0)" in haze_density_body
                 and "EFX_VCore_DomainWarp(" in haze_density_body
                 and "plumeDomain" in haze_density_body

@@ -1359,32 +1359,26 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
 
     const float3 delta = localPos - moteCenter;
     const float shapeClass = floor(shapeHash.x * 4.0);
-    float3 shapeAxis = float3(1.0, 0.90, 0.95);
-    float classRadiusScale = 0.82;
-    if (shapeClass < 0.5)
-    {
-        // Fine rounded grain.
-        shapeAxis = float3(1.0, 0.92, 1.05);
-        classRadiusScale = 0.78;
-    }
-    else if (shapeClass < 1.5)
-    {
-        // A thin, flattened flake.
-        shapeAxis = float3(1.18, 0.92, 0.72);
-        classRadiusScale = 0.88;
-    }
-    else if (shapeClass < 2.5)
-    {
-        // A narrow fiber, randomly oriented in the image plane.
-        shapeAxis = float3(0.54, 1.42, 0.82);
-        classRadiusScale = 0.78;
-    }
-    else
-    {
-        // A larger, softer dust mote.
-        shapeAxis = float3(1.22, 1.06, 0.92);
-        classRadiusScale = 1.08;
-    }
+    // One-hot masks replace the varying four-way if/else chain. Particle
+    // shape classes differ per occupied cell, so branchless selection avoids
+    // serializing divergent lanes while retaining the exact class constants.
+    const float classGe1 = step(0.5, shapeClass);
+    const float classGe2 = step(1.5, shapeClass);
+    const float classGe3 = step(2.5, shapeClass);
+    const float class0 = 1.0 - classGe1;
+    const float class1 = classGe1 - classGe2;
+    const float class2 = classGe2 - classGe3;
+    const float class3 = classGe3;
+    const float3 shapeAxis =
+          float3(1.0, 0.92, 1.05) * class0
+        + float3(1.18, 0.92, 0.72) * class1
+        + float3(0.54, 1.42, 0.82) * class2
+        + float3(1.22, 1.06, 0.92) * class3;
+    const float classRadiusScale =
+          0.78 * class0
+        + 0.88 * class1
+        + 0.78 * class2
+        + 1.08 * class3;
 
     const float rotation = shapeHash.y * 6.2831853;
     const float rotationSin = sin(rotation);
