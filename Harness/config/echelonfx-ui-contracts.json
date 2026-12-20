@@ -2088,6 +2088,7 @@
               "title": "Volumetric Dust : Camera Projection",
               "controls": [
                 "Positioning Space",
+                "Depth-Aware Refinement",
                 "Camera Field of View Source",
                 "Camera Field of View",
                 "Field of View Axis"

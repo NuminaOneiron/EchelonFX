@@ -3832,7 +3832,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and len(fog_position_tooltip.splitlines()) <= 16
                   and all(len(line) <= 76 for line in fog_position_tooltip.splitlines()),
                   f"{eid}: Positioning Space must document the depth-derived normal, cursor-plane fallback and screen-space limitation")
-            check("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in src
+            check("EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in src
+                  and "EFX_Fog_DepthAwareRefinement" in src
+                  and "EFX_Motion_Confidence(motionSample)" in src
                   and "EFX_Fog_CameraResponse > 0.0" in src
                   and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", src) is not None,
                   f"{eid}: depth-normal cursor parallax must be gated by Camera Movement Response and passed into the shared hybrid projection")
@@ -3861,17 +3863,20 @@ def validate(root: Path) -> dict[str, Any]:
                   and "not true world-space tracking" in dust_position_tooltip_flat,
                   f"{eid}: Positioning Space must document motion fallback, depth-derived surface normals and the screen-space limitation")
             check("const bool hybridMouseNeeded = positionSpace == 3" in src
-                  and "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)" in src
+                  and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in src
+                  and "EFX_Dust_DepthAwareRefinement" in src
+                  and "EFX_Motion_Confidence(motionSample)" in src
                   and "EFX_Dust_Haze_CameraResponse > 0.0" in src
                   and "EFX_Dust_Mote_CameraResponse > 0.0" in src
                   and src.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
-                  and src.count("EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)") == 1,
+                  and src.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1,
                   f"{eid}: one cursor/depth/normal solve must be shared by both volume marches and gated by their Camera Movement Response controls")
             new_controls = {
                 "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
                 "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
+                "EFX_Dust_DepthAwareRefinement": ("Volumetric Dust", "Depth-Aware Refinement"),
             }
             # Reuse the validator's string-aware uniform scanner so metadata
             # strings, numeric bounds and defaults are parsed exactly as in
@@ -3906,7 +3911,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and "effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);" in mote_density_body
                   and "particleSoftness > 0.0" in mote_density_body
                   and ": falloff * falloff" in mote_density_body
-                  and "sqrt(spriteCoverage)" in src,
+                  and re.search(r"smoothstep\(\s*0\.08,\s*0\.92,\s*spriteCoverage\)", src) is not None
+                  and "const float softenedEdge = 1.0;" in mote_density_body,
                   f"{eid}: clumping/softness must be explicitly gated while the zero-softness radial/sprite profile remains intact")
             _haze_primary, haze_sections = _effect_ui_sections(src, "Dust Haze")
             haze_structure = next((controls for title, controls in haze_sections

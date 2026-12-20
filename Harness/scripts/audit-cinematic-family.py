@@ -2510,13 +2510,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and "EFX_SampleColor(uv)" not in core_body,
             f"{name}: USRR layer must fetch source color once and pass it through the sampler-free composite path",
         )
-        blend_resolver = layer_body.find("const int blendMode = EFX_Kernel_PickI(")
+        if prefix == "EFX_Dust":
+            blend_resolver = core_body.find("const int   blendMode = EFX_Kernel_PickI(")
+            resolved_mode_outputs = (
+                "blendModeOut = blendMode;" in core_body
+                and "debugModeOut = debugMode;" in core_body
+                and "receiverDepth, hazeLayer, debugMode, blendMode);" in layer_body
+            )
+        else:
+            blend_resolver = layer_body.find("const int blendMode = EFX_Kernel_PickI(")
+            resolved_mode_outputs = (
+                f"{prefix}OverrideBlend" in layer_body
+                and f"{prefix}Blend" in layer_body
+            )
         reservoir_valid = layer_body.find("const float valid =")
         check(
             blend_resolver >= 0
-            and reservoir_valid > blend_resolver
-            and f"{prefix}OverrideBlend" in layer_body
-            and f"{prefix}Blend" in layer_body
+            and reservoir_valid > layer_body.find(f"{prefix}CompositeCore(")
+            and resolved_mode_outputs
             and "const bool localPostProcess = localGrainActive || localDDActive;" in layer_body
             and "debugMode == 0 && !localPostProcess && blendMode == 0" in layer_body,
             f"{name}: source-relative USRR contributions must bypass reuse for artistic blend modes and local grain/DD overrides",

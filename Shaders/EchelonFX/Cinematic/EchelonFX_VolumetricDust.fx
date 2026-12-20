@@ -160,6 +160,14 @@ uniform int EFX_Dust_PositionSpace < ui_category = "Volumetric Dust"; ui_label =
         "This adds orientation-aware parallax, but remains a 3D-like\n"
         "screen-space approximation, not true world-space tracking.\n"
         ""; > = 0;
+uniform float EFX_Dust_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
+        "a wider depth-derived surface-normal estimate when it agrees\n"
+        "with the local normal, and weights motion by published flow\n"
+        "confidence. 0 preserves the original projection and motion.\n"
+        "Camera Movement Response remains the displacement sensitivity.\n"
+        ""; > = 0.0;
+
 uniform int EFX_Dust_FOVSource < ui_category = "Volumetric Dust"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view while the\n"
@@ -431,14 +439,6 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "below shape the motes' response to the optional 2D\n"
         "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
-uniform float EFX_Dust_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
-        "a wider depth-derived surface-normal estimate when it agrees\n"
-        "with the local normal, and weights motion by published flow\n"
-        "confidence. 0 preserves the original projection and motion.\n"
-        "Camera Movement Response remains the displacement sensitivity.\n"
-        ""; > = 0.0;
-
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales Motion-Anchored scene-flow compensation and the\n"
         "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
