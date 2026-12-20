@@ -1130,13 +1130,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if effect_id == "EchelonFX_VirtualLights":
             for light_index in (1, 2, 3):
                 refinement_name = f"EFX_VL_Light{light_index}DepthAwareRefinement"
-                refinement_decl = uniforms.get(refinement_name)
+                refinement_decl = uniform_meta(source, refinement_name, "float")
+                refinement_meta, refinement_default = (
+                    refinement_decl if refinement_decl is not None else ("", "")
+                )
+                refinement_label = re.search(
+                    r'ui_label\\s*=\\s*"([^"]+)"', refinement_meta
+                )
+                refinement_min = re.search(
+                    r"ui_min\\s*=\\s*([0-9.]+)", refinement_meta
+                )
+                refinement_max = re.search(
+                    r"ui_max\\s*=\\s*([0-9.]+)", refinement_meta
+                )
                 check(
                     refinement_decl is not None
-                    and metadata_string(refinement_decl[0], "ui_label") == "Depth-Aware Refinement"
-                    and metadata_number(refinement_decl[0], "ui_min") == 0.0
-                    and metadata_number(refinement_decl[0], "ui_max") == 1.0
-                    and refinement_decl[1] == "0.0",
+                    and refinement_label is not None
+                    and refinement_label.group(1) == "Depth-Aware Refinement"
+                    and refinement_min is not None
+                    and float(refinement_min.group(1)) == 0.0
+                    and refinement_max is not None
+                    and float(refinement_max.group(1)) == 1.0
+                    and refinement_default == "0.0",
                     f"Virtual Light {light_index}: Depth-Aware Refinement must be an opt-in 0-default control",
                 )
             shaft_core_path = group / "Core" / "EchelonFX_LightShaftCore.fxh"
