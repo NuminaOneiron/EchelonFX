@@ -918,6 +918,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "categories": {
                     "EFX_SSR_Implementation": "Reflections",
                     "EFX_SSR_Quality": "Reflections",
+                    "EFX_SSR_Resolution": "Reflections",
                     "EFX_SSR_CameraProjectionHeader": "Reflections",
                     "EFX_SSR_CameraResponse": "Reflections",
                     "EFX_SSR_SurfaceGroupHeader": "Reflections",
@@ -925,7 +926,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     "EFX_SSR_RoughResolution": "Reflections",
                 },
                 "declaration_order": [
-                    "EFX_SSR_Implementation", "EFX_SSR_Quality",
+                    "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Resolution",
                     "EFX_SSR_CameraProjectionHeader", "EFX_SSR_CameraResponse",
                     "EFX_SSR_SurfaceGroupHeader", "EFX_SSR_SurfaceDetailHeader2",
                     "EFX_SSR_RoughResolution", "EFX_SSR_FilterRadius", "EFX_SSR_ConeTracing",
