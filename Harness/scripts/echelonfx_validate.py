@@ -3498,17 +3498,19 @@ def validate(root: Path) -> dict[str, Any]:
             motion_response_body = _function_body_text(src, "EFX_AL_MotionResponsePS") or ""
             motion_history_body = _function_body_text(src, "EFX_AL_MotionHistoryPS") or ""
             check(
-                "EFX_AL_MotionPreviousSampler" in motion_response_body
+                "EFX_AL_ShaftHistoryMetaSampler" in motion_response_body
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
-                and "historyMeta.b" in motion_response_body
-                and "historyMeta.a" in motion_response_body
+                and "historyMeta.x" in motion_response_body
+                and "historyMeta.y" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "void EFX_AL_MotionHistoryPS(" in src
-                and "out float4 previousOut : SV_Target" in src
-                and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
-                and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
-                and "RenderTarget = EFX_AL_MotionPreviousTex" in src,
+                and "out float2 previousOut : SV_Target" in src
+                and "tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r" in motion_history_body
+                and "RenderTarget = EFX_AL_MotionPreviousTex" in src
+                and src.index("pass VignetteMotionResponse")
+                    < src.index("pass ShaftHistoryMeta")
+                    < src.index("pass VignetteMotionHistory"),
                 f"{eid}: vignette history must reject stale luminance after technique reactivation using frame/epoch metadata",
             )
             # A disabled lens has no active contribution region. Its output

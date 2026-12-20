@@ -54,9 +54,9 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftCurrentTex": (35, 36),
         "EFX_AL_ShaftHistoryNextTex": (36, 37),
         "EFX_AL_ShaftHistoryTex": (36, 41),
-        "EFX_AL_ShaftHistoryMetaTex": (33, 38),
-        "EFX_AL_MotionPreviousTex": (39, 40),
-        "EFX_AL_MotionMetricTex": (39, 41),
+        "EFX_AL_ShaftHistoryMetaTex": (33, 39),
+        "EFX_AL_MotionPreviousTex": (38, 40),
+        "EFX_AL_MotionMetricTex": (38, 41),
     },
     "EchelonFX_VolumetricFog": {
         "EFX_Fog_HalfDepthGuide": (0, 2),
@@ -1690,20 +1690,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_history_body = braced_body(code, motion_history_start) if motion_history_start >= 0 else ""
             check(
                 motion_response_index >= 0 and motion_history_index > motion_response_index
+                and pass_names.index("ShaftHistoryMeta") > motion_response_index
+                and motion_history_index > pass_names.index("ShaftHistoryMeta")
                 and bool(motion_response_body) and bool(motion_history_body)
-                and "EFX_AL_MotionPreviousSampler" in motion_response_body
+                and "EFX_AL_ShaftHistoryMetaSampler" in motion_response_body
                 and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
-                and "historyMeta.b" in motion_response_body
-                and "historyMeta.a" in motion_response_body
-                and "const float previousMotion = historyMeta.g;" in motion_response_body
-                and "tex2D(EFX_AL_MotionPreviousSampler, float2(0.5, 0.5)).g" not in motion_response_body
+                and "historyMeta.x" in motion_response_body
+                and "historyMeta.y" in motion_response_body
+                and "EFX_AL_MotionPreviousSampler" in motion_response_body
+                and "tex2Dlod(EFX_AL_MotionPreviousSampler, float4(0.5, 0.5, 0.0, 0.0)).g" in motion_response_body
                 and "EFX_FrameTag(previousFrame)" in motion_response_body
                 and "EFX_FrameEpoch(previousFrame)" in motion_response_body
                 and "if (!historyFresh)" in motion_response_body
                 and "void EFX_AL_MotionHistoryPS(" in code
-                and "out float4 previousOut : SV_Target" in code
-                and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
-                and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
+                and "out float2 previousOut : SV_Target" in code
+                and "tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r" in motion_history_body
                 and "RenderTarget = EFX_AL_MotionPreviousTex" in code,
                 "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh the packed history in one pass",
             )
@@ -1760,8 +1761,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                       f"{name}/{texture_name}: policy must keep temporal history unpooled")
             check(
                 texture_pool_flag(source, "EFX_AL_MotionPreviousTex") is False
-                and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RGBA16F",
-                f"{name}/EFX_AL_MotionPreviousTex: packed frame/epoch metadata must remain in persistent RGBA32F history",
+                and by_name.get("EFX_AL_MotionPreviousTex", {}).get("format") == "RG16F"
+                and "EFX_AL_ShaftHistoryMetaSampler" in source,
+                f"{name}/EFX_AL_MotionPreviousTex: luma/response history must remain persistent RG16F and share the existing 1x1 frame metadata",
             )
             check(texture_pool_flag(source, "EFX_AL_SpriteTex") is None,
                   f"{name}/EFX_AL_SpriteTex: source sprite asset must not be pooled")

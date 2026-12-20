@@ -87,10 +87,9 @@ texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width
 // The vignette motion detector keeps its 1/8-resolution RG16F history
 // unpooled across frames. Its 1x1 R16F current-frame metric is pooled scratch:
 // it is rewritten before the composite reads it, so no temporal state is lost.
-// RGBA32F stores previous luminance, filtered motion response and the
-// previous frame tag/epoch. This invalidates stale history after technique
-// disable/enable without another pass or persistent target.
-texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RGBA16F; };
+// Persistent 1/8-resolution luma/response history. Frame/epoch freshness is
+// shared with the existing 1x1 shaft-history metadata target.
+texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RG16F; };
 texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; Format = R16F; };
 
 sampler EFX_AL_AlInSampler   { Texture = EFX_AL_AlInTex; AddressU = Clamp; AddressV = Clamp; };
@@ -3379,10 +3378,9 @@ float3 EFX_AL_VignetteFactor(float2 uv, float dirtPresence, float flareLuma,
 }
 
 // MotionFocus-inspired temporal detector. The 1x1 response pass compares
-// the current frame against the packed previous-frame luma field at a 16x9
-// grid of positions. The 1/8-resolution RGBA16F history stores luminance,
-// filtered response and frame/epoch freshness. The history pass refreshes
-// all four channels after the response has been calculated.
+// current luminance against the previous 1/8-resolution history. It reads
+// the previous frame/epoch from ShaftHistoryMeta; that shared stamp is
+// refreshed immediately afterward.
 void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float responseOut : SV_Target)
 {
     responseOut = 0.0;
@@ -3393,15 +3391,15 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         || EFX_AL_VignetteStrength <= 0.0 || EFX_AL_FrameCount <= 1)
         return;
 
-    // Reject stored luminance and response unless the history pass ran on the
-    // immediately preceding frame. This prevents a stale motion spike after
-    // the complete Adaptive Lens technique has been disabled and re-enabled.
+    // ShaftHistoryMeta executes after this response and carries the shared
+    // previous-frame tag/epoch. A stale stamp means the complete technique
+    // was disabled; skip comparison until current-frame history is saved.
     const float4 historyMeta = tex2Dlod(
-        EFX_AL_MotionPreviousSampler, float4(0.5, 0.5, 0.0, 0.0));
+        EFX_AL_ShaftHistoryMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
     const int previousFrame = EFX_PreviousFrameIndex(EFX_AL_FrameCount);
     const bool historyFresh =
-        abs(historyMeta.b - EFX_FrameTag(previousFrame)) < 0.25
-        && abs(historyMeta.a - EFX_FrameEpoch(previousFrame)) < 0.25;
+        abs(historyMeta.x - EFX_FrameTag(previousFrame)) < 0.25
+        && abs(historyMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
     if (!historyFresh)
         return;
 
@@ -3428,7 +3426,8 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         }
     }
     const float rawMotion = saturate((motionSum * (1.0 / 144.0)) * 20.0 + motionPeak * 0.18);
-    const float previousMotion = historyMeta.g;
+    const float previousMotion = tex2Dlod(
+        EFX_AL_MotionPreviousSampler, float4(0.5, 0.5, 0.0, 0.0)).g;
     const float dt = clamp(EFX_AL_FrameTime * 0.001, 1.0 / 240.0, 0.1);
     const float adaptationRate = lerp(1.5, 18.0, saturate(EFX_AL_VignetteAnimSpeed * 0.5));
     float blend = 1.0 - exp(-adaptationRate * dt);
@@ -3439,13 +3438,11 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
     responseOut = lerp(previousMotion, rawMotion, saturate(blend));
 }
 
-void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float4 previousOut : SV_Target)
+void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float2 previousOut : SV_Target)
 {
-    previousOut = float4(
+    previousOut = float2(
         EFX_Luma(EFX_SampleColor(texcoord).rgb),
-        tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r,
-        EFX_FrameTag(EFX_AL_FrameCount),
-        EFX_AL_FrameCount > 0 ? EFX_FrameEpoch(EFX_AL_FrameCount) : -1.0);
+        tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r);
 }
 
 // ===========================================================================
@@ -4577,12 +4574,11 @@ technique EchelonFX_AdaptiveLens <
     pass ShaftResolve     { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftResolvePS; RenderTarget = EFX_AL_ShaftCurrentTex; }
     pass ShaftTemporal    { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftTemporalPS; RenderTarget = EFX_AL_ShaftHistoryNextTex; }
     pass ShaftHistorySave { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistorySavePS; RenderTarget = EFX_AL_ShaftHistoryTex; }
-    pass ShaftHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistoryMetaPS; RenderTarget = EFX_AL_ShaftHistoryMetaTex; }
-
     // MotionFocus-inspired temporal luma detector for the adaptive vignette.
-    // The history pass runs every frame (even when the animation is disabled)
-    // so re-enabling motion response never compares against stale imagery.
+    // The response reads the preceding frame's shared shaft-history stamp;
+    // ShaftHistoryMeta refreshes it, then MotionHistory stores current luma.
     pass VignetteMotionResponse { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionResponsePS; RenderTarget = EFX_AL_MotionMetricTex; }
+    pass ShaftHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_AL_ShaftHistoryMetaPS; RenderTarget = EFX_AL_ShaftHistoryMetaTex; }
     pass VignetteMotionHistory { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionHistoryPS; RenderTarget = EFX_AL_MotionPreviousTex; }
 
     // The composite.

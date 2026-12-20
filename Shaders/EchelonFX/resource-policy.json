@@ -1522,11 +1522,11 @@
           "name": "EFX_AL_MotionPreviousTex",
           "widthScale": 0.125,
           "heightScale": 0.125,
-          "format": "RGBA16F",
+          "format": "RG16F",
           "pooled": false,
-          "firstPass": 39,
+          "firstPass": 38,
           "lastPass": 40,
-          "purpose": "Persistent 1/8-resolution RGBA16F vignette motion history: R stores previous-frame scene luminance per texel, G stores the preceding frame's filtered motion response, and the center texel's B/A store the previous frame tag/epoch. Frame tags and epochs are bounded integer counters and remain exactly representable in binary16. VignetteMotionResponse validates B/A before comparing luminance or adapting from G; VignetteMotionHistory refreshes all four channels after the response. Unpooled cross-frame state."
+          "purpose": "Persistent 1/8-resolution RG16F vignette motion history: R stores previous-frame scene luminance per texel and G stores the preceding frame's filtered motion response. Frame/epoch freshness is shared with the existing persistent 1x1 EFX_AL_ShaftHistoryMetaTex (its XY channels). VignetteMotionResponse reads that previous-frame stamp; ShaftHistoryMeta refreshes it later in the same frame. No wider history surface or additional metadata allocation is required."
         },
         {
           "name": "EFX_AL_MotionMetricTex",
@@ -1534,7 +1534,7 @@
           "height": 1,
           "format": "R16F",
           "pooled": true,
-          "firstPass": 39,
+          "firstPass": 38,
           "lastPass": 41,
           "purpose": "Fixed 1x1 R16F current-frame vignette motion metric, fully rewritten before the response/composite reads it; eligible for cross-effect pooling. Previous-frame data remains in unpooled MotionPreviousTex.",
           "dimensionType": "fixed2d",
@@ -1578,7 +1578,7 @@
           "format": "RGBA32F",
           "pooled": false,
           "firstPass": 33,
-          "lastPass": 38,
+          "lastPass": 39,
           "purpose": "Persistent one-texel previous frame tag, epoch, source confidence and validity."
         }
       ],
@@ -1737,7 +1737,7 @@
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas contains sixteen 480x270 cells in one 1920x1080 RGBA8 texture. Light shafts resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads without additional edge-history storage. The vignette motion detector packs previous luminance, filtered response and frame/epoch freshness into its existing 1/8-resolution RGBA16F history; no additional pass or texture is required. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
+      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas contains sixteen 480x270 cells in one 1920x1080 RGBA8 texture. Light shafts resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads without additional edge-history storage. The vignette motion detector retains its 1/8-resolution RG16F luminance/response history and reuses the persistent 1x1 shaft-history frame tag/epoch. VignetteMotionResponse reads the prior stamp before ShaftHistoryMeta refreshes it; this adds no pass or texture and does not widen the history surface. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
     },
     {
       "id": "EchelonFX_DepthOfField",
