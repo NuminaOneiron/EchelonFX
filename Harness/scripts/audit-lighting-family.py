@@ -2237,8 +2237,7 @@ def self_test() -> int:
     expect(bool(regional_motion_fetch_contract_issues(
         broken_ao_motion_scope, "EFX_AO_EstimateCore",
         "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
-        "const bool aoActive = true;",
-        "if (rtEnableResolved",
+        "if (aoActive && region > 0.0 && rtEnableResolved",
         "aoTemporalMotion")),
         "AO motion-scope audit catches an ungated fetch")
 
@@ -2265,8 +2264,7 @@ def self_test() -> int:
     expect(bool(regional_motion_fetch_contract_issues(
         broken_gi_motion_scope, "EFX_SSGI_EstimateCore",
         "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
-        "const bool giActive = region > 0.0;",
-        "if (rtEnableResolved",
+        "if (giActive && rtEnableResolved",
         "giTemporalMotion")),
         "GI motion-scope audit catches an ungated fetch")
 
