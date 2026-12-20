@@ -1954,57 +1954,57 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
         {
             if (EFX_Fog_CoarsePathAllowed())
             {
-            const float4 fw0 = EFX_Kernel_Texel(0);
-            const float4 fw1 = EFX_Kernel_Texel(1);
-            const float4 fw2 = EFX_Kernel_Texel(2);
-            const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
-            const EFX_DepthState depthState = EFX_Kernel_DepthState(
-                EFX_Fog_OverrideDepth, EFX_Fog_DepthLayer, EFX_Fog_DepthNear,
-                EFX_Fog_DepthFar, EFX_Fog_DepthCull, EFX_Fog_DepthAvailable,
-                frameworkActive, fw0, fw1);
-            if (depthState.usable)
-            {
-                receiverDepth = EFX_SampleDepth(uv);
-                float4 coarseLayer;
-                if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
+                const float4 fw0 = EFX_Kernel_Texel(0);
+                const float4 fw1 = EFX_Kernel_Texel(1);
+                const float4 fw2 = EFX_Kernel_Texel(2);
+                const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+                const EFX_DepthState depthState = EFX_Kernel_DepthState(
+                    EFX_Fog_OverrideDepth, EFX_Fog_DepthLayer, EFX_Fog_DepthNear,
+                    EFX_Fog_DepthFar, EFX_Fog_DepthCull, EFX_Fog_DepthAvailable,
+                    frameworkActive, fw0, fw1);
+                if (depthState.usable)
                 {
-                    const float2 coarseTexel = rcp(float2(
-                        (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-                    coarseLayer = EFX_BilateralUpsampleRGBA(
-                        uv, receiverDepth, EFX_Fog_HalfLayerPoint,
-                        EFX_Fog_HalfDepthGuidePoint, coarseTexel, 0.02);
+                    receiverDepth = EFX_SampleDepth(uv);
+                    float4 coarseLayer;
+                    if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
+                    {
+                        const float2 coarseTexel = rcp(float2(
+                            (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+                        coarseLayer = EFX_BilateralUpsampleRGBA(
+                            uv, receiverDepth, EFX_Fog_HalfLayerPoint,
+                            EFX_Fog_HalfDepthGuidePoint, coarseTexel, 0.02);
+                    }
+                    else
+                    {
+                        const float2 coarseTexel = rcp(float2(
+                            (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+                        coarseLayer = EFX_BilateralUpsampleRGBA(
+                            uv, receiverDepth, EFX_Fog_QuarterLayerPoint,
+                            EFX_Fog_QuarterDepthGuidePoint, coarseTexel, 0.02);
+                    }
+                    if (coarseLayer.a >= 0.0)
+                    {
+                        const int blendMode = EFX_Kernel_PickI(
+                            EFX_Fog_OverrideBlend, EFX_Fog_Blend,
+                            frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+                        const float opacity = EFX_Kernel_PickF(
+                            EFX_Fog_OverrideBlend, EFX_Fog_Opacity,
+                            frameworkActive, fw2.y, EFX_KERNEL_OPACITY);
+                        const int debugMode = EFX_Kernel_Debug(
+                            EFX_Fog_Debug, frameworkActive, (int)fw2.a);
+                        physicalLayerOut = coarseLayer;
+                        const float3 fogColor = max(coarseLayer.rgb, 0.0.xxx);
+                        const float fogOpacity = saturate(coarseLayer.a * saturate(EFX_Fog_Strength));
+                        const float4 rawFog = float4(lerp(src.rgb, fogColor, fogOpacity), src.a);
+                        const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
+                        const float4 finalColor = EFX_CompositeMasked(
+                            src, rawFog, blendMode, opacity, region, 0.0.xxx);
+                        return EFX_DebugOutput(
+                            src, rawFog, finalColor, debugMode, 0.0.xxx, uv,
+                            frameworkActive, depthState.layer, depthState.nearBound,
+                            depthState.farBound, depthState.cull, depthState.usable);
+                    }
                 }
-                else
-                {
-                    const float2 coarseTexel = rcp(float2(
-                        (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
-                    coarseLayer = EFX_BilateralUpsampleRGBA(
-                        uv, receiverDepth, EFX_Fog_QuarterLayerPoint,
-                        EFX_Fog_QuarterDepthGuidePoint, coarseTexel, 0.02);
-                }
-                if (coarseLayer.a >= 0.0)
-                {
-                    const int blendMode = EFX_Kernel_PickI(
-                        EFX_Fog_OverrideBlend, EFX_Fog_Blend,
-                        frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
-                    const float opacity = EFX_Kernel_PickF(
-                        EFX_Fog_OverrideBlend, EFX_Fog_Opacity,
-                        frameworkActive, fw2.y, EFX_KERNEL_OPACITY);
-                    const int debugMode = EFX_Kernel_Debug(
-                        EFX_Fog_Debug, frameworkActive, (int)fw2.a);
-                    physicalLayerOut = coarseLayer;
-                    const float3 fogColor = max(coarseLayer.rgb, 0.0.xxx);
-                    const float fogOpacity = saturate(coarseLayer.a * saturate(EFX_Fog_Strength));
-                    const float4 rawFog = float4(lerp(src.rgb, fogColor, fogOpacity), src.a);
-                    const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
-                    const float4 finalColor = EFX_CompositeMasked(
-                        src, rawFog, blendMode, opacity, region, 0.0.xxx);
-                    return EFX_DebugOutput(
-                        src, rawFog, finalColor, debugMode, 0.0.xxx, uv,
-                        frameworkActive, depthState.layer, depthState.nearBound,
-                        depthState.farBound, depthState.cull, depthState.usable);
-                }
-            }
             }
         }
     }
