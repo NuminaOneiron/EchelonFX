@@ -352,7 +352,7 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
 def hybrid_anchor_contract_issues(source: str) -> list[str]:
     """Validate depth-aware cursor integration without depending on line wrapping."""
     body = shader_function_body(source, "EFX_VL_AnchorPS")
-    code = re.sub(r"\\s+", " ", body)
+    code = " ".join(body.split())
     required = (
         "if (space == 3 && response > 0.0)",
         "EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH)",
