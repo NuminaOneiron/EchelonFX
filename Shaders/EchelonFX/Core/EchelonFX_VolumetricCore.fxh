@@ -150,10 +150,10 @@ float EFX_VCore_AdvancedContrastResponse(
     }
     else if (curveMode == 2)
     {
-        const float inverse = 1.0 - shaped;
+        const float oneMinusResponse = 1.0 - shaped;
         const float numerator = shaped * shaped;
         shaped = numerator / max(
-            numerator + inverse * inverse, EFX_EPSILON);
+            numerator + oneMinusResponse * oneMinusResponse, EFX_EPSILON);
     }
 
     // Shadow toe: lift only the lower half. Black and the 0.5 pivot remain
