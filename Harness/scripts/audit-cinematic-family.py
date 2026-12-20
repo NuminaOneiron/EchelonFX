@@ -807,6 +807,24 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             source_start = code.find("void EFX_AL_AnamSourcePS(")
             source_body = braced_body(code, source_start) if source_start >= 0 else ""
+            daytime_start = code.find("if (EFX_AL_AnamorphicDaytimeBypass)")
+            daytime_body = braced_body(code, daytime_start) if daytime_start >= 0 else ""
+            common_path = base / "Core" / "EchelonFX_Common.fxh"
+            try:
+                common_code = strip_comments(common_path.read_text(encoding="utf-8"))
+                sample_start = common_code.find("float4 EFX_SampleColor(float2 uv)")
+                sample_body = braced_body(common_code, sample_start) if sample_start >= 0 else ""
+            except OSError as exc:
+                check(False, f"Adaptive Lens shared color-sampling helper unavailable: {exc}")
+                sample_body = ""
+            check(
+                renderer_specialized_branch(code, "EFX_AL_AnamorphicDaytimeBypass")
+                and bool(daytime_body)
+                and daytime_body.count("EFX_SampleColor(") == 5
+                and "tex2Dlod(ReShade::BackBuffer" in sample_body
+                and "tex2D(" not in sample_body,
+                "Adaptive Lens daytime bypass must skip its five fixed-screen color samples on modern targets while retaining D3D9 flattening and explicit-LOD sampling",
+            )
             source_guard_start = source_body.find("[branch] if (sourceRadiusPx > 0.0)")
             source_guard_body = (
                 braced_body(source_body, source_guard_start)

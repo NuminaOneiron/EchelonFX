@@ -2253,7 +2253,13 @@ void EFX_AL_AnamSourcePS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, 
 
     // Daytime bypass: sample a 5-point cross pattern to estimate average brightness.
     float daytimeAtten = 1.0;
-    [flatten] if (EFX_AL_AnamorphicDaytimeBypass)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // The toggle is draw-uniform; skip five fixed center-screen samples when disabled.
+    [branch]
+#endif
+    if (EFX_AL_AnamorphicDaytimeBypass)
     {
         float2 screenCenter = float2(0.5, 0.5);
         float2 sampleOffsets[5] = {
