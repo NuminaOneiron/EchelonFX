@@ -1317,6 +1317,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "organicRadiusBias" in mote_density_body,
                 "Volumetric Dust clumping and particle softness must be explicitly gated and preserve the original zero-softness falloff",
             )
+            dust_resolution_start = code.find("int EFX_Dust_ResolvedResolution()")
+            dust_resolution_body = (
+                braced_body(code, dust_resolution_start)
+                if dust_resolution_start >= 0 else ""
+            )
+            check(
+                bool(dust_resolution_body)
+                and "if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                and dust_resolution_body.find("return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);")
+                    < dust_resolution_body.find("const float4 fw0 = EFX_Kernel_Texel(0);")
+                and "EFX_Kernel_Texel(8)" in dust_resolution_body,
+                "Volumetric Dust explicit Full/Half/Quarter resolution must resolve before any Framework control fetch",
+            )
             dust_owner_start = code.find("float4 EFX_Dust_USRRLayerPS(")
             dust_owner_body = braced_body(code, dust_owner_start) if dust_owner_start >= 0 else ""
             check(
@@ -1326,6 +1339,20 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "resolution == EFX_KERNEL_RESOLUTION_HALF" in dust_owner_body
                 and "resolution == EFX_KERNEL_RESOLUTION_QUARTER" in dust_owner_body,
                 "Volumetric Dust Full/Global resolution must bypass coarse-haze eligibility and depth-state work",
+            )
+            dust_march_start = code.find("[loop] for (int i = 0; i < stepCount")
+            dust_march_body = braced_body(code, dust_march_start) if dust_march_start >= 0 else ""
+            check(
+                bool(dust_march_body)
+                and "if (hazeEvalEnabled" in dust_march_body
+                and "moteEvalEnabled && positionSpace != 1 && positionSpace != 3" in dust_march_body
+                and "[branch] if (moteEvalEnabled)" in dust_march_body
+                and dust_march_body.find("[branch] if (moteEvalEnabled)")
+                    < dust_march_body.find("motePos =")
+                and "moteNearSize" in code
+                and "moteFarSize" in code
+                and "moteBaseSize" in code,
+                "Volumetric Dust must skip inactive-element ray-position reconstruction and hoist mote size controls outside the march",
             )
             check(
                 "const bool hybridMouseNeeded = positionSpace == 3" in code
