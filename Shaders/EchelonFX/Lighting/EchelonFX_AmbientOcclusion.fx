@@ -1613,21 +1613,13 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
     const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
-    // FAST samples advance only while validated temporal history can consume them.
+    // Motion history is consumed only by active AO pixels. Keep the
+    // vector fetch behind the depth/contribution gate so pixels outside the
+    // effect's selected region do not sample the Framework motion texture.
     float4 aoTemporalMotion = 0.0.xxxx;
     bool aoTemporalMotionAvailable = false;
-    if (rtEnableResolved && positionSpace != 2
-        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0
-        && EFX_Motion_Published(EFX_AO_FrameCount))
-    {
-        aoTemporalMotion = EFX_Motion_Sample(uv);
-        aoTemporalMotionAvailable = true;
-    }
-    const float aoMotionThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
-    const float aoFastFrameIndex =
-        (aoTemporalMotionAvailable && EFX_Motion_IsValid(aoTemporalMotion)
-         && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold)
-        ? (float)EFX_AO_FrameCount : 0.0;
+    float aoMotionThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
+    float aoFastFrameIndex = 0.0;
     // Adaptive Sampling resolution (the shared override contract): texel 6.y
     // carries the framework's global Adaptive Sampling master switch. Without
     // the local override, a framework switch that is off resolves the policy
@@ -1750,6 +1742,17 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // one depth fetch saved per pixel in every non-collapsed configuration,
     // the same pattern the SSGI/VolumetricFog/DepthOfField estimates use).
     float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));
+    if (aoActive && region > 0.0 && rtEnableResolved && positionSpace != 2
+        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0
+        && EFX_Motion_Published(EFX_AO_FrameCount))
+    {
+        aoTemporalMotion = EFX_Motion_Sample(uv);
+        aoTemporalMotionAvailable = true;
+    }
+    aoFastFrameIndex =
+        (aoTemporalMotionAvailable && EFX_Motion_IsValid(aoTemporalMotion)
+         && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold)
+        ? (float)EFX_AO_FrameCount : 0.0;
     float ao = 0.0;
     float shadowTerm = 1.0;
     // Temporal resample support for the effect-specific diagnostic.

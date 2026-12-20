@@ -349,6 +349,30 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
     return [fragment for fragment in required if fragment not in code]
 
 
+def regional_motion_fetch_contract_issues(source: str, function_name: str,
+                                               region_marker: str, active_marker: str,
+                                               fetch_guard: str, motion_name: str) -> list[str]:
+    """Require temporal motion to be fetched only after a live effect region."""
+    body = shader_function_body(source, function_name)
+    code = " ".join(body.split())
+    required = (
+        region_marker,
+        active_marker,
+        fetch_guard,
+        f"{motion_name} = EFX_Motion_Sample(uv);",
+    )
+    issues = [fragment for fragment in required if fragment not in code]
+    region_pos = code.find(region_marker)
+    active_pos = code.find(active_marker)
+    guard_pos = code.find(fetch_guard)
+    sample_pos = code.find(f"{motion_name} = EFX_Motion_Sample(uv);")
+    if not (0 <= region_pos < active_pos < guard_pos < sample_pos):
+        issues.append("depth/contribution region and active guard must precede the motion sample")
+    if code.count("EFX_Motion_Sample(uv)") != 1:
+        issues.append("motion sample must remain a single shared fetch")
+    return issues
+
+
 def hybrid_anchor_contract_issues(source: str) -> list[str]:
     """Validate depth-aware cursor integration without depending on line wrapping."""
     body = shader_function_body(source, "EFX_VL_AnchorPS")
@@ -991,6 +1015,26 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{effect_id}: the resolved depth/contribution region must gate estimator output")
         check(spec["motion_contract"] in normalized,
               f"{effect_id}: local Motion Vector acceptance must honor its override toggle")
+        if effect_id == "EchelonFX_AmbientOcclusion":
+            motion_scope_issues = regional_motion_fetch_contract_issues(
+                source, "EFX_AO_EstimateCore",
+                "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));",
+                "if (aoActive && region > 0.0)",
+                "if (aoActive && region > 0.0 && rtEnableResolved",
+                "aoTemporalMotion",
+            )
+            check(not motion_scope_issues,
+                  f"{effect_id}: motion-vector fetch must be lazy and region-scoped: {motion_scope_issues[:6]!r}")
+        elif effect_id == "EchelonFX_GlobalIllumination":
+            motion_scope_issues = regional_motion_fetch_contract_issues(
+                source, "EFX_SSGI_EstimateCore",
+                "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);",
+                "const bool giActive = region > 0.0;",
+                "if (giActive && rtEnableResolved",
+                "giTemporalMotion",
+            )
+            check(not motion_scope_issues,
+                  f"{effect_id}: motion-vector fetch must be lazy and region-scoped: {motion_scope_issues[:6]!r}")
         if spec["scoping"] is not None:
             check(spec["scoping"] in normalized,
                   f"{effect_id}: composite region and grain presence must use shared scoping")
@@ -2176,6 +2220,65 @@ def self_test() -> int:
     broken_ao_normal = ao_normal_sample.replace("pA = pL;", "pA = pC;", 1)
     expect(bool(ao_smoothed_normal_contract_issues(broken_ao_normal)),
            "AO normal-smoothing test catches a center-ray endpoint regression")
+
+    ao_motion_scope_sample = r'''
+        void EFX_AO_EstimateCore() {
+            float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);
+            const bool aoActive = true;
+            if (aoActive && region > 0.0 && rtEnableResolved
+                && positionSpace != 2 && cameraResponse > 0.0
+                && historyWeight > 0.0 && EFX_Motion_Published(frameCount)) {
+                aoTemporalMotion = EFX_Motion_Sample(uv);
+            }
+        }
+    '''
+    expect(not regional_motion_fetch_contract_issues(
+        ao_motion_scope_sample, "EFX_AO_EstimateCore",
+        "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
+        "const bool aoActive = true;",
+        "if (aoActive && region > 0.0 && rtEnableResolved",
+        "aoTemporalMotion"),
+        "AO samples motion only after the active depth/contribution region is known")
+    broken_ao_motion_scope = ao_motion_scope_sample.replace(
+        "if (aoActive && region > 0.0 && rtEnableResolved",
+        "if (rtEnableResolved",
+    )
+    expect(bool(regional_motion_fetch_contract_issues(
+        broken_ao_motion_scope, "EFX_AO_EstimateCore",
+        "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
+        "const bool aoActive = true;",
+        "if (rtEnableResolved",
+        "aoTemporalMotion")),
+        "AO motion-scope audit catches an ungated fetch")
+
+    gi_motion_scope_sample = r'''
+        float4 EFX_SSGI_EstimateCore() {
+            const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);
+            const bool giActive = region > 0.0;
+            if (giActive && rtEnableResolved && EFX_SSGI_HistoryWeight > 0.0
+                && EFX_Motion_Published(frameCount)) {
+                giTemporalMotion = EFX_Motion_Sample(uv);
+            }
+        }
+    '''
+    expect(not regional_motion_fetch_contract_issues(
+        gi_motion_scope_sample, "EFX_SSGI_EstimateCore",
+        "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
+        "const bool giActive = region > 0.0;",
+        "if (giActive && rtEnableResolved",
+        "giTemporalMotion"),
+        "GI samples motion only after the active depth/contribution region is known")
+    broken_gi_motion_scope = gi_motion_scope_sample.replace(
+        "if (giActive && rtEnableResolved",
+        "if (rtEnableResolved",
+    )
+    expect(bool(regional_motion_fetch_contract_issues(
+        broken_gi_motion_scope, "EFX_SSGI_EstimateCore",
+        "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
+        "const bool giActive = region > 0.0;",
+        "if (rtEnableResolved",
+        "giTemporalMotion")),
+        "GI motion-scope audit catches an ungated fetch")
 
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {

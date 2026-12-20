@@ -1227,23 +1227,13 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSGI_OverrideDepth, EFX_SSGI_DepthLayer, EFX_SSGI_DepthNear, EFX_SSGI_DepthFar, EFX_SSGI_DepthCull, EFX_SSGI_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_SSGI_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Share one motion-vector fetch between FAST phase selection and temporal resolve.
+    // Motion history is consumed only by active GI pixels. Resolve its
+    // single fetch after the depth/contribution gate so inactive receivers do
+    // not sample the Framework motion texture.
     float4 giTemporalMotion = 0.0.xxxx;
     bool giTemporalMotionAvailable = false;
-    if (rtEnableResolved
-        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
-        && EFX_SSGI_HistoryWeight > 0.0
-        && EFX_Motion_Published(EFX_SSGI_FrameCount))
-    {
-        giTemporalMotion = EFX_Motion_Sample(uv);
-        giTemporalMotionAvailable = true;
-    }
     const float giMotionThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
-    const float giFastFrameIndex =
-        (EFX_SSGI_RTImplementation == 2 && giTemporalMotionAvailable
-         && EFX_Motion_IsValid(giTemporalMotion)
-         && EFX_Motion_Confidence(giTemporalMotion) >= giMotionThreshold)
-        ? (float)EFX_SSGI_FrameCount : 0.0;
+    float giFastFrameIndex = 0.0;
     if (!depthState.usable)
     {
         // Documented neutral fallback for unusable depth: a zero payload and
@@ -1280,6 +1270,19 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float vegConf = EFX_VegetationConfidence(centerDepth, EFX_SSGI_VegetationProtection);
     const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);
     const bool giActive = region > 0.0;
+    if (giActive && rtEnableResolved
+        && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
+        && EFX_SSGI_HistoryWeight > 0.0
+        && EFX_Motion_Published(EFX_SSGI_FrameCount))
+    {
+        giTemporalMotion = EFX_Motion_Sample(uv);
+        giTemporalMotionAvailable = true;
+    }
+    giFastFrameIndex =
+        (EFX_SSGI_RTImplementation == 2 && giTemporalMotionAvailable
+         && EFX_Motion_IsValid(giTemporalMotion)
+         && EFX_Motion_Confidence(giTemporalMotion) >= giMotionThreshold)
+        ? (float)EFX_SSGI_FrameCount : 0.0;
     float3 indirect = 0.0.xxx;
     float diagnosticWeightSum = 0.0;
     float diagnosticEdgeSum = 0.0;
