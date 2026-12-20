@@ -364,6 +364,11 @@ def regional_motion_fetch_contract_issues(source: str, function_name: str,
         issues.append("depth/contribution region and live-region motion guard must precede the motion sample")
     if code.count("EFX_Motion_Sample(uv)") != 1:
         issues.append("motion sample must remain a single shared fetch")
+    if code.count("EFX_Motion_Published(") != 1:
+        issues.append("motion publication must be queried once and reused by FAST/temporal consumers")
+    availability_guard = f"if ({motion_name.replace('TemporalMotion', 'TemporalMotionAvailable')})"
+    if availability_guard not in code:
+        issues.append("temporal resolve must reuse the region-gated motion availability flag")
     return issues
 
 

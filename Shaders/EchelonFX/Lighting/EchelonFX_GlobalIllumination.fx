@@ -1710,8 +1710,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 // frame data contribute. At zero, the temporal result is the
                 // current estimate regardless of blend color space, so skip
                 // motion sampling and history validation entirely.
-                if (EFX_SSGI_HistoryWeight > 0.0
-                    && EFX_Motion_Published(EFX_SSGI_FrameCount))
+                // The active-region setup already resolved publication
+                // and fetched the vector once; reuse that validity here.
+                if (giTemporalMotionAvailable)
                 {
                     float4 motion = giTemporalMotion;
                     // The consumer-side confidence threshold applies only

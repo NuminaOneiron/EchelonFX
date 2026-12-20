@@ -2219,9 +2219,9 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // identity and every fetch/validation below is dead work
                     // (the documented "0 keeps only the current frame"); the
                     // debug-6 temporal support stays exactly 0 either way.
-                    if (positionSpace != 2 && EFX_AO_CameraResponse > 0.0
-                        && EFX_AO_HistoryWeight > 0.0
-                        && EFX_Motion_Published(EFX_AO_FrameCount))
+                    // Reuse the publication result from the region-gated
+                    // motion fetch above; no second Framework lookup is needed.
+                    if (aoTemporalMotionAvailable)
                     {
                         float4 motion = aoTemporalMotion;
                         float confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
