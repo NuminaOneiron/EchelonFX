@@ -641,9 +641,9 @@ uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "current lighting response.\n"
         ""; > = 1.0;
 uniform int EFX_Dust_Mote_LightingCurve < ui_category = "Dust Mote"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Legacy preserves the existing linear contrast response.\n"
-        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
-        "provides stronger midtone separation. 0 preserves legacy.\n"
+        "Linear applies the direct contrast transfer without extra\n"
+        "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
+        "Rational S-Curve gives stronger midtone separation.\n"
         ""; > = 0;
 uniform float EFX_Dust_Mote_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"

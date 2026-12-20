@@ -2591,7 +2591,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             f"{name}: USRR layer must fetch source color once and pass it through the sampler-free composite path",
         )
         if prefix.rstrip("_") == "EFX_Dust":
-            blend_resolver = core_body.find("const int   blendMode = EFX_Kernel_PickI("
+            blend_resolver = core_body.find("const int   blendMode = EFX_Kernel_PickI(")
             resolved_mode_outputs = (
                 "blendModeOut = blendMode;" in core_body
                 and "debugModeOut = debugMode;" in core_body
