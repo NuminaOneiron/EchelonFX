@@ -431,6 +431,14 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "below shape the motes' response to the optional 2D\n"
         "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
+uniform float EFX_Dust_DepthAwareRefinement < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Depth-Aware Refinement"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
+        "Optional refinement for Depth-Aware Hybrid positioning. Blends\n"
+        "a wider depth-derived surface-normal estimate when it agrees\n"
+        "with the local normal, and weights motion by published flow\n"
+        "confidence. 0 preserves the original projection and motion.\n"
+        "Camera Movement Response remains the displacement sensitivity.\n"
+        ""; > = 0.0;
+
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Scales Motion-Anchored scene-flow compensation and the\n"
         "Depth-Aware Hybrid cursor parallax. Hybrid intersects the\n"
@@ -513,17 +521,16 @@ uniform float EFX_Dust_Mote_RadiusVar < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
         "differ in size from their neighbors.\n"
         ""; > = 0.2;
 uniform float EFX_Dust_Mote_OrganicClumping < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Organic Clumping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Groups nearby occupied cells into broad, irregular patches\n"
-        "instead of a uniformly speckled distribution. A low-frequency\n"
-        "3D field varies the local acceptance threshold; particle\n"
-        "placement remains stable in the volume. 0 preserves the\n"
-        "existing independent per-cell distribution.\n"
+        "Groups nearby occupied cells into broader, more coherent\n"
+        "three-dimensional patches. A low-frequency field modulates\n"
+        "cell occupancy and subtly varies particle radius within each\n"
+        "patch. 0 preserves the existing independent-cell layout.\n"
         ""; > = 0.0;
 uniform float EFX_Dust_Mote_ParticleSoftness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Particle Softness"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Softens the radial particle rim and blends textured alpha\n"
-        "coverage toward a gentler silhouette, reducing hard, grainy\n"
-        "specks without changing particle occupancy or density.\n"
-        "0 preserves the existing radial and sprite-alpha profile.\n"
+        "Blends the particle edge toward a smoother radial profile and\n"
+        "suppresses low-alpha atlas noise while preserving the sprite's\n"
+        "main silhouette. It reduces harsh, granular specks rather than\n"
+        "increasing their radius. 0 preserves the existing profile.\n"
         ""; > = 0.0;
 
 uniform float EFX_Dust_Mote_Extinction < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Extinction"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
@@ -1272,12 +1279,15 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     const float safeMoteSize = max(moteSize, 0.1);
     const float3 cell = floor(pos / safeMoteSize);
     const float3 localPos = frac(pos / safeMoteSize);
-    const float3 cellHash = EFX_VCore_Hash33(cell * 17.0);
+    const float3 hashPosition = cell * 17.0;
+    const float cellHashX = EFX_VCore_Hash31(
+        dot(hashPosition, float3(127.1, 311.7, 74.7)));
 
-    // Particle distribution is a property of the volume field, not of the
-    // currently displayed pixel's luminance. Keep the threshold stable while
-    // light response is evaluated separately in the march.
+    // Particle distribution is volume-stable, not screen-luminance driven.
+    // Resolve the occupancy channel first so empty cells avoid two sine hashes
+    // and all subsequent particle-morphology work.
     float effectiveThreshold = saturate(EFX_Dust_Mote_Threshold);
+    float clusterField = 0.5;
     // Low-frequency volume clustering biases entire neighborhoods toward
     // occupancy or clear air. At zero, retain the original independent-cell
     // threshold exactly and avoid the extra FBM evaluation.
@@ -1289,14 +1299,21 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
 #endif
     if (EFX_Dust_Mote_OrganicClumping > 0.0)
     {
-        const float clusterField = EFX_VCore_FBM(
+        clusterField = EFX_VCore_FBM(
             cell * 0.13 + float3(7.1, 19.7, 31.3));
         const float clusterBias = (0.5 - clusterField)
-                                * 0.34 * saturate(EFX_Dust_Mote_OrganicClumping);
+                                * 0.55 * saturate(EFX_Dust_Mote_OrganicClumping);
         effectiveThreshold = saturate(effectiveThreshold + clusterBias);
     }
-    [flatten] if (cellHash.x < effectiveThreshold)
+    [flatten] if (cellHashX < effectiveThreshold)
         return 0.0;
+
+    // Only accepted cells need the other two channels. The scalar X hash
+    // above is algebraically identical to Hash33's first channel.
+    const float3 cellHash = float3(
+        cellHashX,
+        EFX_VCore_Hash31(dot(hashPosition, float3(269.5, 183.3, 246.1))),
+        EFX_VCore_Hash31(dot(hashPosition, float3(113.5, 271.9, 124.6))));
 
     // Decorrelate morphology and sprite selection from lifecycle phase and
     // occupancy so neighboring cells do not share the same particle profile.
@@ -1383,8 +1400,12 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // Squaring the uniform hash biases the population toward finer grains,
     // while retaining occasional larger motes in the upper tail.
     const float sizeSample = shapeHash.z * shapeHash.z;
-    const float radiusBase = saturate(EFX_Dust_Mote_RadiusMin)
-                           + sizeSample * saturate(EFX_Dust_Mote_RadiusVar);
+    const float organicRadiusBias =
+        (clusterField - 0.5) * 0.10 * saturate(EFX_Dust_Mote_OrganicClumping);
+    const float radiusBase = saturate(
+        EFX_Dust_Mote_RadiusMin
+        + sizeSample * saturate(EFX_Dust_Mote_RadiusVar)
+        + organicRadiusBias);
     const float moteRadius = clamp(
         radiusBase * lerp(0.82, 1.18, shapeHash.y) * classRadiusScale,
         0.08, 0.48);
@@ -1460,10 +1481,13 @@ void EFX_Dust_CameraTangentPair(bool frameworkActive, float frameworkFov,
 float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                               bool hazeOnlyEstimate, float4 coarseHazeLayer,
                               bool useReducedHaze, float receiverDepth,
-                              out float4 hazeLayerOut)
+                              out float4 hazeLayerOut,
+                              out int debugModeOut, out int blendModeOut)
 {
     // Haze payload is neutral until an eligible coarse estimator publishes it.
     hazeLayerOut = float4(0.0, 0.0, 0.0, 1.0);
+    debugModeOut = 0;
+    blendModeOut = EFX_KERNEL_BLEND_MODE;
 
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
     float4 EFX_FW1 = EFX_Kernel_Texel(1);
@@ -1474,6 +1498,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         EFX_Dust_OverrideDepth, EFX_Dust_DepthLayer, EFX_Dust_DepthNear, EFX_Dust_DepthFar,
         EFX_Dust_DepthCull, EFX_Dust_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int   blendMode = EFX_Kernel_PickI(EFX_Dust_OverrideBlend, EFX_Dust_Blend,   EFX_FWActive, (int)EFX_FW2.x, EFX_KERNEL_BLEND_MODE);
+    debugModeOut = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    blendModeOut = blendMode;
     const float opacity   = EFX_Kernel_PickF(EFX_Dust_OverrideBlend, EFX_Dust_Opacity, EFX_FWActive,      EFX_FW2.y, EFX_KERNEL_OPACITY);
     const int   quality   = EFX_Kernel_Quality(EFX_Dust_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int   debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, EFX_FWActive, (int)EFX_FW2.a);
@@ -1654,7 +1680,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             || (moteEvalEnabled && EFX_Dust_Mote_CameraResponse > 0.0));
     float3 hybridMouseOffsetPerDepth = 0.0.xxx;
     if (hybridMouseNeeded)
-        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepth(tanV, tanH);
+        hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(
+            tanV, tanH, EFX_Dust_DepthAwareRefinement);
 
     const float timeSeconds = EFX_Dust_Timer * 0.001;
     const float atmosphericPerspective = saturate(EFX_Dust_AtmosphericPerspective);
@@ -1674,7 +1701,11 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         {
             const float4 motionSample = EFX_Motion_Sample(uv);
             motionValid = EFX_Motion_IsValid(motionSample);
-            motionUV = motionValid ? motionSample.rg : 0.0;
+            const float motionConfidenceWeight = lerp(
+                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motionSample)),
+                positionSpace == 3 ? saturate(EFX_Dust_DepthAwareRefinement) : 0.0);
+            motionUV = motionValid
+                ? motionSample.rg * motionConfidenceWeight : 0.0;
         }
     }
 
@@ -2002,8 +2033,14 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                     EFX_Dust_MoteSampler, float4(moteTexUV, 0.0, 0.0));
                 float spriteCoverage = saturate(moteSpriteSample.a);
                 if (EFX_Dust_Mote_ParticleSoftness > 0.0)
-                    spriteCoverage = lerp(spriteCoverage, sqrt(spriteCoverage),
-                        saturate(EFX_Dust_Mote_ParticleSoftness) * 0.5);
+                {
+                    // Compress low-alpha atlas texture so faint pixel-scale
+                    // fragments do not survive as isolated bright speckles.
+                    const float cleanSpriteCoverage = smoothstep(
+                        0.08, 0.92, spriteCoverage);
+                    spriteCoverage = lerp(spriteCoverage, cleanSpriteCoverage,
+                        saturate(EFX_Dust_Mote_ParticleSoftness));
+                }
                 moteD *= spriteCoverage;
                 stepMoteDebug = saturate(moteD);
             }
@@ -2438,7 +2475,8 @@ void EFX_Dust_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 samplePos = float4(sampleUV / ReShade::PixelSize, pos.zw);
     const float4 source = EFX_SampleColor(sampleUV);
     float4 hazeLayer;
-    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer);
+    int ignoredDebugMode, ignoredBlendMode;
+    EFX_Dust_CompositeCore(samplePos, sampleUV, source, true, float4(0.0, 0.0, 0.0, 1.0), false, guideOut.r, hazeLayer, ignoredDebugMode, ignoredBlendMode);
     hazeOut = hazeLayer;
 }
 
@@ -2469,44 +2507,37 @@ float4 EFX_Dust_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV
     float4 coarseHazeLayer = float4(0.0, 0.0, 0.0, 1.0);
     bool useReducedHaze = false;
     float receiverDepth = -1.0;
-    if (EFX_Dust_CoarseHazeAllowed())
+    const int resolution = EFX_Dust_ResolvedResolution();
+    if ((resolution == EFX_KERNEL_RESOLUTION_HALF
+         || resolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        && EFX_Dust_CoarseHazeAllowed())
     {
-        const int resolution = EFX_Dust_ResolvedResolution();
-        if (resolution == EFX_KERNEL_RESOLUTION_HALF
-            || resolution == EFX_KERNEL_RESOLUTION_QUARTER)
+        receiverDepth = EFX_SampleDepth(uv);
+        if (resolution == EFX_KERNEL_RESOLUTION_HALF)
         {
-            receiverDepth = EFX_SampleDepth(uv);
-            if (resolution == EFX_KERNEL_RESOLUTION_HALF)
-            {
-                const float2 coarseTexel = rcp(float2(
-                    (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
-                coarseHazeLayer = EFX_BilateralUpsampleRGBA(
-                    uv, receiverDepth, EFX_Dust_HalfHazeLayerPoint,
-                    EFX_Dust_HalfDepthGuidePoint, coarseTexel, 0.02);
-            }
-            else
-            {
-                const float2 coarseTexel = rcp(float2(
-                    (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
-                coarseHazeLayer = EFX_BilateralUpsampleRGBA(
-                    uv, receiverDepth, EFX_Dust_QuarterHazeLayerPoint,
-                    EFX_Dust_QuarterDepthGuidePoint, coarseTexel, 0.02);
-            }
-            useReducedHaze = coarseHazeLayer.a >= 0.0;
+            const float2 coarseTexel = rcp(float2(
+                (BUFFER_WIDTH + 1) / 2, (BUFFER_HEIGHT + 1) / 2));
+            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                uv, receiverDepth, EFX_Dust_HalfHazeLayerPoint,
+                EFX_Dust_HalfDepthGuidePoint, coarseTexel, 0.02);
         }
+        else
+        {
+            const float2 coarseTexel = rcp(float2(
+                (BUFFER_WIDTH + 3) / 4, (BUFFER_HEIGHT + 3) / 4));
+            coarseHazeLayer = EFX_BilateralUpsampleRGBA(
+                uv, receiverDepth, EFX_Dust_QuarterHazeLayerPoint,
+                EFX_Dust_QuarterDepthGuidePoint, coarseTexel, 0.02);
+        }
+        useReducedHaze = coarseHazeLayer.a >= 0.0;
     }
     float4 hazeLayer;
+    int debugMode = 0;
+    int blendMode = EFX_KERNEL_BLEND_MODE;
     const float4 finalEffect = EFX_Dust_CompositeCore(
         pos, uv, source, false, coarseHazeLayer, useReducedHaze,
-        receiverDepth, hazeLayer);
+        receiverDepth, hazeLayer, debugMode, blendMode);
     const float3 contribution = finalEffect.rgb - source.rgb;
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
-    const float4 fw2 = EFX_Kernel_Texel(2);
-    const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
-    const int blendMode = EFX_Kernel_PickI(
-        EFX_Dust_OverrideBlend, EFX_Dust_Blend, frameworkActive,
-        (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool localGrainActive = EFX_Dust_OverrideGrain && EFX_Dust_Grain > 0 && EFX_Dust_GrainAmount > 0.0;
     const bool localDDActive = EFX_Dust_OverrideDD && ((EFX_Dust_DebandMode > 0 && EFX_Dust_DebandStrength > 0.0) || (EFX_Dust_DitherMode > 0 && EFX_Dust_DitherStrength > 0.0));
     const bool localPostProcess = localGrainActive || localDDActive;
