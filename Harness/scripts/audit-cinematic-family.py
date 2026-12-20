@@ -1218,19 +1218,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
             fog_motion_start = code.find(
-                "if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable"
+                "if (motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount))"
             )
             fog_motion_body = braced_body(code, fog_motion_start) if fog_motion_start >= 0 else ""
             fog_usrr_start = code.find("void EFX_Fog_USRRResolvePS(")
             fog_usrr_body = braced_body(code, fog_usrr_start) if fog_usrr_start >= 0 else ""
             check(
                 bool(fog_motion_body)
+                and "const bool motionConsumerActive = cameraResponse > 0.0" in code
                 and renderer_specialized_branch(
                     code,
-                    "(positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity)",
+                    "motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount)",
                 )
-                and "[branch] if (EFX_Motion_Published(EFX_Fog_FrameCount))" in fog_motion_body
-                and fog_motion_body.find("EFX_Motion_Published") < fog_motion_body.find("EFX_Motion_Sample(uv)")
+                and fog_motion_body.find("EFX_Motion_Published") <= fog_motion_body.find("EFX_Motion_Sample(uv)")
                 and bool(fog_usrr_body)
                 and "motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);" in fog_usrr_body
                 and fog_usrr_body.find("motionPublished = EFX_Motion_Published")
@@ -1238,26 +1238,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     < fog_usrr_body.find("EFX_Motion_Sample(uv)"),
                 "Volumetric Fog must validate current-frame motion publication before fetching per-pixel vectors",
             )
-            fog_refinement = uniforms.get("EFX_Fog_DepthAwareRefinement")
+            fog_response = uniforms.get("EFX_Fog_CameraResponse")
             check(
-                fog_refinement is not None
-                and metadata_string(fog_refinement[0], "ui_label") == "Depth-Aware Refinement"
-                and metadata_number(fog_refinement[0], "ui_min") == 0.0
-                and metadata_number(fog_refinement[0], "ui_max") == 1.0
-                and fog_refinement[1] == "0.0"
+                fog_response is not None
+                and "EFX_Fog_DepthAwareRefinement" not in code
+                and "const float cameraResponse = saturate(EFX_Fog_CameraResponse);" in code
+                and "cameraResponse > 0.0 && spatialFieldActive" in code
                 and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in code
-                and "EFX_Fog_DepthAwareRefinement" in code
-                and "EFX_Motion_Confidence(motionSample)" in code
-                and "EFX_Fog_CameraResponse > 0.0" in code
-                and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", code) is not None
-                and code.find("EFX_Spatial_HybridMouseOffsetPerDepthRefined(")
-                    < code.find("float fogAmount = 0.0;"),
-                "Volumetric Fog must precompute one depth/normal-aware cursor displacement per receiver before density and lighting work",
+                and re.search(r"EFX_Spatial_HybridMouseOffsetPerDepthRefined\(\s*tanV,\s*tanH,\s*cameraResponse", code) is not None
+                and "EFX_Spatial_MotionAnchorOffsetWeighted(" in code
+                and "EFX_Spatial_ScreenCameraOffsetUV(" in code
+                and "Motion-Weighted" in code and "Receiver-Tangent" in code,
+                "Volumetric Fog must fold normal refinement into Camera Movement Response and implement all four positioning spaces",
             )
 
         if name == "VolumetricDust":
             dust_motion_start = code.find(
-                "[flatten] if ((positionSpace == 1 || positionSpace == 3) && (hazeEvalEnabled || moteEvalEnabled))"
+                "if (motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount))"
             )
             dust_motion_body = braced_body(code, dust_motion_start) if dust_motion_start >= 0 else ""
             dust_usrr_start = code.find("void EFX_Dust_USRRResolvePS(")
@@ -1271,8 +1268,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 bool(dust_motion_body)
-                and "[branch] if (EFX_Motion_Published(EFX_Dust_FrameCount))" in dust_motion_body
-                and dust_motion_body.find("EFX_Motion_Published") < dust_motion_body.find("EFX_Motion_Sample(uv)")
+                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in code
+                and renderer_specialized_branch(
+                    code,
+                    "motionConsumerActive && EFX_Motion_Published(EFX_Dust_FrameCount)",
+                )
+                and dust_motion_body.find("EFX_Motion_Published") <= dust_motion_body.find("EFX_Motion_Sample(uv)")
                 and bool(dust_usrr_body)
                 and "motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);" in dust_usrr_body
                 and dust_usrr_body.find("motionPublished = EFX_Motion_Published")
@@ -1406,7 +1407,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
-                "EFX_Dust_DepthAwareRefinement": ("Volumetric Dust", "Depth-Aware Refinement"),
             }
             for control_name, (category, label) in optional_controls.items():
                 declaration = uniforms.get(control_name)
@@ -1516,11 +1516,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             dust_march_body = braced_body(code, dust_march_start) if dust_march_start >= 0 else ""
             check(
                 bool(dust_march_body)
-                and "if (hazeEvalEnabled" in dust_march_body
-                and "moteEvalEnabled && positionSpace != 1 && positionSpace != 3" in dust_march_body
+                and "if (hazeEvalEnabled)" in dust_march_body
                 and "[branch] if (moteEvalEnabled)" in dust_march_body
+                and "hazeCameraResponse" in dust_march_body
+                and "moteCameraResponse" in dust_march_body
+                and "EFX_Spatial_ViewMouseOffset(" in dust_march_body
+                and "EFX_Spatial_MotionAnchorOffsetWeighted(" in dust_march_body
+                and "EFX_Spatial_ScreenCameraOffset(" in dust_march_body
+                and "positionSpace == 3" in dust_march_body
                 and dust_march_body.find("[branch] if (moteEvalEnabled)")
-                    < dust_march_body.find("motePos = (")
+                    < dust_march_body.find("motePos = positionSpace == 3")
                 and "moteNearSizeForBudget" in code
                 and "moteFarSizeForBudget" in code
                 and "moteNearSize, moteFarSize" in code
@@ -1528,15 +1533,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust must skip inactive-element ray-position reconstruction and hoist mote size controls outside the march",
             )
             check(
-                "const bool hybridMouseNeeded = positionSpace == 3" in code
+                "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in code
+                and "if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))" in code
+                and "EFX_Dust_DepthAwareRefinement" not in code
                 and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in code
-                and "EFX_Dust_DepthAwareRefinement" in code
-                and "EFX_Dust_Haze_CameraResponse > 0.0" in code
-                and "EFX_Dust_Mote_CameraResponse > 0.0" in code
-                and "EFX_Motion_Confidence(motionSample)" in code
-                and code.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
-                and code.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1,
-                "Volumetric Dust must share one response-gated cursor/depth/normal solve between both volume marches",
+                and code.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1
+                and code.count("EFX_Spatial_HybridMarchPosition(") == 2
+                and code.count("EFX_Spatial_ViewMouseOffset(") == 2
+                and code.count("EFX_Spatial_MotionAnchorOffsetWeighted(") == 2
+                and code.count("EFX_Spatial_ScreenCameraOffset(") == 2
+                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in code,
+                "Volumetric Dust must share one cursor/depth-normal fit and flow sample while Haze and Motes apply independent response in all four spaces",
             )
 
         if name == "VolumetricDust":
@@ -1939,7 +1946,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Spatial_HybridMouseOffsetPerDepth" in spatial_code
                 and "EFX_RT_NormalFromPositions(" in spatial_code
                 and 'source = "mousepoint"' in camera_projection_code,
-                f"{name}: Depth-Aware Hybrid must share ReShade mouse input and depth-derived normal reconstruction",
+                f"{name}: Receiver-Tangent must share ReShade mouse input and depth-derived normal reconstruction",
             )
             fov_source_control = uniforms.get(prefix + "FOVSource")
             fov_source_tooltip = (
