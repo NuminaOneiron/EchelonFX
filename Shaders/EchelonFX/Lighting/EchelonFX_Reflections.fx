@@ -3825,6 +3825,35 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
 
+    const float4 fw1 = EFX_Kernel_Texel(1);
+    const EFX_DepthState depthState = EFX_Kernel_DepthState(
+        EFX_SSR_OverrideDepth, EFX_SSR_DepthLayer, EFX_SSR_DepthNear,
+        EFX_SSR_DepthFar, EFX_SSR_DepthCull, EFX_SSR_DepthAvailable,
+        frameworkActive, fw0, fw1);
+    if (!depthState.usable)
+    {
+        EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_FULL, true,
+                             payloadOut, normalOut);
+        return;
+    }
+
+    const float receiverBoundary = EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation);
+    EFX_DepthState gateState = depthState;
+    gateState.baseline = min(depthState.baseline,
+                             receiverBoundary * SSR_BASELINE_MAX_FRACTION);
+    const float geoPresence = (receiverDepth > 1.0e-4
+        && receiverDepth < receiverBoundary) ? 1.0 : 0.0;
+    const float ssrUniformActive = (EFX_SSR_Strength > 0.0
+        && EFX_SSR_Intensity > 0.0) ? 1.0 : 0.0;
+    const float receiverDepthGate = EFX_Kernel_DepthGateD(
+        receiverDepth, gateState, geoPresence * ssrUniformActive);
+    if (receiverDepthGate < 0.999)
+    {
+        EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_FULL, true,
+                             payloadOut, normalOut);
+        return;
+    }
+
     const float2 dimensions = EFX_SSR_TraceDimensions(resolution);
     const float2 guideUV = EFX_ClampUV((floor(uv * dimensions) + 0.5) / dimensions);
     const float4 nearestGuide = (resolution == EFX_KERNEL_RESOLUTION_QUARTER)
@@ -3833,6 +3862,29 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float depthTolerance = max(receiverDepth * 0.02, 0.001);
     const bool mixedDepthFootprint = nearestGuide.a > max(depthTolerance * 2.0, 0.002);
     const bool representativeMismatch = abs(nearestGuide.r - receiverDepth) > depthTolerance;
+
+    bool motionDisocclusion = false;
+    if (EFX_SSR_UseMotionHistory
+        && (EFX_SSR_HistoryWeight > 0.0 || EFX_SSR_OklabTemporal > 0.0)
+        && EFX_Motion_Published(EFX_SSR_FrameCount))
+    {
+        const float2 representativeUV = EFX_ClampUV(
+            guideUV + nearestGuide.gb * ReShade::PixelSize);
+        const float4 receiverMotion = EFX_Motion_Sample(uv);
+        const float4 representativeMotion = EFX_Motion_Sample(representativeUV);
+        const float motionConfidenceThreshold = EFX_SSR_OverrideMotion
+            ? EFX_SSR_MotionConfidence : -1.0;
+        const bool receiverMotionValid = EFX_Motion_IsValid(receiverMotion)
+            && EFX_Motion_Confidence(receiverMotion) >= motionConfidenceThreshold;
+        const bool representativeMotionValid = EFX_Motion_IsValid(representativeMotion)
+            && EFX_Motion_Confidence(representativeMotion) >= motionConfidenceThreshold;
+        const float motionDivergencePixels = length(
+            (receiverMotion.rg - representativeMotion.rg)
+            * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        motionDisocclusion = (receiverMotionValid != representativeMotionValid)
+            || (receiverMotionValid && representativeMotionValid
+                && motionDivergencePixels > 1.0);
+    }
 
     // The full-resolution geometry-edge verdict remains authoritative. Any
     // attenuated boundary is re-evaluated rather than smearing across it.
@@ -3849,7 +3901,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             uv, receiverNormal, tanV, tanH, nearRatio, diffRatio) < 0.999;
     }
 
-    if (mixedDepthFootprint || representativeMismatch || geometryEdge)
+    if (mixedDepthFootprint || representativeMismatch || geometryEdge || motionDisocclusion)
     {
         EFX_SSR_EstimateCore(uv, EFX_KERNEL_RESOLUTION_FULL, true,
                              payloadOut, normalOut);
