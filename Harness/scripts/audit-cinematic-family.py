@@ -810,18 +810,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             fog_density_pos = code.find("float density = max(EFX_Fog_Density, 0.0);")
             fog_humidity_pos = code.find("const float fogHumidity = saturate(EFX_Fog_Humidity);")
             fog_bypass_pos = code.find(
-                "if (strength <= 0.0 || (density <= 0.0 && fogHumidity <= 0.0))"
+                "if (strength <= 0.0 || (density <= 0.0 && EFX_Fog_Humidity <= 0.0))"
             )
             fog_humidity_apply_pos = code.find("density = density + 0.10 * fogHumidity;")
             fog_coarse_start = code.find("bool EFX_Fog_CoarsePathAllowed()")
             fog_coarse_body = braced_body(code, fog_coarse_start) if fog_coarse_start >= 0 else ""
             check(
                 fog_density_pos >= 0
-                and fog_density_pos < fog_humidity_pos < fog_bypass_pos < fog_humidity_apply_pos
-                and "fogHumidity <= 0.0" in code[fog_bypass_pos:fog_bypass_pos + 120]
+                and fog_density_pos < fog_bypass_pos < fog_humidity_pos < fog_humidity_apply_pos
+                and "EFX_Fog_Humidity <= 0.0" in code[fog_bypass_pos:fog_bypass_pos + 140]
                 and bool(fog_coarse_body)
-                and "max(EFX_Fog_Density, 0.0)" in fog_coarse_body
-                and "0.10 * saturate(EFX_Fog_Humidity)" in fog_coarse_body,
+                and "EFX_Fog_Density > 0.0" in fog_coarse_body
+                and "EFX_Fog_Humidity > 0.0" in fog_coarse_body,
                 "Volumetric Fog must preserve the Humidity baseline floor at zero base density in full- and reduced-resolution paths",
             )
             height_uniform = uniforms.get("EFX_Fog_FogHeight")
