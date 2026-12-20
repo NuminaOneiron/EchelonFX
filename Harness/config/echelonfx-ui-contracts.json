@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "18c6c1f91e946465e0fa62a2a42752ab620c3279",
+  "sourceRevision": "f99030461c08f04edffa9de5ee602c31f597b0cc",
   "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
   "effects": {
     "Core/EchelonFX_Framework.fx": {
@@ -593,6 +593,7 @@
         "Reflections": [
           "Implementation",
           "Quality",
+          "Resolution",
           "Strength",
           "Intensity"
         ]
@@ -602,6 +603,7 @@
           "primary": [
             "Implementation",
             "Quality",
+            "Resolution",
             "Strength",
             "Intensity"
           ],

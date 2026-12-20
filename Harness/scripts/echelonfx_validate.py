@@ -1739,6 +1739,8 @@ def validate(root: Path) -> dict[str, Any]:
     reflection_doc = effect_catalog_doc.split("## EchelonFX_Reflections", 1)[-1]
     check(all(name in reflection_actual and "### " + name in reflection_doc for name in reflection_headers),
           "EFFECT_CATALOG.md Reflections subgroup headings must match all six live source subgroup labels")
+    check("`EFX_SSR_Resolution`" in reflection_doc and "Trace Resolution" in reflection_doc,
+          "EFFECT_CATALOG.md must document the independent Reflections trace-resolution control")
 
     reflection_items = [
         "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
@@ -1750,10 +1752,20 @@ def validate(root: Path) -> dict[str, Any]:
           {0: 2, 1: 3, 2: 0, 3: 1, 4: 4, 5: 5},
           "Reflections ranked UI choices must map to the intended stable internal estimator identifiers")
 
+    check(selector_items(reflection_source, "EFX_SSR_Resolution") == ["Full", "Half", "Quarter", "Global"]
+          and re.search(r'ui_label\s*=\s*"Resolution"', reflection_source) is not None
+          and re.search(r"uniform\s+int\s+EFX_SSR_Resolution\b[\s\S]*?>\s*=\s*0\s*;", reflection_source) is not None
+          and "int EFX_SSR_ResolveTraceResolution(bool frameworkActive)" in reflection_source
+          and "return EFX_Kernel_Resolution(EFX_SSR_Resolution, frameworkActive, frameworkResolution);" in reflection_source
+          and "pass SSREstimateHalf" in reflection_source
+          and "pass SSREstimateQuarter" in reflection_source,
+          "Reflections Trace Resolution must expose Full/Half/Quarter/Global, default to Full, resolve through Framework Resolution, and schedule both coarse estimate stages")
     check(selector_items(reflection_source, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
           and re.search(r'ui_label\s*=\s*"Filter Resolution"', reflection_source) is not None
-          and re.search(r"uniform\s+int\s+EFX_SSR_RoughResolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None,
-          "Reflections Filter Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+          and re.search(r"uniform\s+int\s+EFX_SSR_RoughResolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None
+          and "int EFX_SSR_ResolveRoughResolution(bool frameworkActive)" in reflection_source
+          and "return EFX_Kernel_Resolution(EFX_SSR_RoughResolution,frameworkActive,frameworkResolution);" in reflection_source,
+          "Reflections Filter Resolution must remain an independent Full/Half/Quarter/Global selector defaulting to Framework Global")
     check("EFX_SSR_RoughFilterHalfPS" in reflection_source and "EFX_SSR_RoughFilterQuarterPS" in reflection_source
           and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
           "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
@@ -3307,6 +3319,9 @@ def validate(root: Path) -> dict[str, Any]:
         "EchelonFX_VolumetricDust",
         "EchelonFX_VolumetricFog",
     ]
+    check(resolution_policy.get("traceResolutionSelectors") == {"EchelonFX_Reflections": "EFX_SSR_Resolution"}
+          and resolution_contract.get("traceResolutionSelectors") == resolution_policy.get("traceResolutionSelectors"),
+          "resource policy and effect catalog must register Reflections trace resolution independently from post-trace filter resolution")
     check(resolution_policy.get("modes") == ["Full", "Half", "Quarter"]
           and resolution_policy.get("frameworkSelector") == "EFX_Framework_Resolution"
           and resolution_policy.get("frameworkControl") == "EchelonFX_FrameworkControls texel 8.y"
@@ -3329,6 +3344,7 @@ def validate(root: Path) -> dict[str, Any]:
           and "fixed in texture declarations" in resolution_examples.get("notes", ""),
           "resource policy and catalog must agree on effect-local multi-resolution examples and the fixed-target ReShade FX constraint")
     check(resolution_contract.get("localSelectors", {}).get("EchelonFX_Reflections") == "EFX_SSR_RoughResolution"
+          and resolution_contract.get("traceResolutionSelectors", {}).get("EchelonFX_Reflections") == "EFX_SSR_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VirtualLights") == "EFX_VL_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricDust") == "EFX_Dust_Resolution"
           and resolution_contract.get("localSelectors", {}).get("EchelonFX_VolumetricFog") == "EFX_Fog_Resolution"
@@ -4156,8 +4172,8 @@ def validate(root: Path) -> dict[str, Any]:
                 "Reflections : Fresnel & Composite Response",
             ]
             reflection_map = dict(reflection_sections)
-            check(reflection_primary == ["Implementation", "Quality", "Strength", "Intensity"],
-                  f"{eid}: the primary controls must be Implementation -> Quality -> Strength -> Intensity, all directly in the parent group")
+            check(reflection_primary == ["Implementation", "Quality", "Resolution", "Strength", "Intensity"],
+                  f"{eid}: the primary controls must be Implementation -> Quality -> Resolution -> Strength -> Intensity, all directly in the parent group")
             check([title for title, _controls in reflection_sections] == reflection_titles,
                   f"{eid}: Reflections subgroup order must be Camera Projection -> Surface Eligibility & Source -> Ray Tracing -> Surface Reconstruction & Filtering -> Hit Confidence & Edge Validation -> Fresnel & Composite Response")
             check(reflection_map.get("Reflections : Surface Eligibility & Source") == [
@@ -5551,16 +5567,17 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: catalog metadata must not require the AO-built Hi-Z pyramid for Reflections")
 
             # ---- Reflections selector and subgroup-order contracts ----
-            # Primary group sequence: Implementation -> Quality -> Strength ->
-            # Intensity, then the general settings directly in the group and the
-            # implementation-specific machinery under the radio sub-headers.
-            primary_order = ["EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Strength", "EFX_SSR_Intensity"]
+            # Primary group sequence: Implementation -> Quality -> Resolution ->
+            # Strength -> Intensity. Resolution selects the ray-sample grid;
+            # Filter Resolution remains in the reconstruction subgroup.
+            primary_order = ["EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Resolution", "EFX_SSR_Strength", "EFX_SSR_Intensity"]
             primary_positions = [_uniform_decl_pos(src, "int", primary_order[0]),
                                  _uniform_decl_pos(src, "int", primary_order[1]),
-                                 _uniform_decl_pos(src, "float", primary_order[2]),
-                                 _uniform_decl_pos(src, "float", primary_order[3])]
+                                 _uniform_decl_pos(src, "int", primary_order[2]),
+                                 _uniform_decl_pos(src, "float", primary_order[3]),
+                                 _uniform_decl_pos(src, "float", primary_order[4])]
             check(all(p >= 0 for p in primary_positions) and primary_positions == sorted(primary_positions),
-                  f"{eid}: the Reflections group must open with the primary sequence Implementation -> Quality -> Strength -> Intensity")
+                  f"{eid}: the Reflections group must open with the primary sequence Implementation -> Quality -> Resolution -> Strength -> Intensity")
             # Reflections UI contract: projection, ray geometry, surface
             # reconstruction, hit validation, source conditioning and Fresnel
             # response are intentionally separate subgroups.

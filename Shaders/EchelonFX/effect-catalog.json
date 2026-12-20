@@ -712,7 +712,7 @@
         "EchelonFX_Reflections": "EFX_SSR_RoughResolution"
       },
       "default": "Framework Full; effect-local Global; Global resolves to Full when Framework is inactive",
-      "contract": "Only explicitly opted-in estimate/source/filter passes run on fixed-size reduced targets. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections keeps ray tracing, Hi-Z, receiver normals, reflected-hit UV metadata, temporal reprojection and persistent histories full resolution; its optional rough-reflection spatial-filter output alone can be reduced and reconstructed with depth/range/normal guidance. Unsupported footprints fall back to the original full-resolution path. A missing or inactive Framework resolves Global to Full.",
+      "contract": "Only explicitly opted-in estimate/source/filter passes run on fixed-size reduced targets. AO, diffuse GI, physical Fog scattering/transmittance, Dust Haze scattering/transmittance and Virtual Lights radial shaft-source integration reconstruct into full-resolution handoffs before receiver-sensitive resolve, histories, USRR and compositing. Reflections exposes two independent reduced-resolution paths: EFX_SSR_Resolution controls the ray-sample grid and reconstructs into a full-resolution estimate, with depth/normal/edge/motion fallbacks; EFX_SSR_RoughResolution controls only the post-trace rough-reflection spatial filter. Hi-Z, persistent histories, USRR and final compositing remain full resolution. Unsupported footprints fall back to the corresponding full-resolution trace or filter. A missing or inactive Framework resolves Global to Full.",
       "nonGoals": [
         "does not resize the game backbuffer",
         "does not implement hardware VRS or MRS",
@@ -721,6 +721,9 @@
       "deferredConsumers": {
         "EchelonFX_DepthOfField": "Already has dedicated half-resolution near/far layers and edge-aware reconstruction; retain its independently tuned path.",
         "EchelonFX_AdaptiveLens": "Already uses multiple fixed scales for flare, anamorphic, shaft and dirt intermediates; retain those independent scales."
+      },
+      "traceResolutionSelectors": {
+        "EchelonFX_Reflections": "EFX_SSR_Resolution"
       }
     }
   },
@@ -1740,7 +1743,13 @@
         "EFX_SSR_HalfRoughGuide",
         "EFX_SSR_HalfRoughRadiance",
         "EFX_SSR_QuarterRoughGuide",
-        "EFX_SSR_QuarterRoughRadiance"
+        "EFX_SSR_QuarterRoughRadiance",
+        "EFX_SSR_HalfTemporal",
+        "EFX_SSR_HalfHitNormals",
+        "EFX_SSR_HalfDepthGuide",
+        "EFX_SSR_QuarterTemporal",
+        "EFX_SSR_QuarterHitNormals",
+        "EFX_SSR_QuarterDepthGuide"
       ],
       "assetTextures": [],
       "adaptiveSampling": {
@@ -1783,7 +1792,7 @@
         ],
         "cameraModel": "Explicit Camera Field Of View slider (all implementations reconstruct view space from the vertical FoV and the RESHADE_DEPTH_LINEARIZATION_FAR_PLANE depth range via the shared perspective projection helpers)",
         "reachMapping": "Ray Length is a per-implementation reach SCALE, not a shared ray length: 0.02 (the shipped default) reproduces each reference's own default reach exactly, so no core inherits another's reach law. Stochastic SSR: min(9 * scale * depth, 1 - depth), the stochastic lineage RAY_LENGTH_SCALE form. Adaptive Thickness SSR: 4.0 * scale, the adaptive-thickness lineage SSR_MAX_DIST form, unclamped exactly as its reference (the in-loop screen break is the only frustum bound). Linear Trace SSR: the perspective step size RayStepSize * (z * 2) with RayStepSize = the Ray Length neutral constant * scale (the slider applies exactly once, the same constant x scale law every core uses). Exponential Trace SSR: the exponential-stride lineage metric step (0.2 + 0.05*jitter*amount) * sqrt(depth) * grazing scaled by the reach scale and converted once to normalized depth. Glossy Blend SSR: the glossy-blend lineage metric step (1 + noise) * z * 0.01 scaled by the reach scale and converted once. Hi-Z Conservative SSR: the reference's screen-diagonal march cap sqrt(W^2 + H^2) scaled by the reach scale (the DDA's own snapped strides govern the sampling).",
-        "notes": "Six implementations behind one shared settings contract, each a line-by-line port of its reference march: Stochastic SSR (the stochastic lineage: jittered mirror march, two-band dynamic thickness, bisection refinement, mirror reflectivity), Adaptive Thickness SSR (the adaptive-thickness lineage: K = 1/z UV march, unclamped SSR_MAX_DIST span, grazing-compensated adaptive thickness, joint UV/K bisection, dielectric reflectivity 0.5 through the composite Schlick), Linear Trace SSR (the linear-trace lineage: constant linear mirror march, stride-consistent band, first hit wins, Quality/Ultra add a crossing bisection), Exponential Trace SSR (the exponential-stride lineage: Bayer-fused exponential stride, loop-reset refinement, the reference's graze fade 1 - NdotV and distance fade saturate(1 - d/0.8)), Glossy Blend SSR (the glossy-blend lineage: mirror/hemisphere roughness blend from three decorrelated channels, un-renormalized lerp direction, exponential stride with the tier's own RayInc), Hi-Z Conservative SSR (the conservative-DDA lineage: a complete rewrite in the reference's own pixel-scaled world - y-down, far-plane z, FOV-corrected to exact metric view space - with the RTF thickness/roughness prepass feeding the verbatim three-window hit test, the thin-surface pre-gate, before-behind restoration, the roughness promotion, the unconditional still-going fallback, the normal-disagreement gate and the reference's additive merging coefficients - a standalone direct-depth DDA that reads the depth buffer directly and needs no Hi-Z pyramid). The shared march contract (EFX_SSR_TraceSetup / EFX_SSR_TraceResult), the shared hit fetch (full-resolution by default; the roughness cone LOD is the only mip path, opt-in), the conservation composite (lerp(src, spec/c, c) with c = saturate(peak(spec)) - a miss or a dark hit can never darken the receiver), and the coverage-weighted spatial filter are common to all six. The mirror-only lineages (Adaptive Thickness, Linear Trace, Exponential, Conservative DDA) compensate the suite's shared 0.1 Roughness default so every shipped default is its reference's own pure mirror.",
+        "notes": "Six implementations behind one shared settings contract, each a line-by-line port of its reference march: Stochastic SSR (the stochastic lineage: jittered mirror march, two-band dynamic thickness, bisection refinement, mirror reflectivity), Adaptive Thickness SSR (the adaptive-thickness lineage: K = 1/z UV march, unclamped SSR_MAX_DIST span, grazing-compensated adaptive thickness, joint UV/K bisection, dielectric reflectivity 0.5 through the composite Schlick), Linear Trace SSR (the linear-trace lineage: constant linear mirror march, stride-consistent band, first hit wins, Quality/Ultra add a crossing bisection), Exponential Trace SSR (the exponential-stride lineage: Bayer-fused exponential stride, loop-reset refinement, the reference's graze fade 1 - NdotV and distance fade saturate(1 - d/0.8)), Glossy Blend SSR (the glossy-blend lineage: mirror/hemisphere roughness blend from three decorrelated channels, un-renormalized lerp direction, exponential stride with the tier's own RayInc), Hi-Z Conservative SSR (the conservative-DDA lineage: a complete rewrite in the reference's own pixel-scaled world - y-down, far-plane z, FOV-corrected to exact metric view space - with the RTF thickness/roughness prepass feeding the verbatim three-window hit test, the thin-surface pre-gate, before-behind restoration, the roughness promotion, the unconditional still-going fallback, the normal-disagreement gate and the reference's additive merging coefficients - a standalone direct-depth DDA that reads the depth buffer directly and needs no Hi-Z pyramid). The shared march contract (EFX_SSR_TraceSetup / EFX_SSR_TraceResult), the shared hit fetch (full-resolution by default; the roughness cone LOD is the only mip path, opt-in), the conservation composite (lerp(src, spec/c, c) with c = saturate(peak(spec)) - a miss or a dark hit can never darken the receiver), and the coverage-weighted spatial filter are common to all six. The mirror-only lineages (Adaptive Thickness, Linear Trace, Exponential, Conservative DDA) compensate the suite's shared 0.1 Roughness default so every shipped default is its reference's own pure mirror. The ray-sample grid is independently selected by EFX_SSR_Resolution (Full default; optional Half/Quarter nearest-depth representatives). The full-resolution estimate reconstructs the coarse payload with depth/normal guidance and falls back to a full trace for mixed-depth, edge, motion-disocclusion or unsupported receivers.",
         "temporal": {
           "implementation": "Temporal accumulation for all six reflection implementations (estimate, contribution layer and history store)",
           "base": "the selected implementation's current-frame march estimate",
@@ -1796,7 +1805,7 @@
         "constants": "The march constants are declared in one reference constant register at the top of the effect, one block per implementation, each entry carrying the reference's own shipped default behind a generic implementation prefix (SSR_STOCHASTIC_* / SSR_ADAPTIVE_* / SSR_LINEAR_* / SSR_EXPONENTIAL_* / SSR_GLOSSY_* / SSR_CONSERVATIVE_*). No constant is shared between implementations that merely happen to use the same number; the only cross-implementation constants are the receiver cutoff, the depth fade start, the tail feathering, the dielectric F0, the mirror-validation epsilon and the Ray Length neutral. Every march body therefore reads as the reference line it was ported from.",
         "sharedDerivedSettings": "Four settings exist because one reference owns each and every implementation benefits: Reflection Exponent (the exponential-stride / glossy-blend lineages; the composite's Schlick power, default 5), Override Base Reflectivity + Base Reflectivity (F0) (replaces the per-implementation reference F0 on demand), Filter Radius (the exponential-stride lineage filter size; scales the shared spatial filter and disables it at 0) and Geometry Edge Masking (the adaptive-thickness lineage edge-mask threshold; silhouette fade resolved once per pixel from two neighbour trace normals and folded into the published region, zero-cost at its 0 default). All four are neutral at their shipped defaults, so the reference-faithful output is unchanged."
       },
-      "notes": "Six screen-space reflection traversals are available: Linear, Exponential, Stochastic, Adaptive Thickness, Glossy Blend and Hi-Z Conservative. Each retains its own reach, hit validation and tier-specific march/refinement ladder. Temporal accumulation uses fresh Framework motion publication and depth-rejected history validation. The seven-pass technique runs the conservative RTF prepass, estimate, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite and persistent reservoir store. Hi-Z Conservative is a direct-depth DDA and does not consume AO's min-depth pyramid. Reflections require visible scene depth and color, so geometry outside or hidden from the current frame cannot appear. Local post-process overrides are limited to reflection contribution; override-off paths inherit Framework full-screen processing. Optional Half/Quarter resolution applies only to the post-trace rough-reflection spatial filter. Ray marching, sharp reflection detail, receiver normals, reflected-hit UV metadata, the six-level Hi-Z pyramid, temporal reprojection and all persistent histories remain full resolution. Coarse filtered radiance is premultiplied by trace region/confidence coverage, reconstructed with depth-range and receiver-normal agreement, and unpremultiplied only when valid support exists; otherwise the original full-resolution filter runs.",
+      "notes": "Six screen-space reflection traversals are available: Linear, Exponential, Stochastic, Adaptive Thickness, Glossy Blend and Hi-Z Conservative. Each retains its own reach, hit validation and tier-specific march/refinement ladder. EFX_SSR_Resolution independently selects the ray-sample grid (Full by default; optional Half/Quarter nearest-depth representatives are reconstructed into the full-resolution estimate handoff, with invalid or discontinuous receivers re-traced at Full). EFX_SSR_RoughResolution independently selects only post-trace rough-reflection spatial filtering. Temporal accumulation uses fresh Framework motion publication and depth-rejected history validation. The 18-pass technique runs the conservative RTF prepass, five Hi-Z reductions, half and quarter trace estimates, full-resolution reconstruction, half and quarter rough-filter paths, contribution-layer capture, shared reflection-history publication, reservoir resolve, composite, persistent reservoir store and reflected-hit history publication. Hi-Z Conservative is a direct-depth DDA and does not consume AO's min-depth pyramid. Reflections require visible scene depth and color, so geometry outside or hidden from the current frame cannot appear. Local post-process overrides are limited to reflection contribution; override-off paths inherit Framework full-screen processing. Both resolution controls are fixed-target selectors: the trace selector affects ray-sample estimates, the filter selector affects rough-reflection filtering, and final reconstructed payloads, histories, USRR and compositing remain full resolution. Coarse trace and filter paths use depth/range/normal support, motion/edge validation where applicable, and full-resolution fallbacks.",
       "sharedDerivedSettings": "",
       "resolution": {
         "control": "EFX_SSR_RoughResolution",
@@ -1809,17 +1818,39 @@
         "default": "Global",
         "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
         "dimensions": "ceil division; minimum dimension 1",
-        "scaledComponent": "post-trace rough-reflection spatial filtering only",
+        "scaledComponent": "post-trace rough-reflection spatial filtering only; independent of the ray-sample grid selected by EFX_SSR_Resolution",
         "reconstruction": "Depth-range and receiver-normal-aware reconstruction of premultiplied radiance/coverage",
         "fallback": "Original full-resolution spatial filter when coarse depth/normal/coverage support is insufficient",
         "remainsFullResolution": [
-          "all six reflection ray-tracing implementations and per-pixel trace budgets",
-          "receiver normals and reflected-hit UV metadata",
-          "full-resolution six-level Hi-Z and conservative thickness/roughness prepass",
-          "trace confidence, source-space hit validation and temporal reprojection",
+          "the selected ray-sample grid is controlled independently by EFX_SSR_Resolution",
+          "full-resolution reconstructed estimate and receiver/hit metadata handoff",
+          "six-level Hi-Z hierarchy and conservative thickness/roughness prepass",
           "persistent reflection and hit histories, USRR and final compositing"
         ],
-        "label": "Filter Resolution"
+        "label": "Filter Resolution",
+        "independentSelector": "EFX_SSR_Resolution"
+      },
+      "traceResolution": {
+        "control": "EFX_SSR_Resolution",
+        "label": "Resolution",
+        "options": [
+          "Full",
+          "Half",
+          "Quarter",
+          "Global"
+        ],
+        "default": "Full",
+        "frameworkControl": "EFX_Framework_Resolution",
+        "frameworkControlTexel": "EchelonFX_FrameworkControls texel 8.y",
+        "scaledComponent": "ray-sample estimator grid; nearest-depth representative per 2x2 or 4x4 footprint",
+        "reconstruction": "Depth/range/normal-guided reconstruction of radiance and receiver/hit metadata into the existing full-resolution estimate handoff",
+        "fallback": "Full-resolution tracing when depth, receiver normal, mixed-depth footprint, geometry edge, motion disocclusion or coarse support is invalid",
+        "remainsFullResolution": [
+          "full-resolution reconstructed estimate and receiver/hit metadata handoff",
+          "six-level Hi-Z hierarchy and conservative thickness/roughness prepass",
+          "persistent reflection and hit histories, USRR and final compositing"
+        ],
+        "labelDescription": "Controls the ray-sample grid independently from the post-trace Filter Resolution selector."
       }
     },
     {

@@ -92,6 +92,7 @@ EFFECTS = {
             "SSRStoreHitHistoryMeta",
         ],
         "selectors": {
+            "EFX_SSR_Resolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_SSR_RoughResolution": ["Full", "Half", "Quarter", "Global"],
             "EFX_SSR_Implementation": [
                 "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
