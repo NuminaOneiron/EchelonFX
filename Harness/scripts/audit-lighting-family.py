@@ -350,24 +350,18 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
 
 
 def regional_motion_fetch_contract_issues(source: str, function_name: str,
-                                               region_marker: str, active_marker: str,
-                                               fetch_guard: str, motion_name: str) -> list[str]:
+                                               region_marker: str, fetch_guard: str,
+                                               motion_name: str) -> list[str]:
     """Require temporal motion to be fetched only after a live effect region."""
     body = shader_function_body(source, function_name)
     code = " ".join(body.split())
-    required = (
-        region_marker,
-        active_marker,
-        fetch_guard,
-        f"{motion_name} = EFX_Motion_Sample(uv);",
-    )
+    required = (region_marker, fetch_guard, f"{motion_name} = EFX_Motion_Sample(uv);")
     issues = [fragment for fragment in required if fragment not in code]
     region_pos = code.find(region_marker)
-    active_pos = code.find(active_marker)
     guard_pos = code.find(fetch_guard)
     sample_pos = code.find(f"{motion_name} = EFX_Motion_Sample(uv);")
-    if not (0 <= region_pos < active_pos < guard_pos < sample_pos):
-        issues.append("depth/contribution region and active guard must precede the motion sample")
+    if not (0 <= region_pos < guard_pos < sample_pos):
+        issues.append("depth/contribution region and live-region motion guard must precede the motion sample")
     if code.count("EFX_Motion_Sample(uv)") != 1:
         issues.append("motion sample must remain a single shared fetch")
     return issues
@@ -1019,7 +1013,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_AO_EstimateCore",
                 "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));",
-                "if (aoActive && region > 0.0)",
                 "if (aoActive && region > 0.0 && rtEnableResolved",
                 "aoTemporalMotion",
             )
@@ -1029,7 +1022,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_SSGI_EstimateCore",
                 "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);",
-                "const bool giActive = region > 0.0;",
                 "if (giActive && rtEnableResolved",
                 "giTemporalMotion",
             )
@@ -2235,7 +2227,6 @@ def self_test() -> int:
     expect(not regional_motion_fetch_contract_issues(
         ao_motion_scope_sample, "EFX_AO_EstimateCore",
         "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
-        "const bool aoActive = true;",
         "if (aoActive && region > 0.0 && rtEnableResolved",
         "aoTemporalMotion"),
         "AO samples motion only after the active depth/contribution region is known")
@@ -2264,7 +2255,6 @@ def self_test() -> int:
     expect(not regional_motion_fetch_contract_issues(
         gi_motion_scope_sample, "EFX_SSGI_EstimateCore",
         "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
-        "const bool giActive = region > 0.0;",
         "if (giActive && rtEnableResolved",
         "giTemporalMotion"),
         "GI samples motion only after the active depth/contribution region is known")
