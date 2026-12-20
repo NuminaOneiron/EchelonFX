@@ -347,12 +347,12 @@ uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "R
         "has no effect on the image.\n"
         ""; > = 0;
 
-uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
+uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Depth + Normal)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Compensated)\0"; ui_tooltip =
         "View Space scales the roughness cone by projected hit distance.\n"
-        "Receiver-Tangent contracts the cone along the receiver normal.\n"
-        "Screen Space uses a fixed display footprint. Motion-Weighted\n"
-        "uses the view-space cone and attenuates history by flow\n"
-        "confidence and speed. Camera Movement Response controls\n"
+        "Receiver-Tangent contracts the cone along the depth-derived\n"
+        "receiver normal. Screen Space uses a fixed display footprint.\n"
+        "Motion-Weighted uses the View-Space cone and attenuates history\n"
+        "by flow confidence and speed. Camera Movement Response controls\n"
         "reprojection in every space; 0 uses only the current trace."; > = 0;
 
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =

@@ -252,14 +252,15 @@ uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Am
         "the response of motion-reprojected ray-traced history.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
-        "View Space uses a receiver-depth-scaled camera-relative radius.\n"
-        "Receiver-Tangent projects the disc onto the receiver plane.\n"
-        "Screen Space keeps the spatial radius fixed in display UV\n"
-        "units while allowing validated motion-reprojected RT history.\n"
-        "Motion-Weighted uses the view-space footprint and scales temporal\n"
-        "history by flow confidence and motion speed. All modes support\n"
-        "Camera Movement Response; 0 skips motion-history sampling.\n"
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Depth + Normal)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Compensated)\0"; ui_tooltip =
+        "View Space uses a depth-proportional camera-relative footprint.\n"
+        "Receiver-Tangent projects taps onto the depth-derived receiver\n"
+        "plane. Screen Space keeps the footprint fixed in display UV\n"
+        "while allowing validated motion-reprojected RT history.\n"
+        "Motion-Weighted uses the View-Space footprint and scales history\n"
+        "by flow confidence and speed. Camera Movement Response controls\n"
+        "history in every space; 0 skips motion sampling. Deterministic AO\n"
+        "is current-frame only and does not use temporal reprojection.\n"
         ""; > = 0;
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Framework inherits the shared vertical FOV, independent\n"

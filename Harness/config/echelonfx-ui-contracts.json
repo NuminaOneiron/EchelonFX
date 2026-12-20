@@ -195,7 +195,7 @@
             {
               "title": "Ambient Occlusion : Camera Projection",
               "controls": [
-                "Sampling Footprint",
+                "Positioning Space",
                 "Camera Field of View Source",
                 "Camera Field of View",
                 "Field of View Axis",
@@ -397,7 +397,7 @@
             {
               "title": "Global Illumination : Camera Projection",
               "controls": [
-                "Sampling Footprint",
+                "Positioning Space",
                 "Camera Field of View Source",
                 "Camera Field of View",
                 "Field of View Axis",
@@ -611,7 +611,7 @@
             {
               "title": "Reflections : Camera Projection",
               "controls": [
-                "Sampling Footprint",
+                "Positioning Space",
                 "Camera Field of View Source",
                 "Camera Field of View",
                 "Field of View Axis",

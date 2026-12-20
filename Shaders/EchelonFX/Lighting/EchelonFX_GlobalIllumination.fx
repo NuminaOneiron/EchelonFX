@@ -252,14 +252,14 @@ uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "resolve the gather's sampling footprint and the camera\n"
         "projection shared by the deterministic and ray-traced\n"
         "estimators."; > = 0;
-uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
+uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Depth + Normal)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Compensated)\0"; ui_tooltip =
         "View Space uses a depth-proportional camera-relative gather.\n"
-        "Receiver-Tangent projects the disc onto the receiver plane.\n"
-        "Screen Space keeps the footprint fixed in display UV units,\n"
-        "with optional motion-reprojected history. Motion-Weighted uses\n"
-        "the view-space footprint and weights history by flow confidence\n"
+        "Receiver-Tangent projects taps onto the depth-derived receiver\n"
+        "plane. Screen Space keeps the spatial footprint fixed in display\n"
+        "UV while allowing validated temporal reprojection. Motion-Weighted\n"
+        "uses the View-Space footprint and weights history by flow confidence\n"
         "and speed. Camera Movement Response applies in every space; 0\n"
-        "skips motion sampling and keeps the current-frame estimate."; > = 0;
+        "skips motion sampling and uses the current-frame estimate."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
