@@ -1337,6 +1337,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_Kernel_Texel(8)" in dust_resolution_body,
                 "Volumetric Dust explicit Full/Half/Quarter resolution must resolve before any Framework control fetch",
             )
+            half_estimate = braced_body(code, code.find("void EFX_Dust_EstimateHalfPS("))
+            quarter_estimate = braced_body(code, code.find("void EFX_Dust_EstimateQuarterPS("))
+            check(
+                "EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF" in half_estimate
+                and half_estimate.find("return;") < half_estimate.find("EFX_Dust_CoarseHazeAllowed()")
+                and "EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER" in quarter_estimate
+                and quarter_estimate.find("return;") < quarter_estimate.find("EFX_Dust_CoarseHazeAllowed()"),
+                "Volumetric Dust unused Half/Quarter estimator targets must exit before per-pixel Framework/depth eligibility reads",
+            )
             dust_owner_start = code.find("float4 EFX_Dust_USRRLayerPS(")
             dust_owner_body = braced_body(code, dust_owner_start) if dust_owner_start >= 0 else ""
             check(

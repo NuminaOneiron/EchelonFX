@@ -2483,8 +2483,16 @@ void EFX_Dust_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                               out float4 guideOut : SV_Target0,
                               out float4 hazeOut : SV_Target1)
 {
-    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF
-        || !EFX_Dust_CoarseHazeAllowed())
+    // Resolution is a draw-uniform. Return before evaluating coarse eligibility
+    // so the unused Half estimator does not read Framework/depth controls
+    // across its entire target while Full or Quarter is selected.
+    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        hazeOut = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    if (!EFX_Dust_CoarseHazeAllowed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
         hazeOut = float4(0.0, 0.0, 0.0, 1.0);
@@ -2504,8 +2512,14 @@ void EFX_Dust_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                 out float4 guideOut : SV_Target0,
                                 out float4 hazeOut : SV_Target1)
 {
-    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER
-        || !EFX_Dust_CoarseHazeAllowed())
+    // As above, keep the unused Quarter target on a cheap uniform mismatch path.
+    if (EFX_Dust_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        hazeOut = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    if (!EFX_Dust_CoarseHazeAllowed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
         hazeOut = float4(0.0, 0.0, 0.0, 1.0);
