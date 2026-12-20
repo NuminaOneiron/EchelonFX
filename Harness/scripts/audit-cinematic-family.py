@@ -1176,6 +1176,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_Dust_Haze_SmokeBillows > 0.0",
                 "EFX_Dust_Mote_OrganicClumping > 0.0",
                 "EFX_Dust_Mote_LifecycleEnable",
+                "EFX_Dust_Mote_Wander > 0.0",
             )
             check(
                 all(renderer_specialized_branch(code, condition)

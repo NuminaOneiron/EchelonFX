@@ -1323,7 +1323,13 @@ float EFX_Dust_MoteDensity(float3 pos, float moteSize,
     // randomized per frame, so paused/static frames do not gain shimmer.
     float3 moteCenter = cellHash;
     const float wanderAmp = max(EFX_Dust_Mote_Wander, 0.0) * safeMoteSize * 0.5;
-    if (wanderAmp > 0.0)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Wander is uniform; avoid per-mote trigonometry when disabled.
+    [branch]
+#endif
+    if (EFX_Dust_Mote_Wander > 0.0)
     {
         const float wt = timeSeconds * max(EFX_Dust_Mote_WanderSpeed, 0.0);
         const float3 phase = cellHash * 6.2831853;
