@@ -1064,6 +1064,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and fog_density_pos < fog_bypass_pos < fog_humidity_pos < fog_humidity_apply_pos
                 and "EFX_Fog_Humidity <= 0.0" in code[fog_bypass_pos:fog_bypass_pos + 140]
                 and bool(fog_coarse_body)
+                and "const bool localGrainActive = EFX_Fog_OverrideGrain" in fog_coarse_body
+                and "EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0" in fog_coarse_body
+                and "const bool localDDActive = EFX_Fog_OverrideDD" in fog_coarse_body
+                and "EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0" in fog_coarse_body
+                and "EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0" in fog_coarse_body
+                and "&& !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD" not in fog_coarse_body
                 and "EFX_Fog_Density > 0.0" in fog_coarse_body
                 and "EFX_Fog_Humidity > 0.0" in fog_coarse_body,
                 "Volumetric Fog must preserve the Humidity baseline floor at zero base density in full- and reduced-resolution paths",

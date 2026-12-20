@@ -1822,10 +1822,16 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
 // ---------------------------------------------------------------------------
 int EFX_Fog_ResolvedResolution()
 {
+    // Explicit Full/Half/Quarter selections are local and do not need any
+    // Framework control-texture reads. Only Global resolves the shared tier.
+    if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)
+        return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);
+
     const float4 fw0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
-    const float4 fw8 = EFX_Kernel_Texel(8);
-    return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, (int)fw8.y);
+    const int frameworkResolution = frameworkActive
+        ? (int)EFX_Kernel_Texel(8).y : EFX_KERNEL_RESOLUTION_FULL;
+    return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);
 }
 bool EFX_Fog_CoarsePathAllowed()
 {
@@ -1835,8 +1841,17 @@ bool EFX_Fog_CoarsePathAllowed()
     const int debugMode = EFX_Kernel_Debug(EFX_Fog_Debug, frameworkActive, (int)fw2.a);
     const int blendMode = EFX_Kernel_PickI(EFX_Fog_OverrideBlend, EFX_Fog_Blend,
                                             frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+    // A selected override should block coarse estimation only when its
+    // local stage would actually add work and change the final pixels.
+    // Neutral override configurations remain eligible for the bit-identical
+    // reduced-resolution fog path.
+    const bool localGrainActive = EFX_Fog_OverrideGrain
+        && EFX_Fog_Grain > 0 && EFX_Fog_GrainAmount > 0.0;
+    const bool localDDActive = EFX_Fog_OverrideDD
+        && ((EFX_Fog_DebandMode > 0 && EFX_Fog_DebandStrength > 0.0)
+            || (EFX_Fog_DitherMode > 0 && EFX_Fog_DitherStrength > 0.0));
     return debugMode == 0 && blendMode == 0
-        && !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD
+        && !localGrainActive && !localDDActive
         && EFX_Fog_Strength > 0.0
         && (EFX_Fog_Density > 0.0 || EFX_Fog_Humidity > 0.0);
 }
