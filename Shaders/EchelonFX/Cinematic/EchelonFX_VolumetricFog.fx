@@ -1093,7 +1093,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float2 noiseLateral = 0.0;
     bool motionValid = false;
     float2 motionUV = 0.0;
-    [flatten] if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
+    if ((positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity))
     {
         // Publication is frame-wide, so reject stale data before fetching
         // the per-pixel vector from the motion texture.
@@ -1153,6 +1158,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // in View Space, the motion-compensated lateral domain in Motion-Anchored,
     // the display-keyed phase in Screen Space). The Wind Direction control
     // system.
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
     if (EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0)
     {
         const float motionStrength = saturate(EFX_Fog_WindStrength);
@@ -1168,6 +1178,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
                           t * 0.7 + noiseLateral.y * 5.0);
         // Turbulence layer: domain-warp through decorrelated noise octaves
         // (swirling dispersion - fog curls instead of uniform breathing).
+#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        [branch]
+#endif
         if ((EFX_Fog_WindBehavior == 1 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindTurbulence > 0.0)
         {
             float2 warp = float2(EFX_Fog_NoiseField(p * 0.53 + 4.7), EFX_Fog_NoiseField(p * 0.53 + 9.3));
@@ -1177,6 +1192,11 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // Gust layer: periodic temporal density pulses (traveling fronts
         // through the depth-anchored phase).
         float gustMod = 1.0;
+#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        [branch]
+#endif
         if ((EFX_Fog_WindBehavior == 2 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindGusts > 0.0)
         {
             const float gustPhase = t * 3.14159 - noisePhaseBase * 0.5;
@@ -1205,7 +1225,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
 
     // Organic boundary irregularity: per-pixel noise modulates
     // fogStart/fogEnd to create wavy, uneven, dynamic edges.
-    [flatten] if (EFX_Fog_BoundaryIrregularity)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
+    if (EFX_Fog_BoundaryIrregularity)
     {
         // The boundary noise phase under the Positioning Space selection:
         // View Space keys it on the scene depth (the boundary stays fixed to

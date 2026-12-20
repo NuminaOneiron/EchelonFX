@@ -256,6 +256,16 @@ def braced_body(source: str, start: int) -> str:
     return ""
 
 
+def renderer_specialized_branch(source: str, condition: str) -> bool:
+    """Require D3D9 flattening and a modern coherent branch for one uniform predicate."""
+    pattern = re.compile(
+        r"#if\s+__RENDERER__\s*==\s*0x9000\s*"
+        r"\[flatten\]\s*#else\s*\[branch\]\s*#endif\s*"
+        r"if\s*\(" + re.escape(condition) + r"\s*\)"
+    )
+    return pattern.search(source) is not None
+
+
 def parse_uniforms(source: str) -> dict[str, tuple[str, str]]:
     """Read uniforms with defaults without crossing declaration boundaries.
 
@@ -849,6 +859,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
         if name == "VolumetricFog":
+            fog_uniform_branch_conditions = (
+                "(positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity)",
+                "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0",
+                "(EFX_Fog_WindBehavior == 1 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindTurbulence > 0.0",
+                "(EFX_Fog_WindBehavior == 2 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindGusts > 0.0",
+                "EFX_Fog_BoundaryIrregularity",
+            )
+            check(
+                all(renderer_specialized_branch(code, condition)
+                    for condition in fog_uniform_branch_conditions),
+                "Volumetric Fog must use coherent modern branches to bypass unused motion, wind, turbulence, gust and boundary-noise work while retaining D3D9 flattening",
+            )
             fog_density_pos = code.find("float density = max(EFX_Fog_Density, 0.0);")
             fog_humidity_pos = code.find("const float fogHumidity = saturate(EFX_Fog_Humidity);")
             fog_bypass_pos = code.find(
@@ -2596,6 +2618,21 @@ def self_test() -> int:
         return 1
     if comment_hygiene_issues("// bounded loops limit code expansion.") != []:
         print("self-test failed: comment hygiene false positive", file=sys.stderr)
+        return 1
+    branch_sample = """#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        [branch]
+#endif
+        if (FEATURE_ENABLE)
+        {
+            value = Evaluate();
+        }"""
+    if not renderer_specialized_branch(branch_sample, "FEATURE_ENABLE"):
+        print("self-test failed: renderer-specialized uniform branch contract", file=sys.stderr)
+        return 1
+    if renderer_specialized_branch(branch_sample.replace("[branch]", "[flatten]"), "FEATURE_ENABLE"):
+        print("self-test failed: renderer-specialized branch must reject flattened modern path", file=sys.stderr)
         return 1
     uniforms = parse_uniforms(example)
     if set(uniforms) != {"Mode"}:
