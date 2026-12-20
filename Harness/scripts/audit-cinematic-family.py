@@ -518,6 +518,13 @@ def fog_height_mask_reference(height: float, screen_y: float, boundary_offset: f
     return t * t * (3.0 - 2.0 * t)
 
 
+def fog_density_reference(density: float, humidity: float) -> float:
+    """CPU reference for the Fog Density + Humidity baseline-floor contract."""
+    base_density = max(float(density), 0.0)
+    humidity_floor = min(max(float(humidity), 0.0), 1.0) * 0.10
+    return base_density + humidity_floor
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     base = root / "Shaders" / "EchelonFX"
     checks = 0
@@ -800,6 +807,23 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
 
         if name == "VolumetricFog":
+            fog_density_pos = code.find("float density = max(EFX_Fog_Density, 0.0);")
+            fog_humidity_pos = code.find("const float fogHumidity = saturate(EFX_Fog_Humidity);")
+            fog_bypass_pos = code.find(
+                "if (strength <= 0.0 || (density <= 0.0 && fogHumidity <= 0.0))"
+            )
+            fog_humidity_apply_pos = code.find("density = density + 0.10 * fogHumidity;")
+            fog_coarse_start = code.find("bool EFX_Fog_CoarsePathAllowed()")
+            fog_coarse_body = braced_body(code, fog_coarse_start) if fog_coarse_start >= 0 else ""
+            check(
+                fog_density_pos >= 0
+                and fog_density_pos < fog_humidity_pos < fog_bypass_pos < fog_humidity_apply_pos
+                and "fogHumidity <= 0.0" in code[fog_bypass_pos:fog_bypass_pos + 120]
+                and bool(fog_coarse_body)
+                and "max(EFX_Fog_Density, 0.0)" in fog_coarse_body
+                and "0.10 * saturate(EFX_Fog_Humidity)" in fog_coarse_body,
+                "Volumetric Fog must preserve the Humidity baseline floor at zero base density in full- and reduced-resolution paths",
+            )
             height_uniform = uniforms.get("EFX_Fog_FogHeight")
             fog_height_pos = code.find("uniform float EFX_Fog_FogHeight")
             fog_curve_pos = code.find("uniform float EFX_Fog_FogCurve")
@@ -2597,6 +2621,21 @@ def self_test() -> int:
         return 1
     if not fog_height_mask_reference(0.5, 0.25, 0.1) < fog_height_mask_reference(0.5, 0.25, -0.1):
         print("self-test failed: Fog Height boundary noise must move the fade extent coherently", file=sys.stderr)
+        return 1
+
+    # Humidity is an additive density floor, so zero base density remains
+    # active when humidity is nonzero; the all-zero state stays neutral.
+    if fog_density_reference(0.0, 0.0) != 0.0:
+        print("self-test failed: zero Fog Density and Humidity must remain neutral", file=sys.stderr)
+        return 1
+    if abs(fog_density_reference(0.0, 1.0) - 0.1) > 1.0e-12:
+        print("self-test failed: Fog Humidity must contribute its baseline floor at zero density", file=sys.stderr)
+        return 1
+    if fog_density_reference(1.25, 0.0) != 1.25:
+        print("self-test failed: zero Fog Humidity must preserve the base density", file=sys.stderr)
+        return 1
+    if abs(fog_density_reference(-0.5, 1.0) - 0.1) > 1.0e-12:
+        print("self-test failed: clamped negative base density must still allow the humidity floor", file=sys.stderr)
         return 1
 
     print("Cinematic audit self-test: PASS")

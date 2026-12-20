@@ -991,21 +991,22 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     float fogStart = EFX_Fog_FogStart;
     float fogEnd = EFX_Fog_FogEnd;
     float density = max(EFX_Fog_Density, 0.0);
+    const float fogHumidity = saturate(EFX_Fog_Humidity);
     float fogCurve = max(EFX_Fog_FogCurve, 0.05);
-    // Neutral bypass: zero strength or zero density produces exactly the
-    // source frame - skip every fog computation, sample and animation. The
+    // Neutral bypass: zero strength, or zero base density with no humidity,
+    // produces exactly the source frame - skip every fog computation, sample and animation. The
     // region factor is 0 (the gate is documented to return saturate(0)=0 in
     // every depth configuration), so the depth fetch and band-mask
     // the gate would perform on its way to multiplying by 0 are skipped as
     // well (the shared stage and debug compositor still run, matching every
     // integrating effect's neutral-state contract).
-    // Early-Bypass: present — Strength <= 0 (or Density <= 0) skips the depth
-    // fetch, the scene-brightness gate, every fog density model branch, the
+    // Early-Bypass: present — Strength <= 0 or (Density <= 0 AND Humidity <= 0)
+    // skips the depth fetch, scene-brightness gate, every fog density model branch, the
     // atmospheric motion block, the band-mask depth gate computation and the
     // composite-masked contribution math (bit-identical fast path to the
     // source; debug 6-9 keep their zero diagnostic readout through the
     // exemption). The strength-zero gate is uniform-coherent (per draw).
-    if (strength <= 0.0 || density <= 0.0)
+    if (strength <= 0.0 || (density <= 0.0 && fogHumidity <= 0.0))
     {
         // The own-diagnostic views 6-9 bypass the composite entirely and
         // return their (zero) diagnostic signal directly: the fog
@@ -1231,7 +1232,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     }
 
     // Humidity: a baseline haze floor plus a softened density curve.
-    const float fogHumidity = saturate(EFX_Fog_Humidity);
+    // The resolved value is hoisted above the neutral bypass so it can keep
+    // the effect active when base Fog Density is zero.
     if (fogHumidity > 0.0)
     {
         density = density + 0.10 * fogHumidity;
@@ -1769,7 +1771,8 @@ bool EFX_Fog_CoarsePathAllowed()
                                             frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     return debugMode == 0 && blendMode == 0
         && !EFX_Fog_OverrideGrain && !EFX_Fog_OverrideDD
-        && EFX_Fog_Strength > 0.0 && EFX_Fog_Density > 0.0;
+        && EFX_Fog_Strength > 0.0
+        && (max(EFX_Fog_Density, 0.0) + 0.10 * saturate(EFX_Fog_Humidity)) > 0.0;
 }
 float4 EFX_Fog_BuildDepthGuideHalf(float4 pos, float2 uv)
 {
