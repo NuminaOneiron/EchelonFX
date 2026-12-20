@@ -1094,7 +1094,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
         if name == "VolumetricFog":
             fog_uniform_branch_conditions = (
-                "(positionSpace == 1 || positionSpace == 3) && ((EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0) || EFX_Fog_BoundaryIrregularity)",
+                "motionConsumerActive && EFX_Motion_Published(EFX_Fog_FrameCount)",
                 "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0",
                 "(EFX_Fog_WindBehavior == 1 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindTurbulence > 0.0",
                 "(EFX_Fog_WindBehavior == 2 || EFX_Fog_WindBehavior == 3) && EFX_Fog_WindGusts > 0.0",

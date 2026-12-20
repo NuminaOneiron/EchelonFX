@@ -2428,16 +2428,30 @@ def self_test() -> int:
 
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {
-            if (space == 3 && response > 0.0)
-                hybridMouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, refinement);
-            const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;
-            const float2 weightedMotionUV = motion.rg * lerp(
-                1.0, smoothstep(0.15, 0.90, EFX_Motion_Confidence(motion)),
-                saturate(refinement));
-            const float2 acc = EFX_Spatial_IntegrateHybridAnchor(
-                old.xy, weightedMotionUV, motionTrusted, response,
-                anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH);
-            return float4(acc, 0.0, 1.0);
+            if (!EFX_VL_Enable || !enabled || response <= 0.0)
+                return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
+            const bool anchorHistoryFresh = true;
+            const float3 mouseOffsetPerDepth =
+                EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, response);
+            const float2 accumulatedOffset = anchorHistoryFresh ? old.xy : 0.0.xx;
+            if (space == 0) {
+                acc = EFX_Spatial_IntegrateHybridAnchor(accumulatedOffset,
+                    0.0.xx, false, response, anchorUV, anchorDepth,
+                    mouseOffsetPerDepth, tanV, tanH);
+            } else if (space == 1) {
+                const float motionWeight = EFX_CameraProjection_MotionWeightedFactor(
+                    confidence, EFX_Motion_VelocityPixels(motion));
+                acc = EFX_Spatial_IntegrateMotionAnchor(
+                    accumulatedOffset, motion.rg * motionWeight, motionTrusted, response);
+            } else if (space == 2) {
+                acc = EFX_Spatial_IntegrateScreenAnchor(
+                    accumulatedOffset, motion.rg, motionTrusted, confidence, response);
+            } else {
+                acc = EFX_Spatial_IntegrateHybridAnchor(accumulatedOffset,
+                    motion.rg, motionTrusted, response, anchorUV, anchorDepth,
+                    mouseOffsetPerDepth, tanV, tanH);
+            }
+            return float4(acc, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
         }
     '''
     expect(not hybrid_anchor_contract_issues(hybrid_anchor_sample),

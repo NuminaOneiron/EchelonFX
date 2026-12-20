@@ -3955,7 +3955,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "Motion-Weighted (Flow-Compensated)" in src
                 and "Receiver-Tangent (Depth + Normal)" in src
                 and "normal reconstructed from ReShade depth" in fog_position_tooltip_flat
-                and "0 bypasses mouse and motion sampling" in fog_position_tooltip_flat
+                and "0 bypasses mouse, depth-neighborhood and motion sampling" in fog_position_tooltip_flat
                 and len(fog_position_tooltip.splitlines()) <= 16
                 and all(len(line) <= 76 for line in fog_position_tooltip.splitlines()),
                 f"{eid}: Positioning Space must document all four modes, depth-derived normals and zero-response bypass",
@@ -5470,7 +5470,7 @@ def validate(root: Path) -> dict[str, Any]:
             ]
             check(all(value and len(value.splitlines()) <= 6 for value in position_space_tooltips)
                   and len(set(position_space_tooltips)) == 1
-                  and "not true 3D" in position_space_tooltips[0],
+                  and "not a world-space camera transform" in position_space_tooltips[0],
                   f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the depth-derived receiver normal and screen-space limitation")
             region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
