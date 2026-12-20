@@ -88,6 +88,9 @@ texture EFX_AL_SpriteTex < source = "EchelonFX/EFX_LensSpriteSet.png"; > { Width
 // unpooled across frames. Its 1x1 R16F current-frame metric is pooled scratch:
 // it is rewritten before the composite reads it, so no temporal state is lost.
 texture EFX_AL_MotionPreviousTex < pooled = false; > { Width = BUFFER_WIDTH / 8; Height = BUFFER_HEIGHT / 8; Format = RG16F; };
+// A frame/epoch stamp invalidates luminance history when the full Adaptive
+// Lens technique is disabled and its history pass stops executing.
+texture EFX_AL_MotionMetaTex < pooled = false; > { Width = 1; Height = 1; Format = RGBA32F; };
 texture EFX_AL_MotionMetricTex < pooled = true; >   { Width = 1; Height = 1; Format = R16F; };
 
 sampler EFX_AL_AlInSampler   { Texture = EFX_AL_AlInTex; AddressU = Clamp; AddressV = Clamp; };
@@ -115,6 +118,7 @@ sampler EFX_AL_ShaftHistorySampler { Texture = EFX_AL_ShaftHistoryTex; AddressU 
 sampler EFX_AL_ShaftHistoryMetaSampler { Texture = EFX_AL_ShaftHistoryMetaTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
 sampler EFX_AL_SpriteSampler { Texture = EFX_AL_SpriteTex; MinFilter = Linear; MagFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 sampler EFX_AL_MotionPreviousSampler { Texture = EFX_AL_MotionPreviousTex; AddressU = Clamp; AddressV = Clamp; };
+sampler EFX_AL_MotionMetaSampler { Texture = EFX_AL_MotionMetaTex; AddressU = Clamp; AddressV = Clamp; MinFilter = POINT; MagFilter = POINT; };
 sampler EFX_AL_MotionMetricSampler   { Texture = EFX_AL_MotionMetricTex;   AddressU = Clamp; AddressV = Clamp; };
 
 // Exact reciprocal texel dimensions for the integer-sized 1/16-resolution
@@ -3390,6 +3394,19 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         || EFX_AL_VignetteStrength <= 0.0 || EFX_AL_FrameCount <= 1)
         return;
 
+    // Reject stored luminance and response unless the history pass ran on the
+    // immediately preceding frame. This prevents a stale motion spike after
+    // the complete Adaptive Lens technique has been disabled and re-enabled.
+    const float4 historyMeta = tex2Dlod(
+        EFX_AL_MotionMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
+    const int previousFrame = EFX_PreviousFrameIndex(EFX_AL_FrameCount);
+    const bool historyFresh =
+        historyMeta.z > 0.5
+        && abs(historyMeta.x - EFX_FrameTag(previousFrame)) < 0.25
+        && abs(historyMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
+    if (!historyFresh)
+        return;
+
     float motionSum = 0.0;
     float motionPeak = 0.0;
     // Keep the 9x16 reduction rolled: each of its 144 cells performs two
@@ -3424,10 +3441,17 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
     responseOut = lerp(previousMotion, rawMotion, saturate(blend));
 }
 
-void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD, out float2 previousOut : SV_Target)
+void EFX_AL_MotionHistoryPS(float4 vpos : SV_Position, float2 texcoord : TEXCOORD,
+                            out float2 previousOut : SV_Target0,
+                            out float4 metaOut : SV_Target1)
 {
     previousOut = float2(EFX_Luma(EFX_SampleColor(texcoord).rgb),
                          tex2D(EFX_AL_MotionMetricSampler, float2(0.5, 0.5)).r);
+    metaOut = float4(
+        EFX_FrameTag(EFX_AL_FrameCount),
+        EFX_FrameEpoch(EFX_AL_FrameCount),
+        EFX_AL_FrameCount > 0 ? 1.0 : 0.0,
+        0.0);
 }
 
 // ===========================================================================
@@ -4565,7 +4589,13 @@ technique EchelonFX_AdaptiveLens <
     // The history pass runs every frame (even when the animation is disabled)
     // so re-enabling motion response never compares against stale imagery.
     pass VignetteMotionResponse { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionResponsePS; RenderTarget = EFX_AL_MotionMetricTex; }
-    pass VignetteMotionHistory  { VertexShader = PostProcessVS; PixelShader = EFX_AL_MotionHistoryPS;  RenderTarget = EFX_AL_MotionPreviousTex; }
+    pass VignetteMotionHistory
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = EFX_AL_MotionHistoryPS;
+        RenderTarget0 = EFX_AL_MotionPreviousTex;
+        RenderTarget1 = EFX_AL_MotionMetaTex;
+    }
 
     // The composite.
     pass AdaptiveLens { VertexShader = PostProcessVS; PixelShader = EFX_AL_Pixel; }

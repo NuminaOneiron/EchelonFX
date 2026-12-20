@@ -3495,6 +3495,20 @@ def validate(root: Path) -> dict[str, Any]:
             "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
         }
         if eid == "EchelonFX_AdaptiveLens":
+            motion_response_body = _function_body_text(src, "EFX_AL_MotionResponsePS") or ""
+            motion_history_body = _function_body_text(src, "EFX_AL_MotionHistoryPS") or ""
+            check(
+                "EFX_AL_MotionMetaSampler" in motion_response_body
+                and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
+                and "historyMeta.z > 0.5" in motion_response_body
+                and "EFX_FrameTag(previousFrame)" in motion_response_body
+                and "EFX_FrameEpoch(previousFrame)" in motion_response_body
+                and "out float4 metaOut : SV_Target1" in motion_history_body
+                and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
+                and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
+                and "RenderTarget1 = EFX_AL_MotionMetaTex" in src,
+                f"{eid}: vignette history must reject stale luminance after technique reactivation using frame/epoch metadata",
+            )
             # A disabled lens has no active contribution region. Its output
             # must remain the Framework-processed source; local DD is applied
             # only by the active lens composite through the scoped wrapper.

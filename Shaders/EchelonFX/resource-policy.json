@@ -1526,7 +1526,7 @@
           "pooled": false,
           "firstPass": 39,
           "lastPass": 40,
-          "purpose": "Vignette motion-response history (1/8 res RG16F: R = last frame's motion metric, G = the frame before's): persistent cross-frame state the motion detector compares against - the VignetteMotionHistory pass writes it after VignetteMotionResponse reads it. Unpooled: deliberately reused across frames."
+          "purpose": "Vignette motion-response history (1/8 res RG16F: R stores previous-frame scene luminance per texel; G stores the preceding frame's filtered motion response). The detector compares R against current luminance and reads the center G value for temporal adaptation. A separate 1x1 frame/epoch metadata target validates freshness after technique reactivation. Unpooled cross-frame state."
         },
         {
           "name": "EFX_AL_MotionMetricTex",
@@ -1580,6 +1580,17 @@
           "firstPass": 33,
           "lastPass": 38,
           "purpose": "Persistent one-texel previous frame tag, epoch, source confidence and validity."
+        },
+        {
+          "name": "EFX_AL_MotionMetaTex",
+          "dimensionType": "fixed2d",
+          "width": 1,
+          "height": 1,
+          "format": "RGBA32F",
+          "pooled": false,
+          "firstPass": 39,
+          "lastPass": 40,
+          "purpose": "Persistent 1x1 frame/epoch stamp for the vignette motion detector. VignetteMotionResponse reads and validates the previous frame's tag/epoch; VignetteMotionHistory refreshes it alongside the 1/8-resolution luminance/response history. Invalidates history when the full Adaptive Lens technique stops dispatching."
         }
       ],
       "qualityProfiles": {
@@ -1737,7 +1748,7 @@
         }
       ],
       "qualitySelector": true,
-      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas contains sixteen 480x270 cells in one 1920x1080 RGBA8 texture. Light shafts resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads; no extra textures or passes are allocated. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
+      "notes": "Pass pipeline: the anamorphic chain (source -> streak -> cross-section, half res) -> the AL bright pass + 12x (H,V) diffusion (1/16 res) -> the ChapmanSource prepass -> the flare-field pass + the two-pass 21-tap-equivalent Gaussian (11 bilinear reads per axis, half res) -> the full-res composite. The 4x4 EFX_LensSpriteSet.png atlas contains sixteen 480x270 cells in one 1920x1080 RGBA8 texture. Light shafts resolve at half resolution with motion/depth temporal accumulation and depth-aware upsampling; current/next fields are pooled and history/metadata persist. Highlights use four axial depth samples at Performance/Balanced and add four diagonal Scharr samples at Quality/Ultra. Optional thickness, softening and secondary-edge probes remain uniform-gated. Compatible zero-spread Virtual Lights configurations share one per-pixel edge cache with Adaptive Sampling. Optional surface response reconstructs view normals from the same axial samples. Adaptive Lens temporal edge confidence reuses the existing half-resolution current-buffer alpha and four neighbor reads, requiring no additional edge-history texture or pass. The vignette motion detector keeps its 1/8-resolution luminance/response history plus one persistent 1x1 frame/epoch stamp, written in the existing history pass. Edge-kernel pixel scale follows the consumer grid: Adaptive Lens uses two full-resolution depth texels for its half-resolution shaft resolve; Virtual Lights uses one. Global follows Framework Quality; when Framework is inactive, Global falls back to Balanced."
     },
     {
       "id": "EchelonFX_DepthOfField",

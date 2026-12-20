@@ -56,6 +56,7 @@ RESOURCE_LIFETIMES: dict[str, dict[str, tuple[int, int]]] = {
         "EFX_AL_ShaftHistoryTex": (36, 41),
         "EFX_AL_ShaftHistoryMetaTex": (33, 38),
         "EFX_AL_MotionPreviousTex": (39, 40),
+        "EFX_AL_MotionMetaTex": (39, 40),
         "EFX_AL_MotionMetricTex": (39, 41),
     },
     "EchelonFX_VolumetricFog": {
@@ -1628,6 +1629,34 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
 
 
         if name == "AdaptiveLens":
+            motion_response_index = pass_names.index("VignetteMotionResponse") if "VignetteMotionResponse" in pass_names else -1
+            motion_history_index = pass_names.index("VignetteMotionHistory") if "VignetteMotionHistory" in pass_names else -1
+            motion_response_start = code.find("void EFX_AL_MotionResponsePS(")
+            motion_response_body = braced_body(code, motion_response_start) if motion_response_start >= 0 else ""
+            motion_history_start = code.find("void EFX_AL_MotionHistoryPS(")
+            motion_history_body = braced_body(code, motion_history_start) if motion_history_start >= 0 else ""
+            check(
+                motion_response_index >= 0 and motion_history_index > motion_response_index
+                and bool(motion_response_body) and bool(motion_history_body)
+                and "EFX_AL_MotionMetaSampler" in motion_response_body
+                and "EFX_PreviousFrameIndex(EFX_AL_FrameCount)" in motion_response_body
+                and "EFX_FrameTag(previousFrame)" in motion_response_body
+                and "EFX_FrameEpoch(previousFrame)" in motion_response_body
+                and "if (!historyFresh)" in motion_response_body
+                and "out float2 previousOut : SV_Target0" in motion_history_body
+                and "out float4 metaOut : SV_Target1" in motion_history_body
+                and "EFX_FrameTag(EFX_AL_FrameCount)" in motion_history_body
+                and "EFX_FrameEpoch(EFX_AL_FrameCount)" in motion_history_body
+                and "RenderTarget0 = EFX_AL_MotionPreviousTex" in code
+                and "RenderTarget1 = EFX_AL_MotionMetaTex" in code,
+                "Adaptive Lens vignette motion history must validate previous-frame tag/epoch and refresh both targets in one pass",
+            )
+            check(
+                RESOURCE_LIFETIMES["EchelonFX_AdaptiveLens"].get("EFX_AL_MotionMetaTex")
+                    == (motion_response_index, motion_history_index),
+                "Adaptive Lens motion metadata lifetime must span previous-frame read and current-frame write",
+            )
+
             shaft_track_index = pass_names.index("ShaftTrack") if "ShaftTrack" in pass_names else -1
             shaft_meta_index = pass_names.index("ShaftHistoryMeta") if "ShaftHistoryMeta" in pass_names else -1
             shaft_track_start = code.find("void EFX_AL_ShaftTrackPS(")
@@ -1657,6 +1686,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             persistent = {
                 "EFX_AL_ShaftPivotHistTex", "EFX_AL_ShaftHistoryTex",
                 "EFX_AL_ShaftHistoryMetaTex", "EFX_AL_MotionPreviousTex",
+                "EFX_AL_MotionMetaTex",
             }
             by_name = {
                 item.get("name"): item
