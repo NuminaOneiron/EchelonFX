@@ -878,15 +878,21 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     check(valid, f"Volumetric Dust: {uniform_name} must be neutral, zero-default and in its Lighting subgroup")
             dust_coarse_start = code.find("bool EFX_Dust_CoarseHazeAllowed()")
             dust_coarse_body = braced_body(code, dust_coarse_start) if dust_coarse_start >= 0 else ""
+            dust_core_start = code.find("float4 EFX_Dust_CompositeCore(")
+            dust_core_body = braced_body(code, dust_core_start) if dust_core_start >= 0 else ""
+            dust_layer_start = code.find("float4 EFX_Dust_USRRLayerPS(")
+            dust_layer_body = braced_body(code, dust_layer_start) if dust_layer_start >= 0 else ""
+            coarse_replace_pos = dust_core_body.find("if (useReducedHaze)")
+            grain_pos = dust_core_body.find("EFX_Kernel_FilmGrainDelta(")
+            dd_pos = dust_core_body.find("EFX_Kernel_DebandDitherScoped(")
             check(
-                bool(dust_coarse_body)
-                and "const bool localGrainActive = EFX_Dust_OverrideGrain" in dust_coarse_body
-                and "EFX_Dust_Grain > 0 && EFX_Dust_GrainAmount > 0.0" in dust_coarse_body
-                and "const bool localDDActive = EFX_Dust_OverrideDD" in dust_coarse_body
-                and "EFX_Dust_DebandMode > 0 && EFX_Dust_DebandStrength > 0.0" in dust_coarse_body
-                and "EFX_Dust_DitherMode > 0 && EFX_Dust_DitherStrength > 0.0" in dust_coarse_body
-                and "&& !EFX_Dust_OverrideGrain && !EFX_Dust_OverrideDD" not in dust_coarse_body,
-                "Volumetric Dust coarse Haze must block reduced estimation only for active local Grain/DD stages, not neutral override toggles",
+                bool(dust_coarse_body) and bool(dust_core_body) and bool(dust_layer_body)
+                and "EFX_Dust_OverrideGrain" not in dust_coarse_body
+                and "EFX_Dust_OverrideDD" not in dust_coarse_body
+                and 0 <= coarse_replace_pos < grain_pos < dd_pos
+                and "localPostProcess = localGrainActive || localDDActive" in dust_layer_body
+                and "&& !localPostProcess && blendMode == 0" in dust_layer_body,
+                "Volumetric Dust coarse Haze must remain compatible with full-resolution local Grain/DD; only reservoir reuse is disabled by source-dependent local post-processing",
             )
             check(
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2

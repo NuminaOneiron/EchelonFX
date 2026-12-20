@@ -3667,6 +3667,21 @@ def validate(root: Path) -> dict[str, Any]:
                   and "hazeLayerOut = float4(" in src
                   and "hazeColor * hazeRadiance * hazeVisibility" in src,
                   f"{eid}: coarse passes must publish final tinted haze radiance and transmittance without evaluating motes")
+            dust_coarse = _function_body_text(src, "EFX_Dust_CoarseHazeAllowed") or ""
+            dust_core = _function_body_text(src, "EFX_Dust_CompositeCore") or ""
+            dust_layer = _function_body_text(src, "EFX_Dust_USRRLayerPS") or ""
+            coarse_replace = dust_core.find("if (useReducedHaze)")
+            local_grain = dust_core.find("EFX_Kernel_FilmGrainDelta(")
+            local_dd = dust_core.find("EFX_Kernel_DebandDitherScoped(")
+            check(
+                bool(dust_coarse) and bool(dust_core) and bool(dust_layer)
+                and "EFX_Dust_OverrideGrain" not in dust_coarse
+                and "EFX_Dust_OverrideDD" not in dust_coarse
+                and 0 <= coarse_replace < local_grain < local_dd
+                and "localPostProcess = localGrainActive || localDDActive" in dust_layer
+                and "&& !localPostProcess && blendMode == 0" in dust_layer,
+                f"{eid}: reduced Haze must remain compatible with full-resolution Grain/DD, while source-dependent local post-processing disables only reservoir reuse",
+            )
             check("EFX_BilateralUpsampleRGBA(" in src and "useReducedHaze = coarseHazeLayer.a >= 0.0;" in src
                   and "if (useReducedHaze)" in src and "hazeColor = 1.0.xxx;" in src,
                   f"{eid}: full-resolution composition must reconstruct haze, avoid double tinting and fall back on unsupported footprints")

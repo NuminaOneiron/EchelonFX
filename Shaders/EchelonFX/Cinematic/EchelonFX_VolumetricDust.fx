@@ -2468,19 +2468,14 @@ bool EFX_Dust_CoarseHazeAllowed()
         (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const float hazeDensity = max(
         EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
-    // Neutral local overrides do not alter the coarse Haze payload.
-    // Keep the reduced-resolution path available unless an enabled local
-    // post-process stage would actually change the current-frame result.
-    const bool localGrainActive = EFX_Dust_OverrideGrain
-        && EFX_Dust_Grain > 0 && EFX_Dust_GrainAmount > 0.0;
-    const bool localDDActive = EFX_Dust_OverrideDD
-        && ((EFX_Dust_DebandMode > 0 && EFX_Dust_DebandStrength > 0.0)
-            || (EFX_Dust_DitherMode > 0 && EFX_Dust_DitherStrength > 0.0));
+    // The reduced estimator publishes only physical Haze radiance and
+    // transmittance. The full-resolution receiver applies local Grain/DD
+    // after reconstruction, so those overrides must not disable this path.
+    // Local post-processing still disables reservoir reuse in USRRLayerPS.
     return EFX_Dust_Implementation != 1
         && saturate(EFX_Dust_Haze_Strength) > 0.0
         && hazeDensity > 0.0
-        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE
-        && !localGrainActive && !localDDActive;
+        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
 }
 
 float4 EFX_Dust_BuildDepthGuideHalf(float4 pos, float2 uv)
