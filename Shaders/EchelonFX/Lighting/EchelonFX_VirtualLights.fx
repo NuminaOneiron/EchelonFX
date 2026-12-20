@@ -126,7 +126,7 @@ sampler2D EFX_VL_QuarterLight3SourcePoint
 // ===========================================================================
 // Motion-anchor integration textures: 3x1 RGBA16F, one texel per light.
 // Texel N.xy accumulates the 2D motion-compensated screen offset (UV units)
-// for light N+1 while it is Motion-Anchored; View/Screen anchors snap to 0.
+// for light N+1 while it is Motion-Weighted; View/Screen anchors snap to 0.
 // The pre-pass reads the history, writes the current state and a save pass
 // copies it back (the suite's pivot-tracker ping-pong - a pass never samples
 // its own render target).
@@ -1876,7 +1876,7 @@ void EFX_VL_AnimateLight(
 // Helper: resolve a light's screen anchor from its position space
 // (the four-mode mapping routes through the suite's centralized Positioning
 // Mode component - EFX_Spatial_ScreenAnchor in Core/EchelonFX_RayTracingSpatial.fxh
-// owns the View/Motion-Anchored/Screen semantics; Hybrid uses its dedicated
+// owns the View/Motion-Weighted/Screen semantics; Hybrid uses its dedicated
 // anchor projection helper. Persistent motion/mouse offsets ride additively on the shared
 // mapping, exactly like the accumulated EFX_Spatial_IntegrateMotionAnchor state
 // the anchor pre-pass integrates below)
@@ -1884,7 +1884,7 @@ void EFX_VL_AnimateLight(
 float2 EFX_VL_LightAnchor(int space, float3 basePos, float2 anchorOffset,
                           float tanV, float tanH, float receiverDepth)
 {
-    // Hybrid mode blends the View and Screen projections from sampled depth.
+    // Receiver-Tangent mode blends the View and Screen projections from sampled depth.
     // The three established modes retain their original mapping exactly.
     const float2 baseUV = (space == 3)
         ? EFX_Spatial_HybridScreenAnchor(basePos, receiverDepth, tanV, tanH)
@@ -2545,7 +2545,7 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     // -rg; the motion-anchored light follows it, scaled by the response).
     // The bounded accumulator step routes through the suite's centralized
     // EFX_Spatial_IntegrateMotionAnchor component in Core/EchelonFX_RayTracingSpatial.fxh
-    // (the same bounded step every texture-integrated Motion-Anchored screen anchor in
+    // (the same bounded step every texture-integrated Motion-Weighted screen anchor in
     // the suite consumes: counter-shift by the sampled vector, the response
     // applied once at integration time, the +-2 clamp - bit-identical to the
 

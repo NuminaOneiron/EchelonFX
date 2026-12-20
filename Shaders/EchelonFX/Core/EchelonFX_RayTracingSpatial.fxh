@@ -38,86 +38,54 @@ positioning-space controls.
 #define EFX_RAYTRACING_SPATIAL_FXH_INCLUDED
 
 //
-// The centralized positioning contract shared by every effect that places a
-// pattern or an anchor in the scene. It exposes four deliberately different
-// placement modes. IMPORTANT: this module does NOT implement true 3D World
-// Space. The current ReShade-facing camera interface provides UV, depth, FOV
-// and 2D screen motion, but not a view matrix, inverse view matrix or inverse
-// view-projection matrix. The former "World Space" option was therefore only
-// an optical-flow-driven screen-motion approximation. It is named
-// Motion-Anchored below so the UI and code do not claim a coordinate transform
-// that the available inputs cannot provide.
+// The centralized camera-space positioning contract shared by effects that
+// place a pattern, sampling footprint or light anchor in the scene. It exposes
+// four distinct spaces while deliberately avoiding a false claim of true
+// world-space tracking. ReShade supplies screen UV, depth, FOV and 2D motion;
+// it does not provide a portable view matrix or game-authored normal map.
 //
-// THE FOUR MODES
+// FOUR POSITIONING SPACES
 //
-//   0  View Space (Camera-Relative)
-//      Reconstruct the sample from the receiver UV, linearized depth and the
-//      aspect-corrected FOV tangent pair via EFX_RT_ViewPos. The camera is the
-//      origin of this coordinate frame. The pattern follows camera translation
-//      and rotation because every sample is reconstructed relative to the
-//      current camera view. This is the correct low-cost mode for camera-space
-//      effects and local view-relative volume sampling.
+// 0. View-Space (Camera-Relative)
+//    The receiver and march positions are reconstructed from screen UV,
+//    depth and the shared FOV tangent pair. Camera Movement Response adds a
+//    cursor-ray displacement intersected with a local surface plane inferred
+//    from depth-neighborhood differentials. A zero response skips that fit.
 //
-//   1  Motion-Anchored (2D Approximation)
-//      Start with exactly the same current-frame view-space reconstruction as
-//      View Space, then add a motion-derived compensation offset. The offset is
-//      reconstructed from the framework's current-to-previous screen-UV flow,
-//      FOV and sample depth. Continuous fields apply that offset per march
-//      sample; persistent screen anchors integrate the 2D UV displacement in
-//      their own ping-pong state. This can reduce visible screen drift for
-//      coherent camera motion, but it is NOT an absolute world coordinate:
-//      2D optical flow also contains independently moving objects, cannot
-//      uniquely separate camera translation from rotation, and is unreliable
-//      at disocclusions, low-texture regions and large camera cuts. Its safe
-//      fallback is pure View Space when the published vectors are invalid or
-//      stale. Use it as an optional visual anchoring approximation only.
+// 1. Motion-Weighted (Flow-Compensated)
+//    Uses the same depth-proportional View-Space base. Fresh Framework flow is
+//    counter-shifted by the published current-to-previous UV vector, weighted
+//    by confidence and motion speed, then scaled by Camera Movement Response.
+//    This is an optical-flow approximation, not a recovered camera transform.
 //
-//   2  Screen Space (Display-Fixed)
-//      Map the lateral sample coordinates directly to display UV. The pattern
-//      remains fixed to the image rather than to the camera-relative frustum;
-//      volumetric marches still retain their sample-depth axis for depth fades
-//      and other per-step responses.
+// 2. Screen-Space (Display-Fixed)
+//    Keeps the sampling footprint attached to display UV. Camera Movement
+//    Response may apply a 2D cursor/flow shift to that fixed plane; at zero,
+//    the footprint remains display-fixed and no movement input is sampled.
 //
-//   3  Depth-Aware Hybrid (View / Screen / Motion / Mouse / Normal)
-//      Blends current view-space reconstruction with a display-fixed
-//      reconstruction according to receiver depth and march progress. Fresh,
-//      valid Framework motion vectors add a damped counter-shift. ReShade
-//      mouse movement is projected onto a local tangent plane reconstructed
-//      from the depth buffer around the cursor, producing a depth- and
-//      orientation-aware 3D-like parallax displacement. Invalid depth/normal
-//      data falls back to the prior screen-plane mouse cue; invalid motion
-//      removes only the optical-flow term. This is still a screen-space
-//      approximation, not a recovered world-space camera transform.
-//
-// TRUE 3D WORLD-SPACE REQUIREMENT
-//
-//   A real world-space implementation must obtain a camera transform from the
-//   game or a compatible provider. At minimum it needs a correctly
-//   conventioned inverse view-projection matrix (or inverse projection plus
-//   camera-to-world transform), a matching depth/NDC convention, viewport
-//   dimensions, and a fresh/versioned publication. Reconstruct each surface
-//   point by transforming clip/NDC position through inverse view-projection
-//   and performing the homogeneous divide; evaluate procedural fields and
-//   place lights in that stable 3D frame, then project them with the current
-//   view-projection matrix. A 2D motion vector must never be treated as a
-//   substitute for that transform. Until such a provider exists, the UI
-//   deliberately exposes Motion-Anchored rather than claiming World Space.
+// 3. Receiver-Tangent (Depth + Reconstructed Normal)
+//    Keeps View-Space as the dominant coordinate frame. Receiver depth may
+//    contribute at most 25% display-space blending for distant samples, while
+//    a cursor ray is intersected with a local receiver plane reconstructed
+//    from depth. Trusted Framework flow is also confidence/speed weighted.
+//    The receiver normal is depth-derived, not a game-provided normal texture.
 //
 // SAFE DEGRADATION
 //
-//   Motion-Anchored components gate their compensation on the caller's
-//   composed motion trust verdict: EFX_Motion_IsValid(sample) AND
-//   EFX_Motion_Published(frameCount). Invalid or stale input returns zero
-//   compensation and therefore the same current-frame reconstruction as
-//   View Space. Selector values outside 0..3 also degrade to View Space.
+//    Invalid or stale Framework motion removes only the flow term. Invalid
+//    cursor depth falls back to the stable screen-plane mouse displacement.
+//    Camera Movement Response at 0 bypasses cursor and motion sampling for
+//    all four spaces. Selector values outside 0..3 degrade to View-Space.
 //
-// All arithmetic remains SM3-safe. The optional cursor-plane helper samples
-// ReShade depth only while the cursor moves; its depth-derived normal is a
-// local tangent estimate, not a game-provided world normal or camera matrix.
+// TRUE WORLD-SPACE REQUIREMENT
 //
-// ===========================================================================
+//    A true world-space implementation requires a game/provider-supplied
+//    inverse view-projection (or inverse projection and camera-to-world)
+//    transform, matching depth/NDC conventions and a fresh/versioned
+//    publication. Screen-space flow and depth-derived normals are not a
+//    substitute for that transform.
 
-// Far-field damping of the motion-anchor approximation, per unit
+// Far-field damping of the motion-weighted approximation, per unit
 // of sample depth. The compensation magnitude is depth-proportional as a visual heuristic,
 // not as a physically reconstructed world-space parallax solution. The motion
 // vector was measured at the receiver's surface, not at each march depth: at far depths
@@ -128,7 +96,7 @@ positioning-space controls.
 // keeps the full anchoring.
 static const float EFX_SPATIAL_FAR_PARALLAX_DAMP = 0.02;
 
-// Sub-pixel ease-in of the motion-anchor approximation, in pixels of
+// Sub-pixel ease-in of the motion-weighted approximation, in pixels of
 // measured motion. Block-matching estimators quantify at pixel resolution:
 // sub-pixel camera motion publishes 0-or-1-pixel steps that flicker across
 // the frame, and the depth-proportional compensation amplifies that
@@ -140,7 +108,7 @@ static const float EFX_SPATIAL_FAR_PARALLAX_DAMP = 0.02;
 static const float EFX_SPATIAL_SUBPIXEL_RAMP_PX = 1.0;
 
 // The motion-anchored camera-motion approximation for continuous per-pixel
-// fields (volumetric noise, EFX_Spatial_MarchPosition's Motion-Anchored term).
+// fields (volumetric noise, EFX_Spatial_MarchPosition's Motion-Weighted term).
 //
 // The published motion vector (EchelonFX_Motion.fxh) maps the current pixel
 // to its previous-frame source in screen UV. Scaling by the tangent pair and
@@ -314,7 +282,7 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepth(float tanV, float tanH)
     return (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
 }
 
-// Optional multi-baseline refinement for Depth-Aware Hybrid cursor projection.
+// Optional multi-baseline refinement for Receiver-Tangent cursor projection.
 // A two-pixel depth differential is blended only when it agrees with the
 // one-pixel surface fit. This reduces normal instability on broad surfaces
 // while retaining silhouette rejection and the legacy fallback behavior.
@@ -421,7 +389,7 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
 //               never corrupt).
 // uv:           the pixel's UV (the reconstruction origin).
 // stepDepth:    the march step's depth (drives the z axis in every space
-//               and the lateral axes in View Space and Motion-Anchored).
+//               and the lateral axes in View Space and Motion-Weighted).
 // marchDistance: the march's reach - the fixed lateral depth of the Screen
 //               Space mapping (the field's lateral span matches the
 //               View Space pattern at the march's end, but stays constant
@@ -486,9 +454,9 @@ float3 EFX_Spatial_HybridMarchPosition(float2 uv, float sampleDepth,
 // depth plane) to screen UV. Receiver-Tangent mode is handled by the
 // EFX_Spatial_HybridScreenAnchor function below. Screen Space maps
 // X/Y directly onto the display (Y TOP TO BOTTOM, +1 = the BOTTOM edge);
-// View Space and Motion-Anchored both reconstruct through the aspect-corrected
+// View Space and Motion-Weighted both reconstruct through the aspect-corrected
 // view frustum at
-// the position's own depth (the Motion-Anchored mode's 2D offset is applied
+// the position's own depth (the Motion-Weighted mode's 2D offset is applied
 // by the caller as a separate additive UV offset, backed by the
 // EFX_Spatial_IntegrateMotionAnchor state).
 float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)
@@ -496,7 +464,7 @@ float2 EFX_Spatial_ScreenAnchor(int space, float3 pos, float tanV, float tanH)
     // Screen Space: X/Y map directly onto the display.
     [flatten] if (space == 2)
         return pos.xy * 0.5 + 0.5;
-    // View Space and Motion-Anchored: same aspect-corrected view-frustum reconstruction.
+    // View Space and Motion-Weighted: same aspect-corrected view-frustum reconstruction.
     const float lz = max(pos.z, 0.01);
     const float3 viewPos = float3(pos.x * tanH * lz, pos.y * tanV * lz, lz);
     return EFX_RT_ViewToUV(viewPos, tanV, tanH);
@@ -554,7 +522,7 @@ float2 EFX_Spatial_IntegrateScreenAnchor(float2 accumulated,
     return clamp(accumulated, float2(-2.0, -2.0), float2(2.0, 2.0));
 }
 
-// Hybrid anchor integration composes trusted Framework flow with per-frame
+// Receiver-Tangent anchor integration composes trusted Framework flow with per-frame
 // mouse displacement and keeps the persistent UV offset within the same bounds.
 float2 EFX_Spatial_IntegrateHybridAnchor(float2 accumulated, float2 motionUV,
                                          bool motionValid, float response,

@@ -1181,7 +1181,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     // (boundary breathing with decorrelated octaves) and Fog Curve
     // (response warping). The noise domain anchors through the centralized
     // Positioning Space selection resolved above (the depth-anchored phase
-    // in View Space, the motion-compensated lateral domain in Motion-Anchored,
+    // in View Space, the motion-compensated lateral domain in Motion-Weighted,
     // the display-keyed phase in Screen Space). The Wind Direction control
     // system.
 #if __RENDERER__ == 0x9000
@@ -1195,8 +1195,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         const float t = EFX_Fog_Timer * 0.001 * (0.05 + EFX_Fog_WindSpeed * 0.30);
         // Drift: a slow temporal + depth noise domain. The phase base is the
         // Positioning Space anchor (resolved above: the depth-anchored phase
-        // in View Space or Motion-Anchored, the display-keyed phase in Screen Space) and
-        // the Motion-Anchored lateral term rides through noiseLateral (scaled by
+        // in View Space or Motion-Weighted, the display-keyed phase in Screen Space) and
+        // the Motion-Weighted lateral term rides through noiseLateral (scaled by
         // the same 5.0 phase-per-unit contract as the depth anchor, so the
         // lateral structure matches the depth structure's spatial
         // frequency).
@@ -1260,7 +1260,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
     {
         // The boundary noise phase under the Positioning Space selection:
         // View Space keys it on the scene depth (the boundary stays fixed to
-        // The fog at each depth - the grounding), Motion-Anchored adds
+        // The fog at each depth - the grounding), Motion-Weighted adds
         // the motion-compensated lateral term (the same noiseLateral the
         // wind domain consumes, scaled by the boundary's own noise scale so
         // the lateral frequency matches the boundary's depth frequency),
