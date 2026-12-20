@@ -384,24 +384,22 @@ def regional_motion_fetch_contract_issues(source: str, function_name: str,
 
 
 def hybrid_anchor_contract_issues(source: str) -> list[str]:
-    """Validate depth-aware cursor integration without depending on line wrapping."""
+    """Validate all four anchor modes and the unified response-zero fast path."""
     body = shader_function_body(source, "EFX_VL_AnchorPS")
     code = " ".join(body.split())
     required = (
-        "if (space == 3 && response > 0.0)",
+        "if (!EFX_VL_Enable || !enabled || response <= 0.0)",
+        "anchorHistoryFresh",
+        "if (space == 0)",
+        "else if (space == 1)",
+        "else if (space == 2)",
+        "EFX_Spatial_IntegrateScreenAnchor(",
+        "EFX_CameraProjection_MotionWeightedFactor(",
         "EFX_Spatial_HybridMouseOffsetPerDepthRefined(",
-        "refinement",
-        "const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;",
-        "weightedMotionUV",
-        "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
+        "if (space == 0 || space == 3)",
+        "EFX_FrameTag(EFX_VL_FrameCount)",
     )
-    issues = [fragment for fragment in required if fragment not in code]
-    if re.search(
-        r"EFX_Spatial_HybridMouseOffsetPerDepthRefined\(\s*tanV,\s*tanH,\s*refinement\)",
-        code,
-    ) is None:
-        issues.append("refined depth-aware cursor projection call is missing")
-    return issues
+    return [fragment for fragment in required if fragment not in code]
 
 
 def virtual_light_override_scope_issues(source: str) -> list[str]:
@@ -842,7 +840,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         spatial_source = spatial_path.read_text(encoding="utf-8")
         camera_projection_source = camera_projection_path.read_text(encoding="utf-8")
     except OSError as exc:
-        check(False, f"Depth-Aware Hybrid core unavailable: {exc}")
+        check(False, f"shared camera-positioning core unavailable: {exc}")
         spatial_source = ""
         camera_projection_source = ""
     spatial_code = strip_comments(spatial_source)
@@ -1214,30 +1212,22 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     not contrast_issues,
                     f"Virtual Light {light_index}: advanced Lighting Contrast controls must remain independent, ordered, bounded and zero-default: {contrast_issues!r}",
                 )
-                refinement_name = f"EFX_VL_Light{light_index}DepthAwareRefinement"
-                refinement_decl = uniform_meta(source, refinement_name, "float")
-                refinement_meta, refinement_default = (
-                    refinement_decl if refinement_decl is not None else ("", "")
+                response_name = f"EFX_VL_Light{light_index}CameraResponse"
+                response_decl = uniform_meta(source, response_name, "float")
+                response_meta, response_default = (
+                    response_decl if response_decl is not None else ("", "")
                 )
-                refinement_label = re.search(
-                    r'ui_label\s*=\s*"([^"]+)"', refinement_meta
-                )
-                refinement_min = re.search(
-                    r"ui_min\s*=\s*([0-9.]+)", refinement_meta
-                )
-                refinement_max = re.search(
-                    r"ui_max\s*=\s*([0-9.]+)", refinement_meta
-                )
+                response_label = re.search(r'ui_label\s*=\s*"([^"]+)"', response_meta)
+                response_min = re.search(r"ui_min\s*=\s*([0-9.]+)", response_meta)
+                response_max = re.search(r"ui_max\s*=\s*([0-9.]+)", response_meta)
                 check(
-                    refinement_decl is not None
-                    and refinement_label is not None
-                    and refinement_label.group(1) == "Depth-Aware Refinement"
-                    and refinement_min is not None
-                    and float(refinement_min.group(1)) == 0.0
-                    and refinement_max is not None
-                    and float(refinement_max.group(1)) == 1.0
-                    and refinement_default == "0.0",
-                    f"Virtual Light {light_index}: Depth-Aware Refinement must be an opt-in 0-default control",
+                    response_decl is not None and response_label is not None
+                    and response_label.group(1) == "Camera Movement Response"
+                    and response_min is not None and float(response_min.group(1)) == 0.0
+                    and response_max is not None and float(response_max.group(1)) == 1.0
+                    and response_default == "1.0"
+                    and f"EFX_VL_Light{light_index}DepthAwareRefinement" not in source,
+                    f"Virtual Light {light_index}: Camera Movement Response must be the only positioning response and own depth refinement",
                 )
             evaluator_body = shader_function_body(source, "EFX_VL_EvaluateLight")
             check(
@@ -2380,7 +2370,7 @@ def self_test() -> int:
             float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);
             const bool aoActive = true;
             if (aoActive && region > 0.0 && rtEnableResolved
-                && positionSpace != 2 && cameraResponse > 0.0
+                && cameraResponse > 0.0
                 && historyWeight > 0.0 && EFX_Motion_Published(frameCount)) {
                 aoTemporalMotion = EFX_Motion_Sample(uv);
             }
