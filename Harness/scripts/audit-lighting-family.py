@@ -389,12 +389,19 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     code = " ".join(body.split())
     required = (
         "if (space == 3 && response > 0.0)",
-        "EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, refinement)",
+        "EFX_Spatial_HybridMouseOffsetPerDepthRefined(",
+        "refinement",
         "const float anchorDepth = (space == 3) ? EFX_SampleDepth(anchorUV) : 0.0;",
         "weightedMotionUV",
         "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
     )
-    return [fragment for fragment in required if fragment not in code]
+    issues = [fragment for fragment in required if fragment not in code]
+    if re.search(
+        r"EFX_Spatial_HybridMouseOffsetPerDepthRefined\(\s*tanV,\s*tanH,\s*refinement\)",
+        code,
+    ) is None:
+        issues.append("refined depth-aware cursor projection call is missing")
+    return issues
 
 
 def virtual_light_override_scope_issues(source: str) -> list[str]:

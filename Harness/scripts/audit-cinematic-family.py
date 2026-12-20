@@ -1309,7 +1309,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and ": falloff * falloff" in mote_density_body
                 and "const float softenedEdge = 1.0;" in mote_density_body
                 and "const float falloffStart = lerp(0.58, 0.42, particleSoftness);" in mote_density_body
-                and "smoothstep(0.08, 0.92, spriteCoverage)" in code
+                and re.search(r"smoothstep\(\s*0\.08,\s*0\.92,\s*spriteCoverage\)", code) is not None
                 and "const float cellHashX = EFX_VCore_Hash31(" in mote_density_body
                 and "[flatten] if (cellHashX < effectiveThreshold)" in mote_density_body
                 and mote_density_body.find("if (cellHashX < effectiveThreshold)")
