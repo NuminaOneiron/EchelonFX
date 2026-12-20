@@ -897,8 +897,8 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 4,
-          "lastPass": 7,
-          "purpose": "Pooled full-resolution RGBA16F estimate handoff. The selected Full/Half/Quarter estimator is reconstructed into this target before the full-resolution normal, USRR, history and composite stages consume it."
+          "lastPass": 11,
+          "purpose": "Pooled full-resolution RGBA16F estimate handoff. The selected Full/Half/Quarter estimate is reconstructed here; the USRR normal prepass, contribution layer, history publication and final reservoir store consume it later in the GI technique."
         },
         {
           "name": "EchelonFX_USRR_Resolved",
@@ -960,9 +960,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 9,
+          "firstPass": 2,
           "lastPass": 11,
-          "purpose": "Persistent GI receiver metadata: depth, frame tag, epoch, packed reservoir interface version and represented sample mass M. Read by temporal reservoir validation and written by the persistent-store pass. Never pooled."
+          "purpose": "Persistent GI receiver metadata: depth, frame tag, epoch, packed reservoir interface version and represented sample mass. Coarse and full estimate paths may validate history metadata; the reservoir resolve reads it again and the persistent-store pass updates it. Never pooled."
         },
         {
           "name": "EchelonFX_SSGI_USRR_HistoryNormal",
@@ -970,9 +970,9 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 9,
+          "firstPass": 2,
           "lastPass": 11,
-          "purpose": "Persistent octahedral GI receiver-normal history for temporal and spatial surface-compatibility validation. Read by the reservoir resolve and written by the persistent-store pass. Never pooled."
+          "purpose": "Persistent octahedral GI receiver-normal history for temporal and spatial surface-compatibility validation. Coarse and full estimate paths may validate the previous normal; the reservoir resolve consumes it again and the persistent-store pass updates it. Never pooled."
         },
         {
           "name": "EFX_SSGI_EnvironmentState",
@@ -983,8 +983,8 @@
           "format": "RGBA16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 4,
-          "purpose": "Pooled 1x1 per-frame openness and freshness record. SSGIEnvironmentOpenness writes it once and only the GI technique reads it for the gather and diagnostic; no later effect consumes it."
+          "lastPass": 6,
+          "purpose": "Pooled 1x1 per-frame openness and freshness record. SSGIEnvironmentOpenness publishes it; estimator paths and the contribution-layer classifier diagnostic read it before the GI contribution layer completes."
         },
         {
           "name": "EFX_SSGI_HalfDepthGuide",
@@ -2012,9 +2012,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 6,
-          "lastPass": 14,
-          "purpose": "Pooled current-frame RGBA16F reflection handoff: written by SSREstimate and read by the reflection-layer capture, history publication and hit-history store. All readers complete inside the Reflections technique; persistent cross-frame radiance is held in EchelonFX_ReflectionHistory."
+          "firstPass": 8,
+          "lastPass": 16,
+          "purpose": "Pooled full-resolution RGBA16F reflection handoff written by SSREstimate and read by rough filtering, the USRR layer, history publication and hit-history storage. Cross-frame radiance remains in EchelonFX_ReflectionHistory."
         },
         {
           "name": "EFX_SSR_RTF",
@@ -2023,8 +2023,8 @@
           "format": "RG8",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 9,
-          "purpose": "Pooled current-frame RG8 thickness/roughness payload. Written with Hi-Z mip 0, then sampled by the hierarchical trace and composite/USRR capture; no cross-frame reader exists."
+          "lastPass": 11,
+          "purpose": "Pooled full-resolution RG8 thickness/roughness payload written with Hi-Z mip 0 and consumed by the half, quarter and full-resolution trace paths plus the USRR layer."
         },
         {
           "name": "EFX_SSR_HitNormals",
@@ -2032,9 +2032,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 6,
-          "lastPass": 14,
-          "purpose": "Pooled current-frame estimate MRT: RG stores receiver normals for spatial filtering/USRR and BA stores reflected-hit UV for source-space validation and hit-history publication. All readers complete inside the Reflections technique."
+          "firstPass": 8,
+          "lastPass": 16,
+          "purpose": "Pooled full-resolution estimate MRT: RG stores receiver normals and BA stores reflected-hit UV. Rough filtering, USRR resolve/store and hit-history publication consume this current-frame payload."
         },
         {
           "name": "EchelonFX_ReflectionHistory",
@@ -2043,8 +2043,8 @@
           "format": "RGBA16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 14,
-          "purpose": "Persistent frame-tagged Lighting-family reflection bus. The estimator reads previous-frame history at pass 6; current frame radiance/tag is published at pass 8; the final hit-history store validates that publication at pass 12. GI consumes the same shared bus later in the effect chain."
+          "lastPass": 16,
+          "purpose": "Persistent frame-tagged Lighting-family reflection bus. The half, quarter and full trace paths read previous-frame radiance; SSRStoreHistory publishes the current radiance/tag and SSRStoreHitHistory validates that publication before storing hit UV. GI may consume the shared bus later in the effect chain."
         },
         {
           "name": "EchelonFX_SSR_USRR_History",
@@ -2052,9 +2052,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 11,
-          "lastPass": 13,
-          "purpose": "Persistent USRR reservoir payload. Previous-frame candidate is read by USRRResolve at pass 9 and the resolved reservoir is stored at pass 11. Never pooled."
+          "firstPass": 13,
+          "lastPass": 15,
+          "purpose": "Persistent USRR reservoir payload. The Reflections USRR resolve reads the previous-frame candidate and the final USRR store updates it. Never pooled."
         },
         {
           "name": "EchelonFX_SSR_USRR_HistoryMeta",
@@ -2062,9 +2062,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 11,
-          "lastPass": 13,
-          "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. Read at pass 9; updated at pass 11. Never pooled."
+          "firstPass": 13,
+          "lastPass": 15,
+          "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. The Reflections USRR resolve validates it and the final USRR store updates it. Never pooled."
         },
         {
           "name": "EchelonFX_SSR_USRR_HistoryNormal",
@@ -2072,9 +2072,9 @@
           "heightScale": 1,
           "format": "RG16F",
           "pooled": false,
-          "firstPass": 11,
-          "lastPass": 13,
-          "purpose": "Persistent octahedral receiver-normal history for USRR temporal/spatial compatibility. Read at pass 9; written at pass 11. Never pooled."
+          "firstPass": 13,
+          "lastPass": 15,
+          "purpose": "Persistent octahedral receiver-normal history for USRR temporal/spatial compatibility. The Reflections USRR resolve reads it and the final USRR store updates it. Never pooled."
         },
         {
           "name": "EFX_SSR_HitHistory",
@@ -2083,8 +2083,8 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 14,
-          "purpose": "Persistent full-resolution previous-frame reflected-source UV. Read by main temporal validation at pass 6 and USRR source validation at pass 9; written after both consumers at pass 12. Never pooled."
+          "lastPass": 16,
+          "purpose": "Persistent full-resolution previous-frame reflected-source UV. Half, quarter and full trace paths validate it; the USRR source validator also reads it before SSRStoreHitHistory publishes the new hit UV. Never pooled."
         },
         {
           "name": "EFX_SSR_HitHistoryMeta",
@@ -2095,8 +2095,8 @@
           "format": "RG16F",
           "pooled": false,
           "firstPass": 6,
-          "lastPass": 15,
-          "purpose": "Persistent 1x1 frame tag and epoch for the reflected-hit UV history. Read by temporal consumers at passes 6 and 9; refreshed at pass 13 after the UV store. Never pooled."
+          "lastPass": 17,
+          "purpose": "Persistent 1x1 frame tag and epoch for reflected-hit UV history. All trace-resolution paths and the USRR source validator use it to reject stale hit UV; SSRStoreHitHistoryMeta refreshes it after the per-pixel UV store. Never pooled."
         },
         {
           "name": "EFX_SSR_HiZMip0",
@@ -2105,8 +2105,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 0,
-          "lastPass": 6,
-          "purpose": "Full-resolution conservative min-depth hierarchy base. Written as MRT with the RTF payload at pass 0; consumed by Hi-Z reductions and the hierarchical conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 0. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HiZMip1",
@@ -2115,8 +2115,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 1,
-          "lastPass": 6,
-          "purpose": "2x-reduced R16F min-depth hierarchy. Written at pass 1, reduced into mip 2 at pass 2, and sampled by the conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 1. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HiZMip2",
@@ -2125,8 +2125,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 2,
-          "lastPass": 6,
-          "purpose": "4x-reduced R16F min-depth hierarchy. Written at pass 2, reduced into mip 3 at pass 3, and sampled by the conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 2. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HiZMip3",
@@ -2135,8 +2135,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 3,
-          "lastPass": 6,
-          "purpose": "8x-reduced R16F min-depth hierarchy. Written at pass 3, reduced into mip 4 at pass 4, and sampled by the conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 3. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HiZMip4",
@@ -2145,8 +2145,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 4,
-          "lastPass": 6,
-          "purpose": "16x-reduced R16F min-depth hierarchy. Written at pass 4, reduced into mip 5 at pass 5, and sampled by the conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 4. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HiZMip5",
@@ -2155,8 +2155,8 @@
           "format": "R16F",
           "pooled": true,
           "firstPass": 5,
-          "lastPass": 6,
-          "purpose": "32x-reduced R16F min-depth hierarchy. Written at pass 5 and sampled by the conservative trace at pass 6."
+          "lastPass": 8,
+          "purpose": "Pooled R16F min-depth hierarchy mip 5. It is produced by the corresponding thickness/reduction stage and consumed by the half, quarter and full-resolution tracing paths."
         },
         {
           "name": "EFX_SSR_HalfRoughGuide",
@@ -2164,9 +2164,9 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 7,
-          "lastPass": 9,
-          "purpose": "Half-resolution representative-depth guide: nearest depth R, representative pixel offset G/B and footprint depth range A."
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Half-resolution representative-depth guide used by SSRUSRRLayer to reconstruct rough reflections with depth/range compatibility."
         },
         {
           "name": "EFX_SSR_HalfRoughRadiance",
@@ -2174,9 +2174,9 @@
           "heightScale": 0.5,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 7,
-          "lastPass": 9,
-          "purpose": "Half-resolution rough-filter radiance, RGB coverage-premultiplied by trace region/confidence in A; ray tracing and hit metadata remain full resolution."
+          "firstPass": 9,
+          "lastPass": 11,
+          "purpose": "Half-resolution rough-filter radiance sampled by SSRUSRRLayer; RGB is coverage-premultiplied by trace region/confidence in A."
         },
         {
           "name": "EFX_SSR_QuarterRoughGuide",
@@ -2184,9 +2184,9 @@
           "heightScale": 0.25,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 8,
-          "lastPass": 9,
-          "purpose": "Quarter-resolution representative-depth guide: nearest depth R, representative pixel offset G/B and footprint depth range A."
+          "firstPass": 10,
+          "lastPass": 11,
+          "purpose": "Quarter-resolution representative-depth guide used by SSRUSRRLayer to reconstruct rough reflections with depth/range compatibility."
         },
         {
           "name": "EFX_SSR_QuarterRoughRadiance",
@@ -2194,9 +2194,69 @@
           "heightScale": 0.25,
           "format": "RGBA16F",
           "pooled": true,
-          "firstPass": 8,
-          "lastPass": 9,
-          "purpose": "Quarter-resolution rough-filter radiance, RGB coverage-premultiplied by trace region/confidence in A; ray tracing and hit metadata remain full resolution."
+          "firstPass": 10,
+          "lastPass": 11,
+          "purpose": "Quarter-resolution rough-filter radiance sampled by SSRUSRRLayer; RGB is coverage-premultiplied by trace region/confidence in A."
+        },
+        {
+          "name": "EFX_SSR_HalfTemporal",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 6,
+          "lastPass": 8,
+          "purpose": "Half-resolution current-frame reflection estimate written by SSREstimateHalf and consumed by SSREstimate as guided reconstruction input."
+        },
+        {
+          "name": "EFX_SSR_HalfHitNormals",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 6,
+          "lastPass": 8,
+          "purpose": "Half-resolution receiver-normal and reflected-hit UV payload written with the half-resolution estimate and consumed by SSREstimate during guided reconstruction."
+        },
+        {
+          "name": "EFX_SSR_HalfDepthGuide",
+          "widthScale": 0.5,
+          "heightScale": 0.5,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 6,
+          "lastPass": 8,
+          "purpose": "Half-resolution representative-depth guide used by SSREstimate to reject incompatible coarse footprints when reconstructing the full-resolution reflection estimate."
+        },
+        {
+          "name": "EFX_SSR_QuarterTemporal",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 8,
+          "purpose": "Quarter-resolution current-frame reflection estimate written by SSREstimateQuarter and consumed by SSREstimate as guided reconstruction input."
+        },
+        {
+          "name": "EFX_SSR_QuarterHitNormals",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 8,
+          "purpose": "Quarter-resolution receiver-normal and reflected-hit UV payload written with the quarter-resolution estimate and consumed by SSREstimate during guided reconstruction."
+        },
+        {
+          "name": "EFX_SSR_QuarterDepthGuide",
+          "widthScale": 0.25,
+          "heightScale": 0.25,
+          "format": "RGBA16F",
+          "pooled": true,
+          "firstPass": 7,
+          "lastPass": 8,
+          "purpose": "Quarter-resolution representative-depth guide used by SSREstimate to reject incompatible coarse footprints when reconstructing the full-resolution reflection estimate."
         }
       ],
       "qualityProfiles": {
