@@ -362,6 +362,29 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     return [fragment for fragment in required if fragment not in code]
 
 
+def virtual_light_override_scope_issues(source: str) -> list[str]:
+    """Keep Virtual Lights ray work and local CA inside active light regions."""
+    body = shader_function_body(source, "EFX_VL_CompositeBody")
+    code = " ".join(body.split())
+    required = (
+        "const int caMode = EFX_VL_OverrideCA ? EFX_VL_CA : 0;",
+        "const float caStrength = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;",
+        "float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);",
+        "if (!(region > 0.0) && debugMode < 2)",
+        "if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0)",
+        "const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);",
+        "fringeDelta = baseFringe * caScale;",
+        "EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);",
+    )
+    issues = [fragment for fragment in required if fragment not in code]
+    region_pos = code.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
+    bypass_pos = code.find("if (!(region > 0.0) && debugMode < 2)")
+    light_eval_pos = code.find("EFX_VL_EvaluateLight(")
+    if not (0 <= region_pos < bypass_pos < light_eval_pos):
+        issues.append("normal-path depth-region bypass must precede per-light ray/lighting evaluation")
+    return issues
+
+
 def usrr_local_postprocess_contract_issues(source: str, prefix: str,
                                            includes_ca: bool = False) -> list[str]:
     """Keep reservoir reuse disabled only when active local processing changes the layer."""
@@ -1018,6 +1041,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "const float caCompositeRegion = region * ((blendMode == 0) ? 1.0 : totalPresence);" in code
                 and "abs(fringeDelta * caCompositeRegion * saturate(opacity))" in code,
                 "Virtual Lights CA must compensate artistic-region presence and keep the diagnostic equal to the final scoped contribution",
+            )
+            override_scope_issues = virtual_light_override_scope_issues(source)
+            check(
+                not override_scope_issues,
+                "Virtual Lights must bypass normal pixels outside the selected depth region "
+                "and run local CA only for active light contribution: "
+                f"{override_scope_issues[:8]!r}",
             )
             anchor_issues = hybrid_anchor_contract_issues(source)
             check(
@@ -2166,6 +2196,30 @@ def self_test() -> int:
     )
     expect(bool(hybrid_anchor_contract_issues(broken_hybrid_anchor)),
            "hybrid-anchor audit catches a missing shared cursor-offset argument")
+
+    virtual_light_scope_sample = r'''
+        float4 EFX_VL_CompositeBody() {
+            const int caMode = EFX_VL_OverrideCA ? EFX_VL_CA : 0;
+            const float caStrength = EFX_VL_OverrideCA ? EFX_VL_CAStrength : 0.0;
+            float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);
+            if (!(region > 0.0) && debugMode < 2) return source;
+            EFX_VL_EvaluateLight();
+            float3 fringeDelta = 0.0.xxx;
+            if (EFX_VL_OverrideCA && caMode != 0 && caStrength > 0.0 && totalPresence > 0.0) {
+                const float3 baseFringe = EFX_CA_Fringe(src.rgb, uv, caMode, caStrength, caLens, caSpread, 0.0);
+                fringeDelta = baseFringe * caScale;
+            }
+            EFX_CompositeMasked(src, raw, blendMode, effectiveOpacity, effectiveRegion, fringeDelta + grainDelta);
+        }
+    '''
+    expect(not virtual_light_override_scope_issues(virtual_light_scope_sample),
+           "Virtual Lights scopes ray work and local CA to active depth/light regions")
+    broken_virtual_light_scope = virtual_light_scope_sample.replace(
+        "if (EFX_VL_OverrideCA && caMode != 0",
+        "if (caMode != 0",
+    )
+    expect(bool(virtual_light_override_scope_issues(broken_virtual_light_scope)),
+           "Virtual Lights scope audit catches local CA running without its override")
 
     gi_openness_sample = r'''
         float4 EFX_SSGI_EnvironmentOpennessPS() {
