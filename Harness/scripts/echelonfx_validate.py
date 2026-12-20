@@ -2923,7 +2923,7 @@ def validate(root: Path) -> dict[str, Any]:
     check("float3 EFX_VCore_WorldSpaceOffset(" not in volumetric_core_source,
           "the retired EFX_VCore_WorldSpaceOffset must not return (the centralized Positioning Space family is isolated in EchelonFX_RayTracingSpatial.fxh)")
     # ---- Optional Positioning Space subsystem (Core/EchelonFX_RayTracingSpatial.fxh):
-    # the shared three-space contract is separate from the base ray-tracing
+    # the shared four-space contract is separate from the base ray-tracing
     # estimators, and is imported only by the effects that expose those controls.
     rt_core = _raytracing_header_cached(group)
     rt_volumetric_source = optional_module_sources.get("EchelonFX_RayTracingVolumetric.fxh", "")
@@ -3861,8 +3861,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and selector_items(src, projection_prefix + "FieldOfViewAxis") == ["Vertical", "Horizontal"]
                   and (eid not in ("EchelonFX_GlobalIllumination", "EchelonFX_AmbientOcclusion")
                        or selector_items(src, projection_prefix + "PositioningSpace") ==
-                          ["View Space (Camera-Relative)", "Receiver-Tangent (Normal-Adaptive)", "Screen Space (Display-Fixed)"]),
-                  f"{eid}: camera FOV and sampling-footprint selectors must retain Framework/Custom, Vertical/Horizontal and View/Receiver-Tangent/Screen choices")
+                          ["View Space (Camera-Relative)", "Receiver-Tangent (Depth + Normal)",
+                           "Screen Space (Display-Fixed)", "Motion-Weighted (Flow-Compensated)"]),
+                  f"{eid}: camera FOV and four Positioning Space choices must retain Framework/Custom and Vertical/Horizontal projection")
             check(all(label in src for label in (
                 'ui_label = "Camera Field of View Source"',
                 'ui_label = "Camera Field of View"',
@@ -3903,9 +3904,14 @@ def validate(root: Path) -> dict[str, Any]:
                 check(response_pos > max(projection_positions)
                       and header_pos > _uniform_decl_pos(src, "float", "EFX_AO_Intensity"),
                       f"{eid}: Camera Projection must follow the AO primary response controls and Camera Movement Response must follow Field of View Axis")
-                check("EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse)" in src
-                      and "positionSpace != 2" in src,
-                      f"{eid}: Camera Movement Response must scale validated RT history and Screen Space must bypass motion reprojection")
+                check("cameraHistoryWeight = EFX_AO_HistoryWeight" in src
+                      and "saturate(EFX_AO_CameraResponse)" in src
+                      and "if (positionSpace == 3)" in src
+                      and "EFX_CameraProjection_MotionWeightedFactor(" in src
+                      and "positionSpace != 2 &&" not in src
+                      and "const bool cameraHistoryActive =" in src
+                      and "EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0" in src,
+                      f"{eid}: Camera Movement Response must govern history in all four positioning spaces; Motion-Weighted adds flow confidence/speed attenuation and 0 skips motion sampling")
                 check("bool cameraProjectionResolved = false;" in src
                       and "if (!cameraProjectionResolved)" in src
                       and "cameraProjectionResolved = true;" in src
@@ -3941,24 +3947,28 @@ def validate(root: Path) -> dict[str, Any]:
             )
             fog_position_tooltip = get_uniform_tooltip_text(src, "EFX_Fog_PositionSpace")
             fog_position_tooltip_flat = " ".join(fog_position_tooltip.split())
-            check("EFX_Motion_Published(EFX_Fog_FrameCount)" in src
-                  and "EFX_Spatial_MotionAnchorOffset" in src
-                  and "positionSpace == 1" in src
-                  and "Motion-Anchored (2D Approximation)" in src
-                  and "EFX_Fog_WindEnable && EFX_Fog_WindStrength > 0.0" in src
-                  and "EFX_Fog_BoundaryIrregularity" in src
-                  and "normal is reconstructed from the selected ReShade depth buffer" in fog_position_tooltip_flat
-                  and "not true world-space camera tracking" in fog_position_tooltip_flat
-                  and "falls back to the screen-plane mouse response" in fog_position_tooltip_flat
-                  and len(fog_position_tooltip.splitlines()) <= 16
-                  and all(len(line) <= 76 for line in fog_position_tooltip.splitlines()),
-                  f"{eid}: Positioning Space must document the depth-derived normal, cursor-plane fallback and screen-space limitation")
-            check("EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in src
-                  and "EFX_Fog_DepthAwareRefinement" in src
-                  and "EFX_Motion_Confidence(motionSample)" in src
-                  and "EFX_Fog_CameraResponse > 0.0" in src
-                  and re.search(r"EFX_Fog_CameraResponse,\s*hybridMouseOffsetPerDepth,\s*tanV,\s*tanH", src) is not None,
-                  f"{eid}: depth-normal cursor parallax must be gated by Camera Movement Response and passed into the shared hybrid projection")
+            check(
+                "EFX_Motion_Published(EFX_Fog_FrameCount)" in src
+                and "EFX_Spatial_ViewMouseOffset(" in src
+                and "EFX_Spatial_MotionAnchorOffsetWeighted(" in src
+                and "EFX_Spatial_ScreenCameraOffsetUV(" in src
+                and "Motion-Weighted (Flow-Compensated)" in src
+                and "Receiver-Tangent (Depth + Normal)" in src
+                and "normal reconstructed from ReShade depth" in fog_position_tooltip_flat
+                and "0 bypasses mouse and motion sampling" in fog_position_tooltip_flat
+                and len(fog_position_tooltip.splitlines()) <= 16
+                and all(len(line) <= 76 for line in fog_position_tooltip.splitlines()),
+                f"{eid}: Positioning Space must document all four modes, depth-derived normals and zero-response bypass",
+            )
+            check(
+                "EFX_Fog_DepthAwareRefinement" not in src
+                and "const float cameraResponse = saturate(EFX_Fog_CameraResponse);" in src
+                and "cameraResponse > 0.0 && spatialFieldActive" in src
+                and re.search(r"EFX_Spatial_HybridMouseOffsetPerDepthRefined\(\s*tanV,\s*tanH,\s*cameraResponse", src) is not None
+                and "EFX_Spatial_MotionAnchorOffsetWeighted(" in src
+                and "EFX_Spatial_ScreenCameraOffsetUV(" in src,
+                f"{eid}: Camera Movement Response must own depth-normal refinement and gate all cursor/motion sampling",
+            )
             check("EFX_Fog_RTLightingStrength" in src
                   and 'ui_label = "Path-Traced Lighting Strength"' in src
                   and "rtLightingStrength > 0.0 || debugMode == 13" in src
@@ -3971,33 +3981,36 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_VolumetricDust":
             dust_position_tooltip = get_uniform_tooltip_text(src, "EFX_Dust_PositionSpace")
             dust_position_tooltip_flat = " ".join(dust_position_tooltip.split())
-            check("EFX_Motion_Published(EFX_Dust_FrameCount)" in src
-                  and "EFX_Spatial_MotionAnchorOffset" in src
-                  and "positionSpace == 1" in src
-                  and "Motion-Anchored (2D Approximation)" in src
-                  and len(dust_position_tooltip.splitlines()) <= 16
-                  and "not true 3D World Space" in dust_position_tooltip_flat
-                  and "fresh, valid Framework Motion Vectors" in dust_position_tooltip_flat
-                  and "fall back to View Space" in dust_position_tooltip_flat
-                  and "fixed to display coordinates" in dust_position_tooltip_flat
-                  and "normal is reconstructed from ReShade's selected depth buffer" in dust_position_tooltip_flat
-                  and "not true world-space tracking" in dust_position_tooltip_flat,
-                  f"{eid}: Positioning Space must document motion fallback, depth-derived surface normals and the screen-space limitation")
-            check("const bool hybridMouseNeeded = positionSpace == 3" in src
-                  and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in src
-                  and "EFX_Dust_DepthAwareRefinement" in src
-                  and "EFX_Motion_Confidence(motionSample)" in src
-                  and "EFX_Dust_Haze_CameraResponse > 0.0" in src
-                  and "EFX_Dust_Mote_CameraResponse > 0.0" in src
-                  and src.count("hybridMouseOffsetPerDepth, tanV, tanH") == 2
-                  and src.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1,
-                  f"{eid}: one cursor/depth/normal solve must be shared by both volume marches and gated by their Camera Movement Response controls")
+            check(
+                "EFX_Motion_Published(EFX_Dust_FrameCount)" in src
+                and "EFX_Spatial_ViewMouseOffset(" in src
+                and "EFX_Spatial_MotionAnchorOffsetWeighted(" in src
+                and "EFX_Spatial_ScreenCameraOffset(" in src
+                and "Motion-Weighted (Flow-Compensated)" in src
+                and "Receiver-Tangent (Depth + Normal)" in src
+                and "Each element uses its own Camera Movement Response" in dust_position_tooltip_flat
+                and "0 bypasses movement" in dust_position_tooltip_flat
+                and "not game-authored normal maps" in dust_position_tooltip_flat
+                and len(dust_position_tooltip.splitlines()) <= 16,
+                f"{eid}: Positioning Space must document all four movement modes, depth-derived normals and the per-element zero-response bypass",
+            )
+            check(
+                "const float maxCameraResponse = max(hazeCameraResponse, moteCameraResponse);" in src
+                and "if (maxCameraResponse > 0.0 && (positionSpace == 0 || positionSpace == 3))" in src
+                and "EFX_Dust_DepthAwareRefinement" not in src
+                and src.count("EFX_Spatial_HybridMouseOffsetPerDepthRefined(") == 1
+                and src.count("EFX_Spatial_HybridMarchPosition(") == 2
+                and src.count("EFX_Spatial_ViewMouseOffset(") == 2
+                and src.count("EFX_Spatial_MotionAnchorOffsetWeighted(") == 2
+                and src.count("EFX_Spatial_ScreenCameraOffset(") == 2
+                and "const bool motionConsumerActive = maxCameraResponse > 0.0" in src,
+                f"{eid}: Haze and Motes must share one depth-normal fit/flow sample while applying independent response in all four spaces",
+            )
             new_controls = {
                 "EFX_Dust_Haze_PlumeStrength": ("Dust Haze", "Plume Strength"),
                 "EFX_Dust_Haze_SmokeBillows": ("Dust Haze", "Smoke Billows"),
                 "EFX_Dust_Mote_OrganicClumping": ("Dust Mote", "Organic Clumping"),
                 "EFX_Dust_Mote_ParticleSoftness": ("Dust Mote", "Particle Softness"),
-                "EFX_Dust_DepthAwareRefinement": ("Volumetric Dust", "Depth-Aware Refinement"),
             }
             # Reuse the validator's string-aware uniform scanner so metadata
             # strings, numeric bounds and defaults are parsed exactly as in
@@ -4346,7 +4359,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Reflection Brightness Threshold"],
                   f"{eid}: source subgroup must also contain source brightness conditioning")
             check(reflection_map.get("Reflections : Camera Projection") == [
-                      "Sampling Footprint", "Camera Field of View Source",
+                      "Positioning Space", "Camera Field of View Source",
                       "Camera Field of View", "Field of View Axis", "Camera Movement Response"]
                   and selector_items(src, "EFX_SSR_FOVSource") == ["Framework", "Custom"],
                   f"{eid}: camera-projection controls must be together in their dedicated subgroup")
@@ -5458,7 +5471,7 @@ def validate(root: Path) -> dict[str, Any]:
             check(all(value and len(value.splitlines()) <= 6 for value in position_space_tooltips)
                   and len(set(position_space_tooltips)) == 1
                   and "not true 3D" in position_space_tooltips[0],
-                  f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the 2D motion-anchor limitation")
+                  f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the depth-derived receiver normal and screen-space limitation")
             region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
@@ -5756,9 +5769,13 @@ def validate(root: Path) -> dict[str, Any]:
                 check(f'ui_text = "\\n{header_text}"' in src,
                       f"{eid}: the subgroup header '{header_text}' must exist")
             check(selector_items(src, "EFX_SSR_PositioningSpace") == [
-                      "View Space (Perspective)", "Receiver-Tangent (Normal-Adaptive)",
-                      "Screen Space (Display-Fixed)"],
-                  f"{eid}: reflection Sampling Footprint must be first in Camera Projection")
+                      "View Space (Camera-Relative)", "Receiver-Tangent (Depth + Normal)",
+                      "Screen Space (Display-Fixed)", "Motion-Weighted (Flow-Compensated)"]
+                  and 'ui_label = "Positioning Space"' in src
+                  and "EFX_SSR_UseMotionHistory && EFX_SSR_CameraResponse > 0.0" in src
+                  and "EFX_SSR_PositioningSpace == 3" in src
+                  and "EFX_CameraProjection_MotionWeightedFactor(" in src,
+                  f"{eid}: Reflections must expose all four Positioning Spaces and bypass motion sampling at response zero")
             check('ui_label = "Camera Field of View Source"' in src
                   and 'ui_items = "Framework\\0Custom\\0"' in src
                   and "EFX_SSR_OverrideFOV" not in src
