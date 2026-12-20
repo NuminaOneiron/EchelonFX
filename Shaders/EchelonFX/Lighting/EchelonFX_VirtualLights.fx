@@ -413,9 +413,9 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "response."; > = 1.0;
 
 uniform int EFX_VL_Light1LightingCurve < ui_category = "Virtual Light 1"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
-        "Legacy preserves the existing linear contrast response.\n"
-        "Smooth S-Curve uses a cubic transition; Rational S-Curve\n"
-        "provides stronger midtone separation. 0 preserves legacy.\n"
+        "Linear uses the direct contrast transfer. Smooth S-Curve\n"
+        "uses a cubic transition; Rational S-Curve provides stronger\n"
+        "midtone separation. Curve choice 0 keeps the direct transfer.\n"
         ""; > = 0;
 uniform float EFX_VL_Light1ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Contrast Pivot Offset"; ui_min = -0.25; ui_max = 0.25; ui_step = 0.01; ui_tooltip =
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"

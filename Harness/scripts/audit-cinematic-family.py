@@ -1435,7 +1435,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "moteEvalEnabled && positionSpace != 1 && positionSpace != 3" in dust_march_body
                 and "[branch] if (moteEvalEnabled)" in dust_march_body
                 and dust_march_body.find("[branch] if (moteEvalEnabled)")
-                    < dust_march_body.find("motePos =")
+                    < dust_march_body.find("motePos = (")
                 and "moteNearSizeForBudget" in code
                 and "moteFarSizeForBudget" in code
                 and "moteNearSize, moteFarSize" in code
@@ -2590,8 +2590,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and "EFX_SampleColor(uv)" not in core_body,
             f"{name}: USRR layer must fetch source color once and pass it through the sampler-free composite path",
         )
-        if prefix == "EFX_Dust":
-            blend_resolver = core_body.find("const int   blendMode = EFX_Kernel_PickI(")
+        if prefix.rstrip("_") == "EFX_Dust":
+            blend_resolver = core_body.find("const int   blendMode = EFX_Kernel_PickI("
             resolved_mode_outputs = (
                 "blendModeOut = blendMode;" in core_body
                 and "debugModeOut = debugMode;" in core_body

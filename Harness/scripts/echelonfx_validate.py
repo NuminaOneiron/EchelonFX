@@ -3621,10 +3621,15 @@ def validate(root: Path) -> dict[str, Any]:
             check(selector_items(src, "EFX_Dust_Resolution") == ["Full", "Half", "Quarter", "Global"]
                   and re.search(r"uniform\s+int\s+EFX_Dust_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
-            check("EFX_Dust_ResolvedResolution()" in src
-                  and "frameworkResolution = (int)EFX_Kernel_Texel(8).y;" in src
-                  and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in src,
-                  f"{eid}: Dust must use the shared Framework/global selector and Framework Resolution channel")
+            dust_resolution_body = _function_body_text(src, "EFX_Dust_ResolvedResolution") or ""
+            check(
+                "if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);" in dust_resolution_body
+                and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);" in dust_resolution_body
+                and "frameworkActive ? (int)EFX_Kernel_Texel(8).y : 0" in dust_resolution_body
+                and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in dust_resolution_body,
+                f"{eid}: Dust must short-circuit local resolution selections and inherit Framework Resolution only for Global",
+            )
             check("EFX_Dust_EstimateHalfPS" in src and "EFX_Dust_EstimateQuarterPS" in src
                   and "pass DustEstimateHalf" in src and "pass DustEstimateQuarter" in src,
                   f"{eid}: Half/Quarter haze estimators must run before the original full-resolution USRR layer pass")
@@ -4324,7 +4329,8 @@ def validate(root: Path) -> dict[str, Any]:
                 "Distance Attenuation", "Depth Perception", "Ambient Response",
                 "Surface Response", "Glow Intensity", "Scattering Intensity",
                 "Brightness Threshold", "Luminance Response", "Lighting Contrast",
-                "Anisotropy",
+                "Lighting Response Curve", "Contrast Pivot Offset",
+                "Shadow Toe", "Highlight Shoulder", "Anisotropy",
             ]
             for slot in (1, 2, 3):
                 category = f"Virtual Light {slot}"
