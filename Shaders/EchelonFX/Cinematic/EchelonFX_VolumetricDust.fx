@@ -2682,7 +2682,10 @@ void EFX_Dust_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // samples the Framework motion field or its publication metadata.
     float4 motion = 0.0.xxxx;
     bool motionPublished = false;
-    if (settings0.y > 0.0)
+    const float maxCameraResponse = max(
+        saturate(EFX_Dust_Haze_CameraResponse),
+        saturate(EFX_Dust_Mote_CameraResponse));
+    if (settings0.y > 0.0 && maxCameraResponse > 0.0)
     {
         motionPublished = EFX_Motion_Published(EFX_Dust_FrameCount);
         [branch] if (motionPublished)

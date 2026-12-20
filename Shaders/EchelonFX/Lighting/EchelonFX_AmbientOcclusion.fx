@@ -3246,8 +3246,14 @@ void EFX_AO_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // independent of optional Normal Smoothing and always protects candidates.
     const bool useNormalValidation = true;
     float3 centerNormal = EFX_AO_USRRNormalAt(uv);
-    const float4 motion = EFX_Motion_Sample(uv);
-    const bool motionPublished = EFX_Motion_Published(EFX_AO_FrameCount);
+    float4 motion = 0.0.xxxx;
+    bool motionPublished = false;
+    if (settings0.y > 0.0 && EFX_AO_CameraResponse > 0.0)
+    {
+        motionPublished = EFX_Motion_Published(EFX_AO_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
+    }
     float4 previousReservoir = 0.0.xxxx;
     float4 previousMeta = 0.0.xxxx;
     float3 previousNormal = 0.0.xxx;

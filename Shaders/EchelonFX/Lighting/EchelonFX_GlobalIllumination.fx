@@ -1276,6 +1276,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     if (giActive && rtEnableResolved
         && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
         && EFX_SSGI_HistoryWeight > 0.0
+        && EFX_SSGI_CameraResponse > 0.0
         && EFX_Motion_Published(EFX_SSGI_FrameCount))
     {
         giTemporalMotion = EFX_Motion_Sample(uv);
@@ -2688,8 +2689,14 @@ void EFX_SSGI_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
     const float3 centerNormal = EFX_SSGI_USRRNormalAt(uv);
-    const float4 motion = EFX_Motion_Sample(uv);
-    const bool motionPublished = EFX_Motion_Published(EFX_SSGI_FrameCount);
+    float4 motion = 0.0.xxxx;
+    bool motionPublished = false;
+    if (settings0.y > 0.0 && EFX_SSGI_CameraResponse > 0.0)
+    {
+        motionPublished = EFX_Motion_Published(EFX_SSGI_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
+    }
     float4 previousReservoir = 0.0.xxxx;
     float4 previousMeta = 0.0.xxxx;
     float3 previousNormal = 0.0.xxx;

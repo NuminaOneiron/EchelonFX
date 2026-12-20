@@ -3373,8 +3373,18 @@ void EFX_VL_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
         return;
     }
     const float3 centerNormal = EFX_VL_USRRNormalAt(uv);
-    const float4 motion = EFX_Motion_Sample(uv);
-    const bool motionPublished = EFX_Motion_Published(EFX_VL_FrameCount);
+    const bool anyCameraResponse =
+        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0);
+    float4 motion = 0.0.xxxx;
+    bool motionPublished = false;
+    if (settings0.y > 0.0 && anyCameraResponse)
+    {
+        motionPublished = EFX_Motion_Published(EFX_VL_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
+    }
     float4 previousReservoir = 0.0.xxxx;
     float4 previousMeta = 0.0.xxxx;
     float3 previousNormal = 0.0.xxx;

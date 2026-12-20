@@ -3869,7 +3869,7 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool representativeMismatch = abs(nearestGuide.r - receiverDepth) > depthTolerance;
 
     bool motionDisocclusion = false;
-    if (EFX_SSR_UseMotionHistory
+    if (EFX_SSR_UseMotionHistory && EFX_SSR_CameraResponse > 0.0
         && (EFX_SSR_HistoryWeight > 0.0 || EFX_SSR_OklabTemporal > 0.0)
         && EFX_Motion_Published(EFX_SSR_FrameCount))
     {
@@ -4444,8 +4444,14 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
     float2 currentHitUV;
     const float3 centerNormal = EFX_SSR_USRRNormalAt(uv, currentHitUV);
-    const float4 motion = EFX_Motion_Sample(uv);
-    const bool motionPublished = EFX_Motion_Published(EFX_SSR_FrameCount);
+    float4 motion = 0.0.xxxx;
+    bool motionPublished = false;
+    if (settings0.y > 0.0 && EFX_SSR_CameraResponse > 0.0)
+    {
+        motionPublished = EFX_Motion_Published(EFX_SSR_FrameCount);
+        [branch] if (motionPublished)
+            motion = EFX_Motion_Sample(uv);
+    }
     float4 previousReservoir = 0.0.xxxx;
     float4 previousMeta = 0.0.xxxx;
     float3 previousNormal = 0.0.xxx;

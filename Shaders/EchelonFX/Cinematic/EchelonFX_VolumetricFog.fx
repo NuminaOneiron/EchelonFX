@@ -2082,7 +2082,7 @@ void EFX_Fog_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     // samples the Framework motion field or its publication metadata.
     float4 motion = 0.0.xxxx;
     bool motionPublished = false;
-    if (settings0.y > 0.0)
+    if (settings0.y > 0.0 && EFX_Fog_CameraResponse > 0.0)
     {
         motionPublished = EFX_Motion_Published(EFX_Fog_FrameCount);
         [branch] if (motionPublished)
