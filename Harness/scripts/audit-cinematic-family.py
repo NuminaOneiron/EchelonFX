@@ -724,6 +724,93 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(actual == expected,
                   f"{name}: selector item order changed for {uniform}: {actual}")
 
+        # Combo order is already checked above. Also prove that every main
+        # Implementation option reaches the intended shader path; successful
+        # compilation alone cannot detect a selector value that falls through
+        # to the wrong algorithm.
+        if name == "DepthOfField":
+            layer_start = code.find("float4 EFX_DOF_FilterLayer(")
+            layer_body = braced_body(code, layer_start) if layer_start >= 0 else ""
+            check(
+                bool(layer_body)
+                and all(
+                    position >= 0
+                    for position in (
+                        layer_body.find("if (EFX_DOF_Implementation == 3)"),
+                        layer_body.find("else if (EFX_DOF_Implementation == 4)"),
+                        layer_body.find("else if (EFX_DOF_Implementation == 5)"),
+                        layer_body.find("else if (EFX_DOF_Implementation == 2)"),
+                    )
+                )
+                and "bool hardMode = (EFX_DOF_Implementation == 1);" in layer_body
+                and "bool depthAware = (EFX_DOF_Implementation != 0);" in layer_body
+                and "ctx.bokehWeight = (EFX_DOF_Implementation == 3 || EFX_DOF_Implementation == 4 || EFX_DOF_Implementation == 5);" in layer_body
+                and "EFX_DOF_PolygonLadder(" in layer_body
+                and "EFX_DOF_AnamorphicLadder(" in layer_body
+                and "if (EFX_DOF_BokehShape != 6)" in layer_body
+                and "coverage = ctx.depthAware ? saturate(weightSum / EFX_DOF_LadderExpected(quality)) : centerCoC;" in layer_body,
+                "Depth of Field Implementation must map Fast Defocus, separated layers, Soft CoC, Polygonal, Anamorphic and Physical Bokeh to their distinct depth/aperture paths",
+            )
+        elif name == "VolumetricFog":
+            implementation_positions = [
+                code.find("if (EFX_Fog_Implementation == 1)"),
+                code.find("else if (EFX_Fog_Implementation == 2)"),
+                code.find("else if (EFX_Fog_Implementation == 3)"),
+            ]
+            branch_bodies = [
+                braced_body(code, position) if position >= 0 else ""
+                for position in implementation_positions
+            ]
+            distance_else_start = -1
+            if implementation_positions[2] >= 0 and branch_bodies[2]:
+                tail_start = implementation_positions[2] + len(branch_bodies[2])
+                distance_match = re.search(r"\\belse\\s*\\{", code[tail_start:])
+                if distance_match is not None:
+                    distance_else_start = tail_start + distance_match.start()
+            distance_body = (
+                braced_body(code, distance_else_start)
+                if distance_else_start >= 0 else ""
+            )
+            check(
+                implementation_positions == sorted(implementation_positions)
+                and all(branch_bodies)
+                and "pow(spanPos, exponent)" in branch_bodies[0]
+                and "EFX_DepthBandMask(" in branch_bodies[1]
+                and "fogScatteringActive" in branch_bodies[2]
+                and "EFX_VCore_ExtinctionTerm(pow(spanPos, fogCurve) * density)" in distance_body,
+                "Volumetric Fog Implementation must dispatch Homogeneous, Depth Band and Scattered models explicitly, with Distance Fog as the Beer-Lambert fallback for option 0",
+            )
+        elif name == "VolumetricDust":
+            haze_start = code.find("bool enableHaze = false;")
+            strength_start = code.find("const float hazeStrength", haze_start)
+            deployment = (
+                code[haze_start:strength_start]
+                if haze_start >= 0 and strength_start > haze_start else ""
+            )
+            haze_mode = deployment.find("if (EFX_Dust_Implementation == 0)")
+            mote_mode = deployment.find("else if (EFX_Dust_Implementation == 1)")
+            haze_body = braced_body(deployment, haze_mode) if haze_mode >= 0 else ""
+            mote_body = braced_body(deployment, mote_mode) if mote_mode >= 0 else ""
+            composite_start = deployment.find("else", mote_mode + len(mote_body)) if mote_mode >= 0 and mote_body else -1
+            composite_body = braced_body(deployment, composite_start) if composite_start >= 0 else ""
+            estimate_start = deployment.find("if (hazeOnlyEstimate)")
+            estimate_body = braced_body(deployment, estimate_start) if estimate_start >= 0 else ""
+            check(
+                bool(deployment) and bool(haze_body) and bool(mote_body) and bool(composite_body)
+                and "enableHaze = true;" in haze_body
+                and "enableMote = true;" not in haze_body
+                and "enableMote = true;" in mote_body
+                and "enableHaze = true;" not in mote_body
+                and "enableHaze = true;" in composite_body
+                and "enableMote = true;" in composite_body
+                and bool(estimate_body)
+                and "enableHaze = true;" in estimate_body
+                and "enableMote = false;" in estimate_body
+                and "const float hazeStrength = enableHaze ?" in code
+                and "const float moteStrength = enableMote ?" in code,
+                "Volumetric Dust Implementation must map Haze, Motes and Composite to the correct element flags, while reduced haze estimation suppresses motes",
+            )
+
         implementation_tooltips = {
             "DepthOfField": "EFX_DOF_Implementation",
             "VolumetricFog": "EFX_Fog_Implementation",
