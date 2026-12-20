@@ -876,6 +876,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                             and metadata_number(metadata, "ui_max") == maximum
                         )
                     check(valid, f"Volumetric Dust: {uniform_name} must be neutral, zero-default and in its Lighting subgroup")
+            dust_coarse_start = code.find("bool EFX_Dust_CoarseHazeAllowed()")
+            dust_coarse_body = braced_body(code, dust_coarse_start) if dust_coarse_start >= 0 else ""
+            check(
+                bool(dust_coarse_body)
+                and "const bool localGrainActive = EFX_Dust_OverrideGrain" in dust_coarse_body
+                and "EFX_Dust_Grain > 0 && EFX_Dust_GrainAmount > 0.0" in dust_coarse_body
+                and "const bool localDDActive = EFX_Dust_OverrideDD" in dust_coarse_body
+                and "EFX_Dust_DebandMode > 0 && EFX_Dust_DebandStrength > 0.0" in dust_coarse_body
+                and "EFX_Dust_DitherMode > 0 && EFX_Dust_DitherStrength > 0.0" in dust_coarse_body
+                and "&& !EFX_Dust_OverrideGrain && !EFX_Dust_OverrideDD" not in dust_coarse_body,
+                "Volumetric Dust coarse Haze must block reduced estimation only for active local Grain/DD stages, not neutral override toggles",
+            )
             check(
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2
                 and "EFX_Dust_Haze_LightingCurve" in code
