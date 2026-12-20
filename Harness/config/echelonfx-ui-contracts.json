@@ -642,7 +642,7 @@
             {
               "title": "Reflections : Surface Reconstruction & Filtering",
               "controls": [
-                "Resolution",
+                "Filter Resolution",
                 "Detail",
                 "Detail Frame Source",
                 "Detail Radius",

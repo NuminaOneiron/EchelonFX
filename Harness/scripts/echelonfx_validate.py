@@ -1751,8 +1751,9 @@ def validate(root: Path) -> dict[str, Any]:
           "Reflections ranked UI choices must map to the intended stable internal estimator identifiers")
 
     check(selector_items(reflection_source, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
+          and re.search(r'ui_label\s*=\s*"Filter Resolution"', reflection_source) is not None
           and re.search(r"uniform\s+int\s+EFX_SSR_RoughResolution\b[\s\S]*?>\s*=\s*3\s*;", reflection_source) is not None,
-          "Reflections Rough Filter Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
+          "Reflections Filter Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
     check("EFX_SSR_RoughFilterHalfPS" in reflection_source and "EFX_SSR_RoughFilterQuarterPS" in reflection_source
           and "pass SSRRoughFilterHalf" in reflection_source and "pass SSRRoughFilterQuarter" in reflection_source,
           "Reflections must schedule reduced rough-filter reconstruction after tracing and before contribution capture")
@@ -4174,7 +4175,7 @@ def validate(root: Path) -> dict[str, Any]:
                       "Jitter Pattern", "Stride Jitter"],
                   f"{eid}: Reflections : Ray Tracing must contain only ray construction and march-sampling controls")
             check(reflection_map.get("Reflections : Surface Reconstruction & Filtering") == [
-                      "Resolution", "Detail", "Detail Frame Source", "Detail Radius",
+                      "Filter Resolution", "Detail", "Detail Frame Source", "Detail Radius",
                       "Normal Sample Radius", "Normal-Aware Filter", "Filter Radius",
                       "Roughness Cone Tracing", "Surface Roughness", "Bent Normal Guidance",
                       "Specular Occlusion"],

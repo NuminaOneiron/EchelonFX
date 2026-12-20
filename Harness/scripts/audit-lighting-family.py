@@ -1045,8 +1045,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
               f"{effect_id}: final output must use the shared region-masked compositor")
         if effect_id == "EchelonFX_Reflections":
             check(selector_items(code, "EFX_SSR_RoughResolution") == ["Full", "Half", "Quarter", "Global"]
+                  and 'ui_label = "Filter Resolution"' in code
                   and "EFX_SSR_RoughFilterHalfPS" in code and "EFX_SSR_RoughFilterQuarterPS" in code,
-                  "Reflections must expose Half/Quarter rough-filter reconstruction")
+                  "Reflections must expose independent Half/Quarter Filter Resolution reconstruction")
             check("EFX_SSR_BilateralUpsampleRough(" in code
                   and re.search(r"coarseFiltered\.a\s*>\s*1\.0e-4", code) is not None
                   and re.search(r"else\s+payload\s*=\s*EFX_SSR_SpatialFilter\s*\(", code) is not None,

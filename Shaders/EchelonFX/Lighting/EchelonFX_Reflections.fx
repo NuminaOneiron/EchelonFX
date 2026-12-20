@@ -65,10 +65,10 @@ methods.
 // Reflections : Ray Tracing: Ray Length, Thickness Scale,
 // Roughness, Lobe Roughness, Jitter Pattern and Stride Jitter.
 //
-// Reflections : Surface Reconstruction & Filtering: Detail, Detail Frame
-// Source, Detail Radius, Normal Sample Radius, Normal-Aware Filter, Filter
-// Radius, Roughness Cone Tracing, Surface Roughness, Bent Normal Guidance
-// and Specular Occlusion.
+// Reflections : Surface Reconstruction & Filtering: Filter Resolution,
+// Detail, Detail Frame Source, Detail Radius, Normal Sample Radius,
+// Normal-Aware Filter, Filter Radius, Roughness Cone Tracing, Surface
+// Roughness, Bent Normal Guidance and Specular Occlusion.
 //
 // Reflections : Hit Confidence & Edge Validation: Confidence Threshold,
 // Geometry Edge Masking and Reflection Motion Fade.
@@ -506,7 +506,7 @@ uniform int EFX_SSR_SurfaceDetailHeader2 < ui_type = "radio"; ui_category = "Ref
         "roughness-dependent filtering.\n"
         ""; > = 0;
 uniform int EFX_SSR_RoughResolution <
-    ui_category = "Reflections"; ui_label = "Resolution"; ui_type = "combo";
+    ui_category = "Reflections"; ui_label = "Filter Resolution"; ui_type = "combo";
     ui_items = "Full\0Half\0Quarter\0Global\0";
     ui_tooltip =
         "Resolution of the post-trace rough-reflection spatial filter.\n"

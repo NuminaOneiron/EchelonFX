@@ -1818,7 +1818,8 @@
           "full-resolution six-level Hi-Z and conservative thickness/roughness prepass",
           "trace confidence, source-space hit validation and temporal reprojection",
           "persistent reflection and hit histories, USRR and final compositing"
-        ]
+        ],
+        "label": "Filter Resolution"
       }
     },
     {
