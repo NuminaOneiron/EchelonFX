@@ -252,13 +252,14 @@ uniform int EFX_SSGI_CameraProjectionHeader < ui_type = "radio"; ui_category = "
         "resolve the gather's sampling footprint and the camera\n"
         "projection shared by the deterministic and ray-traced\n"
         "estimators."; > = 0;
-uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space uses a depth-proportional, camera-relative gather\n"
-        "footprint and can use depth-validated motion-reprojected\n"
-        "history. Receiver-Tangent projects the gather disc onto the\n"
-        "receiver plane, contracting taps along the screen-space normal\n"
-        "at grazing angles. Screen Space keeps the footprint fixed in\n"
-        "display UV units and skips deterministic gather reprojection."; > = 0;
+uniform int EFX_SSGI_PositioningSpace < ui_category = "Global Illumination"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
+        "View Space uses a depth-proportional camera-relative gather.\n"
+        "Receiver-Tangent projects the disc onto the receiver plane.\n"
+        "Screen Space keeps the footprint fixed in display UV units,\n"
+        "with optional motion-reprojected history. Motion-Weighted uses\n"
+        "the view-space footprint and weights history by flow confidence\n"
+        "and speed. Camera Movement Response applies in every space; 0\n"
+        "skips motion sampling and keeps the current-frame estimate."; > = 0;
 uniform int EFX_SSGI_FOVSource < ui_category = "Global Illumination"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view; Custom uses\n"
@@ -277,14 +278,12 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales depth-validated motion-reprojected history for the\n"
-        "deterministic gather. This is temporal stabilization, not a\n"
-        "spatial coordinate transform. 1 uses the selected History\n"
-        "Weight and Gather Response Speed; 0 uses only the current-\n"
-        "frame estimate. Requires fresh, valid Framework Motion\n"
-        "Vectors and History Weight above 0. View Space and Receiver-\n"
-        "Tangent use validated motion reprojection; Screen Space bypasses\n"
-        "deterministic gather motion reprojection."; > = 1.0;
+        "Scales validated motion-reprojected deterministic gather and\n"
+        "ray-traced GI history in View, Receiver-Tangent and Screen Space.\n"
+        "Motion-Weighted uses the view-space footprint and adds confidence\n"
+        "and speed weighting. 0 uses only the current-frame estimate and\n"
+        "skips motion sampling. Requires valid Framework Motion Vectors\n"
+        "and History Weight above 0."; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -955,8 +954,7 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
     feedbackCeilingOut = 0.0;
     historyValidOut = 0.0;
 
-    if (positionSpace >= 2
-        || EFX_SSGI_FrameCount <= 0
+    if (EFX_SSGI_FrameCount <= 0
         || EFX_SSGI_CameraResponse <= 0.0
         || EFX_SSGI_HistoryWeight <= 0.0
         || !EFX_Motion_Published(EFX_SSGI_FrameCount))
@@ -1044,10 +1042,12 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
 
     const float previousDepth = dot(previousDepths, historyWeights)
         / max(support, EFX_EPSILON);
-    float previousRadius = EFX_SSGI_Radius
-        * (1.0 + EFX_SSGI_Spread * 0.5)
-        / max(previousDepth, 0.02);
-    if (EFX_SSGI_Implementation == 2)
+    float previousRadius = (positionSpace == 2)
+        ? currentRadius
+        : (EFX_SSGI_Radius
+            * (1.0 + EFX_SSGI_Spread * 0.5)
+            / max(previousDepth, 0.02));
+    if (EFX_SSGI_Implementation == 2 && positionSpace != 2)
         previousRadius *= 1.15;
 
     // Match the radiance history's frame-time-normalized History Weight
@@ -1061,7 +1061,10 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
     const float historyWeight = min(
         pow(saturate(EFX_SSGI_HistoryWeight), responseExponent), 0.95);
     float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
-    if (EFX_SSGI_OverrideMotion)
+    if (positionSpace == 3)
+        feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
+            confidence, motionPixels);
+    else if (EFX_SSGI_OverrideMotion)
         feedbackCeiling *= confidence;
     if (EFX_SSGI_MotionDecay > 0.0)
         feedbackCeiling *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
@@ -1787,7 +1790,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // the previous-frame depth field. This runs before axis-depth taps,
         // emitter positions or gather sample UVs are computed, so every
         // implementation consumes one coherent, temporally eased radius.
-        if (!rtEnableResolved && positionSpace != 2)
+        if (!rtEnableResolved)
         {
             const float gatherDepthGradient = max(max(abs(centerDepth - giDl),
                                                         abs(centerDepth - giDr)),
@@ -2555,7 +2558,7 @@ float4 EFX_SSGI_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     // unobservable there (the Reflections and AO stores guard the same way;
     // a zero History Weight additionally deadens the only blend consumer).
     const bool deterministicGatherHistory = !rtEnableResolved
-        && positionSpace != 2 && EFX_SSGI_CameraResponse > 0.0
+        && EFX_SSGI_CameraResponse > 0.0
         && EFX_SSGI_GatherResponseSpeed > 0.0 && EFX_SSGI_HistoryWeight > 0.0;
     const bool temporalHistoryActive = deterministicGatherHistory
         || (rtEnableResolved && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3));

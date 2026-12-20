@@ -252,14 +252,14 @@ uniform int EFX_AO_CameraProjectionHeader < ui_type = "radio"; ui_category = "Am
         "the response of motion-reprojected ray-traced history.\n"
         "This header is inert and has no effect on the image.\n"
         ""; > = 0;
-uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space uses a receiver-depth-scaled, camera-relative\n"
-        "radius and allows validated motion-reprojected RT history.\n"
-        "Receiver-Tangent projects the disc onto the receiver plane,\n"
-        "contracting taps along its screen-space normal at grazing\n"
-        "angles while preserving perspective-scaled radius.\n"
-        "Screen Space keeps the radius fixed in display UV units and\n"
-        "uses the current-frame RT estimate.\n"
+uniform int EFX_AO_PositioningSpace < ui_category = "Ambient Occlusion"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
+        "View Space uses a receiver-depth-scaled camera-relative radius.\n"
+        "Receiver-Tangent projects the disc onto the receiver plane.\n"
+        "Screen Space keeps the spatial radius fixed in display UV\n"
+        "units while allowing validated motion-reprojected RT history.\n"
+        "Motion-Weighted uses the view-space footprint and scales temporal\n"
+        "history by flow confidence and motion speed. All modes support\n"
+        "Camera Movement Response; 0 skips motion-history sampling.\n"
         ""; > = 0;
 uniform int EFX_AO_FOVSource < ui_category = "Ambient Occlusion"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Framework inherits the shared vertical FOV, independent\n"
@@ -280,13 +280,11 @@ uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label
         "always vertical.\n"
         ""; > = 0;
 uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales the motion-reprojected history contribution used\n"
-        "by ray-traced AO. This is temporal stabilization, not a\n"
-        "spatial world-coordinate transform. 1 preserves the full\n"
-        "History Weight; 0 uses only the current-frame estimate and\n"
-        "skips motion-history sampling. Applies in View Space and\n"
-        "Receiver-Tangent, not Screen Space. Deterministic AO\n"
-        "remains current-frame only.\n"
+        "Scales validated motion-reprojected ray-traced AO history in\n"
+        "View, Receiver-Tangent and Screen Space. Motion-Weighted uses\n"
+        "the view-space footprint and adds confidence/speed attenuation.\n"
+        "0 uses only the current-frame AO estimate and skips motion\n"
+        "sampling; deterministic AO remains current-frame only.\n"
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -1612,7 +1610,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         ? EFX_Kernel_Texel(8) : 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
-    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
+    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 3);
     // Motion history is consumed only by active AO pixels. Keep the
     // vector fetch behind the depth/contribution gate so pixels outside the
     // effect's selected region do not sample the Framework motion texture.
@@ -1742,7 +1740,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // one depth fetch saved per pixel in every non-collapsed configuration,
     // the same pattern the SSGI/VolumetricFog/DepthOfField estimates use).
     float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));
-    if (aoActive && region > 0.0 && rtEnableResolved && positionSpace != 2
+    if (aoActive && region > 0.0 && rtEnableResolved
         && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0
         && EFX_Motion_Published(EFX_AO_FrameCount))
     {
@@ -2232,10 +2230,17 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         // the final feedback factor (History Weight scaled by
                         // the resample support and, when enabled, the
                         // adaptive-feedback and motion-decay modulations).
+                        float cameraHistoryWeight = EFX_AO_HistoryWeight
+                            * saturate(EFX_AO_CameraResponse);
+                        if (positionSpace == 3)
+                        {
+                            cameraHistoryWeight *= EFX_CameraProjection_MotionWeightedFactor(
+                                EFX_Motion_Confidence(motion),
+                                EFX_Motion_VelocityPixels(motion));
+                        }
                         float4 history = EFX_RT_TemporalHistory(uv, centerDepth, EFX_RT_AOHistoryPoint,
                             motion, (float)EFX_AO_FrameCount, confidenceThreshold,
-                            true, true, ao.xxx,
-                            EFX_AO_HistoryWeight * saturate(EFX_AO_CameraResponse),
+                            true, true, ao.xxx, cameraHistoryWeight,
                             EFX_AO_AdaptiveFeedback, EFX_AO_MotionDecay, EFX_AO_CatmullRomHistory);
                         temporalSupport += history.a;
                         ao = lerp(ao, history.r, history.a);
@@ -3094,9 +3099,9 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     const float4 EFX_FW8RT = 0.0.xxxx;
     const EFX_RTGlobalState rtState = EFX_Kernel_RTState(EFX_AO_OverrideRT, EFX_FWActive, EFX_FW7RT, EFX_FW8RT, EFX_AO_RTRayLength, EFX_AO_RTJitterPattern);
     const bool rtEnableResolved = rtState.enabled;
-    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 2);
-    const bool cameraHistoryActive = positionSpace != 2
-        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0;
+    const int positionSpace = clamp(EFX_AO_PositioningSpace, 0, 3);
+    const bool cameraHistoryActive =
+        EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0;
     const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, EFX_FWActive, (int)EFX_FW2.a);
     float2 stored2 = tex2Dlod(EFX_AO_TemporalPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     // Same-depth ghost clamp (the shared EFX_RT_TemporalStoreClamp): all RT

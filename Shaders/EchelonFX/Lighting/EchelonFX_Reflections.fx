@@ -347,12 +347,13 @@ uniform int EFX_SSR_CameraProjectionHeader < ui_type = "radio"; ui_category = "R
         "has no effect on the image.\n"
         ""; > = 0;
 
-uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0"; ui_tooltip =
-        "View Space scales the roughness cone by the projected hit\n"
-        "distance. Receiver-Tangent contracts it along the receiver\n"
-        "normal projected into screen space. Screen Space uses a\n"
-        "fixed two-pixel reference footprint independent of hit\n"
-        "distance. This setting applies only when cone tracing is on."; > = 0;
+uniform int EFX_SSR_PositioningSpace < ui_category = "Reflections"; ui_label = "Sampling Footprint"; ui_type = "combo"; ui_items = "View Space (Perspective)\0Receiver-Tangent (Normal-Adaptive)\0Screen Space (Display-Fixed)\0Motion-Weighted (Flow-Adaptive)\0"; ui_tooltip =
+        "View Space scales the roughness cone by projected hit distance.\n"
+        "Receiver-Tangent contracts the cone along the receiver normal.\n"
+        "Screen Space uses a fixed display footprint. Motion-Weighted\n"
+        "uses the view-space cone and attenuates history by flow\n"
+        "confidence and speed. Camera Movement Response controls\n"
+        "reprojection in every space; 0 uses only the current trace."; > = 0;
 
 uniform int EFX_SSR_FOVSource < ui_category = "Reflections"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework uses\n"
@@ -385,10 +386,11 @@ uniform int EFX_SSR_FieldOfViewAxis <
 uniform float EFX_SSR_CameraResponse < __UNIFORM_SLIDER_FLOAT1
     ui_category = "Reflections"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01;
     ui_tooltip =
-        "Scales motion-reprojected reflection history. 1 preserves\n"
-        "the full history weight after motion and depth safeguards;\n"
-        "0 uses only the current-frame reflection estimate. This\n"
-        "does not alter the camera projection or ray direction.\n"
+        "Scales validated motion-reprojected reflection history in all\n"
+        "Sampling Footprint modes. Motion-Weighted adds confidence and\n"
+        "speed attenuation; View, Receiver-Tangent and Screen retain their\n"
+        "selected spatial footprints. 0 skips motion sampling and uses\n"
+        "the current-frame reflection trace only.\n"
         "";
 > = 1.0;
 
@@ -3525,7 +3527,7 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
         // where the phase fetch happened at all (same sampler, same coordinate).
         float4 ssrMotion = 0.0.xxxx;
         bool ssrMotionPublished = false;
-        if (EFX_SSR_UseMotionHistory)
+        if (EFX_SSR_UseMotionHistory && EFX_SSR_CameraResponse > 0.0)
         {
             ssrMotionPublished = EFX_Motion_Published(EFX_SSR_FrameCount);
             if (ssrMotionPublished) ssrMotion = EFX_Motion_Sample(uv);
@@ -3679,6 +3681,9 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
             float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt
                 * saturate(EFX_SSR_CameraResponse);
+            if (EFX_SSR_PositioningSpace == 3)
+                historyWeight *= EFX_CameraProjection_MotionWeightedFactor(
+                    EFX_Motion_Confidence(motion), motionPixels);
             // Receiver reprojection alone cannot detect a moving / disoccluded
             // reflected source. Reproject the current hit independently and require
             // it to match the hit coordinate stored at the previous receiver UV.
