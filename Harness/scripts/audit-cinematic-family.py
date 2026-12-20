@@ -992,6 +992,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             dust_usrr_start = code.find("void EFX_Dust_USRRResolvePS(")
             dust_usrr_body = braced_body(code, dust_usrr_start) if dust_usrr_start >= 0 else ""
             check(
+                renderer_specialized_branch(
+                    code, "moteStrength > 0.0 && moteDensity > 0.0"
+                )
+                and renderer_specialized_branch(code, "moteStrength > 0.0"),
+                "Volumetric Dust must skip uniform mote wind and phase-response work when motes are inactive while preserving D3D9 flattening",
+            )
+            check(
                 bool(dust_motion_body)
                 and "[branch] if (EFX_Motion_Published(EFX_Dust_FrameCount))" in dust_motion_body
                 and dust_motion_body.find("EFX_Motion_Published") < dust_motion_body.find("EFX_Motion_Sample(uv)")
@@ -1074,6 +1081,28 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             except OSError as exc:
                 check(False, f"Volumetric Dust lifecycle core unavailable: {exc}")
                 dust_core_code = ""
+            wind_start = dust_core_code.find("void EFX_VCore_ComputeWind(")
+            wind_body = braced_body(dust_core_code, wind_start) if wind_start >= 0 else ""
+            mote_float_start = dust_core_code.find("void EFX_VCore_MoteFloatMotion(")
+            mote_float_body = (
+                braced_body(dust_core_code, mote_float_start)
+                if mote_float_start >= 0 else ""
+            )
+            check(
+                bool(wind_body)
+                and all(renderer_specialized_branch(wind_body, condition) for condition in (
+                    "windEnable && windStrength > 0.0",
+                    "(windBehavior == 1 || windBehavior == 3) && windTurbulence > 0.0",
+                    "(windBehavior == 2 || windBehavior == 3) && windGusts > 0.0",
+                ))
+                and bool(mote_float_body)
+                and renderer_specialized_branch(
+                    mote_float_body, "floatStrength > 0.0 && floatSpeed > 0.0"
+                )
+                and re.search(r"\\btex2D(?:lod|grad)?\\s*\\(", wind_body) is None
+                and re.search(r"\\btex2D(?:lod|grad)?\\s*\\(", mote_float_body) is None,
+                "Volumetric Dust wind and float helpers must branch only on uniform controls and keep their procedural paths texture-free",
+            )
             lifecycle_start = dust_core_code.find("float EFX_VCore_MoteLifecycleOpacity(")
             lifecycle_body = (
                 braced_body(dust_core_code, lifecycle_start)

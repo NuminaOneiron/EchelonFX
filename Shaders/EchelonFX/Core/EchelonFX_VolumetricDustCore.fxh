@@ -111,20 +111,38 @@ void EFX_VCore_ComputeWind(
     inout float density, out float3 windOffset)
 {
     windOffset = 0.0.xxx;
-    [flatten] if (windEnable && windStrength > 0.0)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Wind enable/strength are uniforms; skip the procedural field when wind is inactive.
+    [branch]
+#endif
+    if (windEnable && windStrength > 0.0)
     {
         const float motionStrength = saturate(windStrength);
         const float t = timeSeconds * (0.05 + windSpeed * 0.30);
         const float depthPhase = EFX_VCore_DepthAnchoredPhase(dustDepth);
         float2 windP = float2(depthPhase + t, t * 0.7);
-        [flatten] if ((windBehavior == 1 || windBehavior == 3) && windTurbulence > 0.0)
+#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        // Wind behavior and turbulence are uniforms; skip domain warping when it is unused.
+        [branch]
+#endif
+        if ((windBehavior == 1 || windBehavior == 3) && windTurbulence > 0.0)
         {
             float2 warp = EFX_VCore_DomainWarp(windP);
             windP += warp * (windTurbulence * 6.0);
         }
         const float motion = EFX_VCore_ValueNoise3(float3(windP, 0.0));
         float gustMod = 1.0;
-        [flatten] if ((windBehavior == 2 || windBehavior == 3) && windGusts > 0.0)
+#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        // Wind behavior and gust strength are uniforms; skip gust modulation when it is unused.
+        [branch]
+#endif
+        if ((windBehavior == 2 || windBehavior == 3) && windGusts > 0.0)
         {
             const float gustPhase = t * 3.14159 - depthPhase * 0.5;
             const float gust = 0.5 + 0.5 * sin(gustPhase);
@@ -143,7 +161,13 @@ void EFX_VCore_MoteFloatMotion(
     float floatSpeed, float floatStrength,
     inout float3 windOffset)
 {
-    [flatten] if (floatStrength > 0.0 && floatSpeed > 0.0)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Float strength and speed are uniforms; skip the trigonometric drift when disabled.
+    [branch]
+#endif
+    if (floatStrength > 0.0 && floatSpeed > 0.0)
     {
         float ft = timeSeconds * floatSpeed;
         float phase = EFX_VCore_DepthAnchoredPhase(dustDepth);

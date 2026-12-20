@@ -1665,7 +1665,13 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                               dustDepth, timeSeconds,
                               hazeDensity, hazeWindOffset);
     }
-    [flatten] if (moteStrength > 0.0 && moteDensity > 0.0)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Mote activation is uniform; skip wind and float evaluation when the element is inactive.
+    [branch]
+#endif
+    if (moteStrength > 0.0 && moteDensity > 0.0)
     {
         EFX_VCore_ComputeWind(EFX_Dust_Mote_WindEnable, EFX_Dust_Mote_WindBehavior,
                               EFX_Dust_Mote_WindSpeed, EFX_Dust_Mote_WindStrength,
@@ -1824,7 +1830,13 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
             EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold, EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast),
             EFX_Dust_Haze_Anisotropy);
     }
-    [flatten] if (moteStrength > 0.0)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    // Mote strength is uniform; skip the phase-response math when mote lighting is inactive.
+    [branch]
+#endif
+    if (moteStrength > 0.0)
     {
         moteLightResponseVal = EFX_Dust_MotePhaseResponse(lumaC,
             EFX_VCore_LightResponse(toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold, EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast),
