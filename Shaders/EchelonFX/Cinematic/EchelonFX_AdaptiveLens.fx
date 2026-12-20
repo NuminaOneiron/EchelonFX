@@ -1581,11 +1581,8 @@ float EFX_AL_HaloPattern(float2 uv, int geometry, int rays, float rotation)
 // linear filtering from bleeding across the cell boundary. Sampled .rgb only.
 float3 EFX_AL_SpriteCell(float2 uv, int cell)
 {
-    // Unsigned row/column math: the cell index is provably non-negative
-    // (0-15 across the 4x4 atlas and its callers), so the uint form is
-    // bit-identical while removing fxc's X3556 signed-integer
-    // divide/modulus diagnostic (the same pattern as the shared epoch-tag
-    // math in Core/EchelonFX_Common.fxh).
+    // Callers constrain the cell index to the 4x4 atlas range (0-15).
+    // Unsigned row/column arithmetic keeps the atlas addressing domain explicit.
     const uint cellU = (uint)cell;
     float2 o = float2((cellU % 4u) * 0.25, (cellU / 4u) * 0.25);
     float2 inset = float2(0.5 / 480.0, 0.5 / 270.0);
@@ -3379,11 +3376,9 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
 
     float motionSum = 0.0;
     float motionPeak = 0.0;
-    // [loop], not [unroll]: the 9x16 body carries two texture samples per
-    // iteration (288 unrolled fetches) - exactly the X3511 "unable to unroll
-    // loop / unrolled loop is too large" rejection class some D3D drivers
-    // fail hard on. The bounds are compile-time constants, so [loop] keeps
-    // identical results with loop-bookkeeping overhead only.
+    // Keep the 9x16 reduction rolled: each of its 144 cells performs two
+    // texture reads. Expanding the scan would inflate generated code and
+    // register pressure without reducing the number of samples.
     [loop]
     for (int y = 0; y < 9; ++y)
     {
@@ -3392,13 +3387,9 @@ void EFX_AL_MotionResponsePS(float4 vpos : SV_Position, float2 texcoord : TEXCOO
         {
             const float2 sampleUV = float2((float(x) + 0.5) / 16.0, (float(y) + 0.5) / 9.0);
             const float currentLuma = EFX_Luma(EFX_SampleColor(sampleUV).rgb);
-            // tex2Dlod keeps the fetch inside the dynamic loop (the suite's
-            // no-implicit-derivative policy: tex2D's gradient instructions are
-            // the X3570/X3511 runtime-rejection class inside varying-iteration
-            // loops - this file's GaussBlur22 documents the same rule; the
-
-            // bounds, which is not the policy's shape guarantee). LOD 0 is
-            // bit-identical: both textures are single-mip.
+            // Use explicit LOD inside the dynamic loop to avoid relying on
+            // implicit texture derivatives in varying-iteration control flow.
+            // Both textures are single-mip, so LOD 0 reads their base level.
             const float previousLuma = tex2Dlod(EFX_AL_MotionPreviousSampler, float4(sampleUV, 0.0, 0.0)).r;
             const float delta = max(abs(currentLuma - previousLuma) - 0.008, 0.0);
             motionSum += delta;
@@ -4021,24 +4012,10 @@ float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         float lightField = saturate(lerp(lightLocal, lightScreen, amb));
         float dirtVisible = saturate(lightField);
         float dirtOverlayAmt = saturate(EFX_AL_DirtOverlay);
-        // Sensor-Dust Shadow Mode blends the overlay's        // frame where the dirt is visible (rawRGB + dirtTint * strength *
-        // dirtVisible * 1.75), modeling lens grime that catches and
-        // re-emits light. The opt-in shadow form instead darkens the frame
-        // (rawRGB * max(0.0, 1.0 - dirtCoverage * strength * dirtVisible *
-        // 1.75)), modeling real sensor dust that absorbs light and casts a
-        // shadow onto the sensor cover glass — dirtCoverage (the dirt
-        // texture's luminance, the established alpha-density proxy) drives
-        // the shadow density. dirtOverlayAmt still gates the blend weight
-        // (0 = no shadow, 1 = full shadow density) so the slider behavior
-        // is preserved; only the composite sign flips. At DirtShadowMode
-        // == false (the default) the additive overlay runs unchanged —
-        // bit-identical to the default form.
-        // Sensor-Dust Shadow Mode is a continuous 0-1 blend instead of
-        // a binary toggle - 0 keeps the default additive overlay (bit-identical
-        // at the default), 1 is the full absorptive sensor-dust shadow, and
-        // intermediate values mix both composite directions for a partial shadow
-        // response. Each form keeps its own dirtOverlayAmt gating, so the Dirt
-        // Texture Overlay weight behaves identically in both directions.
+        // Sensor-Dust Shadow Mode continuously blends between the default
+        // additive grime overlay (0) and an absorptive sensor-cover shadow (1).
+        // The shadow uses dirt luminance as a density proxy; Dirt Texture
+        // Overlay continues to control the contribution weight in both forms.
         float shadowFactor = max(0.0, 1.0 - dirtCoverage * EFX_AL_DirtStrength * dirtVisible * 1.75);
         float3 shadowForm = lerp(rawRGB, rawRGB * shadowFactor, dirtOverlayAmt);
         float3 additiveForm = lerp(rawRGB, rawRGB + dirtTint * EFX_AL_DirtStrength * dirtVisible * 1.75, dirtOverlayAmt);

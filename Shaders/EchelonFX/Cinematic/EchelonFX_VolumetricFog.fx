@@ -622,18 +622,10 @@ uniform float EFX_Fog_DepthCull < __UNIFORM_SLIDER_FLOAT1 ui_category = "Depth B
         ""; > = 0.02;
 
 // ---------------------------------------------------------------------------
-// 8. Ray Tracing (the screen-space path-traced fog layer; the shared
-//     system group, following the primary Volumetric Fog, Blending, Film Grain,
-//     and Depth Buffer groups, and immediately before Adaptive Sampling. The Override toggle is the FIRST setting and IS the enable,
-//     the Implementation dropdown follows, the shared ray controls (Ray Length,
-//     Jitter Pattern) sit directly under it; camera projection
-//     is resolved separately in the Camera Projection controls above, and the
-//     implementation-specific march tuning lives
-//     in the 'Ray Tracing: Advanced' subgroup). The path-traced layer is ADDITIVE: it computes the fog's
-//     in-scattered light with screen-space path tracing (jittered rays that
-//     collect scene light and absorb it through the Beer-Lambert body) and
-//     complements the selected base density model above - it never replaces
-//     it.
+// Ray Tracing adds screen-space volumetric illumination to the selected
+// base fog model. The Override toggle is the group's enable control;
+// implementation and shared ray controls follow, with march-specific
+// settings collected in the Advanced subgroup.
 // ---------------------------------------------------------------------------
 uniform bool EFX_Fog_OverrideRT < ui_category = "Ray Tracing"; ui_category_toggle = 1; ui_label = "Override Ray Tracing"; ui_tooltip =
         "When enabled, this effect runs its screen-space\n"
@@ -1480,11 +1472,8 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // closed-form analytic single-scatter term.
         const int strideMode = (EFX_Fog_RTImplementation == 1) ? 2 : ((EFX_Fog_RTImplementation == 2) ? 1 : 0);
         const float rayReach = rtState.rayLength * ((EFX_Fog_RTImplementation == 2) ? 2.5 : 1.0);
-        // Unsigned halving: the ray budget is provably non-negative (the
-        // adaptive-sampling floor is 1), so the uint form is bit-identical
-        // while removing fxc's X3556 signed-integer divide diagnostic (the
-        // same pattern as the shared epoch-tag math in
-        // Core/EchelonFX_Common.fxh).
+        // Adaptive sampling enforces a positive ray budget. Convert to
+        // unsigned before halving so the integer operation stays non-negative.
         const int marchRays = (EFX_Fog_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
         // The optical depth each ray integrates: the fog's own density over
         // the ray's reach, shaped by the advanced March Step Length control

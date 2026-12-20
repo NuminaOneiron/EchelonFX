@@ -2087,11 +2087,8 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
         // taxonomy; identical to the fog's path-traced layer).
         const int strideMode = (EFX_Dust_RTImplementation == 1) ? 2 : ((EFX_Dust_RTImplementation == 2) ? 1 : 0);
         const float rayReach = rtState.rayLength * ((EFX_Dust_RTImplementation == 2) ? 2.5 : 1.0);
-        // Unsigned halving: the ray budget is provably non-negative (the
-        // adaptive-sampling floor is 1), so the uint form is bit-identical
-        // while removing fxc's X3556 signed-integer divide diagnostic (the
-        // same pattern as the shared epoch-tag math in
-        // Core/EchelonFX_Common.fxh).
+        // Adaptive sampling enforces a positive ray budget. Convert to
+        // unsigned before halving so the integer operation stays non-negative.
         const int marchRays = (EFX_Dust_RTImplementation == 2) ? max((int)((uint)rayBudget / 2u), 1) : rayBudget;
         // The optical depth each ray integrates: the combined dust body
         // density (haze + mote, the elements the layer works in tandem with)

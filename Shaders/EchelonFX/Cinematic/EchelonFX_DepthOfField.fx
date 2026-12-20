@@ -915,9 +915,9 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
     const float TWO_PI = 6.2831853;
     const float apothemCos = cos(3.14159265 / (float)vertexCount);
 
-    // Keep these loops explicitly rolled and statically bounded. FXC's
-    // polygon trigonometry and accumulation body can trigger X3511 if the
-    // compiler attempts to expand the dynamic aperture loops.
+    // Keep these loops rolled and statically bounded. Expanding the
+    // polygon trigonometry and accumulation body would create an oversized
+    // aperture-gather program with unnecessary code and register pressure.
     [loop]
     for (int ring = 0; ring < 4; ++ring)
     {

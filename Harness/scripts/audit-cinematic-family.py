@@ -218,6 +218,16 @@ def strip_comments(source: str) -> str:
     )
 
 
+def comment_hygiene_issues(source: str) -> list[int]:
+    """Return lines containing stale compiler IDs or malformed repeated markers."""
+    return [
+        line_number
+        for line_number, line in enumerate(source.splitlines(), 1)
+        if re.search(r"\\bX(?:3511|3556|3570)\\b", line)
+        or re.search(r"//[^\\r\\n]*\\s{2,}//", line)
+    ]
+
+
 def braced_body(source: str, start: int) -> str:
     """Extract a balanced brace block while respecting quoted strings."""
     opening = source.find("{", start)
@@ -569,6 +579,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(
             not meta_comment_lines,
             f"{name}: shader comments must not retain task/round/revision metadata: {meta_comment_lines[:8]}",
+        )
+        malformed_comment_lines = comment_hygiene_issues(source)
+        check(
+            not malformed_comment_lines,
+            f"{name}: comments must not retain compiler diagnostic IDs or repeated markers: {malformed_comment_lines[:8]}",
         )
         source_path = base / spec["file"]
         unresolved_includes = []
@@ -2415,6 +2430,12 @@ def self_test() -> int:
 
     if technique_passes(example, "Test") != ["First", "Second"]:
         print("self-test failed: technique parsing", file=sys.stderr)
+        return 1
+    if comment_hygiene_issues("// stale X3511 compiler note\\n// malformed note  // duplicate marker") != [1, 2]:
+        print("self-test failed: comment hygiene detection", file=sys.stderr)
+        return 1
+    if comment_hygiene_issues("// bounded loops limit code expansion.") != []:
+        print("self-test failed: comment hygiene false positive", file=sys.stderr)
         return 1
     uniforms = parse_uniforms(example)
     if set(uniforms) != {"Mode"}:
