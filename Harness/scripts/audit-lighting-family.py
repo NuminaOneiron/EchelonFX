@@ -1060,10 +1060,16 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and 'ui_label = "Filter Resolution"' in code
                   and "EFX_SSR_RoughFilterHalfPS" in code and "EFX_SSR_RoughFilterQuarterPS" in code,
                   "Reflections must expose independent Half/Quarter Filter Resolution reconstruction")
+            rough_fallback_start = code.find("else", code.find("coarseFiltered.a>1.0e-4"))
+            rough_fallback_body = (
+                extract_braced_body(code, rough_fallback_start)
+                if rough_fallback_start >= 0 else ""
+            )
+            rough_fallback_code = re.sub(r"\s+", " ", rough_fallback_body)
             check("EFX_SSR_BilateralUpsampleRough(" in code
                   and re.search(r"coarseFiltered\.a\s*>\s*1\.0e-4", code) is not None
-                  and re.search(r"else\s+payload\s*=\s*EFX_SSR_SpatialFilter\s*\(", code) is not None,
-                  "Reflections must use depth/range/normal reconstruction with full-resolution fallback")
+                  and "payload=EFX_SSR_SpatialFilter(" in rough_fallback_code,
+                  "Reflections must use depth/range/normal reconstruction with a braced full-resolution filter fallback")
             check("EFX_SSR_TraceStochastic(setup, noise)" in code
                   and "EFX_SSR_TraceHiZConservative(setup, noise)" in code
                   and "EFX_SSR_StoreHitHistoryPS" in code and "EFX_SSR_HiZMip5" in code,
@@ -1333,7 +1339,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "Reflections camera resolver must consume a caller-gated Framework FOV value",
     )
     for label, function_name in (
-        ("Reflections estimate", "EFX_SSR_EstimatePS"),
+        ("Reflections estimate", "EFX_SSR_EstimateCore"),
         ("Reflections composite", "EFX_SSR_CompositeBody"),
     ):
         body = re.sub(
@@ -1623,7 +1629,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "EchelonFX_Reflections": {
             "symbol": "SSR",
             "normal_function": "EFX_SSR_USRRNormalAt",
-            "normal_contract": "EFX_SSR_HitNormalsPoint",
+            "normal_contract": "EFX_SSR_SampleTraceMeta(uv)",
         },
         "EchelonFX_VirtualLights": {
             "symbol": "VL",
@@ -1716,14 +1722,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Global Illumination must publish its receiver-normal prepass before USRR layer/resolve",
             )
         elif symbol == "SSR":
-            estimate_body = shader_function_body(source, "EFX_SSR_EstimatePS")
+            # The shared estimate core owns the receiver-normal MRT and the
+            # reflected-source reprojection verdict; the PS wrapper selects
+            # the current trace grid and target only.
+            estimate_body = shader_function_body(source, "EFX_SSR_EstimateCore")
             estimate_code = re.sub(r"\s+", " ", estimate_body)
             check(
                 "ssrTraceNormalOct" in estimate_code
                 and "normalOut = float4(ssrActiveNormalValid ? ssrTraceNormalOct" in estimate_code
-                and "previousHitFresh" in resolve_body
-                and "hitErrorPixels" in resolve_body,
-                "Reflections must use receiver normals and retain reflected-source reprojection validation before temporal reuse",
+                and "previousHitFresh" in estimate_code
+                and "hitErrorPixels" in estimate_code,
+                "Reflections must publish receiver normals and validate reflected-source reprojection before temporal reuse",
             )
         elif symbol == "VL":
             check(
@@ -2096,8 +2105,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check("eight-pass technique" in virtual_lights_notes and "six-pass technique" not in virtual_lights_notes,
           "Virtual Lights must be documented as an eight-pass technique")
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
-    check("sixteen-pass chain" in reflections_notes,
-          "Reflections must be documented as a sixteen-pass chain with hit-history stores after temporal readers")
+    check("eighteen-pass chain" in reflections_notes,
+          "Reflections must be documented as an eighteen-pass chain with hit-history stores after temporal readers")
 
     return checks, errors
 

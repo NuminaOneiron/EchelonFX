@@ -278,14 +278,12 @@ uniform int EFX_VL_Light1PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
-        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
-        "combines depth blending and fresh Framework motion with cursor\n"
-        "parallax: the moved cursor ray intersects a local surface plane\n"
-        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
-        "This adds depth- and orientation-aware response, but remains a\n"
-        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
+        "View Space follows the camera at the light's depth.\n"
+        "Motion-Anchored adds persistent 2D Framework motion.\n"
+        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
+        "adds depth blending and cursor parallax using a local\n"
+        "surface normal reconstructed from ReShade depth.\n"
+        "It remains screen-space, not true 3D tracking."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -676,14 +674,12 @@ uniform int EFX_VL_Light2PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
-        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
-        "combines depth blending and fresh Framework motion with cursor\n"
-        "parallax: the moved cursor ray intersects a local surface plane\n"
-        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
-        "This adds depth- and orientation-aware response, but remains a\n"
-        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
+        "View Space follows the camera at the light's depth.\n"
+        "Motion-Anchored adds persistent 2D Framework motion.\n"
+        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
+        "adds depth blending and cursor parallax using a local\n"
+        "surface normal reconstructed from ReShade depth.\n"
+        "It remains screen-space, not true 3D tracking."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1078,14 +1074,12 @@ uniform int EFX_VL_Light3PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Anchored (2D Approximation)\0Screen Space (Display-Fixed)\0Depth-Aware Hybrid (Mouse + Motion)\0"; ui_tooltip =
-        "View Space places the light relative to the camera at its depth.\n"
-        "Motion-Anchored adds persistent 2D Framework motion compensation.\n"
-        "Screen Space stays fixed to the display. Depth-Aware Hybrid\n"
-        "combines depth blending and fresh Framework motion with cursor\n"
-        "parallax: the moved cursor ray intersects a local surface plane\n"
-        "whose normal is reconstructed from ReShade's selected depth buffer.\n"
-        "This adds depth- and orientation-aware response, but remains a\n"
-        "3D-like screen-space approximation, not true world-space tracking."; > = 0;
+        "View Space follows the camera at the light's depth.\n"
+        "Motion-Anchored adds persistent 2D Framework motion.\n"
+        "Screen Space stays display-fixed. Depth-Aware Hybrid\n"
+        "adds depth blending and cursor parallax using a local\n"
+        "surface normal reconstructed from ReShade depth.\n"
+        "It remains screen-space, not true 3D tracking."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"

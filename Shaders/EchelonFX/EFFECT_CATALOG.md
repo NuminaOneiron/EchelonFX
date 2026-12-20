@@ -1847,7 +1847,7 @@ Complete rewrite hosting **six implementations** behind one shared settings cont
 4. **Glossy Blend SSR** — roughness-driven mirror/hemisphere direction blending with decorrelated sampling.
 5. **Hi-Z Conservative SSR** — pixel-scaled direct-depth DDA with a thickness/roughness prepass and conservative hit validation.
 
-**Quality** — `EFX_SSR_Quality`: Performance / Balanced / Quality / Ultra / Global. Maps per implementation to its march-step and refinement budget. Global follows the Framework quality level.
+**Quality** — `EFX_SSR_Quality`: Performance / Balanced / Quality / Ultra / Global. Maps per implementation to its march-step and refinement budget. Global follows Framework Quality; when the Framework is inactive, Global falls back to Balanced.
 
 ### Reflections
 - **`EFX_SSR_Implementation`** *(int/combo)* — **Implementation**: the six selectors above, in source order.

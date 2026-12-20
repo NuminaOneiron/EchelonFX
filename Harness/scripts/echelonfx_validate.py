@@ -1350,9 +1350,14 @@ def validate(root: Path) -> dict[str, Any]:
     live_framework_order = _category_order(framework_source)
     motion_index = live_framework_order.index("Motion Vectors") if "Motion Vectors" in live_framework_order else -1
     ordinal = motion_index + 1
-    ordinal_suffix = "th" if 10 <= ordinal % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(ordinal % 10, "th")
+    ordinal_words = {
+        1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth",
+        6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth",
+        11: "eleventh",
+    }
+    ordinal_text = ordinal_words.get(ordinal, f"{ordinal}th")
     position_note = (
-        f"{ordinal}{ordinal_suffix} framework group (between "
+        f"{ordinal_text} framework group (between "
         f"{live_framework_order[motion_index - 1]} and {live_framework_order[motion_index + 1]})"
         if 0 < motion_index < len(live_framework_order) - 1 else ""
     )
@@ -1780,7 +1785,8 @@ def validate(root: Path) -> dict[str, Any]:
 
     expected_reflection_groups = {
         "Primary": [
-            "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Strength", "EFX_SSR_Intensity",
+            "EFX_SSR_Implementation", "EFX_SSR_Quality", "EFX_SSR_Resolution",
+            "EFX_SSR_Strength", "EFX_SSR_Intensity",
         ],
         "Reflections : Camera Projection": [
             "EFX_SSR_PositioningSpace", "EFX_SSR_FOVSource", "EFX_SSR_FieldOfView",
@@ -5654,8 +5660,18 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: the conservation identity must carry the layer's own magnitude in the blend weight (c = saturate(peak(spec)); a dark hit can never replace a bright receiver)")
             check("float tapCoverage = saturate(sampleData.a);" in src,
                   f"{eid}: the spatial filter must weight every tap by its published coverage (a miss contributes nothing, the premultiplied-blur principle)")
-            check("EFX_RT_OctDecode(oct)" in src and "EFX_SSR_OctDecode" not in src,
-                  f"{eid}: the normal-aware filter must decode the octahedral trace normals through the shared unbiased EFX_RT_OctDecode (the local [0,1]-biased decode read garbage)")
+            rough_upsample_body = _function_body_text(src, "EFX_SSR_BilateralUpsampleRough") or ""
+            check(
+                all(token in rough_upsample_body for token in (
+                    "EFX_RT_OctDecode(centerMeta.xy)",
+                    "EFX_RT_OctDecode(n00.xy)",
+                    "EFX_RT_OctDecode(n10.xy)",
+                    "EFX_RT_OctDecode(n01.xy)",
+                    "EFX_RT_OctDecode(n11.xy)",
+                ))
+                and "EFX_SSR_OctDecode" not in src,
+                f"{eid}: normal-aware reconstruction must decode the receiver and four contributor normals through the shared unbiased EFX_RT_OctDecode",
+            )
             check("saturate(1.0 - dot(s.viewDir, s.normal))" in src,
                   f"{eid}: the Exponential core's graze factor must be the reference's 1 - NdotV (the reference's normals point toward the camera; the old 1 + NdotV form deleted the graze fade)")
             # Adaptive Thickness precision pins: the unclamped reach (the old
