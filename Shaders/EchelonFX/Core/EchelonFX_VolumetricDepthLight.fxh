@@ -40,21 +40,28 @@ Include this header after EchelonFX_VolumetricCore.fxh.
 float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
                               float contrast = 1.0)
 {
-    if (threshold <= 0.0 || response <= 0.0) return 1.0;
-    float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
-    gate = EFX_VCore_ContrastResponse(gate, contrast);
-    return 0.20 + gate * max(response, 0.0);
+    float result = 1.0;
+    if (threshold > 0.0 && response > 0.0)
+    {
+        float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
+        gate = EFX_VCore_ContrastResponse(gate, contrast);
+        result = 0.20 + gate * max(response, 0.0);
+    }
+    return result;
 }
-
 float EFX_VCore_LightResponseAdvanced(
     float toneMappedLuma, float threshold, float response, float contrast,
     int curveMode, float pivotOffset, float shadowToe, float highlightShoulder)
 {
-    if (threshold <= 0.0 || response <= 0.0) return 1.0;
-    const float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
-    const float shapedGate = EFX_VCore_AdvancedContrastResponse(
-        gate, contrast, curveMode, pivotOffset, shadowToe, highlightShoulder);
-    return 0.20 + shapedGate * max(response, 0.0);
+    float result = 1.0;
+    if (threshold > 0.0 && response > 0.0)
+    {
+        const float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
+        const float shapedGate = EFX_VCore_AdvancedContrastResponse(
+            gate, contrast, curveMode, pivotOffset, shadowToe, highlightShoulder);
+        result = 0.20 + shapedGate * max(response, 0.0);
+    }
+    return result;
 }
 
 float EFX_VCore_DepthAnchoredPhase(float depth)
