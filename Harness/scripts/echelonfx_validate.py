@@ -3170,21 +3170,27 @@ def validate(root: Path) -> dict[str, Any]:
           and re.search(r'uniform\s+int\s+EFX_Framework_Resolution\s*<[^>]*ui_category\s*=\s*"Quality"', framework_source, re.S) is not None,
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
     kernel_resolution_body = _function_body_text(kernel_source, "EFX_Kernel_Resolution") or ""
-    check("int EFX_Kernel_Resolution(int localResolution" in kernel_source
-          and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
-          and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
-          and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
-          and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
-          and (("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
-                and "return local;" in kernel_resolution_body
-                and "return frameworkActive" in kernel_resolution_body)
-               or ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
-                   and "resolved = local;" in kernel_resolution_body
-                   and "else if (frameworkActive)" in kernel_resolution_body
-                   and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
-                   and "return resolved;" in kernel_resolution_body))
-               and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body,
-          "Kernel resolution must keep Global independent of Quality, preserve explicit local Full/Half/Quarter, and fall back to Full when Framework is inactive")
+    kernel_resolution_contract = (
+        ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
+         and "resolved = local;" in kernel_resolution_body
+         and "else if (frameworkActive)" in kernel_resolution_body
+         and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
+         and "return resolved;" in kernel_resolution_body
+         and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body)
+        or
+        ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL) return local;" in kernel_resolution_body
+         and "return frameworkActive" in kernel_resolution_body
+         and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body)
+    )
+    check(
+        "int EFX_Kernel_Resolution(int localResolution" in kernel_source
+        and "EFX_KERNEL_RESOLUTION_FULL = 0" in kernel_source
+        and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
+        and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
+        and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
+        and kernel_resolution_contract,
+        "Kernel resolution must keep Global independent of Quality, preserve explicit local Full/Half/Quarter, and fall back to Full when Framework is inactive",
+    )
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
     check(re.search(r'sampler2D\s+EFX_FrameworkOriginalSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkOriginal[^}]*\}', kernel_source, re.DOTALL) is not None, "framework capture texture sampler missing from the kernel header")
