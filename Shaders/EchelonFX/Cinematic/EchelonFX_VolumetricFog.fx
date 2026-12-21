@@ -127,12 +127,6 @@ uniform int EFX_Fog_Resolution <
 
 
 
-uniform bool EFX_Fog_ScatterBlueNoise < ui_category = "Volumetric Fog"; ui_label = "Blue-Noise Scatter Rotation"; ui_tooltip =
-        "Use the shared 64x64 blue-noise tile to rotate the\n"
-        "Scattered Fog spiral per pixel. Disabled preserves the\n"
-        "existing hash phase; the pattern stays stable between\n"
-        "frames.\n"
-        ""; > = false;
 
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Depth-shaped scattering glow: the fog's luminous\n"
@@ -327,7 +321,7 @@ uniform float EFX_Fog_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_category = "
         "flattens the response; above 1 makes bright regions\n"
         "contribute more strongly and dim regions less.\n"
         ""; > = 1.0;
-uniform int EFX_Fog_LightingCurve < ui_category = "Volumetric Fog"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_Fog_LightingCurve < ui_category = "Volumetric Fog"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear uses the direct contrast transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
@@ -336,16 +330,6 @@ uniform float EFX_Fog_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_Fog_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_Fog_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 
@@ -1066,7 +1050,7 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         EFX_VCore_ToneMappedLuma(lumaC), EFX_Fog_BrightnessThreshold,
         EFX_Fog_LightResponse, EFX_Fog_LightingContrast,
         EFX_Fog_LightingCurve, EFX_Fog_ContrastPivotOffset,
-        EFX_Fog_ShadowToe, EFX_Fog_HighlightShoulder);
+        0.0, 0.0);
 
     // ---------------------------------------------------------------------
     // Positioning Space resolution (the centralized EFX_Spatial_ contract,
@@ -1407,19 +1391,10 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // tail-guard - the dead iterations cost nothing at every tier
         // (Performance resolves 4 of 16). No break/continue in the body
         // (the suite's documented-safe loop form).
-        // The legacy hash phase remains the default. The opt-in blue-noise
-        // control uses the shared static 64x64 tile to distribute per-pixel
-        // spiral rotations with less low-frequency clustering. Golden-angle
-        // spacing remains unchanged, and no frame rotation is applied.
+        // Use the original frame-stable hash phase for the golden-angle
+        // scatter. The optional blue-noise rotation path has been removed.
         const float2 scatterPixel = floor(uv / ReShade::PixelSize);
-        float spiralNoise = EFX_Deband_Hash12(scatterPixel);
-#if __RENDERER__ == 0x9000
-        [flatten]
-#else
-        [branch]
-#endif
-        if (EFX_Fog_ScatterBlueNoise)
-            spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);
+        const float spiralNoise = EFX_Deband_Hash12(scatterPixel);
         const float spiralPhase = spiralNoise * 6.2831853;
         [loop]
         for (int i = 0; i < sampleCount; ++i)
