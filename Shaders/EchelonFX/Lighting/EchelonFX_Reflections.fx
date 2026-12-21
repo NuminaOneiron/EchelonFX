@@ -4421,10 +4421,18 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
+
+    // With no contribution, publish an invalid history record directly.
+    // This is bit-equivalent to the later stored.a <= 0 path and avoids both
+    // the depth read and trace-payload fetch; diagnostic view 6 remains intact.
+    if (debugMode != 6
+        && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+        return float4(0.0, 0.0, 0.0, -(tag + 1.0));
 
     float depth = EFX_SampleDepth(uv);
     if (depth >= EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
-        return float4(0.0, 0.0, 0.0, -(EFX_FrameTag(EFX_SSR_FrameCount) + 1.0));
+        return float4(0.0, 0.0, 0.0, -(tag + 1.0));
 
     float4 traceMeta;
     float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
@@ -4444,7 +4452,6 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
                             && stored.a > 0.0 && debugMode != 6)
         ? max(EFX_RT_TemporalStoreClamp(stored.rgb, uv, EFX_SSR_TemporalPoint, EFX_SSR_HistoryClamp), 0.0001)
         : max(stored.rgb, 0.0001);
-    float tag = EFX_FrameTag(EFX_SSR_FrameCount);
     // Diagnostic frames and bypassed pixels (sky, out of range, Strength 0,
     // Surface-Target gated) poison the tag AND publish a zero payload, so no
     // diagnostic or stale value can leak into the GI bounce reader.

@@ -912,6 +912,29 @@ def reflections_zero_work_bypass_issues(source: str) -> list[str]:
     return issues
 
 
+def reflections_zero_store_bypass_issues(source: str) -> list[str]:
+    """Require inactive SSR to poison history without sampling depth or payload."""
+    body = shader_function_body(source, "EFX_SSR_StorePS")
+    code = re.sub(r"\s+", " ", body)
+    guard = "if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))"
+    guard_pos = code.find(guard)
+    issues: list[str] = []
+    if guard_pos < 0:
+        return ["SSR store: missing zero-strength/intensity history bypass"]
+    block = extract_braced_body(code, guard_pos)
+    if "return float4(0.0, 0.0, 0.0, -(tag + 1.0));" not in block:
+        issues.append("SSR store: bypass must publish a zero payload and invalid frame tag")
+    if "const float tag = EFX_FrameTag(EFX_SSR_FrameCount);" not in code[:guard_pos]:
+        issues.append("SSR store: frame tag must be resolved before the bypass")
+    for expensive_read in ("EFX_SampleDepth(uv)", "EFX_SSR_SampleTracePayload(uv, traceMeta)"):
+        read_pos = code.find(expensive_read)
+        if read_pos < 0 or guard_pos >= read_pos:
+            issues.append(f"SSR store: zero-work guard must precede {expensive_read}")
+    if "debugMode != 6" not in guard:
+        issues.append("SSR store: trace diagnostic view 6 must remain exempt")
+    return issues
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
@@ -1271,6 +1294,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             zero_work_issues = reflections_zero_work_bypass_issues(source)
             check(not zero_work_issues,
                   f"Reflections: zero Strength/Intensity must bypass depth guides and estimator setup outside trace diagnostics: {zero_work_issues!r}")
+            zero_store_issues = reflections_zero_store_bypass_issues(source)
+            check(not zero_store_issues,
+                  f"Reflections: zero Strength/Intensity must invalidate history without depth/payload reads: {zero_store_issues!r}")
         if effect_id == "EchelonFX_VirtualLights":
             composite_start = code.find("void EFX_VL_CompositeBody(")
             composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""
@@ -2464,6 +2490,24 @@ def self_test() -> int:
     )
     expect(bool(reflections_zero_work_bypass_issues(broken_ssr_zero_work)),
            "SSR zero-work audit catches a weakened intensity guard")
+
+    ssr_zero_store_sample = r"""
+        float4 EFX_SSR_StorePS() {
+            const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
+            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+                return float4(0.0, 0.0, 0.0, -(tag + 1.0));
+            float depth = EFX_SampleDepth(uv);
+            float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
+            return stored;
+        }
+    """
+    expect(reflections_zero_store_bypass_issues(ssr_zero_store_sample) == [],
+           "SSR zero-work history store poisons the tag before any depth/payload read")
+    broken_ssr_store = ssr_zero_store_sample.replace(
+        "EFX_SSR_Intensity <= 0.0", "EFX_SSR_Intensity < 0.0", 1
+    )
+    expect(bool(reflections_zero_store_bypass_issues(broken_ssr_store)),
+           "SSR history-store audit catches a weakened intensity guard")
     tooltip_sample = r'''
         technique TEST_TOOLTIP <
             ui_tooltip = "First concise line\n" "Second concise line";
