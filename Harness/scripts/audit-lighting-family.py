@@ -2633,8 +2633,8 @@ def self_test() -> int:
     # Remove the active fast return with a whitespace-tolerant match so the
     # negative fixture remains effective if the sample's formatting changes.
     broken_neutral_order, removed_active_guard = re.subn(
-        r"if\\s*\\(\\s*EFX_AO_Strength\\s*>\\s*0\\.0\\s*&&\\s*"
-        r"EFX_AO_Intensity\\s*>\\s*0\\.0\\s*\\)\\s*return\\s+false\\s*;",
+        r"if\s*\(\s*EFX_AO_Strength\s*>\s*0\.0\s*&&\s*"
+        r"EFX_AO_Intensity\s*>\s*0\.0\s*\)\s*return\s+false\s*;",
         "",
         neutral_ao_sample,
         count=1,
@@ -2643,7 +2643,7 @@ def self_test() -> int:
            "AO active-path negative fixture removes exactly one fast return")
     broken_neutral_order = broken_neutral_order.replace(
         "return debugMode != 6;",
-        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\\n"
+        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\n"
         "            return debugMode != 6;",
         1
     )
