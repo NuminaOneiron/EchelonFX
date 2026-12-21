@@ -238,12 +238,12 @@ uniform float EFX_Dust_Haze_SmokeBillows < __UNIFORM_SLIDER_FLOAT1 ui_category =
         ""; > = 0.0;
 
 uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls this element's movement in every Positioning Space.\n"
-        "View uses depth-derived cursor parallax; Motion-Weighted uses\n"
-        "confidence- and speed-weighted Framework flow; Screen Space\n"
-        "uses a display-plane shift; Receiver-Tangent combines flow\n"
-        "with a local depth-derived receiver normal. 0 skips mouse and\n"
-        "motion sampling for this element.\n"
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this element as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
+        "Tangent combines flow with a local depth-derived normal. 0\n"
+        "bypasses movement, refinement and mouse/motion sampling.
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -449,12 +449,12 @@ uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust
         "motion-anchor approximation and their free-space motion.\n"
         "";  ui_category_closed = 1;> = 0;
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls this element's movement in every Positioning Space.\n"
-        "View uses depth-derived cursor parallax; Motion-Weighted uses\n"
-        "confidence- and speed-weighted Framework flow; Screen Space\n"
-        "uses a display-plane shift; Receiver-Tangent combines flow\n"
-        "with a local depth-derived receiver normal. 0 skips mouse and\n"
-        "motion sampling for this element.\n"
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this element as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
+        "Tangent combines flow with a local depth-derived normal. 0\n"
+        "bypasses movement, refinement and mouse/motion sampling.
         ""; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"

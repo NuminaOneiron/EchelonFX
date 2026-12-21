@@ -23,7 +23,8 @@ SOFTWARE.
 EchelonFX | Ray-Tracing Spatial
 
 Shared View-Space, Motion-Weighted, Screen-Space and Receiver-Tangent
-positioning math for volumetric fields and persistent screen anchors. The
+positioning math for volumetric fields, lighting estimators and persistent
+screen anchors. The
 receiver tangent is reconstructed from depth-neighborhood differentials; it
 does not consume a portable game-authored normal-map texture. Import only in
 effects that expose the shared positioning-space controls.
@@ -376,6 +377,79 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
 
     const float3 movedCursorPos = movedRay * intersectionDepth;
     return (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
+}
+
+
+// Camera movement for Lighting-family sampling and trace origins. This is the
+// same four-space contract used by the volumetric fields and Virtual Lights:
+// 0 View = depth-scaled cursor-plane parallax; 1 Motion-Weighted = validated
+// optical flow in view space; 2 Screen = display-plane mouse/flow movement;
+// 3 Receiver-Tangent = view-primary cursor/flow movement bounded by a
+// depth-dependent screen blend and projected through the receiver tangent.
+//
+// Camera Movement Response is the single gain for both movement and the
+// multi-baseline cursor-normal refinement. At exactly zero this returns an
+// exact zero offset before reading mouse-point or motion-vector data.
+float2 EFX_Spatial_CameraMovementUV(
+    int space, float2 uv, float receiverDepth, float3 receiverNormal,
+    float2 motionUV, bool motionValid, float motionConfidence,
+    float tanV, float tanH, float response)
+{
+    const float movement = saturate(response);
+    if (movement <= 0.0)
+        return 0.0.xx;
+
+    const float safeDepth = max(receiverDepth, 0.02);
+    const float3 receiverPos = EFX_RT_ViewPos(uv, safeDepth, tanV, tanH);
+    float2 viewMouseUV = 0.0.xx;
+
+    if (space == 0 || space == 3)
+    {
+        // Response drives both cursor displacement amplitude and the
+        // multi-baseline one-/two-pixel normal agreement refinement.
+        const float3 mouseOffsetPerDepth =
+            EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, movement);
+        const float3 movedReceiver = receiverPos
+            + EFX_Spatial_ViewMouseOffset(mouseOffsetPerDepth, safeDepth, movement);
+        viewMouseUV = EFX_RT_ViewToUV(movedReceiver, tanV, tanH) - uv;
+    }
+
+    if (space == 0)
+        return clamp(viewMouseUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+
+    const float2 screenOffset = -EFX_Spatial_ScreenCameraOffsetUV(
+        motionUV, motionValid, motionConfidence, movement);
+
+    if (space == 1)
+    {
+        const float3 flowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+            motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
+        const float2 flowUV = EFX_RT_ViewToUV(receiverPos + flowOffset, tanV, tanH) - uv;
+        return clamp(flowUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+    }
+
+    if (space == 2)
+        return clamp(screenOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+
+    // Receiver-Tangent retains view-space placement as its dominant frame.
+    // The depth-derived receiver normal contracts the displacement along the
+    // local tangent footprint; trusted flow joins the cursor-plane movement.
+    const float3 receiverFlowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+        motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
+    const float2 receiverFlowUV = EFX_RT_ViewToUV(
+        receiverPos + receiverFlowOffset, tanV, tanH) - uv;
+    float2 tangentOffset = viewMouseUV + receiverFlowUV;
+    if (dot(tangentOffset, tangentOffset) > 1.0e-12)
+    {
+        const float tangentScale = EFX_CameraProjection_TangentFootprintScale(
+            receiverNormal, tangentOffset);
+        tangentOffset *= tangentScale;
+    }
+
+    const float screenBlend = EFX_CameraProjection_HybridDepthWeight(
+        receiverDepth, receiverDepth, max(receiverDepth, 1.0));
+    const float2 receiverOffset = lerp(tangentOffset, screenOffset, screenBlend);
+    return clamp(receiverOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
 }
 
 // Shared View / Motion-Weighted / Screen / Receiver-Tangent mappings for

@@ -298,12 +298,13 @@ uniform float EFX_VL_Light1Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls this light's camera movement in every Positioning\n"
-        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
-        "uses confidence-weighted Framework flow; Screen Space shifts\n"
-        "the display anchor; Receiver-Tangent combines flow with the\n"
-        "local depth-derived surface normal. View Space remains primary.\n"
-        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this light as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
+        "Tangent combines flow with a local depth-derived surface normal.\n"
+        "0 bypasses movement, refinement and mouse/motion sampling.
+        ""; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -714,12 +715,13 @@ uniform float EFX_VL_Light2Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls this light's camera movement in every Positioning\n"
-        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
-        "uses confidence-weighted Framework flow; Screen Space shifts\n"
-        "the display anchor; Receiver-Tangent combines flow with the\n"
-        "local depth-derived surface normal. View Space remains primary.\n"
-        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this light as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
+        "Tangent combines flow with a local depth-derived surface normal.\n"
+        "0 bypasses movement, refinement and mouse/motion sampling.
+        ""; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
@@ -1134,12 +1136,13 @@ uniform float EFX_VL_Light3Scale        < __UNIFORM_SLIDER_FLOAT1 ui_category = 
         "quadruple."; > = 1.0;
 
 uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls this light's camera movement in every Positioning\n"
-        "Space. View uses depth-derived cursor parallax; Motion-Weighted\n"
-        "uses confidence-weighted Framework flow; Screen Space shifts\n"
-        "the display anchor; Receiver-Tangent combines flow with the\n"
-        "local depth-derived surface normal. View Space remains primary.\n"
-        "0 skips mouse, depth-neighborhood and motion sampling."; > = 1.0;
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement for this light as one response. View uses\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
+        "Tangent combines flow with a local depth-derived surface normal.\n"
+        "0 bypasses movement, refinement and mouse/motion sampling.
+        ""; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =
         "Section label, not a functional control. The settings\n"

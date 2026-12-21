@@ -183,12 +183,12 @@ uniform int EFX_Fog_FieldOfViewAxis < ui_category = "Volumetric Fog"; ui_label =
         ""; > = 0;
 
 uniform float EFX_Fog_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Controls movement in every Positioning Space. View uses\n"
-        "depth-derived cursor parallax; Motion-Weighted uses confidence-\n"
-        "and speed-weighted Framework flow; Screen Space uses a 2D\n"
-        "display-plane shift; Receiver-Tangent combines flow with the\n"
-        "depth-derived cursor normal. View Space remains primary.\n"
-        "0 bypasses mouse, depth-neighborhood and motion sampling.\n"
+        "Controls cursor/flow movement and depth-aware multi-baseline\n"
+        "normal refinement as one response. View uses depth-proportional\n"
+        "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
+        "weighted flow; Screen Space uses a 2D display-plane shift;\n"
+        "Receiver-Tangent combines flow with a depth-derived local normal.\n"
+        "0 bypasses movement, refinement and mouse/motion sampling.
         ""; > = 1.0;
 
 uniform int EFX_Fog_StructureHeader < ui_type = "radio"; ui_category = "Volumetric Fog"; ui_label = " "; ui_text = "\nVolumetric Fog : Structure"; ui_tooltip =

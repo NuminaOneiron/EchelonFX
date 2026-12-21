@@ -36,6 +36,7 @@ Adds screen-space indirect lighting with optional stochastic ray tracing.
 
 #include "../Core/EchelonFX_RayTracing.fxh"
 #include "../Core/EchelonFX_CameraProjection.fxh"
+#include "../Core/EchelonFX_RayTracingSpatial.fxh"
 #include "../Core/EchelonFX_RayTracingAOBus.fxh"
 #include "../Core/EchelonFX_RayTracingSceneBus.fxh"
 #include "../Core/EchelonFX_RayTracingOklab.fxh"
@@ -278,12 +279,13 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "Framework is inactive; the Framework field of view is\n"
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales validated motion-reprojected deterministic gather and\n"
-        "ray-traced GI history in View, Receiver-Tangent and Screen Space.\n"
-        "Motion-Weighted uses the view-space footprint and adds confidence\n"
-        "and speed weighting. 0 uses only the current-frame estimate and\n"
-        "skips motion sampling. Requires valid Framework Motion Vectors\n"
-        "and History Weight above 0."; > = 1.0;
+        "Applies camera movement to the GI trace origin and gather footprint\n"
+        "in every Positioning Space, and scales temporal history when enabled.\n"
+        "View uses depth-derived cursor parallax; Receiver-Tangent adds local\n"
+        "depth-normal projection; Screen uses a display-plane shift; Motion-\n"
+        "Weighted uses confidence/speed-weighted Framework flow. 0 bypasses\n"
+        "movement and motion sampling. Normals are reconstructed from depth.
+        ""; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -1239,6 +1241,8 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     // not sample the Framework motion texture.
     float4 giTemporalMotion = 0.0.xxxx;
     bool giTemporalMotionAvailable = false;
+    float4 giCameraMotion = 0.0.xxxx;
+    bool giCameraMotionAvailable = false;
     const float giMotionThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
     float giFastFrameIndex = 0.0;
     if (!depthState.usable)
@@ -1277,14 +1281,24 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     float vegConf = EFX_VegetationConfidence(centerDepth, EFX_SSGI_VegetationProtection);
     const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);
     const bool giActive = region > 0.0;
-    if (giActive && rtEnableResolved
+    // Spatial modes consume Framework flow independently of the temporal
+    // ray implementation. Keep the two availability flags separate so a
+    // deterministic gather may move without reading GI history.
+    const bool giSpatialFlowNeeded = positionSpace != 0;
+    const bool giTemporalFlowNeeded = rtEnableResolved
         && (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3)
-        && EFX_SSGI_HistoryWeight > 0.0
-        && EFX_SSGI_CameraResponse > 0.0
+        && EFX_SSGI_HistoryWeight > 0.0;
+    if (giActive && EFX_SSGI_CameraResponse > 0.0
+        && (giSpatialFlowNeeded || giTemporalFlowNeeded)
         && EFX_Motion_Published(EFX_SSGI_FrameCount))
     {
-        giTemporalMotion = EFX_Motion_Sample(uv);
-        giTemporalMotionAvailable = true;
+        giCameraMotion = EFX_Motion_Sample(uv);
+        giCameraMotionAvailable = true;
+        if (giTemporalFlowNeeded)
+        {
+            giTemporalMotion = giCameraMotion;
+            giTemporalMotionAvailable = true;
+        }
     }
     giFastFrameIndex =
         (EFX_SSGI_RTImplementation == 2 && giTemporalMotionAvailable
@@ -1330,7 +1344,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         // would divide by it); the Kernel resolvers clamp the same way.
         float giTanV, giTanH;
         EFX_SSGI_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, giTanV, giTanH);
-        float3 giPosC = EFX_RT_ViewPos(uv, centerDepth, giTanV, giTanH);
+        float3 giPosCOriginal = EFX_RT_ViewPos(uv, centerDepth, giTanV, giTanH);
         float giDl = EFX_SampleDepth(uv - float2(px.x, 0));
         float giDr = EFX_SampleDepth(uv + float2(px.x, 0));
         float giDu = EFX_SampleDepth(uv - float2(0, px.y));
@@ -1339,7 +1353,27 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
         float3 giPosR = EFX_RT_ViewPos(uv + float2(px.x, 0), giDr, giTanV, giTanH);
         float3 giPosU = EFX_RT_ViewPos(uv - float2(0, px.y), giDu, giTanV, giTanH);
         float3 giPosD = EFX_RT_ViewPos(uv + float2(0, px.y), giDd, giTanV, giTanH);
-        float3 giNormal = EFX_RT_NormalFromPositions(giPosC, giPosL, giPosR, giPosU, giPosD);
+        float3 giNormal = EFX_RT_NormalFromPositions(giPosCOriginal, giPosL, giPosR, giPosU, giPosD);
+        float2 giSpatialUV = uv;
+        if (EFX_SSGI_CameraResponse > 0.0)
+        {
+            const int giSpatialMode = (positionSpace == 3) ? 1
+                : (positionSpace == 1) ? 3
+                : positionSpace;
+            const bool giSpatialMotionValid = giCameraMotionAvailable
+                && EFX_Motion_IsValid(giCameraMotion)
+                && EFX_Motion_Confidence(giCameraMotion) >= giMotionThreshold;
+            const float giSpatialMotionConfidence = giSpatialMotionValid
+                ? EFX_Motion_Confidence(giCameraMotion) : 0.0;
+            const float2 giCameraOffset = EFX_Spatial_CameraMovementUV(
+                giSpatialMode, uv, centerDepth, giNormal, giCameraMotion.rg,
+                giSpatialMotionValid, giSpatialMotionConfidence,
+                giTanV, giTanH, EFX_SSGI_CameraResponse);
+            giSpatialUV = EFX_ClampUV(uv + giCameraOffset);
+        }
+        // The spatial ray origin moves, but receiver validation and temporal
+        // history remain attached to the unshifted output pixel.
+        float3 giPosC = EFX_RT_ViewPos(giSpatialUV, centerDepth, giTanV, giTanH);
         // Indoor/outdoor classifier (shared EFX_IndoorFactor): reuses the
         // four cardinal depths sampled above - zero extra fetches. The
         // derived emphases attenuate the RT/SSIL payloads and modulate the
@@ -1834,10 +1868,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             float footprintScaleY = (positionSpace == 1)
                 ? EFX_CameraProjection_TangentFootprintScale(giNormal, float2(0.0, 1.0)) : 1.0;
             axisDepths = float4(
-                EFX_SampleDepth(uv + float2(axisRadius.x * footprintScaleX, 0.0)),
-                EFX_SampleDepth(uv - float2(axisRadius.x * footprintScaleX, 0.0)),
-                EFX_SampleDepth(uv + float2(0.0, axisRadius.y * footprintScaleY)),
-                EFX_SampleDepth(uv - float2(0.0, axisRadius.y * footprintScaleY)));
+                EFX_SampleDepth(giSpatialUV + float2(axisRadius.x * footprintScaleX, 0.0)),
+                EFX_SampleDepth(giSpatialUV - float2(axisRadius.x * footprintScaleX, 0.0)),
+                EFX_SampleDepth(giSpatialUV + float2(0.0, axisRadius.y * footprintScaleY)),
+                EFX_SampleDepth(giSpatialUV - float2(0.0, axisRadius.y * footprintScaleY)));
             if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
             {
                 float depthRange = max(max(abs(axisDepths.x - centerDepth), abs(axisDepths.y - centerDepth)),
@@ -1877,7 +1911,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 float radial = 0.15 + 0.85 * frac(ringJitter + (float)i * 0.6180339887);
                 float emitterFootprint = (positionSpace == 1)
                     ? EFX_CameraProjection_TangentFootprintScale(giNormal, EFX_SSGI_Dirs[i]) : 1.0;
-                float2 emitterUV = uv + EFX_SSGI_Dirs[i] * (depthRadius * radial * emitterFootprint);
+                float2 emitterUV = giSpatialUV + EFX_SSGI_Dirs[i] * (depthRadius * radial * emitterFootprint);
                 float neighborDepth = EFX_SampleDepth(emitterUV);
                 // View-space hemisphere projection (the HBAO/GTAO lineage):
                 // weight by the cosine of the angle between the receiver
@@ -1949,7 +1983,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 scale = (i < 4) ? 0.75 : ((i < 8) ? 1.65 : 2.5);
             float sampleFootprint = (positionSpace == 1)
                 ? EFX_CameraProjection_TangentFootprintScale(giNormal, EFX_SSGI_Dirs[i]) : 1.0;
-            float2 sampleUV = uv + EFX_SSGI_Dirs[i] * depthRadius * scale * sampleFootprint;
+            float2 sampleUV = giSpatialUV + EFX_SSGI_Dirs[i] * depthRadius * scale * sampleFootprint;
             float neighborDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i) : EFX_SampleDepth(sampleUV);
             // View-space hemisphere projection (the HBAO/GTAO lineage):
             // weight by the cosine of the angle between the receiver normal
@@ -1980,7 +2014,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
             // guarded body is the same code.
             if (depthWeight >= depthRejectResolved)
             {
-                float sampleScreenDist = length(sampleUV - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
+                float sampleScreenDist = length(sampleUV - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                 float sampleLod = clamp(log2(max(sampleScreenDist / 2.0, 1.0)), 0.0, 5.0);
                 float3 neighbor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(sampleUV, 0.0, sampleLod)).rgb;
                 float neighborLuma = EFX_Luma(neighbor);
@@ -2112,7 +2146,7 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                 giTanV, giTanH, 2, 0, 1); // Two bisection steps refine the hit interval before color sampling.
             if (march.hit && !march.sky)
             {
-                float ssilHitScreenDist = length(march.uv - uv) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
+                float ssilHitScreenDist = length(march.uv - giSpatialUV) * max(BUFFER_WIDTH, BUFFER_HEIGHT);
                 float ssilHitLod = clamp(log2(max(ssilHitScreenDist / 2.0, 1.0)), 0.0, 5.0);
                 float3 hitColor = tex2Dlod(EFX_RT_SceneMipsLinear, float4(march.uv, 0.0, ssilHitLod)).rgb;
                 // Distance attenuation (the SSIL lineage's smoothstep falloff):

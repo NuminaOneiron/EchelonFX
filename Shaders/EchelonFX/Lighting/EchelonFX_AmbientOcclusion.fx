@@ -37,6 +37,7 @@ estimators.
 #include "../Core/EchelonFX_FilmGrain.fxh"
 #include "../Core/EchelonFX_RayTracing.fxh"
 #include "../Core/EchelonFX_CameraProjection.fxh"
+#include "../Core/EchelonFX_RayTracingSpatial.fxh"
 #include "../Core/EchelonFX_RayTracingAOBus.fxh"
 #include "../Core/EchelonFX_RayTracingHiZ.fxh"
 #include "../Core/EchelonFX_RayTracingEstimators.fxh"
@@ -281,11 +282,13 @@ uniform int EFX_AO_FieldOfViewAxis < ui_category = "Ambient Occlusion"; ui_label
         "always vertical.\n"
         ""; > = 0;
 uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Ambient Occlusion"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Scales validated motion-reprojected ray-traced AO history in\n"
-        "View, Receiver-Tangent and Screen Space. Motion-Weighted uses\n"
-        "the view-space footprint and adds confidence/speed attenuation.\n"
-        "0 uses only the current-frame AO estimate and skips motion\n"
-        "sampling; deterministic AO remains current-frame only.\n"
+        "Applies camera movement to AO sampling footprints in every\n"
+        "Positioning Space and scales temporal RT history when enabled.\n"
+        "View uses depth-derived cursor parallax; Receiver-Tangent adds\n"
+        "local depth-normal projection; Screen uses a display-plane shift;\n"
+        "Motion-Weighted uses confidence/speed-weighted Framework flow.\n"
+        "0 bypasses movement and motion sampling; deterministic AO remains\n"
+        "current-frame only. Normals are reconstructed from depth.
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"
@@ -1741,15 +1744,21 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
     // one depth fetch saved per pixel in every non-collapsed configuration,
     // the same pattern the SSGI/VolumetricFog/DepthOfField estimates use).
     float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));
-    if (aoActive && region > 0.0 && rtEnableResolved
-        && EFX_AO_CameraResponse > 0.0 && EFX_AO_HistoryWeight > 0.0
+    // Non-View spaces consume Framework flow for spatial placement even
+    // when the deterministic AO estimator has no temporal history. Reuse
+    // the same vector if a ray-traced temporal consumer is also active.
+    const bool aoSpatialFlowNeeded = positionSpace != 0;
+    const bool aoTemporalFlowNeeded = rtEnableResolved && EFX_AO_HistoryWeight > 0.0;
+    if (aoActive && region > 0.0 && EFX_AO_CameraResponse > 0.0
+        && (aoSpatialFlowNeeded || aoTemporalFlowNeeded)
         && EFX_Motion_Published(EFX_AO_FrameCount))
     {
         aoTemporalMotion = EFX_Motion_Sample(uv);
         aoTemporalMotionAvailable = true;
     }
     aoFastFrameIndex =
-        (aoTemporalMotionAvailable && EFX_Motion_IsValid(aoTemporalMotion)
+        (aoTemporalFlowNeeded && aoTemporalMotionAvailable
+         && EFX_Motion_IsValid(aoTemporalMotion)
          && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold)
         ? (float)EFX_AO_FrameCount : 0.0;
     float ao = 0.0;
@@ -1796,6 +1805,50 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 edgeComplexity = saturate(hbaoDepthRange * 32.0);
             }
         }
+        // Camera Movement Response drives both camera movement and the
+        // multi-baseline cursor-plane refinement. Receiver-Tangent obtains
+        // its normal from the same depth ring used by the AO estimators.
+        // The original receiver UV/depth remain authoritative for gating and
+        // temporal validation; only the spatial sampling footprint moves.
+        float2 aoSpatialUV = uv;
+        float3 aoSpatialReceiverNormal = float3(0.0, 0.0, -1.0);
+        if (EFX_AO_CameraResponse > 0.0)
+        {
+            if (!cameraProjectionResolved)
+            {
+                EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
+                cameraProjectionResolved = true;
+            }
+            if (positionSpace == 1)
+            {
+                const float3 spatialPosC = EFX_RT_ViewPos(uv, centerDepth, cameraTanV, cameraTanH);
+                const float3 spatialPosL = EFX_RT_ViewPos(uv - float2(px.x, 0.0), dl, cameraTanV, cameraTanH);
+                const float3 spatialPosR = EFX_RT_ViewPos(uv + float2(px.x, 0.0), dr, cameraTanV, cameraTanH);
+                const float3 spatialPosU = EFX_RT_ViewPos(uv - float2(0.0, px.y), du, cameraTanV, cameraTanH);
+                const float3 spatialPosD = EFX_RT_ViewPos(uv + float2(0.0, px.y), dd, cameraTanV, cameraTanH);
+                aoSpatialReceiverNormal = EFX_RT_NormalFromPositions(
+                    spatialPosC, spatialPosL, spatialPosR, spatialPosU, spatialPosD);
+                if (EFX_AO_NormalSmoothing > 0.0)
+                    aoSpatialReceiverNormal = EFX_SafeNormalize(lerp(
+                        aoSpatialReceiverNormal, EFX_AO_SmoothedNormalAt(uv),
+                        EFX_AO_NormalSmoothing));
+            }
+            const int aoSpatialMode = (positionSpace == 3) ? 1
+                : (positionSpace == 1) ? 3
+                : positionSpace;
+            const bool aoSpatialMotionValid = aoTemporalMotionAvailable
+                && EFX_Motion_IsValid(aoTemporalMotion)
+                && EFX_Motion_Confidence(aoTemporalMotion) >= aoMotionThreshold;
+            const float aoSpatialMotionConfidence = aoSpatialMotionValid
+                ? EFX_Motion_Confidence(aoTemporalMotion) : 0.0;
+            const float2 aoCameraOffset = EFX_Spatial_CameraMovementUV(
+                aoSpatialMode, uv, centerDepth, aoSpatialReceiverNormal,
+                aoTemporalMotion.rg, aoSpatialMotionValid,
+                aoSpatialMotionConfidence, cameraTanV, cameraTanH,
+                EFX_AO_CameraResponse);
+            aoSpatialUV = EFX_ClampUV(uv + aoCameraOffset);
+        }
+
         // Indoor/outdoor classifier (shared EFX_IndoorFactor): rtEmphasis gates
         // the RT occlusion and the Shadow Casting directional march in open
         // areas (vast outdoor depth ranges produce march streak/band artifacts)
@@ -1973,7 +2026,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         hzRayDir = EFX_RT_CosineDirection(
                             hzXi, normalApprox, tangent, bitangent);
                     }
-                    float3 hzRayOrigin = posC + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
+                    float3 hzRayOrigin = EFX_RT_ViewPos(aoSpatialUV, centerDepth, tanV, tanH)
+                        + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
                     int hzSteps = (quality == 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 16 : 32));
                     // The shared Sampling Policy contract scales the march step
                     // budget of every implementation (bit-identical at the
@@ -1986,7 +2040,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     const float hzStepCount = max((float)hzSteps, 1.0);
                     float hzOcclusion = 0.0;
                     float hzT = 0.0;
-                    float2 hzPrevUV = uv;
+                    float2 hzPrevUV = aoSpatialUV;
                     // Loop-invariant: the z slope of the ray in parameter space
                     // depends only on the ray direction and length, never on
                     // the march step - hoisted so the leap math stops
@@ -2113,7 +2167,8 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // band-hit its own steps in the first strides (the
                     // first-sample guard handles the texel itself; this handles
                     // the next few strides on grazing geometry).
-                    float3 rayOrigin = posC + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
+                    float3 rayOrigin = EFX_RT_ViewPos(aoSpatialUV, centerDepth, tanV, tanH)
+                        + normalApprox * (max(centerDepth, 0.02) * 5.0e-4);
                     EFX_RT_MarchResult march = EFX_RT_MarchView(rayOrigin, rayDir, rayLen, rtSteps, thicknessZ,
                         tanV, tanH, 0, strideMode, 1);
                     float primaryFalloff = 0.0;
@@ -2220,7 +2275,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // debug-6 temporal support stays exactly 0 either way.
                     // Reuse the publication result from the region-gated
                     // motion fetch above; no second Framework lookup is needed.
-                    if (aoTemporalMotionAvailable)
+                    if (aoTemporalMotionAvailable && EFX_AO_HistoryWeight > 0.0)
                     {
                         float4 motion = aoTemporalMotion;
                         float confidenceThreshold = EFX_AO_OverrideMotion ? EFX_AO_MotionConfidence : -1.0;
@@ -2364,16 +2419,16 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // broad-scale least-occluded direction).
                     // -----------------------------------------------------
                     float3 bentCoarse, bentContact;
-                    float aoCoarse = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
+                    float aoCoarse = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
                         gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
-                    float aoContact = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, EFX_AO_GTAORadiusFalloff,
+                    float aoContact = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, EFX_AO_GTAORadiusFalloff,
                         gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
                     ao = 1.0 - (1.0 - aoCoarse) * (1.0 - aoContact);
                     gtaoBentNormal = bentCoarse;
                 }
                 else
                 {
-                    ao = EFX_AO_GTAOVisibility(uv, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
+                    ao = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
                         gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
                 }
                 // Bent-normal bus: the GTAO dispatch's least-occluded
@@ -2431,7 +2486,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
                     cameraProjectionResolved = true;
                 }
-                float3 hbaoCenterPos = EFX_RT_ViewPos(uv, centerDepth, cameraTanV, cameraTanH);
+                float3 hbaoCenterPos = EFX_RT_ViewPos(aoSpatialUV, centerDepth, cameraTanV, cameraTanH);
                 float hbaoSliceInv = rcp(max((float)hbaoSlices, 1.0));
                 float hbaoAccum = 0.0;
                 [loop] for (int s = 0; s < 4; ++s)
@@ -2455,7 +2510,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                         [loop] for (int t = 0; t < 4; ++t)
                         {
                             float sampleRadius = ((float)t + 0.5) * 0.25 * radiusUV * sliceFootprintScale;
-                            float2 sampleUV = uv + sliceDir * sampleRadius;
+                            float2 sampleUV = aoSpatialUV + sliceDir * sampleRadius;
                             float2 hbaoHalfTexel = ReShade::PixelSize * 0.5;
                             // Out-of-screen geometry is unknown; do not
                             // synthesize an occluder from clamped border depth.
@@ -2503,10 +2558,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 float axisFootprintY = (positionSpace == 1)
                     ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, float2(0.0, 1.0)) : 1.0;
                 float4 axisDepths = float4(
-                    EFX_SampleDepth(uv + float2(radiusUV * axisFootprintX, 0.0)),
-                    EFX_SampleDepth(uv - float2(radiusUV * axisFootprintX, 0.0)),
-                    EFX_SampleDepth(uv + float2(0.0, radiusUV * axisFootprintY)),
-                    EFX_SampleDepth(uv - float2(0.0, radiusUV * axisFootprintY)));
+                    EFX_SampleDepth(aoSpatialUV + float2(radiusUV * axisFootprintX, 0.0)),
+                    EFX_SampleDepth(aoSpatialUV - float2(radiusUV * axisFootprintX, 0.0)),
+                    EFX_SampleDepth(aoSpatialUV + float2(0.0, radiusUV * axisFootprintY)),
+                    EFX_SampleDepth(aoSpatialUV - float2(0.0, radiusUV * axisFootprintY)));
                 if (samplingPolicyResolved == 1 || samplingPolicyResolved == 3)
                 {
                     float depthRange = max(max(abs(axisDepths.x - centerDepth), abs(axisDepths.y - centerDepth)),
@@ -2537,7 +2592,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 }
                 float aoTanV = cameraTanV;
                 float aoTanH = cameraTanH;
-                float3 aoPosC = EFX_RT_ViewPos(uv, centerDepth, aoTanV, aoTanH);
+                float3 aoPosC = EFX_RT_ViewPos(aoSpatialUV, centerDepth, aoTanV, aoTanH);
                 // Loop-invariant: the indoor/outdoor depth-bias offset is the
                 // same scalar for every tap of the gather (uniforms and the
                 // indoor classification are resolved before the loop), so it
@@ -2555,7 +2610,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     int dirIndex = (multiRadius > 0.5 && i >= 4) ? clamp(i - 4, 0, 11) : i;
                     float directionFootprint = (positionSpace == 1)
                         ? EFX_CameraProjection_TangentFootprintScale(aoFootprintNormal, directions[dirIndex]) : 1.0;
-                    float2 sampleUV = uv + directions[dirIndex] * (radiusUV * radiusScale * directionFootprint);
+                    float2 sampleUV = aoSpatialUV + directions[dirIndex] * (radiusUV * radiusScale * directionFootprint);
                     float sampleDepth = (i < 4) ? EFX_AxisDepthAt(axisDepths, i) : EFX_SampleDepth(sampleUV);
                     float3 samplePos = EFX_RT_ViewPos(sampleUV, sampleDepth, aoTanV, aoTanH);
                     float3 toSample = samplePos - aoPosC;
@@ -2622,7 +2677,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
             // The optional view-space core shares this estimator's quality
             // ladder, adaptive-sampling policy and resolved Ray Length.
             if (EFX_AO_ShadowMarchCore == 0)
-                shadowTerm = EFX_AO_ShadowTerm(uv, centerDepth, min(shadowCount, 16));
+                shadowTerm = EFX_AO_ShadowTerm(aoSpatialUV, centerDepth, min(shadowCount, 16));
             else
             {
                 if (!cameraProjectionResolved)
@@ -2630,7 +2685,7 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     EFX_AO_CameraTangentPair(EFX_FWActive, EFX_FW7RT.z, cameraTanV, cameraTanH);
                     cameraProjectionResolved = true;
                 }
-                shadowTerm = EFX_AO_ShadowTermViewSpace(uv, centerDepth, min(shadowCount, 16),
+                shadowTerm = EFX_AO_ShadowTermViewSpace(aoSpatialUV, centerDepth, min(shadowCount, 16),
                                                         cameraTanV, cameraTanH, rtState.rayLength);
             }
         }
