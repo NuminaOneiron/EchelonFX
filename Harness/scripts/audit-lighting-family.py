@@ -445,18 +445,21 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
 
     main_response_gate = (
         "const bool anyCameraOffset = EFX_VL_Enable" in composite
-        and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in composite
-        and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in composite
-        and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in composite
+        and all(
+            f"EFX_VL_Light{slot}Intensity > 0.0 || EFX_VL_Light{slot}ShaftsIntensity > 0.0 || EFX_VL_Light{slot}Highlights > 0.0 || EFX_VL_Light{slot}HighlightBloom > 0.0" in composite
+            and f"EFX_VL_Light{slot}CameraResponse > 0.0" in composite
+            for slot in (1, 2, 3)
+        )
         and "if (anyCameraOffset)" in composite
     )
     if not main_response_gate:
         issues.append("main composite must fetch anchor history only for enabled, contributing, response-active lights")
     shaft_response_gate = (
         "const bool anyShaftCameraOffset = EFX_VL_Enable" in shaft_estimate
-        and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in shaft_estimate
-        and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in shaft_estimate
-        and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in shaft_estimate
+        and all(
+            f"EFX_VL_Light{slot}ShaftsIntensity > 0.0 && EFX_VL_Light{slot}CameraResponse > 0.0" in shaft_estimate
+            for slot in (1, 2, 3)
+        )
         and "if (anyShaftCameraOffset)" in shaft_estimate
     )
     if not shaft_response_gate:
@@ -586,7 +589,7 @@ def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) ->
         if curve_label is None or curve_label.group(1) != "Lighting Response Curve":
             issues.append(f"{curve_name}: label changed")
         if curve_items is None or curve_items.group(1) != (
-            r"Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"
+            r"Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"
         ):
             issues.append(f"{curve_name}: curve choices/order changed")
         if curve_default != "0" or uniform_ui_category(source, curve_name) != category:
@@ -594,8 +597,6 @@ def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) ->
 
     controls = (
         ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
-        ("ShadowToe", "Shadow Toe", 0.0, 1.0),
-        ("HighlightShoulder", "Highlight Shoulder", 0.0, 1.0),
     )
     for suffix, label, minimum, maximum in controls:
         name = prefix + suffix
@@ -619,8 +620,6 @@ def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) ->
         prefix + "LightingContrast",
         prefix + "LightingCurve",
         prefix + "ContrastPivotOffset",
-        prefix + "ShadowToe",
-        prefix + "HighlightShoulder",
         prefix.replace("Lighting", "") + "Anisotropy",
     ]
     if not uniform_declarations_ordered(source, expected_order):
