@@ -303,7 +303,7 @@ uniform float EFX_VL_Light1CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
         "Tangent combines flow with a local depth-derived surface normal.\n"
-        "0 bypasses movement, refinement and mouse/motion sampling.
+        "0 bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
 
 uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual Light 1"; ui_label = " "; ui_text = "\nVirtual Light 1 : Lighting"; ui_tooltip =
@@ -720,7 +720,7 @@ uniform float EFX_VL_Light2CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
         "Tangent combines flow with a local depth-derived surface normal.\n"
-        "0 bypasses movement, refinement and mouse/motion sampling.
+        "0 bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
 
 uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual Light 2"; ui_label = " "; ui_text = "\nVirtual Light 2 : Lighting"; ui_tooltip =
@@ -1141,7 +1141,7 @@ uniform float EFX_VL_Light3CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category 
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space shifts the display anchor; Receiver-\n"
         "Tangent combines flow with a local depth-derived surface normal.\n"
-        "0 bypasses movement, refinement and mouse/motion sampling.
+        "0 bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
 
 uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual Light 3"; ui_label = " "; ui_text = "\nVirtual Light 3 : Lighting"; ui_tooltip =

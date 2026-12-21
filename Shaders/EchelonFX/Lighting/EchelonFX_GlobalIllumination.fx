@@ -284,7 +284,7 @@ uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "G
         "View uses depth-derived cursor parallax; Receiver-Tangent adds local\n"
         "depth-normal projection; Screen uses a display-plane shift; Motion-\n"
         "Weighted uses confidence/speed-weighted Framework flow. 0 bypasses\n"
-        "movement and motion sampling. Normals are reconstructed from depth.
+        "movement and motion sampling. Normals are reconstructed from depth.\n"
         ""; > = 1.0;
 
 uniform int EFX_SSGI_RejectionHeader < ui_type = "radio"; ui_category = "Global Illumination"; ui_label = " "; ui_text = "\nGlobal Illumination : Depth & Edge Protection"; ui_tooltip =

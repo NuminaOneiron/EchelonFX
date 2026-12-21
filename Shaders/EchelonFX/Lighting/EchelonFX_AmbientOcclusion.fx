@@ -288,7 +288,7 @@ uniform float EFX_AO_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Amb
         "local depth-normal projection; Screen uses a display-plane shift;\n"
         "Motion-Weighted uses confidence/speed-weighted Framework flow.\n"
         "0 bypasses movement and motion sampling; deterministic AO remains\n"
-        "current-frame only. Normals are reconstructed from depth.
+        "current-frame only. Normals are reconstructed from depth.\n"
         ""; > = 1.0;
 uniform int EFX_AO_DepthEdgeHeader < ui_type = "radio"; ui_category = "Ambient Occlusion"; ui_label = " "; ui_text = "\nAmbient Occlusion : Depth & Edge Protection"; ui_tooltip =
         "Section label, not a functional control: the settings\n"

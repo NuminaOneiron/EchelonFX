@@ -243,7 +243,7 @@ uniform float EFX_Dust_Haze_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.
+        "bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
 
 uniform int EFX_Dust_Haze_NoiseHeader < ui_type = "radio"; ui_category = "Dust Haze"; ui_label = " "; ui_text = "\nDust Haze : Noise Field"; ui_tooltip =
@@ -454,7 +454,7 @@ uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "cursor-plane parallax; Motion-Weighted uses confidence/speed-\n"
         "weighted flow; Screen Space uses a 2D display shift; Receiver-\n"
         "Tangent combines flow with a local depth-derived normal. 0\n"
-        "bypasses movement, refinement and mouse/motion sampling.
+        "bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"
