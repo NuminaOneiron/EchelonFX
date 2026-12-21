@@ -399,6 +399,9 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
         if (unitIntervalPayload)
             history = max(history, EFX_EPSILON.xxx);
 
+        // This sharpening approximation reuses the already-fetched four
+        // bilinear corner taps; it is a Laplacian detail correction, not a
+        // Catmull-Rom reconstruction, and adds no history texture reads.
         const float sharpening = saturate(historySharpening);
         if (sharpening > 0.0)
         {
