@@ -357,6 +357,37 @@ export interface AnalyzerProfile {
   phases: Record<string, PhaseTimingSummary>;
 }
 
+export interface SelectorPermutationTargetResult {
+  targetName: string;
+  attempted: boolean;
+  selectors: number;
+  total: number;
+  passed: number;
+  failures: string[];
+  compileMs: number;
+  selectorCases: number;
+  qualityDefineCases: number;
+  qualityLevels: number;
+}
+
+export interface SelectorPermutationResult {
+  attempted: boolean;
+  selectors: number;
+  /** Sum of generated compile cases across all validated targets. */
+  total: number;
+  passed: number;
+  /** Failures are prefixed with the target name for unambiguous diagnosis. */
+  failures: string[];
+  /** Sum of per-target compile durations (targets are processed sequentially). */
+  compileMs: number;
+  /** Unique generated case counts for one target; identical across target runs. */
+  selectorCases: number;
+  qualityDefineCases: number;
+  qualityLevels: number;
+  targets: string[];
+  targetResults: SelectorPermutationTargetResult[];
+}
+
 export interface ReportRun {
   schemaVersion: number;
   runId: string;
@@ -375,7 +406,7 @@ export interface ReportRun {
   /** Per-run analyzer phase timings; informational, never used as a quality gate. */
   analysisProfile?: AnalyzerProfile;
   stress: { scenario: string; detail: string; ok: boolean; runs: number; failures: string[] }[];
-  permutations: { attempted: boolean; selectors: number; total: number; passed: number; failures: string[]; compileMs: number; selectorCases: number; qualityDefineCases: number; qualityLevels: number } | null;
+  permutations: SelectorPermutationResult | null;
   visual: { scenario: string; ok: boolean; detail: string; metrics: Record<string, number> } | null;
   gates: GateResult[];
   overall: 'pass' | 'fail' | 'baseline-created';

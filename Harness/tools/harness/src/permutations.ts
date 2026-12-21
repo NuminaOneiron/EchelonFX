@@ -17,7 +17,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { runCompile } from './compile.ts';
 import { stripComments } from './fxlang.ts';
-import type { RuntimeScenario, TargetDef } from './types.ts';
+import type {
+  RuntimeScenario, TargetDef,
+  SelectorPermutationResult, SelectorPermutationTargetResult,
+} from './types.ts';
 
 export interface QualityDefineConfig {
   /** Preprocessor symbol passed to reshade-fxc as `-D name=value`. */
@@ -42,19 +45,56 @@ export interface SelectorPermutationOptions {
   qualityDefine?: QualityDefineConfig;
 }
 
-export interface SelectorPermutationResult {
-  attempted: boolean;
-  selectors: number;
-  /** Total generated compiles across both lanes. */
-  total: number;
-  passed: number;
-  failures: string[];
-  compileMs: number;
-  /** Independent per-combo-item default compiles. */
-  selectorCases: number;
-  /** Quality-define × Implementation combinations. */
-  qualityDefineCases: number;
-  qualityLevels: number;
+/**
+ * Aggregate identical generated cases across independent compiler targets.
+ * Per-target case counts must agree or the aggregate is not comparable.
+ */
+export function aggregateSelectorPermutationResults(
+  targetResults: SelectorPermutationTargetResult[],
+): SelectorPermutationResult {
+  if (targetResults.length === 0) {
+    return {
+      attempted: false,
+      selectors: 0,
+      total: 0,
+      passed: 0,
+      failures: [],
+      compileMs: 0,
+      selectorCases: 0,
+      qualityDefineCases: 0,
+      qualityLevels: 0,
+      targets: [],
+      targetResults: [],
+    };
+  }
+
+  const first = targetResults[0];
+  for (const result of targetResults.slice(1)) {
+    if (result.selectors !== first.selectors
+        || result.selectorCases !== first.selectorCases
+        || result.qualityDefineCases !== first.qualityDefineCases
+        || result.qualityLevels !== first.qualityLevels
+        || result.total !== first.total) {
+      throw new Error(
+        `selector permutation plan mismatch: ${first.targetName} has ${first.total} cases, ${result.targetName} has ${result.total}`,
+      );
+    }
+  }
+
+  return {
+    attempted: targetResults.some((result) => result.attempted),
+    selectors: first.selectors,
+    total: targetResults.reduce((sum, result) => sum + result.total, 0),
+    passed: targetResults.reduce((sum, result) => sum + result.passed, 0),
+    failures: targetResults.flatMap((result) =>
+      result.failures.map((failure) => `${result.targetName}: ${failure}`)),
+    compileMs: targetResults.reduce((sum, result) => sum + result.compileMs, 0),
+    selectorCases: first.selectorCases,
+    qualityDefineCases: first.qualityDefineCases,
+    qualityLevels: first.qualityLevels,
+    targets: targetResults.map((result) => result.targetName),
+    targetResults,
+  };
 }
 
 interface Selector {
@@ -267,7 +307,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 export async function runSelectorPermutations(
   cfg: Parameters<typeof runCompile>[0],
   opts: SelectorPermutationOptions,
-): Promise<SelectorPermutationResult> {
+): Promise<SelectorPermutationTargetResult> {
   const started = Date.now();
   const scanErrors: string[] = [];
   const selectors: Selector[] = [];
@@ -401,6 +441,7 @@ export async function runSelectorPermutations(
   }
 
   return {
+    targetName: opts.targetName,
     attempted: true,
     selectors: selectors.length,
     total: compileCases.length,

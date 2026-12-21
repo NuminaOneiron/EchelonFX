@@ -42,7 +42,7 @@ import {
   restoreLatestGroupBackup, isExcludedHarnessPath, isOptionalGpuRuntimePath, isTransientEchelonFxPath, filterEchelonFxFiles, harnessBackupEntries,
 } from './backup.ts';
 import { cmdBackup, cmdVersion } from './commands.ts';
-import { buildQualityImplementationPlan } from './permutations.ts';
+import { aggregateSelectorPermutationResults, buildQualityImplementationPlan } from './permutations.ts';
 import { planCompileConcurrency, recordCompilerMemorySamples, readWindowsPeakRss, readWindowsPeakCommit } from './resources.ts';
 import { toolCandidates } from './platform.ts';
 import { LexicalIndex, scanCode, MATH_INTRINSICS, SAMPLE_INTRINSICS } from './analyze/shared.ts';
@@ -1755,6 +1755,30 @@ technique T { pass { PixelShader = PS; } }
     assert(noImplementation.length === 4 && noImplementation.every((item) => item.implementationChoices.length === 0), 'effects without Implementation selectors still compile at every quality tier');
     const withoutGlobal = buildQualityImplementationPlan(levels, [], { name: 'FX_Quality', items: ['Performance', 'Balanced'] });
     assert(withoutGlobal.every((item) => item.qualityOverride === null), 'no synthetic Global override when selector has no Global item');
+
+    const d3d11 = {
+      targetName: 'd3d11-sm50', attempted: true, selectors: 3,
+      total: 10, passed: 10, failures: [], compileMs: 120,
+      selectorCases: 4, qualityDefineCases: 6, qualityLevels: 4,
+    };
+    const d3d9 = {
+      targetName: 'd3d9-sm30', attempted: true, selectors: 3,
+      total: 10, passed: 9, failures: ['Effect.fx: selector case failed'],
+      compileMs: 95, selectorCases: 4, qualityDefineCases: 6, qualityLevels: 4,
+    };
+    const matrix = aggregateSelectorPermutationResults([d3d11, d3d9]);
+    assert(matrix.targets.join(',') === 'd3d11-sm50,d3d9-sm30', 'permutation matrix preserves target order');
+    assert(matrix.total === 20 && matrix.passed === 19, 'permutation matrix sums every target compile');
+    assert(matrix.selectorCases === 4 && matrix.qualityDefineCases === 6, 'permutation report records unique per-target case counts');
+    assert(matrix.failures.length === 1 && matrix.failures[0].startsWith('d3d9-sm30:'), 'permutation failures retain target identity');
+    assert(matrix.compileMs === 215 && matrix.targetResults.length === 2, 'permutation matrix retains target timing and details');
+    let mismatchRejected = false;
+    try {
+      aggregateSelectorPermutationResults([d3d11, { ...d3d9, total: 11 }]);
+    } catch {
+      mismatchRejected = true;
+    }
+    assert(mismatchRejected, 'permutation aggregation rejects inconsistent target case plans');
   });
 
   // --------------------------------------------------------- 16. crossEffect

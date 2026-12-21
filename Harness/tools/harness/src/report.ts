@@ -116,8 +116,16 @@ export function renderMarkdownReport(run: ReportRun, baselineChecks: BaselineChe
   if (run.permutations?.attempted) {
     L.push('## Generated compile permutations');
     L.push('');
-    L.push(`- Selectors: ${run.permutations.selectors}; selector cases: ${run.permutations.selectorCases}; quality/Implementation cases: ${run.permutations.qualityDefineCases} across ${run.permutations.qualityLevels} quality levels; total: ${run.permutations.passed}/${run.permutations.total} passed; ${run.permutations.compileMs} ms`);
+    L.push(`- Targets: ${run.permutations.targets.join(', ')}`);
+    L.push(`- Selectors: ${run.permutations.selectors}; selector cases: ${run.permutations.selectorCases} per target; quality/Implementation cases: ${run.permutations.qualityDefineCases} per target across ${run.permutations.qualityLevels} quality levels; total: ${run.permutations.passed}/${run.permutations.total} passed; summed compile time: ${run.permutations.compileMs} ms`);
+    L.push('');
+    L.push('| Target | Passed | Failed | Total | Compile ms |');
+    L.push('|---|---:|---:|---:|---:|');
+    for (const target of run.permutations.targetResults) {
+      L.push(`| ${target.targetName} | ${target.passed} | ${target.total - target.passed} | ${target.total} | ${target.compileMs} |`);
+    }
     if (run.permutations.failures.length > 0) {
+      L.push('');
       L.push(`- Failures: ${run.permutations.failures.slice(0, 5).join('; ')}`);
     }
     L.push('');

@@ -26,7 +26,8 @@ import { autoCheckStatePath, autoUpdateEnabled, readUpstreamPin } from './update
 import { buildDependencyGraph, resolveTexture } from './deps.ts';
 import { LineMapper, parseFile, stripComments } from './fxlang.ts';
 import { defaultScenario, isExpectedVersionGuardSkip, preprocessEffectFile, runCompile, scenariosFromStress } from './compile.ts';
-import { runSelectorPermutations, type SelectorPermutationResult } from './permutations.ts';
+import { aggregateSelectorPermutationResults, runSelectorPermutations } from './permutations.ts';
+import type { SelectorPermutationResult } from './types.ts';
 import { planCompileConcurrency, recordCompilerMemorySamples } from './resources.ts';
 import { analyzeUnit, createAnalysisLexicalIndex, applyAllowlist, isCompileWarningAllowlisted } from './analyze/index.ts';
 import { checkTextureCollisions, loadTextureDump, type TextureDecl } from './analyze/crossEffect.ts';
@@ -731,35 +732,51 @@ export async function runPipeline(
   let selectorPermutations: SelectorPermutationResult | null = null;
   if (pipe.permutations) {
     logger.step('Selector permutations (quality and implementation combo defaults)');
-    const permTargetName = targetNames.find((tn) => cfg.targets.targets[tn].required) ?? targetNames[0];
-    const permTarget = permTargetName ? cfg.targets.targets[permTargetName] : undefined;
-    if (permTargetName && permTarget) {
-      selectorPermutations = await runSelectorPermutations(cfg, {
-        sandboxShadersRoot: sandbox.shadersRoot,
-        effects,
-        includePaths: searchPaths.effectSearchPaths,
-        targetName: permTargetName,
-        target: permTarget,
-        scenario: baseScenario,
-        compilerOutputDir: compilerOutDir,
-        timeoutMs: opts.timeoutMs,
-        concurrency: compileConcurrency,
-        // The EchelonFX Framework exposes this fallback as a compile-time
-        // quality tier. Other shader groups retain selector-only coverage.
-        ...(group.name === 'EchelonFX' ? {
-          qualityDefine: {
-            name: 'EFX_KERNEL_QUALITY',
-            levels: [
-              { value: 0, label: 'Performance' },
-              { value: 1, label: 'Balanced' },
-              { value: 2, label: 'Quality' },
-              { value: 3, label: 'Ultra' },
-            ],
-            globalItemLabel: 'Global',
-          },
-        } : {}),
-      });
-      logger.info(`Generated selector/quality permutations (static compile gate): ${selectorPermutations.passed}/${selectorPermutations.total} compiled on ${permTargetName} (${selectorPermutations.selectorCases} selector cases; ${selectorPermutations.qualityDefineCases} quality/Implementation cases across ${selectorPermutations.qualityLevels} quality levels; ${selectorPermutations.selectors} selectors) in ${selectorPermutations.compileMs} ms; failures: ${selectorPermutations.failures.length}`);
+    const preferredTargetName = targetNames.find((tn) => cfg.targets.targets[tn].required) ?? targetNames[0];
+    // EchelonFX supports several materially different shader backends. Compile
+    // the same generated selector/quality cases on every selected target so
+    // optional targets receive the same permutation coverage as D3D11.
+    // Other shader groups retain their established representative-target lane.
+    const permutationTargetNames = group.name === 'EchelonFX'
+      ? targetNames
+      : (preferredTargetName ? [preferredTargetName] : []);
+    if (permutationTargetNames.length > 0) {
+      const targetResults = [];
+      for (const targetName of permutationTargetNames) {
+        const target = cfg.targets.targets[targetName];
+        targetResults.push(await runSelectorPermutations(cfg, {
+          sandboxShadersRoot: sandbox.shadersRoot,
+          effects,
+          includePaths: searchPaths.effectSearchPaths,
+          targetName,
+          target,
+          scenario: baseScenario,
+          compilerOutputDir: compilerOutDir,
+          timeoutMs: opts.timeoutMs,
+          concurrency: compileConcurrency,
+          // The EchelonFX Framework exposes this fallback as a compile-time
+          // quality tier. Other shader groups retain selector-only coverage.
+          ...(group.name === 'EchelonFX' ? {
+            qualityDefine: {
+              name: 'EFX_KERNEL_QUALITY',
+              levels: [
+                { value: 0, label: 'Performance' },
+                { value: 1, label: 'Balanced' },
+                { value: 2, label: 'Quality' },
+                { value: 3, label: 'Ultra' },
+              ],
+              globalItemLabel: 'Global',
+            },
+          } : {}),
+        }));
+      }
+      selectorPermutations = aggregateSelectorPermutationResults(targetResults);
+      logger.info(
+        `Generated selector/quality permutations (static compile gate): ${selectorPermutations.passed}/${selectorPermutations.total} compiled across ${selectorPermutations.targets.length} target(s) [${selectorPermutations.targets.join(', ')}] (${selectorPermutations.selectorCases} selector cases and ${selectorPermutations.qualityDefineCases} quality/Implementation cases per target across ${selectorPermutations.qualityLevels} quality levels; ${selectorPermutations.selectors} selectors) in ${selectorPermutations.compileMs} ms; failures: ${selectorPermutations.failures.length}`,
+      );
+      for (const targetResult of selectorPermutations.targetResults) {
+        logger.info(`  ${targetResult.targetName}: ${targetResult.passed}/${targetResult.total} generated cases passed; failures: ${targetResult.failures.length}`);
+      }
       for (const failure of selectorPermutations.failures.slice(0, 10)) logger.warn(`Generated permutation failed: ${failure}`);
     } else {
       logger.warn('Selector permutations skipped: no compile target resolved');
