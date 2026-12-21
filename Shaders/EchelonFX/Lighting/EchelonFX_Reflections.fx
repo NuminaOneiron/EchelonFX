@@ -1507,19 +1507,19 @@ float EFX_SSR_ReceiverBoundary(int impl)
 // ---------------------------------------------------------------------------
 float EFX_SSR_CompositeDepthFade(int impl, float depth)
 {
-    if (impl == 0) return EFX_SSR_CalculateDepthFade(depth);                    // the stochastic reference's late ramp
-    if (impl == 1) return 1.0;                                                     // adaptive: its trace-side FadeDistance term is its only fade
-    if (impl == 2) return 1.0;                                                     // linear: no reference fade
-    if (impl == 3) return saturate(1.0 - depth / SSR_EXPONENTIAL_FADE_DIST);      // the exponential-stride reference's saturate(1 - d/0.8), a ramp from depth 0
-    if (impl == 4)
+    float result = 1.0 - saturate((depth - SSR_CONSERVATIVE_DISTANCE_FADE) / (1.0 - SSR_CONSERVATIVE_DISTANCE_FADE));
+    if (impl == 0)
+        result = EFX_SSR_CalculateDepthFade(depth);
+    else if (impl == 1 || impl == 2)
+        result = 1.0;
+    else if (impl == 3)
+        result = saturate(1.0 - depth / SSR_EXPONENTIAL_FADE_DIST);
+    else if (impl == 4)
     {
-        // The glossy-blend reference: FadeFac = 1 - pow(depth, InvTonemapper(0.8)).
         float itm = SSR_GLOSSY_DEPTH_FADE / max(SSR_GLOSSY_INV_TONEMAPPER_FLOOR - SSR_GLOSSY_DEPTH_FADE, 1.0e-3);
-        return 1.0 - pow(saturate(depth), itm);
+        result = 1.0 - pow(saturate(depth), itm);
     }
-    // The conservative-DDA reference's distance fading: full until 0.9, then a
-    // linear blend back to the raw source (never a hard zero at the far plane).
-    return 1.0 - saturate((depth - SSR_CONSERVATIVE_DISTANCE_FADE) / (1.0 - SSR_CONSERVATIVE_DISTANCE_FADE));
+    return result;
 }
 
 bool EFX_SSR_IsOOB(float2 uv)
@@ -3014,47 +3014,38 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
 // ===========================================================================
 EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_TraceResult result, float3 rayDir)
 {
-    if (EFX_SSR_SkyFallback == 0) return result;
-    if (result.miss <= 0.0) return result;
-    if (rayDir.y <= 0.0) return result;
-    // REFERENCE: adaptiveDist = min(depth * 1.2 + 0.012, 10.0) in the reference's
-    // normalized space; fallbackUV = saturate(ViewPosToUV(viewPos + dir * dist)).
-    float adaptiveDist = min(s.centerDepth * SSR_ADAPTIVE_SKY_FALLBACK_DEPTH + SSR_ADAPTIVE_SKY_FALLBACK_BASE,
-                             SSR_ADAPTIVE_SKY_FALLBACK_MAX);
-    float3 fallbackPos = s.startPos + rayDir * adaptiveDist;
-    float2 fallbackUV = EFX_SSR_ViewSpaceToUV(fallbackPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
-    // REJECT rather than clamp. The reference saturates the projected coordinate,
-    // which for a ray that leaves the frame samples the border texel - the same few
-    // pixels repeated along the ray's iso-lines, i.e. stripes. An out-of-range
-    // fallback is simply not taken.
-    if (EFX_SSR_IsOOB(fallbackUV)) return result;
-    // REFERENCE: mask = smoothstep(0, 0.2, 1 - uv.y) * saturate(rayDir.y * 5).
-    // The reference applies its fresnelFade (max(0, dot(-viewDir, dir))^2) and
-    // the orientation gate to the fallback exactly as to a hit (finalMask =
-    // reflectionAlpha * fresnelFade * orientationIntensity); the orientation
-    // gate is already folded into the published region, so only the grazing
-    // term is added here.
-    float fresnelFadeNV = max(0.0, dot(-s.viewDir, rayDir));
-    float fresnelFade = fresnelFadeNV * fresnelFadeNV;
-    float fallbackMask = smoothstep(0.0, SSR_ADAPTIVE_SKY_FALLBACK_TOP, 1.0 - s.uv.y)
-                       * saturate(rayDir.y * SSR_ADAPTIVE_SKY_FALLBACK_UPWARD) * fresnelFade;
-    if (fallbackMask <= 0.0) return result;
-    // Sky Fallback mode 1 (Pristine Frame) forces the pristine capture: its
-    // combo label and tooltip document the fetch in the framework-captured
-    // pristine pre-effect frame, independent of the separate Reflection
-    // Source control (whose Current Frame default would otherwise route the
-    // fallback through the live frame - the tooltip-contract mismatch the
-    // audit surfaced; modes 2's constant fill never touches this fetch).
-    float3 fallbackColor = (EFX_SSR_SkyFallback == 2)
-        ? EFX_SSR_EnvironmentColor
-        : EFX_SSR_FetchHitColor(fallbackUV, s.uv, 1.0, s.normal);
-    result.radiance = fallbackColor;
-    result.confidence = fallbackMask;
-    result.hitUV = fallbackUV;
-    result.edgeAttenuation = fallbackMask;
-    result.skyFallback = 1.0;
-    result.miss = 0.0;
-    EFX_SSR_TraceResultFinalize(result);
+    bool fallbackActive = EFX_SSR_SkyFallback != 0 && result.miss > 0.0 && rayDir.y > 0.0;
+    if (fallbackActive)
+    {
+        float adaptiveDist = min(s.centerDepth * SSR_ADAPTIVE_SKY_FALLBACK_DEPTH + SSR_ADAPTIVE_SKY_FALLBACK_BASE,
+                                 SSR_ADAPTIVE_SKY_FALLBACK_MAX);
+        float3 fallbackPos = s.startPos + rayDir * adaptiveDist;
+        float2 fallbackUV = EFX_SSR_ViewSpaceToUV(fallbackPos, s.tanV, s.tanH, s.nearRatio, s.diffRatio);
+        // Reject off-screen fallback coordinates rather than clamping them
+        // into repeated edge samples.
+        fallbackActive = !EFX_SSR_IsOOB(fallbackUV);
+        if (fallbackActive)
+        {
+            float fresnelFadeNV = max(0.0, dot(-s.viewDir, rayDir));
+            float fresnelFade = fresnelFadeNV * fresnelFadeNV;
+            float fallbackMask = smoothstep(0.0, SSR_ADAPTIVE_SKY_FALLBACK_TOP, 1.0 - s.uv.y)
+                               * saturate(rayDir.y * SSR_ADAPTIVE_SKY_FALLBACK_UPWARD) * fresnelFade;
+            fallbackActive = fallbackMask > 0.0;
+            if (fallbackActive)
+            {
+                float3 fallbackColor = (EFX_SSR_SkyFallback == 2)
+                    ? EFX_SSR_EnvironmentColor
+                    : EFX_SSR_FetchHitColor(fallbackUV, s.uv, 1.0, s.normal);
+                result.radiance = fallbackColor;
+                result.confidence = fallbackMask;
+                result.hitUV = fallbackUV;
+                result.edgeAttenuation = fallbackMask;
+                result.skyFallback = 1.0;
+                result.miss = 0.0;
+                EFX_SSR_TraceResultFinalize(result);
+            }
+        }
+    }
     return result;
 }
 
@@ -4034,52 +4025,47 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
                              float centerDepth, float radiusPixels, float strength,
                              float normalStop, float3 centerNormal)
 {
-    if (strength <= 0.0) return estimate;
-    const float2 px = ReShade::PixelSize * radiusPixels;
-    const float3 centerN = centerNormal;
-    const bool centerValid = dot(centerN, centerN) > 1.0e-6;
-    // A rotated eight-point ring rather than a 3x3 lattice. A square grid at a
-    // non-integer spacing leaves the grid itself in the output - the tiny
-    // cross-hatch of dots on the reflection - because the taps are sparse and their
-    // positions are axis-aligned. Eight taps on a ring at 22.5 degrees sample the
-    // disc without an axis-aligned residue, for the same eight fetches.
-    // Receiver-relative depth tolerance preserves contact edges while the
-    // minimum threshold stabilizes comparisons at very small depths.
-    float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
-    float3 accum = estimate;
-    float weightSum = 1.0;
-    float centerLuma = EFX_Luma(estimate);
-    float lumaSum = centerLuma;
-    float lumaSquaredSum = centerLuma * centerLuma;
-    [unroll] for (int tap = 0; tap < 8; ++tap)
+    float3 result = estimate;
+    if (strength > 0.0)
     {
-        // cos/sin of tap*45deg + 22.5deg, precomputed by the compiler from the
-        // unrolled constant index.
-        float angle = (float(tap) + 0.5) * 0.7853981634;
-        float2 dir;
-        sincos(angle, dir.y, dir.x);
-        float2 sampleUV = EFX_ClampUV(uv + dir * px);
-        float4 tapMeta;
-        const float depthWeight = exp2(-abs(EFX_SampleDepth(sampleUV) - centerDepth)
-                                        / bilateralDepthThreshold);
-        float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, tapMeta);
-        const float tapCoverage = saturate(sampleData.a);
-        float3 delta = abs(sampleData.rgb - estimate);
-        float weight = depthWeight * tapCoverage
-                     / (1.0 + max(max(delta.x, delta.y), delta.z));
-        if (normalStop > 0.0 && centerValid && all(abs(tapMeta.xy) <= 1.5))
-            weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapMeta.xy))), normalStop);
-        accum += sampleData.rgb * weight;
-        float sampleLuma = EFX_Luma(sampleData.rgb);
-        lumaSum += sampleLuma * weight;
-        lumaSquaredSum += sampleLuma * sampleLuma * weight;
-        weightSum += weight;
+        const float2 px = ReShade::PixelSize * radiusPixels;
+        const float3 centerN = centerNormal;
+        const bool centerValid = dot(centerN, centerN) > 1.0e-6;
+        float bilateralDepthThreshold = max(centerDepth * 0.02, 0.005);
+        float3 accum = estimate;
+        float weightSum = 1.0;
+        float centerLuma = EFX_Luma(estimate);
+        float lumaSum = centerLuma;
+        float lumaSquaredSum = centerLuma * centerLuma;
+        [unroll] for (int tap = 0; tap < 8; ++tap)
+        {
+            float angle = (float(tap) + 0.5) * 0.7853981634;
+            float2 dir;
+            sincos(angle, dir.y, dir.x);
+            float2 sampleUV = EFX_ClampUV(uv + dir * px);
+            float4 tapMeta;
+            const float depthWeight = exp2(-abs(EFX_SampleDepth(sampleUV) - centerDepth)
+                                            / bilateralDepthThreshold);
+            float4 sampleData = EFX_SSR_SampleTracePayload(sampleUV, tapMeta);
+            const float tapCoverage = saturate(sampleData.a);
+            float3 delta = abs(sampleData.rgb - estimate);
+            float weight = depthWeight * tapCoverage
+                         / (1.0 + max(max(delta.x, delta.y), delta.z));
+            if (normalStop > 0.0 && centerValid && all(abs(tapMeta.xy) <= 1.5))
+                weight *= lerp(1.0, saturate(dot(centerN, EFX_RT_OctDecode(tapMeta.xy))), normalStop);
+            accum += sampleData.rgb * weight;
+            float sampleLuma = EFX_Luma(sampleData.rgb);
+            lumaSum += sampleLuma * weight;
+            lumaSquaredSum += sampleLuma * sampleLuma * weight;
+            weightSum += weight;
+        }
+        float meanLuma = lumaSum / max(weightSum, EFX_EPSILON);
+        float variance = max(lumaSquaredSum / max(weightSum, EFX_EPSILON) - meanLuma * meanLuma, 0.0);
+        float varianceNeed = saturate(sqrt(variance) * 8.0);
+        float adaptiveStrength = saturate(strength * lerp(0.5, 1.0, varianceNeed));
+        result = lerp(estimate, accum / max(weightSum, EFX_EPSILON), adaptiveStrength);
     }
-    float meanLuma = lumaSum / max(weightSum, EFX_EPSILON);
-    float variance = max(lumaSquaredSum / max(weightSum, EFX_EPSILON) - meanLuma * meanLuma, 0.0);
-    float varianceNeed = saturate(sqrt(variance) * 8.0);
-    float adaptiveStrength = saturate(strength * lerp(0.5, 1.0, varianceNeed));
-    return lerp(estimate, accum / max(weightSum, EFX_EPSILON), adaptiveStrength);
+    return result;
 }
 
 // ===========================================================================
@@ -4146,8 +4132,10 @@ float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
         }
     }
     const float sum=w.x+w.y+w.z+w.w;
-    if(sum<1.0e-4)return float4(0.0,0.0,0.0,-1.0);
-    return (c00*w.x+c10*w.y+c01*w.z+c11*w.w)/sum;
+    float4 result=float4(0.0,0.0,0.0,-1.0);
+    if(sum>=1.0e-4)
+        result=(c00*w.x+c10*w.y+c01*w.z+c11*w.w)/sum;
+    return result;
 }
 float4 EFX_SSR_BuildRoughDepthGuide(float4 pos,float2 uv,bool quarter)
 {
