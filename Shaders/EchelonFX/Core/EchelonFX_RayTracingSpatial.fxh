@@ -156,13 +156,16 @@ float3 EFX_Spatial_MotionAnchorOffsetWeighted(
     float2 motionUV, bool motionValid, float confidence,
     float stepDepth, float tanV, float tanH, float response)
 {
-    if (!motionValid || response <= 0.0)
-        return 0.0.xxx;
-    const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-    const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
-        confidence, motionPixels);
-    return EFX_Spatial_MotionAnchorOffset(
-        motionUV * confidenceWeight, true, stepDepth, tanV, tanH, response);
+    float3 result = 0.0.xxx;
+    if (motionValid && response > 0.0)
+    {
+        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+        const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+            confidence, motionPixels);
+        result = EFX_Spatial_MotionAnchorOffset(
+            motionUV * confidenceWeight, true, stepDepth, tanV, tanH, response);
+    }
+    return result;
 }
 
 // View-Space cursor displacement is depth-proportional and uses the
@@ -170,9 +173,10 @@ float3 EFX_Spatial_MotionAnchorOffsetWeighted(
 float3 EFX_Spatial_ViewMouseOffset(
     float3 mouseOffsetPerDepth, float sampleDepth, float response)
 {
-    if (response <= 0.0)
-        return 0.0.xxx;
-    return mouseOffsetPerDepth * (max(sampleDepth, 0.0) * saturate(response));
+    float3 result = 0.0.xxx;
+    if (response > 0.0)
+        result = mouseOffsetPerDepth * (max(sampleDepth, 0.0) * saturate(response));
+    return result;
 }
 
 // Display-plane camera movement. The base remains screen-space; this optional
@@ -180,30 +184,34 @@ float3 EFX_Spatial_ViewMouseOffset(
 float2 EFX_Spatial_ScreenCameraOffsetUV(
     float2 motionUV, bool motionValid, float confidence, float response)
 {
-    if (response <= 0.0)
-        return 0.0.xx;
-    float2 result = EFX_CameraProjection_MouseMotionUV(response);
-    if (motionValid)
+    float2 result = 0.0.xx;
+    if (response > 0.0)
     {
-        const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-        const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
-            confidence, motionPixels);
-        result += motionUV * confidenceWeight * saturate(response);
+        result = EFX_CameraProjection_MouseMotionUV(response);
+        if (motionValid)
+        {
+            const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+            const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
+                confidence, motionPixels);
+            result += motionUV * confidenceWeight * saturate(response);
+        }
     }
     return result;
 }
-
 float3 EFX_Spatial_ScreenCameraOffset(
     float2 motionUV, bool motionValid, float confidence,
     float marchDistance, float tanV, float tanH, float response)
 {
+    float3 result = 0.0.xxx;
     const float2 deltaUV = EFX_Spatial_ScreenCameraOffsetUV(
         motionUV, motionValid, confidence, response);
-    if (response <= 0.0 || dot(deltaUV, deltaUV) <= 1.0e-16)
-        return 0.0.xxx;
-    const float depth = max(marchDistance, 0.01);
-    return float3(-deltaUV.x * 2.0 * tanH * depth,
-                   deltaUV.y * 2.0 * tanV * depth, 0.0);
+    if (response > 0.0 && dot(deltaUV, deltaUV) > 1.0e-16)
+    {
+        const float depth = max(marchDistance, 0.01);
+        result = float3(-deltaUV.x * 2.0 * tanH * depth,
+                         deltaUV.y * 2.0 * tanV * depth, 0.0);
+    }
+    return result;
 }
 
 // Reconstruct a per-unit-depth cursor displacement by intersecting the moved
@@ -230,45 +238,44 @@ bool EFX_Spatial_HybridMouseSurface(
     cursorDepth = 1.0;
     cursorPos = 0.0.xxx;
     cursorNormal = 0.0.xxx;
+    bool valid = false;
 
-    // Do not clamp an off-window cursor into the image: a remote desktop or
-    // second-monitor cursor must not steer the nearest screen edge.
+    // Reject off-window cursors rather than clamping them to the screen edge.
     const float2 rawCursorUV = EFX_CameraProjection_MousePoint * ReShade::PixelSize;
-    if (any(rawCursorUV < 0.0) || any(rawCursorUV > 1.0))
-        return false;
+    if (all(rawCursorUV >= 0.0) && all(rawCursorUV <= 1.0))
+    {
+        cursorUV = EFX_ClampUV(rawCursorUV);
+        cursorDepth = EFX_SampleDepth(cursorUV);
+        if (cursorDepth < 0.99999)
+        {
+            const float2 px = ReShade::PixelSize;
+            const float2 leftUV1  = EFX_ClampUV(cursorUV - float2(px.x, 0.0));
+            const float2 rightUV1 = EFX_ClampUV(cursorUV + float2(px.x, 0.0));
+            const float2 upUV1    = EFX_ClampUV(cursorUV - float2(0.0, px.y));
+            const float2 downUV1  = EFX_ClampUV(cursorUV + float2(0.0, px.y));
 
-    cursorUV = EFX_ClampUV(rawCursorUV);
-    cursorDepth = EFX_SampleDepth(cursorUV);
-    if (cursorDepth >= 0.99999)
-        return false;
+            cursorPos = EFX_RT_ViewPos(cursorUV, cursorDepth, tanV, tanH);
+            const float3 posL1 = EFX_RT_ViewPos(leftUV1,
+                EFX_SampleDepth(leftUV1), tanV, tanH);
+            const float3 posR1 = EFX_RT_ViewPos(rightUV1,
+                EFX_SampleDepth(rightUV1), tanV, tanH);
+            const float3 posU1 = EFX_RT_ViewPos(upUV1,
+                EFX_SampleDepth(upUV1), tanV, tanH);
+            const float3 posD1 = EFX_RT_ViewPos(downUV1,
+                EFX_SampleDepth(downUV1), tanV, tanH);
 
-    const float2 px = ReShade::PixelSize;
-    const float2 leftUV1  = EFX_ClampUV(cursorUV - float2(px.x, 0.0));
-    const float2 rightUV1 = EFX_ClampUV(cursorUV + float2(px.x, 0.0));
-    const float2 upUV1    = EFX_ClampUV(cursorUV - float2(0.0, px.y));
-    const float2 downUV1  = EFX_ClampUV(cursorUV + float2(0.0, px.y));
-
-    cursorPos = EFX_RT_ViewPos(cursorUV, cursorDepth, tanV, tanH);
-    const float3 posL1 = EFX_RT_ViewPos(leftUV1,
-        EFX_SampleDepth(leftUV1), tanV, tanH);
-    const float3 posR1 = EFX_RT_ViewPos(rightUV1,
-        EFX_SampleDepth(rightUV1), tanV, tanH);
-    const float3 posU1 = EFX_RT_ViewPos(upUV1,
-        EFX_SampleDepth(upUV1), tanV, tanH);
-    const float3 posD1 = EFX_RT_ViewPos(downUV1,
-        EFX_SampleDepth(downUV1), tanV, tanH);
-
-    const float supportX1 = min(abs(posR1.z - cursorPos.z), abs(cursorPos.z - posL1.z));
-    const float supportY1 = min(abs(posD1.z - cursorPos.z), abs(cursorPos.z - posU1.z));
-    const float supportLimit = max(cursorDepth * 0.20, 0.01);
-    if (supportX1 > supportLimit || supportY1 > supportLimit)
-        return false;
-
-    // One-sided selection inside the shared normal helper keeps an isolated
-    // silhouette edge from dominating the local tangent estimate.
-    cursorNormal = EFX_RT_NormalFromPositions(
-        cursorPos, posL1, posR1, posU1, posD1);
-    return true;
+            const float supportX1 = min(abs(posR1.z - cursorPos.z), abs(cursorPos.z - posL1.z));
+            const float supportY1 = min(abs(posD1.z - cursorPos.z), abs(cursorPos.z - posU1.z));
+            const float supportLimit = max(cursorDepth * 0.20, 0.01);
+            if (supportX1 <= supportLimit && supportY1 <= supportLimit)
+            {
+                cursorNormal = EFX_RT_NormalFromPositions(
+                    cursorPos, posL1, posR1, posU1, posD1);
+                valid = true;
+            }
+        }
+    }
+    return valid;
 }
 
 // Optional multi-baseline refinement for Receiver-Tangent cursor projection.
@@ -280,67 +287,75 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
 {
     const float refine = saturate(refinement);
     const float2 mouseUV = EFX_CameraProjection_MouseMotionUV(1.0);
-    if (dot(mouseUV, mouseUV) <= 1.0e-12)
-        return 0.0.xxx;
-
-    const float3 screenFallback = float3(
-        -mouseUV.x * 2.0 * tanH,
-         mouseUV.y * 2.0 * tanV,
-         0.0);
-
-    float2 cursorUV;
-    float cursorDepth;
-    float3 cursorPos;
-    float3 cursorNormal;
-    if (!EFX_Spatial_HybridMouseSurface(
-            mouseUV, tanV, tanH, cursorUV, cursorDepth, cursorPos, cursorNormal))
-        return screenFallback;
-
-    if (refine > 0.0)
+    float3 result = 0.0.xxx;
+    if (dot(mouseUV, mouseUV) > 1.0e-12)
     {
-        const float2 px = ReShade::PixelSize;
-        const float2 leftUV2  = EFX_ClampUV(cursorUV - float2(px.x * 2.0, 0.0));
-        const float2 rightUV2 = EFX_ClampUV(cursorUV + float2(px.x * 2.0, 0.0));
-        const float2 upUV2    = EFX_ClampUV(cursorUV - float2(0.0, px.y * 2.0));
-        const float2 downUV2  = EFX_ClampUV(cursorUV + float2(0.0, px.y * 2.0));
+        const float3 screenFallback = float3(
+            -mouseUV.x * 2.0 * tanH,
+             mouseUV.y * 2.0 * tanV,
+             0.0);
 
-        const float3 posL2 = EFX_RT_ViewPos(leftUV2, EFX_SampleDepth(leftUV2), tanV, tanH);
-        const float3 posR2 = EFX_RT_ViewPos(rightUV2, EFX_SampleDepth(rightUV2), tanV, tanH);
-        const float3 posU2 = EFX_RT_ViewPos(upUV2, EFX_SampleDepth(upUV2), tanV, tanH);
-        const float3 posD2 = EFX_RT_ViewPos(downUV2, EFX_SampleDepth(downUV2), tanV, tanH);
-        const float supportX2 = min(abs(posR2.z - cursorPos.z), abs(cursorPos.z - posL2.z));
-        const float supportY2 = min(abs(posD2.z - cursorPos.z), abs(cursorPos.z - posU2.z));
-        const float wideSupportLimit = max(cursorDepth * 0.35, 0.015);
-
-        if (supportX2 <= wideSupportLimit && supportY2 <= wideSupportLimit)
+        float2 cursorUV = 0.0.xx;
+        float cursorDepth = 1.0;
+        float3 cursorPos = 0.0.xxx;
+        float3 cursorNormal = 0.0.xxx;
+        if (!EFX_Spatial_HybridMouseSurface(
+                mouseUV, tanV, tanH, cursorUV, cursorDepth, cursorPos, cursorNormal))
+            result = screenFallback;
+        else
         {
-            float3 normalWide = EFX_RT_NormalFromPositions(
-                cursorPos, posL2, posR2, posU2, posD2);
-            const float normalDot = dot(cursorNormal, normalWide);
-            const float normalAgreement = abs(normalDot);
-            normalWide *= (normalDot < 0.0) ? -1.0 : 1.0;
-            const float planeConfidence = smoothstep(0.50, 0.95, normalAgreement);
-            const float wideWeight = refine * 0.5 * planeConfidence;
-            const float3 blendedNormal = lerp(cursorNormal, normalWide, wideWeight);
-            const float normalLength2 = dot(blendedNormal, blendedNormal);
-            cursorNormal = (normalLength2 > 1.0e-12)
-                ? blendedNormal * rsqrt(normalLength2) : cursorNormal;
+            if (refine > 0.0)
+            {
+                const float2 px = ReShade::PixelSize;
+                const float2 leftUV2  = EFX_ClampUV(cursorUV - float2(px.x * 2.0, 0.0));
+                const float2 rightUV2 = EFX_ClampUV(cursorUV + float2(px.x * 2.0, 0.0));
+                const float2 upUV2    = EFX_ClampUV(cursorUV - float2(0.0, px.y * 2.0));
+                const float2 downUV2  = EFX_ClampUV(cursorUV + float2(0.0, px.y * 2.0));
+
+                const float3 posL2 = EFX_RT_ViewPos(leftUV2, EFX_SampleDepth(leftUV2), tanV, tanH);
+                const float3 posR2 = EFX_RT_ViewPos(rightUV2, EFX_SampleDepth(rightUV2), tanV, tanH);
+                const float3 posU2 = EFX_RT_ViewPos(upUV2, EFX_SampleDepth(upUV2), tanV, tanH);
+                const float3 posD2 = EFX_RT_ViewPos(downUV2, EFX_SampleDepth(downUV2), tanV, tanH);
+                const float supportX2 = min(abs(posR2.z - cursorPos.z), abs(cursorPos.z - posL2.z));
+                const float supportY2 = min(abs(posD2.z - cursorPos.z), abs(cursorPos.z - posU2.z));
+                const float wideSupportLimit = max(cursorDepth * 0.35, 0.015);
+
+                if (supportX2 <= wideSupportLimit && supportY2 <= wideSupportLimit)
+                {
+                    float3 normalWide = EFX_RT_NormalFromPositions(
+                        cursorPos, posL2, posR2, posU2, posD2);
+                    const float normalDot = dot(cursorNormal, normalWide);
+                    const float normalAgreement = abs(normalDot);
+                    normalWide *= (normalDot < 0.0) ? -1.0 : 1.0;
+                    const float planeConfidence = smoothstep(0.50, 0.95, normalAgreement);
+                    const float wideWeight = refine * 0.5 * planeConfidence;
+                    const float3 blendedNormal = lerp(cursorNormal, normalWide, wideWeight);
+                    const float normalLength2 = dot(blendedNormal, blendedNormal);
+                    cursorNormal = (normalLength2 > 1.0e-12)
+                        ? blendedNormal * rsqrt(normalLength2) : cursorNormal;
+                }
+            }
+
+            const float2 movedCursorUV = EFX_ClampUV(cursorUV - mouseUV);
+            const float3 movedRay = EFX_RT_ViewPos(movedCursorUV, 1.0, tanV, tanH);
+            const float denominator = dot(cursorNormal, movedRay);
+            if (abs(denominator) < 0.05)
+                result = screenFallback;
+            else
+            {
+                const float intersectionDepth = dot(cursorNormal, cursorPos) / denominator;
+                if (intersectionDepth <= cursorDepth * 0.25
+                    || intersectionDepth >= cursorDepth * 4.0)
+                    result = screenFallback;
+                else
+                {
+                    const float3 movedCursorPos = movedRay * intersectionDepth;
+                    result = (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
+                }
+            }
         }
     }
-
-    const float2 movedCursorUV = EFX_ClampUV(cursorUV - mouseUV);
-    const float3 movedRay = EFX_RT_ViewPos(movedCursorUV, 1.0, tanV, tanH);
-    const float denominator = dot(cursorNormal, movedRay);
-    if (abs(denominator) < 0.05)
-        return screenFallback;
-
-    const float intersectionDepth = dot(cursorNormal, cursorPos) / denominator;
-    if (intersectionDepth <= cursorDepth * 0.25
-        || intersectionDepth >= cursorDepth * 4.0)
-        return screenFallback;
-
-    const float3 movedCursorPos = movedRay * intersectionDepth;
-    return (movedCursorPos - cursorPos) / max(cursorDepth, 1.0e-4);
+    return result;
 }
 
 
@@ -360,60 +375,59 @@ float2 EFX_Spatial_CameraMovementUV(
     float tanV, float tanH, float response)
 {
     const float movement = saturate(response);
-    if (movement <= 0.0)
-        return 0.0.xx;
-
-    const float safeDepth = max(receiverDepth, 0.02);
-    const float3 receiverPos = EFX_RT_ViewPos(uv, safeDepth, tanV, tanH);
-    float2 viewMouseUV = 0.0.xx;
-
-    if (space == 0 || space == 3)
+    float2 result = 0.0.xx;
+    if (movement > 0.0)
     {
-        // Response drives both cursor displacement amplitude and the
-        // multi-baseline one-/two-pixel normal agreement refinement.
-        const float3 mouseOffsetPerDepth =
-            EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, movement);
-        const float3 movedReceiver = receiverPos
-            + EFX_Spatial_ViewMouseOffset(mouseOffsetPerDepth, safeDepth, movement);
-        viewMouseUV = EFX_RT_ViewToUV(movedReceiver, tanV, tanH) - uv;
+        const float safeDepth = max(receiverDepth, 0.02);
+        const float3 receiverPos = EFX_RT_ViewPos(uv, safeDepth, tanV, tanH);
+        float2 viewMouseUV = 0.0.xx;
+
+        if (space == 0 || space == 3)
+        {
+            const float3 mouseOffsetPerDepth =
+                EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, movement);
+            const float3 movedReceiver = receiverPos
+                + EFX_Spatial_ViewMouseOffset(mouseOffsetPerDepth, safeDepth, movement);
+            viewMouseUV = EFX_RT_ViewToUV(movedReceiver, tanV, tanH) - uv;
+        }
+
+        if (space == 0)
+            result = clamp(viewMouseUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+        else
+        {
+            const float2 screenOffset = -EFX_Spatial_ScreenCameraOffsetUV(
+                motionUV, motionValid, motionConfidence, movement);
+            if (space == 1)
+            {
+                const float3 flowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                    motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
+                const float2 flowUV = EFX_RT_ViewToUV(receiverPos + flowOffset, tanV, tanH) - uv;
+                result = clamp(flowUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+            }
+            else if (space == 2)
+                result = clamp(screenOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+            else
+            {
+                const float3 receiverFlowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
+                    motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
+                const float2 receiverFlowUV = EFX_RT_ViewToUV(
+                    receiverPos + receiverFlowOffset, tanV, tanH) - uv;
+                float2 tangentOffset = viewMouseUV + receiverFlowUV;
+                if (dot(tangentOffset, tangentOffset) > 1.0e-12)
+                {
+                    const float tangentScale = EFX_CameraProjection_TangentFootprintScale(
+                        receiverNormal, tangentOffset);
+                    tangentOffset *= tangentScale;
+                }
+
+                const float screenBlend = EFX_CameraProjection_HybridDepthWeight(
+                    receiverDepth, receiverDepth, max(receiverDepth, 1.0));
+                const float2 receiverOffset = lerp(tangentOffset, screenOffset, screenBlend);
+                result = clamp(receiverOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+            }
+        }
     }
-
-    if (space == 0)
-        return clamp(viewMouseUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
-
-    const float2 screenOffset = -EFX_Spatial_ScreenCameraOffsetUV(
-        motionUV, motionValid, motionConfidence, movement);
-
-    if (space == 1)
-    {
-        const float3 flowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
-            motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
-        const float2 flowUV = EFX_RT_ViewToUV(receiverPos + flowOffset, tanV, tanH) - uv;
-        return clamp(flowUV, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
-    }
-
-    if (space == 2)
-        return clamp(screenOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
-
-    // Receiver-Tangent retains view-space placement as its dominant frame.
-    // The depth-derived receiver normal contracts the displacement along the
-    // local tangent footprint; trusted flow joins the cursor-plane movement.
-    const float3 receiverFlowOffset = EFX_Spatial_MotionAnchorOffsetWeighted(
-        motionUV, motionValid, motionConfidence, safeDepth, tanV, tanH, movement);
-    const float2 receiverFlowUV = EFX_RT_ViewToUV(
-        receiverPos + receiverFlowOffset, tanV, tanH) - uv;
-    float2 tangentOffset = viewMouseUV + receiverFlowUV;
-    if (dot(tangentOffset, tangentOffset) > 1.0e-12)
-    {
-        const float tangentScale = EFX_CameraProjection_TangentFootprintScale(
-            receiverNormal, tangentOffset);
-        tangentOffset *= tangentScale;
-    }
-
-    const float screenBlend = EFX_CameraProjection_HybridDepthWeight(
-        receiverDepth, receiverDepth, max(receiverDepth, 1.0));
-    const float2 receiverOffset = lerp(tangentOffset, screenOffset, screenBlend);
-    return clamp(receiverOffset, -ReShade::PixelSize * 32.0, ReShade::PixelSize * 32.0);
+    return result;
 }
 
 // Shared View / Motion-Weighted / Screen / Receiver-Tangent mappings for
