@@ -2555,8 +2555,8 @@ def self_test() -> int:
         gi_temporal_copy)),
         "GI motion-scope audit catches a fetch without the active-region condition")
     broken_gi_temporal_copy = gi_motion_scope_sample.replace(
-        "if (giTemporalFlowNeeded) { giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true; }",
-        "giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true;", 1)
+        "if (giTemporalFlowNeeded) {",
+        "if (giCameraMotionAvailable) {", 1)
     expect(bool(regional_motion_fetch_contract_issues(
         broken_gi_temporal_copy, "EFX_SSGI_EstimateCore", gi_region, gi_guard,
         "giCameraMotion", "giCameraMotionAvailable", "giTemporalMotionAvailable",
