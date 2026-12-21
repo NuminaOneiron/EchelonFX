@@ -200,15 +200,15 @@ float EFX_LightShaft_TrackingPriorWeight(float2 candidateUV,
     const float prior = exp2(-distancePixels / max(radiusPixels, 1.0));
     return lerp(1.0, prior, saturate(stability));
 }
-
 int EFX_LightShaft_AdaptiveTapCount(int qualityTaps,
                                     float sourceConfidence,
                                     bool adaptive)
 {
-    if (!adaptive || qualityTaps <= 9)
-        return qualityTaps;
-    return max(9, (int)round(lerp(9.0, (float)qualityTaps,
-                                 saturate(sourceConfidence * 2.0))));
+    int result = qualityTaps;
+    if (adaptive && qualityTaps > 9)
+        result = max(9, (int)round(lerp(9.0, (float)qualityTaps,
+                                       saturate(sourceConfidence * 2.0))));
+    return result;
 }
 
 int EFX_LightShaft_OcclusionTapCount(int qualityLadder)
@@ -224,20 +224,21 @@ float EFX_LightShaft_ExpectedPathDepth(float receiverDepth,
 {
     return lerp(saturate(receiverDepth), saturate(sourceDepth), saturate(segmentT));
 }
-
 float EFX_LightShaft_HGPhaseRatio(float cosTheta, float anisotropy)
 {
     const float g = clamp(anisotropy, -0.8, 0.8);
-    if (abs(g) <= 1.0e-5)
-        return 1.0;
-    const float g2 = g * g;
-    const float denominator = max(
-        1.0 + g2 - 2.0 * g * clamp(cosTheta, -1.0, 1.0), 1.0e-4);
-    const float phase = (1.0 - g2) / pow(denominator, 1.5);
-    const float referencePhase = (1.0 - g2) / pow(1.0 + g2, 1.5);
-    return clamp(phase / max(referencePhase, 1.0e-4), 0.25, 4.0);
+    float result = 1.0;
+    if (!(abs(g) <= 1.0e-5))
+    {
+        const float g2 = g * g;
+        const float denominator = max(
+            1.0 + g2 - 2.0 * g * clamp(cosTheta, -1.0, 1.0), 1.0e-4);
+        const float phase = (1.0 - g2) / pow(denominator, 1.5);
+        const float referencePhase = (1.0 - g2) / pow(1.0 + g2, 1.5);
+        result = clamp(phase / max(referencePhase, 1.0e-4), 0.25, 4.0);
+    }
+    return result;
 }
-
 float EFX_LightShaft_PathOcclusion(float2 uv,
                                    float receiverDepth,
                                    float2 lightUV,
@@ -248,33 +249,35 @@ float EFX_LightShaft_PathOcclusion(float2 uv,
                                    float depthBias,
                                    float jitterPhase)
 {
-    if (steps <= 0 || thickness <= 0.0 || sourceDepth <= 0.0)
-        return 0.0;
-    const float stepCount = (float)steps;
-    float weightSum = 0.0;
-    float blockedSum = 0.0;
-    [loop]
-    for (int i = 1; i <= steps; ++i)
+    float result = 0.0;
+    if (!(steps <= 0 || thickness <= 0.0 || sourceDepth <= 0.0))
     {
-        float t = ((float)i - saturate(jitterPhase)) / stepCount;
-        t = clamp(t, 1.0 / stepCount, 1.0);
-        const float2 sampleUV = EFX_ClampUV(lerp(uv, lightUV, t));
-        // EFX_SampleDepth is normalized linear depth [0,1], not raw view Z.
-        // This interpolated screen-path estimate is depth-aware but cannot
-        // recover off-screen geometry or exact world-space visibility.
-        const float expectedDepth = EFX_LightShaft_ExpectedPathDepth(
-            receiverDepth, sourceDepth, t);
-        const float sampledDepth = EFX_SampleDepth(sampleUV);
-        const float blockerDelta = expectedDepth - sampledDepth;
-        const float blocker = smoothstep(
-            max(depthBias, 0.0),
-            max(depthBias, 0.0) + max(thickness, 1.0e-4),
-            blockerDelta);
-        const float weight = exp2(-max(densityFalloff, 0.0) * t);
-        weightSum += weight;
-        blockedSum += blocker * weight;
+        const float stepCount = (float)steps;
+        float weightSum = 0.0;
+        float blockedSum = 0.0;
+        [loop]
+        for (int i = 1; i <= steps; ++i)
+        {
+            float t = ((float)i - saturate(jitterPhase)) / stepCount;
+            t = clamp(t, 1.0 / stepCount, 1.0);
+            const float2 sampleUV = EFX_ClampUV(lerp(uv, lightUV, t));
+            // This is a depth-aware screen-path estimate; it cannot recover
+            // off-screen geometry or exact world-space visibility.
+            const float expectedDepth = EFX_LightShaft_ExpectedPathDepth(
+                receiverDepth, sourceDepth, t);
+            const float sampledDepth = EFX_SampleDepth(sampleUV);
+            const float blockerDelta = expectedDepth - sampledDepth;
+            const float blocker = smoothstep(
+                max(depthBias, 0.0),
+                max(depthBias, 0.0) + max(thickness, 1.0e-4),
+                blockerDelta);
+            const float weight = exp2(-max(densityFalloff, 0.0) * t);
+            weightSum += weight;
+            blockedSum += blocker * weight;
+        }
+        result = saturate(blockedSum / max(weightSum, EFX_EPSILON));
     }
-    return saturate(blockedSum / max(weightSum, EFX_EPSILON));
+    return result;
 }
 
 float EFX_LightShaft_TemporalEdgeConfidence(float centerDepth,
@@ -289,7 +292,6 @@ float EFX_LightShaft_TemporalEdgeConfidence(float centerDepth,
     const float threshold = max(depthThreshold, 1.0e-4);
     return 1.0 - smoothstep(threshold * 0.5, threshold * 2.0, edgeDelta);
 }
-
 float4 EFX_LightShaft_TemporalResolve(float4 current,
                                       float4 history,
                                       float3 neighborhoodMin,
@@ -298,14 +300,17 @@ float4 EFX_LightShaft_TemporalResolve(float4 current,
                                       float depthThreshold,
                                       float motionConfidence)
 {
-    if (abs(current.a - history.a) > max(depthThreshold, 1.0e-4))
-        return current;
-    const float3 range = max(neighborhoodMax - neighborhoodMin, 0.0);
-    const float3 expansion = max(range * 0.125, 0.001.xxx);
-    const float3 boundedHistory = clamp(
-        history.rgb, neighborhoodMin - expansion, neighborhoodMax + expansion);
-    const float weight = saturate(historyWeight) * saturate(motionConfidence);
-    return float4(lerp(current.rgb, boundedHistory, weight), current.a);
+    float4 result = current;
+    if (!(abs(current.a - history.a) > max(depthThreshold, 1.0e-4)))
+    {
+        const float3 range = max(neighborhoodMax - neighborhoodMin, 0.0);
+        const float3 expansion = max(range * 0.125, 0.001.xxx);
+        const float3 boundedHistory = clamp(
+            history.rgb, neighborhoodMin - expansion, neighborhoodMax + expansion);
+        const float weight = saturate(historyWeight) * saturate(motionConfidence);
+        result = float4(lerp(current.rgb, boundedHistory, weight), current.a);
+    }
+    return result;
 }
 
 // Soft near-plane/UI rejection. A zero floor is an exact bypass, matching
@@ -313,10 +318,11 @@ float4 EFX_LightShaft_TemporalResolve(float4 current,
 float EFX_LightShaft_NearDepthGate(float pixelDepth, float nearDepthFloor)
 {
     const float floorDepth = saturate(nearDepthFloor);
-    if (floorDepth <= 0.0)
-        return 1.0;
-    return smoothstep(max(floorDepth - 0.02, 0.0),
-                      min(floorDepth + 0.02, 1.0), pixelDepth);
+    float result = 1.0;
+    if (!(floorDepth <= 0.0))
+        result = smoothstep(max(floorDepth - 0.02, 0.0),
+                            min(floorDepth + 0.02, 1.0), pixelDepth);
+    return result;
 }
 
 // Starburst response envelope shared by consumers that want the shaft edge
