@@ -2378,6 +2378,11 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                 float3 posUG = EFX_RT_ViewPos(uv - float2(0, pxG.y), duG, tanVG, tanHG);
                 float3 posDG = EFX_RT_ViewPos(uv + float2(0, pxG.y), ddG, tanVG, tanHG);
                 float3 vsNormal = EFX_RT_NormalFromPositions(posCG, posLG, posRG, posUG, posDG);
+                // Keep the GTAO view vector anchored to the shifted spatial
+                // receiver, while the normal itself remains reconstructed
+                // from the original receiver's depth neighborhood.
+                float3 aoSpatialPosCG = EFX_RT_ViewPos(
+                    aoSpatialUV, centerDepth, tanVG, tanHG);
                 // Share one deterministic slice-noise sample between the broad
                 // and contact GTAO layers in the Multi-Layer implementation.
                 float2 gtaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);
@@ -2420,16 +2425,16 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
                     // -----------------------------------------------------
                     float3 bentCoarse, bentContact;
                     float aoCoarse = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentCoarse);
                     float aoContact = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV * EFX_AO_ContactRadiusScale, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, bentContact);
                     ao = 1.0 - (1.0 - aoCoarse) * (1.0 - aoContact);
                     gtaoBentNormal = bentCoarse;
                 }
                 else
                 {
                     ao = EFX_AO_GTAOVisibility(aoSpatialUV, centerDepth, radiusUV, EFX_AO_GTAORadiusFalloff,
-                        gtaoNoise, tanVG, tanHG, posCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
+                        gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal, quality, edgeComplexity, samplingPolicyResolved, asTargetMs, asMinRatio, gtaoBentNormal);
                 }
                 // Bent-normal bus: the GTAO dispatch's least-occluded
                 // direction (the true arc-integral bent normal under the
