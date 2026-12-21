@@ -1667,13 +1667,10 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         return;
     }
 
-    // 16-entry direction table: entries 0-11 are the shipped 12-tap set
-    // (cardinal, diagonal and the 15-degree flanks) and MUST stay byte-stable
-    // for the 4/8/12-tap tiers. Entries 12-15 complete the azimuth set
-    // (75/105/195/345-degree flanks) for the Ultra 16-tap gather ladder -
-    // the ladder was raised to 16 taps while the table still held 12, so the
-    // outer four taps at Ultra read out of bounds (undefined directions) in
-    // every non-Multi-Radius implementation. The added entries only affect
+    // Sixteen-direction gather basis. The first twelve vectors serve the
+    // 4/8/12-tap tiers; the final four extend azimuth coverage for Ultra's
+    // 16-tap path. Preserve the order because selector and quality logic
+    // indexes this table directly.
 
     const float2 directions[16] = {
         float2(1.0, 0.0), float2(-1.0, 0.0), float2(0.0, 1.0), float2(0.0, -1.0),
@@ -1684,37 +1681,12 @@ void EFX_AO_EstimateCore(float4 pos, float2 uv,
         float2(0.2588190, 0.9659258), float2(-0.2588190, 0.9659258),
         float2(-0.9659258, -0.2588190), float2(0.9659258, -0.2588190)
     };
-    // Neutral bypass contract: with Strength 0 the applied estimate is
-    // mathematically zero (saturate(occlusion * 0) = 0, and the shadow term
-    // composes multiplicatively with that zero), so the raw layer is exactly
-    // the source image and every axis/ring tap, ray march, adaptive-policy
-    // evaluation and shadow march would be dead work. The estimator
-    // therefore runs only while the effect can contribute AND the resolved
-    // region is live (the composite provably discards the estimate
-    // elsewhere); the uniform half of the activity folds into the region
-    // gate's presence factor, so the stored region factor is exactly the
-    // factor the composite applies - zero wherever the effect cannot
-    // contribute, which keeps the composite neutral in every blend mode. The
-    // effect-specific diagnostic (view 6) keeps the full path inside the
-    // live region so its occlusion/shadow readout stays faithful at
-    // Strength 0. The Strength/Debug half of the condition is
-    // uniform-coherent (tunables); the region half is the same per-pixel
-    // dynamic gate the composite applies.
-    // Early-Bypass: present — Strength <= 0 or Intensity <= 0 (and not
-    // debug 6) folds into aoActive = false; the region factor becomes zero
-    // and the estimator branch below never enters, so the axis taps, the AO
-    // ring, the GTAO dispatch, the ray march, the adaptive-policy evaluation
-    // and the optional screen-space shadow march are all skipped
-    // (bit-identical fast path to the source through the composite's
-    // zero-region gate; debug 6 keeps the estimator alive through the
-    // exemption). The Intensity term matches the GI/SSR uniform bypass:
-    // at Intensity 0 the applied estimate is provably zero
-    // (saturate(ao * 0) = 0, raw == src bit-exactly), so the full estimator
-    // would be dead work. The bent-normal bus degrades to its (2, 2)
-    // no-data sentinel exactly as it already does at Strength 0 (the
-    // consumers' guidance sliders safely fall back), keeping the two master
-    // gates' bus behavior identical. Both gates are uniform-coherent
-    // (tunables, per draw).
+    // Contribution is neutral when either Strength or Intensity is zero.
+    // In that state the estimate payload remains zero, the bent-normal bus
+    // publishes its no-data sentinel, and the composite's region factor
+    // suppresses all contribution without changing the source image.
+    // Diagnostic view 6 is the deliberate exception: it keeps the estimator
+    // active so intermediate AO data remains inspectable.
     const bool aoActive = (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) || debugMode == 6;
     // Bent-normal bus payload (the Lighting-family cross-effect bus): the
     // no-data sentinel by default; GTAO arc-integral estimators publish their
