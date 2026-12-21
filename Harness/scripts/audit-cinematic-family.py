@@ -1243,7 +1243,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_BilateralUpsampleRGBA(" in fog_wrapper
                 and "coarseLayer.a >= 0.0" in fog_wrapper
                 and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in fog_wrapper
-                and "return EFX_Fog_CompositeCore(" in fog_wrapper
+                and (("return EFX_Fog_CompositeCore(" in fog_wrapper)
+                     or ("if (!coarseResultReady)" in fog_wrapper
+                         and "result = EFX_Fog_CompositeCore(" in fog_wrapper
+                         and "return result;" in fog_wrapper))
                 and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in code,
                 "Volumetric Fog must reconstruct only in the full-resolution wrapper and retain unsupported-footprint fallback",
             )
@@ -1523,9 +1526,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 bool(dust_resolution_body)
-                and "if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
-                and dust_resolution_body.find("return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);")
-                    < dust_resolution_body.find("const float4 fw0 = EFX_Kernel_Texel(0);")
+                and (("if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                      and dust_resolution_body.find("return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);")
+                          < dust_resolution_body.find("const float4 fw0 = EFX_Kernel_Texel(0);"))
+                     or ("int result = EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);" in dust_resolution_body
+                         and "if (EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                         and "return result;" in dust_resolution_body
+                         and dust_resolution_body.find("if (EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)")
+                             < dust_resolution_body.find("const float4 fw0 = EFX_Kernel_Texel(0);")))
                 and "EFX_Kernel_Texel(8)" in dust_resolution_body,
                 "Volumetric Dust explicit Full/Half/Quarter resolution must resolve before any Framework control fetch",
             )
