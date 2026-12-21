@@ -5836,14 +5836,19 @@ def validate(root: Path) -> dict[str, Any]:
                     "Reflections : Fresnel & Composite Response"):
                 check(f'ui_text = "\\n{header_text}"' in src,
                       f"{eid}: the subgroup header '{header_text}' must exist")
+            ssr_estimator_body = _function_body_text(src, "EFX_SSR_EstimateCore") or ""
+            ssr_estimator_code = " ".join(ssr_estimator_body.split())
             check(selector_items(src, "EFX_SSR_PositioningSpace") == [
                       "View Space (Camera-Relative)", "Receiver-Tangent (Depth + Normal)",
                       "Screen Space (Display-Fixed)", "Motion-Weighted (Flow-Compensated)"]
                   and 'ui_label = "Positioning Space"' in src
-                  and "EFX_SSR_UseMotionHistory && EFX_SSR_CameraResponse > 0.0" in src
-                  and "EFX_SSR_PositioningSpace == 3" in src
-                  and "EFX_CameraProjection_MotionWeightedFactor(" in src,
-                  f"{eid}: Reflections must expose all four Positioning Spaces and bypass motion sampling at response zero")
+                  and "const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);" in ssr_estimator_code
+                  and "const bool ssrSpatialFlowNeeded = positionSpace != 0;" in ssr_estimator_code
+                  and "if ((EFX_SSR_UseMotionHistory || ssrSpatialFlowNeeded) && EFX_SSR_CameraResponse > 0.0)" in ssr_estimator_code
+                  and "if (ssrMotionPublished) ssrMotion = EFX_Motion_Sample(uv);" in ssr_estimator_code
+                  and "if (positionSpace == 3)" in ssr_estimator_code
+                  and "EFX_CameraProjection_MotionWeightedFactor(" in ssr_estimator_code,
+                  f"{eid}: Reflections must resolve all four Positioning Spaces in the estimator and bypass motion sampling at zero response")
             check('ui_label = "Camera Field of View Source"' in src
                   and 'ui_items = "Framework\\0Custom\\0"' in src
                   and "EFX_SSR_OverrideFOV" not in src
