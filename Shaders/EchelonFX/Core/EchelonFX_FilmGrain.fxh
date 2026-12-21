@@ -335,15 +335,16 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
                        float decorrelation, float timerSeconds, float animationSpeed)
 {
     implementation = EFX_Grain_ResolveImplementation(implementation);
-    if (implementation <= 0 || amount <= 0.0)
-        return 0.0.xxx;
-    const float a = saturate(amount);
-    const float size = max(grainSize, 0.25);
-    const float decorr = saturate(decorrelation);
-    const float luma = EFX_Luma(color);
-    const float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach);
-    if (response <= 0.0)
-        return 0.0.xxx;
+    float3 result = 0.0.xxx;
+    if (implementation > 0 && amount > 0.0)
+    {
+        const float a = saturate(amount);
+        const float size = max(grainSize, 0.25);
+        const float decorr = saturate(decorrelation);
+        const float luma = EFX_Luma(color);
+        const float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach);
+        if (response > 0.0)
+        {
 
     // Zero speed collapses every temporal coordinate to its static origin; the
     // fixed patterns therefore remain deterministic between frames.
@@ -353,10 +354,12 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 
     // 1. Emulsion: continuously gliding sub-cell silver-halide structure.
     if (implementation == 1)
-        return EFX_Grain_Synthesize(pixelPos, color, a, size, anchor,
+    {
+        result = EFX_Grain_Synthesize(pixelPos, color, a, size, anchor,
             shadowReach, highlightReach, decorr, animationPhase);
+    }
 
-    if (implementation == 2)
+    else if (implementation == 2)
     {
         // 2. Digital Sensor: discrete per-exposure Gaussian sensor flicker.
         const float2 cell = floor(pixelPos / size);
@@ -402,10 +405,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         const float3 linNoisy = linBase
             + (EFX_Grain_FromQuasiHDR(hdr + n * (a * a * 0.35))
              - EFX_Grain_FromQuasiHDR(hdr));
-        return EFX_FromLinearHDR(linNoisy) - color;
+        result = EFX_FromLinearHDR(linNoisy) - color;
     }
 
-    if (implementation == 3)
+    else if (implementation == 3)
     {
         // 3. Energy Conservative: smoothly cross-faded exposure noise; the
         // gamma shaping is re-centered at 1/3.2 to preserve zero mean.
@@ -416,10 +419,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
             EFX_Grain_AnimatedEnergy(cell, phase, float2(103.0, 7.0)),
             EFX_Grain_AnimatedEnergy(cell, phase, float2(29.0, 163.0)));
         noise = lerp(noise.r.xxx, noise, decorr);
-        return noise * (a * response);
+        result = noise * (a * response);
     }
 
-    if (implementation == 4)
+    else if (implementation == 4)
     {
         // 4. Rotated Perlin: continuous angular drift at the historic
         // 0.35-radian/second rate, scaled by Grain Animation Speed.
@@ -436,10 +439,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
                 float3(EFX_Grain_CoordRot(pixelPos, angle + rotOffset.z) / size, 2.0));
             noise = float3(nR, lerp(nR, nG, decorr), lerp(nR, nB, decorr));
         }
-        return noise * (a * 0.5 * response);
+        result = noise * (a * 0.5 * response);
     }
 
-    if (implementation == 5)
+    else if (implementation == 5)
     {
         // 5. Gaussian Multiplicative: smoothly evolving exposure-gain noise.
         const float2 cell = floor(pixelPos / size);
@@ -481,10 +484,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         }
         const float3 gain = lerp((1.0 + a).xxx, (1.0 - a).xxx,
                                  saturate(0.5 + g * a));
-        return color * ((gain - 1.0) * response);
+        result = color * ((gain - 1.0) * response);
     }
 
-    if (implementation == 6)
+    else if (implementation == 6)
     {
         // 6. Density Perlin: the z coordinate advances continuously through
         // the smooth 3D field; highlight inversion remains unchanged.
@@ -498,10 +501,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         noise = pow(abs(noise), 1.3) * sign(noise);
         const float highlight = smoothstep(0.6, 1.0, luma);
         noise = lerp(noise, -abs(noise) * 0.5, highlight * 0.5);
-        return noise * (a * 0.7 * response);
+        result = noise * (a * 0.7 * response);
     }
 
-    if (implementation == 7)
+    else if (implementation == 7)
     {
         // 7. Quantized Halide: per-exposure frame seeds animate stochastic
         // quantization without changing the level count or the mean target.
@@ -515,10 +518,10 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
             lerp(nMono, EFX_Grain_FrameHash(cell, frameSeed, float2(29.0, 163.0)), decorr));
         const float3 quantized = floor(EFX_ToLinearHDR(max(color, 0.0)) * levels + noise) / levels;
         const float3 outColor = EFX_FromLinearHDR(max(quantized, 0.0));
-        return (outColor - color) * response;
+        result = (outColor - color) * response;
     }
 
-    if (implementation == 9)
+    else if (implementation == 9)
     {
         // 9. Correlated Grain: a five-tap neighborhood retains its spatial
         // correlation while a smooth 2D lattice drift creates a slow shimmer.
@@ -533,9 +536,11 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         const float rNoise = lerp(spatial, lerp(spatial, c + (e - w) * 0.35, decorr), decorr);
         const float gNoise = lerp(spatial, lerp(spatial, c + (n - s) * 0.35, decorr), decorr);
         const float bNoise = lerp(spatial, lerp(spatial, c + (n - e) * 0.35, decorr), decorr);
-        return float3(rNoise, gNoise, bNoise) * (a * 0.65 * response);
+        result = float3(rNoise, gNoise, bNoise) * (a * 0.65 * response);
     }
 
+    else
+    {
     // 8. Simplex Gradient: a slow curled domain flow animates the triangular
     // gradient field while preserving the original anti-clip behavior.
     const float2 basePosition = pixelPos / size;
@@ -549,7 +554,11 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         lerp(nMono, EFX_Grain_Simplex2(pp + float2(13.7, 71.3)), decorr),
         lerp(nMono, EFX_Grain_Simplex2(pp + float2(103.1, 7.9)), decorr),
         lerp(nMono, EFX_Grain_Simplex2(pp + float2(29.3, 163.7)), decorr));
-    return noise * (min(saturate(color), 1.0 - saturate(color)) * (a * 4.0 * response));
+    result = noise * (min(saturate(color), 1.0 - saturate(color)) * (a * 4.0 * response));
+    }
+        }
+    }
+    return result;
 }
 
 // Local film-grain application for the per-effect Override Film Grain contract.
