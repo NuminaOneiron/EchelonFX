@@ -165,15 +165,15 @@ void EFX_USRR_Update(inout float3 selectedRadiance,
 // Relative linearized-depth compatibility with smooth falloff.
 float EFX_USRR_DepthCompatibility(float receiverDepth, float candidateDepth, float relativeThreshold)
 {
-    if (candidateDepth >= 0.99999 || receiverDepth >= 0.99999)
-        return 0.0;
-
-    const float tolerance = max(relativeThreshold, 0.001) * max(receiverDepth, 0.05);
-    const float delta = abs(candidateDepth - receiverDepth);
-    if (delta >= tolerance)
-        return 0.0;
-
-    return 1.0 - smoothstep(tolerance * 0.5, tolerance, delta);
+    float compatibility = 0.0;
+    if (candidateDepth < 0.99999 && receiverDepth < 0.99999)
+    {
+        const float tolerance = max(relativeThreshold, 0.001) * max(receiverDepth, 0.05);
+        const float delta = abs(candidateDepth - receiverDepth);
+        if (delta < tolerance)
+            compatibility = 1.0 - smoothstep(tolerance * 0.5, tolerance, delta);
+    }
+    return compatibility;
 }
 
 // Pack the history interface version and represented mass into HistoryMeta.w.
@@ -210,50 +210,57 @@ float3 EFX_USRR_Estimate(float4 reservoir, float weightSum)
 // ---------------------------------------------------------------------------
 static const float EFX_USRR_NORMAL_DOT_MIN = 0.75;
 static const float EFX_USRR_NORMAL_DOT_FULL = 0.95;
-
 float2 EFX_USRR_EncodeNormal(float3 normal)
 {
     const float normalLengthSq = dot(normal, normal);
-    if (normalLengthSq < 1.0e-5)
-        return float2(2.0, 2.0);
-    normal *= rsqrt(normalLengthSq);
-    normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1.0e-5);
-    float2 encoded = normal.xy;
-    if (normal.z < 0.0)
+    float2 encoded = float2(2.0, 2.0);
+    if (normalLengthSq >= 1.0e-5)
     {
-        const float2 signs = float2(encoded.x >= 0.0 ? 1.0 : -1.0,
-                                    encoded.y >= 0.0 ? 1.0 : -1.0);
-        encoded = (1.0 - abs(encoded.yx)) * signs;
+        normal *= rsqrt(normalLengthSq);
+        normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1.0e-5);
+        encoded = normal.xy;
+        if (normal.z < 0.0)
+        {
+            const float2 signs = float2(encoded.x >= 0.0 ? 1.0 : -1.0,
+                                        encoded.y >= 0.0 ? 1.0 : -1.0);
+            encoded = (1.0 - abs(encoded.yx)) * signs;
+        }
     }
     return encoded;
 }
-
 float3 EFX_USRR_DecodeNormal(float2 encoded)
 {
-    if (any(abs(encoded) > 1.5))
-        return 0.0.xxx;
-    float3 normal = float3(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
-    if (normal.z < 0.0)
+    float3 normal = 0.0.xxx;
+    if (all(abs(encoded) <= 1.5))
     {
-        const float2 signs = float2(normal.x >= 0.0 ? 1.0 : -1.0,
-                                    normal.y >= 0.0 ? 1.0 : -1.0);
-        normal.xy = (1.0 - abs(normal.yx)) * signs;
+        normal = float3(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
+        if (normal.z < 0.0)
+        {
+            const float2 signs = float2(normal.x >= 0.0 ? 1.0 : -1.0,
+                                        normal.y >= 0.0 ? 1.0 : -1.0);
+            normal.xy = (1.0 - abs(normal.yx)) * signs;
+        }
+        normal *= rsqrt(max(dot(normal, normal), 1.0e-5));
     }
-    return normal * rsqrt(max(dot(normal, normal), 1.0e-5));
+    return normal;
 }
-
 float EFX_USRR_NormalCompatibility(float3 receiverNormal, float3 candidateNormal,
                                     bool useNormalValidation)
 {
-    if (!useNormalValidation)
-        return 1.0;
-    const float receiverLength = dot(receiverNormal, receiverNormal);
-    const float candidateLength = dot(candidateNormal, candidateNormal);
-    if (receiverLength < 1.0e-4 || candidateLength < 1.0e-4)
-        return 0.0;
-    const float alignment = saturate(dot(receiverNormal * rsqrt(receiverLength),
-                                         candidateNormal * rsqrt(candidateLength)));
-    return smoothstep(EFX_USRR_NORMAL_DOT_MIN, EFX_USRR_NORMAL_DOT_FULL, alignment);
+    float compatibility = 1.0;
+    if (useNormalValidation)
+    {
+        const float receiverLength = dot(receiverNormal, receiverNormal);
+        const float candidateLength = dot(candidateNormal, candidateNormal);
+        compatibility = 0.0;
+        if (receiverLength >= 1.0e-4 && candidateLength >= 1.0e-4)
+        {
+            const float alignment = saturate(dot(receiverNormal * rsqrt(receiverLength),
+                                                 candidateNormal * rsqrt(candidateLength)));
+            compatibility = smoothstep(EFX_USRR_NORMAL_DOT_MIN, EFX_USRR_NORMAL_DOT_FULL, alignment);
+        }
+    }
+    return compatibility;
 }
 
 // Resolve a current estimate, an optional motion-reprojected reservoir and up
@@ -273,9 +280,9 @@ float4 EFX_USRR_ResolveCandidates(
     out float weightSum)
 {
     weightSum = 0.0;
-    if (current.a <= 0.0)
-        return float4(current.rgb, 0.0);
-
+    float4 result = float4(current.rgb, 0.0);
+    if (current.a > 0.0)
+    {
     float representedMass = 0.0;
     float3 selectedRadiance = current.rgb;
     float randomState = EFX_USRR_RandomSeed(uv, frameCount);
@@ -366,7 +373,9 @@ float4 EFX_USRR_ResolveCandidates(
         weightSum *= scale;
     }
 
-    return float4(selectedRadiance, representedMass);
+    result = float4(selectedRadiance, representedMass);
+    }
+    return result;
 }
 
 float3 EFX_USRR_EstimateMode(float4 reservoir, float weightSum, bool signedContribution)
