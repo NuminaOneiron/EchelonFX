@@ -280,7 +280,7 @@ uniform int EFX_SSGI_FieldOfViewAxis < ui_category = "Global Illumination"; ui_l
         "always vertical."; > = 0;
 uniform float EFX_SSGI_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Global Illumination"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Applies camera movement to the GI trace origin and gather footprint\n"
-        "in every Positioning Space, and scales temporal history when enabled.\n"
+        "in each Positioning Space, and scales temporal history when enabled.\n"
         "View uses depth-derived cursor parallax; Receiver-Tangent adds local\n"
         "depth-normal projection; Screen uses a display-plane shift; Motion-\n"
         "Weighted uses confidence/speed-weighted Framework flow. 0 bypasses\n"
