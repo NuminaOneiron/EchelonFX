@@ -2394,10 +2394,17 @@ def validate(root: Path) -> dict[str, Any]:
     adaptive_lens_source_path = group / "Cinematic" / "EchelonFX_AdaptiveLens.fx"
     if adaptive_lens_source_path.is_file():
         adaptive_lens_source = adaptive_lens_source_path.read_text(encoding="utf-8")
-        check("[loop]\n    for (int i = 1; i < 21; ++i)" in adaptive_lens_source,
-              "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll")
-        check("#if __RENDERER__ == 0x9000\n        [unroll]\n#else\n        [loop]\n#endif\n        for (int i = 0; i < 19; i++)" in adaptive_lens_source,
-              "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling")
+        check(
+            re.search(r"\[loop\]\s*for\s*\(\s*int\s+i\s*=\s*1\s*;\s*i\s*<\s*21\s*;\s*\+\+\s*i\s*\)", adaptive_lens_source) is not None,
+            "Adaptive Lens 20-sample zoom blur must remain a runtime [loop], not a forced unroll",
+        )
+        check(
+            re.search(
+                r"#if\s+__RENDERER__\s*==\s*0x9000\s*\n\s*\[unroll\]\s*\n\s*#else\s*\n\s*\[loop\]\s*\n\s*#endif\s*\n\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*19\s*;\s*\+\+\s*i\s*\)",
+                adaptive_lens_source,
+            ) is not None,
+            "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling",
+        )
     # Compile-time call-site contracts for four measured slow effects.
     virtual_lights_path = group / "Lighting" / "EchelonFX_VirtualLights.fx"
     virtual_lights_source = virtual_lights_path.read_text(encoding="utf-8") if virtual_lights_path.is_file() else ""
