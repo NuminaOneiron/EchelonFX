@@ -2659,7 +2659,11 @@ def validate(root: Path) -> dict[str, Any]:
           and '#include "EchelonFX_Kernel.fxh"' in depth_usable_source,
           "the bool-only depth-presence helper must live in its optional module and depend on the central Kernel depth-validity contract")
     check("float EFX_VCore_ContrastResponse(float response, float contrast)" in volumetric_core_source
-          and "if (c == 1.0) return response;" in volumetric_core_source
+          and (("if (c == 1.0) return response;" in volumetric_core_source)
+               or ("float result = saturate((response - 0.5) * c + 0.5);" in volumetric_core_source
+                   and "if (c == 1.0)" in volumetric_core_source
+                   and "result = response;" in volumetric_core_source
+                   and "return result;" in volumetric_core_source))
           and "saturate((response - 0.5) * c + 0.5)" in volumetric_core_source,
           "lighting contrast must be midpoint-shaped and exactly neutral at its 1.0 default")
     check("float brightnessThreshold = 0.0" in highlight_core_source
@@ -3171,16 +3175,13 @@ def validate(root: Path) -> dict[str, Any]:
           "Framework Resolution must publish Full/Half/Quarter in texel 8.y with Full as its default")
     kernel_resolution_body = _function_body_text(kernel_source, "EFX_Kernel_Resolution") or ""
     kernel_resolution_contract = (
-        ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
-         and "resolved = local;" in kernel_resolution_body
-         and "else if (frameworkActive)" in kernel_resolution_body
-         and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
-         and "return resolved;" in kernel_resolution_body
-         and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body)
-        or
-        ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL) return local;" in kernel_resolution_body
-         and "return frameworkActive" in kernel_resolution_body
-         and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body)
+        "const int local = clamp(localResolution, EFX_KERNEL_RESOLUTION_FULL," in kernel_resolution_body
+        and "int resolved = EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body
+        and "if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
+        and "resolved = local;" in kernel_resolution_body
+        and "else if (frameworkActive)" in kernel_resolution_body
+        and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
+        and "return resolved;" in kernel_resolution_body
     )
     check(
         "int EFX_Kernel_Resolution(int localResolution" in kernel_source
@@ -3211,7 +3212,7 @@ def validate(root: Path) -> dict[str, Any]:
     check("state.baseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : EFX_KERNEL_DEPTH_BASELINE;" in kernel_source, "the shared depth-state resolver must fetch the framework-only depth-buffer baseline from texel 6 (gated by the framework-active check; the split-screen side uses the same internal-fetch precedent for texel 3)")
     check((("if (!state.usable) return p;" in kernel_source and "if (state.baseline <= 0.0 && state.layer <= 0) return p;" in kernel_source)
               or ("float result = p;" in kernel_source
-                  and "if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
+                  and "if (p > 0.0 && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
                   and "result = EFX_DepthBandMask(d, range.x, range.y, state.cull) * p;" in kernel_source
                   and "return result;" in kernel_source)),
           "the shared depth gate must collapse to full screen when depth is unusable, and skip the depth fetch when the baseline is 0 AND the Full Screen preset is selected (the standard whole-depth behavior at baseline 0)")
@@ -5133,7 +5134,10 @@ def validate(root: Path) -> dict[str, Any]:
             check("float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;" in rt_temporal_src
                   and "const float sharpening = saturate(historySharpening);" in rt_temporal_src
                   and "history + sharpening * (history - cornerAvg)" in rt_temporal_src
-                  and "This is a sharpening approximation, not a Catmull-Rom" in rt_temporal_src,
+                  and ("This is a sharpening approximation, not a Catmull-Rom" in rt_temporal_src
+                       or ("This sharpening approximation" in rt_temporal_src
+                           and "Laplacian detail correction, not a" in rt_temporal_src
+                           and "adds no history texture reads" in rt_temporal_src)),
                   "EchelonFX_RayTracingTemporal.fxh: optional history sharpen must use existing corner taps without extra fetches and remain documented as Laplacian, not Catmull-Rom")
             check("bool skyHit = sceneZ >= EFX_RT_SKY_Z && direction.z > 0.0;" in rt_estimators_source,
                   "EchelonFX_RayTracingEstimators.fxh: far-plane/sky samples must be explicit ray escapes, never band hits")
@@ -5399,7 +5403,7 @@ def validate(root: Path) -> dict[str, Any]:
             # Shared temporal resolve contract (the Motion Vectors consumers):
             # the validation chain lives exactly once in the focused temporal module.
             check(("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src)
-                  or ("bool historyValid = frameCount > 0.0 && EFX_Motion_IsValid(motion);" in rt_temporal_src),
+                  or ("bool historyValid = frameCount > 0.0 && EFX_Motion_IsValid(motion)" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the temporal history resolve must gate on the published vector's explicit validity flag")
             check(("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_temporal_src)
                   or ("confidenceThreshold < 0.0 || EFX_Motion_Confidence(motion) >= confidenceThreshold" in rt_temporal_src),
@@ -6677,15 +6681,25 @@ def validate(root: Path) -> dict[str, Any]:
                   and re.search(r"uniform\s+int\s+EFX_Fog_Resolution\b[\s\S]*?>\s*=\s*3\s*;", src) is not None,
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             fog_resolution_body = _function_body_text(src, "EFX_Fog_ResolvedResolution") or ""
+            fog_resolution_fast_path = (
+                ("if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                 and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                 and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
+                     < fog_resolution_body.find("EFX_Kernel_Texel(0)"))
+                or ("int result = EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                    and "if (EFX_Fog_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                    and fog_resolution_body.find("if (EFX_Fog_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)")
+                        < fog_resolution_body.find("EFX_Kernel_Texel(0)")
+                    and "result = EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body
+                    and "return result;" in fog_resolution_body)
+            )
             check(
-                "if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
-                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
-                and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
-                    < fog_resolution_body.find("EFX_Kernel_Texel(0)")
+                fog_resolution_fast_path
                 and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);" in fog_resolution_body
                 and "const int frameworkResolution = frameworkActive" in fog_resolution_body
                 and "EFX_Kernel_Texel(8)" in fog_resolution_body
-                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body,
+                and ("return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body
+                     or "result = EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body),
                 f"{eid}: explicit resolution must short-circuit Framework reads while Global inherits its resolution tier",
             )
             check(all(name in src for name in (
