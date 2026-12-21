@@ -395,8 +395,9 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
         "else if (space == 2)",
         "EFX_Spatial_IntegrateScreenAnchor(",
         "EFX_CameraProjection_MotionWeightedFactor(",
-        "EFX_Spatial_HybridMouseOffsetPerDepthRefined(",
+        "mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(",
         "if (space == 0 || space == 3)",
+        "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH",
         "EFX_FrameTag(EFX_VL_FrameCount)",
     )
     return [fragment for fragment in required if fragment not in code]
@@ -1811,8 +1812,20 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and motion_sample_pos > response_gate_pos
             and "if (settings0.z > 0.0)" in resolve_body
             and resolve_body.find("if (settings0.z > 0.0)")
-                < resolve_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
+                > resolve_body.find("const float4 current = tex2Dlod(EFX_USRR_CurrentPoint"),
             f"{effect_id}: temporal USRR motion reads must require nonzero Camera Movement Response while spatial-only reuse stays available",
+        )
+        spatial_gate_pos = resolve_body.find("if (settings0.z > 0.0)")
+        spatial_gate_body = (
+            extract_braced_body(resolve_body, spatial_gate_pos)
+            if spatial_gate_pos >= 0 else ""
+        )
+        check(
+            bool(spatial_gate_body)
+            and "EFX_Motion_Sample(uv)" not in spatial_gate_body
+            and "EFX_Motion_Published(" not in spatial_gate_body
+            and motion_sample_pos > response_gate_pos,
+            f"{effect_id}: spatial-only reservoir reuse must remain independent of Framework motion sampling",
         )
         check(
             bool(composite_body)
@@ -2473,7 +2486,7 @@ def self_test() -> int:
     expect(not hybrid_anchor_contract_issues(hybrid_anchor_sample),
            "hybrid-anchor audit accepts multiline parameter formatting")
     broken_hybrid_anchor = hybrid_anchor_sample.replace(
-        "anchorUV, anchorDepth, hybridMouseOffsetPerDepth, tanV, tanH",
+        "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH",
         "anchorUV, anchorDepth, tanV, tanH",
     )
     expect(bool(hybrid_anchor_contract_issues(broken_hybrid_anchor)),

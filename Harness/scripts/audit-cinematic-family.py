@@ -763,7 +763,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and ": 1.0;" in hole_composite_body
                 and "else if (holeFillActive)" in hole_composite_body
                 and "farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight" in hole_composite_body
-                and "The original symmetric pick is preserved exactly unless" in hole_composite_body
+                and "float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);" in hole_composite_body
+                and "coverage = lerp(farLayer.a, nearLayer.a, nearW);" in hole_composite_body
+                and "defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));" in hole_composite_body
                 and "EFX_DOF_NearBlur" in hole_filter_body
                 and "EFX_DOF_FarBlur" in hole_filter_body,
                 "Depth of Field hole fill must gather far-field taps only for near centers, use Near Blur radius and composite behind the foreground layer",
@@ -2795,12 +2797,32 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             and "if (settings0.y <= 0.0 && settings0.z <= 0.0)" in resolve_body,
             f"{name}: resolve must skip contribution reads when both reuse controls are zero",
         )
-        motion_guard = resolve_body.find("if (settings0.y > 0.0)")
+        motion_response_guard = (
+            "if (settings0.y > 0.0 && EFX_Fog_CameraResponse > 0.0)"
+            if name == "VolumetricFog"
+            else "if (settings0.y > 0.0 && maxCameraResponse > 0.0)"
+        )
+        motion_guard = resolve_body.find(motion_response_guard)
+        motion_guard_body = (
+            braced_body(resolve_body, motion_guard)
+            if motion_guard >= 0 else ""
+        )
         motion_sample = resolve_body.find("motion = EFX_Motion_Sample(uv);")
+        spatial_guard = resolve_body.find("if (settings0.z > 0.0)")
+        spatial_guard_body = (
+            braced_body(resolve_body, spatial_guard)
+            if spatial_guard >= 0 else ""
+        )
         check(
             motion_guard >= 0 and motion_sample > motion_guard
-            and "motionPublished = EFX_Motion_Published(" in resolve_body,
-            f"{name}: spatial-only USRR must not fetch temporal motion data",
+            and "motionPublished = EFX_Motion_Published(" in motion_guard_body
+            and "[branch] if (motionPublished)" in motion_guard_body
+            and "EFX_Motion_Sample(uv)" in motion_guard_body
+            and spatial_guard > motion_sample
+            and bool(spatial_guard_body)
+            and "EFX_Motion_Published(" not in spatial_guard_body
+            and "EFX_Motion_Sample(uv)" not in spatial_guard_body,
+            f"{name}: temporal motion reads must be gated by temporal reuse and nonzero camera response; spatial-only reuse must remain motion-independent",
         )
         check(
             re.search(
