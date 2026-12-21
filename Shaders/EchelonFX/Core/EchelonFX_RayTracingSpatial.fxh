@@ -157,7 +157,7 @@ float3 EFX_Spatial_MotionAnchorOffsetWeighted(
     float stepDepth, float tanV, float tanH, float response)
 {
     float3 result = 0.0.xxx;
-    if (motionValid && response > 0.0)
+    if (motionValid && !(response <= 0.0))
     {
         const float motionPixels = length(motionUV * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
         const float confidenceWeight = EFX_CameraProjection_MotionWeightedFactor(
@@ -174,7 +174,7 @@ float3 EFX_Spatial_ViewMouseOffset(
     float3 mouseOffsetPerDepth, float sampleDepth, float response)
 {
     float3 result = 0.0.xxx;
-    if (response > 0.0)
+    if (!(response <= 0.0))
         result = mouseOffsetPerDepth * (max(sampleDepth, 0.0) * saturate(response));
     return result;
 }
@@ -185,7 +185,7 @@ float2 EFX_Spatial_ScreenCameraOffsetUV(
     float2 motionUV, bool motionValid, float confidence, float response)
 {
     float2 result = 0.0.xx;
-    if (response > 0.0)
+    if (!(response <= 0.0))
     {
         result = EFX_CameraProjection_MouseMotionUV(response);
         if (motionValid)
@@ -242,11 +242,12 @@ bool EFX_Spatial_HybridMouseSurface(
 
     // Reject off-window cursors rather than clamping them to the screen edge.
     const float2 rawCursorUV = EFX_CameraProjection_MousePoint * ReShade::PixelSize;
-    if (all(rawCursorUV >= 0.0) && all(rawCursorUV <= 1.0))
+    const bool outside = any(rawCursorUV < 0.0) || any(rawCursorUV > 1.0);
+    if (!outside)
     {
         cursorUV = EFX_ClampUV(rawCursorUV);
         cursorDepth = EFX_SampleDepth(cursorUV);
-        if (cursorDepth < 0.99999)
+        if (!(cursorDepth >= 0.99999))
         {
             const float2 px = ReShade::PixelSize;
             const float2 leftUV1  = EFX_ClampUV(cursorUV - float2(px.x, 0.0));
@@ -267,7 +268,7 @@ bool EFX_Spatial_HybridMouseSurface(
             const float supportX1 = min(abs(posR1.z - cursorPos.z), abs(cursorPos.z - posL1.z));
             const float supportY1 = min(abs(posD1.z - cursorPos.z), abs(cursorPos.z - posU1.z));
             const float supportLimit = max(cursorDepth * 0.20, 0.01);
-            if (supportX1 <= supportLimit && supportY1 <= supportLimit)
+            if (!(supportX1 > supportLimit || supportY1 > supportLimit))
             {
                 cursorNormal = EFX_RT_NormalFromPositions(
                     cursorPos, posL1, posR1, posU1, posD1);
@@ -288,7 +289,7 @@ float3 EFX_Spatial_HybridMouseOffsetPerDepthRefined(
     const float refine = saturate(refinement);
     const float2 mouseUV = EFX_CameraProjection_MouseMotionUV(1.0);
     float3 result = 0.0.xxx;
-    if (dot(mouseUV, mouseUV) > 1.0e-12)
+    if (!(dot(mouseUV, mouseUV) <= 1.0e-12))
     {
         const float3 screenFallback = float3(
             -mouseUV.x * 2.0 * tanH,
@@ -376,7 +377,7 @@ float2 EFX_Spatial_CameraMovementUV(
 {
     const float movement = saturate(response);
     float2 result = 0.0.xx;
-    if (movement > 0.0)
+    if (!(movement <= 0.0))
     {
         const float safeDepth = max(receiverDepth, 0.02);
         const float3 receiverPos = EFX_RT_ViewPos(uv, safeDepth, tanV, tanH);

@@ -1450,7 +1450,7 @@ float3 EFX_SSR_DetailSource(float2 uv, bool frameworkActive)
 float3 EFX_SSR_CalculateBumpyNormal(float2 uv, float3 geoNormal, float bumpScale, bool frameworkActive)
 {
     float3 result = geoNormal;
-    if (bumpScale > 0.0)
+    if (!(bumpScale <= 0.0))
     {
         // Bump strength controls perturbation amplitude; radius controls tap
         // spacing, widening the luma-gradient footprint to reduce shimmer.
@@ -1573,7 +1573,7 @@ float EFX_SSR_ResolveGeometryEdgeMask(float2 uv, float3 normal, float tanV, floa
 {
     float strength = EFX_SSR_GeometryEdgeMask;
     float result = 1.0;
-    if (strength > 0.0)
+    if (!(strength <= 0.0))
     {
         float2 px = ReShade::PixelSize;
         float2 uvR = uv + float2(px.x, 0.0);
@@ -4044,7 +4044,7 @@ float3 EFX_SSR_SpatialFilter(float2 uv, float3 estimate,
                              float normalStop, float3 centerNormal)
 {
     float3 result = estimate;
-    if (strength > 0.0)
+    if (!(strength <= 0.0))
     {
         const float2 px = ReShade::PixelSize * radiusPixels;
         const float3 centerN = centerNormal;
@@ -4151,7 +4151,7 @@ float4 EFX_SSR_BilateralUpsampleRough(float2 uv,float receiverDepth,
     }
     const float sum=w.x+w.y+w.z+w.w;
     float4 result=float4(0.0,0.0,0.0,-1.0);
-    if(sum>=1.0e-4)
+    if(!(sum<1.0e-4))
         result=(c00*w.x+c10*w.y+c01*w.z+c11*w.w)/sum;
     return result;
 }

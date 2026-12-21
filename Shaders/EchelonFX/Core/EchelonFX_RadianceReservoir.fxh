@@ -166,11 +166,11 @@ void EFX_USRR_Update(inout float3 selectedRadiance,
 float EFX_USRR_DepthCompatibility(float receiverDepth, float candidateDepth, float relativeThreshold)
 {
     float compatibility = 0.0;
-    if (candidateDepth < 0.99999 && receiverDepth < 0.99999)
+    if (!(candidateDepth >= 0.99999 || receiverDepth >= 0.99999))
     {
         const float tolerance = max(relativeThreshold, 0.001) * max(receiverDepth, 0.05);
         const float delta = abs(candidateDepth - receiverDepth);
-        if (delta < tolerance)
+        if (!(delta >= tolerance))
             compatibility = 1.0 - smoothstep(tolerance * 0.5, tolerance, delta);
     }
     return compatibility;
@@ -214,7 +214,7 @@ float2 EFX_USRR_EncodeNormal(float3 normal)
 {
     const float normalLengthSq = dot(normal, normal);
     float2 encoded = float2(2.0, 2.0);
-    if (normalLengthSq >= 1.0e-5)
+    if (!(normalLengthSq < 1.0e-5))
     {
         normal *= rsqrt(normalLengthSq);
         normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1.0e-5);
@@ -231,7 +231,7 @@ float2 EFX_USRR_EncodeNormal(float3 normal)
 float3 EFX_USRR_DecodeNormal(float2 encoded)
 {
     float3 normal = 0.0.xxx;
-    if (all(abs(encoded) <= 1.5))
+    if (!any(abs(encoded) > 1.5))
     {
         normal = float3(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
         if (normal.z < 0.0)
