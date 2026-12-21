@@ -3308,7 +3308,7 @@ float4 EFX_SSR_ReconstructReducedTracePayload(
     const float4 weights = baseWeight * coverage;
     const float coveredSum = dot(weights, 1.0.xxxx);
 
-    if (baseSum > 1.0e-4)
+    if (!(baseSum <= 1.0e-4))
     {
         // Surface support differs from ray-hit coverage: a valid receiver
         // whose rays missed remains supported and does not trigger a retrace.
