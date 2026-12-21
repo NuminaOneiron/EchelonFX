@@ -104,7 +104,7 @@ float3 EFX_Grain_Synthesize(float2 pixelPos, float3 color, float amount, float g
     float luma = EFX_Luma(color);
     float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach) * amount;
     float3 result = 0.0.xxx;
-    if (response > 0.0)
+    if (!(response <= 0.0))
     {
         float decorrelation = saturate(channelDecorrelation);
         // Emulsion: slow sub-cell lattice drift, so grain glides rather than
@@ -265,7 +265,7 @@ float EFX_Grain_AnimatedEnergy(float2 cell, float phase, float2 salt)
         cell + salt + float2(seedA, seedA * 0.754877666));
     const float valueA = pow(max(hashA, 0.0), 2.2) - (1.0 / 3.2);
     float result = valueA;
-    if (phase > 0.0)
+    if (!(phase <= 0.0))
     {
         const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
         const float hashB = EFX_Deband_Hash12(
@@ -336,7 +336,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 {
     implementation = EFX_Grain_ResolveImplementation(implementation);
     float3 result = 0.0.xxx;
-    if (implementation > 0 && amount > 0.0)
+    if (!(implementation <= 0 || amount <= 0.0))
     {
         const float a = saturate(amount);
         const float size = max(grainSize, 0.25);
@@ -574,7 +574,7 @@ float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float
     float3 delta = 0.0.xxx;
     // The presence guard keeps inactive local overrides from evaluating any
     // grain synthesis or hash/noise work.
-    if (overrideGrain && debugMode < 6 && presence > 0.0)
+    if (overrideGrain && debugMode < 6 && !(presence <= 0.0))
     {
         delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
                                 state.anchor, state.shadowReach, state.highlightReach,

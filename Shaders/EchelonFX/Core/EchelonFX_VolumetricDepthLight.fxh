@@ -41,7 +41,7 @@ float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float respo
                               float contrast = 1.0)
 {
     float result = 1.0;
-    if (threshold > 0.0 && response > 0.0)
+    if (!(threshold <= 0.0 || response <= 0.0))
     {
         float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
         gate = EFX_VCore_ContrastResponse(gate, contrast);
@@ -54,7 +54,7 @@ float EFX_VCore_LightResponseAdvanced(
     int curveMode, float pivotOffset, float shadowToe, float highlightShoulder)
 {
     float result = 1.0;
-    if (threshold > 0.0 && response > 0.0)
+    if (!(threshold <= 0.0 || response <= 0.0))
     {
         const float gate = EFX_VCore_BrightnessGate(toneMappedLuma, threshold);
         const float shapedGate = EFX_VCore_AdvancedContrastResponse(

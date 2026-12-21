@@ -184,7 +184,7 @@ float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
 {
     float result = response;
-    if (abs(asymmetry) > 0.0)
+    if (!(abs(asymmetry) <= 0.0))
     {
         // Preserve the signed cosine domain so back-scattering remains
         // reachable for dim scene values.
