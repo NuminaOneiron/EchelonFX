@@ -179,28 +179,82 @@ def read_ui_string(annotation: str, key: str) -> str | None:
 
 
 def parse_uniforms(source: str) -> dict[str, dict[str, str]]:
-    """Read annotated uniform declarations, including multiline UI metadata."""
+    """Read UI-annotated uniforms without crossing hidden declarations.
+
+    Some source uniforms are metadata-only and end in ">;" with no initializer.
+    The parser therefore locates the first unquoted closing bracket rather than
+    using a non-greedy regular expression that can consume the next declaration.
+    """
     clean = strip_comments(source)
     result: dict[str, dict[str, str]] = {}
-    # Stop at the first unquoted closing angle bracket. Hidden source uniforms
-    # often end with ">;" and have no initializer; a broad [\s\S]*? group
-    # would otherwise consume the next visible uniform's annotation.
-    pattern = re.compile(
-        r'\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<((?:"(?:\\.|[^"])*"|[^>])*)>\s*=\s*([^;]+);'
+    declaration = re.compile(
+        r"\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<"
     )
-    for match in pattern.finditer(clean):
-        kind, name, annotation, default = match.groups()
+    position = 0
+    while match := declaration.search(clean, position):
+        kind, name = match.group(1), match.group(2)
+        cursor = match.end()
+        quoted = False
+        escaped = False
+        close = -1
+        while cursor < len(clean):
+            ch = clean[cursor]
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    quoted = False
+            elif ch == '"':
+                quoted = True
+            elif ch == '>':
+                close = cursor
+                break
+            cursor += 1
+        if close < 0:
+            break
+
+        value_start = close + 1
+        while value_start < len(clean) and clean[value_start].isspace():
+            value_start += 1
+        if value_start >= len(clean) or clean[value_start] != '=':
+            position = close + 1
+            continue
+
+        value_start += 1
+        value_end = value_start
+        quoted = False
+        escaped = False
+        while value_end < len(clean):
+            ch = clean[value_end]
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    quoted = False
+            elif ch == '"':
+                quoted = True
+            elif ch == ';':
+                break
+            value_end += 1
+        if value_end >= len(clean):
+            break
+
+        annotation = clean[match.end():close]
         result[name] = {
             "type": kind,
             "annotation": annotation,
-            "default": default.strip(),
+            "default": clean[value_start:value_end].strip(),
             "label": read_ui_string(annotation, "ui_label") or "",
             "category": read_ui_string(annotation, "ui_category") or "",
             "items": read_ui_string(annotation, "ui_items") or "",
             "tooltip": read_tooltip(annotation),
         }
+        position = value_end + 1
     return result
-
 
 def read_tooltip(annotation: str) -> str:
     match = re.search(r"\bui_tooltip\s*=\s*((?:\"(?:\\.|[^\"])*\"\s*)+);", annotation)
@@ -528,10 +582,11 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
 
 def self_test() -> int:
     fixture = r'''
+uniform bool FX_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform int FX_Implementation <
     ui_label = "Implementation";
     ui_items = "Basic\0Advanced\0";
-    ui_tooltip = "Basic mode.\n" "Advanced mode.";
+    ui_tooltip = "Basic mode > fallback.\n" "Advanced mode.";
 > = 0;
 uniform int FX_Quality <
     ui_label = "Quality";
@@ -543,8 +598,9 @@ uniform int FX_Quality <
     parsed = parse_uniforms(fixture)
     assert parse_items(parsed["FX_Implementation"]["items"]) == ["Basic", "Advanced"]
     assert parsed["FX_Quality"]["default"] == "1"
-    assert parsed["FX_Implementation"]["tooltip"] == "Basic mode.\nAdvanced mode."
+    assert parsed["FX_Implementation"]["tooltip"] == "Basic mode > fallback.\nAdvanced mode."
     assert "FX_Fake" not in parsed
+    assert "FX_DepthAvailable" not in parsed
     assert extract_calls("f(a, g(b, c), d);", "f") == [["a", "g(b, c)", "d"]]
     assert parse_default_number("0.0") == 0.0
     assert decode_fx_string(r"Film\nGrain\0") == "Film\nGrain\0"
@@ -562,7 +618,7 @@ def main() -> int:
         except Exception as exc:
             print(f"SELF-TEST FAIL: {exc}", file=sys.stderr)
             return 1
-        print("Self-test passed (7 assertions).")
+        print("Self-test passed (8 assertions).")
         return 0
 
     root = (args.root or Path(__file__).resolve().parents[2]).resolve()
