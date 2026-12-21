@@ -935,6 +935,39 @@ def reflections_zero_store_bypass_issues(source: str) -> list[str]:
     return issues
 
 
+def reflections_depth_guide_contract_issues(source: str) -> list[str]:
+    """Require branchless nearest-depth selection and preserve the first-tie rule."""
+    issues: list[str] = []
+    for function_name, expected_taps in (
+        ("EFX_SSR_BuildTraceDepthGuideHalf", 2),
+        ("EFX_SSR_BuildTraceDepthGuideQuarter", 4),
+    ):
+        body = shader_function_body(source, function_name)
+        code = " ".join(body.split())
+        required = (
+            "int2 representativePixel = int2(-1, -1);",
+            "const bool representativeChanged = depth < minimumDepth;",
+            "minimumDepth = representativeChanged ? depth : minimumDepth;",
+            "representativePixel = representativeChanged ? sourcePixel : representativePixel;",
+            "const float2 representativeOffset = (representativePixel.x >= 0)",
+            "(((float2(representativePixel) + 0.5) * px - uv) / px)",
+            "max(maximumDepth - minimumDepth, 0.0)",
+        )
+        issues.extend(
+            f"{function_name}: missing nearest-depth invariant {fragment!r}"
+            for fragment in required if fragment not in code
+        )
+        if f"for (int y = 0; y < {expected_taps}; ++y)" not in code:
+            issues.append(f"{function_name}: vertical gather extent changed")
+        if f"for (int x = 0; x < {expected_taps}; ++x)" not in code:
+            issues.append(f"{function_name}: horizontal gather extent changed")
+        if "if (depth < minimumDepth)" in code:
+            issues.append(f"{function_name}: nearest-depth update still branches inside the unrolled gather")
+        if code.count("representativeOffset") != 2:
+            issues.append(f"{function_name}: representative offset must be calculated once after the gather")
+    return issues
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
@@ -1297,6 +1330,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             zero_store_issues = reflections_zero_store_bypass_issues(source)
             check(not zero_store_issues,
                   f"Reflections: zero Strength/Intensity must invalidate history without depth/payload reads: {zero_store_issues!r}")
+            depth_guide_issues = reflections_depth_guide_contract_issues(source)
+            check(not depth_guide_issues,
+                  f"Reflections: reduced-resolution guides must select the nearest-depth pixel without per-tap branching: {depth_guide_issues!r}")
         if effect_id == "EchelonFX_VirtualLights":
             composite_start = code.find("void EFX_VL_CompositeBody(")
             composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""
@@ -2509,6 +2545,62 @@ def self_test() -> int:
     )
     expect(bool(reflections_zero_store_bypass_issues(broken_ssr_store)),
            "SSR history-store audit catches a weakened intensity guard")
+
+    ssr_depth_guides = r"""
+        float4 EFX_SSR_BuildTraceDepthGuideHalf(float4 pos, float2 uv) {
+            const float2 px = ReShade::PixelSize;
+            const int2 sourceBase = (int2)pos.xy * 2;
+            float minimumDepth = 1.0;
+            float maximumDepth = 0.0;
+            int2 representativePixel = int2(-1, -1);
+            [unroll] for (int y = 0; y < 2; ++y) {
+                [unroll] for (int x = 0; x < 2; ++x) {
+                    const int2 sourcePixel = min(sourceBase + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+                    const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+                    const float depth = EFX_SampleDepth(sampleUV);
+                    maximumDepth = max(maximumDepth, depth);
+                    const bool representativeChanged = depth < minimumDepth;
+                    minimumDepth = representativeChanged ? depth : minimumDepth;
+                    representativePixel = representativeChanged ? sourcePixel : representativePixel;
+                }
+            }
+            const float2 representativeOffset = (representativePixel.x >= 0)
+                ? (((float2(representativePixel) + 0.5) * px - uv) / px)
+                : 0.0.xx;
+            return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+        }
+        float4 EFX_SSR_BuildTraceDepthGuideQuarter(float4 pos, float2 uv) {
+            const float2 px = ReShade::PixelSize;
+            const int2 sourceBase = (int2)pos.xy * 4;
+            float minimumDepth = 1.0;
+            float maximumDepth = 0.0;
+            int2 representativePixel = int2(-1, -1);
+            [unroll] for (int y = 0; y < 4; ++y) {
+                [unroll] for (int x = 0; x < 4; ++x) {
+                    const int2 sourcePixel = min(sourceBase + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
+                    const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
+                    const float depth = EFX_SampleDepth(sampleUV);
+                    maximumDepth = max(maximumDepth, depth);
+                    const bool representativeChanged = depth < minimumDepth;
+                    minimumDepth = representativeChanged ? depth : minimumDepth;
+                    representativePixel = representativeChanged ? sourcePixel : representativePixel;
+                }
+            }
+            const float2 representativeOffset = (representativePixel.x >= 0)
+                ? (((float2(representativePixel) + 0.5) * px - uv) / px)
+                : 0.0.xx;
+            return float4(minimumDepth, representativeOffset, max(maximumDepth - minimumDepth, 0.0));
+        }
+    """
+    expect(reflections_depth_guide_contract_issues(ssr_depth_guides) == [],
+           "SSR depth guides preserve first-minimum tie handling without an in-loop branch")
+    broken_ssr_depth_guides = ssr_depth_guides.replace(
+        "representativePixel = representativeChanged ? sourcePixel : representativePixel;",
+        "if (depth < minimumDepth) { representativePixel = sourcePixel; }",
+        1
+    )
+    expect(bool(reflections_depth_guide_contract_issues(broken_ssr_depth_guides)),
+           "SSR depth-guide audit catches a reintroduced per-tap branch")
     tooltip_sample = r'''
         technique TEST_TOOLTIP <
             ui_tooltip = "First concise line\n" "Second concise line";

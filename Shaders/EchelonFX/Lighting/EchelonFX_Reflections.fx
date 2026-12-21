@@ -3145,7 +3145,9 @@ float4 EFX_SSR_BuildTraceDepthGuideHalf(float4 pos, float2 uv)
     const int2 sourceBase = (int2)pos.xy * 2;
     float minimumDepth = 1.0;
     float maximumDepth = 0.0;
-    float2 representativeOffset = 0.0.xx;
+    // Store the winning source pixel, not its offset. The offset is evaluated
+    // once after the unrolled gather; strict '<' retains first-sample tie order.
+    int2 representativePixel = int2(-1, -1);
     [unroll] for (int y = 0; y < 2; ++y)
     {
         [unroll] for (int x = 0; x < 2; ++x)
@@ -3155,13 +3157,14 @@ float4 EFX_SSR_BuildTraceDepthGuideHalf(float4 pos, float2 uv)
             const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
             const float depth = EFX_SampleDepth(sampleUV);
             maximumDepth = max(maximumDepth, depth);
-            if (depth < minimumDepth)
-            {
-                minimumDepth = depth;
-                representativeOffset = (sampleUV - uv) / px;
-            }
+            const bool representativeChanged = depth < minimumDepth;
+            minimumDepth = representativeChanged ? depth : minimumDepth;
+            representativePixel = representativeChanged ? sourcePixel : representativePixel;
         }
     }
+    const float2 representativeOffset = (representativePixel.x >= 0)
+        ? (((float2(representativePixel) + 0.5) * px - uv) / px)
+        : 0.0.xx;
     return float4(minimumDepth, representativeOffset,
                   max(maximumDepth - minimumDepth, 0.0));
 }
