@@ -337,11 +337,11 @@ float2 EFX_Motion_PreviousUV(float2 uv, float4 motion)
 bool EFX_Motion_MetaFresh(int frameCount)
 {
     float4 meta = tex2Dlod(EFX_MotionMetaSampler, float4(0.5, 0.5, 0.0, 0.0));
-    if (abs(meta.a - EFX_MOTION_INTERFACE_VERSION) >= 0.05)
-        return false;
-    if (abs(meta.g - EFX_FrameEpoch(frameCount)) >= 0.25)
-        return false;
-    return abs(meta.r - EFX_FrameTag(frameCount)) < 0.25;
+    bool fresh = false;
+    if (abs(meta.a - EFX_MOTION_INTERFACE_VERSION) < 0.05
+        && abs(meta.g - EFX_FrameEpoch(frameCount)) < 0.25)
+        fresh = abs(meta.r - EFX_FrameTag(frameCount)) < 0.25;
+    return fresh;
 }
 
 // Publication freshness: the provider ran THIS frame (frame tag matches the
@@ -351,9 +351,10 @@ bool EFX_Motion_MetaFresh(int frameCount)
 // validity flag, not here.
 bool EFX_Motion_Published(int frameCount)
 {
-    if (frameCount <= 0)
-        return false;
-    return EFX_Motion_MetaFresh(frameCount);
+    bool published = false;
+    if (frameCount > 0)
+        published = EFX_Motion_MetaFresh(frameCount);
+    return published;
 }
 
 // ---------------------------------------------------------------------------
@@ -418,33 +419,29 @@ bool EFX_Motion_ReprojectionInFrame(float2 uv, float4 motion, out float2 previou
 float4 EFX_Motion_DilateNearest(float2 uv, float receiverDepth)
 {
     float4 center = EFX_Motion_Sample(uv);
-    if (EFX_Motion_IsValid(center))
-        return center;
-    float2 px = ReShade::PixelSize;
-    float bestDepth = receiverDepth;
     float4 best = center;
-    [loop]
-    for (int y = -1; y <= 1; ++y)
+    if (!EFX_Motion_IsValid(center))
     {
+        float2 px = ReShade::PixelSize;
+        float bestDepth = receiverDepth;
         [loop]
-        for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
         {
-            // Skip the center tap via a positive if-guard (not continue):
-            // keeps the fixed-bound search valid for the runtime [loop].
-            if (!(x == 0 && y == 0))
+            [loop]
+            for (int x = -1; x <= 1; ++x)
             {
-                float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
-                float4 neighbor = tex2Dlod(EFX_MotionVectorsPoint, float4(sampleUV, 0.0, 0.0));
-                // The depth fetch sits behind the validity test: an invalid
-                // neighbour can never win the rescue, so its depth read was
-                // wasted (up to 8 fetches per pixel on the rescue path).
-                if (EFX_Motion_IsValid(neighbor))
+                if (!(x == 0 && y == 0))
                 {
-                    float sampleDepth = EFX_SampleDepth(sampleUV);
-                    if (sampleDepth < bestDepth)
+                    float2 sampleUV = EFX_ClampUV(uv + float2(x, y) * px);
+                    float4 neighbor = tex2Dlod(EFX_MotionVectorsPoint, float4(sampleUV, 0.0, 0.0));
+                    if (EFX_Motion_IsValid(neighbor))
                     {
-                        bestDepth = sampleDepth;
-                        best = neighbor;
+                        float sampleDepth = EFX_SampleDepth(sampleUV);
+                        if (sampleDepth < bestDepth)
+                        {
+                            bestDepth = sampleDepth;
+                            best = neighbor;
+                        }
                     }
                 }
             }
