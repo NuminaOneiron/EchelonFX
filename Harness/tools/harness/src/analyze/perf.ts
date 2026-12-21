@@ -294,6 +294,93 @@ function maxStats(a: FnStats, b: FnStats): FnStats {
   };
 }
 
+
+/** Pure scan of one function body. */
+function scanBody(body: string, lexicalIndex?: LexicalIndex, bodyStart = 0): BodyScan {
+  const st: BodyScan = {
+    sampleOps: 0, texelFetches: 0, writeOps: 0, aluWeight: 0,
+    loops: 0, unrolledLoops: 0, branchesInLoops: 0, nonUnrolledLoopBranches: 0, discards: 0,
+    redundantSampleExpressions: 0,
+  };
+  const wanted = new Set<string>([...SAMPLE_INTRINSICS, ...WRITE_INTRINSICS, ...MATH_INTRINSICS]);
+  const hits = lexicalIndex
+    ? lexicalIndex.scanRange(bodyStart, bodyStart + body.length, wanted)
+    : scanCode(body, wanted);
+  // Loop-aware duplicate detection: a textually identical sample expression
+  // is only POTENTIALLY redundant when its occurrences share the same
+  // innermost enclosing loop (or are all loop-free, i.e. in the same
+  // straight-line region). Identical text in DIFFERENT loops is the standard
+  // split-unroll mitigation shape (the X3511 mirror pairs) and the standard
+  // per-mode branch shape (e.g. EFX_CA_Source's mode loops): the loop index
+  // or the enclosing branch differs between the occurrences, so runtime
+  // coordinates are not proven equal and caching the fetch is not proven
+  // safe. Same-loop and loop-free duplicates remain reported: those execute
+  // sequentially in one code path, where a cached local is applicable unless
+  // a loop variable is reassigned between the occurrences (which the finding
+  // message still asks the reader to verify first).
+  const allLoops = allLoopBodySpans(body);
+  const innermostLoopOf = (pos: number): [number, number] | null => {
+    let inner: [number, number] | null = null;
+    for (const span of allLoops) {
+      if (span[0] <= pos && pos <= span[1]) {
+        if (inner === null || span[1] - span[0] < inner[1] - inner[0]) inner = span;
+      }
+    }
+    return inner;
+  };
+  const sampleExpr = new Map<string, Array<[number, number] | null>>();
+  for (const h of hits) {
+    if (h.kind !== 'call') continue;
+    if (SAMPLE_INTRINSICS.has(h.name)) {
+      st.sampleOps++;
+      st.texelFetches += h.name.includes('gather') ? 4 : 1;
+      const expr = `${h.name}(${(h.args ?? []).map((a) => a.replace(/\s+/g, '')).join(',')})`;
+      let occurrences = sampleExpr.get(expr);
+      if (!occurrences) { occurrences = []; sampleExpr.set(expr, occurrences); }
+      occurrences.push(innermostLoopOf(h.pos));
+    } else if (WRITE_INTRINSICS.has(h.name)) {
+      st.writeOps++;
+    } else if (MATH_INTRINSICS.has(h.name)) {
+      st.aluWeight++;
+    }
+  }
+  for (const [, occurrences] of sampleExpr) {
+    if (occurrences.length <= 1) continue;
+    // Group the occurrences by their innermost enclosing loop identity; only
+    // within-group repetition counts (see the comment above the scan).
+    const perLoop = new Map<string, number>();
+    for (const ctx of occurrences) {
+      const key = ctx === null ? 'loop-free' : `${ctx[0]}:${ctx[1]}`;
+      perLoop.set(key, (perLoop.get(key) ?? 0) + 1);
+    }
+    for (const [, n] of perLoop) if (n > 1) st.redundantSampleExpressions += n - 1;
+  }
+
+  for (const h of hits) {
+    if (h.kind === 'operator') st.aluWeight++;
+  }
+  st.aluWeight += (body.match(/\?/g) ?? []).length; // ternaries (approximate: includes rare ? in strings)
+  const spans = loopSpans(body);
+  st.loops = spans.length;
+  for (const [s0, s1] of spans) {
+    // `loopSpans` returns the opening-brace offset for a loop body. Locate the
+    // nearest preceding loop header, then require [unroll] to be the trailing
+    // annotation directly before that header. A broad look-behind can wrongly
+    // inherit [unroll] from a preceding, unrelated loop.
+    const prefix = body.slice(0, s0);
+    const loopHeaders = [...prefix.matchAll(/\b(?:for|while)\s*\(/g)];
+    const loopStart = loopHeaders.length > 0 ? loopHeaders[loopHeaders.length - 1].index : undefined;
+    const beforeHeader = loopStart === undefined ? '' : prefix.slice(Math.max(0, loopStart - 80), loopStart);
+    const isUnrolled = /\[\s*unroll\s*\]\s*$/.test(beforeHeader);
+    if (isUnrolled) st.unrolledLoops++;
+    const bodyText = body.slice(s0, s1);
+    const branchCount = (bodyText.match(/\bif\b|\?|&&|\|\|/g) ?? []).length;
+    st.branchesInLoops += branchCount;
+    if (!isUnrolled) st.nonUnrolledLoopBranches += branchCount;
+  }
+  st.discards += (body.match(/\bdiscard\b/g) ?? []).length;
+  return st;
+}
 export function analyzePerf(input: PerfInput): PerfMetrics {
   const { preprocessed: text, module } = input;
 
