@@ -311,9 +311,9 @@ uniform int EFX_VL_Light1LightHeader < ui_type = "radio"; ui_category = "Virtual
         "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light1Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Overall brightness of this light. 0 disables the light and\n"
-        "skips its occlusion march; higher values increase its\n"
-        "emitted contribution."; > = 0.0;
+        "Controls the main core and local halo emission. 0 bypasses\n"
+        "that contribution; Light Shafts and Highlights remain\n"
+        "independently controlled by their own intensity settings."; > = 0.0;
 
 uniform float  EFX_VL_Light1Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
@@ -405,7 +405,7 @@ uniform float  EFX_VL_Light1LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
 
-uniform int EFX_VL_Light1LightingCurve < ui_category = "Virtual Light 1"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_VL_Light1LightingCurve < ui_category = "Virtual Light 1"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear uses the direct contrast transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
@@ -414,16 +414,6 @@ uniform float EFX_VL_Light1ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light1ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light1HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 uniform float  EFX_VL_Light1Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 1"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
@@ -728,9 +718,9 @@ uniform int EFX_VL_Light2LightHeader < ui_type = "radio"; ui_category = "Virtual
         "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light2Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Overall brightness of this light. 0 disables the light and\n"
-        "skips its occlusion march; higher values increase its\n"
-        "emitted contribution."; > = 0.0;
+        "Controls the main core and local halo emission. 0 bypasses\n"
+        "that contribution; Light Shafts and Highlights remain\n"
+        "independently controlled by their own intensity settings."; > = 0.0;
 
 uniform float  EFX_VL_Light2Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
@@ -822,7 +812,7 @@ uniform float  EFX_VL_Light2LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
 
-uniform int EFX_VL_Light2LightingCurve < ui_category = "Virtual Light 2"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_VL_Light2LightingCurve < ui_category = "Virtual Light 2"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear applies the direct contrast transfer without extra\n"
         "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
         "Rational S-Curve gives stronger midtone separation.\n"
@@ -831,16 +821,6 @@ uniform float EFX_VL_Light2ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light2ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light2HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 uniform float  EFX_VL_Light2Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 2"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
@@ -1149,9 +1129,9 @@ uniform int EFX_VL_Light3LightHeader < ui_type = "radio"; ui_category = "Virtual
         "below configure light response."; > = 0;
 
 uniform float  EFX_VL_Light3Intensity   < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Intensity"; ui_min = 0.0; ui_max = 4.0; ui_step = 0.01; ui_tooltip =
-        "Overall brightness of this light. 0 disables the light and\n"
-        "skips its occlusion march; higher values increase its\n"
-        "emitted contribution."; > = 0.0;
+        "Controls the main core and local halo emission. 0 bypasses\n"
+        "that contribution; Light Shafts and Highlights remain\n"
+        "independently controlled by their own intensity settings."; > = 0.0;
 
 uniform float  EFX_VL_Light3Size        < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Light Size"; ui_min = 0.0; ui_max = 0.5; ui_step = 0.01; ui_tooltip =
         "The light's core radius (the tight disc around the source\n"
@@ -1243,7 +1223,7 @@ uniform float  EFX_VL_Light3LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "falloff are unaffected. 1.0 preserves the current lighting\n"
         "response."; > = 1.0;
 
-uniform int EFX_VL_Light3LightingCurve < ui_category = "Virtual Light 3"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_VL_Light3LightingCurve < ui_category = "Virtual Light 3"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear applies the direct contrast transfer without extra\n"
         "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
         "Rational S-Curve gives stronger midtone separation.\n"
@@ -1252,16 +1232,6 @@ uniform float EFX_VL_Light3ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cate
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light3ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_VL_Light3HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 uniform float  EFX_VL_Light3Anisotropy          < __UNIFORM_SLIDER_FLOAT1 ui_category = "Virtual Light 3"; ui_label = "Anisotropy"; ui_min = -0.85; ui_max = 0.85; ui_step = 0.01; ui_tooltip =
@@ -2124,9 +2094,8 @@ float3 EFX_VL_SampleShaftSourceForLight(
     float2 anchor1, float2 anchor2, float2 anchor3)
 {
     const bool enable = lightIndex == 0 ? EFX_VL_Light1Enable : lightIndex == 1 ? EFX_VL_Light2Enable : EFX_VL_Light3Enable;
-    const float intensity = lightIndex == 0 ? EFX_VL_Light1Intensity : lightIndex == 1 ? EFX_VL_Light2Intensity : EFX_VL_Light3Intensity;
     const float shaftsIntensity = lightIndex == 0 ? EFX_VL_Light1ShaftsIntensity : lightIndex == 1 ? EFX_VL_Light2ShaftsIntensity : EFX_VL_Light3ShaftsIntensity;
-    if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
+    if (!enable || shaftsIntensity <= 0.0)
         return 0.0.xxx;
 
     const int space = clamp(
@@ -2154,7 +2123,7 @@ float3 EFX_VL_SampleShaftSourceForLight(
 
     float3 animatedPosition;
     float animatedIntensity;
-    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, intensity,
+    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePosition, 1.0,
         timeSeconds, turbulence, gusts, (float)(lightIndex + 1), animatedPosition, animatedIntensity);
     if (animatedIntensity <= 0.0)
         return 0.0.xxx;
@@ -2178,9 +2147,9 @@ bool EFX_VL_CoarseShaftsAllowed()
     const int blendMode = EFX_Kernel_PickI(EFX_VL_OverrideBlend, EFX_VL_Blend,
         frameworkActive, (int)fw2.x, EFX_KERNEL_BLEND_MODE);
     const bool anyShafts =
-        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
+        (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0)
+        || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0)
+        || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0);
     return EFX_VL_Enable && anyShafts && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
 }
 
@@ -2193,8 +2162,8 @@ void EFX_VL_EvaluateLight(
     float3 coarseShaftSource, bool coarseShaftSourceValid,
     float softness, float luminescence, float attenuation,
     float brightThreshold, float lightingContrast,
-    int lightingCurve, float contrastPivotOffset, float shadowToe,
-    float highlightShoulder, float luminanceResponse, float ambientResponse,
+    int lightingCurve, float contrastPivotOffset,
+    float luminanceResponse, float ambientResponse,
     float scattering, float glow, float anisotropy, float depthPerception,
     float highlights, float highlightThreshold, float highlightSpread, float highlightScattering,
     float highlightThickness, float highlightOcclusion, float highlightGloss,
@@ -2334,8 +2303,7 @@ void EFX_VL_EvaluateLight(
     // (the scene-luminescence linkage).
     const float lightGate = EFX_VCore_AdvancedContrastResponse(
         EFX_VCore_BrightnessGate(sceneLuma, brightThreshold),
-        lightingContrast, lightingCurve, contrastPivotOffset,
-        shadowToe, highlightShoulder);
+        lightingContrast, lightingCurve, contrastPivotOffset, 0.0, 0.0);
     const float ambientBoost = 1.0 + lightGate * saturate(ambientResponse) * saturate(luminanceResponse);
     float lumResponse = lerp(1.0, lightGate, saturate(luminescence));
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
@@ -2487,30 +2455,36 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float4 old = tex2Dlod(EFX_VL_AnchorHistSampler,
                                 float4(((float)idx + 0.5) / 3.0, 0.5, 0.0, 0.0));
     // Resolve each slot's state; each light has independent movement response.
-    bool enabled; int space; float3 basePos; float response; float intensity;
+    bool enabled; int space; float3 basePos; float response;
+    float intensity; float shaftsIntensity; float highlights; float highlightBloom;
     if (idx == 0)
     {
         enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space;
         basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse;
-        intensity = EFX_VL_Light1Intensity;
+        intensity = EFX_VL_Light1Intensity; shaftsIntensity = EFX_VL_Light1ShaftsIntensity;
+        highlights = EFX_VL_Light1Highlights; highlightBloom = EFX_VL_Light1HighlightBloom;
     }
     else if (idx == 1)
     {
         enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space;
         basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse;
-        intensity = EFX_VL_Light2Intensity;
+        intensity = EFX_VL_Light2Intensity; shaftsIntensity = EFX_VL_Light2ShaftsIntensity;
+        highlights = EFX_VL_Light2Highlights; highlightBloom = EFX_VL_Light2HighlightBloom;
     }
     else
     {
         enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space;
         basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse;
-        intensity = EFX_VL_Light3Intensity;
+        intensity = EFX_VL_Light3Intensity; shaftsIntensity = EFX_VL_Light3ShaftsIntensity;
+        highlights = EFX_VL_Light3Highlights; highlightBloom = EFX_VL_Light3HighlightBloom;
     }
-    // Invalid stored selectors safely degrade to View Space. Disabled,
-    // zero-intensity or zero-response lights publish a neutral offset without
-    // cursor, depth-neighborhood or Framework motion sampling.
+    // Invalid stored selectors safely degrade to View Space. A light with
+    // only shafts or highlights enabled still needs its independent camera
+    // anchor; fully inactive or zero-response lights skip motion/depth reads.
     space = clamp(space, 0, 3);
-    if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)
+    const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0
+                                      || highlights > 0.0 || highlightBloom > 0.0;
+    if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)
         return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
     // The framework's resolved camera FOV (the same resolution the main pass
     // applies; the local override and the framework global route identically).
@@ -2850,9 +2824,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     // contributing light has a nonzero movement response. All four positioning
     // spaces consume these offsets; zero-response lights skip the history reads.
     const bool anyCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+        && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || EFX_VL_Light1ShaftsIntensity > 0.0 || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || EFX_VL_Light2ShaftsIntensity > 0.0 || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || EFX_VL_Light3ShaftsIntensity > 0.0 || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyCameraOffset)
     {
@@ -2982,8 +2956,6 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             (lightIndex == 0 ? EFX_VL_Light1LightingContrast : (lightIndex == 1 ? EFX_VL_Light2LightingContrast : EFX_VL_Light3LightingContrast)),
             (lightIndex == 0 ? EFX_VL_Light1LightingCurve : (lightIndex == 1 ? EFX_VL_Light2LightingCurve : EFX_VL_Light3LightingCurve)),
             (lightIndex == 0 ? EFX_VL_Light1ContrastPivotOffset : (lightIndex == 1 ? EFX_VL_Light2ContrastPivotOffset : EFX_VL_Light3ContrastPivotOffset)),
-            (lightIndex == 0 ? EFX_VL_Light1ShadowToe : (lightIndex == 1 ? EFX_VL_Light2ShadowToe : EFX_VL_Light3ShadowToe)),
-            (lightIndex == 0 ? EFX_VL_Light1HighlightShoulder : (lightIndex == 1 ? EFX_VL_Light2HighlightShoulder : EFX_VL_Light3HighlightShoulder)),
             (lightIndex == 0 ? EFX_VL_Light1LuminanceResponse : (lightIndex == 1 ? EFX_VL_Light2LuminanceResponse : EFX_VL_Light3LuminanceResponse)),
             (lightIndex == 0 ? EFX_VL_Light1AmbientResponse : (lightIndex == 1 ? EFX_VL_Light2AmbientResponse : EFX_VL_Light3AmbientResponse)),
             (lightIndex == 0 ? EFX_VL_Light1Scattering : (lightIndex == 1 ? EFX_VL_Light2Scattering : EFX_VL_Light3Scattering)),
@@ -3279,9 +3251,9 @@ void EFX_VL_ShaftEstimatePS(
         || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
     const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
     const bool anyShaftCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+        && ((EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
     if (anyShaftCameraOffset)
     {
@@ -3384,9 +3356,9 @@ void EFX_VL_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     }
     const float3 centerNormal = EFX_VL_USRRNormalAt(uv);
     const bool anyCameraResponse =
-        (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-        || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-        || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0);
+        (EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || EFX_VL_Light1ShaftsIntensity > 0.0 || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+        || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || EFX_VL_Light2ShaftsIntensity > 0.0 || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+        || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || EFX_VL_Light3ShaftsIntensity > 0.0 || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0);
     float4 motion = 0.0.xxxx;
     bool motionPublished = false;
     if (settings0.y > 0.0 && anyCameraResponse)
