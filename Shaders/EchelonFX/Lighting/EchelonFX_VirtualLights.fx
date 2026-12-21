@@ -2129,7 +2129,10 @@ float3 EFX_VL_SampleShaftSourceForLight(
     if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
         return 0.0.xxx;
 
-    const int space = lightIndex == 0 ? EFX_VL_Light1Space : lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space;
+    const int space = clamp(
+        lightIndex == 0 ? EFX_VL_Light1Space
+        : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space),
+        0, 3);
     const float3 basePosition = lightIndex == 0 ? EFX_VL_Light1Position : lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position;
     const float bloom = lightIndex == 0 ? EFX_VL_Light1Bloom : lightIndex == 1 ? EFX_VL_Light2Bloom : EFX_VL_Light3Bloom;
     const float scale = lightIndex == 0 ? EFX_VL_Light1Scale : lightIndex == 1 ? EFX_VL_Light2Scale : EFX_VL_Light3Scale;
@@ -2156,9 +2159,8 @@ float3 EFX_VL_SampleShaftSourceForLight(
     if (animatedIntensity <= 0.0)
         return 0.0.xxx;
 
-    const float2 anchorOffset = (space == 1 || space == 3)
-        ? (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3)
-        : 0.0.xx;
+    const float2 anchorOffset =
+        (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);
     const float receiverDepth = (space == 3) ? EFX_SampleDepth(uv) : 0.0;
     const float2 lightUV = EFX_VL_LightAnchor(
         space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth);
@@ -2220,6 +2222,7 @@ void EFX_VL_EvaluateLight(
     out float3 fieldOut, out float presenceOut,
     out float visibilityOut, out float3 glowOut)
 {
+    space = clamp(space, 0, 3);
     fieldOut = 0.0.xxx;
     presenceOut = 0.0;
     visibilityOut = 1.0;
@@ -2240,8 +2243,7 @@ void EFX_VL_EvaluateLight(
     // scaling it again would square the response and make the slider jump
     // the light whenever it changes).
     const float2 anchorUV = EFX_VL_LightAnchor(
-        space, animPos, (space == 1 || space == 3) ? anchorOffset : 0.0.xx,
-        tanV, tanH, pixelDepth);
+        space, animPos, anchorOffset, tanV, tanH, pixelDepth);
     // The light's view-space position: reconstructed from the anchor at the
     // light's own depth plane (the march marches toward this point).
     const float lz = max(animPos.z, 0.01);
@@ -2485,25 +2487,30 @@ float4 EFX_VL_AnchorPS(float4 pos : SV_Position) : SV_Target
     const float4 old = tex2Dlod(EFX_VL_AnchorHistSampler,
                                 float4(((float)idx + 0.5) / 3.0, 0.5, 0.0, 0.0));
     // Resolve each slot's state; each light has independent movement response.
-    bool enabled; int space; float3 basePos; float response;
+    bool enabled; int space; float3 basePos; float response; float intensity;
     if (idx == 0)
     {
         enabled = EFX_VL_Light1Enable; space = EFX_VL_Light1Space;
         basePos = EFX_VL_Light1Position; response = EFX_VL_Light1CameraResponse;
+        intensity = EFX_VL_Light1Intensity;
     }
     else if (idx == 1)
     {
         enabled = EFX_VL_Light2Enable; space = EFX_VL_Light2Space;
         basePos = EFX_VL_Light2Position; response = EFX_VL_Light2CameraResponse;
+        intensity = EFX_VL_Light2Intensity;
     }
     else
     {
         enabled = EFX_VL_Light3Enable; space = EFX_VL_Light3Space;
         basePos = EFX_VL_Light3Position; response = EFX_VL_Light3CameraResponse;
+        intensity = EFX_VL_Light3Intensity;
     }
-    // Zero is a hard bypass: the base Position is used without mouse,
-    // depth-neighborhood or Framework motion sampling.
-    if (!EFX_VL_Enable || !enabled || response <= 0.0)
+    // Invalid stored selectors safely degrade to View Space. Disabled,
+    // zero-intensity or zero-response lights publish a neutral offset without
+    // cursor, depth-neighborhood or Framework motion sampling.
+    space = clamp(space, 0, 3);
+    if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)
         return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
     // The framework's resolved camera FOV (the same resolution the main pass
     // applies; the local override and the framework global route identically).
@@ -2839,13 +2846,15 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
     const float jitterPhase = rtState.temporalJitter
         ? EFX_RT_JitterEx(pos.xy, rtState.temporalJitter, rtState.jitterPattern)
         : 0.0;
-    // The motion-anchor offsets: fetched only while any light is motion-anchored
-    // (a uniform-coherent branch - the three fetches never execute otherwise).
-    const bool anyWorld = (EFX_VL_Light1Enable && (EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3))
-                       || (EFX_VL_Light2Enable && (EFX_VL_Light2Space == 1 || EFX_VL_Light2Space == 3))
-                       || (EFX_VL_Light3Enable && (EFX_VL_Light3Space == 1 || EFX_VL_Light3Space == 3));
+    // Fetch the small per-light camera offsets only while an enabled,
+    // contributing light has a nonzero movement response. All four positioning
+    // spaces consume these offsets; zero-response lights skip the history reads.
+    const bool anyCameraOffset = EFX_VL_Enable
+        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
-    if (anyWorld)
+    if (anyCameraOffset)
     {
         anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
         anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;
@@ -2956,7 +2965,8 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             ? coarseShaftSource1 : (lightIndex == 1 ? coarseShaftSource2 : coarseShaftSource3);
         EFX_VL_EvaluateLight(
             selectedEnable,
-            (lightIndex == 0 ? EFX_VL_Light1Space : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)),
+            clamp((lightIndex == 0 ? EFX_VL_Light1Space
+                : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space)), 0, 3),
             (lightIndex == 0 ? EFX_VL_Light1Position : (lightIndex == 1 ? EFX_VL_Light2Position : EFX_VL_Light3Position)),
             (lightIndex == 0 ? anchor1 : (lightIndex == 1 ? anchor2 : anchor3)),
             (lightIndex == 0 ? light1Color : (lightIndex == 1 ? light2Color : light3Color)),
@@ -3268,12 +3278,12 @@ void EFX_VL_ShaftEstimatePS(
         || EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA
         || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
     const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
-    const bool anyWorld =
-        (EFX_VL_Light1Enable && (EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3))
-        || (EFX_VL_Light2Enable && (EFX_VL_Light2Space == 1 || EFX_VL_Light2Space == 3))
-        || (EFX_VL_Light3Enable && (EFX_VL_Light3Space == 1 || EFX_VL_Light3Space == 3));
+    const bool anyCameraOffset = EFX_VL_Enable
+        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
-    if (anyWorld)
+    if (anyCameraOffset)
     {
         anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
         anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;
