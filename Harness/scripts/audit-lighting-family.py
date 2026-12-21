@@ -945,14 +945,14 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
 def scene_mips_publish_contract_issues(source: str) -> list[str]:
     """Protect the shared frame-tagged scene-color pyramid from neutral GI bypasses."""
     issues: list[str] = []
-    body = re.sub(r"\\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
+    body = re.sub(r"\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
     if "EFX_SSGI_EstimatorBypassed()" in body:
         issues.append("GI scene copy must not bypass publication when only the GI estimator is neutral")
     if "return float4(color, EFX_FrameTag(EFX_SSGI_FrameCount));" not in body:
         issues.append("GI scene copy must preserve the writing-frame freshness tag in mip 0 alpha")
     if '#include "../Core/EchelonFX_RayTracingSceneBus.fxh"' not in source:
         issues.append("GI must include the shared ray-tracing scene bus contract")
-    normalized = re.sub(r"\\s+", " ", strip_comments(source))
+    normalized = re.sub(r"\s+", " ", strip_comments(source))
     required_pass = (
         "pass SSGISceneCopy { VertexShader = PostProcessVS; "
         "PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; "
@@ -961,6 +961,7 @@ def scene_mips_publish_contract_issues(source: str) -> list[str]:
     if required_pass not in normalized:
         issues.append("GI scene copy must refresh the shared EchelonFX_SceneMips target and generate its mip chain")
     return issues
+
 
 def reflections_zero_work_bypass_issues(source: str) -> list[str]:
     """Require zero-strength/intensity exits before SSR depth-guide and trace work."""
