@@ -1139,6 +1139,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and "EFX_Spatial_HybridMouseSurface" in spatial_code
         and "EFX_Spatial_HybridMouseOffsetPerDepthRefined" in spatial_code
         and "if (refine > 0.0)" in spatial_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepth(" not in spatial_code
         and "cursorUV - float2(px.x * 2.0, 0.0)" in spatial_code
         and "EFX_RT_NormalFromPositions(" in spatial_code
         and "dot(cursorNormal, movedRay)" in spatial_code,

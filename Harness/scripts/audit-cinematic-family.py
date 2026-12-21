@@ -565,7 +565,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         and 'source = "mousedelta"' in camera_projection_code
         and "EFX_Spatial_HybridMouseSurface" in spatial_code
         and "EFX_Spatial_HybridMouseOffsetPerDepthRefined" in spatial_code
-        and "if (refine <= 0.0)" in spatial_code
+        and "if (refine > 0.0)" in spatial_code
+        and "EFX_Spatial_HybridMouseOffsetPerDepth(" not in spatial_code
         and "cursorUV - float2(px.x * 2.0, 0.0)" in spatial_code
         and "EFX_RT_NormalFromPositions(" in spatial_code
         and "EFX_SampleDepth(" in spatial_code
@@ -1979,6 +1980,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         if name in {"VolumetricFog", "VolumetricDust"}:
             check(
                 "EFX_Spatial_HybridMouseSurface" in spatial_code
+                and "EFX_Spatial_HybridMouseOffsetPerDepth(" not in spatial_code
                 and "EFX_RT_NormalFromPositions(" in spatial_code
                 and 'source = "mousepoint"' in camera_projection_code,
                 f"{name}: Receiver-Tangent must share ReShade mouse input and depth-derived normal reconstruction",
