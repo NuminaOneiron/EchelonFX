@@ -197,7 +197,7 @@ float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW
         const float nW = max(lC - lN, 0.0);
         const float sW = max(lC - lS, 0.0);
         const float wsum = nW + sW;
-        if (wsum >= EFX_EPSILON)
+        if (!(wsum < EFX_EPSILON))
             result = (sW - nW) / wsum;
     }
     else
@@ -206,7 +206,7 @@ float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW
         const float eW = max(lC - lE, 0.0);
         const float wW = max(lC - lW, 0.0);
         const float wsum = eW + wW;
-        if (wsum >= EFX_EPSILON)
+        if (!(wsum < EFX_EPSILON))
             result = (eW - wW) / wsum;
     }
     return result;
