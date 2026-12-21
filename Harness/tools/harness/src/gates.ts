@@ -19,16 +19,7 @@ export function evaluateGates(input: {
   uncoveredHeaders: string[];       // headers under the group dir not reachable from the validated entry set
   goldenMatch: 'match' | 'changed' | 'baseline-created' | 'no-baseline';
   perfVerdict: 'pass' | 'fail' | 'baseline-created' | 'no-baseline';
-  selectorPermutations: {
-    attempted: boolean;
-    selectors: number;
-    total: number;
-    passed: number;
-    failures: string[];
-    selectorCases?: number;
-    qualityDefineCases?: number;
-    qualityLevels?: number;
-  } | null;
+  selectorPermutations: ReportRun['permutations'];
   stressAttempted: boolean;        // false when the pipeline stage did not run (validate/test/benchmark)
   stressFailures: string[];
   visual: { attempted: boolean; ok: boolean };
@@ -64,15 +55,29 @@ export function evaluateGates(input: {
     { warnings: input.newWarnings });
 
   const perm = input.selectorPermutations;
+  const informationalPermutationFailures = perm?.informationalFailures.length ?? 0;
+  const permutationRequiredPass = Boolean(perm
+    && perm.failures.length === 0
+    && perm.requiredPassed === perm.requiredTotal
+    && (!input.strict || informationalPermutationFailures === 0));
   add('permutation.selectors', true,
-    !perm || !perm.attempted ? 'skipped'
-      : perm.failures.length === 0 && perm.passed === perm.total ? 'pass' : 'fail',
+    !perm || !perm.attempted ? 'skipped' : permutationRequiredPass ? 'pass' : 'fail',
     !perm || !perm.attempted
       ? 'Selector permutations not run in this pipeline (validate/test run them).'
-      : perm.failures.length === 0 && perm.passed === perm.total
-        ? `All ${perm.total} generated selector and quality/Implementation cases compiled on the representative target (${perm.selectors} selectors; ${perm.qualityDefineCases ?? 0} compile-time quality combinations).`
-        : `Selector permutation failures: ${perm.failures.slice(0, 10).join('; ')}`,
-    { selectors: perm?.selectors ?? 0, total: perm?.total ?? 0, passed: perm?.passed ?? 0, selectorCases: perm?.selectorCases ?? 0, qualityDefineCases: perm?.qualityDefineCases ?? 0, failures: perm?.failures.length ?? 0 });
+      : permutationRequiredPass
+        ? `All ${perm.requiredTotal} selector and quality/Implementation cases compiled on required target(s) [${perm.requiredTargets.join(', ')}] (${perm.selectors} selectors; ${perm.qualityDefineCases} quality/Implementation cases per target).${informationalPermutationFailures > 0 ? ` Informational targets reported ${informationalPermutationFailures} failure(s).` : ''}`
+        : `Required selector permutation failures: ${perm.failures.slice(0, 10).join('; ')}${input.strict && informationalPermutationFailures > 0 ? `; informational target failures escalated by --strict: ${perm.informationalFailures.slice(0, 5).join('; ')}` : ''}`,
+    {
+      selectors: perm?.selectors ?? 0,
+      total: perm?.total ?? 0,
+      passed: perm?.passed ?? 0,
+      requiredTotal: perm?.requiredTotal ?? 0,
+      requiredPassed: perm?.requiredPassed ?? 0,
+      selectorCases: perm?.selectorCases ?? 0,
+      qualityDefineCases: perm?.qualityDefineCases ?? 0,
+      failures: perm?.failures.length ?? 0,
+      informationalFailures: informationalPermutationFailures,
+    });
 
   const missingDeps = input.missingIncludes.length + input.missingTextures.length;
   add('dependencies.resolved', true,

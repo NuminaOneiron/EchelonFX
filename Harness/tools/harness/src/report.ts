@@ -117,16 +117,20 @@ export function renderMarkdownReport(run: ReportRun, baselineChecks: BaselineChe
     L.push('## Generated compile permutations');
     L.push('');
     L.push(`- Targets: ${run.permutations.targets.join(', ')}`);
-    L.push(`- Selectors: ${run.permutations.selectors}; selector cases: ${run.permutations.selectorCases} per target; quality/Implementation cases: ${run.permutations.qualityDefineCases} per target across ${run.permutations.qualityLevels} quality levels; total: ${run.permutations.passed}/${run.permutations.total} passed; summed compile time: ${run.permutations.compileMs} ms`);
+    L.push(`- Selectors: ${run.permutations.selectors}; selector cases: ${run.permutations.selectorCases} per target; quality/Implementation cases: ${run.permutations.qualityDefineCases} per target across ${run.permutations.qualityLevels} quality levels; total: ${run.permutations.passed}/${run.permutations.total} passed; required: ${run.permutations.requiredPassed}/${run.permutations.requiredTotal}; summed compile time: ${run.permutations.compileMs} ms`);
     L.push('');
-    L.push('| Target | Passed | Failed | Total | Compile ms |');
-    L.push('|---|---:|---:|---:|---:|');
+    L.push('| Target | Role | Passed | Failed | Total | Compile ms |');
+    L.push('|---|---|---:|---:|---:|---:|');
     for (const target of run.permutations.targetResults) {
-      L.push(`| ${target.targetName} | ${target.passed} | ${target.total - target.passed} | ${target.total} | ${target.compileMs} |`);
+      L.push(`| ${target.targetName} | ${target.required ? 'Required' : 'Informational'} | ${target.passed} | ${target.total - target.passed} | ${target.total} | ${target.compileMs} |`);
     }
     if (run.permutations.failures.length > 0) {
       L.push('');
-      L.push(`- Failures: ${run.permutations.failures.slice(0, 5).join('; ')}`);
+      L.push(`- Required-target failures: ${run.permutations.failures.slice(0, 5).join('; ')}`);
+    }
+    if (run.permutations.informationalFailures.length > 0) {
+      L.push('');
+      L.push(`- Informational-target failures (non-gating unless --strict): ${run.permutations.informationalFailures.slice(0, 5).join('; ')}`);
     }
     L.push('');
   }

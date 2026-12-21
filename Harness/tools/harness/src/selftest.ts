@@ -1757,20 +1757,22 @@ technique T { pass { PixelShader = PS; } }
     assert(withoutGlobal.every((item) => item.qualityOverride === null), 'no synthetic Global override when selector has no Global item');
 
     const d3d11 = {
-      targetName: 'd3d11-sm50', attempted: true, selectors: 3,
+      targetName: 'd3d11-sm50', required: true, attempted: true, selectors: 3,
       total: 10, passed: 10, failures: [], compileMs: 120,
       selectorCases: 4, qualityDefineCases: 6, qualityLevels: 4,
     };
     const d3d9 = {
-      targetName: 'd3d9-sm30', attempted: true, selectors: 3,
+      targetName: 'd3d9-sm30', required: false, attempted: true, selectors: 3,
       total: 10, passed: 9, failures: ['Effect.fx: selector case failed'],
       compileMs: 95, selectorCases: 4, qualityDefineCases: 6, qualityLevels: 4,
     };
     const matrix = aggregateSelectorPermutationResults([d3d11, d3d9]);
     assert(matrix.targets.join(',') === 'd3d11-sm50,d3d9-sm30', 'permutation matrix preserves target order');
     assert(matrix.total === 20 && matrix.passed === 19, 'permutation matrix sums every target compile');
+    assert(matrix.requiredTotal === 10 && matrix.requiredPassed === 10, 'required-target cases define the normal permutation gate');
     assert(matrix.selectorCases === 4 && matrix.qualityDefineCases === 6, 'permutation report records unique per-target case counts');
-    assert(matrix.failures.length === 1 && matrix.failures[0].startsWith('d3d9-sm30:'), 'permutation failures retain target identity');
+    assert(matrix.failures.length === 0 && matrix.informationalFailures.length === 1
+      && matrix.informationalFailures[0].startsWith('d3d9-sm30:'), 'informational failures remain visible without becoming required failures');
     assert(matrix.compileMs === 215 && matrix.targetResults.length === 2, 'permutation matrix retains target timing and details');
     let mismatchRejected = false;
     try {

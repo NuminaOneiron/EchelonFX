@@ -359,6 +359,8 @@ export interface AnalyzerProfile {
 
 export interface SelectorPermutationTargetResult {
   targetName: string;
+  /** Mirrors targets.json; informational targets are still compiled and reported. */
+  required: boolean;
   attempted: boolean;
   selectors: number;
   total: number;
@@ -376,8 +378,14 @@ export interface SelectorPermutationResult {
   /** Sum of generated compile cases across all validated targets. */
   total: number;
   passed: number;
-  /** Failures are prefixed with the target name for unambiguous diagnosis. */
+  /** Cases that belong to required targets (or all targets if none are required). */
+  requiredTotal: number;
+  requiredPassed: number;
+  /** Required failures are gating; informational-target failures are separate. */
   failures: string[];
+  informationalFailures: string[];
+  requiredTargets: string[];
+  informationalTargets: string[];
   /** Sum of per-target compile durations (targets are processed sequentially). */
   compileMs: number;
   /** Unique generated case counts for one target; identical across target runs. */

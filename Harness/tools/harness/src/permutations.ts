@@ -58,7 +58,12 @@ export function aggregateSelectorPermutationResults(
       selectors: 0,
       total: 0,
       passed: 0,
+      requiredTotal: 0,
+      requiredPassed: 0,
       failures: [],
+      informationalFailures: [],
+      requiredTargets: [],
+      informationalTargets: [],
       compileMs: 0,
       selectorCases: 0,
       qualityDefineCases: 0,
@@ -81,13 +86,25 @@ export function aggregateSelectorPermutationResults(
     }
   }
 
+  const configuredRequired = targetResults.filter((result) => result.required);
+  const gatingResults = configuredRequired.length > 0 ? configuredRequired : targetResults;
+  const informationalResults = configuredRequired.length > 0
+    ? targetResults.filter((result) => !result.required)
+    : [];
+
   return {
     attempted: targetResults.some((result) => result.attempted),
     selectors: first.selectors,
     total: targetResults.reduce((sum, result) => sum + result.total, 0),
     passed: targetResults.reduce((sum, result) => sum + result.passed, 0),
-    failures: targetResults.flatMap((result) =>
+    requiredTotal: gatingResults.reduce((sum, result) => sum + result.total, 0),
+    requiredPassed: gatingResults.reduce((sum, result) => sum + result.passed, 0),
+    failures: gatingResults.flatMap((result) =>
       result.failures.map((failure) => `${result.targetName}: ${failure}`)),
+    informationalFailures: informationalResults.flatMap((result) =>
+      result.failures.map((failure) => `${result.targetName}: ${failure}`)),
+    requiredTargets: gatingResults.map((result) => result.targetName),
+    informationalTargets: informationalResults.map((result) => result.targetName),
     compileMs: targetResults.reduce((sum, result) => sum + result.compileMs, 0),
     selectorCases: first.selectorCases,
     qualityDefineCases: first.qualityDefineCases,
@@ -442,6 +459,7 @@ export async function runSelectorPermutations(
 
   return {
     targetName: opts.targetName,
+    required: opts.target.required,
     attempted: true,
     selectors: selectors.length,
     total: compileCases.length,

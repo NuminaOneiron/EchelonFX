@@ -772,12 +772,14 @@ export async function runPipeline(
       }
       selectorPermutations = aggregateSelectorPermutationResults(targetResults);
       logger.info(
-        `Generated selector/quality permutations (static compile gate): ${selectorPermutations.passed}/${selectorPermutations.total} compiled across ${selectorPermutations.targets.length} target(s) [${selectorPermutations.targets.join(', ')}] (${selectorPermutations.selectorCases} selector cases and ${selectorPermutations.qualityDefineCases} quality/Implementation cases per target across ${selectorPermutations.qualityLevels} quality levels; ${selectorPermutations.selectors} selectors) in ${selectorPermutations.compileMs} ms; failures: ${selectorPermutations.failures.length}`,
+        `Generated selector/quality permutations: ${selectorPermutations.passed}/${selectorPermutations.total} compiled across ${selectorPermutations.targets.length} targets; required ${selectorPermutations.requiredPassed}/${selectorPermutations.requiredTotal}; required failures ${selectorPermutations.failures.length}; informational failures ${selectorPermutations.informationalFailures.length}`,
       );
       for (const targetResult of selectorPermutations.targetResults) {
-        logger.info(`  ${targetResult.targetName}: ${targetResult.passed}/${targetResult.total} generated cases passed; failures: ${targetResult.failures.length}`);
+        logger.info(`  ${targetResult.targetName} (${targetResult.required ? 'required' : 'informational'}): ${targetResult.passed}/${targetResult.total} generated cases passed; failures: ${targetResult.failures.length}`);
       }
-      for (const failure of selectorPermutations.failures.slice(0, 10)) logger.warn(`Generated permutation failed: ${failure}`);
+      for (const failure of selectorPermutations.failures.slice(0, 10)) logger.warn(`Required generated permutation failed: ${failure}`);
+      for (const failure of selectorPermutations.informationalFailures.slice(0, 10))
+        logger.info(`Informational target permutation failure: ${failure}`);
     } else {
       logger.warn('Selector permutations skipped: no compile target resolved');
     }
