@@ -413,18 +413,14 @@ float EFX_Clarity_SoftLight(float baseLuma, float blendMask)
 // recompositions carry in their own documented forms).
 float3 EFX_Clarity_Compose(float3 srcColor, float lumaC, float outLuma)
 {
-    if (lumaC <= EFX_EPSILON) return srcColor;
-    // Two-sided gain clamp: the 64.0 ceiling guards the extended-range blowout
-    // the sibling recompositions bound the same way, and the 0.0 floor keeps a
-    // response that drives outLuma negative (reachable at in-range settings -
-    // e.g. MidtoneLow 0 against a bright band) from INVERTING the pixel: the
-
-    // negative gain (inverted color on FP16, black-crush on UNORM), violating
-    // the technique's headline contract (luma-only math, the original chroma
-    // restored - colors never shift, and certainly never invert). Floored at 0
-    // the pixel goes to black, the truthful luma-only answer.
-    float gain = clamp(outLuma / lumaC, 0.0, 64.0);
-    return srcColor * gain;
+    float3 result = srcColor;
+    if (!(lumaC <= EFX_EPSILON))
+    {
+        // Keep the restored chroma and clamp its gain to prevent inversion.
+        const float gain = clamp(outLuma / lumaC, 0.0, 64.0);
+        result = srcColor * gain;
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
