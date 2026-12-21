@@ -79,7 +79,7 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
     // Spectral Fringe default path (mode 0 produces bit-identical output
     // to plainSource but wasted GPU cycles fetching displaced back-buffer
     // taps that all collapse back to uv at zero displacement).
-    if (mode <= 0) return plainSource;
+    float3 result = plainSource;
     if (mode == 1)
     {
         float2 d = fromCenter * s * 0.05 * sp;
@@ -87,17 +87,17 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         c.r = tex2Dlod(sourceTex, float4(EFX_ClampUV(uv + d), 0.0, 0.0))[0];
         c.g = plainSource.g;
         c.b = tex2Dlod(sourceTex, float4(EFX_ClampUV(uv - d), 0.0, 0.0))[2];
-        return c;
+        result = c;
     }
-    if (mode == 2)
+    else if (mode == 2)
     {
         float3 c;
         c.r = tex2Dlod(sourceTex, float4(EFX_ClampUV((fromCenter * (1.0 + s * 0.04 * sp)) + 0.5), 0.0, 0.0))[0];
         c.g = plainSource.g;
         c.b = tex2Dlod(sourceTex, float4(EFX_ClampUV((fromCenter * (1.0 - s * 0.04 * sp)) + 0.5), 0.0, 0.0))[2];
-        return c;
+        result = c;
     }
-    if (mode == 5)
+    else if (mode == 5)
     {
         // Lens Profile: aspect-corrected radial displacement with a power-law
         // falloff and symmetric red/blue amplitudes hardcoded to 1.0 (classic
@@ -129,9 +129,9 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         c.r = tex2Dlod(sourceTex, float4(EFX_ClampUV(uv + d * 1.0), 0.0, 0.0))[0];
         c.g = plainSource.g;
         c.b = tex2Dlod(sourceTex, float4(EFX_ClampUV(uv - d * 1.0), 0.0, 0.0))[2];
-        return c;
+        result = c;
     }
-    if (mode == 3)
+    else if (mode == 3)
     {
         // Spectral Dispersion: a per-wavelength prism-style dispersion (the
         // actual optical-prism behavior, vs. mode 4's stylized 8-tap hue
@@ -195,8 +195,10 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
             accum += sampleRGB * EFX_CA_Spectrum[i];
             weightSum += EFX_CA_Spectrum[i];
         }
-        return accum / max(weightSum, EFX_EPSILON.xxx);
+        result = accum / max(weightSum, EFX_EPSILON.xxx);
     }
+    else
+    {
     // mode 4: Spectral Fringe. Fixed 8-tap sweep with hue weights; the result
     // is normalized per channel by its own summed weight, so a flat input
     // remains neutral. `spread` widens the sweep direction's
@@ -213,7 +215,9 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         accum += tex2Dlod(sourceTex, float4(sampleUV, 0.0, 0.0)).rgb * hue;
         weightSum += hue;
     }
-    return accum / max(weightSum, EFX_EPSILON.xxx);
+    result = accum / max(weightSum, EFX_EPSILON.xxx);
+    }
+    return result;
 }
 
 // Lens-fringe delta for the composite: zero (bit-identical output) when the CA
@@ -237,10 +241,11 @@ float3 EFX_CA_Source(float2 uv, int mode, float strength, float3 lens, float3 pl
 {
     return EFX_CA_SourceEx(ReShade::BackBuffer, uv, mode, strength, lens, plainSource, spread, scattering);
 }
-
 float3 EFX_CA_Fringe(float3 plainSource, float2 uv, int mode, float strength, float3 lens,
                      float spread = 1.0, float scattering = 0.0)
 {
-    if (mode <= 0 || strength <= 0.0) return float3(0.0, 0.0, 0.0);
-    return EFX_CA_Source(uv, mode, strength, lens, plainSource, spread, scattering) - plainSource;
+    float3 delta = 0.0.xxx;
+    if (mode > 0 && strength > 0.0)
+        delta = EFX_CA_Source(uv, mode, strength, lens, plainSource, spread, scattering) - plainSource;
+    return delta;
 }
