@@ -149,32 +149,17 @@ float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoi
     float3 nmax = float3(-1.0e9, -1.0e9, -1.0e9);
     float3 moment1 = 0.0.xxx;
     float3 moment2 = 0.0.xxx;
-    // Keep the shared nine-fetch sampling body rolled: this helper is used
-    // by several temporal effects, and unrolling duplicates its tap math in
-    // every consuming entry point. Explicit LOD keeps the loop derivative-free.
-    // The YCoCg moments ride the same nine fetches behind the uniform
-    // clampMode branch: at the default modes the conversions never execute
-    // (bit-identical to the default loop), and in mode 2 they add two
-    // fused multiply-adds per tap - no extra samples.
     float3 yccMoment1 = 0.0.xxx;
     float3 yccMoment2 = 0.0.xxx;
+
+    // Keep the nine-fetch neighborhood loop rolled: this shared helper is
+    // called from multiple temporal entry points, so unrolling duplicates
+    // substantial sample and conversion code in each compiled shader.
     [loop] for (int clampTap = 0; clampTap < 9; ++clampTap)
     {
         float3 payloadTap = tex2Dlod(payloadPoint, float4(EFX_ClampUV(uv + EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap] * ReShade::PixelSize), 0.0, 0.0)).rgb;
-        // Mode-gated accumulation: every mode consumes only its own
-        // statistics (padded range needs the min/max box, the two moments
-        // modes need their moments), so the uniform-coherent branch skips
-        // the other mode's arithmetic per tap (bit-identical output in
-        // every mode - the skipped accumulators were dead values there).
         if (clampMode <= 0)
         {
-            // The padded-range box excludes the center tap (index 4): the
-            // store passes read the payload from the SAME texel of the SAME
-            // texture the box is sampled from, so a center-inclusive box
-            // always contained the payload (nmin <= payload <= nmax) and the
-            // clamp was a mathematical identity - the eight-neighbour box is
-            // the actual neighborhood bound (the padding supplies the
-            // tolerance). The two moments modes keep all nine taps.
             if (clampTap != 4)
             {
                 nmin = min(nmin, payloadTap);
@@ -183,8 +168,6 @@ float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoi
         }
         else if (clampMode == 1)
         {
-            // The variance moments ride the same nine fetches: two fused
-            // multiply-adds per tap, no extra samples.
             moment1 += payloadTap;
             moment2 += payloadTap * payloadTap;
         }
@@ -195,51 +178,39 @@ float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoi
             yccMoment2 += yccTap * yccTap;
         }
     }
+
+    float3 result = payload;
     if (clampMode >= 2)
     {
-        // YCoCg variance mode (the stochastic-SSR/GI TAA lineage): the same
-        // guarded moments box in YCoCg. The chroma channels carry almost no
-        // neighborhood variance on a stable surface, so their gamma * sigma
-        // box is far tighter than an RGB channel box would be - a stale
-        // colored payload cannot survive it - while the luma channel keeps
-        // the same statistical range the RGB box gave it (the luma signal
-        // is where legitimate payload change lives, so over-clamping it
-        // would soften real convergence). The payload converts, clamps and
-        // converts back; the round trip is exact in float.
         float3 muY = yccMoment1 * (1.0 / 9.0);
         float3 sigmaY = sqrt(max(yccMoment2 * (1.0 / 9.0) - muY * muY, 0.0));
         float3 relaxY = EFX_RT_TEMPORAL_MOMENT_RELAX * abs(muY);
         float3 yccPayload = EFX_RT_RGBtoYCoCg(payload);
         yccPayload = clamp(yccPayload, muY - (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigmaY + relaxY),
                                        muY + (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigmaY + relaxY));
-        return EFX_RT_YCoCgtoRGB(yccPayload);
-    }
-    float3 clampLo, clampHi;
-    if (clampMode == 1)
-    {
-        // Variance-moments mode (the variance-moments GI lineage): the box becomes
-        // mean -/+ gamma * sigma, relaxed by a scale-free fraction of the
-        // mean. A one-tap firefly inflates the min/max box by its full
-        // delta but moves the moments box only by delta/9 * gamma, so a
-        // single hot estimate can no longer legitimize its own history
-        // spike. sqrt of the clamped moment residual guards the
-        // floating-point negative (the same guard the depth-damped RT lineage and the adaptive-thickness reference use).
-        float3 mu = moment1 * (1.0 / 9.0);
-        float3 sigma = sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0));
-        float3 relax = EFX_RT_TEMPORAL_MOMENT_RELAX * abs(mu);
-        clampLo = mu - (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax);
-        clampHi = mu + (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax);
+        result = EFX_RT_YCoCgtoRGB(yccPayload);
     }
     else
     {
-        // Padded-range mode (the default): the classic [min, max] box
-        // widened by 25% of the range per side - the behavior every
-        // baseline was recorded with.
-        float3 clampPad = (nmax - nmin) * EFX_RT_TEMPORAL_CLAMP_PAD;
-        clampLo = nmin - clampPad;
-        clampHi = nmax + clampPad;
+        float3 clampLo = 0.0.xxx;
+        float3 clampHi = 0.0.xxx;
+        if (clampMode == 1)
+        {
+            float3 mu = moment1 * (1.0 / 9.0);
+            float3 sigma = sqrt(max(moment2 * (1.0 / 9.0) - mu * mu, 0.0));
+            float3 relax = EFX_RT_TEMPORAL_MOMENT_RELAX * abs(mu);
+            clampLo = mu - (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax);
+            clampHi = mu + (EFX_RT_TEMPORAL_MOMENT_GAMMA * sigma + relax);
+        }
+        else
+        {
+            float3 clampPad = (nmax - nmin) * EFX_RT_TEMPORAL_CLAMP_PAD;
+            clampLo = nmin - clampPad;
+            clampHi = nmax + clampPad;
+        }
+        result = clamp(payload, clampLo, clampHi);
     }
-    return clamp(payload, clampLo, clampHi);
+    return result;
 }
 
 // ===========================================================================
@@ -348,112 +319,111 @@ float4 EFX_RT_TemporalHistory(float2 uv, float receiverDepth,
                               float motionDecayGain,
                               float historySharpening)
 {
-    float4 result = float4(0.0, 0.0, 0.0, 0.0);
-    if (frameCount <= 0)
-        return result;
-    if (!EFX_Motion_IsValid(motion))
-        return result;
-    if (confidenceThreshold >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThreshold)
-        return result;
-    float2 previousUV = EFX_Motion_PreviousUV(uv, motion);
+    float4 result = 0.0.xxxx;
+    bool historyValid = frameCount > 0.0 && EFX_Motion_IsValid(motion)
+        && (confidenceThreshold < 0.0 || EFX_Motion_Confidence(motion) >= confidenceThreshold);
+
+    float2 previousUV = 0.0.xx;
     float2 halfTexel = ReShade::PixelSize * 0.5;
-    if (previousUV.x < halfTexel.x || previousUV.y < halfTexel.y ||
-        previousUV.x > 1.0 - halfTexel.x || previousUV.y > 1.0 - halfTexel.y)
-        return result;
-    // Depth-rejected bilinear resample around the reprojected location.
-    // The four taps sit on exact texel centers, so the point fetches return
-    // the texels themselves and the manual weights reproduce bilinear
-    // filtering with per-tap rejection.
-    float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
-    float2 texelUV = previousUV * frameSize - 0.5;
-    float2 lowerTexel = (floor(texelUV) + 0.5) / frameSize;
-    float2 fracPart = frac(texelUV);
-    float2 texelStep = ReShade::PixelSize;
-    float2 uv00 = EFX_ClampUV(lowerTexel);
-    float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
-    float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
-    float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
-    float4 c00 = tex2Dlod(historyPoint, float4(uv00, 0.0, 0.0));
-    float4 c10 = tex2Dlod(historyPoint, float4(uv10, 0.0, 0.0));
-    float4 c01 = tex2Dlod(historyPoint, float4(uv01, 0.0, 0.0));
-    float4 c11 = tex2Dlod(historyPoint, float4(uv11, 0.0, 0.0));
-    // History freshness: every texel of the store carries the frame tag of
-    // the frame that wrote it, so one tap's tag validates the whole store.
-    // RGBA16F layouts carry the tag in alpha; the RG16F AO layout carries it
-    // in green (its alpha is the sampler's constant 1.0 fill).
-    float expectedTag = EFX_FrameTag(EFX_PreviousFrameIndex((int)frameCount));
-    if (abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25)
-        return result;
-    // Per-tap depth agreement with the receiving surface (relative form, so
-    // the rejection is scale-invariant across the depth range).
-    float depthScale = max(receiverDepth, 1.0e-3);
-    float4 tapDepths = float4(EFX_SampleDepth(uv00), EFX_SampleDepth(uv10),
-                              EFX_SampleDepth(uv01), EFX_SampleDepth(uv11));
-    float4 weights = float4((1.0 - fracPart.x) * (1.0 - fracPart.y),
-                            fracPart.x * (1.0 - fracPart.y),
-                            (1.0 - fracPart.x) * fracPart.y,
-                            fracPart.x * fracPart.y)
-        * exp2(-abs(tapDepths - receiverDepth) / depthScale * EFX_RT_TEMPORAL_DEPTH_REJECTION);
-    float weightSum = dot(weights, 1.0);
-    // Negated comparison: `(weightSum < min)` is false for a NaN sum and
-    // would let NaN history weights flow into the feedback path; the
-    // `!(x >= min)` form rejects NaN as well (SM3-safe, no intrinsic).
-    if (!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT))
-        return result;
-    float3 history = (c00.rgb * weights.x + c10.rgb * weights.y
-                    + c01.rgb * weights.z + c11.rgb * weights.w) / max(weightSum, EFX_EPSILON);
-    // History data-valid flooring (the stochastic lineage):
-    // guard against the degenerate zero-history case (numerical error, empty
-    // store) so the caller's lerp never blends toward exactly zero. The
-    // EFX_EPSILON floor is below any visible banding threshold and is a no-op
-    // on any stable-history pixel (stable history is always >> EFX_EPSILON).
-    // ONLY the unit-interval payload layout (ambient occlusion's [0,1]
-    // occlusion) applies it: SSGI's extended-range radiance has legitimate
-    // values above 1.0 that the floor would clamp away (bright indirect
-    // bounce would flatten toward black history).
-    if (unitIntervalPayload)
-        history = max(history, EFX_EPSILON.xxx);
-    // Apply a zero-extra-fetch Laplacian sharpening term to the validated
-    // four-tap history. This is a sharpening approximation, not a Catmull-Rom
-    // reconstruction; the four corner samples are already available.
-    const float sharpening = saturate(historySharpening);
-    if (sharpening > 0.0)
+    if (historyValid)
     {
-        float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
-        // The unit-interval layout keeps its saturate so the Laplacian
-        // overshoot can never leave the [0,1] occlusion domain; the
-        // radiance/contrast layouts keep their documented extended/signed
-        // domains (their own documented clamps govern, not this stage).
-        history = unitIntervalPayload
-            ? saturate(history + sharpening * (history - cornerAvg))
-            : history + sharpening * (history - cornerAvg);
+        previousUV = EFX_Motion_PreviousUV(uv, motion);
+        historyValid = previousUV.x >= halfTexel.x && previousUV.y >= halfTexel.y
+            && previousUV.x <= 1.0 - halfTexel.x && previousUV.y <= 1.0 - halfTexel.y;
     }
-    // History Weight bounds temporal feedback. Accepted resample support,
-    // payload divergence and reprojection distance can only reduce that
-    // ceiling:
-    //   - support accounts for depth-consistent history taps;
-    //   - divergence reduces feedback when the current payload changes;
-    //   - motion decay attenuates long reprojections that are prone to smear.
-    // With both optional gains at zero, feedback is exactly
-    // HistoryWeight * saturate(weightSum).
-    float feedback = historyWeight * saturate(weightSum);
-    if (adaptGain > 0.0)
+
+    // Keep the history texture reads behind the original validity gates. The
+    // staged predicate retains the no-fetch behavior for expired, invalid,
+    // low-confidence and out-of-frame reprojections.
+    float4 c00 = 0.0.xxxx;
+    float4 c10 = 0.0.xxxx;
+    float4 c01 = 0.0.xxxx;
+    float4 c11 = 0.0.xxxx;
+    float2 fracPart = 0.0.xx;
+    if (historyValid)
     {
-        float divergence = tagInGreen
-            ? abs(history.r - currentPayload.r)
-            : max(abs(history.r - currentPayload.r),
-                  max(abs(history.g - currentPayload.g), abs(history.b - currentPayload.b)));
-        feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0,
-                         saturate(1.0 - divergence * EFX_RT_TEMPORAL_ADAPT_GAIN * adaptGain));
+        float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+        float2 texelUV = previousUV * frameSize - 0.5;
+        float2 lowerTexel = (floor(texelUV) + 0.5) / frameSize;
+        fracPart = frac(texelUV);
+        float2 texelStep = ReShade::PixelSize;
+        float2 uv00 = EFX_ClampUV(lowerTexel);
+        float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+        float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+        float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
+        c00 = tex2Dlod(historyPoint, float4(uv00, 0.0, 0.0));
+        c10 = tex2Dlod(historyPoint, float4(uv10, 0.0, 0.0));
+        c01 = tex2Dlod(historyPoint, float4(uv01, 0.0, 0.0));
+        c11 = tex2Dlod(historyPoint, float4(uv11, 0.0, 0.0));
+
+        // One tag validates the store because every history texel is written
+        // with the same frame tag. AO stores it in green; RGBA16F stores alpha.
+        float expectedTag = EFX_FrameTag(EFX_PreviousFrameIndex((int)frameCount));
+        historyValid = abs((tagInGreen ? c00.g : c00.a) - expectedTag) < 0.25;
     }
-    if (motionDecayGain > 0.0)
+
+    float4 weights = 0.0.xxxx;
+    float weightSum = 0.0;
+    float2 uv00Depth = 0.0.xx;
+    float2 uv10Depth = 0.0.xx;
+    float2 uv01Depth = 0.0.xx;
+    float2 uv11Depth = 0.0.xx;
+    if (historyValid)
     {
-        // Reprojection distance in pixels: the canonical PreviousUV delta
-        // convention (uv + motion.rg) scaled by the frame size. The scaling
-        // rides INSIDE the length so the result stays a scalar (an implicit
-        // vector truncation would feed the scalar feedback).
-        float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
-        feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;
+        float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+        float2 texelUV = previousUV * frameSize - 0.5;
+        float2 lowerTexel = (floor(texelUV) + 0.5) / frameSize;
+        float2 texelStep = ReShade::PixelSize;
+        uv00Depth = EFX_ClampUV(lowerTexel);
+        uv10Depth = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+        uv01Depth = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+        uv11Depth = EFX_ClampUV(lowerTexel + texelStep);
+        float depthScale = max(receiverDepth, 1.0e-3);
+        float4 tapDepths = float4(EFX_SampleDepth(uv00Depth), EFX_SampleDepth(uv10Depth),
+                                  EFX_SampleDepth(uv01Depth), EFX_SampleDepth(uv11Depth));
+        weights = float4((1.0 - fracPart.x) * (1.0 - fracPart.y),
+                         fracPart.x * (1.0 - fracPart.y),
+                         (1.0 - fracPart.x) * fracPart.y,
+                         fracPart.x * fracPart.y)
+            * exp2(-abs(tapDepths - receiverDepth) / depthScale * EFX_RT_TEMPORAL_DEPTH_REJECTION);
+        weightSum = dot(weights, 1.0);
+        // This positive form also rejects NaN support, as did the original
+        // negated comparison, and prevents invalid feedback from propagating.
+        historyValid = weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT;
     }
-    return float4(history, saturate(feedback));
+
+    if (historyValid)
+    {
+        float3 history = (c00.rgb * weights.x + c10.rgb * weights.y
+                        + c01.rgb * weights.z + c11.rgb * weights.w) / max(weightSum, EFX_EPSILON);
+        if (unitIntervalPayload)
+            history = max(history, EFX_EPSILON.xxx);
+
+        const float sharpening = saturate(historySharpening);
+        if (sharpening > 0.0)
+        {
+            float3 cornerAvg = (c00.rgb + c10.rgb + c01.rgb + c11.rgb) * 0.25;
+            history = unitIntervalPayload
+                ? saturate(history + sharpening * (history - cornerAvg))
+                : history + sharpening * (history - cornerAvg);
+        }
+
+        float feedback = historyWeight * saturate(weightSum);
+        if (adaptGain > 0.0)
+        {
+            float divergence = tagInGreen
+                ? abs(history.r - currentPayload.r)
+                : max(abs(history.r - currentPayload.r),
+                      max(abs(history.g - currentPayload.g), abs(history.b - currentPayload.b)));
+            feedback *= lerp(EFX_RT_TEMPORAL_ADAPT_DROP, 1.0,
+                             saturate(1.0 - divergence * EFX_RT_TEMPORAL_ADAPT_GAIN * adaptGain));
+        }
+        if (motionDecayGain > 0.0)
+        {
+            float motionPixels = length(motion.rg * float2(BUFFER_WIDTH, BUFFER_HEIGHT));
+            feedback *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS) * motionDecayGain;
+        }
+        result = float4(history, saturate(feedback));
+    }
+    return result;
 }
