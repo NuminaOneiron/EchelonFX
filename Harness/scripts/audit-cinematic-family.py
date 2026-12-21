@@ -794,19 +794,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Depth of Field Implementation must map Fast Defocus, separated layers, Soft CoC, Polygonal, Anamorphic and Physical Bokeh to their distinct depth/aperture paths",
             )
         elif name == "VolumetricFog":
-            jitter_control = uniforms.get("EFX_Fog_ScatterBlueNoise")
             check(
-                jitter_control is not None
-                and "uniform bool EFX_Fog_ScatterBlueNoise" in code
-                and metadata_string(jitter_control[0], "ui_category") == "Volumetric Fog"
-                and metadata_string(jitter_control[0], "ui_label") == "Blue-Noise Scatter Rotation"
-                and jitter_control[1] == "false"
+                "EFX_Fog_ScatterBlueNoise" not in uniforms
+                and "Blue-Noise Scatter Rotation" not in code
                 and "const float2 scatterPixel = floor(uv / ReShade::PixelSize);" in code
-                and "float spiralNoise = EFX_Deband_Hash12(scatterPixel);" in code
-                and renderer_specialized_branch(code, "EFX_Fog_ScatterBlueNoise")
-                and "spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);" in code
+                and "const float spiralNoise = EFX_Deband_Hash12(scatterPixel);" in code
+                and "EFX_RT_JitterEx(scatterPixel, false, 1)" not in code
                 and "const float spiralPhase = spiralNoise * 6.2831853;" in code,
-                "Volumetric Fog blue-noise scatter rotation must be opt-in, frame-stable and preserve the legacy hash path when disabled",
+                "Volumetric Fog must use the deterministic hash scatter phase without a Blue-Noise Scatter Rotation control or branch",
             )
             implementation_positions = [
                 code.find("if (EFX_Fog_Implementation == 1)"),
@@ -839,8 +834,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             fog_contrast_controls = (
                 ("EFX_Fog_LightingCurve", "Lighting Response Curve", "int", None, None, "0"),
                 ("EFX_Fog_ContrastPivotOffset", "Contrast Pivot Offset", "float", -0.25, 0.25, "0.0"),
-                ("EFX_Fog_ShadowToe", "Shadow Toe", "float", 0.0, 1.0, "0.0"),
-                ("EFX_Fog_HighlightShoulder", "Highlight Shoulder", "float", 0.0, 1.0, "0.0"),
             )
             for uniform_name, label, kind, minimum, maximum, default in fog_contrast_controls:
                 declaration = uniforms.get(uniform_name)
@@ -853,7 +846,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 )
                 if uniform_name.endswith("LightingCurve"):
                     valid = valid and selector_items(metadata) == [
-                        "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                        "Direct Contrast", "Smooth S-Curve", "Rational S-Curve"
                     ]
                 else:
                     valid = (
@@ -866,23 +859,18 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_VCore_LightResponseAdvanced(" in code
                 and "EFX_Fog_LightingCurve" in code
                 and "EFX_Fog_ContrastPivotOffset" in code
-                and "EFX_Fog_ShadowToe" in code
-                and "EFX_Fog_HighlightShoulder" in code,
+                and "EFX_Fog_ShadowToe" not in code
+                and "EFX_Fog_HighlightShoulder" not in code,
                 "Volumetric Fog must route its lighting response through the shared advanced contrast operator",
             )
         elif name == "VolumetricDust":
-            jitter_control = uniforms.get("EFX_Dust_MarchBlueNoise")
             check(
-                jitter_control is not None
-                and "uniform bool EFX_Dust_MarchBlueNoise" in code
-                and metadata_string(jitter_control[0], "ui_category") == "Volumetric Dust"
-                and metadata_string(jitter_control[0], "ui_label") == "Blue-Noise March Jitter"
-                and jitter_control[1] == "false"
+                "EFX_Dust_MarchBlueNoise" not in uniforms
+                and "Blue-Noise March Jitter" not in code
                 and "const float2 marchPixel = floor(uv / ReShade::PixelSize);" in code
-                and "float marchJitter = EFX_Deband_Hash12(marchPixel);" in code
-                and renderer_specialized_branch(code, "EFX_Dust_MarchBlueNoise")
-                and "marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);" in code,
-                "Volumetric Dust blue-noise march jitter must be opt-in, frame-stable and preserve the legacy hash path when disabled",
+                and "const float marchJitter = EFX_Deband_Hash12(marchPixel);" in code
+                and "EFX_RT_JitterEx(marchPixel, false, 1)" not in code,
+                "Volumetric Dust must use its deterministic hash march offset without a Blue-Noise March Jitter control or branch",
             )
             haze_start = code.find("bool enableHaze = false;")
             strength_start = code.find("const float hazeStrength", haze_start)
@@ -918,8 +906,6 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 controls = (
                     ("LightingCurve", "Lighting Response Curve", "int", None, None, "0"),
                     ("ContrastPivotOffset", "Contrast Pivot Offset", "float", -0.25, 0.25, "0.0"),
-                    ("ShadowToe", "Shadow Toe", "float", 0.0, 1.0, "0.0"),
-                    ("HighlightShoulder", "Highlight Shoulder", "float", 0.0, 1.0, "0.0"),
                 )
                 for suffix, label, kind, minimum, maximum, default in controls:
                     uniform_name = prefix + suffix
@@ -933,7 +919,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     )
                     if suffix == "LightingCurve":
                         valid = valid and selector_items(metadata) == [
-                            "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                            "Direct Contrast", "Smooth S-Curve", "Rational S-Curve"
                         ]
                     else:
                         valid = (
@@ -964,6 +950,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 code.count("EFX_VCore_LightResponseAdvanced(") == 2
                 and "EFX_Dust_Haze_LightingCurve" in code
                 and "EFX_Dust_Mote_LightingCurve" in code
+                and "EFX_Dust_Haze_ShadowToe" not in code
+                and "EFX_Dust_Haze_HighlightShoulder" not in code
+                and "EFX_Dust_Mote_ShadowToe" not in code
+                and "EFX_Dust_Mote_HighlightShoulder" not in code
                 and "hazeBrightGate = EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" in code
                 and "legacy" in metadata_string(uniforms["EFX_Dust_Haze_LightingContrast"][0], "ui_tooltip").lower(),
                 "Volumetric Dust must use advanced contrast for Haze/Mote radiance while retaining and documenting the legacy Haze density modulation",
