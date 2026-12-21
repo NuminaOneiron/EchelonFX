@@ -94,10 +94,14 @@ float3 EFX_RT_OctDecode(float2 o)
 // (2,2) no-data sentinel independently before using a per-pixel direction.
 bool EFX_RT_AOBusFresh(float frameCount)
 {
-    if (frameCount <= 0.0) return false;
-    float tag = tex2Dlod(EFX_RT_AOHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).g;
-    float expect = EFX_FrameTag((int)frameCount);
-    return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
+    bool fresh = false;
+    if (frameCount > 0.0)
+    {
+        float tag = tex2Dlod(EFX_RT_AOHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).g;
+        float expect = EFX_FrameTag((int)frameCount);
+        fresh = abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
+    }
+    return fresh;
 }
 
 float3 EFX_RT_BentNormalSample(float2 uv, out bool valid)
