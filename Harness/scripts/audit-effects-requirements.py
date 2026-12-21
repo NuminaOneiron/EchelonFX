@@ -32,6 +32,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays",
             "Temporal Hi-Z Visibility Rays",
         ],
+        "stable_mappings": {
+            "RTImplementation": [0, 1, 3, 4, 5, 2, 6],
+        },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
     },
     "SSGI": {
@@ -53,6 +56,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
             "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
         ],
+        "stable_mappings": {
+            "Implementation": [2, 3, 0, 1, 4, 5],
+        },
         "rt": None,
         "overrides": ["Blend", "Grain", "Depth", "AS", "Motion", "DD"],
     },
@@ -92,6 +98,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric",
             "Volumetric Path Tracing",
         ],
+        "stable_mappings": {
+            "RTImplementation": [0, 1, 2, 4, 3],
+        },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
     },
     "Dust": {
@@ -104,6 +113,9 @@ EFFECTS: dict[str, dict[str, Any]] = {
             "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric",
             "Volumetric Path Tracing",
         ],
+        "stable_mappings": {
+            "RTImplementation": [0, 1, 2, 4, 3],
+        },
         "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
     },
 }
@@ -389,6 +401,97 @@ def check_selector(
         errors.append(f"{path}: {selector} is declared but not consumed by shader logic")
 
 
+def parse_stable_mapping(source: str, selector: str) -> dict[str, Any] | None:
+    """Read a UI selector's explicit translation to legacy shader IDs.
+
+    Stable adapters preserve ranked UI order while allowing internal
+    implementation IDs to remain compatible with existing shader branches.
+    """
+    function_name = selector + "_Stable"
+    match = re.search(
+        r"\bint\s+" + re.escape(function_name) + r"\s*\(\s*\)\s*\{",
+        source,
+    )
+    if match is None:
+        return None
+
+    open_brace = source.find("{", match.start(), match.end())
+    depth = 0
+    quoted = False
+    escaped = False
+    close_brace = -1
+    for index in range(open_brace, len(source)):
+        char = source[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                close_brace = index
+                break
+    if close_brace < 0:
+        return None
+
+    body = source[open_brace + 1:close_brace]
+    pairs = [
+        (int(selected), int(internal))
+        for selected, internal in re.findall(
+            r"\bcase\s+(\d+)\s*:\s*return\s+(\d+)\s*;", body
+        )
+    ]
+    macro = re.search(
+        r"(?m)^\s*#\s*define\s+" + re.escape(selector)
+        + r"\s+" + re.escape(function_name) + r"\s*\(\s*\)\s*$",
+        source,
+    )
+    return {
+        "pairs": pairs,
+        "selects_ui_value": re.search(
+            r"\bconst\s+int\s+selected\s*=\s*"
+            + re.escape(selector) + r"\s*;",
+            body,
+        ) is not None,
+        "has_safe_fallback": re.search(
+            r"\bdefault\s*:\s*return\s+selected\s*;", body
+        ) is not None,
+        "macro_routes_selector": macro is not None,
+    }
+
+
+def check_stable_mapping(
+    path: str,
+    source: str,
+    selector: str,
+    expected: list[int],
+    errors: list[str],
+) -> None:
+    mapping = parse_stable_mapping(source, selector)
+    if mapping is None:
+        errors.append(f"{path}: missing {selector}_Stable compatibility adapter")
+        return
+    expected_pairs = list(enumerate(expected))
+    if mapping["pairs"] != expected_pairs:
+        errors.append(
+            f"{path}: {selector}_Stable mapping mismatch; "
+            f"expected {expected_pairs!r}, got {mapping['pairs']!r}"
+        )
+    if not mapping["selects_ui_value"]:
+        errors.append(f"{path}: {selector}_Stable must translate the selected UI value")
+    if not mapping["has_safe_fallback"]:
+        errors.append(f"{path}: {selector}_Stable must safely pass through unknown stored values")
+    if not mapping["macro_routes_selector"]:
+        errors.append(f"{path}: {selector} is not routed through {selector}_Stable")
+
+
 def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str]) -> tuple[int, int]:
     rel = spec["path"]
     file_path = root / rel
@@ -414,6 +517,10 @@ def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str])
 
     check_selector(rel, clean, uniforms, prefix + "_Implementation", spec["implementation"], errors)
     check_selector(rel, clean, uniforms, prefix + "_RTImplementation", spec["rt"], errors)
+    for suffix, expected_mapping in spec.get("stable_mappings", {}).items():
+        check_stable_mapping(
+            rel, clean, prefix + "_" + suffix, expected_mapping, errors
+        )
 
     expected_override_names = {prefix + "_Override" + suffix for suffix in spec["overrides"]}
     actual_override_names = {
@@ -625,6 +732,26 @@ uniform int FX_Quality <
     assert extract_calls("f(a, g(b, c), d);", "f") == [["a", "g(b, c)", "d"]]
     assert parse_default_number("0.0") == 0.0
     assert decode_fx_string(r"Film\nGrain\0") == "Film\nGrain\0"
+
+    stable_fixture = """
+int FX_Implementation_Stable()
+{
+    const int selected = FX_Implementation;
+    switch (selected)
+    {
+        case 0: return 1;
+        case 1: return 0;
+        default: return selected;
+    }
+}
+#define FX_Implementation FX_Implementation_Stable()
+"""
+    mapping = parse_stable_mapping(stable_fixture, "FX_Implementation")
+    assert mapping is not None
+    assert mapping["pairs"] == [(0, 1), (1, 0)]
+    assert mapping["selects_ui_value"]
+    assert mapping["has_safe_fallback"]
+    assert mapping["macro_routes_selector"]
     return 0
 
 
@@ -639,7 +766,7 @@ def main() -> int:
         except Exception as exc:
             print(f"SELF-TEST FAIL: {exc}", file=sys.stderr)
             return 1
-        print("Self-test passed (8 assertions).")
+        print("Self-test passed (13 assertions).")
         return 0
 
     root = (args.root or Path(__file__).resolve().parents[2]).resolve()
@@ -667,7 +794,7 @@ def main() -> int:
     print(
         f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
         f"{len(closure_paths)} unique include/dependency files; "
-        "Implementation/Quality order, local overrides, regional scoping and Virtual Lights shafts verified."
+        "Implementation/Quality order and legacy-ID maps, local overrides, regional scoping and Virtual Lights shafts verified."
     )
     return 0
 

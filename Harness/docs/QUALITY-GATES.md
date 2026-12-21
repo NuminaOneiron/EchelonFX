@@ -39,6 +39,8 @@ For EchelonFX, the source validator also pins warning-prone shader contracts: ca
 
 **Fails when:** a combo has fewer than two items, duplicate labels, an out-of-range default, a malformed quality selector, or any generated selector/define combination fails to compile. Skipped only when the pipeline command does not run the lane.
 
+The EchelonFX requirements audit also pins each compatibility adapter that translates a user-facing Implementation order to legacy shader IDs. This catches an index-to-algorithm mismatch that compile permutations cannot detect: every selector value may compile successfully while dispatching the wrong implementation.
+
 ### `dependencies.resolved` (required)
 
 **Checks:** inside the sandbox, every `#include` resolves to a file and every texture `source` annotation resolves to an image file (search paths mirror ReShade runtime semantics: the effect's own directory first, then recursive search paths; macro-expanded sources are resolved).
