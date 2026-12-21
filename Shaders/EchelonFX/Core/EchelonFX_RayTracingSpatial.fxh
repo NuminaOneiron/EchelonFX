@@ -205,7 +205,7 @@ float3 EFX_Spatial_ScreenCameraOffset(
     float3 result = 0.0.xxx;
     const float2 deltaUV = EFX_Spatial_ScreenCameraOffsetUV(
         motionUV, motionValid, confidence, response);
-    if (response > 0.0 && dot(deltaUV, deltaUV) > 1.0e-16)
+    if (!(response <= 0.0 || dot(deltaUV, deltaUV) <= 1.0e-16))
     {
         const float depth = max(marchDistance, 0.01);
         result = float3(-deltaUV.x * 2.0 * tanH * depth,

@@ -1809,7 +1809,7 @@ float3 EFX_SSR_SampleGGXVNDF(float2 xi, float3 viewDir, float3 normal, float rou
                                         dot(viewDir, bitangent),
                                         dot(viewDir, normal)));
     float3 result = reflect(-viewDir, normal);
-    if (V.z > 1.0e-4)
+    if (!(V.z <= 1.0e-4))
     {
         float alpha = max(roughness * roughness, 1.0e-3);
         float3 Vh = EFX_SafeNormalize(float3(alpha * V.x, alpha * V.y, V.z));
@@ -3028,7 +3028,7 @@ EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 no
 // ===========================================================================
 EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_TraceResult result, float3 rayDir)
 {
-    bool fallbackActive = EFX_SSR_SkyFallback != 0 && result.miss > 0.0 && rayDir.y > 0.0;
+    bool fallbackActive = !(EFX_SSR_SkyFallback == 0 || result.miss <= 0.0 || rayDir.y <= 0.0);
     if (fallbackActive)
     {
         float adaptiveDist = min(s.centerDepth * SSR_ADAPTIVE_SKY_FALLBACK_DEPTH + SSR_ADAPTIVE_SKY_FALLBACK_BASE,
@@ -3044,7 +3044,7 @@ EFX_SSR_TraceResult EFX_SSR_ApplySkyFallback(EFX_SSR_TraceSetup s, EFX_SSR_Trace
             float fresnelFade = fresnelFadeNV * fresnelFadeNV;
             float fallbackMask = smoothstep(0.0, SSR_ADAPTIVE_SKY_FALLBACK_TOP, 1.0 - s.uv.y)
                                * saturate(rayDir.y * SSR_ADAPTIVE_SKY_FALLBACK_UPWARD) * fresnelFade;
-            fallbackActive = fallbackMask > 0.0;
+            fallbackActive = !(fallbackMask <= 0.0);
             if (fallbackActive)
             {
                 float3 fallbackColor = (EFX_SSR_SkyFallback == 2)

@@ -359,7 +359,7 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
     float farBound = max(bandNear, bandFar);
     float width = farBound - nearBound;
     float mask = 0.0;
-    if (width > EFX_EPSILON)
+    if (!(width <= EFX_EPSILON))
     {
         float t = min(max(transition, 1.0e-4), width * 0.5);
         float nearMask = (nearBound <= 0.0) ? 1.0 : smoothstep(nearBound - t, nearBound + t, d);
@@ -564,7 +564,7 @@ float3 EFX_Deband_Filter(float3 center, float2 uv, float2 pixelPos, int tier,
                          float radiusScale, float strength, float thresholdLSB, int resolvedBits)
 {
     float3 result = center;
-    if (strength > 0.0 && thresholdLSB > 0.0)
+    if (!(strength <= 0.0 || thresholdLSB <= 0.0))
     {
         float3 acceptedSum = 0.0.xxx;
         float acceptedWeight = 0.0;
@@ -689,10 +689,10 @@ float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, f
                            float region, float3 fringeDelta)
 {
     float4 result = sourceColor;
-    if (opacity > 0.0)
+    if (!(opacity <= 0.0))
     {
         float r = saturate(region);
-        if (r > 0.0)
+        if (!(r <= 0.0))
         {
             float3 blended = sourceColor.rgb;
             if (blendMode == 0)
