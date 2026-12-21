@@ -6145,7 +6145,7 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_SSGI_FOVSource, EFX_SSGI_FieldOfView" in gi_projection
                   and "EFX_SSGI_FieldOfViewAxis" in gi_projection,
                   f"{eid}: deterministic gather, SSIL normals and ray tracing must share the Framework/Custom camera-projection resolver")
-             check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
+            check("EFX_Motion_Published(EFX_SSGI_FrameCount)" in src
                    and "EFX_RT_TemporalHistory(" in src
                    and "EFX_SSGI_CameraResponse" in src
                    and "positionSpace == 3" in src
