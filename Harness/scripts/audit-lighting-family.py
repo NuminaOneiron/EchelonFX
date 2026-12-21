@@ -893,8 +893,12 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
         f"if ({uniform_prefix}_Strength > 0.0 && "
         f"{uniform_prefix}_Intensity > 0.0) return false;"
     )
-    if fast_active not in helper:
+    fast_pos = helper.find(fast_active)
+    control_read_pos = helper.find("EFX_Kernel_Texel(")
+    if fast_pos < 0:
         issues.append(f"{helper_name}: active contribution must avoid the neutral-path Framework reads")
+    elif control_read_pos < 0 or fast_pos >= control_read_pos:
+        issues.append(f"{helper_name}: active fast return must precede all Framework control-texture reads")
     if "EFX_Kernel_FrameworkActive(" not in helper or "EFX_Kernel_Debug(" not in helper:
         issues.append(f"{helper_name}: diagnostic exemption must resolve the Framework debug override")
     if "return debugMode != 6;" not in helper:
@@ -2625,6 +2629,20 @@ def self_test() -> int:
     )
     expect(bool(neutral_estimator_bypass_issues(broken_neutral_ao, "AO")),
            "AO neutral bypass audit catches a broken bent-normal sentinel")
+
+    broken_neutral_order = neutral_ao_sample.replace(
+        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)\\n"
+        "                return false;\\n",
+        "",
+        1
+    ).replace(
+        "return debugMode != 6;",
+        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\\n"
+        "            return debugMode != 6;",
+        1
+    )
+    expect(bool(neutral_estimator_bypass_issues(broken_neutral_order, "AO")),
+           "AO neutral bypass audit catches Framework reads before the active fast return")
 
     neutral_gi_sample = r"""
         bool EFX_SSGI_EstimatorBypassed() {
