@@ -3805,6 +3805,16 @@ void EFX_SSR_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    // Strength/Intensity zero is a neutral fast path. Keep the dedicated
+    // trace diagnostic (view 6) available even when normal output is disabled.
+    if (debugMode != 6
+        && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        payloadOut = 0.0.xxxx;
+        normalOut = float4(2.0, 2.0, -1.0, -1.0);
+        return;
+    }
     if (debugMode == 6
         || EFX_SSR_ResolveTraceResolution(frameworkActive) != EFX_KERNEL_RESOLUTION_HALF)
     {
@@ -3829,6 +3839,16 @@ void EFX_SSR_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    // Skip the 4x4 depth guide when reflections are neutral; view 6
+    // retains its dedicated trace-diagnostic behavior.
+    if (debugMode != 6
+        && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        payloadOut = 0.0.xxxx;
+        normalOut = float4(2.0, 2.0, -1.0, -1.0);
+        return;
+    }
     if (debugMode == 6
         || EFX_SSR_ResolveTraceResolution(frameworkActive) != EFX_KERNEL_RESOLUTION_QUARTER)
     {
@@ -3854,6 +3874,16 @@ void EFX_SSR_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const float4 fw2 = EFX_Kernel_Texel(2);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, frameworkActive, (int)fw2.a);
+    // A zero reflection contribution cannot affect the composite. Exit before
+    // depth, normal, motion or reduced-grid reconstruction work; view 6 remains
+    // available because its trace diagnostics intentionally bypass this gate.
+    if (debugMode != 6
+        && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+    {
+        payloadOut = 0.0.xxxx;
+        normalOut = float4(2.0, 2.0, -1.0, -1.0);
+        return;
+    }
     const int resolution = (debugMode == 6)
         ? EFX_KERNEL_RESOLUTION_FULL : EFX_SSR_ResolveTraceResolution(frameworkActive);
 

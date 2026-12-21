@@ -881,6 +881,37 @@ def gi_ssil_budget_contract_issues(source: str) -> list[str]:
     return issues
 
 
+def reflections_zero_work_bypass_issues(source: str) -> list[str]:
+    """Require zero-strength/intensity exits before SSR depth-guide and trace work."""
+    issues: list[str] = []
+    specifications = (
+        ("EFX_SSR_EstimateHalfPS", "EFX_SSR_BuildTraceDepthGuideHalf", True),
+        ("EFX_SSR_EstimateQuarterPS", "EFX_SSR_BuildTraceDepthGuideQuarter", True),
+        ("EFX_SSR_EstimatePS", "EFX_SSR_EstimateCore", False),
+    )
+    guard = "if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))"
+    for function_name, work_marker, has_guide in specifications:
+        body = shader_function_body(source, function_name)
+        code = re.sub(r"\s+", " ", body)
+        guard_pos = code.find(guard)
+        if guard_pos < 0:
+            issues.append(f"{function_name}: missing zero-strength/intensity guard with diagnostic-6 exemption")
+            continue
+        block = extract_braced_body(code, guard_pos)
+        if "return;" not in block:
+            issues.append(f"{function_name}: zero-strength/intensity guard must return before estimator work")
+        if "payloadOut = 0.0.xxxx;" not in block:
+            issues.append(f"{function_name}: neutral payload must be published on the bypass")
+        if "normalOut = float4(2.0, 2.0, -1.0, -1.0);" not in block:
+            issues.append(f"{function_name}: invalid hit metadata must be published on the bypass")
+        if has_guide and "guideOut = float4(1.0, 0.0, 0.0, 1.0);" not in block:
+            issues.append(f"{function_name}: neutral depth-guide value must be published on the bypass")
+        work_pos = code.find(work_marker)
+        if work_pos < 0 or guard_pos >= work_pos:
+            issues.append(f"{function_name}: zero-work guard must precede {work_marker}")
+    return issues
+
+
 def run_audit(root: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
     checks = 0
@@ -1237,6 +1268,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   and "EFX_SSR_TraceHiZConservative(setup, noise)" in code
                   and "EFX_SSR_StoreHitHistoryPS" in code and "EFX_SSR_HiZMip5" in code,
                   "Reflections ray tracing, hit metadata and Hi-Z must remain full resolution")
+            zero_work_issues = reflections_zero_work_bypass_issues(source)
+            check(not zero_work_issues,
+                  f"Reflections: zero Strength/Intensity must bypass depth guides and estimator setup outside trace diagnostics: {zero_work_issues!r}")
         if effect_id == "EchelonFX_VirtualLights":
             composite_start = code.find("void EFX_VL_CompositeBody(")
             composite_body = extract_braced_body(code, composite_start) if composite_start >= 0 else ""
@@ -2394,6 +2428,42 @@ def self_test() -> int:
     expect("if (uv.x > 0.5)" in function_body
            and "return 0.0.xxxx;" in function_body,
            "brace-balanced shader function parser")
+
+    ssr_zero_work_sample = r"""
+        void EFX_SSR_EstimateHalfPS() {
+            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0)) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                payloadOut = 0.0.xxxx;
+                normalOut = float4(2.0, 2.0, -1.0, -1.0);
+                return;
+            }
+            guideOut = EFX_SSR_BuildTraceDepthGuideHalf(pos, uv);
+        }
+        void EFX_SSR_EstimateQuarterPS() {
+            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0)) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                payloadOut = 0.0.xxxx;
+                normalOut = float4(2.0, 2.0, -1.0, -1.0);
+                return;
+            }
+            guideOut = EFX_SSR_BuildTraceDepthGuideQuarter(pos, uv);
+        }
+        void EFX_SSR_EstimatePS() {
+            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0)) {
+                payloadOut = 0.0.xxxx;
+                normalOut = float4(2.0, 2.0, -1.0, -1.0);
+                return;
+            }
+            EFX_SSR_EstimateCore(uv, resolution, false, payloadOut, normalOut);
+        }
+    """
+    expect(reflections_zero_work_bypass_issues(ssr_zero_work_sample) == [],
+           "SSR zero Strength/Intensity exits precede all depth-guide and trace work")
+    broken_ssr_zero_work = ssr_zero_work_sample.replace(
+        "EFX_SSR_Intensity <= 0.0", "EFX_SSR_Intensity < 0.0", 1
+    )
+    expect(bool(reflections_zero_work_bypass_issues(broken_ssr_zero_work)),
+           "SSR zero-work audit catches a weakened intensity guard")
     tooltip_sample = r'''
         technique TEST_TOOLTIP <
             ui_tooltip = "First concise line\n" "Second concise line";
