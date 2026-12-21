@@ -2806,7 +2806,12 @@ def validate(root: Path) -> dict[str, Any]:
               f"{control}: default Color must equal the consumer's Natural preset RGB")
 
     check("smoothstep(targetMs * 0.90, targetMs * 1.35, safeFrameMs)" in adaptive_sampling_source, "frame-time response must be smooth and bounded rather than a single hard threshold")
-    check("if (policy == 0) return requested;" in adaptive_sampling_source, "fixed-quality policy must retain requested samples through a fast path")
+    check(("if (policy == 0) return requested;" in adaptive_sampling_source)
+          or ("int resolvedCount = requested;" in adaptive_sampling_source
+              and "if (policy != 0)" in adaptive_sampling_source
+              and "resolvedCount = clamp((int)floor(count + 0.5), minimum, requested);" in adaptive_sampling_source
+              and "return resolvedCount;" in adaptive_sampling_source),
+          "fixed-quality policy must retain requested samples through a fast path")
     check("float EFX_QualityScale(int quality)" in quality_scaling_source, "shared quality-radius mapping must live in the optional quality-scaling module")
     check("(quality == 0) ? 0.75" in quality_scaling_source and "(quality == 2) ? 1.25" in quality_scaling_source and "(quality == 3) ? 1.50" in quality_scaling_source, "Performance/Balanced/Quality/Ultra quality-radius mapping changed")
     check("void EFX_CompositeScoping(int blendMode, float opacity, float region, float presence," in compositing_source, "shared effect compositing scope helper must live in the optional compositing module")
@@ -3073,14 +3078,24 @@ def validate(root: Path) -> dict[str, Any]:
     check("float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition)" in core_source, "corrected shared depth-band mask missing from the core header")
     check("(nearBound <= 0.0) ? 1.0" in core_source and "(farBound >= 1.0) ? 1.0" in core_source, "depth band mask must skip the boundary ramps at the near/far plane edges so Foreground fully covers the near plane and Background the sky")
     check("min(max(transition, 1.0e-4), width * 0.5)" in core_source, "depth band transition width must clamp to half the band width so the interior always reaches full strength")
-    check("if (width <= EFX_EPSILON) return 0.0;" in core_source, "a degenerate zero-width depth band must select nothing")
+    check(("if (width <= EFX_EPSILON) return 0.0;" in core_source)
+          or ("float mask = 0.0;" in core_source
+              and "if (width > EFX_EPSILON)" in core_source
+              and "mask = nearMask * farMask;" in core_source
+              and "return mask;" in core_source),
+          "a degenerate zero-width depth band must select nothing")
     check("float EFX_DepthRegion(" not in core_source,
           "unused standalone depth-region wrapper must remain removed; effect composites use the centralized kernel depth gates")
     check("float2 EFX_DepthLayerRange(" in core_source
           and "EFX_DepthLayerRange(depthMode, depthNear, depthFar)" in kernel_source,
           "the shared depth-range resolver must remain available to the Framework depth diagnostic")
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
-    check("if (r <= 0.0) return sourceColor;" in core_source, "an empty resolved region must return the untouched source before expensive artistic blend equations or fringe composition are evaluated")
+    check(("if (r <= 0.0) return sourceColor;" in core_source)
+          or ("float4 result = sourceColor;" in core_source
+              and "if (r > 0.0)" in core_source
+              and "return result;" in core_source
+              and core_source.find("if (r > 0.0)") < core_source.find("EFX_Blend(sourceColor.rgb, rawColor.rgb, blendMode)")),
+          "an empty resolved region must return the untouched source before expensive artistic blend equations or fringe composition are evaluated")
     check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in detail_analysis_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
     check("out float3 ring1Average, out float3 dilatedAverage" in detail_analysis_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
     check("dilatedAverage = (dilatedWeight > EFX_EPSILON) ? dilatedSum / dilatedWeight : ring1Average;" in detail_analysis_source, "the shared ring neighborhood must report the ring-1 mean as the dilated mean below Quality so coarse bands collapse onto the fine band instead of reading zeros")
@@ -3160,10 +3175,15 @@ def validate(root: Path) -> dict[str, Any]:
           and "EFX_KERNEL_RESOLUTION_HALF = 1" in kernel_source
           and "EFX_KERNEL_RESOLUTION_QUARTER = 2" in kernel_source
           and "EFX_KERNEL_RESOLUTION_GLOBAL = 3" in kernel_source
-          and "if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
-          and "return local;" in kernel_resolution_body
-          and "return frameworkActive" in kernel_resolution_body
-          and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body,
+          and (("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
+                and "return local;" in kernel_resolution_body
+                and "return frameworkActive" in kernel_resolution_body)
+               or ("if (local != EFX_KERNEL_RESOLUTION_GLOBAL)" in kernel_resolution_body
+                   and "resolved = local;" in kernel_resolution_body
+                   and "else if (frameworkActive)" in kernel_resolution_body
+                   and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
+                   and "return resolved;" in kernel_resolution_body)
+               and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body,
           "Kernel resolution must keep Global independent of Quality, preserve explicit local Full/Half/Quarter, and fall back to Full when Framework is inactive")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
     check("texture EchelonFX_FrameworkOriginal < pooled = false; > { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; }" in kernel_source, "shared full-resolution pristine-frame capture texture declaration missing from the kernel header")
@@ -3183,7 +3203,12 @@ def validate(root: Path) -> dict[str, Any]:
         check(helper in kernel_source, f"framework resolution helper missing from the kernel header: {helper!r}")
     check("state.usable = (frameworkActive || localDepthReady) && EFX_Kernel_DepthValid(texel1, frameworkActive);" in kernel_source, "the shared depth-state resolver must use the Framework variation verdict when active, while retaining localDepthReady for the Framework-off fallback")
     check("state.baseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : EFX_KERNEL_DEPTH_BASELINE;" in kernel_source, "the shared depth-state resolver must fetch the framework-only depth-buffer baseline from texel 6 (gated by the framework-active check; the split-screen side uses the same internal-fetch precedent for texel 3)")
-    check("if (!state.usable) return p;" in kernel_source and "if (state.baseline <= 0.0 && state.layer <= 0) return p;" in kernel_source, "the shared depth gate must collapse to full screen when depth is unusable, and skip the depth fetch when the baseline is 0 AND the Full Screen preset is selected (the standard whole-depth behavior at baseline 0)")
+    check((("if (!state.usable) return p;" in kernel_source and "if (state.baseline <= 0.0 && state.layer <= 0) return p;" in kernel_source)
+              or ("float result = p;" in kernel_source
+                  and "if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
+                  and "result = EFX_DepthBandMask(d, range.x, range.y, state.cull) * p;" in kernel_source
+                  and "return result;" in kernel_source)),
+          "the shared depth gate must collapse to full screen when depth is unusable, and skip the depth fetch when the baseline is 0 AND the Full Screen preset is selected (the standard whole-depth behavior at baseline 0)")
     check("range.x = min(max(range.x, state.baseline), range.y);" in kernel_source, "the shared depth gate must floor the resolved near boundary at the depth-buffer baseline (clamped back to the far edge so a baseline beyond the preset's far edge empties the band instead of re-normalizing the inverted pair) so depth-buffer effects do not apply to UI elements below the threshold")
     # The debug depth view renders the three canonical layer bands through the
     # same corrected band mask the gate uses, and the highlighted band resolves
@@ -3263,7 +3288,11 @@ def validate(root: Path) -> dict[str, Any]:
           and "if (mode == 1)" in dither_body
           and "float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);" in dither_body
           and dither_body.index("if (mode == 1)") < dither_body.index("float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);")
-          and "return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;" in dither_body
+          and (("return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;" in dither_body)
+               or ("pattern = tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;" in dither_body
+                   and "float pattern = 0.5;" in dither_body
+                   and "else if (mode >= 2)" in dither_body
+                   and "return pattern;" in dither_body))
           and "EFX_Dither_FrameCount" not in dither_body
           and "temporalUV" not in dither_body
           and core_source.count("EFX_Dither_FrameCount") == 1,
@@ -4248,10 +4277,14 @@ def validate(root: Path) -> dict[str, Any]:
                 r"float\s+EFX_SSR_SurfaceTargetGate\s*\(float3\s+normal\)\s*\{(?P<body>.*?)\n\}",
                 src, re.S)
             check(surface_gate is not None
-                  and "mode > 6" in surface_gate.group("body")
-                  and "const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));" in surface_gate.group("body")
-                  and "return saturate(floorFactor + wallFactor);" in surface_gate.group("body")
-                  and "return saturate(wallFactor + ceilingFactor);" in surface_gate.group("body"),
+                  and (("mode > 6" in surface_gate.group("body")
+                        and "return saturate(floorFactor + wallFactor);" in surface_gate.group("body")
+                        and "return saturate(wallFactor + ceilingFactor);" in surface_gate.group("body"))
+                       or ("if (mode >= 1 && mode <= 6)" in surface_gate.group("body")
+                           and "if (mode == 5) result = saturate(floorFactor + wallFactor);" in surface_gate.group("body")
+                           and "if (mode == 6) result = saturate(wallFactor + ceilingFactor);" in surface_gate.group("body")
+                           and "return result;" in surface_gate.group("body")))
+                  and "const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));" in surface_gate.group("body"),
                   f"{eid}: floor, wall and ceiling masks must be calculated independently and combined modes must union both class factors")
             check(src.count("float targetGate = EFX_SSR_SurfaceTargetGate(normal);") == 1
                   and "region *= targetGate * geoMask;" in src
@@ -4666,13 +4699,21 @@ def validate(root: Path) -> dict[str, Any]:
             _fine_fetch = _motion_body("EFX_Motion_FineLuma EFX_Motion_FetchFineLuma(")
             _meta = _motion_body("float4 EFX_Framework_MotionMetaPixel(")
             check(bool(_depth_valid)
-                  and "if (!EFX_Motion_DepthAssist)" in _depth_valid
-                  and _depth_valid.find("if (!EFX_Motion_DepthAssist)") < _depth_valid.find("EFX_Kernel_Texel(1)"),
+                  and (("if (!EFX_Motion_DepthAssist)" in _depth_valid
+                        and _depth_valid.find("if (!EFX_Motion_DepthAssist)") < _depth_valid.find("EFX_Kernel_Texel(1)"))
+                       or ("bool depthValid = false;" in _depth_valid
+                           and "if (EFX_Motion_DepthAssist)" in _depth_valid
+                           and "depthValid = EFX_Kernel_Texel(1).y > 0.5;" in _depth_valid
+                           and "return depthValid;" in _depth_valid)),
                   f"{eid}: disabling Depth-Assisted Validation must return before the Framework depth-presence control fetch")
             check(bool(_depth_cost)
-                  and "if (!depthValid)" in _depth_cost
-                  and _depth_cost.find("if (!depthValid)") < _depth_cost.find("tex2Dlod(EFX_Motion_PrevDepthPoint")
-                  and "return min(depthDelta, 1.0) * 0.35;" in _depth_cost,
+                  and (("if (!depthValid)" in _depth_cost
+                        and _depth_cost.find("if (!depthValid)") < _depth_cost.find("tex2Dlod(EFX_Motion_PrevDepthPoint")
+                        and "return min(depthDelta, 1.0) * 0.35;" in _depth_cost)
+                       or ("float cost = 0.0;" in _depth_cost and "if (depthValid)" in _depth_cost
+                           and _depth_cost.find("if (depthValid)") < _depth_cost.find("tex2Dlod(EFX_Motion_PrevDepthPoint")
+                           and "cost = min(depthDelta, 1.0) * 0.35;" in _depth_cost
+                           and "return cost;" in _depth_cost)),
                   f"{eid}: all motion implementations must share the same relative-depth penalty, with disabled/unavailable depth returning before a previous-depth texture fetch")
             check(bool(_match)
                   and "EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch)" in _match,
@@ -5342,17 +5383,26 @@ def validate(root: Path) -> dict[str, Any]:
 
             # Shared temporal resolve contract (the Motion Vectors consumers):
             # the validation chain lives exactly once in the focused temporal module.
-            check("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src,
+            check(("if (!EFX_Motion_IsValid(motion))" in rt_temporal_src)
+                  or ("bool historyValid = frameCount > 0.0 && EFX_Motion_IsValid(motion);" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the temporal history resolve must gate on the published vector's explicit validity flag")
-            check("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_temporal_src,
+            check(("EFX_Motion_Confidence(motion) < confidenceThreshold" in rt_temporal_src)
+                  or ("confidenceThreshold < 0.0 || EFX_Motion_Confidence(motion) >= confidenceThreshold" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the temporal history resolve must apply the consumer-side confidence threshold (negative threshold = contract default)")
-            check("previousUV.x < halfTexel.x || previousUV.y < halfTexel.y" in rt_temporal_src,
+            check(("previousUV.x < halfTexel.x || previousUV.y < halfTexel.y" in rt_temporal_src)
+                  or ("previousUV.x >= halfTexel.x && previousUV.y >= halfTexel.y" in rt_temporal_src
+                      and "previousUV.x <= 1.0 - halfTexel.x" in rt_temporal_src
+                      and "previousUV.y <= 1.0 - halfTexel.y" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: out-of-bounds reprojections must be rejected (half-texel-inset frame), never wrapped")
-            check("abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25" in rt_temporal_src,
+            check(("abs((tagInGreen ? c00.g : c00.a) - expectedTag) >= 0.25" in rt_temporal_src)
+                  or ("historyValid = abs((tagInGreen ? c00.g : c00.a) - expectedTag) < 0.25;" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the temporal history must validate the exact previous-frame tag before use (stale stores never look fresh; the tag channel follows the per-effect layout - RG16F stores carry it in green)")
-            check("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_temporal_src,
+            check(("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_temporal_src)
+                  or ("historyValid = weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT;" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
-            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and "return clamp(payload, clampLo, clampHi);" in rt_temporal_src and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
+            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and (("return clamp(payload, clampLo, clampHi);" in rt_temporal_src
+                   or ("result = clamp(payload, clampLo, clampHi);" in rt_temporal_src and "return result;" in rt_temporal_src))
+                   and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
             # Temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
@@ -5964,7 +6014,8 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_Kernel_Resolution(EFX_AO_Resolution, frameworkActive, (int)fw8.y)" in src
                   and "EFX_BilateralUpsampleRGBA(" in src
                   and "EFX_AO_BilateralUpsampleBent(" in src
-                  and "return float2(2.0, 2.0);" in src
+                  and (("return float2(2.0, 2.0);" in src)
+                       or ("float2 result = float2(2.0, 2.0);" in src and "return result;" in src))
                   and "payloadOut.a < 0.0" in src
                   and "all(abs(bentOut) > 1.5)" in src
                   and "EFX_AO_EstimateCore(pos, uv, payloadOut, bentOut);" in src
