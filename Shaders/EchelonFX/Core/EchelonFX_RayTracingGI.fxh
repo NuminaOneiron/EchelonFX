@@ -36,15 +36,16 @@ only by Global Illumination.
 
 bool EFX_RT_ReflectionBusFresh(float frameCount)
 {
-    if (frameCount <= 0.0) return false;
-    // Dual acceptance like EFX_RT_AOBusFresh: the reflection store pass
-    // publishes its (payload-or-poisoned) texels every frame it runs, so
-    // both tag forms prove the store ran THIS frame. The payload semantics
-    // of a poisoned texel are the reader's contract (the GI cross-effect
-    // bounce treats a poisoned payload as absent data).
-    float tag = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
-    float expect = EFX_FrameTag((int)frameCount);
-    return abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
+    bool fresh = false;
+    if (frameCount > 0.0)
+    {
+        // Both tag forms prove the reflection store pass ran this frame;
+        // the reader separately rejects poisoned payloads when sampling.
+        float tag = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
+        float expect = EFX_FrameTag((int)frameCount);
+        fresh = abs(tag - expect) < 0.25 || abs(tag + (expect + 1.0)) < 0.25;
+    }
+    return fresh;
 }
 
 
