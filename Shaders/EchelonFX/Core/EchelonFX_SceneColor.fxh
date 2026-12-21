@@ -156,12 +156,17 @@ float3 EFX_VCore_DominantChroma(float2 uv, float3 srcColor)
         weightedSum += tap * weight;
         weightSum += luma * weight;
     }
+    float3 result = 0.0.xxx;
     if (weightSum > 1.0e-4)
-        return weightedSum * rcp(weightSum);
-    // No dominant light in the neighborhood: the pixel's own chroma, or the
-    // neutral white when the pixel is dark too (the tint never goes black).
-    const float srcSum = srcColor.r + srcColor.g + srcColor.b;
-    return (srcSum > 1.0e-4) ? srcColor * rcp(srcSum) : 1.0.xxx;
+        result = weightedSum * rcp(weightSum);
+    else
+    {
+        // No dominant light in the neighborhood: use the pixel's own chroma,
+        // or neutral white when the pixel is dark too (the tint never goes black).
+        const float srcSum = srcColor.r + srcColor.g + srcColor.b;
+        result = (srcSum > 1.0e-4) ? srcColor * rcp(srcSum) : 1.0.xxx;
+    }
+    return result;
 }
 
 // The pixel's own light-source chromaticity: the zero-radius counterpart of
