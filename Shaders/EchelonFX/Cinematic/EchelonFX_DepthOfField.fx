@@ -908,7 +908,7 @@ void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
 float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
 {
     float result = 1.0;
-    if (EFX_DOF_OpticalVignette > 0.0)
+    if (!(EFX_DOF_OpticalVignette <= 0.0))
     {
         float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
         result = lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
@@ -1587,7 +1587,7 @@ float3 EFX_DOF_AnamorphicFringe(float3 plainSource, float2 uv, float strength,
 {
     const float s = saturate(strength);
     float3 result = 0.0.xxx;
-    if (s > 0.0)
+    if (!(s <= 0.0))
     {
         const float sp = max(spread, 0.0);
         const float dx = s * 0.05 * sp * anamorphicStretch;

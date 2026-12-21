@@ -929,7 +929,7 @@ float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
     float result = 1.0;
     float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
     const float directionLength = length(dirXY);
-    if (directionLength >= 1.0e-4)
+    if (!(directionLength < 1.0e-4))
     {
         float3 lightDirection = EFX_SafeNormalize(float3(dirXY.x * tanH, -dirXY.y * tanV, 0.0));
         float rayLength = EFX_AO_ShadowDistance * 2.0 * max(centerDepth, 0.02)
@@ -3209,7 +3209,7 @@ float3 EFX_AO_USRRNormalAt(float2 uv)
     const float2 encoded = tex2Dlod(EFX_USRR_NormalCurrentPoint,
                                     float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
     float3 normal = 0.0.xxx;
-    if (all(abs(encoded) <= 1.5))
+    if (!any(abs(encoded) > 1.5))
         normal = EFX_RT_OctDecode(encoded);
     return normal;
 }
