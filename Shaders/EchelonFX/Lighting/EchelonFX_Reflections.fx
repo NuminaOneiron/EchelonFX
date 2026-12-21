@@ -2542,6 +2542,8 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Clamp the selector once; the same resolved mode drives spatial and temporal paths.
+    const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);
     if (EFX_SSR_Implementation != 5) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     if ((EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0) && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     float depth = EFX_SampleDepth(uv);
@@ -3724,7 +3726,7 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             float depthAtt = lerp(1.0, 0.5, saturate(centerDepth / EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation)));
             float historyWeight = min(EFX_SSR_HistoryWeight, hwCeil) * motionFade * depthAtt
                 * saturate(EFX_SSR_CameraResponse);
-            if (EFX_SSR_PositioningSpace == 3)
+            if (positionSpace == 3)
                 historyWeight *= EFX_CameraProjection_MotionWeightedFactor(
                     EFX_Motion_Confidence(motion), motionPixels);
             // Receiver reprojection alone cannot detect a moving / disoccluded
