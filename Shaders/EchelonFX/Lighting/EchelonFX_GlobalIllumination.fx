@@ -875,65 +875,81 @@ float3 EFX_SSGI_HistoryBounceSample(float2 hitUV, float hitDepth,
                                    float3 hitNormal, int positionSpace,
                                    out float support)
 {
+    float3 result = 0.0.xxx;
     support = 0.0;
-    if (EFX_SSGI_FrameCount <= 0 || EFX_SSGI_MultiBounce <= 0.0
+
+    // Retain the original no-read gate for disabled/first-frame bounce reuse.
+    const bool historyAvailable = !(
+        EFX_SSGI_FrameCount <= 0 || EFX_SSGI_MultiBounce <= 0.0
         || EFX_SSGI_CameraResponse <= 0.0
-        || !EFX_Motion_Published(EFX_SSGI_FrameCount))
-        return 0.0.xxx;
-    const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
-    const float expectedTag = EFX_FrameTag(previousFrame);
-    const float expectedEpoch = EFX_FrameEpoch(previousFrame);
-    const float4 frameMeta = tex2Dlod(
-        EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
-    if (frameMeta.a < 0.5
-        || abs(frameMeta.r - expectedTag) >= 0.25
-        || abs(frameMeta.g - expectedEpoch) >= 0.25
-        || abs(frameMeta.b - (float)positionSpace) >= 0.25)
-        return 0.0.xxx;
-    const float4 motion = EFX_Motion_Sample(hitUV);
-    if (!EFX_Motion_IsValid(motion)) return 0.0.xxx;
-    const float confidence = EFX_Motion_Confidence(motion);
-    const float confidenceThreshold = EFX_SSGI_OverrideMotion
-        ? EFX_SSGI_MotionConfidence : -1.0;
-    if (confidenceThreshold >= 0.0 && confidence < confidenceThreshold)
-        return 0.0.xxx;
-    float2 previousUV;
-    if (!EFX_Motion_ReprojectionInFrame(hitUV, motion, previousUV))
-        return 0.0.xxx;
-    const float4 previousGI = tex2Dlod(
-        EFX_SSGI_HistoryPoint, float4(previousUV, 0.0, 0.0));
-    const float4 previousMeta = tex2Dlod(
-        EFX_SSGI_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
-    const float2 previousNormalEncoded = tex2Dlod(
-        EFX_SSGI_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg;
-    if (abs(previousGI.a - expectedTag) >= 0.25
-        || abs(previousMeta.g - expectedTag) >= 0.25
-        || abs(previousMeta.b - expectedEpoch) >= 0.25
-        || previousMeta.r <= 0.0 || previousMeta.r >= 0.99999)
-        return 0.0.xxx;
-    const float relativeDepthDelta = abs(previousMeta.r - hitDepth)
-        / max(max(previousMeta.r, hitDepth), 0.02);
-    const float depthTolerance = max(0.005, 0.01 + EFX_SSGI_DepthBias);
-    const float depthSupport = 1.0 - smoothstep(
-        depthTolerance, depthTolerance * 3.0, relativeDepthDelta);
-    // Reject the explicit no-normal sentinel instead of decoding it into a
-    // plausible octahedral direction for temporal bounce reuse.
-    if (any(abs(previousNormalEncoded) > 1.5))
-        return 0.0.xxx;
-    const float3 previousNormal = EFX_USRR_DecodeNormal(previousNormalEncoded);
-    const float normalAgreement = dot(
-        EFX_SafeNormalize(hitNormal), EFX_SafeNormalize(previousNormal));
-    const float normalSupport = smoothstep(0.70, 0.95, normalAgreement);
-    const float motionPixels = EFX_Motion_VelocityPixels(motion);
-    const float motionSupport = 1.0 - saturate(
-        motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
-        * saturate(EFX_SSGI_MotionDecay);
-    const float motionWeight = (positionSpace == 3)
-        ? EFX_CameraProjection_MotionWeightedFactor(confidence, motionPixels)
-        : 1.0;
-    support = saturate(confidence) * depthSupport * normalSupport
-        * motionSupport * motionWeight * saturate(EFX_SSGI_CameraResponse);
-    return max(previousGI.rgb, 0.0);
+        || !EFX_Motion_Published(EFX_SSGI_FrameCount));
+    if (historyAvailable)
+    {
+        const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
+        const float expectedTag = EFX_FrameTag(previousFrame);
+        const float expectedEpoch = EFX_FrameEpoch(previousFrame);
+        const float4 frameMeta = tex2Dlod(
+            EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
+        const bool frameMetaValid = !(
+            frameMeta.a < 0.5
+            || abs(frameMeta.r - expectedTag) >= 0.25
+            || abs(frameMeta.g - expectedEpoch) >= 0.25
+            || abs(frameMeta.b - (float)positionSpace) >= 0.25);
+        if (frameMetaValid)
+        {
+            const float4 motion = EFX_Motion_Sample(hitUV);
+            if (EFX_Motion_IsValid(motion))
+            {
+                const float confidence = EFX_Motion_Confidence(motion);
+                const float confidenceThreshold = EFX_SSGI_OverrideMotion
+                    ? EFX_SSGI_MotionConfidence : -1.0;
+                const bool confidenceValid = !(
+                    confidenceThreshold >= 0.0 && confidence < confidenceThreshold);
+                if (confidenceValid)
+                {
+                    float2 previousUV = 0.0.xx;
+                    if (EFX_Motion_ReprojectionInFrame(hitUV, motion, previousUV))
+                    {
+                        const float4 previousGI = tex2Dlod(
+                            EFX_SSGI_HistoryPoint, float4(previousUV, 0.0, 0.0));
+                        const float4 previousMeta = tex2Dlod(
+                            EFX_SSGI_USRR_HistoryMetaPoint, float4(previousUV, 0.0, 0.0));
+                        const float2 previousNormalEncoded = tex2Dlod(
+                            EFX_SSGI_USRR_HistoryNormalPoint, float4(previousUV, 0.0, 0.0)).rg;
+                        const bool previousMetaValid = !(
+                            abs(previousGI.a - expectedTag) >= 0.25
+                            || abs(previousMeta.g - expectedTag) >= 0.25
+                            || abs(previousMeta.b - expectedEpoch) >= 0.25
+                            || previousMeta.r <= 0.0 || previousMeta.r >= 0.99999);
+                        const bool previousNormalValid = !any(abs(previousNormalEncoded) > 1.5);
+                        if (previousMetaValid && previousNormalValid)
+                        {
+                            const float relativeDepthDelta = abs(previousMeta.r - hitDepth)
+                                / max(max(previousMeta.r, hitDepth), 0.02);
+                            const float depthTolerance = max(0.005, 0.01 + EFX_SSGI_DepthBias);
+                            const float depthSupport = 1.0 - smoothstep(
+                                depthTolerance, depthTolerance * 3.0, relativeDepthDelta);
+                            const float3 previousNormal = EFX_USRR_DecodeNormal(previousNormalEncoded);
+                            const float normalAgreement = dot(
+                                EFX_SafeNormalize(hitNormal), EFX_SafeNormalize(previousNormal));
+                            const float normalSupport = smoothstep(0.70, 0.95, normalAgreement);
+                            const float motionPixels = EFX_Motion_VelocityPixels(motion);
+                            const float motionSupport = 1.0 - saturate(
+                                motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
+                                * saturate(EFX_SSGI_MotionDecay);
+                            const float motionWeight = (positionSpace == 3)
+                                ? EFX_CameraProjection_MotionWeightedFactor(confidence, motionPixels)
+                                : 1.0;
+                            support = saturate(confidence) * depthSupport * normalSupport
+                                * motionSupport * motionWeight * saturate(EFX_SSGI_CameraResponse);
+                            result = max(previousGI.rgb, 0.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return result;
 }
 
 // Resolve the previous receiver's depth along its current-to-previous motion
@@ -953,142 +969,146 @@ float EFX_SSGI_TemporalGatherRadius(float2 uv, float receiverDepth,
                                     out float feedbackCeilingOut,
                                     out float historyValidOut)
 {
-    // Initialize all outputs so every early exit safely becomes a current-frame
-    // fallback for both the radius and the later radiance resolve.
+    float result = currentRadius;
     previousUVOut = uv;
     historyWeightsOut = 0.0.xxxx;
     feedbackCeilingOut = 0.0;
     historyValidOut = 0.0;
 
-    if (EFX_SSGI_FrameCount <= 0
+    const bool historyAvailable = !(
+        EFX_SSGI_FrameCount <= 0
         || EFX_SSGI_CameraResponse <= 0.0
         || EFX_SSGI_HistoryWeight <= 0.0
-        || !EFX_Motion_Published(EFX_SSGI_FrameCount))
-        return currentRadius;
+        || !EFX_Motion_Published(EFX_SSGI_FrameCount));
+    if (historyAvailable)
+    {
+        const float4 motion = EFX_Motion_Sample(uv);
+        if (EFX_Motion_IsValid(motion))
+        {
+            const float confidenceThreshold = EFX_SSGI_OverrideMotion
+                ? EFX_SSGI_MotionConfidence : -1.0;
+            const float confidence = EFX_Motion_Confidence(motion);
+            const bool confidenceValid = !(
+                confidenceThreshold >= 0.0 && confidence < confidenceThreshold);
+            if (confidenceValid)
+            {
+                float2 previousUV = 0.0.xx;
+                if (EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
+                {
+                    // The global record rejects stale history, frame-tag wrap,
+                    // another Positioning Space, or the ray-traced gather path.
+                    const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
+                    const float4 frameMeta = tex2Dlod(
+                        EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
+                    const bool frameMetaValid = !(
+                        frameMeta.a < 0.5
+                        || abs(frameMeta.r - EFX_FrameTag(previousFrame)) >= 0.25
+                        || abs(frameMeta.g - EFX_FrameEpoch(previousFrame)) >= 0.25
+                        || abs(frameMeta.b - (float)positionSpace) >= 0.25);
+                    if (frameMetaValid)
+                    {
+                        // Reconstruct the previous-frame bilinear footprint in texel-center space.
+                        const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
+                        const float2 texelPosition = previousUV * frameSize - 0.5;
+                        const float2 lowerTexel = (floor(texelPosition) + 0.5) / frameSize;
+                        const float2 fraction = frac(texelPosition);
+                        const float2 texelStep = ReShade::PixelSize;
+                        const float2 uv00 = EFX_ClampUV(lowerTexel);
+                        const float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
+                        const float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
+                        const float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
 
-    const float4 motion = EFX_Motion_Sample(uv);
-    if (!EFX_Motion_IsValid(motion))
-        return currentRadius;
+                        const float4 previousMeta00 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv00, 0.0, 0.0));
+                        const float4 previousMeta10 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv10, 0.0, 0.0));
+                        const float4 previousMeta01 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv01, 0.0, 0.0));
+                        const float4 previousMeta11 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv11, 0.0, 0.0));
+                        const float4 previousDepths = float4(
+                            previousMeta00.r, previousMeta10.r, previousMeta01.r, previousMeta11.r);
+                        const float expectedPixelTag = EFX_FrameTag(previousFrame);
+                        const float expectedPixelEpoch = EFX_FrameEpoch(previousFrame);
+                        const float4 validDepths = float4(
+                            (previousDepths.x > 0.0 && previousDepths.x < 0.99999
+                             && abs(previousMeta00.g - expectedPixelTag) < 0.25
+                             && abs(previousMeta00.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
+                            (previousDepths.y > 0.0 && previousDepths.y < 0.99999
+                             && abs(previousMeta10.g - expectedPixelTag) < 0.25
+                             && abs(previousMeta10.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
+                            (previousDepths.z > 0.0 && previousDepths.z < 0.99999
+                             && abs(previousMeta01.g - expectedPixelTag) < 0.25
+                             && abs(previousMeta01.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
+                            (previousDepths.w > 0.0 && previousDepths.w < 0.99999
+                             && abs(previousMeta11.g - expectedPixelTag) < 0.25
+                             && abs(previousMeta11.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0);
 
-    const float confidenceThreshold = EFX_SSGI_OverrideMotion
-        ? EFX_SSGI_MotionConfidence : -1.0;
-    const float confidence = EFX_Motion_Confidence(motion);
-    if (confidenceThreshold >= 0.0 && confidence < confidenceThreshold)
-        return currentRadius;
+                        const float motionPixels = EFX_Motion_VelocityPixels(motion);
+                        const float motionTolerance = lerp(0.025, 0.15, saturate(motionPixels / 64.0));
+                        // Tighten tolerance near a current-frame depth edge to
+                        // avoid pulling radius history across silhouettes.
+                        const float relativeDepthGradient = depthGradient / max(receiverDepth, 0.02);
+                        const float edgeFactor = saturate(relativeDepthGradient * 16.0);
+                        const float depthTolerance = max(
+                            0.005, motionTolerance * lerp(1.0, 0.5, edgeFactor));
+                        const float4 relativeDepthDelta = abs(previousDepths - receiverDepth)
+                            / max(max(previousDepths, receiverDepth), 0.02);
+                        const float4 depthWeights = exp2(-relativeDepthDelta / depthTolerance);
+                        const float4 bilinearWeights = float4(
+                            (1.0 - fraction.x) * (1.0 - fraction.y),
+                            fraction.x * (1.0 - fraction.y),
+                            (1.0 - fraction.x) * fraction.y,
+                            fraction.x * fraction.y);
+                        const float4 historyWeights = bilinearWeights * validDepths * depthWeights;
+                        const float support = dot(historyWeights, float4(1.0, 1.0, 1.0, 1.0));
 
-    float2 previousUV;
-    if (!EFX_Motion_ReprojectionInFrame(uv, motion, previousUV))
-        return currentRadius;
+                        if (support >= EFX_RT_TEMPORAL_MIN_SUPPORT)
+                        {
+                            const float previousDepth = dot(previousDepths, historyWeights)
+                                / max(support, EFX_EPSILON);
+                            float previousRadius = (positionSpace == 2)
+                                ? currentRadius
+                                : (EFX_SSGI_Radius
+                                    * (1.0 + EFX_SSGI_Spread * 0.5)
+                                    / max(previousDepth, 0.02));
+                            if (EFX_SSGI_Implementation == 2 && positionSpace != 2)
+                                previousRadius *= 1.15;
 
-    // The global record prevents stale history (including frame-tag wrap) and
-    // history from another Positioning Space or the ray-traced path from being
-    // interpreted as the current deterministic gather's receiver depth.
-    const int previousFrame = EFX_PreviousFrameIndex(EFX_SSGI_FrameCount);
-    const float4 frameMeta = tex2Dlod(
-        EFX_SSGI_GatherFrameMetaPoint, float4(0.5, 0.5, 0.0, 0.0));
-    if (frameMeta.a < 0.5
-        || abs(frameMeta.r - EFX_FrameTag(previousFrame)) >= 0.25
-        || abs(frameMeta.g - EFX_FrameEpoch(previousFrame)) >= 0.25
-        || abs(frameMeta.b - (float)positionSpace) >= 0.25)
-        return currentRadius;
+                            // Match radiance history's frame-time-normalized History Weight response.
+                            const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
+                                ? EFX_SSGI_FrameTimeMs : 16.6667;
+                            const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
+                            const float responseExponent = frameScale
+                                * clamp(EFX_SSGI_GatherResponseSpeed, 0.25, 4.0);
+                            const float historyWeight = min(
+                                pow(saturate(EFX_SSGI_HistoryWeight), responseExponent), 0.95);
+                            float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
+                            if (positionSpace == 3)
+                                feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
+                                    confidence, motionPixels);
+                            else if (EFX_SSGI_OverrideMotion)
+                                feedbackCeiling *= confidence;
+                            if (EFX_SSGI_MotionDecay > 0.0)
+                                feedbackCeiling *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
+                                    * EFX_SSGI_MotionDecay;
 
-    // Reconstruct the previous-frame bilinear footprint in texel-center space.
-    const float2 frameSize = float2(BUFFER_WIDTH, BUFFER_HEIGHT);
-    const float2 texelPosition = previousUV * frameSize - 0.5;
-    const float2 lowerTexel = (floor(texelPosition) + 0.5) / frameSize;
-    const float2 fraction = frac(texelPosition);
-    const float2 texelStep = ReShade::PixelSize;
-    const float2 uv00 = EFX_ClampUV(lowerTexel);
-    const float2 uv10 = EFX_ClampUV(lowerTexel + float2(texelStep.x, 0.0));
-    const float2 uv01 = EFX_ClampUV(lowerTexel + float2(0.0, texelStep.y));
-    const float2 uv11 = EFX_ClampUV(lowerTexel + texelStep);
+                            previousUVOut = previousUV;
+                            historyWeightsOut = historyWeights;
+                            feedbackCeilingOut = saturate(feedbackCeiling);
+                            historyValidOut = 1.0;
 
-    const float4 previousMeta00 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv00, 0.0, 0.0));
-    const float4 previousMeta10 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv10, 0.0, 0.0));
-    const float4 previousMeta01 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv01, 0.0, 0.0));
-    const float4 previousMeta11 = tex2Dlod(EFX_SSGI_USRR_HistoryMetaPoint, float4(uv11, 0.0, 0.0));
-    const float4 previousDepths = float4(
-        previousMeta00.r, previousMeta10.r, previousMeta01.r, previousMeta11.r);
-    const float expectedPixelTag = EFX_FrameTag(previousFrame);
-    const float expectedPixelEpoch = EFX_FrameEpoch(previousFrame);
-    const float4 validDepths = float4(
-        (previousDepths.x > 0.0 && previousDepths.x < 0.99999
-         && abs(previousMeta00.g - expectedPixelTag) < 0.25
-         && abs(previousMeta00.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
-        (previousDepths.y > 0.0 && previousDepths.y < 0.99999
-         && abs(previousMeta10.g - expectedPixelTag) < 0.25
-         && abs(previousMeta10.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
-        (previousDepths.z > 0.0 && previousDepths.z < 0.99999
-         && abs(previousMeta01.g - expectedPixelTag) < 0.25
-         && abs(previousMeta01.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0,
-        (previousDepths.w > 0.0 && previousDepths.w < 0.99999
-         && abs(previousMeta11.g - expectedPixelTag) < 0.25
-         && abs(previousMeta11.b - expectedPixelEpoch) < 0.25) ? 1.0 : 0.0);
-
-    const float motionPixels = EFX_Motion_VelocityPixels(motion);
-    const float motionTolerance = lerp(0.025, 0.15, saturate(motionPixels / 64.0));
-    // Tighten the tolerance near a current-frame depth edge. This avoids
-    // allowing a large motion vector to pull radius history across silhouettes.
-    const float relativeDepthGradient = depthGradient / max(receiverDepth, 0.02);
-    const float edgeFactor = saturate(relativeDepthGradient * 16.0);
-    const float depthTolerance = max(
-        0.005, motionTolerance * lerp(1.0, 0.5, edgeFactor));
-    const float4 relativeDepthDelta = abs(previousDepths - receiverDepth)
-        / max(max(previousDepths, receiverDepth), 0.02);
-    const float4 depthWeights = exp2(-relativeDepthDelta / depthTolerance);
-    const float4 bilinearWeights = float4(
-        (1.0 - fraction.x) * (1.0 - fraction.y),
-        fraction.x * (1.0 - fraction.y),
-        (1.0 - fraction.x) * fraction.y,
-        fraction.x * fraction.y);
-    const float4 historyWeights = bilinearWeights * validDepths * depthWeights;
-    const float support = dot(historyWeights, float4(1.0, 1.0, 1.0, 1.0));
-    if (!(support >= EFX_RT_TEMPORAL_MIN_SUPPORT))
-        return currentRadius;
-
-    const float previousDepth = dot(previousDepths, historyWeights)
-        / max(support, EFX_EPSILON);
-    float previousRadius = (positionSpace == 2)
-        ? currentRadius
-        : (EFX_SSGI_Radius
-            * (1.0 + EFX_SSGI_Spread * 0.5)
-            / max(previousDepth, 0.02));
-    if (EFX_SSGI_Implementation == 2 && positionSpace != 2)
-        previousRadius *= 1.15;
-
-    // Match the radiance history's frame-time-normalized History Weight
-    // response. Large reprojections can optionally lose feedback through the
-    // shared Motion Decay control; confidence remains an independent trust term.
-    const float frameTimeMs = (EFX_SSGI_FrameTimeMs > 0.0)
-        ? EFX_SSGI_FrameTimeMs : 16.6667;
-    const float frameScale = clamp(frameTimeMs / 16.6667, 0.25, 4.0);
-    const float responseExponent = frameScale
-        * clamp(EFX_SSGI_GatherResponseSpeed, 0.25, 4.0);
-    const float historyWeight = min(
-        pow(saturate(EFX_SSGI_HistoryWeight), responseExponent), 0.95);
-    float feedbackCeiling = historyWeight * saturate(EFX_SSGI_CameraResponse);
-    if (positionSpace == 3)
-        feedbackCeiling *= EFX_CameraProjection_MotionWeightedFactor(
-            confidence, motionPixels);
-    else if (EFX_SSGI_OverrideMotion)
-        feedbackCeiling *= confidence;
-    if (EFX_SSGI_MotionDecay > 0.0)
-        feedbackCeiling *= 1.0 - saturate(motionPixels / EFX_RT_TEMPORAL_MOTION_PIXELS)
-            * EFX_SSGI_MotionDecay;
-
-    previousUVOut = previousUV;
-    historyWeightsOut = historyWeights;
-    feedbackCeilingOut = saturate(feedbackCeiling);
-    historyValidOut = 1.0;
-
-    const float linearRadiusFeedback = feedbackCeiling * saturate(support);
-    const float easedRadiusFeedback = lerp(
-        linearRadiusFeedback,
-        smoothstep(0.0, 1.0, linearRadiusFeedback),
-        saturate(EFX_SSGI_GatherTransitionSmoothness));
-    return exp2(lerp(log2(max(currentRadius, EFX_EPSILON)),
-                     log2(max(previousRadius, EFX_EPSILON)),
-                     min(easedRadiusFeedback, 0.95)));
+                            const float linearRadiusFeedback = feedbackCeiling * saturate(support);
+                            const float easedRadiusFeedback = lerp(
+                                linearRadiusFeedback,
+                                smoothstep(0.0, 1.0, linearRadiusFeedback),
+                                saturate(EFX_SSGI_GatherTransitionSmoothness));
+                            result = exp2(lerp(log2(max(currentRadius, EFX_EPSILON)),
+                                               log2(max(previousRadius, EFX_EPSILON)),
+                                               min(easedRadiusFeedback, 0.95)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return result;
 }
 
 // Resolve gathered radiance using the exact same reprojected previous-depth

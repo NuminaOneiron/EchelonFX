@@ -990,112 +990,64 @@ float3 EFX_ColorTone_Piecewise(float3 x)
     }
     return y;
 }
-
 float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
 {
-    // Off (operator 0) bypasses the whole stage at zero cost, exactly like a
-    // zeroed strength mix; no curve, remap, key, roll-off or desaturation runs.
-    // The operator arrives as a parameter so the composite and the
-
-    // Tone Mapping Implementation selector under Custom Pipeline now exposes
-    // every operator directly).
-    if (op <= 0 || EFX_ColorTone_TMStrength <= 0.0) return inputColor;
-    // SOTA: linear-light tone mapping (the EFX_ToLinearHDR/EFX_FromLinearHDR
-    // contract). The tone-mapping operators (Reinhard, Extended Reinhard,
-    // ACES-Fit, Parametric Filmic, AgX, Piecewise Filmic, Filmic Shoulder)
-    // are all designed for LINEAR-light input - the ACES reference's 0.18
-    // middle gray is a linear value, the Reinhard x/(1+x) form is the
-    // canonical linear-domain tonemap, and the Hable rational's shoulder
-
-    // applied the operators to gamma-encoded values, which pre-compressed
-    // the highlight rolloff (the gamma curve's pow(2.2) shape compresses
-    // highlights before the operator sees them, so the operator's shoulder
-    // lands too early) and shifted the middle-gray key (0.18 sRGB is much
-    // brighter than 0.18 linear). On scRGB / HDR10 back buffers the shared
-    // EFX_ToLinearHDR pair is the identity (EFX_BUFFER_IS_HDR - no gamma is
-    // applied to already-correct content); the sRGB back-buffer path (the
-    // LDR contract) gets the proper pow(2.2) round-trip so the operators
-    // resolve the physically-correct tonemap shape. The round-trip closes
-    // at the tail: the tonemapped result is converted back to the display
-    // domain before the highlight roll-off and the strength mix, so the
-    // lerp with the original sRGB inputColor blends values in the same
-    // encoding.
-    float3 x = EFX_ToLinearHDR(max(inputColor, 0.0));
-    float black = saturate(EFX_ColorTone_BlackLevel);
-    if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
-    x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05); // middle gray re-keys the curve
-    float wp = max(EFX_ColorTone_WhitePoint, 0.5);
-    // White Point re-key for the four fixed reference transforms (Reinhard,
-    // ACES-Fit, AgX (Base), Piecewise Filmic): their curves are calibrated at
-    // the neutral 4.0 anchor, so the shared White Point scales the linear
-    // input range instead (4.0 = neutral, lower re-keys the shoulder earlier,
-    // higher extends the linear reach). The three white-normalized operators
-    // (Filmic Shoulder, Extended Reinhard, Parametric Filmic) consume the
-    // White Point through their own curve normalization below, so they do not
-    // double-apply the re-key.
-    if (op == 2 || op == 4 || op == 6 || op == 7)
-        x *= wp / 4.0;
-    float3 y;
-    if (op == 2)
-        y = x / (1.0 + x); // Reinhard (white point neutral, documented)
-    else if (op == 3)
-        y = x * (1.0 + x / (wp * wp)) / (1.0 + x); // Extended Reinhard (canonical Reinhard 2002 Eq 4 form: maps exactly the White point input to white)
-    else if (op == 4)
-        y = EFX_ColorTone_ACESFit(x); // ACES-Fit (saturating, white point neutral)
-    else if (op == 5)
+    float3 result = inputColor;
+    // Operator Off and zero strength retain a no-work return path: no curve,
+    // remap, key, roll-off or desaturation is evaluated.
+    if (!(op <= 0 || EFX_ColorTone_TMStrength <= 0.0))
     {
-        // Parametric Filmic: shoulder/toe strength drive the rational constants.
-        // Both constants zero (both sliders at their joint minimum) flatten the
-        // rational curve to a single value - every non-black input would
-        // normalize to white and black input would go negative. Resolve that
-        // degenerate corner to the neutral Filmic Shoulder constants (the
-        // operator-6 curve), mirroring the Middle-gray floor above; identical
-        // for every other value the sliders can reach. The D constant (the toe
-        // term) additionally carries a tiny positive floor: at toe exactly 0
-        // the raw form loses the origin anchor (hable(0) = -E/F < 0 while
-        // lim x->0+ = C - E/F > 0), crushing black with a visible step; the
-        // floor keeps the curve anchored through the origin and is identical
-        // to the raw form for every toe >= 0.005.
-        float shoulder = max(EFX_ColorTone_ShoulderStrength, 0.0);
-        float toe = max(EFX_ColorTone_ToeStrength, 0.0);
-        if (shoulder <= 0.0 && toe <= 0.0) { shoulder = 1.0; toe = 1.0; }
-        float toeD = max(0.20 * toe, 1.0e-3); // hoisted shared constant
-        // #3 Adaptive toe (the filmic-adaptation lineage):
-        // scale the toe depth by the input's luma (bright scenes get deeper
-        // toe for shadow contrast). 0 (the default) is bit-identical.
-        if (EFX_ColorTone_AdaptiveToe > 0.0)
+        // All operators are evaluated in linear light. scRGB/HDR are identity;
+        // LDR sRGB is converted to linear and returned to display encoding below.
+        float3 x = EFX_ToLinearHDR(max(inputColor, 0.0));
+        float black = saturate(EFX_ColorTone_BlackLevel);
+        if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
+        x *= 0.5 / max(EFX_ColorTone_MiddleGray, 0.05);
+        float wp = max(EFX_ColorTone_WhitePoint, 0.5);
+        if (op == 2 || op == 4 || op == 6 || op == 7)
+            x *= wp / 4.0;
+        float3 y;
+        if (op == 2)
+            y = x / (1.0 + x);
+        else if (op == 3)
+            y = x * (1.0 + x / (wp * wp)) / (1.0 + x);
+        else if (op == 4)
+            y = EFX_ColorTone_ACESFit(x);
+        else if (op == 5)
         {
-            float sceneLuma = saturate(EFX_Luma(max(inputColor, 0.0)));
-            toeD *= lerp(1.0, 1.0 + 7.0 * EFX_ColorTone_AdaptiveToe, sceneLuma);
+            float shoulder = max(EFX_ColorTone_ShoulderStrength, 0.0);
+            float toe = max(EFX_ColorTone_ToeStrength, 0.0);
+            if (shoulder <= 0.0 && toe <= 0.0) { shoulder = 1.0; toe = 1.0; }
+            float toeD = max(0.20 * toe, 1.0e-3);
+            if (EFX_ColorTone_AdaptiveToe > 0.0)
+            {
+                float sceneLuma = saturate(EFX_Luma(max(inputColor, 0.0)));
+                toeD *= lerp(1.0, 1.0 + 7.0 * EFX_ColorTone_AdaptiveToe, sceneLuma);
+            }
+            float3 mapped = EFX_ColorTone_Hable(x, 0.22 * shoulder, 0.30, 0.10, toeD, 0.01, 0.30);
+            y = mapped / max(
+                EFX_ColorTone_HableScalar(wp, 0.22 * shoulder, 0.30, 0.10, toeD, 0.01, 0.30),
+                EFX_EPSILON);
         }
-        float3 mapped = EFX_ColorTone_Hable(x, 0.22 * shoulder, 0.30, 0.10, toeD, 0.01, 0.30);
-        y = mapped / max(EFX_ColorTone_HableScalar(wp, 0.22 * shoulder, 0.30, 0.10, toeD, 0.01, 0.30), EFX_EPSILON);
+        else if (op == 6)
+            y = EFX_ColorTone_AgX(x);
+        else if (op == 7)
+            y = EFX_ColorTone_Piecewise(x);
+        else
+        {
+            y = EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)
+              / max(EFX_ColorTone_HableScalar(wp, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30), EFX_EPSILON);
+        }
+        y = EFX_FromLinearHDR(max(y, 0.0));
+        float roll = saturate(EFX_ColorTone_HighlightRollOff);
+        if (roll > 0.0)
+        {
+            float hi = smoothstep(0.5, 1.0, saturate(EFX_Luma(max(y, 0.0))));
+            y *= 1.0 - roll * 0.25 * hi * hi;
+        }
+        result = lerp(inputColor, y, saturate(EFX_ColorTone_TMStrength));
     }
-    else if (op == 6)
-        y = EFX_ColorTone_AgX(x); // AgX (Base): fixed display transform, White point neutral
-    else if (op == 7)
-        y = EFX_ColorTone_Piecewise(x); // Piecewise Filmic (Holland lineage): 3-segment power curve
-    else
-    {
-        // Filmic Shoulder: fixed neutral constants, normalized at the white point.
-        y = EFX_ColorTone_Hable(x, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30)
-          / max(EFX_ColorTone_HableScalar(wp, 0.22, 0.30, 0.10, 0.20, 0.01, 0.30), EFX_EPSILON);
-    }
-    // SOTA: close the linear-light round-trip - convert the tonemapped result
-    // back to the display domain (sRGB gamma for LDR, identity for scRGB/HDR10)
-    // so the highlight roll-off and the strength mix operate in the source's
-    // encoding. The conversion is identity on scRGB/HDR10 back buffers.
-    y = EFX_FromLinearHDR(max(y, 0.0));
-    float roll = saturate(EFX_ColorTone_HighlightRollOff);
-    if (roll > 0.0)
-    {
-        // Extra shoulder compression above mid-white for every operator.
-        // Applied in the display domain (sRGB) so the smoothstep thresholds
-        // match the perceptual display range.
-        float hi = smoothstep(0.5, 1.0, saturate(EFX_Luma(max(y, 0.0))));
-        y *= 1.0 - roll * 0.25 * hi * hi;
-    }
-    return lerp(inputColor, y, saturate(EFX_ColorTone_TMStrength));
+    return result;
 }
 
     // encode/decode pair it consumes - forward references are not legal in

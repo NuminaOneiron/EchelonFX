@@ -1447,17 +1447,14 @@ float3 EFX_AL_DirtFetch(float2 uv, int variant, float sharpness, bool invH, bool
 float3 EFX_AL_BufferFetchCA(float2 uv, sampler2D s, int caMode, float caStrength, float caVisibility,
                             float3 caLens, float caSpread, float caScattering, float3 plainHeld)
 {
-    // The caller-held plain texel (the composite already fetched this exact
-    // texture+sampler+coordinate into lensflareSample; when the flare chain
-    // is inactive both are provably zero): one fetch instead of two on the
-    // sprite-CA path, bit-identical in every reachable configuration. The
-    // displaced-source modes reuse it for their center (green) channel
-    // exactly like the back-buffer form does.
+    // Reuse the caller-held center texel and skip every displaced fetch when
+    // the optional chromatic fringe is disabled or has no local visibility.
     const float3 plain = plainHeld;
     const float effStrength = saturate(caStrength) * saturate(caVisibility);
-    if (caMode <= 0 || effStrength <= 0.0)
-        return plain;
-    return EFX_CA_SourceEx(s, uv, caMode, effStrength, caLens, plain, caSpread, caScattering);
+    float3 result = plain;
+    if (!(caMode <= 0 || effStrength <= 0.0))
+        result = EFX_CA_SourceEx(s, uv, caMode, effStrength, caLens, plain, caSpread, caScattering);
+    return result;
 }
 
 // The shared Color Tint Mode resolver (the framework's color architecture),
@@ -1486,17 +1483,16 @@ float3 EFX_AL_DirtTinted(float3 texColor, float3 sourceColor, float3 chromaColor
                          int colorMode, float3 tint, float response)
 {
     const float r = saturate(response);
-    if (colorMode == 0)
+    float3 result = lerp(texColor, texColor * 1.5, r);
+    if (colorMode != 0)
     {
-        // Texture mode blends the raw texture with a restrained 1.5x
-        // luminance lift. A response of 0 preserves the source texture.
-        return lerp(texColor, texColor * 1.5, r);
+        // Texture mode is the neutral raw-texture path. Other modes use the
+        // shared preset resolver (the local picker index reserves slot zero).
+        const float3 tintColor = EFX_ResolveColorPreset(
+            colorMode - 1, float3(0.82, 0.72, 0.58), tint, sourceColor, chromaColor);
+        result = lerp(texColor, texColor * tintColor, r);
     }
-    // The centralized preset resolver (local index - 1: the Texture option
-    // occupies slot 0 of the dirt pickers' list).
-    const float3 tintColor = EFX_ResolveColorPreset(colorMode - 1, float3(0.82, 0.72, 0.58),
-                                                    tint, sourceColor, chromaColor);
-    return lerp(texColor, texColor * tintColor, r);
+    return result;
 }
 
 // Quality-laddered source-mask resolution: the luminance threshold response
@@ -1555,28 +1551,31 @@ float EFX_AL_SourceMaskLadder(float2 uv, float lumaC, int quality, out float cen
 // - the exact verbatim behavior. Pure math - never adds light.
 float EFX_AL_HaloPattern(float2 uv, int geometry, int rays, float rotation)
 {
-    if (geometry == 0) // Circular — uniform
-        return 1.0;
-    float2 d = uv - 0.5;
-    float theta = atan2(d.y, d.x) + rotation;
-    float pattern;
-    if (geometry == 1)      // Hexagonal — 6 rays
-        pattern = 0.5 + 0.5 * cos(6.0 * theta);
-    else if (geometry == 2) // Pentagonal — 5 rays
-        pattern = 0.5 + 0.5 * cos(5.0 * theta);
-    else if (geometry == 3) // Octagonal — 8 rays
-        pattern = 0.5 + 0.5 * cos(8.0 * theta);
-    else if (geometry == 4) // Rectangular — 4 rays axis-aligned
-        pattern = 0.5 + 0.5 * (cos(4.0 * theta) * 0.5 + abs(cos(2.0 * theta)) * 0.5);
-    else if (geometry == 5) // Cross + — 4 rays at 0/90 degrees (fixed, ignores Rays)
-        pattern = 0.5 + 0.5 * cos(4.0 * theta);
-    else if (geometry == 6) // Cross x — 4 rays at 45/135 degrees (fixed, ignores Rays)
-        pattern = 0.5 + 0.5 * cos(4.0 * (theta - 0.78539816));
-    else if (geometry == 7) // Star (Half) — only the positive lobes (half the rays)
-        pattern = max(0.0, cos((float)rays * theta));
-    else                    // Star (Full) — the Rays slider (all rays visible)
-        pattern = 0.5 + 0.5 * cos((float)rays * theta);
-    return saturate(pattern);
+    float result = 1.0;
+    if (geometry != 0)
+    {
+        const float2 d = uv - 0.5;
+        const float theta = atan2(d.y, d.x) + rotation;
+        float pattern;
+        if (geometry == 1)      // Hexagonal — 6 rays
+            pattern = 0.5 + 0.5 * cos(6.0 * theta);
+        else if (geometry == 2) // Pentagonal — 5 rays
+            pattern = 0.5 + 0.5 * cos(5.0 * theta);
+        else if (geometry == 3) // Octagonal — 8 rays
+            pattern = 0.5 + 0.5 * cos(8.0 * theta);
+        else if (geometry == 4) // Rectangular — 4 rays axis-aligned
+            pattern = 0.5 + 0.5 * (cos(4.0 * theta) * 0.5 + abs(cos(2.0 * theta)) * 0.5);
+        else if (geometry == 5) // Cross + — 4 rays at 0/90 degrees
+            pattern = 0.5 + 0.5 * cos(4.0 * theta);
+        else if (geometry == 6) // Cross x — 4 rays at 45/135 degrees
+            pattern = 0.5 + 0.5 * cos(4.0 * (theta - 0.78539816));
+        else if (geometry == 7) // Star (Half)
+            pattern = max(0.0, cos((float)rays * theta));
+        else                    // Star (Full)
+            pattern = 0.5 + 0.5 * cos((float)rays * theta);
+        result = saturate(pattern);
+    }
+    return result;
 }
 
 // One 4x4 atlas cell fetch (cells 480x270). The half-texel inset keeps
@@ -1705,83 +1704,81 @@ float3 EFX_AL_ShaftSampleRadiance(float2 uv)
     }
     return radiance;
 }
-
 float3 EFX_AL_LightShafts(float2 uv, float pixelDepth, float4 pivotData, int qualityLadder)
 {
     const float sourceConfidence = saturate(pivotData.w);
-    if (sourceConfidence <= 0.0) return 0.0.xxx;
-
-    const int tierTaps = EFX_LightShaft_QualityTapCount(qualityLadder);
-    const int shaftTaps = EFX_LightShaft_AdaptiveTapCount(
-        tierTaps, sourceConfidence, EFX_AL_ShaftAdaptiveSampling);
-    const float inverseScale = EFX_LightShaft_InverseZoomScale(
-        EFX_AL_LightShaftScale, shaftTaps);
-
-    float3 accumulatedScene = EFX_AL_ShaftSampleRadiance(uv);
-    float2 sampleUV = uv;
-    [loop]
-    for (int i = 1; i < 21; ++i)
+    float3 result = 0.0.xxx;
+    if (!(sourceConfidence <= 0.0))
     {
-        if (i < shaftTaps)
+        const int tierTaps = EFX_LightShaft_QualityTapCount(qualityLadder);
+        const int shaftTaps = EFX_LightShaft_AdaptiveTapCount(
+            tierTaps, sourceConfidence, EFX_AL_ShaftAdaptiveSampling);
+        const float inverseScale = EFX_LightShaft_InverseZoomScale(
+            EFX_AL_LightShaftScale, shaftTaps);
+
+        float3 accumulatedScene = EFX_AL_ShaftSampleRadiance(uv);
+        float2 sampleUV = uv;
+        [loop]
+        for (int i = 1; i < 21; ++i)
         {
-            sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivotData.xy, inverseScale);
-            accumulatedScene += EFX_AL_ShaftSampleRadiance(sampleUV);
+            if (i < shaftTaps)
+            {
+                sampleUV = EFX_LightShaft_ZoomStep(sampleUV, pivotData.xy, inverseScale);
+                accumulatedScene += EFX_AL_ShaftSampleRadiance(sampleUV);
+            }
         }
+        accumulatedScene /= (float)shaftTaps;
+
+        EFX_LightShaft_Settings settings;
+        settings.curveStops = EFX_AL_LightShaftCurve;
+        settings.shaftNearDepthFloor = 0.0;
+        settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor);
+        settings.highlightQuality = qualityLadder;
+        settings.highlightPixelScale = 2.0;
+        settings.highlightDepthSensitivity = saturate(EFX_AL_ShaftHighlightDepthSensitivity);
+        settings.highlightSurfaceResponse = saturate(EFX_AL_ShaftHighlightSurfaceResponse);
+        settings.highlightStrength = saturate(EFX_AL_ShaftClarity);
+        settings.highlightResponse = saturate(EFX_AL_ShaftResponse);
+        settings.highlightSpread = saturate(EFX_AL_ShaftHighlightSpread);
+        settings.highlightScattering = saturate(EFX_AL_ShaftHighlightScattering);
+        settings.highlightThickness = saturate(EFX_AL_ShaftHighlightThickness);
+        settings.highlightBlur = saturate(EFX_AL_ShaftHighlightBlur);
+        settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom);
+        settings.highlightDepthBias = saturate(EFX_AL_ShaftHighlightDepthBias);
+        settings.highlightDepthFalloff = max(EFX_AL_ShaftHighlightDepthFalloff, 0.01);
+        settings.highlightOcclusion = saturate(EFX_AL_ShaftHighlightOcclusion);
+        settings.highlightGloss = saturate(EFX_AL_ShaftHighlightGloss);
+        settings.highlightThreshold = EFX_AL_ShaftHighlightThreshold;
+        settings.occlusionThickness = EFX_AL_ShaftOcclusionThickness;
+        settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
+        settings.occlusionBias = 0.001;
+        settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
+        settings.frameIndex = EFX_AL_FrameCount;
+        const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);
+        const float requestedTintLuma = EFX_Luma(requestedTint);
+        settings.tintColor = (requestedTintLuma > 1.0e-4)
+            ? requestedTint : 1.0.xxx;
+        settings.tintStrength = EFX_AL_ShaftTintStrength;
+        settings.anisotropy = EFX_AL_ShaftAnisotropy;
+        settings.extinction = EFX_AL_ShaftExtinction;
+        const float4 framework0 = EFX_Kernel_Texel(0);
+        settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
+        settings.fovSource = EFX_AL_ShaftFOVSource;
+        settings.customFov = EFX_AL_ShaftCustomFOV;
+        settings.fovAxis = EFX_AL_ShaftFOVAxis;
+        const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;
+        const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;
+        const float4 framework7 = (frameworkFovNeeded || frameworkOcclusionNeeded)
+            ? EFX_Kernel_Texel(7) : 0.0.xxxx;
+        settings.frameworkFov = framework7.z;
+
+        const bool allowDepthMarch = settings.occlusionThickness > 0.0
+            && (!settings.frameworkActive || framework7.x > 0.5);
+        result = EFX_LightShaft_ResolveField(
+            uv, pixelDepth, pivotData.xy, pivotData.z,
+            accumulatedScene, EFX_AL_Timer, settings, allowDepthMarch);
     }
-    accumulatedScene /= (float)shaftTaps;
-
-    EFX_LightShaft_Settings settings;
-    settings.curveStops = EFX_AL_LightShaftCurve;
-    settings.shaftNearDepthFloor = 0.0;
-    settings.highlightNearDepthFloor = saturate(EFX_AL_ShaftNearDepthFloor);
-    settings.highlightQuality = qualityLadder;
-    settings.highlightPixelScale = 2.0;
-    settings.highlightDepthSensitivity = saturate(EFX_AL_ShaftHighlightDepthSensitivity);
-    settings.highlightSurfaceResponse = saturate(EFX_AL_ShaftHighlightSurfaceResponse);
-    settings.highlightStrength = saturate(EFX_AL_ShaftClarity);
-    settings.highlightResponse = saturate(EFX_AL_ShaftResponse);
-    settings.highlightSpread = saturate(EFX_AL_ShaftHighlightSpread);
-    settings.highlightScattering = saturate(EFX_AL_ShaftHighlightScattering);
-    settings.highlightThickness = saturate(EFX_AL_ShaftHighlightThickness);
-    settings.highlightBlur = saturate(EFX_AL_ShaftHighlightBlur);
-    settings.highlightBloom = saturate(EFX_AL_ShaftHighlightBloom);
-    settings.highlightDepthBias = saturate(EFX_AL_ShaftHighlightDepthBias);
-    settings.highlightDepthFalloff = max(EFX_AL_ShaftHighlightDepthFalloff, 0.01);
-    settings.highlightOcclusion = saturate(EFX_AL_ShaftHighlightOcclusion);
-    settings.highlightGloss = saturate(EFX_AL_ShaftHighlightGloss);
-    settings.highlightThreshold = EFX_AL_ShaftHighlightThreshold;
-    settings.occlusionThickness = EFX_AL_ShaftOcclusionThickness;
-    settings.occlusionDensity = EFX_AL_ShaftOcclusionDensity;
-    settings.occlusionBias = 0.001;
-    settings.occlusionSteps = EFX_LightShaft_OcclusionTapCount(qualityLadder);
-    settings.frameIndex = EFX_AL_FrameCount;
-    const float3 requestedTint = max(EFX_AL_ShaftTint, 0.0);
-    const float requestedTintLuma = EFX_Luma(requestedTint);
-    // A near-black color has no stable chromaticity. Use neutral white so
-    // this hue-only control cannot accidentally attenuate shaft radiance.
-    settings.tintColor = (requestedTintLuma > 1.0e-4)
-        ? requestedTint : 1.0.xxx;
-    settings.tintStrength = EFX_AL_ShaftTintStrength;
-    settings.anisotropy = EFX_AL_ShaftAnisotropy;
-    settings.extinction = EFX_AL_ShaftExtinction;
-    const float4 framework0 = EFX_Kernel_Texel(0);
-    settings.frameworkActive = EFX_Kernel_FrameworkActive(framework0, EFX_AL_FrameCount);
-    settings.fovSource = EFX_AL_ShaftFOVSource;
-    settings.customFov = EFX_AL_ShaftCustomFOV;
-    settings.fovAxis = EFX_AL_ShaftFOVAxis;
-    // Texel 7 is shared by Framework FOV and the global RT enable. Read it
-    // only when the selected FOV or the active depth-occlusion march consumes it.
-    const bool frameworkFovNeeded = settings.frameworkActive && settings.fovSource == 0;
-    const bool frameworkOcclusionNeeded = settings.frameworkActive && settings.occlusionThickness > 0.0;
-    const float4 framework7 = (frameworkFovNeeded || frameworkOcclusionNeeded)
-        ? EFX_Kernel_Texel(7) : 0.0.xxxx;
-    settings.frameworkFov = framework7.z;
-
-    const bool allowDepthMarch = settings.occlusionThickness > 0.0
-        && (!settings.frameworkActive || framework7.x > 0.5);
-    return EFX_LightShaft_ResolveField(
-        uv, pixelDepth, pivotData.xy, pivotData.z,
-        accumulatedScene, EFX_AL_Timer, settings, allowDepthMarch);
+    return result;
 }
 
 // the flare sprite resolver with granular starburst animation.
@@ -2127,50 +2124,38 @@ float EFX_AL_AnamorphicSpanPixels()
     const float screenLimit = max(float(BUFFER_WIDTH), float(BUFFER_HEIGHT));
     return clamp(baseSpan * ratioScale, 4.0, screenLimit);
 }
-
 float3 EFX_AL_GetDistortedFocusTex(float2 sample_center, float2 sample_vector, float3 distortion, float melt)
 {
-    float2 final_vector = sample_center + sample_vector * max(max(distortion.r, distortion.g), distortion.b);
-
-    if (final_vector.x > 1.0 || final_vector.y > 1.0 || final_vector.x < -1.0 || final_vector.y < -1.0)
-        return float3(0, 0, 0);
-    else
+    float3 result = 0.0.xxx;
+    const float2 final_vector = sample_center + sample_vector * max(max(distortion.r, distortion.g), distortion.b);
+    // Preserve the out-of-window reject before sampling the flare atlas.
+    const bool outside = final_vector.x > 1.0 || final_vector.y > 1.0
+                      || final_vector.x < -1.0 || final_vector.y < -1.0;
+    if (!outside)
     {
-        // The red-channel fetch runs unconditionally (the same expression the
-        // general path always performed) and the degenerate-coordinate
-        // collapses (bit-identical) reuse it: (a) a zero sample vector (the
-        // chain's first ghost, foffset = 0) lands all three channel fetches
-        // on the identical coordinate; (b) an achromatic distortion (all
-        // three channels equal - the documented "same three values =
-        // achromatic ghosts" setting) does the same for every chain element.
-        // In both cases sR/sG/sB read the identical texel, so the single
-        // fetch supplies all three channels (the mutually exclusive branches
-        // never duplicate a sampler expression - the suite's
-        // redundant-sample policy).
-        // Smooth defocus progression: the melt factor is eased
-        // (smoothstep) so the light->heavy defocus transition between the
-        // chain's successive ghosts glides instead of ramping linearly - the
-        // first ghosts stay readable slightly longer and the melt into the
-        // soft chromatic blobs lands more gradually. At melt 0 and 1 the eased
-        // value is identical (0 -> 0, 1 -> 1), so the progression's endpoints
-        // (the direct sample on the light field, the halo on the heavy field)
-        // are unchanged.
         const float meltS = melt * melt * (3.0 - 2.0 * melt);
-        float4 sR = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
+        const float4 sR = tex2Dlod(EFX_AL_Flare2Sampler,
+            float4(sample_center + sample_vector * distortion.r, 0.0, 0.0));
         const bool collapsed = all(sample_vector == 0.0)
                              || (distortion.r == distortion.g && distortion.g == distortion.b);
         if (collapsed)
         {
-            return float3(lerp(sR.r, sR.a, meltS),
-                          lerp(sR.g, sR.a, meltS),
-                          lerp(sR.b, sR.a, meltS));
+            result = float3(lerp(sR.r, sR.a, meltS),
+                            lerp(sR.g, sR.a, meltS),
+                            lerp(sR.b, sR.a, meltS));
         }
-        float4 sG = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
-        float4 sB = tex2Dlod(EFX_AL_Flare2Sampler, float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
-        return float3(lerp(sR.r, sR.a, meltS),
-                      lerp(sG.g, sG.a, meltS),
-                      lerp(sB.b, sB.a, meltS));
+        else
+        {
+            const float4 sG = tex2Dlod(EFX_AL_Flare2Sampler,
+                float4(sample_center + sample_vector * distortion.g, 0.0, 0.0));
+            const float4 sB = tex2Dlod(EFX_AL_Flare2Sampler,
+                float4(sample_center + sample_vector * distortion.b, 0.0, 0.0));
+            result = float3(lerp(sR.r, sR.a, meltS),
+                            lerp(sG.g, sG.a, meltS),
+                            lerp(sB.b, sB.a, meltS));
+        }
     }
+    return result;
 }
 
 // ===========================================================================
@@ -3753,55 +3738,60 @@ float3 EFX_AL_ShaftUpsample(float2 uv, float receiverDepth)
 // ===========================================================================
 float4 EFX_AL_AnamorphicCoreSample(float2 uv)
 {
-    if (!EFX_AL_Enable || !EFX_AL_UseAnamorphic
+    float4 result = 0.0.xxxx;
+    const bool featureActive = !(
+        !EFX_AL_Enable || !EFX_AL_UseAnamorphic
         || EFX_AL_AnamorphicIntensity <= 0.0
-        || EFX_AL_AnamorphicCoreIntensity <= 0.0)
-        return 0.0.xxxx;
-
-    const float4 center = tex2Dlod(EFX_AL_AnamASampler, float4(uv, 0.0, 0.0));
-    const float centerLuma = max(EFX_Luma(center.rgb), 0.0);
-    if (centerLuma <= 1.0e-6)
-        return 0.0.xxxx;
-
-    const float angle = saturate(EFX_AL_AnamorphicRotation) * 6.2831853;
-    const float2 axis = float2(cos(angle), sin(angle));
-    const float2 normal = float2(-axis.y, axis.x);
-    const float2 normalProbe = normal * ReShade::PixelSize * 2.0;
-    const float sideA = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
-        float4(uv + normalProbe, 0.0, 0.0)).rgb), 0.0);
-    const float sideB = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
-        float4(uv - normalProbe, 0.0, 0.0)).rgb), 0.0);
-    const float localPeak = max(centerLuma, max(sideA, sideB));
-    const float localProfile = saturate(centerLuma / max(localPeak, 1.0e-4));
-
-    const float coreWidth = clamp(EFX_AL_AnamorphicWidth, 0.25, 8.0);
-    const float widthT = saturate((coreWidth - 0.25) / 7.75);
-    const float profilePower = lerp(4.0, 1.0, widthT);
-    const float profile = pow(localProfile, profilePower);
-
-    const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
-    const float spanPixels = EFX_AL_AnamorphicSpanPixels();
-    const float blend = saturate(EFX_AL_AnamorphicBlend);
-    const float bridgeRadiusPx = max(1.0,
-        spanPixels * (0.035 + 0.085 * (1.0 - sharpness))) * (1.0 + blend * 3.0);
-    const float2 bridgeOffset = axis * ReShade::PixelSize * bridgeRadiusPx;
-    const float3 axialA = tex2Dlod(EFX_AL_AnamASampler,
-        float4(uv + bridgeOffset, 0.0, 0.0)).rgb;
-    const float3 axialB = tex2Dlod(EFX_AL_AnamASampler,
-        float4(uv - bridgeOffset, 0.0, 0.0)).rgb;
-    float3 core = (center.rgb * 0.5 + (axialA + axialB) * 0.25)
-                * profile * max(EFX_AL_AnamorphicCoreIntensity, 0.0);
-
-    float maskLuma = 1.0;
-    if (EFX_AL_AnamorphicStreakMode == 1 && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+        || EFX_AL_AnamorphicCoreIntensity <= 0.0);
+    if (featureActive)
     {
-        const float3 spriteMask = EFX_AL_SpriteMask(uv, 8, core);
-        const float3 appliedMask = lerp(1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
-        core *= appliedMask;
-        maskLuma = EFX_Luma(appliedMask);
-    }
+        const float4 center = tex2Dlod(EFX_AL_AnamASampler, float4(uv, 0.0, 0.0));
+        const float centerLuma = max(EFX_Luma(center.rgb), 0.0);
+        if (!(centerLuma <= 1.0e-6))
+        {
+            const float angle = saturate(EFX_AL_AnamorphicRotation) * 6.2831853;
+            const float2 axis = float2(cos(angle), sin(angle));
+            const float2 normal = float2(-axis.y, axis.x);
+            const float2 normalProbe = normal * ReShade::PixelSize * 2.0;
+            const float sideA = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
+                float4(uv + normalProbe, 0.0, 0.0)).rgb), 0.0);
+            const float sideB = max(EFX_Luma(tex2Dlod(EFX_AL_AnamASampler,
+                float4(uv - normalProbe, 0.0, 0.0)).rgb), 0.0);
+            const float localPeak = max(centerLuma, max(sideA, sideB));
+            const float localProfile = saturate(centerLuma / max(localPeak, 1.0e-4));
 
-    return float4(core, center.a * profile * maskLuma);
+            const float coreWidth = clamp(EFX_AL_AnamorphicWidth, 0.25, 8.0);
+            const float widthT = saturate((coreWidth - 0.25) / 7.75);
+            const float profilePower = lerp(4.0, 1.0, widthT);
+            const float profile = pow(localProfile, profilePower);
+
+            const float sharpness = saturate(EFX_AL_AnamorphicSharpness);
+            const float spanPixels = EFX_AL_AnamorphicSpanPixels();
+            const float blend = saturate(EFX_AL_AnamorphicBlend);
+            const float bridgeRadiusPx = max(1.0,
+                spanPixels * (0.035 + 0.085 * (1.0 - sharpness))) * (1.0 + blend * 3.0);
+            const float2 bridgeOffset = axis * ReShade::PixelSize * bridgeRadiusPx;
+            const float3 axialA = tex2Dlod(EFX_AL_AnamASampler,
+                float4(uv + bridgeOffset, 0.0, 0.0)).rgb;
+            const float3 axialB = tex2Dlod(EFX_AL_AnamASampler,
+                float4(uv - bridgeOffset, 0.0, 0.0)).rgb;
+            float3 core = (center.rgb * 0.5 + (axialA + axialB) * 0.25)
+                        * profile * max(EFX_AL_AnamorphicCoreIntensity, 0.0);
+
+            float maskLuma = 1.0;
+            if (EFX_AL_AnamorphicStreakMode == 1 && EFX_AL_AnamorphicSpriteMaskStrength > 0.0)
+            {
+                const float3 spriteMask = EFX_AL_SpriteMask(uv, 8, core);
+                const float3 appliedMask = lerp(
+                    1.0.xxx, spriteMask, saturate(EFX_AL_AnamorphicSpriteMaskStrength));
+                core *= appliedMask;
+                maskLuma = EFX_Luma(appliedMask);
+            }
+
+            result = float4(core, center.a * profile * maskLuma);
+        }
+    }
+    return result;
 }
 
 float4 EFX_AL_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
