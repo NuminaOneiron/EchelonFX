@@ -103,18 +103,21 @@ float3 EFX_Grain_Synthesize(float2 pixelPos, float3 color, float amount, float g
 {
     float luma = EFX_Luma(color);
     float response = EFX_Grain_Response(luma, anchor, shadowReach, highlightReach) * amount;
-    if (response <= 0.0)
-        return 0.0.xxx;
-    float decorrelation = saturate(channelDecorrelation);
-    // Emulsion: slow sub-cell lattice drift, so grain glides rather than
-    // replacing its stochastic structure in hard frame-to-frame steps.
-    const float2 drift = float2(animationPhase * 0.16,
-                                sin(animationPhase * 0.47) * 0.12);
-    float mono = EFX_Grain_Cell(pixelPos, grainSize, drift);
-    float r = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(13.0, 71.0) + drift), decorrelation);
-    float g = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(103.0, 7.0) + drift * 1.13), decorrelation);
-    float b = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(29.0, 163.0) + drift * 0.87), decorrelation);
-    return float3(r, g, b) * response;
+    float3 result = 0.0.xxx;
+    if (response > 0.0)
+    {
+        float decorrelation = saturate(channelDecorrelation);
+        // Emulsion: slow sub-cell lattice drift, so grain glides rather than
+        // replacing its stochastic structure in hard frame-to-frame steps.
+        const float2 drift = float2(animationPhase * 0.16,
+                                    sin(animationPhase * 0.47) * 0.12);
+        float mono = EFX_Grain_Cell(pixelPos, grainSize, drift);
+        float r = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(13.0, 71.0) + drift), decorrelation);
+        float g = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(103.0, 7.0) + drift * 1.13), decorrelation);
+        float b = lerp(mono, EFX_Grain_Cell(pixelPos, grainSize, float2(29.0, 163.0) + drift * 0.87), decorrelation);
+        result = float3(r, g, b) * response;
+    }
+    return result;
 }
 
 // Box-Muller transform: two uniform draws in (0,1] to one gaussian pair
@@ -261,15 +264,17 @@ float EFX_Grain_AnimatedEnergy(float2 cell, float phase, float2 salt)
     const float hashA = EFX_Deband_Hash12(
         cell + salt + float2(seedA, seedA * 0.754877666));
     const float valueA = pow(max(hashA, 0.0), 2.2) - (1.0 / 3.2);
-    if (phase <= 0.0)
-        return valueA;
-
-    const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
-    const float hashB = EFX_Deband_Hash12(
-        cell + salt + float2(seedB, seedB * 0.754877666));
-    const float valueB = pow(max(hashB, 0.0), 2.2) - (1.0 / 3.2);
-    const float smoothBlend = blend * blend * (3.0 - 2.0 * blend);
-    return lerp(valueA, valueB, smoothBlend);
+    float result = valueA;
+    if (phase > 0.0)
+    {
+        const float seedB = frac((frame + 1.0) * 0.6180339887) * 256.0;
+        const float hashB = EFX_Deband_Hash12(
+            cell + salt + float2(seedB, seedB * 0.754877666));
+        const float valueB = pow(max(hashB, 0.0), 2.2) - (1.0 / 3.2);
+        const float smoothBlend = blend * blend * (3.0 - 2.0 * blend);
+        result = lerp(valueA, valueB, smoothBlend);
+    }
+    return result;
 }
 
 float EFX_Grain_FrameSeed(float phase)
@@ -557,18 +562,16 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
 float3 EFX_Kernel_FilmGrainDelta(bool overrideGrain, EFX_GrainState state, float2 pixelPos,
                                  float3 grainColor, float presence, float timerSeconds, int debugMode)
 {
-    // The presence guard is inside the shared helper (not just at consumer
-    // call sites) so every consumer gets the lazy synthesis skip for free:
-    // at presence <= 0 the return is provably exactly 0 (delta * saturate(0),
-    // and every grain implementation is finite - the Box-Muller / quasi-HDR
-    // helpers floor their denominators), so the hash/noise evaluation itself
-    // is skipped instead of running and being multiplied by zero
-    // (bit-identical output; the majority of most frames never pays it).
-    if (!overrideGrain || debugMode >= 6 || presence <= 0.0)
-        return 0.0.xxx;
-    float3 delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
-                                   state.anchor, state.shadowReach, state.highlightReach,
-                                   state.decorrelation, timerSeconds, state.animationSpeed);
-    return delta * saturate(presence);
+    float3 delta = 0.0.xxx;
+    // The presence guard keeps inactive local overrides from evaluating any
+    // grain synthesis or hash/noise work.
+    if (overrideGrain && debugMode < 6 && presence > 0.0)
+    {
+        delta = EFX_Grain_Apply(pixelPos, grainColor, state.implementation, state.amount, state.size,
+                                state.anchor, state.shadowReach, state.highlightReach,
+                                state.decorrelation, timerSeconds, state.animationSpeed);
+        delta *= saturate(presence);
+    }
+    return delta;
 }
 
