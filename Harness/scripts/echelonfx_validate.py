@@ -2400,7 +2400,7 @@ def validate(root: Path) -> dict[str, Any]:
         )
         check(
             re.search(
-                r"#if\s+__RENDERER__\s*==\s*0x9000\s*\n\s*\[unroll\]\s*\n\s*#else\s*\n\s*\[loop\]\s*\n\s*#endif\s*\n\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*19\s*;\s*\+\+\s*i\s*\)",
+                r"#if\s+__RENDERER__\s*==\s*0x9000\s*\n\s*\[unroll\]\s*\n\s*#else\s*\n\s*\[loop\]\s*\n\s*#endif\s*\n\s*for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*19\s*;\s*(?:\+\+\s*i|i\s*\+\+)\s*\)",
                 adaptive_lens_source,
             ) is not None,
             "Adaptive Lens ghost sampling must use a runtime loop on SM4+ while retaining D3D9 constant-index unrolling",
@@ -3222,7 +3222,10 @@ def validate(root: Path) -> dict[str, Any]:
     check("state.baseline = frameworkActive ? saturate(EFX_Kernel_Texel(6).x) : EFX_KERNEL_DEPTH_BASELINE;" in kernel_source, "the shared depth-state resolver must fetch the framework-only depth-buffer baseline from texel 6 (gated by the framework-active check; the split-screen side uses the same internal-fetch precedent for texel 3)")
     check((("if (!state.usable) return p;" in kernel_source and "if (state.baseline <= 0.0 && state.layer <= 0) return p;" in kernel_source)
               or ("float result = p;" in kernel_source
-                  and "if (p > 0.0 && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
+                  and (
+                      "if (p > 0.0 && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
+                      or "if (!(p <= 0.0) && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))" in kernel_source
+                  )
                   and "result = EFX_DepthBandMask(d, range.x, range.y, state.cull) * p;" in kernel_source
                   and "return result;" in kernel_source)),
           "the shared depth gate must collapse to full screen when depth is unusable, and skip the depth fetch when the baseline is 0 AND the Full Screen preset is selected (the standard whole-depth behavior at baseline 0)")
@@ -5606,7 +5609,10 @@ def validate(root: Path) -> dict[str, Any]:
                 and re.search(r"state\.policy\s*=\s*overrideAdaptive\s*\?\s*clamp\(localPolicy,\s*0,\s*3\)", adaptive_sampling_source) is not None
                 and (("if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in film_grain_source)
                      or ("float3 delta = 0.0.xxx;" in film_grain_source
-                         and "if (overrideGrain && debugMode < 6 && presence > 0.0)" in film_grain_source
+                         and (
+                              "if (overrideGrain && debugMode < 6 && presence > 0.0)" in film_grain_source
+                              or "if (overrideGrain && debugMode < 6 && !(presence <= 0.0))" in film_grain_source
+                          )
                          and "delta *= saturate(presence);" in film_grain_source
                          and "return delta;" in film_grain_source))
                 and "float scope = saturate(activeRegion);" in kernel_source
