@@ -392,7 +392,9 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     code = " ".join(body.split())
     required = (
         "space = clamp(space, 0, 3);",
-        "if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)",
+        "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0",
+        "|| highlights > 0.0 || highlightBloom > 0.0;",
+        "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)",
         "anchorHistoryFresh",
         "if (space == 0)",
         "else if (space == 1)",
@@ -1573,8 +1575,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "EFX_VCore_AdvancedContrastResponse(" in evaluator_body
                 and "lightingCurve" in evaluator_body
                 and "contrastPivotOffset" in evaluator_body
-                and "shadowToe" in evaluator_body
-                and "highlightShoulder" in evaluator_body
+                and "contrastPivotOffset, 0.0, 0.0);" in evaluator_body
+                and "shadowToe" not in evaluator_body
+                and "highlightShoulder" not in evaluator_body
                 and "EFX_VCore_ContrastResponse(EFX_VCore_BrightnessGate" not in evaluator_body,
                 "Virtual Lights must route every light through the shared advanced contrast operator",
             )
@@ -1714,9 +1717,14 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Highlights Core must expose cached axial/diagonal evidence, Scharr gradients, robust side voting and non-cancelling Blur/Thickness",
             )
             check(
-                "(highlights > 0.0 || highlightBloom > 0.0)" in evaluate_body
-                and "presenceOut > 0.0 && highlightDepthUsable" in evaluate_body
-                and evaluate_body.find("EFX_VL_LightShaftField(") < evaluate_body.find("fieldOut *= highlightBoost;")
+                "const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);" in evaluate_body
+                and "if (highlightsActive && highlightDepthUsable && highlightVisibility > 0.0)" in evaluate_body
+                and "const float existingEmissionLuma = EFX_Luma(fieldOut + glowOut);" in evaluate_body
+                and "if (existingEmissionLuma > EFX_EPSILON)" in evaluate_body
+                and "fieldOut *= highlightBoost;" in evaluate_body
+                and "glowOut *= highlightBoost;" in evaluate_body
+                and "fieldOut += independentHighlight;" in evaluate_body
+                and "presenceOut = max(presenceOut," in evaluate_body
                 and "highlightEdgeCache.axialDepths" in evaluate_body
                 and "highlightEdgeCache.diagonalDepths" in evaluate_body,
                 "Virtual Lights must apply independent secondary edge glow to the combined light-plus-shaft field and reuse pooled edge evidence",
@@ -1740,8 +1748,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             )
             check(
                 "bool highlightDepthUsable" in code
-                and "&& presenceOut > 0.0 && highlightDepthUsable" in evaluate_body
-                and "depthState.usable," in code,
+                and "if (highlightsActive && highlightDepthUsable && highlightVisibility > 0.0)" in evaluate_body
+                and "depthState.usable," in code
+                and code.find("if (depthState.usable && (policyUsesComplexity || anyZeroSpreadHighlights))")
+                    < code.find("EFX_Highlight_LoadEdgeCache(uv, highlightCacheQuality)"),
                 "Virtual Lights must skip highlight depth sampling when the resolved depth source is unavailable",
             )
 
