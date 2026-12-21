@@ -2781,26 +2781,20 @@ def self_test() -> int:
     expect(bool(neutral_estimator_bypass_issues(broken_neutral_ao, "AO")),
            "AO neutral bypass audit catches a broken bent-normal sentinel")
 
-    # Remove the active fast return with a whitespace-tolerant match so the
-    # negative fixture remains effective if the sample's formatting changes.
+    # Remove the neutral-only guard. Framework reads then become reachable
+    # even when active contribution is present and must fail the contract.
     broken_neutral_order, removed_active_guard = re.subn(
-        r"if\s*\(\s*EFX_AO_Strength\s*>\s*0\.0\s*&&\s*"
-        r"EFX_AO_Intensity\s*>\s*0\.0\s*\)\s*return\s+false\s*;",
-        "",
+        r"if\s*\(\s*!\(\s*EFX_AO_Strength\s*>\s*0\.0\s*&&\s*"
+        r"EFX_AO_Intensity\s*>\s*0\.0\s*\)\s*\)",
+        "if (true)",
         neutral_ao_sample,
         count=1,
     )
     expect(removed_active_guard == 1,
-           "AO active-path negative fixture removes exactly one fast return")
-    broken_neutral_order = broken_neutral_order.replace(
-        "return debugMode != 6;",
-        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\n"
-        "            return debugMode != 6;",
-        1
-    )
+           "AO active-path negative fixture removes exactly one neutral-only guard")
     expect(broken_neutral_order != neutral_ao_sample
            and bool(neutral_estimator_bypass_issues(broken_neutral_order, "AO")),
-           "AO neutral bypass audit catches Framework reads before the active fast return")
+           "AO neutral bypass audit catches Framework reads without the active-path guard")
 
     neutral_gi_sample = r"""
         bool EFX_SSGI_EstimatorBypassed() {
