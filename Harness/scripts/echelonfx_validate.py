@@ -3094,7 +3094,8 @@ def validate(root: Path) -> dict[str, Any]:
     check("min(max(transition, 1.0e-4), width * 0.5)" in core_source, "depth band transition width must clamp to half the band width so the interior always reaches full strength")
     check(("if (width <= EFX_EPSILON) return 0.0;" in core_source)
           or ("float mask = 0.0;" in core_source
-              and "if (width > EFX_EPSILON)" in core_source
+              and ("if (width > EFX_EPSILON)" in core_source
+                   or "if (!(width <= EFX_EPSILON))" in core_source)
               and "mask = nearMask * farMask;" in core_source
               and "return mask;" in core_source),
           "a degenerate zero-width depth band must select nothing")
@@ -3106,9 +3107,10 @@ def validate(root: Path) -> dict[str, Any]:
     check("lerp(sourceColor.rgb, rawColor.rgb, r)" in core_source, "the Normal blend mode must apply the shared region gate in EFX_CompositeMasked (the Depth Range contract) instead of passing the raw layer through ungated")
     check(("if (r <= 0.0) return sourceColor;" in core_source)
           or ("float4 result = sourceColor;" in core_source
-              and "if (r > 0.0)" in core_source
+              and ("if (r > 0.0)" in core_source or "if (!(r <= 0.0))" in core_source)
               and "return result;" in core_source
-              and core_source.find("if (r > 0.0)") < core_source.find("EFX_Blend(sourceColor.rgb, rawColor.rgb, blendMode)")),
+              and min((p for p in (core_source.find("if (r > 0.0)"), core_source.find("if (!(r <= 0.0))")) if p >= 0), default=-1)
+                  < core_source.find("EFX_Blend(sourceColor.rgb, rawColor.rgb, blendMode)")),
           "an empty resolved region must return the untouched source before expensive artistic blend equations or fringe composition are evaluated")
     check("void EFX_RingNeighborhood(float2 uv, float2 px, int quality, float detail," in detail_analysis_source, "the quality-scaled ring analysis neighborhood must be the single shared fetch for the detail effects")
     check("out float3 ring1Average, out float3 dilatedAverage" in detail_analysis_source, "the shared ring neighborhood must return the per-band means (ring-1 and dilated) so multi-band implementations split frequencies without re-fetching")
