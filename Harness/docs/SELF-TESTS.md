@@ -33,7 +33,7 @@ The optional positional argument is a substring filter: `harness selftest color`
 | `zip` | ZIP CRC/date handling, UTF-8 paths, STORE/DEFLATE, streaming sources, forced ZIP64 round trips, CRC/size validation, unsafe paths, corruption and truncation detection. |
 | `versionMarker` | `version-N` lifecycle, single-marker invariant, monotonic sync and backup freshness guard. |
 | `backup` | Archive naming, content round trips, exclusions, retention, restore, reverting-sandbox detection and `.gitignore` drift. |
-| `generatedPermutations` | Quality tiers crossed independently with every `_Implementation`/`_RTImplementation` value; local Quality uses `Global` when present. |
+| `generatedPermutations` | Quality tiers crossed independently with every `_Implementation`/`_RTImplementation` value; local Quality uses `Global` when present; per-target aggregation preserves required/informational gate roles and rejects inconsistent plans. |
 | `crossEffect` | `--dump-textures` parsing and runtime-style texture merge conflicts, pooled resources and namespace isolation. |
 | `newRules` | Forced-unroll sampling hazards and reads from mip chains that are never generated. |
 | `fxcCompat` | FXC `pow` domain/X3571 analysis, helper return envelopes, nested unroll cost and gradient-forced sampling; the production DoF ring-loop regression guard. |
