@@ -90,8 +90,8 @@ float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoi
                  EFX_Upsample_DepthWeight(EFX_SampleDepth(uv01), receiverDepth, depthThreshold),
                  EFX_Upsample_DepthWeight(EFX_SampleDepth(uv11), receiverDepth, depthThreshold));
     float weightSum = dot(weights, 1.0);
-    // Start with the original first-tap fallback, preserving deterministic
-    // tie-breaking when the four depth-compatible weights are equal.
+    // Preserve the original ordered argmax fallback: c10, then c01, then
+    // c11 may replace c00 on ties, exactly as in the early-return chain.
     float3 result = c00.rgb;
     if (weightSum >= 1.0e-4)
     {
