@@ -34,15 +34,17 @@ tag resource and frame-tag contract from the base ray-tracing core.
 
 #ifndef EFX_RAYTRACING_REFLECTIONS_FXH_INCLUDED
 #define EFX_RAYTRACING_REFLECTIONS_FXH_INCLUDED
-
 bool EFX_RT_SceneMipsFresh(float frameCount)
 {
-    if (frameCount <= 0.0) return false;
-    // Positive tag only (see the section comment above): the GI scene copy
-    // never publishes the poisoned form, so accepting it here would validate
-    // a pyramid left behind by an earlier frame.
-    float tag = tex2Dlod(EFX_RT_SceneMipsTagPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
-    return abs(tag - EFX_FrameTag((int)frameCount)) < 0.25;
+    bool fresh = false;
+    if (frameCount > 0.0)
+    {
+        // The scene copy publishes only a positive frame tag; accepting the
+        // poisoned form could validate a pyramid left by an earlier frame.
+        float tag = tex2Dlod(EFX_RT_SceneMipsTagPoint, float4(0.5, 0.5, 0.0, 0.0)).a;
+        fresh = abs(tag - EFX_FrameTag((int)frameCount)) < 0.25;
+    }
+    return fresh;
 }
 
 #endif // EFX_RAYTRACING_REFLECTIONS_FXH_INCLUDED
