@@ -3278,12 +3278,12 @@ void EFX_VL_ShaftEstimatePS(
         || EFX_VL_Light2ColorPreset == EFX_PRESET_CHROMA
         || EFX_VL_Light3ColorPreset == EFX_PRESET_CHROMA;
     const float3 localChroma = anyPresetChroma ? EFX_VCore_LocalChroma(sourceColor) : 1.0.xxx;
-    const bool anyCameraOffset = EFX_VL_Enable
-        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+    const bool anyShaftCameraOffset = EFX_VL_Enable
+        && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+            || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+            || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
     float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
-    if (anyCameraOffset)
+    if (anyShaftCameraOffset)
     {
         anchor1 = tex2Dlod(EFX_VL_AnchorSampler, float4(1.0 / 6.0, 0.5, 0.0, 0.0)).xy;
         anchor2 = tex2Dlod(EFX_VL_AnchorSampler, float4(3.0 / 6.0, 0.5, 0.0, 0.0)).xy;

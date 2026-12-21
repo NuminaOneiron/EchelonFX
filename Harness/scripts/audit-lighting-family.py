@@ -440,19 +440,31 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
     )
     issues = [label for label, passed in checks if not passed]
 
+    main_response_gate = (
+        "const bool anyCameraOffset = EFX_VL_Enable" in composite
+        and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in composite
+        and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in composite
+        and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in composite
+        and "if (anyCameraOffset)" in composite
+    )
+    if not main_response_gate:
+        issues.append("main composite must fetch anchor history only for enabled, contributing, response-active lights")
+    shaft_response_gate = (
+        "const bool anyShaftCameraOffset = EFX_VL_Enable" in shaft_estimate
+        and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in shaft_estimate
+        and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in shaft_estimate
+        and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in shaft_estimate
+        and "if (anyShaftCameraOffset)" in shaft_estimate
+    )
+    if not shaft_response_gate:
+        issues.append("shaft estimator must read anchor history only for enabled shaft lights with nonzero Camera Movement Response")
     for label, body in (("main composite", composite), ("shaft estimator", shaft_estimate)):
-        response_gate = (
-            "const bool anyCameraOffset = EFX_VL_Enable" in body
-            and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in body
-            and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in body
-            and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in body
-        )
         history_reads = all(
             f"anchor{slot} = tex2Dlod(EFX_VL_AnchorSampler" in body
             for slot in (1, 2, 3)
         )
-        if not (response_gate and "if (anyCameraOffset)" in body and history_reads):
-            issues.append(f"{label} must fetch anchor history only for enabled, contributing, response-active lights")
+        if not history_reads:
+            issues.append(f"{label} must load all three per-light anchor records inside its shared active-camera branch")
     if "EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3" in composite or "EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3" in shaft_estimate:
         issues.append("anchor history must not be restricted to Motion-Weighted/Receiver-Tangent; all four spaces consume offsets")
     if "space, animPos, (space == 1 || space == 3) ? anchorOffset" in evaluate:
@@ -2518,7 +2530,9 @@ def self_test() -> int:
 
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {
-            if (!EFX_VL_Enable || !enabled || response <= 0.0)
+            int space; float response; bool enabled; float intensity;
+            space = clamp(space, 0, 3);
+            if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)
                 return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
             const bool anchorHistoryFresh = true;
             float3 mouseOffsetPerDepth = 0.0.xxx;
@@ -2549,8 +2563,8 @@ def self_test() -> int:
     expect(not hybrid_anchor_contract_issues(hybrid_anchor_sample),
            "hybrid-anchor audit accepts multiline parameter formatting")
     broken_hybrid_anchor = hybrid_anchor_sample.replace(
-        "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH",
-        "anchorUV, anchorDepth, tanV, tanH",
+        "mouseOffsetPerDepth, tanV, tanH",
+        "tanV, tanH",
     )
     expect(bool(hybrid_anchor_contract_issues(broken_hybrid_anchor)),
            "hybrid-anchor audit catches a missing shared cursor-offset argument")
@@ -2591,12 +2605,12 @@ def self_test() -> int:
             }
         }
         float4 EFX_VL_ShaftEstimatePS() {
-            const bool anyCameraOffset = EFX_VL_Enable
-                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+            const bool anyShaftCameraOffset = EFX_VL_Enable
+                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
             float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
-            if (anyCameraOffset) {
+            if (anyShaftCameraOffset) {
                 anchor1 = tex2Dlod(EFX_VL_AnchorSampler, uv1).xy;
                 anchor2 = tex2Dlod(EFX_VL_AnchorSampler, uv2).xy;
                 anchor3 = tex2Dlod(EFX_VL_AnchorSampler, uv3).xy;
