@@ -190,31 +190,26 @@ float EFX_AA_SmaaEdgeWeight(float lC, float lN, float lS, float lE, float lW,
 float EFX_AA_SmaaSubpixelOffset(float lC, float lN, float lS, float lE, float lW,
                                 bool horizontal)
 {
+    float result = 0.0;
     if (horizontal)
     {
-        // Edge runs horizontally -> subpixel offset on the vertical axis.
-        float nW = max(lC - lN, 0.0);
-        float sW = max(lC - lS, 0.0);
-        float wsum = nW + sW;
-        if (wsum < EFX_EPSILON) return 0.0;
-        return (sW - nW) / wsum;
+        // A horizontal edge distributes subpixel weight on the vertical axis.
+        const float nW = max(lC - lN, 0.0);
+        const float sW = max(lC - lS, 0.0);
+        const float wsum = nW + sW;
+        if (wsum >= EFX_EPSILON)
+            result = (sW - nW) / wsum;
     }
     else
     {
-        // Edge runs vertically -> subpixel offset on the horizontal axis.
-        float eW = max(lC - lE, 0.0);
-        float wW = max(lC - lW, 0.0);
-        float wsum = eW + wW;
-        if (wsum < EFX_EPSILON) return 0.0;
-        // Same sign convention as the horizontal branch above: positive
-        // offset places the subpixel weight on perpPos (east here, south
-        // there) - the neighbor the center is brighter than, i.e. across the
-
-        // vertical edge's whole subpixel weight landed on the same-luma side
-        // instead of across it (inert-to-counterproductive on vertical steps
-        // while the horizontal branch worked).
-        return (eW - wW) / wsum;
+        // A vertical edge distributes subpixel weight on the horizontal axis.
+        const float eW = max(lC - lE, 0.0);
+        const float wW = max(lC - lW, 0.0);
+        const float wsum = eW + wW;
+        if (wsum >= EFX_EPSILON)
+            result = (eW - wW) / wsum;
     }
+    return result;
 }
 
 float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
