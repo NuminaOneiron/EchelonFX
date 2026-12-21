@@ -1567,6 +1567,10 @@ float EFX_AO_GTAOVisibility(float2 uv, float centerDepth, float radiusUV, float 
 void EFX_AO_EstimateCore(float4 pos, float2 uv,
                              out float4 payloadOut, out float2 bentOut)
 {
+    // Deterministic MRT defaults for every early/bypass path.
+    payloadOut = 0.0.xxxx;
+    bentOut = float2(2.0, 2.0);
+
     // EchelonFX framework control resolution: each per-system Override toggle
     // routes that system to this effect's own uniforms; otherwise the global
     // values published by the "EchelonFX | Framework" effect apply. When the
@@ -2766,6 +2770,11 @@ void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 payloadOut : SV_Target1,
                            out float2 bentOut : SV_Target2)
 {
+    // Initialize all render targets before any bypass or resolution gate.
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    payloadOut = 0.0.xxxx;
+    bentOut = float2(2.0, 2.0);
+
     if (EFX_AO_EstimatorBypassed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2794,6 +2803,11 @@ void EFX_AO_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                               out float4 payloadOut : SV_Target1,
                               out float2 bentOut : SV_Target2)
 {
+    // Initialize all render targets before any bypass or resolution gate.
+    guideOut = float4(1.0, 0.0, 0.0, 1.0);
+    payloadOut = 0.0.xxxx;
+    bentOut = float2(2.0, 2.0);
+
     if (EFX_AO_EstimatorBypassed())
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2863,13 +2877,11 @@ float2 EFX_AO_BilateralUpsampleBent(float2 uv, float receiverDepth,
     if (v10) normalAccum += EFX_RT_OctDecode(e10) * weights.y;
     if (v01) normalAccum += EFX_RT_OctDecode(e01) * weights.z;
     if (v11) normalAccum += EFX_RT_OctDecode(e11) * weights.w;
-    if (weightSum >= 1.0e-4 && dot(normalAccum, normalAccum) >= 1.0e-6)
-        return EFX_RT_OctEncode(normalAccum * rsqrt(dot(normalAccum, normalAccum)));
 
-    // No compatible coarse surface normal is available for this receiver.
-    // Preserve the shared no-data sentinel instead of borrowing a normal from
-    // a foreground/background surface across a disocclusion.
-    return float2(2.0, 2.0);
+    float2 result = float2(2.0, 2.0);
+    if (weightSum >= 1.0e-4 && dot(normalAccum, normalAccum) >= 1.0e-6)
+        result = EFX_RT_OctEncode(normalAccum * rsqrt(dot(normalAccum, normalAccum)));
+    return result;
 }
 
 // Full-resolution publication keeps the existing history, Lighting-family
@@ -2878,6 +2890,9 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                        out float4 payloadOut : SV_Target0,
                        out float2 bentOut : SV_Target1)
 {
+    payloadOut = 0.0.xxxx;
+    bentOut = float2(2.0, 2.0);
+
     if (EFX_AO_EstimatorBypassed())
     {
         payloadOut = 0.0.xxxx;
