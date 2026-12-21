@@ -111,8 +111,10 @@ float EFX_VCore_BrightnessGate(float toneMappedLuma, float threshold)
 float EFX_VCore_ContrastResponse(float response, float contrast)
 {
     const float c = clamp(contrast, 0.25, 2.0);
-    if (c == 1.0) return response;
-    return saturate((response - 0.5) * c + 0.5);
+    float result = saturate((response - 0.5) * c + 0.5);
+    if (c == 1.0)
+        result = response;
+    return result;
 }
 
 // Extended lighting-gate shaping shared by Virtual Lights, Volumetric Fog
@@ -134,47 +136,39 @@ float EFX_VCore_AdvancedContrastResponse(
     const float pivotDelta = clamp(pivotOffset, -0.25, 0.25);
     const float toe = saturate(shadowToe);
     const float shoulder = saturate(highlightShoulder);
+    float result = legacy;
 
-    if (curveMode == 0 && pivotDelta == 0.0
-        && toe == 0.0 && shoulder == 0.0)
-        return legacy;
-
-    const float pivot = clamp(0.5 + pivotDelta, 0.05, 0.95);
-    float shaped = saturate((response - pivot)
-        * clamp(contrast, 0.25, 2.0) + pivot);
-
-    // Both selectable curves preserve black, white and a 0.5 midpoint.
-    if (curveMode == 1)
+    if (!(curveMode == 0 && pivotDelta == 0.0 && toe == 0.0 && shoulder == 0.0))
     {
-        shaped = shaped * shaped * (3.0 - 2.0 * shaped);
+        const float pivot = clamp(0.5 + pivotDelta, 0.05, 0.95);
+        float shaped = saturate((response - pivot) * clamp(contrast, 0.25, 2.0) + pivot);
+
+        if (curveMode == 1)
+            shaped = shaped * shaped * (3.0 - 2.0 * shaped);
+        else if (curveMode == 2)
+        {
+            const float oneMinusResponse = 1.0 - shaped;
+            const float numerator = shaped * shaped;
+            shaped = numerator / max(
+                numerator + oneMinusResponse * oneMinusResponse, EFX_EPSILON);
+        }
+
+        const float lower = min(shaped * 2.0, 1.0);
+        const float liftedLower = 0.5 * (
+            lower + 0.5 * toe * lower * (1.0 - lower));
+        shaped = lerp(shaped, liftedLower,
+            toe * (1.0 - step(0.5, shaped)));
+
+        const float upper = max((shaped - 0.5) * 2.0, 0.0);
+        const float compressedUpper = upper / max(
+            1.0 + 2.0 * shoulder * upper * (1.0 - upper),
+            EFX_EPSILON);
+        const float shoulderResult = 0.5 + 0.5 * compressedUpper;
+        shaped = lerp(shaped, shoulderResult,
+            shoulder * step(0.5, shaped));
+        result = saturate(shaped);
     }
-    else if (curveMode == 2)
-    {
-        const float oneMinusResponse = 1.0 - shaped;
-        const float numerator = shaped * shaped;
-        shaped = numerator / max(
-            numerator + oneMinusResponse * oneMinusResponse, EFX_EPSILON);
-    }
-
-    // Shadow toe: lift only the lower half. Black and the 0.5 pivot remain
-    // fixed, and the transfer remains monotonic for toe in [0,1].
-    const float lower = min(shaped * 2.0, 1.0);
-    const float liftedLower = 0.5 * (
-        lower + 0.5 * toe * lower * (1.0 - lower));
-    shaped = lerp(shaped, liftedLower,
-        toe * (1.0 - step(0.5, shaped)));
-
-    // Highlight shoulder: a bounded rational compression of the upper half.
-    // The midpoint and white endpoint remain unchanged.
-    const float upper = max((shaped - 0.5) * 2.0, 0.0);
-    const float compressedUpper = upper / max(
-        1.0 + 2.0 * shoulder * upper * (1.0 - upper),
-        EFX_EPSILON);
-    const float shoulderResult = 0.5 + 0.5 * compressedUpper;
-    shaped = lerp(shaped, shoulderResult,
-        shoulder * step(0.5, shaped));
-
-    return saturate(shaped);
+    return result;
 }
 
 // Henyey-Greenstein phase function value (unbounded — the caller weights it).
@@ -189,13 +183,16 @@ float EFX_VCore_HGPhase(float cosTheta, float asymmetry)
 // (scaled by 0.25 so the phase modulates rather than dominates).
 float EFX_VCore_HGLightResponse(float luma, float response, float asymmetry)
 {
-    if (abs(asymmetry) <= 0.0) return response;
-    // Map the luminance proxy across the full signed cosine domain. Saturate
-    // would discard negative cosines and make the documented back-scattering
-    // half of the anisotropy control unreachable for dim scene values.
-    const float cosTheta = clamp(luma * 2.0 - 1.0, -1.0, 1.0);
-    const float hg = EFX_VCore_HGPhase(cosTheta, asymmetry);
-    return response * lerp(1.0, hg * 0.25, saturate(abs(asymmetry)));
+    float result = response;
+    if (abs(asymmetry) > 0.0)
+    {
+        // Preserve the signed cosine domain so back-scattering remains
+        // reachable for dim scene values.
+        const float cosTheta = clamp(luma * 2.0 - 1.0, -1.0, 1.0);
+        const float hg = EFX_VCore_HGPhase(cosTheta, asymmetry);
+        result = response * lerp(1.0, hg * 0.25, saturate(abs(asymmetry)));
+    }
+    return result;
 }
 
 // Depth-anchored phase and per-system light response live in EchelonFX_VolumetricDepthLight.fxh.
