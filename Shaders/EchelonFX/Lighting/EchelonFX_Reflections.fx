@@ -3168,12 +3168,13 @@ float4 EFX_SSR_BuildTraceDepthGuideQuarter(float4 pos, float2 uv)
     const int2 sourceBase = (int2)pos.xy * 4;
     float minimumDepth = 1.0;
     float maximumDepth = 0.0;
-    // Keep the representative source pixel through the unrolled gather;
-    // compute its offset once afterward. Strict '<' keeps first-tie behavior.
+    // Roll the 16-tap reduction instead of expanding 16 copies of the
+    // depth-sampling body into every SSR quarter-resolution entry point.
+    // The nested loop order and strict '<' tie-break remain unchanged.
     int2 representativePixel = int2(-1, -1);
-    [unroll] for (int y = 0; y < 4; ++y)
+    [loop] for (int y = 0; y < 4; ++y)
     {
-        [unroll] for (int x = 0; x < 4; ++x)
+        [loop] for (int x = 0; x < 4; ++x)
         {
             const int2 sourcePixel = min(sourceBase + int2(x, y),
                 int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
@@ -4146,9 +4147,11 @@ float4 EFX_SSR_BuildRoughDepthGuide(float4 pos,float2 uv,bool quarter)
     const int2 base=(int2)pos.xy*footprint;
     float minimumDepth=1.0,maximumDepth=0.0;
     float2 representativeOffset=0.0.xx;
-    [unroll]for(int y=0;y<4;++y)
+    // Both Half and Quarter variants share this helper; a rolled fixed
+    // 4x4 loop avoids duplicating the depth-guide body in each permutation.
+    [loop]for(int y=0;y<4;++y)
     {
-        [unroll]for(int x=0;x<4;++x)
+        [loop]for(int x=0;x<4;++x)
         {
             if(x<footprint&&y<footprint)
             {
