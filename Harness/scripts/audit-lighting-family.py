@@ -935,13 +935,29 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
     )
     fast_pos = helper.find(fast_active)
     control_read_pos = helper.find("EFX_Kernel_Texel(")
-    if fast_pos < 0:
+    guarded_neutral = (
+        f"if (!({uniform_prefix}_Strength > 0.0 && "
+        f"{uniform_prefix}_Intensity > 0.0))"
+    )
+    guarded_pos = helper.find(guarded_neutral)
+    if fast_pos >= 0:
+        if control_read_pos < 0 or fast_pos >= control_read_pos:
+            issues.append(f"{helper_name}: active fast return must precede all Framework control-texture reads")
+        if "return debugMode != 6;" not in helper:
+            issues.append(f"{helper_name}: estimator diagnostic view 6 must remain active")
+    elif guarded_pos >= 0:
+        guarded_body = extract_braced_body(helper, guarded_pos)
+        if control_read_pos < guarded_pos or "bypassed = debugMode != 6;" not in guarded_body:
+            issues.append(f"{helper_name}: active contribution must avoid the neutral-path Framework reads")
+        if "bool bypassed = false;" not in helper or "return bypassed;" not in helper:
+            issues.append(f"{helper_name}: single-exit bypass result must be initialized and returned")
+    else:
         issues.append(f"{helper_name}: active contribution must avoid the neutral-path Framework reads")
-    elif control_read_pos < 0 or fast_pos >= control_read_pos:
-        issues.append(f"{helper_name}: active fast return must precede all Framework control-texture reads")
     if "EFX_Kernel_FrameworkActive(" not in helper or "EFX_Kernel_Debug(" not in helper:
         issues.append(f"{helper_name}: diagnostic exemption must resolve the Framework debug override")
-    if "return debugMode != 6;" not in helper:
+    if "return debugMode != 6;" not in helper and not (
+        "bypassed = debugMode != 6;" in helper and "return bypassed;" in helper
+    ):
         issues.append(f"{helper_name}: estimator diagnostic view 6 must remain active")
     if "EFX_Kernel_Texel(0)" not in helper or "EFX_Kernel_Texel(2)" not in helper:
         issues.append(f"{helper_name}: Framework activity and debug state must use the published control slots")
@@ -1159,12 +1175,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     check(
         bool(advanced_curve_body)
-        and "return legacy;" in advanced_curve_body
+        and ("return legacy;" in advanced_curve_body or "result = legacy;" in advanced_curve_body)
         and "shaped * shaped * (3.0 - 2.0 * shaped)" in advanced_curve_body
         and "numerator / max(" in advanced_curve_body
         and "liftedLower" in advanced_curve_body
         and "compressedUpper" in advanced_curve_body
-        and "return saturate(shaped);" in advanced_curve_body,
+        and ("return saturate(shaped);" in advanced_curve_body or "result = saturate(shaped);" in advanced_curve_body)
+        and "return result;" in advanced_curve_body,
         "Shared Lighting Contrast must retain the exact Legacy bypass and bounded cubic/rational, toe and shoulder operators",
     )
 
@@ -1926,8 +1943,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         "#define EFX_KERNEL_QUALITY 1" in kernel_normalized
         and "static const int EFX_QUALITY_GLOBAL = 4;" in kernel_normalized
-        and "if (local != EFX_QUALITY_GLOBAL) return local;" in kernel_normalized
-        and "return clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);" in kernel_normalized,
+        and (("if (local != EFX_QUALITY_GLOBAL) return local;" in kernel_normalized
+              and "return clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);" in kernel_normalized)
+             or ("if (local != EFX_QUALITY_GLOBAL) resolved = local;" in kernel_normalized
+                 and "resolved = clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);" in kernel_normalized
+                 and "return resolved;" in kernel_normalized)),
         "Global Quality must inherit the Framework tier and use Balanced as its Framework-inactive fallback",
     )
     check("return useLocal ? localValue : (frameworkActive ? globalValue : fallback);" in kernel,
@@ -1939,7 +1959,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
           and "if (debugMode >= debugBase && debugMode <= debugBase + 2)" not in scoped_dd_body
           and scoped_dd_body.find("if (scope > 0.0)") < scoped_dd_body.find("EFX_Kernel_DebandDither("),
           "local Debanding/Dithering, including diagnostic views, must skip work outside the active effect region")
-    check("if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in header_source["grain"],
+    grain_source = header_source["grain"]
+    grain_bypass_legacy = "if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in grain_source
+    grain_bypass_single_exit = (
+        "float3 delta = 0.0.xxx;" in grain_source
+        and "if (overrideGrain && debugMode < 6 && presence > 0.0)" in grain_source
+        and "delta *= saturate(presence);" in grain_source
+        and "return delta;" in grain_source
+    )
+    check(grain_bypass_legacy or grain_bypass_single_exit,
           "shared Film Grain must bypass when disabled, diagnostic, or outside the effect region")
     check(
         "outRegion = (blendMode != 0) ? region * presence : region;" in header_source["compositing"]
@@ -1971,7 +1999,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         "EFX_Upsample_DepthWeight(" in rgba_upsample
         and "weights.x + weights.y + weights.z + weights.w" in rgba_upsample
         and "exp2(-float4(g00.a, g10.a, g01.a, g11.a)" in rgba_upsample
-        and "return float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample,
+        and (("return float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample)
+             or ("float4 result = float4(0.0, 0.0, 0.0, -1.0);" in rgba_upsample
+                 and "return result;" in rgba_upsample)),
         "shared RGBA upsampling must use depth/range compatibility and signal unsupported footprints for full-resolution fallback",
     )
 
@@ -2706,12 +2736,15 @@ def self_test() -> int:
 
     neutral_ao_sample = r"""
         bool EFX_AO_EstimatorBypassed() {
-            if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;
-            const float4 fw0 = EFX_Kernel_Texel(0);
-            const float4 fw2 = EFX_Kernel_Texel(2);
-            const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
-            const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
-            return debugMode != 6;
+            bool bypassed = false;
+            if (!(EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)) {
+                const float4 fw0 = EFX_Kernel_Texel(0);
+                const float4 fw2 = EFX_Kernel_Texel(2);
+                const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+                const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
+                bypassed = debugMode != 6;
+            }
+            return bypassed;
         }
         void EFX_AO_EstimateHalfPS() {
             if (EFX_AO_EstimatorBypassed()) {
