@@ -2062,7 +2062,7 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 8,
+          "firstPass": 6,
           "lastPass": 15,
           "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. The Reflections USRR resolve validates it and the final USRR store updates it. Its frame/epoch channels also guard full-resolution reflected-hit UV history, including frames without a valid reservoir. Never pooled."
         },

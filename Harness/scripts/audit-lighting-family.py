@@ -179,7 +179,7 @@ EXPECTED_SSR_INTERVALS = {
     "EFX_SSR_QuarterRoughRadiance": (10, 11),
     "EchelonFX_ReflectionHistory": (6, 15),
     "EchelonFX_SSR_USRR_History": (13, 15),
-    "EchelonFX_SSR_USRR_HistoryMeta": (8, 15),
+    "EchelonFX_SSR_USRR_HistoryMeta": (6, 15),
     "EchelonFX_SSR_USRR_HistoryNormal": (13, 15),
 }
 
