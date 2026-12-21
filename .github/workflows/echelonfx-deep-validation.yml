@@ -180,6 +180,8 @@ jobs:
           run_audit python Harness/scripts/audit-lighting-family.py --root .
           run_audit python Harness/scripts/audit-cinematic-family.py --self-test
           run_audit python Harness/scripts/audit-cinematic-family.py --root .
+          run_audit python Harness/scripts/audit-effects-requirements.py --self-test
+          run_audit python Harness/scripts/audit-effects-requirements.py --root .
           run_audit python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
           run_audit python Harness/scripts/audit-adaptive-sampling-contract.py
           run_audit bun Harness/scripts/audit-include-hygiene.ts --self-test

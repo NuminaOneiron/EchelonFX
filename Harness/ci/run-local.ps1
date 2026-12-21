@@ -151,6 +151,11 @@ Write-Host "== Cinematic family controls, override-scope and resource audit =="
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-cinematic-family.py") --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
+Write-Host "== EchelonFX eight-effect requirements audit =="
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-effects-requirements.py") --self-test
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-effects-requirements.py") --root $CodebaseRoot
+if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== EchelonFX source-contract and resource-budget validation =="
 & $PythonCommand.Source @PythonPrefix $UiContractAuditor --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""Deterministic contract audit for the EchelonFX lighting/cinematic effect family.
+
+This audit is intentionally independent of the older family-specific checks.
+It pins the eight effect files, implementation/quality menu order, local
+override defaults and shared-kernel routing, effect-region postprocessing,
+tooltips, the Virtual Lights shaft contract, and recursive include closure.
+It does not claim to replace shader compilation or GPU image validation.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+QUALITY_ITEMS = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
+
+EFFECTS: dict[str, dict[str, Any]] = {
+    "AO": {
+        "path": "Shaders/EchelonFX/Lighting/EchelonFX_AmbientOcclusion.fx",
+        "implementation": [
+            "Compact SSAO", "Horizon-Weighted SSAO", "Multi-Radius SSAO",
+            "Depth-Bilateral AO", "Short-Range Contact AO", "Ground-Truth GTAO",
+            "Thickness-Aware Bitmask GTAO", "Solid-Angle GTAO",
+            "Multi-Layer GTAO", "HBAO+",
+        ],
+        "rt": [
+            "Stochastic Contact Rays", "Long-Range Visibility Rays",
+            "Exponential-March Contact Rays", "Hi-Z Visibility Rays",
+            "Hemisphere Multi-Bounce Rays", "Temporal Contact Rays",
+            "Temporal Hi-Z Visibility Rays",
+        ],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
+    },
+    "SSGI": {
+        "path": "Shaders/EchelonFX/Lighting/EchelonFX_GlobalIllumination.fx",
+        "implementation": [
+            "Fast Neighborhood", "Depth-Weighted Gather", "Diffuse Color Bleed",
+            "Edge-Aware Clamped Gather", "Multi-Scale Edge-Aware Indirect",
+            "Light-Source Emitter Gather",
+        ],
+        "rt": [
+            "Diffuse Rays", "Diffuse Rays + Hit Bounce",
+            "Temporal Diffuse Rays", "Glossy VNDF Rays",
+        ],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "DD"],
+    },
+    "SSR": {
+        "path": "Shaders/EchelonFX/Lighting/EchelonFX_Reflections.fx",
+        "implementation": [
+            "Linear Trace SSR", "Exponential Trace SSR", "Stochastic SSR",
+            "Adaptive Thickness SSR", "Glossy Blend SSR", "Hi-Z Conservative SSR",
+        ],
+        "rt": None,
+        "overrides": ["Blend", "Grain", "Depth", "AS", "Motion", "DD"],
+    },
+    "VL": {
+        "path": "Shaders/EchelonFX/Lighting/EchelonFX_VirtualLights.fx",
+        "implementation": None,
+        "rt": [
+            "Binary Occlusion Rays",
+            "Standard Ray Tracing (Light-Shaft Occlusion)",
+            "Volumetric Raymarching",
+        ],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "Motion", "CA", "DD"],
+    },
+    "DOF": {
+        "path": "Shaders/EchelonFX/Cinematic/EchelonFX_DepthOfField.fx",
+        "implementation": [
+            "Fast Defocus", "Foreground/Background Separated",
+            "Soft Circle of Confusion", "Polygonal Bokeh",
+            "Anamorphic Bokeh", "Physically-based Bokeh",
+        ],
+        "rt": None,
+        "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
+    },
+    "AL": {
+        "path": "Shaders/EchelonFX/Cinematic/EchelonFX_AdaptiveLens.fx",
+        "implementation": None,
+        "rt": None,
+        "overrides": ["Blend", "Grain", "Depth", "CA", "DD"],
+    },
+    "Fog": {
+        "path": "Shaders/EchelonFX/Cinematic/EchelonFX_VolumetricFog.fx",
+        "implementation": [
+            "Distance Fog", "Homogeneous Fog", "Depth Band Fog", "Scattered Fog",
+        ],
+        "rt": [
+            "Screen-Space Path March", "Exponential-Stride Path March",
+            "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric",
+            "Volumetric Path Tracing",
+        ],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
+    },
+    "Dust": {
+        "path": "Shaders/EchelonFX/Cinematic/EchelonFX_VolumetricDust.fx",
+        "implementation": [
+            "Dust Haze", "Dust Motes", "Haze + Motes (Composite)",
+        ],
+        "rt": [
+            "Screen-Space Path March", "Exponential-Stride Path March",
+            "Long-Range Scatter Rays", "Hybrid Screen-Space + Volumetric",
+            "Volumetric Path Tracing",
+        ],
+        "overrides": ["Blend", "Grain", "Depth", "RT", "AS", "DD"],
+    },
+}
+
+FRAMEWORK = "Shaders/EchelonFX/Core/EchelonFX_Framework.fx"
+KERNEL = "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh"
+EXTERNAL_INCLUDES = {"reshade.fxh", "reshadeui.fxh"}
+
+
+def strip_comments(source: str) -> str:
+    """Remove comments while preserving quoted strings and source positions."""
+    out: list[str] = []
+    i = 0
+    state = "code"
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if state == "code":
+            if ch == '"':
+                out.append(ch)
+                state = "string"
+                i += 1
+            elif ch == "/" and nxt == "/":
+                out.extend("  ")
+                state = "line"
+                i += 2
+            elif ch == "/" and nxt == "*":
+                out.extend("  ")
+                state = "block"
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+        elif state == "string":
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(source):
+                out.append(source[i + 1])
+                i += 2
+            else:
+                if ch == '"':
+                    state = "code"
+                i += 1
+        elif state == "line":
+            if ch == "\n":
+                out.append("\n")
+                state = "code"
+            else:
+                out.append(" ")
+            i += 1
+        else:
+            if ch == "*" and nxt == "/":
+                out.extend("  ")
+                state = "code"
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+    return "".join(out)
+
+
+def decode_fx_string(value: str) -> str:
+    """Decode the FX string escapes used by ui_items and ui_tooltip."""
+    return (value.replace(r"\0", "\0")
+                 .replace(r"\n", "\n")
+                 .replace(r"\r", "\r")
+                 .replace(r"\"", '"')
+                 .replace(r"\\", "\\"))
+
+
+def read_ui_string(annotation: str, key: str) -> str | None:
+    match = re.search(r"\b" + re.escape(key) + r'\s*=\s*"((?:\\.|[^"])*)"', annotation)
+    return decode_fx_string(match.group(1)) if match else None
+
+
+def parse_uniforms(source: str) -> dict[str, dict[str, str]]:
+    """Read annotated uniform declarations, including multiline UI metadata."""
+    clean = strip_comments(source)
+    result: dict[str, dict[str, str]] = {}
+    pattern = re.compile(
+        r"\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<([\s\S]*?)>\s*=\s*([^;]+);"
+    )
+    for match in pattern.finditer(clean):
+        kind, name, annotation, default = match.groups()
+        result[name] = {
+            "type": kind,
+            "annotation": annotation,
+            "default": default.strip(),
+            "label": read_ui_string(annotation, "ui_label") or "",
+            "category": read_ui_string(annotation, "ui_category") or "",
+            "items": read_ui_string(annotation, "ui_items") or "",
+            "tooltip": read_tooltip(annotation),
+        }
+    return result
+
+
+def read_tooltip(annotation: str) -> str:
+    match = re.search(r"\bui_tooltip\s*=\s*((?:\"(?:\\.|[^\"])*\"\s*)+);", annotation)
+    if not match:
+        return ""
+    strings = re.findall(r'"((?:\\.|[^"])*)"', match.group(1))
+    return "".join(decode_fx_string(part) for part in strings)
+
+
+def parse_items(raw: str) -> list[str]:
+    return [part for part in raw.split("\0") if part]
+
+
+def extract_calls(source: str, function_name: str) -> list[list[str]]:
+    """Return balanced argument lists for calls to one function."""
+    calls: list[list[str]] = []
+    clean = strip_comments(source)
+    for match in re.finditer(r"\b" + re.escape(function_name) + r"\s*\(", clean):
+        open_at = clean.find("(", match.start(), match.end())
+        depth = 1
+        args: list[str] = []
+        start = open_at + 1
+        i = start
+        while i < len(clean):
+            ch = clean[i]
+            if ch == '"':
+                i += 1
+                while i < len(clean) and clean[i] != '"':
+                    if clean[i] == "\\":
+                        i += 1
+                    i += 1
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(clean[start:i].strip())
+                    break
+            elif ch == "," and depth == 1:
+                args.append(clean[start:i].strip())
+                start = i + 1
+            i += 1
+        if depth == 0:
+            calls.append(args)
+    return calls
+
+
+def parse_default_number(value: str) -> float | None:
+    try:
+        return float(value.strip().rstrip("fF"))
+    except ValueError:
+        return None
+
+
+def resolve_include(root: Path, parent: Path, include: str) -> Path | None:
+    include = include.replace("\\", "/")
+    if include.lower() in EXTERNAL_INCLUDES:
+        return None
+    candidates = [
+        parent / include,
+        root / include,
+        root / "Shaders/EchelonFX" / include,
+        root / "Shaders/EchelonFX/Core" / include,
+        root / "Shaders/EchelonFX/Lighting" / include,
+        root / "Shaders/EchelonFX/Cinematic" / include,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                candidate.resolve().relative_to(root.resolve())
+            except ValueError:
+                continue
+            return candidate.resolve()
+    return None
+
+
+def audit_include_closure(root: Path, entry: Path, errors: list[str]) -> set[Path]:
+    visited: set[Path] = set()
+    active: set[Path] = set()
+
+    def visit(path: Path) -> None:
+        path = path.resolve()
+        if path in visited:
+            return
+        if path in active:
+            errors.append(f"{path.relative_to(root)}: include cycle")
+            return
+        active.add(path)
+        visited.add(path)
+        source = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+        for include in re.findall(r'^\s*#\s*include\s*[<"]([^">]+)[">]', source, re.M):
+            target = resolve_include(root, path.parent, include)
+            if target is None:
+                if include.lower() not in EXTERNAL_INCLUDES:
+                    errors.append(f"{path.relative_to(root)}: unresolved include {include!r}")
+                continue
+            visit(target)
+        active.remove(path)
+
+    visit(entry)
+    return visited
+
+
+def check_selector(
+    path: str,
+    source: str,
+    uniforms: dict[str, dict[str, str]],
+    selector: str,
+    expected_items: list[str] | None,
+    errors: list[str],
+) -> None:
+    if expected_items is None:
+        if selector in uniforms:
+            errors.append(f"{path}: unexpected {selector} selector (the effect has no Implementation control)")
+        return
+    info = uniforms.get(selector)
+    if info is None:
+        errors.append(f"{path}: missing {selector} selector")
+        return
+    actual = parse_items(info["items"])
+    if actual != expected_items:
+        errors.append(
+            f"{path}: {selector} order mismatch; expected {expected_items!r}, got {actual!r}"
+        )
+    if info["label"] != "Implementation":
+        errors.append(f"{path}: {selector} should be labelled 'Implementation'")
+    if len(actual) != len(set(actual)):
+        errors.append(f"{path}: {selector} has duplicate UI items")
+    if info["type"] != "int" or parse_default_number(info["default"]) != 0:
+        errors.append(f"{path}: {selector} must be an int combo defaulting to item 0")
+    if source.count(selector) < 2:
+        errors.append(f"{path}: {selector} is declared but not consumed by shader logic")
+
+
+def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str]) -> tuple[int, int]:
+    rel = spec["path"]
+    file_path = root / rel
+    if not file_path.is_file():
+        errors.append(f"{rel}: missing required effect source")
+        return 0, 0
+    source = file_path.read_text(encoding="utf-8", errors="replace")
+    clean = strip_comments(source)
+    uniforms = parse_uniforms(source)
+    prefix = "EFX_" + code
+
+    quality_name = prefix + "_Quality"
+    quality = uniforms.get(quality_name)
+    if quality is None:
+        errors.append(f"{rel}: missing {quality_name}")
+    else:
+        if parse_items(quality["items"]) != QUALITY_ITEMS:
+            errors.append(f"{rel}: Quality tiers must be Performance, Balanced, Quality, Ultra, Global in that order")
+        if quality["type"] != "int" or parse_default_number(quality["default"]) != 1:
+            errors.append(f"{rel}: Quality must default to Balanced (index 1)")
+        if not re.search(r"\bEFX_Kernel_Quality\s*\(\s*" + re.escape(quality_name) + r"\b", clean):
+            errors.append(f"{rel}: Quality does not resolve through centralized EFX_Kernel_Quality")
+
+    check_selector(rel, clean, uniforms, prefix + "_Implementation", spec["implementation"], errors)
+    check_selector(rel, clean, uniforms, prefix + "_RTImplementation", spec["rt"], errors)
+
+    expected_override_names = {prefix + "_Override" + suffix for suffix in spec["overrides"]}
+    actual_override_names = {
+        name for name in uniforms if name.startswith(prefix + "_Override")
+    }
+    if actual_override_names != expected_override_names:
+        errors.append(
+            f"{rel}: local override set mismatch; missing={sorted(expected_override_names - actual_override_names)}, "
+            f"unexpected={sorted(actual_override_names - expected_override_names)}"
+        )
+
+    resolver_by_suffix = {
+        "Blend": ["EFX_Kernel_PickI", "EFX_Kernel_PickF"],
+        "Grain": ["EFX_Kernel_GrainState", "EFX_Kernel_FilmGrainDelta"],
+        "Depth": ["EFX_Kernel_DepthState"],
+        "RT": ["EFX_Kernel_RTState"],
+        "AS": ["EFX_Kernel_AdaptiveSamplingState"],
+        "Motion": [],
+        "CA": [],
+        "DD": ["EFX_Kernel_DebandDitherState", "EFX_Kernel_DebandDitherScoped"],
+    }
+    for suffix in spec["overrides"]:
+        name = prefix + "_Override" + suffix
+        info = uniforms.get(name)
+        if info is None:
+            continue
+        if info["type"] != "bool" or info["default"].lower() != "false":
+            errors.append(f"{rel}: {name} must be a bool defaulting to false")
+        if len(re.findall(r"\b" + re.escape(name) + r"\b", clean)) < 2:
+            errors.append(f"{rel}: {name} appears unused or is not routed through its effect path")
+        for resolver in resolver_by_suffix[suffix]:
+            if resolver not in clean:
+                errors.append(f"{rel}: {name} is not routed through {resolver}")
+
+    # Every effect owns one regional composite. Film-grain synthesis receives
+    # the already-resolved effect-presence factor so local grain cannot leak
+    # outside pixels where that effect contributes.
+    grain_calls = extract_calls(clean, "EFX_Kernel_FilmGrainDelta")
+    if not grain_calls or not any(
+        any("grainPresence" in arg for arg in args) for args in grain_calls
+    ):
+        errors.append(f"{rel}: local grain must be scoped by grainPresence")
+    if "EFX_Kernel_GrainState" not in clean or "_OverrideGrain" not in clean:
+        errors.append(f"{rel}: local grain state/override contract is incomplete")
+
+    # The override-enabled DD path must use the shared scoped helper, with a
+    # region/presence/scope argument. The override-off path is intentionally
+    # absent from normal composite output: Framework applies global DD once
+    # as a full-screen pass.
+    dd_calls = extract_calls(clean, "EFX_Kernel_DebandDitherScoped")
+    if not dd_calls:
+        errors.append(f"{rel}: local DD must use EFX_Kernel_DebandDitherScoped")
+    elif not any(
+        args and re.search(r"\b(region|presence|scope|dofPresence|aoPresence|fogPresence|dustPresence)\b",
+                           args[-1], re.I)
+        for args in dd_calls
+    ):
+        errors.append(f"{rel}: scoped DD call lacks an effect-region/presence argument")
+    if "if (" not in clean and "if(" not in clean:
+        errors.append(f"{rel}: expected guarded local override paths")
+
+    blend_calls = extract_calls(clean, "EFX_CompositeMasked")
+    if not blend_calls or not any(
+        any(re.search(r"\b(effectiveRegion|region)\b", arg) for arg in args)
+        for args in blend_calls
+    ):
+        errors.append(f"{rel}: final composite is not region-masked")
+
+    # Local depth, RT and adaptive sampling must be resolved by shared state
+    # helpers; this prevents each effect from maintaining a divergent copy.
+    if "EFX_Kernel_DepthState" not in clean or not re.search(r"\bEFX_Kernel_DepthGateD?\s*\(", clean):
+        errors.append(f"{rel}: depth settings are not resolved through the shared depth contract")
+    for suffix, helper in (("RT", "EFX_Kernel_RTState"), ("AS", "EFX_Kernel_AdaptiveSamplingState")):
+        if suffix in spec["overrides"] and helper not in clean:
+            errors.append(f"{rel}: missing shared {helper} resolution")
+
+    # Every visible control has a tooltip. Long strings must contain explicit
+    # line breaks so ReShade's fixed-width UI does not clip them; stale edit-log
+    # metadata and TODO markers do not belong in user-facing descriptions.
+    tooltip_count = 0
+    for info in uniforms.values():
+        if not info["label"]:
+            continue
+        tooltip = info["tooltip"]
+        if not tooltip.strip():
+            errors.append(f"{rel}: UI control {info['label']!r} has no tooltip")
+            continue
+        tooltip_count += 1
+        if len(tooltip) > 150 and "\n" not in tooltip:
+            errors.append(f"{rel}: tooltip for {info['label']!r} is long but has no line breaks")
+        if re.search(r"\b(TODO|FIXME|revision\s*#?\s*\d+|previous\s+fix)\b", tooltip, re.I):
+            errors.append(f"{rel}: tooltip for {info['label']!r} contains obsolete edit metadata")
+
+    closure = audit_include_closure(root, file_path, errors)
+    return tooltip_count, len(closure)
+
+
+def audit_kernel_contract(root: Path, errors: list[str]) -> None:
+    kernel_path = root / KERNEL
+    framework_path = root / FRAMEWORK
+    if not kernel_path.is_file():
+        errors.append(f"{KERNEL}: missing shared kernel")
+        return
+    if not framework_path.is_file():
+        errors.append(f"{FRAMEWORK}: missing global framework")
+        return
+    kernel = strip_comments(kernel_path.read_text(encoding="utf-8", errors="replace"))
+    framework = strip_comments(framework_path.read_text(encoding="utf-8", errors="replace"))
+    filmgrain_path = root / "Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh"
+    if not filmgrain_path.is_file():
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: missing shared film-grain implementation")
+        return
+    filmgrain = strip_comments(filmgrain_path.read_text(encoding="utf-8", errors="replace"))
+
+    required_kernel_fragments = [
+        "useLocal ? localValue : (frameworkActive ? globalValue : fallback)",
+        "frameworkActive ? globalValue : fallback",
+        "EFX_Kernel_Quality",
+        "EFX_Kernel_DepthState",
+        "EFX_Kernel_GrainState",
+        "EFX_Kernel_DebandDitherState",
+        "EFX_Kernel_DebandDitherScoped",
+    ]
+    for fragment in required_kernel_fragments:
+        if fragment not in kernel:
+            errors.append(f"{KERNEL}: shared local/global fallback contract missing {fragment!r}")
+    for label in (
+        "Blend Mode", "Enable Film Grain", "Depth Buffer",
+        "Ray Tracing", "Adaptive Sampling", "Motion Vectors",
+        "Chromatic Aberration", "Debanding & Dithering",
+    ):
+        if label.lower() not in framework.lower():
+            errors.append(f"{FRAMEWORK}: missing full-screen global control group/label {label!r}")
+
+    # A local grain override is a no-op when disabled or outside its active
+    # region; the Framework retains responsibility for global full-screen grain.
+    if "EFX_Kernel_FilmGrainDelta" not in filmgrain:
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: missing EFX_Kernel_FilmGrainDelta")
+    if not re.search(r"if\s*\(\s*!overrideGrain[^)]*presence\s*<=\s*0\.0", filmgrain):
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: FilmGrainDelta does not early-out when local override/presence is inactive")
+
+
+def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
+    rel = EFFECTS["VL"]["path"]
+    path = root / rel
+    if not path.is_file():
+        return
+    source = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+    if re.search(r"Enable\s+Light\s+Shafts", source, re.I):
+        errors.append(f"{rel}: obsolete independent Enable Light Shafts control must not exist")
+    uniforms = parse_uniforms(source)
+    shaft_uniforms = {
+        name: info for name, info in uniforms.items()
+        if "ShaftsIntensity" in name
+    }
+    if len(shaft_uniforms) != 3:
+        errors.append(f"{rel}: expected exactly three per-light Shaft Intensity controls; found {len(shaft_uniforms)}")
+    for name, info in shaft_uniforms.items():
+        if info["label"] != "Shaft Intensity" or parse_default_number(info["default"]) != 0.0:
+            errors.append(f"{rel}: {name} must be labelled Shaft Intensity and default to 0")
+    match = re.search(r"const\s+bool\s+anyShafts\s*=\s*([\s\S]*?);", source)
+    if not match or not re.search(r"ShaftsIntensity\s*>\s*0\.0", match.group(1)):
+        errors.append(f"{rel}: shaft work is not gated by Shaft Intensity > 0")
+
+
+def self_test() -> int:
+    fixture = r'''
+uniform int FX_Implementation <
+    ui_label = "Implementation";
+    ui_items = "Basic\0Advanced\0";
+    ui_tooltip = "Basic mode.\n" "Advanced mode.";
+> = 0;
+uniform int FX_Quality <
+    ui_label = "Quality";
+    ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
+    ui_tooltip = "Quality.\n";
+> = 1;
+// uniform int FX_Fake < ui_label = "Fake"; > = 0;
+'''
+    parsed = parse_uniforms(fixture)
+    assert parse_items(parsed["FX_Implementation"]["items"]) == ["Basic", "Advanced"]
+    assert parsed["FX_Quality"]["default"] == "1"
+    assert parsed["FX_Implementation"]["tooltip"] == "Basic mode.\nAdvanced mode."
+    assert "FX_Fake" not in parsed
+    assert extract_calls("f(a, g(b, c), d);", "f") == [["a", "g(b, c)", "d"]]
+    assert parse_default_number("0.0") == 0.0
+    assert decode_fx_string(r"Film\nGrain\0") == "Film\nGrain\0"
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, help="repository root (directory containing Shaders/ and Harness/)")
+    parser.add_argument("--self-test", action="store_true", help="run parser/helper self-tests")
+    args = parser.parse_args()
+    if args.self_test:
+        try:
+            self_test()
+        except Exception as exc:
+            print(f"SELF-TEST FAIL: {exc}", file=sys.stderr)
+            return 1
+        print("Self-test passed (7 assertions).")
+        return 0
+
+    root = (args.root or Path(__file__).resolve().parents[2]).resolve()
+    errors: list[str] = []
+    tooltip_count = 0
+    closure_paths: set[Path] = set()
+    for code, spec in EFFECTS.items():
+        count, closure = audit_effect(root, code, spec, errors)
+        tooltip_count += count
+        path = root / spec["path"]
+        if path.is_file():
+            closure_paths |= audit_include_closure(root, path, [])  # aggregate only; errors collected above
+        print(f"[{code}] {spec['path']}: {count} tooltips, {closure} reachable source files")
+    audit_kernel_contract(root, errors)
+    framework_path = root / FRAMEWORK
+    if framework_path.is_file():
+        closure_paths |= audit_include_closure(root, framework_path, errors)
+    audit_virtual_light_shafts(root, errors)
+
+    if errors:
+        for issue in errors:
+            print(f"FAIL: {issue}", file=sys.stderr)
+        print(f"FAILED: {len(errors)} contract violation(s), {tooltip_count} tooltips checked.")
+        return 1
+    print(
+        f"PASS: {len(EFFECTS)} effects, {tooltip_count} tooltips, "
+        f"{len(closure_paths)} unique include/dependency files; "
+        "Implementation/Quality order, local overrides, regional scoping and Virtual Lights shafts verified."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
