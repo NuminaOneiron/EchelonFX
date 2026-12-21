@@ -1268,15 +1268,10 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
     bool giCameraMotionAvailable = false;
     const float giMotionThreshold = EFX_SSGI_OverrideMotion ? EFX_SSGI_MotionConfidence : -1.0;
     float giFastFrameIndex = 0.0;
-    if (!depthState.usable)
+    // No depth-dependent work or scene-color fetch is evaluated when depth is unusable.
+    float4 result = 0.0.xxxx;
+    if (depthState.usable)
     {
-        // Documented neutral fallback for unusable depth: a zero payload and
-        // a zero region factor; the composite pass reconstructs the source
-        // image untouched and renders the shared depth diagnostic itself.
-        // (The backbuffer sample below sits after this early-out so menu and
-        // cinematic frames skip the fetch entirely.)
-        return float4(0.0, 0.0, 0.0, 0.0);
-    }
     float centerDepth = EFX_SampleDepth(uv);
     // Region-first gather gating: the composite fades the raw layer back
     // toward the source by the stored region factor in every blend mode, so
@@ -2244,7 +2239,9 @@ float4 EFX_SSGI_EstimateCore(float4 pos, float2 uv)
                      (EFX_SSGI_RTImplementation == 2 || EFX_SSGI_RTImplementation == 3) ? EFX_SSGI_HistoryWeight * temporalSupport : rtMeanHitT)
             : float3(saturate(EFX_Luma(indirect) * 4.0), diagnosticWeightSum / diagnosticTapsF, diagnosticEdgeSum / diagnosticTapsF))
         : indirect;
-    return float4(payload, region);
+    result = float4(payload, region);
+    }
+    return result;
 
 }
 

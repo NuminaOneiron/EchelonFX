@@ -334,15 +334,16 @@ float EFX_Highlight_BoostFactor(
     float3 lightDirection = float3(0.0, 0.0, -1.0),
     float surfaceResponse = 0.0)
 {
+    float result = 1.0;
     const float s = saturate(strength);
     const float bl = saturate(bloom);
     const float relativeNoiseFloor = max(abs(pixelDepth), 0.02)
                                    * (0.0025 * saturate(depthSensitivity));
     const float edgeSignal = max(edgeMagnitude - relativeNoiseFloor, 0.0);
     const float bloomSignal = max(bloomMagnitude - relativeNoiseFloor, 0.0);
-    if ((s <= 0.0 && bl <= 0.0)
-        || (edgeSignal <= 0.0 && (bl <= 0.0 || bloomSignal <= 0.0)))
-        return 1.0;
+    if (!((s <= 0.0 && bl <= 0.0)
+        || (edgeSignal <= 0.0 && (bl <= 0.0 || bloomSignal <= 0.0))))
+    {
 
     const float sc = saturate(scattering);
     float occluderEdge = (sc > 0.0)
@@ -360,8 +361,8 @@ float EFX_Highlight_BoostFactor(
     if (glossExponent != 1.0)
         occluderEdge = pow(max(occluderEdge, 0.0), glossExponent);
 
-    if (occluderEdge <= 0.0 && !(bl > 0.0 && bloomSignal > 0.0))
-        return 1.0;
+    if (!(occluderEdge <= 0.0 && !(bl > 0.0 && bloomSignal > 0.0)))
+    {
 
     const float bias = saturate(depthBias);
     const float span = max(depthFalloff, 0.01);
@@ -401,5 +402,8 @@ float EFX_Highlight_BoostFactor(
     if (threshold > 0.0)
         edgePortion *= smoothstep(threshold, 1.0, saturate(fieldLuma));
     edgePortion *= saturate(responseGate);
-    return 1.0 + edgePortion;
+    result = 1.0 + edgePortion;
+    }
+    }
+    return result;
 }
