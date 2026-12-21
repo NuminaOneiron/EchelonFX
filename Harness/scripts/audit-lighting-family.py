@@ -1984,9 +1984,15 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
           "local Debanding/Dithering, including diagnostic views, must skip work outside the active effect region")
     grain_source = header_source["grain"]
     grain_bypass_legacy = "if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in grain_source
+    # The complement form preserves the original rejection predicate for
+    # unordered/non-finite presence values: NaN <= 0 is false, so the active
+    # expression remains true exactly as it was before the single-exit rewrite.
     grain_bypass_single_exit = (
         "float3 delta = 0.0.xxx;" in grain_source
-        and "if (overrideGrain && debugMode < 6 && presence > 0.0)" in grain_source
+        and (
+            "if (overrideGrain && debugMode < 6 && presence > 0.0)" in grain_source
+            or "if (overrideGrain && debugMode < 6 && !(presence <= 0.0))" in grain_source
+        )
         and "delta *= saturate(presence);" in grain_source
         and "return delta;" in grain_source
     )
