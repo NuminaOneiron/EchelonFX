@@ -3182,7 +3182,7 @@ def validate(root: Path) -> dict[str, Any]:
                    and "resolved = local;" in kernel_resolution_body
                    and "else if (frameworkActive)" in kernel_resolution_body
                    and "resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);" in kernel_resolution_body
-                   and "return resolved;" in kernel_resolution_body)
+                   and "return resolved;" in kernel_resolution_body))
                and ": EFX_KERNEL_RESOLUTION_FULL;" in kernel_resolution_body,
           "Kernel resolution must keep Global independent of Quality, preserve explicit local Full/Half/Quarter, and fall back to Full when Framework is inactive")
     check(re.search(r'sampler2D\s+EFX_FrameworkControlsSampler\s*\{[^}]*Texture\s*=\s*EchelonFX_FrameworkControls[^}]*\}', kernel_source, re.DOTALL) is not None, "framework control texture sampler missing from the kernel header")
