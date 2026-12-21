@@ -997,14 +997,12 @@ def _advanced_contrast_control_issues(src: str, prefix: str, category: str) -> l
                 or attrs.get("ui_label") != "Lighting Response Curve"
                 or _annotation_default(default) != 0.0
                 or selector_items(src, curve_name) != [
-                    "Legacy (Current)", "Smooth S-Curve", "Rational S-Curve"
+                    "Direct Contrast", "Smooth S-Curve", "Rational S-Curve"
                 ]):
             issues.append(f"{curve_name}: selector/category/default contract changed")
 
     for suffix, label, minimum, maximum in (
         ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
-        ("ShadowToe", "Shadow Toe", 0.0, 1.0),
-        ("HighlightShoulder", "Highlight Shoulder", 0.0, 1.0),
     ):
         name = prefix + suffix
         declaration = uniforms.get(name)
