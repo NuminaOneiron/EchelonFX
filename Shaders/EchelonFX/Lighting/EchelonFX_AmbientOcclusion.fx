@@ -858,43 +858,34 @@ uniform int EFX_AO_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
 // dynamic loop gradient-free.
 float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 {
-    // Zero samples are a neutral, no-shadow request. This also keeps the
-    // per-sample divisions below defined for every caller configuration.
-    if (samples <= 0)
-        return 1.0;
-    float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
-    float dirLen = length(dirXY);
-    if (dirLen < 1.0e-4) return 1.0;
-    const float sampleCount = max((float)samples, 1.0);
-    float2 marchStep = (dirXY / max(dirLen, 1.0e-4)) * (EFX_AO_ShadowDistance / sampleCount);
-    float2 perpStep = float2(-marchStep.y, marchStep.x);
-    // Deterministic interleaved-gradient hash (the shared EFX_RT_IGN source,
-    // frame-stable): the penumbra dither never flickers across frames.
-    float jitter = EFX_RT_IGN(floor(uv / ReShade::PixelSize));
     float shadow = 1.0;
-    // Loop-invariant terms hoisted out of the march (bit-identical per-tap
-    // values): the depth-window floor and the per-tap strength share depend
-    // only on parameters, never on the induction variable.
-    const float depthWindowFloor = max(centerDepth, 0.02);
-    const float strengthShare = EFX_AO_ShadowStrength / sampleCount;
-    [loop] for (int i = 1; i <= samples; ++i)
+    if (samples > 0)
     {
-        float fi = (float)i;
-        // Penumbra: the offset widens quadratically with marched distance,
-        // perpendicular to the light direction; penumbra 0 stays on-axis for
-        // hard contact shadows.
-        float spread = fi * fi * EFX_AO_Penumbra * 0.15;
-        float2 sampleUV = uv + marchStep * fi + perpStep * ((jitter - 0.5) * spread);
-        // Outside-screen depth is unknown. Stop instead of letting the
-        // clamped depth sampler repeatedly reuse an unrelated border texel.
-        float2 halfTexel = ReShade::PixelSize * 0.5;
-        if (sampleUV.x <= halfTexel.x || sampleUV.y <= halfTexel.y
-            || sampleUV.x >= 1.0 - halfTexel.x || sampleUV.y >= 1.0 - halfTexel.y)
-            break;
-        float sampleDepth = EFX_SampleDepth(sampleUV);
-        float weight = saturate(1.0 - abs(sampleDepth - centerDepth) / depthWindowFloor);
-        if (sampleDepth < centerDepth - EFX_AO_Bias)
-            shadow -= strengthShare * weight;
+        float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
+        float dirLen = length(dirXY);
+        if (dirLen >= 1.0e-4)
+        {
+            const float sampleCount = max((float)samples, 1.0);
+            float2 marchStep = (dirXY / max(dirLen, 1.0e-4)) * (EFX_AO_ShadowDistance / sampleCount);
+            float2 perpStep = float2(-marchStep.y, marchStep.x);
+            float jitter = EFX_RT_IGN(floor(uv / ReShade::PixelSize));
+            const float depthWindowFloor = max(centerDepth, 0.02);
+            const float strengthShare = EFX_AO_ShadowStrength / sampleCount;
+            [loop] for (int i = 1; i <= samples; ++i)
+            {
+                float fi = (float)i;
+                float spread = fi * fi * EFX_AO_Penumbra * 0.15;
+                float2 sampleUV = uv + marchStep * fi + perpStep * ((jitter - 0.5) * spread);
+                float2 halfTexel = ReShade::PixelSize * 0.5;
+                if (sampleUV.x <= halfTexel.x || sampleUV.y <= halfTexel.y
+                    || sampleUV.x >= 1.0 - halfTexel.x || sampleUV.y >= 1.0 - halfTexel.y)
+                    break;
+                float sampleDepth = EFX_SampleDepth(sampleUV);
+                float weight = saturate(1.0 - abs(sampleDepth - centerDepth) / depthWindowFloor);
+                if (sampleDepth < centerDepth - EFX_AO_Bias)
+                    shadow -= strengthShare * weight;
+            }
+        }
     }
     return saturate(shadow);
 }
@@ -916,9 +907,10 @@ void EFX_AO_CameraTangentPair(bool frameworkActive, float frameworkFov,
 // Screen Space removes the receiver-depth scale but keeps the conservative cap.
 float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
 {
+    float radius = min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12);
     if (positionSpace == 2)
-        return min(EFX_AO_Radius, 0.12) * EFX_AO_RadiusScaleFactor;
-    return min(EFX_AO_Radius / max(centerDepth, 0.02), 0.12) * EFX_AO_RadiusScaleFactor;
+        radius = min(EFX_AO_Radius, 0.12);
+    return radius * EFX_AO_RadiusScaleFactor;
 }
 // Optional view-space shadow march. It maps the screen-space direction
 // through the shared camera tangents, converts the requested UV reach to
@@ -927,39 +919,34 @@ float EFX_AO_RadiusUV(float centerDepth, int positionSpace)
 float EFX_AO_ShadowTermViewSpace(float2 uv, float centerDepth, int samples,
                                  float tanV, float tanH, float rayLengthScale)
 {
+    float result = 1.0;
     float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
-    // Normalize the screen-space orientation once. Texture-space Y points
-    // down, so its sign is reversed when mapping into view-space Y.
     const float directionLength = length(dirXY);
-    if (directionLength < 1.0e-4) return 1.0;
-    float3 lightDirection = EFX_SafeNormalize(float3(dirXY.x * tanH, -dirXY.y * tanV, 0.0));
-    // Convert the normalized UV reach to view distance at the receiver depth.
-    // Dividing by directionLength keeps the distance independent of the
-    // light-direction vector's magnitude; Ray Length scales it globally.
-    float rayLength = EFX_AO_ShadowDistance * 2.0 * max(centerDepth, 0.02)
-        * length(float2(dirXY.x * tanH, dirXY.y * tanV))
-        * rcp(max(directionLength, EFX_EPSILON)) * rayLengthScale;
-    // Stride sampling phase: the frame-stable interleaved-gradient hash, or
-    // the opt-in blue-noise rank/offset pair (spatially blue-noise,
-    // temporally rotated through the tile's 64-frame wrap).
-    float2 pixelPos = floor(uv / ReShade::PixelSize);
-    float jitterPhase = EFX_RT_IGN(pixelPos);
-    if (EFX_AO_ShadowBlueNoise)
+    if (directionLength >= 1.0e-4)
     {
-        float bnRank, bnOffset;
-        float bnFramePhase = EFX_RT_FrameIndex - 64.0 * floor(EFX_RT_FrameIndex / 64.0);
-        EFX_RT_BNRankOffset(pixelPos, bnFramePhase, bnRank, bnOffset);
-        jitterPhase = frac(bnRank + bnOffset);
+        float3 lightDirection = EFX_SafeNormalize(float3(dirXY.x * tanH, -dirXY.y * tanV, 0.0));
+        float rayLength = EFX_AO_ShadowDistance * 2.0 * max(centerDepth, 0.02)
+            * length(float2(dirXY.x * tanH, dirXY.y * tanV))
+            * rcp(max(directionLength, EFX_EPSILON)) * rayLengthScale;
+        float2 pixelPos = floor(uv / ReShade::PixelSize);
+        float jitterPhase = EFX_RT_IGN(pixelPos);
+        if (EFX_AO_ShadowBlueNoise)
+        {
+            float bnRank = 0.0;
+            float bnOffset = 0.0;
+            float bnFramePhase = EFX_RT_FrameIndex - 64.0 * floor(EFX_RT_FrameIndex / 64.0);
+            EFX_RT_BNRankOffset(pixelPos, bnFramePhase, bnRank, bnOffset);
+            jitterPhase = frac(bnRank + bnOffset);
+        }
+        float binaryOcclusion = 0.0;
+        float softTransmittance = 1.0;
+        EFX_RT_ScreenShadowMarch(uv, centerDepth, lightDirection, rayLength, samples,
+                                 EFX_AO_ShadowThickness, tanV, tanH, jitterPhase,
+                                 EFX_AO_ShadowPenumbraSpan,
+                                 binaryOcclusion, softTransmittance);
+        result = lerp(1.0, softTransmittance, EFX_AO_ShadowStrength);
     }
-    float binaryOcclusion, softTransmittance;
-    EFX_RT_ScreenShadowMarch(uv, centerDepth, lightDirection, rayLength, samples,
-                             EFX_AO_ShadowThickness, tanV, tanH, jitterPhase,
-                             EFX_AO_ShadowPenumbraSpan,
-                             binaryOcclusion, softTransmittance);
-
-    // 1.0 = the full penetration-based shadow, 0.5 = half strength, and the
-    // call-site bypass keeps 0 at zero cost.
-    return lerp(1.0, softTransmittance, EFX_AO_ShadowStrength);
+    return result;
 }
 
 // Bounded fast arccosine of the GTAO port (the adaptive-thickness reference's GTAO_FastACos,
@@ -1001,51 +988,38 @@ float EFX_AO_FastACos(float inX)
 // technique, so the estimate still reads same-frame fresh data).
 bool EFX_AO_PyramidConsumed()
 {
-    // Exact mirror of the EFX_Kernel_RTState enabled verdict (texel 7 only -
-    // texel 8 carries the ray-shape parameters, not the switch).
-    bool rtEnabled;
     const float4 EFX_FW0 = EFX_Kernel_Texel(0);
     const bool frameworkActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_AO_FrameCount);
+    bool rtEnabled = EFX_AO_OverrideRT;
     if (frameworkActive && !EFX_AO_OverrideRT)
     {
         const float4 frameworkRT = EFX_Kernel_Texel(7);
         rtEnabled = frameworkRT.x > 0.5;
     }
-    else
-    {
-        rtEnabled = EFX_AO_OverrideRT;
-    }
-    // GTAO far-field taps: live only in the deterministic GTAO dispatch
-    // (impls 5-8) - with RT resolved on the estimate pass runs the RT
-    // estimators instead, and the toggle is inert on the non-GTAO
-    // deterministic implementations (0-4, 9), so the six reduction passes
-    // it would otherwise trigger are provably unread work there
-    // (output-preserving: zeroed and regenerated pyramid contents are
-    // indistinguishable when no call site executes).
-    if (EFX_AO_GTAOFarFieldMips > 0 && !rtEnabled
-        && EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8) return true;
-    // The Hi-Z ray implementations consume this pyramid only when Ray
-    // Tracing resolves on. Deterministic GTAO far-field sampling is an
-    // independent consumer when Ray Tracing resolves off.
-    return rtEnabled && (EFX_AO_RTImplementation == 4 || EFX_AO_RTImplementation == 6);
-}
 
+    bool consumed = false;
+    if (EFX_AO_GTAOFarFieldMips > 0 && !rtEnabled
+        && EFX_AO_Implementation >= 5 && EFX_AO_Implementation <= 8)
+        consumed = true;
+    else
+        consumed = rtEnabled && (EFX_AO_RTImplementation == 4 || EFX_AO_RTImplementation == 6);
+    return consumed;
+}
 float EFX_AO_ReduceHiZ(float2 uv, sampler2D prevMip, int prevLevel)
 {
-    // Pyramid-consumer gate: with no live consumer the reduction chain's
-    // result cannot reach any output - write the deterministic 0 instead of
-    // paying the 4-tap gather (see EFX_AO_PyramidConsumed above).
-    if (!EFX_AO_PyramidConsumed()) return 0.0;
-    // The previous mip's texel size doubles per level (SM3-safe pow, not the
-    // bitwise right-shift the reference's uint ALU would use).
-    float scale = pow(2.0, (float)prevLevel);
-    float2 prevTexel = ReShade::PixelSize * scale;
-    float2 o = prevTexel * 0.25;
-    float d0 = tex2Dlod(prevMip, float4(uv + float2(-o.x, -o.y), 0.0, 0.0)).r;
-    float d1 = tex2Dlod(prevMip, float4(uv + float2( o.x, -o.y), 0.0, 0.0)).r;
-    float d2 = tex2Dlod(prevMip, float4(uv + float2(-o.x,  o.y), 0.0, 0.0)).r;
-    float d3 = tex2Dlod(prevMip, float4(uv + float2( o.x,  o.y), 0.0, 0.0)).r;
-    return min(min(d0, d1), min(d2, d3));
+    float result = 0.0;
+    if (EFX_AO_PyramidConsumed())
+    {
+        float scale = pow(2.0, (float)prevLevel);
+        float2 prevTexel = ReShade::PixelSize * scale;
+        float2 o = prevTexel * 0.25;
+        float d0 = tex2Dlod(prevMip, float4(uv + float2(-o.x, -o.y), 0.0, 0.0)).r;
+        float d1 = tex2Dlod(prevMip, float4(uv + float2( o.x, -o.y), 0.0, 0.0)).r;
+        float d2 = tex2Dlod(prevMip, float4(uv + float2(-o.x,  o.y), 0.0, 0.0)).r;
+        float d3 = tex2Dlod(prevMip, float4(uv + float2( o.x,  o.y), 0.0, 0.0)).r;
+        result = min(min(d0, d1), min(d2, d3));
+    }
+    return result;
 }
 // Depth prefilter pass (the prefiltered-depth lineage's first pass): writes
 // the linearized depth to the shared pyramid's mip 0 and, through the MRT
@@ -2773,20 +2747,18 @@ float4 EFX_AO_BuildDepthGuideQuarter(float4 pos, float2 uv)
 // Coarse estimator wrappers publish both AO payload and octahedral bent
 // normals. The underlying estimator continues to read full-resolution depth,
 // Hi-Z and smoothed-normal guides at the representative receiver coordinate.
-
 bool EFX_AO_EstimatorBypassed()
 {
-    // Keep the active path free of additional control-texture reads.
-    if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
-        return false;
-
-    // View 6 exposes the estimator intermediates even when contribution is
-    // neutral. Resolve the Framework debug override only on the neutral path.
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const float4 fw2 = EFX_Kernel_Texel(2);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
-    const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
-    return debugMode != 6;
+    bool bypassed = false;
+    if (!(EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0))
+    {
+        const float4 fw0 = EFX_Kernel_Texel(0);
+        const float4 fw2 = EFX_Kernel_Texel(2);
+        const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+        const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
+        bypassed = debugMode != 6;
+    }
+    return bypassed;
 }
 
 void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
@@ -3208,17 +3180,14 @@ float4 EFX_AO_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // accumulation recovers.
     return float4(storedPayload, (debugMode == 6 || stored2.g <= 0.0) ? -(tag + 1.0) : tag, 0.0, 0.0);
 }
-
-
 float3 EFX_AO_USRRNormalAt(float2 uv)
 {
-    // USRR compatibility uses a dedicated geometric-normal field,
-    // independent of optional artistic Normal Smoothing.
     const float2 encoded = tex2Dlod(EFX_USRR_NormalCurrentPoint,
                                     float4(EFX_ClampUV(uv), 0.0, 0.0)).rg;
-    if (any(abs(encoded) > 1.5))
-        return 0.0.xxx;
-    return EFX_RT_OctDecode(encoded);
+    float3 normal = 0.0.xxx;
+    if (all(abs(encoded) <= 1.5))
+        normal = EFX_RT_OctDecode(encoded);
+    return normal;
 }
 
 void EFX_AO_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
