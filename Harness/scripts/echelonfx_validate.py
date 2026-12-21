@@ -1001,6 +1001,11 @@ def _advanced_contrast_control_issues(src: str, prefix: str, category: str) -> l
                 ]):
             issues.append(f"{curve_name}: selector/category/default contract changed")
 
+    for retired_suffix in ("ShadowToe", "HighlightShoulder"):
+        retired_name = prefix + retired_suffix
+        if retired_name in src:
+            issues.append(f"{retired_name}: retired shadow-toe/highlight-shoulder functionality must be absent")
+
     for suffix, label, minimum, maximum in (
         ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
     ):
