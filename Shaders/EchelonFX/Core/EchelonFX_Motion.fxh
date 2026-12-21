@@ -352,7 +352,7 @@ bool EFX_Motion_MetaFresh(int frameCount)
 bool EFX_Motion_Published(int frameCount)
 {
     bool published = false;
-    if (frameCount > 0)
+    if (!(frameCount <= 0))
         published = EFX_Motion_MetaFresh(frameCount);
     return published;
 }

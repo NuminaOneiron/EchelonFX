@@ -37,7 +37,7 @@ tag resource and frame-tag contract from the base ray-tracing core.
 bool EFX_RT_SceneMipsFresh(float frameCount)
 {
     bool fresh = false;
-    if (frameCount > 0.0)
+    if (!(frameCount <= 0.0))
     {
         // The scene copy publishes only a positive frame tag; accepting the
         // poisoned form could validate a pyramid left by an earlier frame.

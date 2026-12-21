@@ -95,7 +95,7 @@ float3 EFX_RT_OctDecode(float2 o)
 bool EFX_RT_AOBusFresh(float frameCount)
 {
     bool fresh = false;
-    if (frameCount > 0.0)
+    if (!(frameCount <= 0.0))
     {
         float tag = tex2Dlod(EFX_RT_AOHistoryPoint, float4(0.5, 0.5, 0.0, 0.0)).g;
         float expect = EFX_FrameTag((int)frameCount);
