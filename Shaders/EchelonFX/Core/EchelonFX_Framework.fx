@@ -1187,14 +1187,10 @@ int EFX_Motion_ResolvedQuality()
 // sample site (see EFX_Motion_MatchCost).
 bool EFX_Motion_HistoryFresh()
 {
-    if (EFX_Motion_FrameCount <= 0)
-        return false;
-    // The shared meta-freshness definition (EFX_Motion_MetaFresh in
-    // EchelonFX_Motion.fxh) against the PREVIOUS frame index - the frame the
-    // provider's history pass wrote. The early-out above guarantees
-    // EFX_Motion_FrameCount >= 1 here so the helper's max is a no-op, but
-    // the helper form documents the intent.
-    return EFX_Motion_MetaFresh(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    bool fresh = false;
+    if (EFX_Motion_FrameCount > 0)
+        fresh = EFX_Motion_MetaFresh(EFX_PreviousFrameIndex(EFX_Motion_FrameCount));
+    return fresh;
 }
 
 // Depth-assist gate: combine the user toggle with the Framework's depth
@@ -1204,11 +1200,10 @@ bool EFX_Motion_HistoryFresh()
 // Per-effect *_DepthAvailable uniforms remain for the Framework-off fallback.
 bool EFX_Motion_DepthValid()
 {
-    // This switch is uniform across the provider draw. Return before reading
-    // the Framework control texture when depth assistance is not requested.
-    if (!EFX_Motion_DepthAssist)
-        return false;
-    return EFX_Kernel_Texel(1).y > 0.5;
+    bool depthValid = false;
+    if (EFX_Motion_DepthAssist)
+        depthValid = EFX_Kernel_Texel(1).y > 0.5;
+    return depthValid;
 }
 
 // Shared relative-depth penalty used by all motion-estimation resolutions.
@@ -1219,15 +1214,17 @@ bool EFX_Motion_DepthValid()
 float EFX_Motion_DepthCost(float2 previousUV, float currentDepth,
                            bool depthValid, float expectedEpoch)
 {
-    if (!depthValid)
-        return 0.0;
-    float2 previousDepth = tex2Dlod(EFX_Motion_PrevDepthPoint, float4(previousUV, 0.0, 0.0)).rg;
-    if (previousDepth.r > 0.0 && abs(previousDepth.g - expectedEpoch) < 0.25)
+    float cost = 0.0;
+    if (depthValid)
     {
-        float depthDelta = abs(currentDepth - previousDepth.r) / max(abs(currentDepth), 0.025);
-        return min(depthDelta, 1.0) * 0.35;
+        float2 previousDepth = tex2Dlod(EFX_Motion_PrevDepthPoint, float4(previousUV, 0.0, 0.0)).rg;
+        if (previousDepth.r > 0.0 && abs(previousDepth.g - expectedEpoch) < 0.25)
+        {
+            float depthDelta = abs(currentDepth - previousDepth.r) / max(abs(currentDepth), 0.025);
+            cost = min(depthDelta, 1.0) * 0.35;
+        }
     }
-    return 0.0;
+    return cost;
 }
 
 // Match cost of one previous-frame candidate position. Retained from the
@@ -1242,15 +1239,17 @@ float EFX_Motion_MatchCost(float2 prevUV, float3 currentColor, float currentDept
                            bool depthValid, float expectedEpoch, float2 offsetUV)
 {
     float2 halfTexel = ReShade::PixelSize * 0.5;
-    if (prevUV.x < halfTexel.x || prevUV.y < halfTexel.y ||
-        prevUV.x > 1.0 - halfTexel.x || prevUV.y > 1.0 - halfTexel.y)
-        return 1000.0;
-    float3 previousColor = tex2Dlod(EFX_Motion_PrevColorLinear, float4(prevUV, 0.0, 0.0)).rgb;
-    float3 delta = abs(currentColor - previousColor);
-    float cost = max(delta.r, max(delta.g, delta.b)) * 2.0;
-    cost += EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch);
-    float2 offsetPx = offsetUV / max(ReShade::PixelSize, float2(EFX_EPSILON, EFX_EPSILON));
-    cost += dot(offsetPx, offsetPx) * 0.00002;
+    float cost = 1000.0;
+    if (prevUV.x >= halfTexel.x && prevUV.y >= halfTexel.y
+        && prevUV.x <= 1.0 - halfTexel.x && prevUV.y <= 1.0 - halfTexel.y)
+    {
+        float3 previousColor = tex2Dlod(EFX_Motion_PrevColorLinear, float4(prevUV, 0.0, 0.0)).rgb;
+        float3 delta = abs(currentColor - previousColor);
+        cost = max(delta.r, max(delta.g, delta.b)) * 2.0;
+        cost += EFX_Motion_DepthCost(prevUV, currentDepth, depthValid, expectedEpoch);
+        float2 offsetPx = offsetUV / max(ReShade::PixelSize, float2(EFX_EPSILON, EFX_EPSILON));
+        cost += dot(offsetPx, offsetPx) * 0.00002;
+    }
     return cost;
 }
 
