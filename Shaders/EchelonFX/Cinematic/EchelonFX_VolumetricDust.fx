@@ -2443,19 +2443,17 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
 // ---------------------------------------------------------------------------
 int EFX_Dust_ResolvedResolution()
 {
-    // Explicit Full/Half/Quarter selections are entirely local. Resolve them
-    // before touching the Framework control texture: the common Full path
-    // therefore avoids a per-pixel FW0 fetch (and the Global-only FW8 fetch).
-    if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)
-        return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);
-
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
-    const int frameworkResolution = frameworkActive
-        ? (int)EFX_Kernel_Texel(8).y : 0;
-    return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);
+    int result = EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);
+    if (EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+    {
+        const float4 fw0 = EFX_Kernel_Texel(0);
+        const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);
+        const int frameworkResolution = frameworkActive
+            ? (int)EFX_Kernel_Texel(8).y : 0;
+        result = EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);
+    }
+    return result;
 }
-
 bool EFX_Dust_CoarseHazeAllowed()
 {
     const float4 fw0 = EFX_Kernel_Texel(0);
@@ -2466,22 +2464,21 @@ bool EFX_Dust_CoarseHazeAllowed()
         EFX_Dust_OverrideDepth, EFX_Dust_DepthLayer, EFX_Dust_DepthNear,
         EFX_Dust_DepthFar, EFX_Dust_DepthCull, EFX_Dust_DepthAvailable,
         frameworkActive, fw0, fw1);
-    if (!depthState.usable)
-        return false;
-    const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
-    const int blendMode = EFX_Kernel_PickI(
-        EFX_Dust_OverrideBlend, EFX_Dust_Blend, frameworkActive,
-        (int)fw2.x, EFX_KERNEL_BLEND_MODE);
-    const float hazeDensity = max(
-        EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
-    // The reduced estimator publishes only physical Haze radiance and
-    // transmittance. The full-resolution receiver applies local Grain/DD
-    // after reconstruction, so those overrides must not disable this path.
-    // Local post-processing still disables reservoir reuse in USRRLayerPS.
-    return EFX_Dust_Implementation != 1
-        && saturate(EFX_Dust_Haze_Strength) > 0.0
-        && hazeDensity > 0.0
-        && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
+    bool allowed = false;
+    if (depthState.usable)
+    {
+        const int debugMode = EFX_Kernel_Debug(EFX_Dust_Debug, frameworkActive, (int)fw2.a);
+        const int blendMode = EFX_Kernel_PickI(
+            EFX_Dust_OverrideBlend, EFX_Dust_Blend, frameworkActive,
+            (int)fw2.x, EFX_KERNEL_BLEND_MODE);
+        const float hazeDensity = max(
+            EFX_Dust_Haze_Density + saturate(EFX_Dust_Haze_Humidity) * 0.10, 0.0);
+        allowed = EFX_Dust_Implementation != 1
+            && saturate(EFX_Dust_Haze_Strength) > 0.0
+            && hazeDensity > 0.0
+            && debugMode == 0 && blendMode == EFX_KERNEL_BLEND_MODE;
+    }
+    return allowed;
 }
 
 float4 EFX_Dust_BuildDepthGuideHalf(float4 pos, float2 uv)
