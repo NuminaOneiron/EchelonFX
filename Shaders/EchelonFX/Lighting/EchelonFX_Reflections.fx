@@ -2542,8 +2542,6 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     float4 EFX_FW2 = EFX_Kernel_Texel(2);
     const bool EFX_FWActive = EFX_Kernel_FrameworkActive(EFX_FW0, EFX_SSR_FrameCount);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
-    // Clamp the selector once; the same resolved mode drives spatial and temporal paths.
-    const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);
     if (EFX_SSR_Implementation != 5) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     if ((EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0) && debugMode != 6) { rtfOut = 0.0.xxxx; hizOut = 1.0; return; }
     float depth = EFX_SampleDepth(uv);
@@ -3348,6 +3346,8 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
     const EFX_DepthState depthState = EFX_Kernel_DepthState(EFX_SSR_OverrideDepth, EFX_SSR_DepthLayer, EFX_SSR_DepthNear, EFX_SSR_DepthFar, EFX_SSR_DepthCull, EFX_SSR_DepthAvailable, EFX_FWActive, EFX_FW0, EFX_FW1);
     const int quality = EFX_Kernel_Quality(EFX_SSR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     const int debugMode = EFX_Kernel_Debug(EFX_SSR_Debug, EFX_FWActive, (int)EFX_FW2.a);
+    // Clamp once in the estimator scope shared by spatial and temporal paths.
+    const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);
     const int selectedResolution = EFX_SSR_ResolveTraceResolution(EFX_FWActive);
     const int traceResolution = (debugMode == 6 || forceFullResolution)
         ? EFX_KERNEL_RESOLUTION_FULL : selectedResolution;
