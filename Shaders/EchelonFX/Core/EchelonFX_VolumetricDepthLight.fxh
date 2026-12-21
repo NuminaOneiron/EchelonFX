@@ -36,6 +36,7 @@ Include this header after EchelonFX_VolumetricCore.fxh.
 #include "EchelonFX_Common.fxh"
 #include "EchelonFX_VolumetricCore.fxh"
 
+// contract-required: compatibility API pinned by echelonfx_validate.py; current volumetric effects use the Advanced overload.
 float EFX_VCore_LightResponse(float toneMappedLuma, float threshold, float response,
                               float contrast = 1.0)
 {
