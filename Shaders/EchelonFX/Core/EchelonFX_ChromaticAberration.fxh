@@ -197,7 +197,7 @@ float3 EFX_CA_SourceEx(sampler2D sourceTex, float2 uv, int mode, float strength,
         }
         result = accum / max(weightSum, EFX_EPSILON.xxx);
     }
-    else
+    else if (mode > 0)
     {
     // mode 4: Spectral Fringe. Fixed 8-tap sweep with hue weights; the result
     // is normalized per channel by its own summed weight, so a flat input
@@ -245,7 +245,7 @@ float3 EFX_CA_Fringe(float3 plainSource, float2 uv, int mode, float strength, fl
                      float spread = 1.0, float scattering = 0.0)
 {
     float3 delta = 0.0.xxx;
-    if (mode > 0 && strength > 0.0)
+    if (!(mode <= 0 || strength <= 0.0))
         delta = EFX_CA_Source(uv, mode, strength, lens, plainSource, spread, scattering) - plainSource;
     return delta;
 }
