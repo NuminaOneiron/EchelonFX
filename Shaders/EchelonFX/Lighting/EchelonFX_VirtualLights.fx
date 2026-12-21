@@ -2196,15 +2196,29 @@ void EFX_VL_EvaluateLight(
     presenceOut = 0.0;
     visibilityOut = 1.0;
     glowOut = 0.0.xxx;
-    [branch] if (!enable || intensity <= 0.0)
+    // Main emission, shafts and silhouette highlights are independent
+    // contribution systems. Keep their zero-value gates explicit so an
+    // inactive subsystem performs no work, while shafts/highlights can still
+    // evaluate when the main Light Intensity is zero.
+    const bool mainLightActive = intensity > 0.0;
+    const bool shaftsActive = shaftsIntensity > 0.0;
+    const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);
+    if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))
         return;
 
-    // Animation (orbit / drift / pulse / turbulence / gusts).
-    float3 animPos; float animInt;
-    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePos, intensity,
-                        timeSeconds, turbulence, gusts, seed, animPos, animInt);
-    [branch] if (animInt <= 0.0)
+    // Run animation against the main intensity when it is enabled. Otherwise
+    // use unit amplitude and normalize the result so pulse/gust animation
+    // continues to modulate independent shafts/highlights without inheriting
+    // the main Light Intensity slider.
+    const float animationBaseIntensity = mainLightActive ? intensity : 1.0;
+    float3 animPos;
+    float animInt;
+    EFX_VL_AnimateLight(animMode, animSpeed, animStrength, basePos,
+                        animationBaseIntensity, timeSeconds, turbulence,
+                        gusts, seed, animPos, animInt);
+    if (animInt <= 0.0)
         return;
+    const float animationResponse = animInt / max(animationBaseIntensity, EFX_EPSILON);
 
     // The screen anchor (the motion-anchor offset only shifts the anchor while
     // the light is motion-anchored; the offset already carries the response
@@ -2279,13 +2293,13 @@ void EFX_VL_EvaluateLight(
     // keep-alive exemption).
     float3 marchGlow = 0.0.xxx;
     float occ = 1.0;
-    const bool shaftsActive = shaftsIntensity > 0.0;
     const float marchRayLength = (rayLength > 0.0)
-        ? rayLength : (shaftsActive ? 1.0 : 0.0);
+        ? rayLength : ((shaftsActive || highlightsActive) ? 1.0 : 0.0);
     // Shaft-only pixels reuse the existing visibility march. When Framework
     // RT is off, a unit-length binary march still prevents unoccluded beams.
     if (marchRayLength > 0.0 && steps > 0
-        && (spatial > 1.0e-4 || shaftsActive || occlusionDebugKeepAlive))
+        && (spatial > 1.0e-4 || shaftsActive || highlightsActive
+            || occlusionDebugKeepAlive))
         occ = EFX_VL_OcclusionMarch(pixelPos, lightPos, marchRayLength, tanV, tanH,
                                     impl, steps, stepScale, jitterPhase, thickness,
                                     opticalDepth, marchGlow);
@@ -2308,7 +2322,10 @@ void EFX_VL_EvaluateLight(
     float lumResponse = lerp(1.0, lightGate, saturate(luminescence));
     lumResponse = EFX_VCore_HGLightResponse(sceneLuma, lumResponse, anisotropy);
 
-    const float weight = saturate(animInt * spatial * occ * lumResponse * ambientBoost * falloff * depthBand * atmosFade);
+    const float weight = mainLightActive
+        ? saturate(animInt * spatial * occ * lumResponse * ambientBoost
+                   * falloff * depthBand * atmosFade)
+        : 0.0;
     presenceOut = weight;
     // The halo carries the in-scattered glow energy: Scattering Intensity
     // (the atmospheric medium's response, which also scales the volumetric
@@ -2330,7 +2347,7 @@ void EFX_VL_EvaluateLight(
     if (shaftsActive)
     {
         const float shaftVisibility = saturate(
-            animInt * occ * lumResponse * ambientBoost
+            animationResponse * occ * lumResponse * ambientBoost
             * falloff * depthBand * atmosFade);
         if (shaftVisibility > 0.0)
         {
@@ -2353,10 +2370,14 @@ void EFX_VL_EvaluateLight(
         }
     }
 
-    // Apply Highlights after radial shaft integration so the shared edge
-    // response sees this light's complete emission, including its shaft field.
-    if ((highlights > 0.0 || highlightBloom > 0.0)
-        && presenceOut > 0.0 && highlightDepthUsable)
+    // Highlight activation is independent of the main emission and
+    // shaft intensity. The existing edge boost remains multiplicative when
+    // a light field exists; when it does not, the same edge response becomes
+    // a separately gated additive highlight contribution.
+    const float highlightVisibility = saturate(
+        animationResponse * occ * lumResponse * ambientBoost
+        * falloff * depthBand * atmosFade);
+    if (highlightsActive && highlightDepthUsable && highlightVisibility > 0.0)
     {
         const EFX_Highlight_EdgeSample highlightEdge =
             EFX_Highlight_SampleEdge(
@@ -2366,16 +2387,32 @@ void EFX_VL_EvaluateLight(
                 highlightEdgeCache.axialDepths,
                 highlightEdgeCache.diagonalDepths,
                 highlightEdgeCache.quality);
+        const float existingEmissionLuma = EFX_Luma(fieldOut + glowOut);
+        const float highlightReferenceLuma = max(
+            existingEmissionLuma, EFX_Luma(color) * highlightVisibility);
         const float highlightBoost = EFX_Highlight_BoostFactor(
-            highlightEdge.magnitude, EFX_Luma(fieldOut + glowOut),
+            highlightEdge.magnitude, highlightReferenceLuma,
             highlights, highlightScattering, highlightDepthBias,
             highlightFalloff, pixelDepth, saturate(lumResponse), 1.0,
             highlightEdge.occluderSide, highlightOcclusion, highlightGloss,
             highlightEdge.bloomMagnitude, highlightBloom, highlightThreshold,
             highlightDepthSensitivity, highlightEdge.viewNormal,
             lightPos - pixelPos, highlightSurfaceResponse);
-        fieldOut *= highlightBoost;
-        glowOut *= highlightBoost;
+        if (existingEmissionLuma > EFX_EPSILON)
+        {
+            fieldOut *= highlightBoost;
+            glowOut *= highlightBoost;
+        }
+        else
+        {
+            // Highlights and Secondary Edge Glow can now emit on their own
+            // even when the main Light Intensity and Shaft Intensity are 0.
+            const float3 independentHighlight = color
+                * (highlightVisibility * max(highlightBoost - 1.0, 0.0));
+            fieldOut += independentHighlight;
+            presenceOut = max(presenceOut,
+                              saturate(EFX_Luma(independentHighlight)));
+        }
     }
 
     // --- THIS light's atmospheric coloring (the Volumetric Fog / Dust
