@@ -848,39 +848,31 @@ float3 EFX_ColorTone_LUTFetch(float3 color, uint profile, int quality)
 }
 float3 EFX_ColorTone_ApplyLUT(float3 color, int dispatchQuality)
 {
-    if (EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0) return color;
-    int q = dispatchQuality;
-    if (EFX_ColorTone_LUTInterpolation == 1) q = max(q, 1); // force linear at every tier
-    else if (EFX_ColorTone_LUTInterpolation == 2) q = 0;    // force point (nearest voxel of the smallest detected tier)
-    float3 inDomain = saturate(color);
-    float3 lut = EFX_ColorTone_LUTFetch(inDomain, (uint)EFX_ColorTone_LUTProfile, q);
-    // Tetrahedral sharpening (the REGRADE lineage, applied as a one-extra-fetch
-    // Laplacian sharpen on the trilinear result): reduces the trilinear
-    // smoothing by pushing the result toward the nearest voxel. Not a full
-    // tetrahedral barycentric interpolation (that requires 4 catalog voxel
-    // fetches), but captures the sharpening benefit at the cost of one extra
-    // catalog sample of the dispatched tier.
-    if (EFX_ColorTone_LUTInterpolation == 3)
+    float3 result = color;
+    if (!(EFX_ColorTone_LUTProfile == 0 || EFX_ColorTone_LUTStrength <= 0.0))
     {
-        // Sharpen toward the nearest voxel OF THE DISPATCHED TIER (16/32/64
-
-        // 16-division grid + quality-0 fetch sampled the smallest cube even
-        // at Quality/Ultra, blending the coarser 17-point lookup into the
-        // 33/65 trilinear result (a resolution downgrade, not sharpening).
-        // Single-size custom families clamp every quality to their only
-        // tier, so the same-tier fetch stays correct there while the grid
-        // division follows the nominal tier.
-        float gridDiv = (q >= 3) ? 64.0 : ((q == 2) ? 32.0 : 16.0);
-        float3 nearest = round(inDomain * gridDiv) / gridDiv;
-        float3 nearestLut = EFX_ColorTone_LUTFetch(saturate(nearest), (uint)EFX_ColorTone_LUTProfile, q);
-        lut = lerp(lut, nearestLut, 0.5); // 50% sharpening toward nearest
+        int q = dispatchQuality;
+        if (EFX_ColorTone_LUTInterpolation == 1) q = max(q, 1);
+        else if (EFX_ColorTone_LUTInterpolation == 2) q = 0;
+        const float3 inDomain = saturate(color);
+        float3 lut = EFX_ColorTone_LUTFetch(inDomain, (uint)EFX_ColorTone_LUTProfile, q);
+        if (EFX_ColorTone_LUTInterpolation == 3)
+        {
+            // Sharpen toward the nearest voxel of the dispatched tier.
+            const float gridDiv = (q >= 3) ? 64.0 : ((q == 2) ? 32.0 : 16.0);
+            const float3 nearest = round(inDomain * gridDiv) / gridDiv;
+            const float3 nearestLut = EFX_ColorTone_LUTFetch(
+                saturate(nearest), (uint)EFX_ColorTone_LUTProfile, q);
+            lut = lerp(lut, nearestLut, 0.5);
+        }
+        const float outside = max(max(color.r, max(color.g, color.b)) - 1.0, 0.0);
+        if (EFX_ColorTone_LUTDomain == 1)
+            lut = lerp(lut, color, saturate(outside * 2.0));
+        else if (EFX_ColorTone_LUTDomain == 2)
+            lut += max(color, 0.0) - inDomain;
+        result = lerp(color, lut, saturate(EFX_ColorTone_LUTStrength));
     }
-    float outside = max(max(color.r, max(color.g, color.b)) - 1.0, 0.0);
-    if (EFX_ColorTone_LUTDomain == 1)  // Fade outside domain: HDR-expanded energy hands off softly
-        lut = lerp(lut, color, saturate(outside * 2.0));
-    else if (EFX_ColorTone_LUTDomain == 2) // Extrapolate beyond domain: LUT shapes in-domain, energy passes through
-        lut += max(color, 0.0) - inDomain;
-    return lerp(color, lut, saturate(EFX_ColorTone_LUTStrength));
+    return result;
 }
 
 // ---------------------------------------------------------------------------
