@@ -5588,7 +5588,9 @@ def validate(root: Path) -> dict[str, Any]:
             shaft_estimate_body = _function_body_text(src, "EFX_VL_ShaftEstimatePS") or ""
             check(
                 "space = clamp(space, 0, 3);" in anchor_body
-                and "intensity <= 0.0 || response <= 0.0" in anchor_body
+                and "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0" in anchor_body
+                and "|| highlights > 0.0 || highlightBloom > 0.0;" in anchor_body
+                and "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)" in anchor_body
                 and "if (space == 0)" in anchor_body
                 and "EFX_Spatial_IntegrateHybridAnchor(" in anchor_body
                 and "else if (space == 1)" in anchor_body
