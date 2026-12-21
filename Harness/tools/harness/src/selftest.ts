@@ -42,6 +42,7 @@ import {
   restoreLatestGroupBackup, isExcludedHarnessPath, isOptionalGpuRuntimePath, isTransientEchelonFxPath, filterEchelonFxFiles, harnessBackupEntries,
 } from './backup.ts';
 import { cmdBackup, cmdVersion } from './commands.ts';
+import { evaluateGates } from './gates.ts';
 import { aggregateSelectorPermutationResults, buildQualityImplementationPlan } from './permutations.ts';
 import { planCompileConcurrency, recordCompilerMemorySamples, readWindowsPeakRss, readWindowsPeakCommit } from './resources.ts';
 import { toolCandidates } from './platform.ts';
@@ -1774,6 +1775,38 @@ technique T { pass { PixelShader = PS; } }
     assert(matrix.failures.length === 0 && matrix.informationalFailures.length === 1
       && matrix.informationalFailures[0].startsWith('d3d9-sm30:'), 'informational failures remain visible without becoming required failures');
     assert(matrix.compileMs === 215 && matrix.targetResults.length === 2, 'permutation matrix retains target timing and details');
+
+    const permutationGate = (strict: boolean, result = matrix) => evaluateGates({
+      requiredTargetsFailed: [],
+      informationalTargetsFailed: [],
+      newWarnings: 0,
+      missingIncludes: [],
+      missingTextures: [],
+      criticalFindings: 0,
+      portabilityFindingsForRequired: 0,
+      semanticCriticalFindings: 0,
+      uncoveredHeaders: [],
+      goldenMatch: 'match',
+      perfVerdict: 'pass',
+      selectorPermutations: result,
+      stressAttempted: true,
+      stressFailures: [],
+      visual: { attempted: false, ok: false },
+      reportWritten: true,
+      strict,
+    }).find((gate) => gate.gate === 'permutation.selectors');
+
+    assert(permutationGate(false)?.status === 'pass',
+      'optional permutation failure does not gate without --strict');
+    assert(permutationGate(true)?.status === 'fail',
+      'optional permutation failure is escalated by --strict');
+
+    const requiredFailure = aggregateSelectorPermutationResults([
+      { ...d3d11, passed: 9, failures: ['required compile failure'] },
+      { ...d3d9, passed: 10, failures: [] },
+    ]);
+    assert(permutationGate(false, requiredFailure)?.status === 'fail',
+      'required-target permutation failure gates even without --strict');
     let mismatchRejected = false;
     try {
       aggregateSelectorPermutationResults([d3d11, { ...d3d9, total: 11 }]);

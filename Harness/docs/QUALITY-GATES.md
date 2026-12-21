@@ -125,7 +125,7 @@ that the static cost model cannot see.
 
 ## `--strict` and `--force`
 
-- **`--strict`** (pipeline commands) escalates two things: informational-target failures become gate failures (`compile.informationalTargets`), and unallowlisted warnings that would already fail `compile.noNewWarnings` remain failures. Use it when a group intends to support the full matrix.
+- **`--strict`** (pipeline commands) escalates informational-target failures for both the regular compile matrix (`compile.informationalTargets`) and generated EchelonFX selector/quality permutations (`permutation.selectors`). Unallowlisted warnings that would already fail `compile.noNewWarnings` remain failures. Use it when a group intends to support the full matrix.
 - **`--force`** (promote only) allows building/applying a promotion package despite failed gates. Every failed gate is recorded verbatim as a **waiver** in the package `manifest.json` (`waiver: ["<gate>: <detail>", ...]`) and highlighted in `REVIEW.md`. Waivers are never silent.
 
 ## Promotion requirements
