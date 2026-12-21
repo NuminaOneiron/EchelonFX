@@ -793,6 +793,20 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Depth of Field Implementation must map Fast Defocus, separated layers, Soft CoC, Polygonal, Anamorphic and Physical Bokeh to their distinct depth/aperture paths",
             )
         elif name == "VolumetricFog":
+            jitter_control = uniforms.get("EFX_Fog_ScatterBlueNoise")
+            check(
+                jitter_control is not None
+                and "uniform bool EFX_Fog_ScatterBlueNoise" in code
+                and metadata_string(jitter_control[0], "ui_category") == "Volumetric Fog"
+                and metadata_string(jitter_control[0], "ui_label") == "Blue-Noise Scatter Rotation"
+                and jitter_control[1] == "false"
+                and "const float2 scatterPixel = floor(uv / ReShade::PixelSize);" in code
+                and "float spiralNoise = EFX_Deband_Hash12(scatterPixel);" in code
+                and "[branch] if (EFX_Fog_ScatterBlueNoise)" in code
+                and "spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);" in code
+                and "const float spiralPhase = spiralNoise * 6.2831853;" in code,
+                "Volumetric Fog blue-noise scatter rotation must be opt-in, frame-stable and preserve the legacy hash path when disabled",
+            )
             implementation_positions = [
                 code.find("if (EFX_Fog_Implementation == 1)"),
                 code.find("else if (EFX_Fog_Implementation == 2)"),
@@ -856,6 +870,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Fog must route its lighting response through the shared advanced contrast operator",
             )
         elif name == "VolumetricDust":
+            jitter_control = uniforms.get("EFX_Dust_MarchBlueNoise")
+            check(
+                jitter_control is not None
+                and "uniform bool EFX_Dust_MarchBlueNoise" in code
+                and metadata_string(jitter_control[0], "ui_category") == "Volumetric Dust"
+                and metadata_string(jitter_control[0], "ui_label") == "Blue-Noise March Jitter"
+                and jitter_control[1] == "false"
+                and "const float2 marchPixel = floor(uv / ReShade::PixelSize);" in code
+                and "float marchJitter = EFX_Deband_Hash12(marchPixel);" in code
+                and "[branch] if (EFX_Dust_MarchBlueNoise)" in code
+                and "marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);" in code,
+                "Volumetric Dust blue-noise march jitter must be opt-in, frame-stable and preserve the legacy hash path when disabled",
+            )
             haze_start = code.find("bool enableHaze = false;")
             strength_start = code.find("const float hazeStrength", haze_start)
             deployment = (
@@ -3143,6 +3170,24 @@ def self_test() -> int:
     descriptors = texture_descriptors(example)
     if descriptors.get("Scratch") != {"format": "RGBA16F", "pooled": True}:
         print("self-test failed: texture descriptor parser", file=sys.stderr)
+        return 1
+
+    blue_noise_sample = r"""
+        uniform bool EFX_TEST_BlueNoise < ui_category = "Test"; ui_label = "Blue Noise"; ui_tooltip = "Stable blue noise."; > = false;
+        float Phase(float2 pixel) {
+            float phase = EFX_Deband_Hash12(pixel);
+            [branch] if (EFX_TEST_BlueNoise)
+                phase = EFX_RT_JitterEx(pixel, false, 1);
+            return phase;
+        }
+    """
+    blue_noise_uniforms = parse_uniforms(blue_noise_sample)
+    if blue_noise_uniforms.get("EFX_TEST_BlueNoise", (None, None))[1] != "false" or (
+        "float phase = EFX_Deband_Hash12(pixel);" not in blue_noise_sample
+        or "[branch] if (EFX_TEST_BlueNoise)" not in blue_noise_sample
+        or "EFX_RT_JitterEx(pixel, false, 1)" not in blue_noise_sample
+    ):
+        print("self-test failed: blue-noise opt-in must retain a stable legacy default path", file=sys.stderr)
         return 1
 
     kernel_texel_sample = r"""

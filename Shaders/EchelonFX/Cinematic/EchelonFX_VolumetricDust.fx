@@ -124,6 +124,12 @@ uniform int EFX_Dust_Resolution <
 
 
 
+uniform bool EFX_Dust_MarchBlueNoise < ui_category = "Volumetric Dust"; ui_label = "Blue-Noise March Jitter"; ui_tooltip =
+        "Use the shared 64x64 blue-noise tile for the per-pixel\n"
+        "march offset. Disabled preserves the existing hash jitter;\n"
+        "the pattern stays stable between frames.\n"
+        ""; > = false;
+
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
         "sparser (normalized against each element's march distance;\n"
@@ -1974,14 +1980,15 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
 
-    // Per-pixel march jitter (the classic volumetric anti-banding form): the
-    // step position slides by a per-pixel random fraction of one step, so the
-    // regular sampling grid cannot print banding in smooth haze at the low
-    // step counts. E[(i + U)] over U ~ [0,1) is (i + 0.5) - the midpoint the
-    // unjittered form used - so the Riemann sums stay unbiased and the
-    // transmittance accumulation is unchanged (the step LENGTH is uniform
-    // regardless of where inside the step the sample sits).
-    const float marchJitter = EFX_Deband_Hash12(floor(uv / ReShade::PixelSize));
+    // The legacy per-pixel hash remains the default. The optional blue-noise
+    // branch selects a stable 64x64 phase for more even spatial distribution;
+    // it does not rotate between frames. The phase only moves sample positions
+    // within equal-length steps, so step normalization and transmittance
+    // integration remain unchanged.
+    const float2 marchPixel = floor(uv / ReShade::PixelSize);
+    float marchJitter = EFX_Deband_Hash12(marchPixel);
+    [branch] if (EFX_Dust_MarchBlueNoise)
+        marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
     [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
     {
         float stepT = ((float)i + marchJitter) / float(stepCount);

@@ -127,6 +127,13 @@ uniform int EFX_Fog_Resolution <
 
 
 
+uniform bool EFX_Fog_ScatterBlueNoise < ui_category = "Volumetric Fog"; ui_label = "Blue-Noise Scatter Rotation"; ui_tooltip =
+        "Use the shared 64x64 blue-noise tile to rotate the\n"
+        "Scattered Fog spiral per pixel. Disabled preserves the\n"
+        "existing hash phase; the pattern stays stable between\n"
+        "frames.\n"
+        ""; > = false;
+
 uniform float EFX_Fog_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Fog"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Depth-shaped scattering glow: the fog's luminous\n"
         "in-scattering builds toward the far end of the fog span\n"
@@ -1400,13 +1407,15 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // tail-guard - the dead iterations cost nothing at every tier
         // (Performance resolves 4 of 16). No break/continue in the body
         // (the suite's documented-safe loop form).
-        // Per-pixel spiral rotation: every pixel's spiral shared the same
-        // golden-angle phase, so the gather read as a structured correlated
-        // pattern across the frame; the per-pixel hash rotates the whole tap
-        // set by a random phase (the golden-angle SPACING between taps is
-        // rotation-invariant, so each gather keeps its low-discrepancy cover
-        // while neighboring pixels decorrelate).
-        const float spiralPhase = EFX_Deband_Hash12(floor(uv / ReShade::PixelSize)) * 6.2831853;
+        // The legacy hash phase remains the default. The opt-in blue-noise
+        // control uses the shared static 64x64 tile to distribute per-pixel
+        // spiral rotations with less low-frequency clustering. Golden-angle
+        // spacing remains unchanged, and no frame rotation is applied.
+        const float2 scatterPixel = floor(uv / ReShade::PixelSize);
+        float spiralNoise = EFX_Deband_Hash12(scatterPixel);
+        [branch] if (EFX_Fog_ScatterBlueNoise)
+            spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);
+        const float spiralPhase = spiralNoise * 6.2831853;
         [loop]
         for (int i = 0; i < sampleCount; ++i)
         {
