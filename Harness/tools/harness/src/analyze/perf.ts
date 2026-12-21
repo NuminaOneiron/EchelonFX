@@ -49,6 +49,239 @@ interface FnStats {
 
 type BodyScan = FnStats;
 
+/**
+ * A direct if/else-if/else dispatch is a set of mutually exclusive paths.
+ * The estimator should charge the most expensive alternative, not the sum of
+ * algorithms that cannot execute together. Conditions remain in the parent
+ * function's common cost. Only braced alternatives are recognized: when the
+ * shape is ambiguous, retaining the old additive estimate is conservative.
+ */
+interface ExclusiveCallGraph {
+  common: string[];
+  alternatives: string[][][];
+}
+
+interface SourceSpan {
+  start: number;
+  end: number;
+}
+
+function skipTrivia(text: string, from: number): number {
+  let i = from;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) { i++; continue; }
+    if (text[i] === '/' && text[i + 1] === '/') {
+      i += 2;
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i = Math.min(text.length, i + 2);
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function isKeywordAt(text: string, at: number, keyword: string): boolean {
+  if (text.slice(at, at + keyword.length) !== keyword) return false;
+  const before = at > 0 ? text[at - 1] : '';
+  const after = text[at + keyword.length] ?? '';
+  return !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after);
+}
+
+function matchingDelimiter(text: string, openAt: number, open: string, close: string): number {
+  if (text[openAt] !== open) return -1;
+  let depth = 0;
+  for (let i = openAt; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === '\\') i++;
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      i += 2;
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    if (ch === open) depth++;
+    else if (ch === close && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** Parse an if (condition) { ... } arm and return its braced body. */
+function parseIfArm(text: string, ifAt: number): { body: SourceSpan; after: number } | null {
+  if (!isKeywordAt(text, ifAt, 'if')) return null;
+  let i = skipTrivia(text, ifAt + 2);
+  if (text[i] !== '(') return null;
+  const conditionEnd = matchingDelimiter(text, i, '(', ')');
+  if (conditionEnd < 0) return null;
+  i = skipTrivia(text, conditionEnd + 1);
+  if (text[i] !== '{') return null;
+  const bodyEnd = matchingDelimiter(text, i, '{', '}');
+  if (bodyEnd < 0) return null;
+  return { body: { start: i + 1, end: bodyEnd }, after: bodyEnd + 1 };
+}
+
+/**
+ * Find complete braced if/else-if/else chains without entering strings or
+ * comments. Nested chains inside an already recognized alternative are kept
+ * within that alternative's cost; this intentionally errs toward over-counting
+ * nested work rather than assuming nested branches are mutually exclusive.
+ */
+function exclusiveBranchSpans(text: string): Array<{ start: number; end: number; branches: SourceSpan[] }> {
+  const chains: Array<{ start: number; end: number; branches: SourceSpan[] }> = [];
+  const occupied: SourceSpan[] = [];
+  for (let i = 0; i < text.length;) {
+    const ch = text[i];
+    if (ch === '"') {
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === '\\') i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      i += 2;
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i = Math.min(text.length, i + 2);
+      continue;
+    }
+    if (!isKeywordAt(text, i, 'if') || occupied.some((span) => i >= span.start && i < span.end)) {
+      i++;
+      continue;
+    }
+
+    const first = parseIfArm(text, i);
+    if (!first) { i += 2; continue; }
+    const branches: SourceSpan[] = [first.body];
+    let after = first.after;
+    while (true) {
+      const elseAt = skipTrivia(text, after);
+      if (!isKeywordAt(text, elseAt, 'else')) break;
+      const next = skipTrivia(text, elseAt + 4);
+      if (isKeywordAt(text, next, 'if')) {
+        const arm = parseIfArm(text, next);
+        if (!arm) break;
+        branches.push(arm.body);
+        after = arm.after;
+        continue;
+      }
+      if (text[next] !== '{') break;
+      const elseEnd = matchingDelimiter(text, next, '{', '}');
+      if (elseEnd < 0) break;
+      branches.push({ start: next + 1, end: elseEnd });
+      after = elseEnd + 1;
+      break;
+    }
+
+    if (branches.length > 1) {
+      chains.push({ start: i, end: after, branches });
+      occupied.push({ start: i, end: after });
+      i = after;
+    } else {
+      i += 2;
+    }
+  }
+  return chains;
+}
+
+/** Collect user-defined function calls from a source range, excluding spans. */
+function collectCallees(
+  body: string,
+  functions: ReadonlyMap<string, unknown>,
+  start = 0,
+  end = body.length,
+  excluded: SourceSpan[] = [],
+): string[] {
+  const found = new Set<string>();
+  for (let i = start; i < end;) {
+    const ch = body[i];
+    if (ch === '"') {
+      i++;
+      while (i < end && body[i] !== '"') {
+        if (body[i] === '\\') i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '/' && body[i + 1] === '/') {
+      i += 2;
+      while (i < end && body[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && body[i + 1] === '*') {
+      i += 2;
+      while (i < end && !(body[i] === '*' && body[i + 1] === '/')) i++;
+      i = Math.min(end, i + 2);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const begin = i++;
+      while (i < end && /[A-Za-z0-9_]/.test(body[i])) i++;
+      const name = body.slice(begin, i);
+      if (!functions.has(name)) continue;
+      const next = skipTrivia(body, i);
+      if (body[next] !== '(' || excluded.some((span) => begin >= span.start && begin < span.end)) continue;
+      found.add(name);
+      continue;
+    }
+    i++;
+  }
+  return [...found];
+}
+
+/** Add or compare the scalar fields of the static per-function cost model. */
+function addStats(target: FnStats, source: FnStats): void {
+  target.sampleOps += source.sampleOps;
+  target.texelFetches += source.texelFetches;
+  target.writeOps += source.writeOps;
+  target.aluWeight += source.aluWeight;
+  target.loops += source.loops;
+  target.unrolledLoops += source.unrolledLoops;
+  target.branchesInLoops += source.branchesInLoops;
+  target.nonUnrolledLoopBranches += source.nonUnrolledLoopBranches;
+  target.discards += source.discards;
+  target.redundantSampleExpressions += source.redundantSampleExpressions;
+}
+
+function maxStats(a: FnStats, b: FnStats): FnStats {
+  return {
+    sampleOps: Math.max(a.sampleOps, b.sampleOps),
+    texelFetches: Math.max(a.texelFetches, b.texelFetches),
+    writeOps: Math.max(a.writeOps, b.writeOps),
+    aluWeight: Math.max(a.aluWeight, b.aluWeight),
+    loops: Math.max(a.loops, b.loops),
+    unrolledLoops: Math.max(a.unrolledLoops, b.unrolledLoops),
+    branchesInLoops: Math.max(a.branchesInLoops, b.branchesInLoops),
+    nonUnrolledLoopBranches: Math.max(a.nonUnrolledLoopBranches, b.nonUnrolledLoopBranches),
+    discards: Math.max(a.discards, b.discards),
+    redundantSampleExpressions: Math.max(a.redundantSampleExpressions, b.redundantSampleExpressions),
+  };
+}
+
 /** Pure scan of one function body. */
 function scanBody(body: string, lexicalIndex?: LexicalIndex, bodyStart = 0): BodyScan {
   const st: BodyScan = {
@@ -156,22 +389,25 @@ export function analyzePerf(input: PerfInput): PerfMetrics {
     return st;
   };
 
-  const calleesCache = new Map<string, string[]>();
-  const calleesOf = (name: string): string[] => {
+  const calleesCache = new Map<string, ExclusiveCallGraph>();
+  const calleesOf = (name: string): ExclusiveCallGraph => {
     const hit = calleesCache.get(name);
     if (hit) return hit;
     const body = bodyOf(name);
-    const set = new Set<string>();
-    if (body) {
-      const re = /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(body)) !== null) {
-        if (fnByName.has(m[1])) set.add(m[1]);
-      }
+    if (!body) {
+      const empty = { common: [], alternatives: [] };
+      calleesCache.set(name, empty);
+      return empty;
     }
-    const arr = [...set];
-    calleesCache.set(name, arr);
-    return arr;
+    const chains = exclusiveBranchSpans(body);
+    const excluded = chains.flatMap((chain) => chain.branches);
+    const graph: ExclusiveCallGraph = {
+      common: collectCallees(body, fnByName, 0, body.length, excluded),
+      alternatives: chains.map((chain) => chain.branches.map((branch) =>
+        collectCallees(body, fnByName, branch.start, branch.end))),
+    };
+    calleesCache.set(name, graph);
+    return graph;
   };
 
   const emptyStats = (): FnStats => ({
@@ -181,25 +417,35 @@ export function analyzePerf(input: PerfInput): PerfMetrics {
   });
 
   const aggregate = (entry: string): FnStats => {
-    const seen = new Set<string>();
     const total = emptyStats();
-    const visit = (name: string) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      const st = statsOf(name);
-      total.sampleOps += st.sampleOps;
-      total.texelFetches += st.texelFetches;
-      total.writeOps += st.writeOps;
-      total.aluWeight += st.aluWeight;
-      total.loops += st.loops;
-      total.unrolledLoops += st.unrolledLoops;
-      total.branchesInLoops += st.branchesInLoops;
-      total.nonUnrolledLoopBranches += st.nonUnrolledLoopBranches;
-      total.discards += st.discards;
-      total.redundantSampleExpressions += st.redundantSampleExpressions;
-      for (const callee of calleesOf(name)) visit(callee);
+    const visitedCommon = new Set<string>();
+
+    const visit = (name: string, visited: Set<string>, into: FnStats): void => {
+      if (visited.has(name)) return;
+      visited.add(name);
+      addStats(into, statsOf(name));
+      const graph = calleesOf(name);
+
+      // Calls outside recognized alternatives execute on the same path and
+      // are charged normally, including calls made by branch conditions.
+      for (const callee of graph.common) visit(callee, visited, into);
+
+      // Each branch is analyzed with a copy of the common visited set. The
+      // component-wise maximum is a conservative upper bound for one selected
+      // arm while avoiding the false sum of mutually exclusive algorithms.
+      for (const alternatives of graph.alternatives) {
+        let worst = emptyStats();
+        for (const branchCalls of alternatives) {
+          const branchVisited = new Set(visited);
+          const branchCost = emptyStats();
+          for (const callee of branchCalls) visit(callee, branchVisited, branchCost);
+          worst = maxStats(worst, branchCost);
+        }
+        addStats(into, worst);
+      }
     };
-    visit(entry);
+
+    visit(entry, visitedCommon, total);
     return total;
   };
 

@@ -2564,6 +2564,70 @@ technique BranchLoopReverse { pass { VertexShader = PostProcessVS; PixelShader =
     });
     assert(reversePerf.warnings.some((f) => f.rule === 'PERF-BRANCH-IN-LOOP'), 'a preceding unrolled loop does not mark the following ordinary loop as unrolled');
 
+    // Mutually exclusive implementation dispatch is costed as the
+    // worst branch, while condition calls and independent if statements
+    // remain additive. A helper reached both before and inside a dispatch
+    // is counted once, matching the call-graph's unique-function contract.
+    const exclusiveDispatchUnit = `float SharedCost() { return sqrt(4.0); }
+bool DispatchCondition() { return max(1.0, 0.0) > 0.0; }
+float ChoiceA() { return pow(2.0, 2.0); }
+float ChoiceB() { return sin(2.0); }
+float ChoiceC() { return abs(2.0); }
+float SequentialA() { return cos(2.0); }
+float SequentialB() { return ceil(2.0); }
+float4 PSDispatch(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float value = SharedCost();
+    if (DispatchCondition())
+    {
+        value += SharedCost() + ChoiceA();
+    }
+    else if (p.x > 1.0)
+    {
+        value += SharedCost() + ChoiceB();
+    }
+    else
+    {
+        value += SharedCost() + ChoiceC();
+    }
+    if (p.y > 1.0) value += SequentialA();
+    if (p.x > 2.0) value += SequentialB();
+    return float4(value, 0.0, 0.0, 1.0);
+}
+technique ExclusiveDispatch { pass { VertexShader = PostProcessVS; PixelShader = PSDispatch; } }
+`;
+    const exclusiveDispatch = analyzePerf({
+      preprocessed: exclusiveDispatchUnit,
+      module: parseModule(exclusiveDispatchUnit, 'exclusive-dispatch.fx'),
+      mapperFileFor: (line) => ({ file: 'exclusive-dispatch.fx', line }),
+      textureFootprintBytes: 0,
+    });
+    // sqrt + max + one of pow/sin/abs + cos + ceil = five math intrinsics.
+    assert(exclusiveDispatch.totals.estimatedAluWeight === 5,
+      'if/else-if/else helpers use the worst branch, not the sum; condition/common and sequential calls remain additive',
+      String(exclusiveDispatch.totals.estimatedAluWeight));
+
+    const sequentialDispatchUnit = `float SequentialA() { return cos(2.0); }
+float SequentialB() { return ceil(2.0); }
+float4 PSSequential(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float value = 0.0;
+    if (p.x > 1.0) value += SequentialA();
+    if (p.y > 1.0) value += SequentialB();
+    return float4(value, 0.0, 0.0, 1.0);
+}
+technique SequentialIfs { pass { VertexShader = PostProcessVS; PixelShader = PSSequential; } }
+`;
+    const sequentialDispatch = analyzePerf({
+      preprocessed: sequentialDispatchUnit,
+      module: parseModule(sequentialDispatchUnit, 'sequential-ifs.fx'),
+      mapperFileFor: (line) => ({ file: 'sequential-ifs.fx', line }),
+      textureFootprintBytes: 0,
+    });
+    assert(sequentialDispatch.totals.estimatedAluWeight === 2,
+      'independent if statements are not treated as mutually exclusive',
+      String(sequentialDispatch.totals.estimatedAluWeight));
+
     // Loop-aware duplicate-sample detection (PERF-REDUNDANT-SAMPLE):
     // textually identical sample expressions are only potentially redundant
     // when their occurrences share the SAME innermost enclosing loop (or are
