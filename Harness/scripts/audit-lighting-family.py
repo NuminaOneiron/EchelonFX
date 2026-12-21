@@ -2625,6 +2625,7 @@ def self_test() -> int:
         1,
     )
     expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+           "SSR metadata audit rejects reintroduction of the dedicated 1x1 history texture")
     broken_ssr_meta_sample = ssr_meta_sample.replace(
         "RenderTarget3 = EFX_SSR_HitHistory;",
         "",
@@ -2632,7 +2633,6 @@ def self_test() -> int:
     )
     expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
            "SSR metadata audit catches loss of the merged hit-history MRT binding")
-           "SSR metadata audit rejects reintroduction of the dedicated 1x1 history texture")
 
     sample = r'''
         uniform int TEST_Implementation < ui_items = "Basic\0Advanced\0"; > = 0;
