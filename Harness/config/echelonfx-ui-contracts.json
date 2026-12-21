@@ -919,8 +919,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1014,8 +1012,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1109,8 +1105,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy"
               ]
             },
@@ -1835,7 +1829,6 @@
           "Implementation",
           "Quality",
           "Resolution",
-          "Blue-Noise Scatter Rotation",
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
@@ -1846,7 +1839,6 @@
             "Implementation",
             "Quality",
             "Resolution",
-            "Blue-Noise Scatter Rotation",
             "Atmospheric Perspective",
             "Scene Luminance Adaptation"
           ],
@@ -1884,8 +1876,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy",
                 "Glow Gain",
                 "Visibility"
@@ -2057,10 +2047,6 @@
         ],
         [
           "Dust Mote",
-          "Dust Mote : Spatial Response"
-        ],
-        [
-          "Dust Mote",
           "Dust Mote : Structure"
         ],
         [
@@ -2089,7 +2075,6 @@
           "Implementation",
           "Quality",
           "Resolution",
-          "Blue-Noise March Jitter",
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
@@ -2100,7 +2085,6 @@
             "Implementation",
             "Quality",
             "Resolution",
-            "Blue-Noise March Jitter",
             "Atmospheric Perspective",
             "Scene Luminance Adaptation"
           ],
@@ -2150,8 +2134,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy",
                 "Visibility"
               ]
@@ -2185,16 +2167,11 @@
           "primary": [],
           "sections": [
             {
-              "title": "Dust Mote : Spatial Response",
+              "title": "Dust Mote : Structure",
               "controls": [
                 "Camera Movement Response",
                 "3D Wander",
-                "Wander Speed"
-              ]
-            },
-            {
-              "title": "Dust Mote : Structure",
-              "controls": [
+                "Wander Speed",
                 "Strength",
                 "Density",
                 "Max Distance",
@@ -2229,8 +2206,6 @@
                 "Lighting Contrast",
                 "Lighting Response Curve",
                 "Contrast Pivot Offset",
-                "Shadow Toe",
-                "Highlight Shoulder",
                 "Anisotropy",
                 "Glint Threshold",
                 "Glint Strength",
