@@ -1539,7 +1539,8 @@ bool EFX_SSR_IsOOB(float2 uv)
 float EFX_SSR_SurfaceTargetGate(float3 normal)
 {
     const int mode = EFX_SSR_SurfaceTarget;
-    float result = 1.0;
+    float result = 1.0; // All (index 0), invalid values, and mode > 6.
+
     if (mode >= 1 && mode <= 6)
     {
         const float threshold = saturate(EFX_SSR_SurfaceAngle);
@@ -1547,6 +1548,7 @@ float EFX_SSR_SurfaceTargetGate(float3 normal)
         const float floorFactor = smoothstep(threshold - softness, threshold + softness, normal.y);
         const float ceilingFactor = smoothstep(threshold - softness, threshold + softness, -normal.y);
         const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));
+
         if (mode == 1) result = saturate(floorFactor);
         else if (mode == 2) result = wallFactor;
         else if (mode == 3) result = saturate(ceilingFactor);
