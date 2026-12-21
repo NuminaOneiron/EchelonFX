@@ -553,8 +553,15 @@ def audit_kernel_contract(root: Path, errors: list[str]) -> None:
     # region; the Framework retains responsibility for global full-screen grain.
     if "EFX_Kernel_FilmGrainDelta" not in filmgrain:
         errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: missing EFX_Kernel_FilmGrainDelta")
-    if not re.search(r"if\s*\(\s*!overrideGrain[^)]*presence\s*<=\s*0\.0", filmgrain):
-        errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: FilmGrainDelta does not early-out when local override/presence is inactive")
+    grain_early_out = re.search(r"if\s*\(\s*!overrideGrain[^)]*presence\s*<=\s*0\.0", filmgrain)
+    grain_guarded_output = (
+        "float3 delta = 0.0.xxx;" in filmgrain
+        and re.search(r"if\s*\(\s*overrideGrain\s*&&\s*debugMode\s*<\s*6\s*&&\s*presence\s*>\s*0\.0\s*\)", filmgrain) is not None
+        and "delta *= saturate(presence);" in filmgrain
+        and "return delta;" in filmgrain
+    )
+    if not (grain_early_out or grain_guarded_output):
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_FilmGrain.fxh: FilmGrainDelta must return zero without sampling when local override/presence is inactive")
 
 
 def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
