@@ -2925,11 +2925,9 @@ float4 EFX_SSGI_EnvironmentOpennessPS(float4 pos : SV_Position,
 
 float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    // No GI estimator consumer is active; write a neutral mip source without
-    // fetching the backbuffer. Diagnostic view 6 keeps the source available.
-    if (EFX_SSGI_EstimatorBypassed())
-        return 0.0.xxxx;
-
+    // This pass publishes the shared scene-color pyramid consumed by GI,
+    // Reflections and other ray-tracing effects. It must refresh the shared
+    // frame-tagged bus even when this effect's own estimator is neutral.
     float3 color = EFX_SampleColor(uv).rgb;
     // Tonemap-inverse lightmap (the depth-damped RT lineage): recover HDR-ish
     // radiance from the display-encoded backbuffer. The inverse Reinhard

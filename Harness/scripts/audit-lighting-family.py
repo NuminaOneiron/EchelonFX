@@ -939,19 +939,27 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
         if work_pos < 0 or guard_pos >= work_pos:
             issues.append(f"{function_name}: neutral branch must precede {work_marker}")
 
-    if effect == "SSGI":
-        body = re.sub(r"\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
-        guard = "if (EFX_SSGI_EstimatorBypassed())"
-        guard_pos = body.find(guard)
-        if guard_pos < 0:
-            issues.append("EFX_SSGI_SceneCopyPS: missing neutral source-copy bypass")
-        else:
-            block = extract_braced_body(body, guard_pos)
-            if "return 0.0.xxxx;" not in block:
-                issues.append("EFX_SSGI_SceneCopyPS: neutral source-copy branch must write a zero mip source")
-            sample_pos = body.find("EFX_SampleColor(uv)")
-            if sample_pos < 0 or guard_pos >= sample_pos:
-                issues.append("EFX_SSGI_SceneCopyPS: neutral branch must precede backbuffer sampling")
+    return issues
+
+
+def scene_mips_publish_contract_issues(source: str) -> list[str]:
+    """Protect the shared frame-tagged scene-color pyramid from neutral GI bypasses."""
+    issues: list[str] = []
+    body = re.sub(r"\\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
+    if "EFX_SSGI_EstimatorBypassed()" in body:
+        issues.append("GI scene copy must not bypass publication when only the GI estimator is neutral")
+    if "return float4(color, EFX_FrameTag(EFX_SSGI_FrameCount));" not in body:
+        issues.append("GI scene copy must preserve the writing-frame freshness tag in mip 0 alpha")
+    if '#include "../Core/EchelonFX_RayTracingSceneBus.fxh"' not in source:
+        issues.append("GI must include the shared ray-tracing scene bus contract")
+    normalized = re.sub(r"\\s+", " ", strip_comments(source))
+    required_pass = (
+        "pass SSGISceneCopy { VertexShader = PostProcessVS; "
+        "PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; "
+        "GenerateMipMaps = true; }"
+    )
+    if required_pass not in normalized:
+        issues.append("GI scene copy must refresh the shared EchelonFX_SceneMips target and generate its mip chain")
     return issues
 
 def reflections_zero_work_bypass_issues(source: str) -> list[str]:
@@ -1363,7 +1371,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         elif effect_id == "EchelonFX_GlobalIllumination":
             neutral_issues = neutral_estimator_bypass_issues(source, "SSGI")
             check(not neutral_issues,
-                  f"{effect_id}: neutral Strength/Intensity must bypass scene copy, reduced guides and full-resolution lifting outside diagnostic view 6: {neutral_issues[:6]!r}")
+                  f"{effect_id}: neutral Strength/Intensity must bypass reduced guides and full-resolution lifting outside diagnostic view 6: {neutral_issues[:6]!r}")
+            scene_mips_issues = scene_mips_publish_contract_issues(source)
+            check(not scene_mips_issues,
+                  f"{effect_id}: scene-copy must continue refreshing the shared frame-tagged scene-color bus: {scene_mips_issues!r}")
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_SSGI_EstimateCore",
                 "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);",
@@ -2613,6 +2624,25 @@ def self_test() -> int:
     )
     expect(bool(neutral_estimator_bypass_issues(broken_neutral_ao, "AO")),
            "AO neutral bypass audit catches a broken bent-normal sentinel")
+
+    shared_scene_mips_sample = r"""
+        #include "../Core/EchelonFX_RayTracingSceneBus.fxh"
+        float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target {
+            float3 color = EFX_SampleColor(uv).rgb;
+            return float4(color, EFX_FrameTag(EFX_SSGI_FrameCount));
+        }
+        technique EchelonFX_GlobalIllumination {
+            pass SSGISceneCopy { VertexShader = PostProcessVS; PixelShader = EFX_SSGI_SceneCopyPS; RenderTarget = EchelonFX_SceneMips; GenerateMipMaps = true; }
+        }
+    """
+    expect(scene_mips_publish_contract_issues(shared_scene_mips_sample) == [],
+           "GI scene-copy keeps publishing the shared frame-tagged scene-color pyramid")
+    broken_shared_scene_mips = shared_scene_mips_sample.replace(
+        "return float4(color, EFX_FrameTag(EFX_SSGI_FrameCount));",
+        "return 0.0.xxxx;"
+    )
+    expect(bool(scene_mips_publish_contract_issues(broken_shared_scene_mips)),
+           "GI scene-copy audit catches loss of shared scene color and freshness tag")
 
     ssr_zero_work_sample = r"""
         void EFX_SSR_EstimateHalfPS() {
