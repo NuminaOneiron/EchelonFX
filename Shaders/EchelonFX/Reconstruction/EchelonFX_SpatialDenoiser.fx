@@ -186,11 +186,14 @@ float EFX_DN_Weight(float3 center, float centerLuma, float3 neighbor, float cent
 // zero so the default behavior is bit-identical to the default form.
 float EFX_DN_SpatialWeight(float dxTexels, float dyTexels, float legacyWeight)
 {
-    if (EFX_DN_SpatialSigma <= 0.0)
-        return legacyWeight;
-    float sigma = max(EFX_DN_SpatialSigma, EFX_EPSILON);
-    float distSq = dxTexels * dxTexels + dyTexels * dyTexels;
-    return exp2(-distSq / (2.0 * sigma * sigma));
+    float result = legacyWeight;
+    if (!(EFX_DN_SpatialSigma <= 0.0))
+    {
+        const float sigma = max(EFX_DN_SpatialSigma, EFX_EPSILON);
+        const float distSq = dxTexels * dxTexels + dyTexels * dyTexels;
+        result = exp2(-distSq / (2.0 * sigma * sigma));
+    }
+    return result;
 }
 
 float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
