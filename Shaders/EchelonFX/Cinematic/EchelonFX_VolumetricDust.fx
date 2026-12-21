@@ -124,11 +124,6 @@ uniform int EFX_Dust_Resolution <
 
 
 
-uniform bool EFX_Dust_MarchBlueNoise < ui_category = "Volumetric Dust"; ui_label = "Blue-Noise March Jitter"; ui_tooltip =
-        "Use the shared 64x64 blue-noise tile for the per-pixel\n"
-        "march offset. Disabled preserves the existing hash jitter;\n"
-        "the pattern stays stable between frames.\n"
-        ""; > = false;
 
 uniform float EFX_Dust_AtmosphericPerspective < __UNIFORM_SLIDER_FLOAT1 ui_category = "Volumetric Dust"; ui_label = "Atmospheric Perspective"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Per-step depth fade: near dust is denser, far dust is\n"
@@ -312,9 +307,9 @@ uniform float EFX_Dust_Haze_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "flattens the response; above 1 makes bright regions\n"
         "contribute more strongly and dim regions less. The legacy\n"
         "contrast value also affects Haze density modulation; the\n"
-        "new curve, pivot, toe and shoulder affect radiance only.\n"
+        "new curve and pivot affect radiance only.\n"
         ""; > = 1.0;
-uniform int EFX_Dust_Haze_LightingCurve < ui_category = "Dust Haze"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_Dust_Haze_LightingCurve < ui_category = "Dust Haze"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear uses the direct contrast transfer. Smooth S-Curve\n"
         "uses a cubic transition; Rational S-Curve provides stronger\n"
         "midtone separation. Curve choice 0 keeps the direct transfer.\n"
@@ -323,16 +318,6 @@ uniform float EFX_Dust_Haze_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_Dust_Haze_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_Dust_Haze_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Haze"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 
@@ -633,7 +618,7 @@ uniform float EFX_Dust_Mote_LightingContrast < __UNIFORM_SLIDER_FLOAT1 ui_catego
         "density and extinction are unaffected. 1.0 preserves the\n"
         "current lighting response.\n"
         ""; > = 1.0;
-uniform int EFX_Dust_Mote_LightingCurve < ui_category = "Dust Mote"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Legacy (Current)\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
+uniform int EFX_Dust_Mote_LightingCurve < ui_category = "Dust Mote"; ui_label = "Lighting Response Curve"; ui_type = "combo"; ui_items = "Direct Contrast\0Smooth S-Curve\0Rational S-Curve\0"; ui_tooltip =
         "Linear applies the direct contrast transfer without extra\n"
         "curve shaping. Smooth S-Curve uses a cubic transition; the\n"
         "Rational S-Curve gives stronger midtone separation.\n"
@@ -642,16 +627,6 @@ uniform float EFX_Dust_Mote_ContrastPivotOffset < __UNIFORM_SLIDER_FLOAT1 ui_cat
         "Moves the existing 0.5 contrast pivot within a bounded range.\n"
         "Negative values move it toward shadows; positive values move\n"
         "it toward highlights. 0 preserves the original pivot.\n"
-        ""; > = 0.0;
-uniform float EFX_Dust_Mote_ShadowToe < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Shadow Toe"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Lifts the lower half of the lighting gate while preserving\n"
-        "black and the midpoint. Higher values reveal more shadow-side\n"
-        "illumination without changing the white endpoint. 0 disables it.\n"
-        ""; > = 0.0;
-uniform float EFX_Dust_Mote_HighlightShoulder < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Highlight Shoulder"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
-        "Compresses the upper half of the lighting gate toward the\n"
-        "midpoint while preserving the midpoint and white endpoint.\n"
-        "Higher values produce a softer highlight roll-off. 0 disables it.\n"
         ""; > = 0.0;
 
 
@@ -1936,7 +1911,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                 toneMappedLuma, EFX_Dust_Haze_BrightnessThreshold,
                 EFX_Dust_Haze_LightResponse, EFX_Dust_Haze_LightingContrast,
                 EFX_Dust_Haze_LightingCurve, EFX_Dust_Haze_ContrastPivotOffset,
-        EFX_Dust_Haze_ShadowToe, EFX_Dust_Haze_HighlightShoulder),
+                0.0, 0.0),
             EFX_Dust_Haze_Anisotropy);
     }
 #if __RENDERER__ == 0x9000
@@ -1952,7 +1927,7 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
                 toneMappedLuma, EFX_Dust_Mote_BrightnessThreshold,
                 EFX_Dust_Mote_LightResponse, EFX_Dust_Mote_LightingContrast,
                 EFX_Dust_Mote_LightingCurve, EFX_Dust_Mote_ContrastPivotOffset,
-        EFX_Dust_Mote_ShadowToe, EFX_Dust_Mote_HighlightShoulder),
+                0.0, 0.0),
             EFX_Dust_Mote_Anisotropy);
     }
 
@@ -1980,20 +1955,10 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     const float3 moteGlintColor = lerp(1.0.xxx, EFX_DUST_GLINT_TINT, moteGlint * EFX_DUST_GLINT_TINT_AMOUNT);
     const float moteLightEmission = max(EFX_Dust_Mote_LightEmission, 0.0);
 
-    // The legacy per-pixel hash remains the default. The optional blue-noise
-    // branch selects a stable 64x64 phase for more even spatial distribution;
-    // it does not rotate between frames. The phase only moves sample positions
-    // within equal-length steps, so step normalization and transmittance
-    // integration remain unchanged.
+    // Keep the deterministic hash offset for the uniform-length dust
+    // march; the optional blue-noise jitter path has been removed.
     const float2 marchPixel = floor(uv / ReShade::PixelSize);
-    float marchJitter = EFX_Deband_Hash12(marchPixel);
-#if __RENDERER__ == 0x9000
-    [flatten]
-#else
-    [branch]
-#endif
-    if (EFX_Dust_MarchBlueNoise)
-        marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
+    const float marchJitter = EFX_Deband_Hash12(marchPixel);
     [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
     {
         float stepT = ((float)i + marchJitter) / float(stepCount);
