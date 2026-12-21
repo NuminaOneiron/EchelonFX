@@ -388,7 +388,8 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
     body = shader_function_body(source, "EFX_VL_AnchorPS")
     code = " ".join(body.split())
     required = (
-        "if (!EFX_VL_Enable || !enabled || response <= 0.0)",
+        "space = clamp(space, 0, 3);",
+        "if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)",
         "anchorHistoryFresh",
         "if (space == 0)",
         "else if (space == 1)",
@@ -401,6 +402,62 @@ def hybrid_anchor_contract_issues(source: str) -> list[str]:
         "EFX_FrameTag(EFX_VL_FrameCount)",
     )
     return [fragment for fragment in required if fragment not in code]
+
+
+def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
+    """Require every Virtual Light positioning space to consume its response offset."""
+    anchor = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_AnchorPS"))
+    light_anchor = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_LightAnchor"))
+    evaluate = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_EvaluateLight"))
+    shaft_source = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_SampleShaftSourceForLight"))
+    composite = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_CompositeBody"))
+    shaft_estimate = re.sub(r"\s+", " ", shader_function_body(source, "EFX_VL_ShaftEstimatePS"))
+
+    checks = (
+        ("anchor selector safely clamps to View Space", "space = clamp(space, 0, 3);" in anchor),
+        ("zero intensity/response bypasses the anchor work",
+         "if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)" in anchor),
+        ("View Space consumes cursor-plane projection",
+         "if (space == 0)" in anchor
+         and "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH" in anchor),
+        ("Motion-Weighted consumes trusted flow",
+         "else if (space == 1)" in anchor
+         and "EFX_Spatial_IntegrateMotionAnchor(" in anchor),
+        ("Screen Space consumes the display-plane offset",
+         "else if (space == 2)" in anchor
+         and "EFX_Spatial_IntegrateScreenAnchor(" in anchor),
+        ("Receiver-Tangent consumes flow and cursor-plane projection",
+         "EFX_Spatial_IntegrateHybridAnchor(" in anchor
+         and "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH" in anchor),
+        ("base anchor adds the accumulated response offset",
+         "return baseUV + anchorOffset;" in light_anchor),
+        ("main light consumes the stored offset in every space",
+         "space, animPos, anchorOffset, tanV, tanH, pixelDepth" in evaluate),
+        ("shaft source sanitizes the selector and consumes the stored offset",
+         "const int space = clamp(" in shaft_source
+         and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in shaft_source
+         and "space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth" in shaft_source),
+    )
+    issues = [label for label, passed in checks if not passed]
+
+    for label, body in (("main composite", composite), ("shaft estimator", shaft_estimate)):
+        response_gate = (
+            "const bool anyCameraOffset = EFX_VL_Enable" in body
+            and "EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in body
+            and "EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in body
+            and "EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in body
+        )
+        history_reads = all(
+            f"anchor{slot} = tex2Dlod(EFX_VL_AnchorSampler" in body
+            for slot in (1, 2, 3)
+        )
+        if not (response_gate and "if (anyCameraOffset)" in body and history_reads):
+            issues.append(f"{label} must fetch anchor history only for enabled, contributing, response-active lights")
+    if "EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3" in composite or "EFX_VL_Light1Space == 1 || EFX_VL_Light1Space == 3" in shaft_estimate:
+        issues.append("anchor history must not be restricted to Motion-Weighted/Receiver-Tangent; all four spaces consume offsets")
+    if "space, animPos, (space == 1 || space == 3) ? anchorOffset" in evaluate:
+        issues.append("main light evaluation must not discard View/Screen camera offsets")
+    return issues
 
 
 def virtual_light_override_scope_issues(source: str) -> list[str]:
@@ -1202,6 +1259,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 not anchor_issues,
                 "Virtual Lights must integrate cursor parallax at the final anchor depth "
                 f"through the shared depth/normal projection: {anchor_issues[:4]!r}",
+            )
+            camera_offset_issues = virtual_light_camera_offset_contract_issues(source)
+            check(
+                not camera_offset_issues,
+                "Virtual Lights must consume camera-response offsets in all four positioning spaces "
+                f"and fetch history only when useful: {camera_offset_issues[:8]!r}",
             )
 
         if effect_id == "EchelonFX_VirtualLights":
@@ -2491,6 +2554,63 @@ def self_test() -> int:
     )
     expect(bool(hybrid_anchor_contract_issues(broken_hybrid_anchor)),
            "hybrid-anchor audit catches a missing shared cursor-offset argument")
+
+    virtual_light_camera_offset_sample = r'''
+        float4 EFX_VL_AnchorPS() {
+            int space = 0; float response = 1.0; bool enabled = true; float intensity = 1.0;
+            space = clamp(space, 0, 3);
+            if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0) return 0.0.xxxx;
+            const float3 mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, response);
+            if (space == 0) acc = EFX_Spatial_IntegrateHybridAnchor(old, 0.0.xx, false, response, anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
+            else if (space == 1) acc = EFX_Spatial_IntegrateMotionAnchor(old, motion.rg * motionWeight, motionTrusted, response);
+            else if (space == 2) acc = EFX_Spatial_IntegrateScreenAnchor(old, motion.rg, motionTrusted, confidence, response);
+            else acc = EFX_Spatial_IntegrateHybridAnchor(old, motion.rg * motionWeight, motionTrusted, response, anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
+        }
+        float2 EFX_VL_LightAnchor(int space, float3 pos, float2 anchorOffset) {
+            return baseUV + anchorOffset;
+        }
+        void EFX_VL_EvaluateLight(int space, float2 anchorOffset) {
+            space = clamp(space, 0, 3);
+            const float2 anchorUV = EFX_VL_LightAnchor(space, animPos, anchorOffset, tanV, tanH, pixelDepth);
+        }
+        float3 EFX_VL_SampleShaftSourceForLight(int lightIndex, float2 anchor1, float2 anchor2, float2 anchor3) {
+            const int space = clamp(lightIndex == 0 ? EFX_VL_Light1Space : (lightIndex == 1 ? EFX_VL_Light2Space : EFX_VL_Light3Space), 0, 3);
+            const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);
+            const float2 lightUV = EFX_VL_LightAnchor(space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth);
+        }
+        float4 EFX_VL_CompositeBody() {
+            const bool anyCameraOffset = EFX_VL_Enable
+                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+            float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
+            if (anyCameraOffset) {
+                anchor1 = tex2Dlod(EFX_VL_AnchorSampler, uv1).xy;
+                anchor2 = tex2Dlod(EFX_VL_AnchorSampler, uv2).xy;
+                anchor3 = tex2Dlod(EFX_VL_AnchorSampler, uv3).xy;
+            }
+        }
+        float4 EFX_VL_ShaftEstimatePS() {
+            const bool anyCameraOffset = EFX_VL_Enable
+                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+            float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
+            if (anyCameraOffset) {
+                anchor1 = tex2Dlod(EFX_VL_AnchorSampler, uv1).xy;
+                anchor2 = tex2Dlod(EFX_VL_AnchorSampler, uv2).xy;
+                anchor3 = tex2Dlod(EFX_VL_AnchorSampler, uv3).xy;
+            }
+        }
+    '''
+    expect(not virtual_light_camera_offset_contract_issues(virtual_light_camera_offset_sample),
+           "all four Virtual Light positioning spaces consume their response offsets in both main and shaft paths")
+    broken_camera_offset_sample = virtual_light_camera_offset_sample.replace(
+        "space, animPos, anchorOffset, tanV, tanH, pixelDepth",
+        "space, animPos, 0.0.xx, tanV, tanH, pixelDepth",
+    )
+    expect(bool(virtual_light_camera_offset_contract_issues(broken_camera_offset_sample)),
+           "Virtual Lights camera-offset audit catches a discarded per-light offset")
 
     virtual_light_scope_sample = r'''
         float4 EFX_VL_CompositeBody() {
