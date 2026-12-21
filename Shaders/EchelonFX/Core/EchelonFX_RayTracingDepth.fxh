@@ -48,10 +48,11 @@ marching, Virtual Lights and optional optical light-shaft occlusion.
 // saturate the step's occlusion.
 float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness)
 {
-    float toward = testedDepth - sampledDepth;
-    if (toward <= EFX_EPSILON || thickness <= EFX_EPSILON || toward >= thickness)
-        return 0.0;
-    return saturate(toward / max(thickness, EFX_EPSILON));
+    const float toward = testedDepth - sampledDepth;
+    float blocker = 0.0;
+    if (toward > EFX_EPSILON && thickness > EFX_EPSILON && toward < thickness)
+        blocker = saturate(toward / max(thickness, EFX_EPSILON));
+    return blocker;
 }
 
 #endif // EFX_RAYTRACING_DEPTH_FXH_INCLUDED
