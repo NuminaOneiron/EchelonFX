@@ -600,6 +600,10 @@ def advanced_contrast_uniform_issues(source: str, prefix: str, category: str) ->
     controls = (
         ("ContrastPivotOffset", "Contrast Pivot Offset", -0.25, 0.25),
     )
+    for retired_suffix in ("ShadowToe", "HighlightShoulder"):
+        retired_name = prefix + retired_suffix
+        if retired_name in strip_comments(source):
+            issues.append(f"{retired_name}: retired shadow-toe/highlight-shoulder functionality must be absent")
     for suffix, label, minimum, maximum in controls:
         name = prefix + suffix
         declaration = uniform_meta(source, name, "float")
