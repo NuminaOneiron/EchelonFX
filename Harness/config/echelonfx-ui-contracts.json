@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "db9d9bc8e068cdb91381640ac36704a0c646333a",
+  "sourceRevision": "aa42c9b7e0d1740ea4b6058632d3a7cee4f7ff9d",
   "description": "Reviewed top-level UI category and subgroup contract for every shipped EchelonFX effect. Update only alongside an intentional UI/source change.",
   "effects": {
     "Core/EchelonFX_Framework.fx": {
@@ -1835,6 +1835,7 @@
           "Implementation",
           "Quality",
           "Resolution",
+          "Blue-Noise Scatter Rotation",
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
@@ -1845,6 +1846,7 @@
             "Implementation",
             "Quality",
             "Resolution",
+            "Blue-Noise Scatter Rotation",
             "Atmospheric Perspective",
             "Scene Luminance Adaptation"
           ],
@@ -2087,6 +2089,7 @@
           "Implementation",
           "Quality",
           "Resolution",
+          "Blue-Noise March Jitter",
           "Atmospheric Perspective",
           "Scene Luminance Adaptation"
         ]
@@ -2097,6 +2100,7 @@
             "Implementation",
             "Quality",
             "Resolution",
+            "Blue-Noise March Jitter",
             "Atmospheric Perspective",
             "Scene Luminance Adaptation"
           ],

@@ -802,7 +802,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and jitter_control[1] == "false"
                 and "const float2 scatterPixel = floor(uv / ReShade::PixelSize);" in code
                 and "float spiralNoise = EFX_Deband_Hash12(scatterPixel);" in code
-                and "[branch] if (EFX_Fog_ScatterBlueNoise)" in code
+                and renderer_specialized_branch(code, "EFX_Fog_ScatterBlueNoise")
                 and "spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);" in code
                 and "const float spiralPhase = spiralNoise * 6.2831853;" in code,
                 "Volumetric Fog blue-noise scatter rotation must be opt-in, frame-stable and preserve the legacy hash path when disabled",
@@ -879,7 +879,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and jitter_control[1] == "false"
                 and "const float2 marchPixel = floor(uv / ReShade::PixelSize);" in code
                 and "float marchJitter = EFX_Deband_Hash12(marchPixel);" in code
-                and "[branch] if (EFX_Dust_MarchBlueNoise)" in code
+                and renderer_specialized_branch(code, "EFX_Dust_MarchBlueNoise")
                 and "marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);" in code,
                 "Volumetric Dust blue-noise march jitter must be opt-in, frame-stable and preserve the legacy hash path when disabled",
             )

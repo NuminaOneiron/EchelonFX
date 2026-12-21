@@ -1987,7 +1987,12 @@ float4 EFX_Dust_CompositeCore(float4 pos, float2 uv, float4 src,
     // integration remain unchanged.
     const float2 marchPixel = floor(uv / ReShade::PixelSize);
     float marchJitter = EFX_Deband_Hash12(marchPixel);
-    [branch] if (EFX_Dust_MarchBlueNoise)
+#if __RENDERER__ == 0x9000
+    [flatten]
+#else
+    [branch]
+#endif
+    if (EFX_Dust_MarchBlueNoise)
         marchJitter = EFX_RT_JitterEx(marchPixel, false, 1);
     [loop] for (int i = 0; i < stepCount && marchDistance > 0.0 && (hazeEvalEnabled || moteEvalEnabled); ++i)
     {

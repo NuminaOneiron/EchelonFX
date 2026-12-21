@@ -1413,7 +1413,12 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
         // spacing remains unchanged, and no frame rotation is applied.
         const float2 scatterPixel = floor(uv / ReShade::PixelSize);
         float spiralNoise = EFX_Deband_Hash12(scatterPixel);
-        [branch] if (EFX_Fog_ScatterBlueNoise)
+#if __RENDERER__ == 0x9000
+        [flatten]
+#else
+        [branch]
+#endif
+        if (EFX_Fog_ScatterBlueNoise)
             spiralNoise = EFX_RT_JitterEx(scatterPixel, false, 1);
         const float spiralPhase = spiralNoise * 6.2831853;
         [loop]
