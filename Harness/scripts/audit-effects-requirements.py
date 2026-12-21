@@ -585,6 +585,17 @@ def audit_virtual_light_shafts(root: Path, errors: list[str]) -> None:
     match = re.search(r"const\s+bool\s+anyShafts\s*=\s*([\s\S]*?);", source)
     if not match or not re.search(r"ShaftsIntensity\s*>\s*0\.0", match.group(1)):
         errors.append(f"{rel}: shaft work is not gated by Shaft Intensity > 0")
+    elif any(f"EFX_VL_Light{slot}Intensity" in match.group(1) for slot in (1, 2, 3)):
+        errors.append(f"{rel}: shaft activation must not depend on the main per-light Intensity")
+    shaft_source_start = source.find("float3 EFX_VL_SampleShaftSourceForLight(")
+    shaft_source_end = source.find("\n}", shaft_source_start)
+    shaft_source = source[shaft_source_start:shaft_source_end] if shaft_source_start >= 0 and shaft_source_end > shaft_source_start else ""
+    if ("if (!enable || shaftsIntensity <= 0.0)" not in shaft_source
+            or "basePosition, 1.0" not in shaft_source
+            or "EFX_VL_Light1Intensity" in shaft_source
+            or "EFX_VL_Light2Intensity" in shaft_source
+            or "EFX_VL_Light3Intensity" in shaft_source):
+        errors.append(f"{rel}: shaft source must remain independently animated and gated only by Enable and Shaft Intensity")
 
 
 def self_test() -> int:
