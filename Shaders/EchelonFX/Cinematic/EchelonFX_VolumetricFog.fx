@@ -1891,9 +1891,11 @@ float4 EFX_Fog_BuildDepthGuideQuarter(float4 pos, float2 uv)
     const int2 sourceBase = (int2)pos.xy * 4;
     float minimumDepth = 1.0, maximumDepth = 0.0;
     float2 representativeOffset = 0.0.xx;
-    [unroll] for (int y = 0; y < 4; ++y)
+    // Keep the 16-tap quarter-resolution depth reduction as a rolled loop
+    // to reduce generated shader size across Fog permutations.
+    [loop] for (int y = 0; y < 4; ++y)
     {
-        [unroll] for (int x = 0; x < 4; ++x)
+        [loop] for (int x = 0; x < 4; ++x)
         {
             const int2 sourcePixel = min(sourceBase + int2(x, y), int2(BUFFER_WIDTH - 1, BUFFER_HEIGHT - 1));
             const float2 sampleUV = (float2(sourcePixel) + 0.5) * px;
