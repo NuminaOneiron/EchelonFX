@@ -151,16 +151,14 @@ uniform int EFX_Fog_CameraProjectionHeader < ui_type = "radio"; ui_category = "V
         ""; > = 0;
 
 uniform int EFX_Fog_PositionSpace < ui_category = "Volumetric Fog"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
-        "View Space is the primary depth-proportional camera frame.\n"
-        "Motion-Weighted adds trusted Framework flow, weighted by\n"
-        "vector confidence and motion speed. Screen Space keeps a\n"
-        "display-fixed base with optional 2D camera movement.\n"
-        "Receiver-Tangent combines flow with cursor-ray parallax from\n"
-        "a local surface normal reconstructed from ReShade depth;\n"
-        "the view-space projection remains dominant. Camera Movement\n"
-        "Response controls every mode; 0 bypasses mouse and motion.\n"
-        "Normals are depth-derived, not game-authored normal maps.\n"
-        ""; > = 0;
+        "View Space is depth-proportional camera placement. Motion-\n"
+        "Weighted adds trusted Framework flow, weighted by confidence\n"
+        "and speed. Screen Space keeps a display-fixed base with 2D\n"
+        "movement. Receiver-Tangent combines flow with cursor parallax\n"
+        "using a local normal reconstructed from ReShade depth, not a\n"
+        "game-authored normal map. Camera Movement Response controls\n"
+        "all four modes; 0 bypasses mouse, depth-neighborhood and\n"
+        "motion sampling."; > = 0;
 uniform int EFX_Fog_FOVSource < ui_category = "Volumetric Fog"; ui_label = "Camera Field of View Source"; ui_type = "combo"; ui_items = "Framework\0Custom\0"; ui_tooltip =
         "Selects the camera field-of-view source. Framework\n"
         "inherits the shared vertical field of view while the\n"

@@ -3952,7 +3952,10 @@ def validate(root: Path) -> dict[str, Any]:
                 and "EFX_Spatial_ViewMouseOffset(" in src
                 and "EFX_Spatial_MotionAnchorOffsetWeighted(" in src
                 and "EFX_Spatial_ScreenCameraOffsetUV(" in src
+                and "EFX_Spatial_HybridMouseOffsetPerDepthRefined(" in src
+                and "EFX_Spatial_HybridMarchPosition(" in src
                 and "Motion-Weighted (Flow-Compensated)" in src
+                and "Screen Space (Display-Fixed)" in src
                 and "Receiver-Tangent (Depth + Normal)" in src
                 and "normal reconstructed from ReShade depth" in fog_position_tooltip_flat
                 and "0 bypasses mouse, depth-neighborhood and motion sampling" in fog_position_tooltip_flat
@@ -4106,7 +4109,7 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Override Motion Vectors must default to off")
             check(re.search(r'uniform\s+float\s+EFX_VL_MotionConfidence\s*<[^>]*ui_label = "Confidence Threshold"[^>]*ui_min = 0\.0;[^>]*ui_max = 1\.0;[^>]*ui_step = 0\.05;[^>]*>\s*=\s*0\.5\s*;', src, re.S) is not None,
                   f"{eid}: the local Motion Vectors confidence override must span 0-1 and default to 0.5")
-            check("!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence" in src,
+            check("!EFX_VL_OverrideMotion || EFX_Motion_Confidence(motion) >= EFX_VL_MotionConfidence" in " ".join(src.split()),
                   f"{eid}: the local confidence threshold must affect anchor integration only while Override Motion Vectors is enabled")
         # One three-state Jitter Pattern selector replaces the separate Temporal Jitter toggle.
         # Index 0 is Off; either non-Off entry enables temporal decorrelation and selects
@@ -5496,7 +5499,7 @@ def validate(root: Path) -> dict[str, Any]:
             ]
             check(all(value and len(value.splitlines()) <= 6 for value in position_space_tooltips)
                   and len(set(position_space_tooltips)) == 1
-                  and "not a world-space camera transform" in position_space_tooltips[0],
+                  and "not a world-space camera transform" in position_space_tooltips[0].lower(),
                   f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the depth-derived receiver normal and screen-space limitation")
             anchor_body = _function_body_text(src, "EFX_VL_AnchorPS") or ""
             light_anchor_body = _function_body_text(src, "EFX_VL_LightAnchor") or ""
@@ -6366,7 +6369,9 @@ def validate(root: Path) -> dict[str, Any]:
                 and ": 1.0;" in hole_composite
                 and "else if (holeFillActive)" in hole_composite
                 and "farLayer.a * saturate(EFX_DOF_ForegroundHoleFill) * nearFillWeight" in hole_composite
-                and "The original symmetric pick is preserved exactly unless" in hole_composite,
+                and "float3 layerColor = lerp(farLayer.rgb, nearLayer.rgb, nearW);" in hole_composite
+                and "coverage = lerp(farLayer.a, nearLayer.a, nearW);" in hole_composite
+                and "defocused = lerp(src.rgb, layerColor, saturate(cocGate * coverage));" in hole_composite,
                 f"{eid}: background fill must be restricted to near-field centers and composited beneath the near layer",
             )
             # Subgroup order follows visual progression: lens geometry, general bokeh response,

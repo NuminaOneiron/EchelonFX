@@ -278,13 +278,12 @@ uniform int EFX_VL_Light1PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light1Space        < ui_category = "Virtual Light 1"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
-        "View Space uses depth-proportional camera coordinates and\n"
-        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
-        "confidence-weighted Framework flow. Screen Space keeps a\n"
-        "display-fixed base with optional screen-plane movement.\n"
-        "Receiver-Tangent combines flow with cursor parallax from a\n"
-        "local depth-derived surface normal. View Space remains the\n"
-        "primary projection; 0 response bypasses all movement."; > = 0;
+        "View Space uses depth-proportional coordinates and cursor\n"
+        "parallax. Motion-Weighted adds trusted Framework flow;\n"
+        "Screen Space keeps a display-fixed base with 2D movement.\n"
+        "Receiver-Tangent adds cursor parallax from a local normal\n"
+        "reconstructed from ReShade depth; view-space stays dominant.\n"
+        "This is not a world-space camera transform; 0 skips movement."; > = 0;
 
 uniform float3 EFX_VL_Light1Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 1"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -695,13 +694,12 @@ uniform int EFX_VL_Light2PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light2Space        < ui_category = "Virtual Light 2"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
-        "View Space uses depth-proportional camera coordinates and\n"
-        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
-        "confidence-weighted Framework flow. Screen Space keeps a\n"
-        "display-fixed base with optional screen-plane movement.\n"
-        "Receiver-Tangent combines flow with cursor parallax from a\n"
-        "local depth-derived surface normal. View Space remains the\n"
-        "primary projection; 0 response bypasses all movement."; > = 0;
+        "View Space uses depth-proportional coordinates and cursor\n"
+        "parallax. Motion-Weighted adds trusted Framework flow;\n"
+        "Screen Space keeps a display-fixed base with 2D movement.\n"
+        "Receiver-Tangent adds cursor parallax from a local normal\n"
+        "reconstructed from ReShade depth; view-space stays dominant.\n"
+        "This is not a world-space camera transform; 0 skips movement."; > = 0;
 
 uniform float3 EFX_VL_Light2Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 2"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
@@ -1116,13 +1114,12 @@ uniform int EFX_VL_Light3PositioningHeader <
 > = 0;
 
 uniform int   EFX_VL_Light3Space        < ui_category = "Virtual Light 3"; ui_label = "Positioning Space"; ui_type = "combo"; ui_items = "View Space (Camera-Relative)\0Motion-Weighted (Flow-Compensated)\0Screen Space (Display-Fixed)\0Receiver-Tangent (Depth + Normal)\0"; ui_tooltip =
-        "View Space uses depth-proportional camera coordinates and\n"
-        "depth-derived cursor parallax. Motion-Weighted adds trusted,\n"
-        "confidence-weighted Framework flow. Screen Space keeps a\n"
-        "display-fixed base with optional screen-plane movement.\n"
-        "Receiver-Tangent combines flow with cursor parallax from a\n"
-        "local depth-derived surface normal. View Space remains the\n"
-        "primary projection; 0 response bypasses all movement."; > = 0;
+        "View Space uses depth-proportional coordinates and cursor\n"
+        "parallax. Motion-Weighted adds trusted Framework flow;\n"
+        "Screen Space keeps a display-fixed base with 2D movement.\n"
+        "Receiver-Tangent adds cursor parallax from a local normal\n"
+        "reconstructed from ReShade depth; view-space stays dominant.\n"
+        "This is not a world-space camera transform; 0 skips movement."; > = 0;
 
 uniform float3 EFX_VL_Light3Position    < __UNIFORM_SLIDER_FLOAT3 ui_category = "Virtual Light 3"; ui_label = "Position"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Sets a light's X/Y position and normalized depth. The\n"
