@@ -265,6 +265,7 @@ float EFX_LightShaft_PathOcclusion(float2 uv,
             // off-screen geometry or exact world-space visibility.
             const float expectedDepth = EFX_LightShaft_ExpectedPathDepth(
                 receiverDepth, sourceDepth, t);
+            // EFX_SampleDepth is normalized linear depth [0,1], not raw view Z.
             const float sampledDepth = EFX_SampleDepth(sampleUV);
             const float blockerDelta = expectedDepth - sampledDepth;
             const float blocker = smoothstep(
