@@ -959,6 +959,17 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Volumetric Dust must use advanced contrast for Haze/Mote radiance while retaining and documenting the legacy Haze density modulation",
             )
 
+            mote_structure = code.find("uniform int EFX_Dust_Mote_StructureHeader")
+            mote_camera = code.find("uniform float EFX_Dust_Mote_CameraResponse")
+            mote_wander = code.find("uniform float EFX_Dust_Mote_Wander <")
+            mote_wander_speed = code.find("uniform float EFX_Dust_Mote_WanderSpeed")
+            check(
+                "EFX_Dust_Mote_SpatialHeader" not in code
+                and min(mote_structure, mote_camera, mote_wander, mote_wander_speed) >= 0
+                and mote_structure < mote_camera < mote_wander < mote_wander_speed,
+                "Dust Mote Camera Movement Response, 3D Wander and Wander Speed must follow the Structure header, with no empty Spatial Response subgroup",
+            )
+
         implementation_tooltips = {
             "DepthOfField": "EFX_DOF_Implementation",
             "VolumetricFog": "EFX_Fog_Implementation",
