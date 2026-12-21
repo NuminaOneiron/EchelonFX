@@ -83,9 +83,22 @@ def audit(root: Path) -> int:
         and "outColor = float4(EFX_Framework_CASpread, EFX_Framework_MinimumBudgetRatio, EFX_Framework_SkipLowDepthWeightColor," in framework,
         "framework must publish the continuous Skip Low Depth-Weight Color threshold in control texel 9.z",
     )
-    require(
+    fixed_quality_fast_path = (
         "if (policy == 0) return requested;" in adaptive_sampling
-        and "if (policy == 2 || policy == 3)" in adaptive_sampling,
+        or (
+            "int resolvedCount = requested;" in adaptive_sampling
+            and "if (policy != 0)" in adaptive_sampling
+            and "return resolvedCount;" in adaptive_sampling
+        )
+    )
+    budget_floor_policy_gate = (
+        "if (policy == 2 || policy == 3)" in adaptive_sampling
+        and "float floorRatio = clamp(minimumBudgetRatio, 0.25, 1.0);" in adaptive_sampling
+        and adaptive_sampling.find("if (policy == 2 || policy == 3)")
+            < adaptive_sampling.find("float floorRatio = clamp(minimumBudgetRatio, 0.25, 1.0);")
+    )
+    require(
+        fixed_quality_fast_path and budget_floor_policy_gate,
         "the shared budget helper must keep the zero-work Fixed Quality path and consume the floor only for policies 2/3",
     )
 
