@@ -5884,7 +5884,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and "previousHitFresh" in src
                   and "sourceStable" in src
                   and "const float2 previousHitMeta = previousMeta.gb;" in src
-                  and "SSRStoreHitHistory" in src
+                  and "out float2 hitHistoryOut : SV_Target3" in src
+                  and "RenderTarget3 = EFX_SSR_HitHistory;" in src
+                  and "EFX_SSR_StoreHitHistoryPS" not in src
+                  and "pass SSRStoreHitHistory" not in src
                   and "EFX_SSR_HitHistoryMeta" not in src
                   and "SSRStoreHitHistoryMeta" not in src,
                   f"{eid}: temporal reuse must validate reflected-source reprojection with the shared per-pixel USRR frame/epoch stamp")

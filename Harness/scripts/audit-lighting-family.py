@@ -88,7 +88,7 @@ EFFECTS = {
             "SSREstimateHalf", "SSREstimateQuarter", "SSREstimate",
             "SSRRoughFilterHalf", "SSRRoughFilterQuarter",
             "SSRUSRRLayer", "SSRStoreHistory", "SSRUSRRResolve",
-            "SSRUSRRComposite", "SSRUSRRStore", "SSRStoreHitHistory",
+            "SSRUSRRComposite", "SSRUSRRStore",
         ],
         "selectors": {
             "EFX_SSR_Resolution": ["Full", "Half", "Quarter", "Global"],
@@ -157,16 +157,16 @@ EXPECTED_GI_INTERVALS = {
 
 
 EXPECTED_SSR_INTERVALS = {
-    "EFX_SSR_Temporal": (8, 16),
+    "EFX_SSR_Temporal": (8, 15),
     "EFX_SSR_RTF": (0, 11),
-    "EFX_SSR_HitNormals": (8, 16),
+    "EFX_SSR_HitNormals": (8, 15),
     "EFX_SSR_HalfTemporal": (6, 8),
     "EFX_SSR_HalfHitNormals": (6, 8),
     "EFX_SSR_QuarterTemporal": (7, 8),
     "EFX_SSR_QuarterHitNormals": (7, 8),
     "EFX_SSR_HalfDepthGuide": (6, 8),
     "EFX_SSR_QuarterDepthGuide": (7, 8),
-    "EFX_SSR_HitHistory": (6, 16),
+    "EFX_SSR_HitHistory": (6, 15),
     "EFX_SSR_HiZMip0": (0, 8),
     "EFX_SSR_HiZMip1": (1, 8),
     "EFX_SSR_HiZMip2": (2, 8),
@@ -177,7 +177,7 @@ EXPECTED_SSR_INTERVALS = {
     "EFX_SSR_HalfRoughRadiance": (9, 11),
     "EFX_SSR_QuarterRoughGuide": (10, 11),
     "EFX_SSR_QuarterRoughRadiance": (10, 11),
-    "EchelonFX_ReflectionHistory": (6, 16),
+    "EchelonFX_ReflectionHistory": (6, 15),
     "EchelonFX_SSR_USRR_History": (13, 15),
     "EchelonFX_SSR_USRR_HistoryMeta": (8, 15),
     "EchelonFX_SSR_USRR_HistoryNormal": (13, 15),
@@ -521,12 +521,17 @@ def ssr_hit_history_metadata_contract_issues(source: str) -> list[str]:
         "const float2 previousHitMeta = previousMeta.gb;",
         "metaOut = float4(0.0, tag, epoch, 0.0);",
         "historyOut = 0.0.xxxx;",
+        "out float2 hitHistoryOut : SV_Target3",
+        "hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);",
+        "RenderTarget3 = EFX_SSR_HitHistory;",
     )
     issues = [fragment for fragment in required if fragment not in code]
     forbidden = (
         "EFX_SSR_HitHistoryMeta",
         "SSRStoreHitHistoryMeta",
         "EFX_SSR_StoreHitHistoryMetaPS",
+        "EFX_SSR_StoreHitHistoryPS",
+        "pass SSRStoreHitHistory",
     )
     issues.extend(
         f"obsolete dedicated hit-history metadata resource/pass remains: {name}"
@@ -2562,10 +2567,11 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     )
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
     check(
-        re.search(r"\b(?:17|seventeen)-pass chain\b", reflections_notes) is not None
+        re.search(r"\b(?:16|sixteen)-pass chain\b", reflections_notes) is not None
         and "shared USRR frame/epoch metadata" in reflections_notes
+        and "fourth MRT output" in reflections_notes
         and "hit-history publication" in reflections_notes,
-        "Reflections must document its 17-pass chain and shared hit-history metadata publication",
+        "Reflections must document its 16-pass chain and merged shared hit-history publication",
     )
 
     return checks, errors
@@ -2590,13 +2596,18 @@ def self_test() -> int:
         void USRRResolve(float4 previousMeta) {
             const float2 previousHitMeta = previousMeta.gb;
         }
-        void USRRStore(bool valid) {
+        void USRRStore(bool valid, out float2 hitHistoryOut : SV_Target3) {
+            const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0;
+            hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);
             if (!valid) {
                 historyOut = 0.0.xxxx;
                 metaOut = float4(0.0, tag, epoch, 0.0);
                 normalOut = float2(2.0, 2.0);
                 return;
             }
+        }
+        technique EchelonFX_Reflections {
+            pass SSRUSRRStore { RenderTarget3 = EFX_SSR_HitHistory; }
         }
     """
     expect(ssr_hit_history_metadata_contract_issues(ssr_meta_sample) == [],
@@ -2614,6 +2625,13 @@ def self_test() -> int:
         1,
     )
     expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+    broken_ssr_meta_sample = ssr_meta_sample.replace(
+        "RenderTarget3 = EFX_SSR_HitHistory;",
+        "",
+        1,
+    )
+    expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+           "SSR metadata audit catches loss of the merged hit-history MRT binding")
            "SSR metadata audit rejects reintroduction of the dedicated 1x1 history texture")
 
     sample = r'''

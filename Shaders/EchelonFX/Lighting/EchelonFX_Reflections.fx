@@ -4387,20 +4387,6 @@ float4 EFX_SSR_CompositeBody(float4 pos, float2 uv)
 }
 
 
-float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
-{
-    float4 currentPayloadMeta;
-    const float4 currentPayload = EFX_SSR_SampleTracePayload(uv, currentPayloadMeta);
-    const float2 currentHitUV = currentPayloadMeta.zw;
-    float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
-                                        float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
-    float expectedCurrentTag = EFX_FrameTag(EFX_SSR_FrameCount);
-    bool currentHistoryFresh = abs(currentHistoryTag - expectedCurrentTag) < 0.25;
-    bool validHit = EFX_SSR_FrameCount > 0 && currentPayload.a > 0.0 && currentHistoryFresh
-        && all(currentHitUV >= 0.0) && all(currentHitUV <= 1.0);
-    return validHit ? currentHitUV : float2(-1.0, -1.0);
-}
-
 // ===========================================================================
 // Store pass: publish the resolved payload into the frame-tagged history.
 // ===========================================================================
@@ -4662,10 +4648,26 @@ float4 EFX_SSR_USRRCompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                          out float4 historyOut : SV_Target0,
                          out float4 metaOut : SV_Target1,
-                         out float2 normalOut : SV_Target2)
+                         out float2 normalOut : SV_Target2,
+                         out float2 hitHistoryOut : SV_Target3)
 {
     const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
     const float epoch = EFX_FrameEpoch(EFX_SSR_FrameCount);
+
+    // The final store runs after all temporal readers. Reuse this trace payload
+    // and its metadata to publish reflected-hit UV alongside the USRR history.
+    float4 traceMeta;
+    const float4 tracePayload = EFX_SSR_SampleTracePayload(uv, traceMeta);
+    const float2 receiverHitUV = traceMeta.zw;
+    const float3 receiverNormal = any(abs(traceMeta.xy) > 1.5)
+        ? 0.0.xxx : EFX_RT_OctDecode(traceMeta.xy);
+    const float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
+        float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
+    const bool currentHistoryFresh = abs(currentHistoryTag - tag) < 0.25;
+    const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0
+        && currentHistoryFresh && all(receiverHitUV >= 0.0)
+        && all(receiverHitUV <= 1.0);
+    hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);
     const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
@@ -4673,8 +4675,6 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
     const float4 settings0 = frameworkActive ? EFX_Kernel_Texel(13) : 0.0.xxxx;
     const float depth = EFX_SampleDepth(uv);
-    float2 receiverHitUV;
-    const float3 receiverNormal = EFX_SSR_USRRNormalAt(uv, receiverHitUV);
     const bool valid = EFX_SSR_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
         && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;
@@ -4766,9 +4766,10 @@ technique EchelonFX_Reflections <
         RenderTarget0 = EchelonFX_SSR_USRR_History;
         RenderTarget1 = EchelonFX_SSR_USRR_HistoryMeta;
         RenderTarget2 = EchelonFX_SSR_USRR_HistoryNormal;
+        RenderTarget3 = EFX_SSR_HitHistory;
     }
 
-    // Last: both temporal consumers above must read the previous frame first.
-    pass SSRStoreHitHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StoreHitHistoryPS; RenderTarget = EFX_SSR_HitHistory; }
+    // Final store: publish new USRR and reflected-hit histories only after the
+    // temporal resolve and composite above have consumed the previous frame.
 
 }
