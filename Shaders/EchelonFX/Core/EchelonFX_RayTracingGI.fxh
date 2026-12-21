@@ -138,13 +138,15 @@ float EFX_AlbedoConfidence(float3 centerColor, float2 uv)
 // from inside a varying-iteration loop or after a varying early-out.
 float EFX_VegetationConfidence(float depth, float strength)
 {
-    if (strength <= 0.0) return 1.0;
-    float depthNoise = abs(ddx(depth)) + abs(ddy(depth));
-    // The threshold scales with the receiver depth (far surfaces have larger
-    // absolute depth gradients at the same geometric angle, so the gate is
-    // depth-relative like the temporal depth rejection).
-    float threshold = max(depth, 1.0e-3) * 0.02;
-    return 1.0 - strength * smoothstep(threshold, threshold * 2.0, depthNoise);
+    float result = 1.0;
+    if (!(strength <= 0.0))
+    {
+        // Scale the threshold with receiver depth, matching temporal depth rejection.
+        const float depthNoise = abs(ddx(depth)) + abs(ddy(depth));
+        const float threshold = max(depth, 1.0e-3) * 0.02;
+        result = 1.0 - strength * smoothstep(threshold, threshold * 2.0, depthNoise);
+    }
+    return result;
 }
 
 // The stratified per-sample sequence the rank/offset pair parameterizes:
