@@ -5498,6 +5498,40 @@ def validate(root: Path) -> dict[str, Any]:
                   and len(set(position_space_tooltips)) == 1
                   and "not a world-space camera transform" in position_space_tooltips[0],
                   f"{eid}: all three Positioning Space tooltips must be concise, consistent and explain the depth-derived receiver normal and screen-space limitation")
+            anchor_body = _function_body_text(src, "EFX_VL_AnchorPS") or ""
+            light_anchor_body = _function_body_text(src, "EFX_VL_LightAnchor") or ""
+            evaluator_body = _function_body_text(src, "EFX_VL_EvaluateLight") or ""
+            shaft_source_body = _function_body_text(src, "EFX_VL_SampleShaftSourceForLight") or ""
+            shaft_estimate_body = _function_body_text(src, "EFX_VL_ShaftEstimatePS") or ""
+            check(
+                "space = clamp(space, 0, 3);" in anchor_body
+                and "intensity <= 0.0 || response <= 0.0" in anchor_body
+                and "if (space == 0)" in anchor_body
+                and "EFX_Spatial_IntegrateHybridAnchor(" in anchor_body
+                and "else if (space == 1)" in anchor_body
+                and "EFX_Spatial_IntegrateMotionAnchor(" in anchor_body
+                and "else if (space == 2)" in anchor_body
+                and "EFX_Spatial_IntegrateScreenAnchor(" in anchor_body
+                and "return baseUV + anchorOffset;" in light_anchor_body
+                and "space, animPos, anchorOffset, tanV, tanH, pixelDepth" in evaluator_body
+                and "const int space = clamp(" in shaft_source_body
+                and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in shaft_source_body
+                and "space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth" in shaft_source_body,
+                f"{eid}: all four positioning spaces must consume the per-light cursor/flow offset, with invalid selectors falling back to View Space",
+            )
+            check(
+                "const bool anyCameraOffset = EFX_VL_Enable" in vl_body
+                and "EFX_VL_Light1CameraResponse > 0.0" in vl_body
+                and "EFX_VL_Light2CameraResponse > 0.0" in vl_body
+                and "EFX_VL_Light3CameraResponse > 0.0" in vl_body
+                and "if (anyCameraOffset)" in vl_body
+                and "const bool anyShaftCameraOffset = EFX_VL_Enable" in shaft_estimate_body
+                and "EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0" in shaft_estimate_body
+                and "EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0" in shaft_estimate_body
+                and "EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0" in shaft_estimate_body
+                and "if (anyShaftCameraOffset)" in shaft_estimate_body,
+                f"{eid}: camera-offset history reads must be skipped when no contributing direct/shaft light can consume them",
+            )
             region_pos = vl_body.find("float region = EFX_Kernel_DepthGateD(depth, depthState, 1.0);")
             bypass_pos = vl_body.find("if (!(region > 0.0) && debugMode < 2)")
             rt_pos = vl_body.find("EFX_Kernel_RTState(EFX_VL_OverrideRT")
