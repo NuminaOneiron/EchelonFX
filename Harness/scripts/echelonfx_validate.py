@@ -3586,9 +3586,10 @@ def validate(root: Path) -> dict[str, Any]:
                 "EFX_VCore_AdvancedContrastResponse(" in evaluator_body
                 and "lightingCurve" in evaluator_body
                 and "contrastPivotOffset" in evaluator_body
-                and "shadowToe" in evaluator_body
-                and "highlightShoulder" in evaluator_body,
-                f"{eid}: each light must use the shared advanced lighting-gate operator",
+                and "contrastPivotOffset, 0.0, 0.0);" in evaluator_body
+                and "shadowToe" not in evaluator_body
+                and "highlightShoulder" not in evaluator_body,
+                f"{eid}: each light must use the shared advanced lighting-gate operator with toe/shoulder disabled",
             )
             signature_start = src.find("void EFX_VL_EvaluateLight(")
             signature_end = src.find(")", signature_start)
