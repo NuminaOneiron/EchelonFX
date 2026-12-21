@@ -353,14 +353,18 @@ bool EFX_Kernel_Active(float4 texel0)
 // publication, texel 12 remains zero and the framework is inactive.
 bool EFX_Kernel_FrameworkActive(float4 texel0, int frameCount)
 {
-    if (!EFX_Kernel_Active(texel0)) return false;
-    const float4 record = EFX_Kernel_Texel(12);
-    const int prev = EFX_PreviousFrameIndex(frameCount);
-    const bool current = abs(record.x - EFX_FrameTag(frameCount)) < 0.25
-                      && abs(record.y - EFX_FrameEpoch(frameCount)) < 0.25;
-    const bool previous = abs(record.x - EFX_FrameTag(prev)) < 0.25
-                       && abs(record.y - EFX_FrameEpoch(prev)) < 0.25;
-    return current || previous;
+    bool active = false;
+    if (EFX_Kernel_Active(texel0))
+    {
+        const float4 record = EFX_Kernel_Texel(12);
+        const int prev = EFX_PreviousFrameIndex(frameCount);
+        const bool current = abs(record.x - EFX_FrameTag(frameCount)) < 0.25
+                          && abs(record.y - EFX_FrameEpoch(frameCount)) < 0.25;
+        const bool previous = abs(record.x - EFX_FrameTag(prev)) < 0.25
+                           && abs(record.y - EFX_FrameEpoch(prev)) < 0.25;
+        active = current || previous;
+    }
+    return active;
 }
 
 // Depth-presence verdict relayed by the framework: when the framework is
@@ -402,11 +406,12 @@ int EFX_Kernel_Resolution(int localResolution, bool frameworkActive, int globalR
 {
     const int local = clamp(localResolution, EFX_KERNEL_RESOLUTION_FULL,
                             EFX_KERNEL_RESOLUTION_GLOBAL);
+    int resolved = EFX_KERNEL_RESOLUTION_FULL;
     if (local != EFX_KERNEL_RESOLUTION_GLOBAL)
-        return local;
-    return frameworkActive
-        ? clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER)
-        : EFX_KERNEL_RESOLUTION_FULL;
+        resolved = local;
+    else if (frameworkActive)
+        resolved = clamp(globalResolution, EFX_KERNEL_RESOLUTION_FULL, EFX_KERNEL_RESOLUTION_QUARTER);
+    return resolved;
 }
 
 // Quality resolution: entries 0-3 are the effect's own level; the trailing
@@ -422,8 +427,10 @@ int EFX_Kernel_Resolution(int localResolution, bool frameworkActive, int globalR
 int EFX_Kernel_Quality(int localQuality, bool frameworkActive, int globalQuality, int fallback)
 {
     int local = clamp(localQuality, 0, EFX_QUALITY_GLOBAL);
-    if (local != EFX_QUALITY_GLOBAL) return local;
-    return clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);
+    int resolved = clamp(frameworkActive ? globalQuality : fallback, 0, EFX_QUALITY_GLOBAL - 1);
+    if (local != EFX_QUALITY_GLOBAL)
+        resolved = local;
+    return resolved;
 }
 
 // Debug resolution: a non-Normal global Debug view (any value other than 0)
@@ -526,14 +533,17 @@ EFX_DepthState EFX_Kernel_DepthState(bool overrideDepth, int localLayer, float l
 float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)
 {
     float p = saturate(presence);
-    if (!state.usable) return p;
+    float result = p;
     // Full Screen with a zero baseline skips the depth fetch (standard whole-
     // depth behavior). A positive baseline promotes Full Screen to a depth-
     // fetch on [baseline, 1] so UI below the threshold is excluded.
-    if (state.baseline <= 0.0 && state.layer <= 0) return p;
-    float2 range = EFX_DepthLayerRange(state.layer, state.nearBound, state.farBound);
-    range.x = min(max(range.x, state.baseline), range.y);
-    return EFX_DepthBandMask(EFX_SampleDepth(uv), range.x, range.y, state.cull) * p;
+    if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
+    {
+        float2 range = EFX_DepthLayerRange(state.layer, state.nearBound, state.farBound);
+        range.x = min(max(range.x, state.baseline), range.y);
+        result = EFX_DepthBandMask(EFX_SampleDepth(uv), range.x, range.y, state.cull) * p;
+    }
+    return result;
 }
 
 // Pre-sampled-depth variant of the gate for composites that already hold the
@@ -548,13 +558,16 @@ float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)
 float EFX_Kernel_DepthGateD(float d, EFX_DepthState state, float presence)
 {
     float p = saturate(presence);
-    if (!state.usable) return p;
-    if (state.baseline <= 0.0 && state.layer <= 0) return p;
-    // Same structure as the uv form above: the range resolution only runs on
-    // the gated path (identical result, the collapsed cases never touch it).
-    float2 range = EFX_DepthLayerRange(state.layer, state.nearBound, state.farBound);
-    range.x = min(max(range.x, state.baseline), range.y);
-    return EFX_DepthBandMask(d, range.x, range.y, state.cull) * p;
+    float result = p;
+    if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
+    {
+        // Keep this path aligned with EFX_Kernel_DepthGate while consuming
+        // the caller's depth sample instead of fetching it again.
+        float2 range = EFX_DepthLayerRange(state.layer, state.nearBound, state.farBound);
+        range.x = min(max(range.x, state.baseline), range.y);
+        result = EFX_DepthBandMask(d, range.x, range.y, state.cull) * p;
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -590,35 +603,30 @@ static const float3 EFX_DEBUG_TINT_MIDGROUND_BACKGROUND = float3(0.24, 0.82, 0.7
 static const float3 EFX_DEBUG_TINT_CUSTOM     = float3(1.00, 0.85, 0.30);
 float4 EFX_DebugDepthView(float2 uv, int depthMode, float depthNear, float depthFar, float depthCull, bool depthUsable, float depthBaseline)
 {
-    if (!depthUsable) return float4(1.0, 0.0, 1.0, 1.0);
-    float d = saturate(EFX_SampleDepth(uv));
-    float fg = EFX_DepthBandMask(d, 0.0, 1.0 / 3.0, depthCull);
-    float bg = EFX_DepthBandMask(d, 2.0 / 3.0, 1.0, depthCull);
-    float mg = EFX_DepthBandMask(d, 1.0 / 3.0, 2.0 / 3.0, depthCull);
-    // The baseline mask dims the region below the depth-buffer baseline so
-    // the excluded UI strip is always visible. At baseline 0 the band mask
-    // returns 1 everywhere (nearBound <= 0 skips the near ramp), so the
-    // the whole-depth range selects the complete depth interval.
-    float baselineMask = EFX_DepthBandMask(d, depthBaseline, 1.0, depthCull);
-    // For the named presets (Foreground/Midground/Background) the canonical
-    // third is always highlighted and the baselineMask dims the excluded
-    // region below the baseline; for the composite (Midground + Background)
-    // and Custom Range presets the baseline floors the near boundary exactly
-    // like the gate (including the far-edge clamp).
-    float2 range = EFX_DepthLayerRange(depthMode, depthNear, depthFar);
-    range.x = min(max(range.x, depthBaseline), range.y);
-    float3 tint = (depthMode == 1) ? EFX_DEBUG_TINT_FOREGROUND
-                : (depthMode == 2) ? EFX_DEBUG_TINT_MIDGROUND
-                : (depthMode == 3) ? EFX_DEBUG_TINT_BACKGROUND
-                : (depthMode == 4) ? EFX_DEBUG_TINT_MIDGROUND_BACKGROUND
-                : EFX_DEBUG_TINT_CUSTOM;
-    float sel = (depthMode == 1) ? fg
-              : (depthMode == 2) ? mg
-              : (depthMode == 3) ? bg
-              : EFX_DepthBandMask(d, range.x, range.y, depthCull);
-    return (depthMode <= 0)
-        ? float4(d * (fg * EFX_DEBUG_TINT_FOREGROUND + mg * EFX_DEBUG_TINT_MIDGROUND + bg * EFX_DEBUG_TINT_BACKGROUND) * baselineMask, 1.0)
-        : float4(lerp(d.xxx * 0.3, d.xxx * tint, sel) * baselineMask, 1.0);
+    float4 result = float4(1.0, 0.0, 1.0, 1.0);
+    if (depthUsable)
+    {
+        float d = saturate(EFX_SampleDepth(uv));
+        float fg = EFX_DepthBandMask(d, 0.0, 1.0 / 3.0, depthCull);
+        float bg = EFX_DepthBandMask(d, 2.0 / 3.0, 1.0, depthCull);
+        float mg = EFX_DepthBandMask(d, 1.0 / 3.0, 2.0 / 3.0, depthCull);
+        float baselineMask = EFX_DepthBandMask(d, depthBaseline, 1.0, depthCull);
+        float2 range = EFX_DepthLayerRange(depthMode, depthNear, depthFar);
+        range.x = min(max(range.x, depthBaseline), range.y);
+        float3 tint = (depthMode == 1) ? EFX_DEBUG_TINT_FOREGROUND
+                    : (depthMode == 2) ? EFX_DEBUG_TINT_MIDGROUND
+                    : (depthMode == 3) ? EFX_DEBUG_TINT_BACKGROUND
+                    : (depthMode == 4) ? EFX_DEBUG_TINT_MIDGROUND_BACKGROUND
+                    : EFX_DEBUG_TINT_CUSTOM;
+        float sel = (depthMode == 1) ? fg
+                  : (depthMode == 2) ? mg
+                  : (depthMode == 3) ? bg
+                  : EFX_DepthBandMask(d, range.x, range.y, depthCull);
+        result = (depthMode <= 0)
+            ? float4(d * (fg * EFX_DEBUG_TINT_FOREGROUND + mg * EFX_DEBUG_TINT_MIDGROUND + bg * EFX_DEBUG_TINT_BACKGROUND) * baselineMask, 1.0)
+            : float4(lerp(d.xxx * 0.3, d.xxx * tint, sel) * baselineMask, 1.0);
+    }
+    return result;
 }
 
 // Shared debug contract:
