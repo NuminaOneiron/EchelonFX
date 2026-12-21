@@ -2381,7 +2381,9 @@ void EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     if (EFX_SSGI_EstimatorBypassed())
+    {
         return 0.0.xxxx;
+    }
 
     const int resolution = EFX_SSGI_ResolvedResolution();
     if (resolution == EFX_KERNEL_RESOLUTION_FULL)
