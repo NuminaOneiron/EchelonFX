@@ -52,23 +52,26 @@ int EFX_AdaptiveSampleCount(int requestedCount, int minimumCount, int policy,
 {
     int requested = max(requestedCount, 1);
     int minimum = clamp(minimumCount, 1, requested);
-    // Keep the default path cheap and behaviorally identical: the default fixed
-    // policy exits before frame-time/complexity math is executed.
-    if (policy == 0) return requested;
-    float count = (float)requested;
-
-    if (policy == 1 || policy == 3)
-        count = lerp((float)minimum, (float)requested, saturate(complexity));
-
-    if (policy == 2 || policy == 3)
+    // The fixed policy retains the exact requested budget without running the
+    // adaptive complexity or frame-time calculations.
+    int resolvedCount = requested;
+    if (policy != 0)
     {
-        float floorRatio = clamp(minimumBudgetRatio, 0.25, 1.0);
-        float floorCount = max((float)minimum, count * floorRatio);
-        float pressure = EFX_FrameTimePressure(frameTimeMs, targetFrameTimeMs);
-        count = lerp(count, floorCount, pressure);
-    }
+        float count = (float)requested;
+        if (policy == 1 || policy == 3)
+            count = lerp((float)minimum, (float)requested, saturate(complexity));
 
-    return clamp((int)floor(count + 0.5), minimum, requested);
+        if (policy == 2 || policy == 3)
+        {
+            float floorRatio = clamp(minimumBudgetRatio, 0.25, 1.0);
+            float floorCount = max((float)minimum, count * floorRatio);
+            float pressure = EFX_FrameTimePressure(frameTimeMs, targetFrameTimeMs);
+            count = lerp(count, floorCount, pressure);
+        }
+
+        resolvedCount = clamp((int)floor(count + 0.5), minimum, requested);
+    }
+    return resolvedCount;
 }
 
 // Framework/local adaptive-sampling state shared by all six consumers:
