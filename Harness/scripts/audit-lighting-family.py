@@ -887,7 +887,7 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
     effect = "AO" if prefix == "AO" else "SSGI"
     uniform_prefix = f"EFX_{effect}"
     helper_name = f"EFX_{effect}_EstimatorBypassed"
-    helper = re.sub(r"\\s+", " ", shader_function_body(source, helper_name))
+    helper = re.sub(r"\s+", " ", shader_function_body(source, helper_name))
     issues: list[str] = []
     fast_active = (
         f"if ({uniform_prefix}_Strength > 0.0 && "
@@ -923,7 +923,7 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
              ("return 0.0.xxxx;",)),
         )
     for function_name, work_marker, outputs in specs:
-        code = re.sub(r"\\s+", " ", shader_function_body(source, function_name))
+        code = re.sub(r"\s+", " ", shader_function_body(source, function_name))
         guard = f"if ({helper_name}())"
         guard_pos = code.find(guard)
         if guard_pos < 0:
@@ -940,7 +940,7 @@ def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
             issues.append(f"{function_name}: neutral branch must precede {work_marker}")
 
     if effect == "SSGI":
-        body = re.sub(r"\\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
+        body = re.sub(r"\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
         guard = "if (EFX_SSGI_EstimatorBypassed())"
         guard_pos = body.find(guard)
         if guard_pos < 0:
