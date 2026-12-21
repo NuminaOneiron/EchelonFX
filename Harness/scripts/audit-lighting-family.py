@@ -2494,8 +2494,9 @@ def self_test() -> int:
     ssr_zero_store_sample = r"""
         float4 EFX_SSR_StorePS() {
             const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
-            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+            if (debugMode != 6 && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0)) {
                 return float4(0.0, 0.0, 0.0, -(tag + 1.0));
+            }
             float depth = EFX_SampleDepth(uv);
             float4 stored = EFX_SSR_SampleTracePayload(uv, traceMeta);
             return stored;

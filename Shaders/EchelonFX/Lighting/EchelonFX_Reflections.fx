@@ -4428,7 +4428,9 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // the depth read and trace-payload fetch; diagnostic view 6 remains intact.
     if (debugMode != 6
         && (EFX_SSR_Strength <= 0.0 || EFX_SSR_Intensity <= 0.0))
+    {
         return float4(0.0, 0.0, 0.0, -(tag + 1.0));
+    }
 
     float depth = EFX_SampleDepth(uv);
     if (depth >= EFX_SSR_ReceiverBoundary(EFX_SSR_Implementation))
