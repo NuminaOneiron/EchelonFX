@@ -387,7 +387,7 @@ def regional_motion_fetch_contract_issues(
     return issues
 
 def hybrid_anchor_contract_issues(source: str) -> list[str]:
-    """Validate all four anchor modes and the unified response-zero fast path."""
+    """Validate all four anchor modes and the no-active-contribution fast path."""
     body = shader_function_body(source, "EFX_VL_AnchorPS")
     code = " ".join(body.split())
     required = (
@@ -3161,9 +3161,12 @@ def self_test() -> int:
 
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {
-            int space; float response; bool enabled; float intensity;
+            int space; float response; bool enabled;
+            float intensity; float shaftsIntensity; float highlights; float highlightBloom;
             space = clamp(space, 0, 3);
-            if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)
+            const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0
+                || highlights > 0.0 || highlightBloom > 0.0;
+            if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)
                 return float4(0.0, 0.0, (float)space, EFX_FrameTag(EFX_VL_FrameCount));
             const bool anchorHistoryFresh = true;
             float3 mouseOffsetPerDepth = 0.0.xxx;
