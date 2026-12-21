@@ -3681,11 +3681,20 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VL_LightShaftSource(" in src and "coarseShaftSourceValid" in src
                   and "EFX_BilateralUpsampleRGBA(" in src and "reconstructed1.a >= 0.0" in src,
                   f"{eid}: radial source taps must reconstruct with depth-aware fallback")
-            check("EFX_LightShaft_ResolveField(" in src
-                  and "settings.shaftNearDepthFloor = saturate(nearDepthFloor)" in src
-                  and src.find("const float3 shaftSource = coarseShaftSourceValid")
-                      < src.find("// Apply Highlights after radial shaft integration"),
-                  f"{eid}: receiver-sensitive shaft shaping and per-light highlights must remain full resolution")
+            vl_shaft_source_body = _function_body_text(src, "EFX_VL_LightShaftSource") or ""
+            vl_shaft_field_body = _function_body_text(src, "EFX_VL_LightShaftField") or ""
+            vl_evaluator_body = _function_body_text(src, "EFX_VL_EvaluateLight") or ""
+            check(
+                "return weightedRadiance / max(weightSum, 1.0e-5);" in vl_shaft_source_body
+                and "settings.shaftNearDepthFloor = saturate(nearDepthFloor);" in vl_shaft_field_body
+                and "return EFX_LightShaft_ResolveField(" in vl_shaft_field_body
+                and "pixelDepth, lightUV, sourceDepth" in vl_shaft_field_body
+                and "EFX_Highlight_SampleEdge(" in vl_evaluator_body
+                and "uv, pixelDepth, highlightSpread, highlightThickness" in vl_evaluator_body
+                and "highlightEdgeCache.axialDepths" in vl_evaluator_body
+                and "highlightEdgeCache.diagonalDepths" in vl_evaluator_body
+                and "const float3 shaftSource = coarseShaftSourceValid" in vl_evaluator_body,
+                f"{eid}: only radial scene-source taps may be reduced; receiver-depth shaft resolution and silhouette highlights must remain full resolution")
             check("EFX_VL_OcclusionMarch(" in src and "EFX_Highlight_SampleEdge(" in src
                   and "EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in src,
                   f"{eid}: visibility, highlights and depth-region gating must remain full resolution")
@@ -3777,7 +3786,7 @@ def validate(root: Path) -> dict[str, Any]:
             check("lightLocalChroma" in src and "lightEnvChroma" in src and "anyAdaptation" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
             # Repeated light slots share the same intensity/scattering contract.
             for control, expected_default, expected_tooltip in (
-                ("Intensity", "0.0", "Overall brightness of this light. 0 disables the light and skips its occlusion march; higher values increase its emitted contribution."),
+                ("Intensity", "0.0", "Controls the main core and local halo emission. 0 bypasses that contribution; Light Shafts and Highlights remain independently controlled by their own intensity settings."),
                 ("Scattering", "0.0", "Strength of this light's scattered halo and volumetric in-scattering. 0 disables scattered radiance; higher values increase the glow. The source core is unaffected."),
             ):
                 uniform_entries = {
@@ -4471,8 +4480,7 @@ def validate(root: Path) -> dict[str, Any]:
                 "Distance Attenuation", "Depth Perception", "Ambient Response",
                 "Surface Response", "Glow Intensity", "Scattering Intensity",
                 "Brightness Threshold", "Luminance Response", "Lighting Contrast",
-                "Lighting Response Curve", "Contrast Pivot Offset",
-                "Shadow Toe", "Highlight Shoulder", "Anisotropy",
+                "Lighting Response Curve", "Contrast Pivot Offset", "Anisotropy",
             ]
             for slot in (1, 2, 3):
                 category = f"Virtual Light {slot}"
