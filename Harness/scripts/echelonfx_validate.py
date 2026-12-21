@@ -3688,6 +3688,26 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_VL_OcclusionMarch(" in src and "EFX_Highlight_SampleEdge(" in src
                   and "EFX_Kernel_DepthGateD(depth, depthState, 1.0)" in src,
                   f"{eid}: visibility, highlights and depth-region gating must remain full resolution")
+            vl_evaluator = _function_body_text(src, "EFX_VL_EvaluateLight") or ""
+            vl_shaft_source = _function_body_text(src, "EFX_VL_SampleShaftSourceForLight") or ""
+            vl_coarse_shafts = _function_body_text(src, "EFX_VL_CoarseShaftsAllowed") or ""
+            check(
+                "const bool mainLightActive = intensity > 0.0;" in vl_evaluator
+                and "const bool shaftsActive = shaftsIntensity > 0.0;" in vl_evaluator
+                and "const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);" in vl_evaluator
+                and "if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))" in vl_evaluator
+                and "const float weight = mainLightActive" in vl_evaluator
+                and "shaftRadiance * (shaftVisibility * shaftsIntensity)" in vl_evaluator
+                and "fieldOut += independentHighlight;" in vl_evaluator
+                and "if (!enable || shaftsIntensity <= 0.0)" in vl_shaft_source
+                and "basePosition, 1.0" in vl_shaft_source
+                and all(
+                    f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in vl_coarse_shafts
+                    and f"EFX_VL_Light{slot}Intensity > 0.0" not in vl_coarse_shafts
+                    for slot in (1, 2, 3)
+                ),
+                f"{eid}: shafts and highlights must bypass at zero and remain independently active when main per-light Intensity is zero",
+            )
             check(all(name in src for name in (
                 "EFX_VL_HalfDepthGuide","EFX_VL_HalfLight1Source","EFX_VL_HalfLight2Source","EFX_VL_HalfLight3Source",
                 "EFX_VL_QuarterDepthGuide","EFX_VL_QuarterLight1Source","EFX_VL_QuarterLight2Source","EFX_VL_QuarterLight3Source")),
