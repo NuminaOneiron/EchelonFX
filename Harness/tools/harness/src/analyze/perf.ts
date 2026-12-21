@@ -420,34 +420,90 @@ export function analyzePerf(input: PerfInput): PerfMetrics {
   });
 
   const aggregate = (entry: string): FnStats => {
-    const total = emptyStats();
-    const visitedCommon = new Set<string>();
+    /**
+     * Track complete reachable-function sets for feasible branch combinations.
+     * This avoids counting one helper repeatedly across separate if statements,
+     * while still allowing a later independent condition to execute a helper
+     * that was in a different arm of an earlier dispatch.
+     */
+    interface PathState {
+      visited: Set<string>;
+      cost: FnStats;
+    }
 
-    const visitScope = (graph: ExclusiveCallGraph, visited: Set<string>, into: FnStats): void => {
-      for (const callee of graph.common) visit(callee, visited, into);
-      for (const alternatives of graph.alternatives) {
-        let worst = emptyStats();
-        for (const branchGraph of alternatives) {
-          const branchVisited = new Set(visited);
-          const branchCost = emptyStats();
-          visitScope(branchGraph, branchVisited, branchCost);
-          worst = maxStats(worst, branchCost);
-        }
-        addStats(into, worst);
+    const maxPathStates = 256;
+    const stateKey = (state: PathState): string => [...state.visited].sort().join('\0');
+
+    const pruneStates = (states: PathState[]): PathState[] => {
+      const unique = new Map<string, PathState>();
+      for (const state of states) unique.set(stateKey(state), state);
+      const candidates = [...unique.values()];
+
+      // If one state already contains every function from another state, it
+      // dominates the smaller state: all static cost fields are non-negative.
+      const maximal = candidates.filter((candidate, index) => !candidates.some((other, otherIndex) =>
+        index !== otherIndex &&
+        other.visited.size > candidate.visited.size &&
+        [...candidate.visited].every((name) => other.visited.has(name)),
+      ));
+
+      if (maximal.length <= maxPathStates) return maximal;
+
+      // Path explosion is bounded deterministically. The union of all reachable
+      // helpers is a conservative fallback, equivalent to the legacy
+      // all-alternatives call-graph upper bound for this scope.
+      const union = new Set<string>();
+      for (const state of maximal) for (const name of state.visited) union.add(name);
+      const cost = emptyStats();
+      for (const name of union) addStats(cost, statsOf(name));
+      return [{ visited: union, cost }];
+    };
+
+    function visitScope(graph: ExclusiveCallGraph, states: PathState[]): PathState[] {
+      let current = states;
+
+      // Common calls occur on every path through this lexical scope.
+      for (const callee of graph.common) {
+        current = pruneStates(current.flatMap((state) => visitFunction(callee, state)));
       }
-    };
 
-    const visit = (name: string, visited: Set<string>, into: FnStats): void => {
-      if (visited.has(name)) return;
-      visited.add(name);
-      addStats(into, statsOf(name));
-      const graph = calleesOf(name);
+      // Each branch group represents sequential alternatives. Expand every
+      // feasible incoming path by each arm, then prune dominated path states.
+      for (const alternatives of graph.alternatives) {
+        const expanded: PathState[] = [];
+        for (const state of current) {
+          for (const branchGraph of alternatives) {
+            expanded.push(...visitScope(branchGraph, [{
+              visited: new Set(state.visited),
+              cost: { ...state.cost },
+            }]));
+          }
+        }
+        current = pruneStates(expanded);
+      }
+      return current;
+    }
 
-      // Common calls and nested alternatives are evaluated by the scope graph.
-      visitScope(graph, visited, into);
-    };
+    function visitFunction(name: string, state: PathState): PathState[] {
+      if (state.visited.has(name)) return [state];
+      const next: PathState = {
+        visited: new Set(state.visited),
+        cost: { ...state.cost },
+      };
+      next.visited.add(name);
+      addStats(next.cost, statsOf(name));
+      return visitScope(calleesOf(name), [next]);
+    }
 
-    visit(entry, visitedCommon, total);
+    const completed = visitFunction(entry, {
+      visited: new Set<string>(),
+      cost: emptyStats(),
+    });
+    const total = emptyStats();
+    for (const state of completed) {
+      const worst = maxStats(total, state.cost);
+      Object.assign(total, worst);
+    }
     return total;
   };
 

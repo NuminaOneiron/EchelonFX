@@ -2628,6 +2628,30 @@ technique SequentialIfs { pass { VertexShader = PostProcessVS; PixelShader = PSS
       'independent if statements are not treated as mutually exclusive',
       String(sequentialDispatch.totals.estimatedAluWeight));
 
+    // Sequential branch groups must preserve feasible path combinations while
+    // counting each reachable helper once per execution path.
+    const combinedDispatchUnit = \`float CombinedA() { return pow(2.0, 2.0); }
+float CombinedB() { return sin(2.0); }
+float4 PSCombined(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float value = 0.0;
+    if (p.x > 1.0) { value += CombinedA(); }
+    else { value += CombinedB(); }
+    if (p.y > 1.0) { value += CombinedA(); }
+    return float4(value, 0.0, 0.0, 1.0);
+}
+technique CombinedDispatch { pass { VertexShader = PostProcessVS; PixelShader = PSCombined; } }
+\`;
+    const combinedDispatch = analyzePerf({
+      preprocessed: combinedDispatchUnit,
+      module: parseModule(combinedDispatchUnit, 'combined-dispatch.fx'),
+      mapperFileFor: (line) => ({ file: 'combined-dispatch.fx', line }),
+      textureFootprintBytes: 0,
+    });
+    assert(combinedDispatch.totals.estimatedAluWeight === 2,
+      'sequential branch groups retain B-then-A path combinations without double-counting A',
+      String(combinedDispatch.totals.estimatedAluWeight));
+
     // Nested dispatches remain mutually exclusive even beneath a guard block.
     const nestedExclusiveUnit = `float OuterGate() { return max(1.0, 0.0); }
 float InnerGate() { return min(1.0, 0.0); }
