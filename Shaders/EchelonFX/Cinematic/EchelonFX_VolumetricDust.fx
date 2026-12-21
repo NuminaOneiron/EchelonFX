@@ -434,11 +434,14 @@ uniform float EFX_Dust_Haze_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 //    subgroup inside the "Dust Mote" group - Spatial Response, Structure,
 //    Sprite & Lifecycle, Lighting, Color, Animation, in that order)
 // ===========================================================================
-uniform int EFX_Dust_Mote_SpatialHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Spatial Response"; ui_tooltip =
+
+uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
         "Section label, not a functional control. The settings\n"
-        "below shape the motes' response to the optional 2D\n"
-        "motion-anchor approximation and their free-space motion.\n"
-        "";  ui_category_closed = 1;> = 0;
+        "below define particle distribution, free-space wander and\n"
+        "camera response, scale, depth response, clumping, softness\n"
+        "and medium extinction.\n"
+        ""; > = 0;
+
 uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Camera Movement Response"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Controls cursor/flow movement and depth-aware multi-baseline\n"
         "normal refinement for this element as one response. View uses\n"
@@ -447,6 +450,7 @@ uniform float EFX_Dust_Mote_CameraResponse < __UNIFORM_SLIDER_FLOAT1 ui_category
         "Tangent combines flow with a local depth-derived normal. 0\n"
         "bypasses movement, refinement and mouse/motion sampling.\n"
         ""; > = 1.0;
+
 uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "3D Wander"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "Amplitude of the per-mote 3D wander: each mote drifts\n"
         "around its cell anchor in view space with a per-cell\n"
@@ -455,15 +459,10 @@ uniform float EFX_Dust_Mote_Wander < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust
         "size, reading as motes drifting toward and away from the\n"
         "camera). 0 pins every mote to its cell anchor.\n"
         ""; > = 0.25;
+
 uniform float EFX_Dust_Mote_WanderSpeed < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Wander Speed"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Rate of the per-mote 3D wander phases.\n"
         ""; > = 0.4;
-
-uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below define particle distribution, scale, depth response,\n"
-        "organic clumping, edge softness and medium extinction.\n"
-        ""; > = 0;
 uniform float EFX_Dust_Mote_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Dust Mote"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.01; ui_tooltip =
         "The mote element's master contribution gate. 0 bypasses\n"
         "the motes entirely (their march steps, density evaluations\n"
