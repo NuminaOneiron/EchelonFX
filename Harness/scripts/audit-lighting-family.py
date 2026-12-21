@@ -1491,6 +1491,13 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 and "EFX_SSR_RayLength" in code,
                 "EchelonFX_Reflections: dedicated SSR traversal must retain its quality and ray-length state",
             )
+            ssr_estimator_body = shader_function_body(source, "EFX_SSR_EstimateCore")
+            check(
+                "const int positionSpace = clamp(EFX_SSR_PositioningSpace, 0, 3);" in ssr_estimator_body
+                and "const bool ssrSpatialFlowNeeded = positionSpace != 0;" in ssr_estimator_body
+                and "if (positionSpace == 3)" in ssr_estimator_body,
+                "EchelonFX_Reflections: Positioning Space must be resolved in the estimator scope shared by spatial and temporal paths",
+            )
 
         for function_name, expected in EXPECTED_STABLE_MAPS.get(effect_id, {}).items():
             check(stable_mapping(source, function_name) == expected,
