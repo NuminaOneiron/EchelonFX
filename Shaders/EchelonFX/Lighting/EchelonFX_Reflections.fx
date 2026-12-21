@@ -1447,31 +1447,27 @@ float3 EFX_SSR_DetailSource(float2 uv, bool frameworkActive)
         ? tex2Dlod(EFX_FrameworkOriginalSampler, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb
         : EFX_SampleColor(uv).rgb;
 }
-
 float3 EFX_SSR_CalculateBumpyNormal(float2 uv, float3 geoNormal, float bumpScale, bool frameworkActive)
 {
-    if (bumpScale <= 0.0) return geoNormal;
-    // Two independent knobs: bumpScale is the perturbation strength (the reference's
-    // BUMP_SCALE), the radius is the tap spacing. Widening the spacing low-passes the
-    // luma gradient, which is what makes Detail usable without shimmer.
-    float2 texelSize = ReShade::PixelSize * max(EFX_SSR_DetailRadius, 1.0) * bumpScale;
-    // BT.601 weights: the reference lineage computes its detail luma over the
-    // Rec.601 coefficients (a deliberately different spec from the shared
-    // BT.709 EFX_Luma - same rationale as EFX_Blend_Lum in EchelonFX_Common.fxh).
-    float3 lumaWeights = float3(0.299, 0.587, 0.114);
-    float lumaCenter = dot(EFX_SSR_DetailSource(uv, frameworkActive), lumaWeights);
-    float lumaRight  = dot(EFX_SSR_DetailSource(uv + float2(texelSize.x, 0.0), frameworkActive), lumaWeights);
-    float lumaBottom = dot(EFX_SSR_DetailSource(uv + float2(0.0, texelSize.y), frameworkActive), lumaWeights);
-    float dx = (lumaRight - lumaCenter) * 2.5;
-    float dy = (lumaBottom - lumaCenter) * 2.5;
-    float3 up = (abs(geoNormal.z) < 0.999) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
-    float3 tangent = EFX_SafeNormalize(cross(up, geoNormal));
-    float3 bitangent = cross(geoNormal, tangent);
-    float3 bumpVec = normalize(float3(-dx, -dy, 1.0));
-    // The sum below is unit-scale (an orthonormal construction), so the shared
-    // epsilon floor is correct here - unlike the cross-product reconstruction
-    // above, which needs its own exact-normalize.
-    return EFX_SafeNormalize(tangent * bumpVec.x + bitangent * bumpVec.y + geoNormal * bumpVec.z);
+    float3 result = geoNormal;
+    if (bumpScale > 0.0)
+    {
+        // Bump strength controls perturbation amplitude; radius controls tap
+        // spacing, widening the luma-gradient footprint to reduce shimmer.
+        float2 texelSize = ReShade::PixelSize * max(EFX_SSR_DetailRadius, 1.0) * bumpScale;
+        const float3 lumaWeights = float3(0.299, 0.587, 0.114);
+        float lumaCenter = dot(EFX_SSR_DetailSource(uv, frameworkActive), lumaWeights);
+        float lumaRight  = dot(EFX_SSR_DetailSource(uv + float2(texelSize.x, 0.0), frameworkActive), lumaWeights);
+        float lumaBottom = dot(EFX_SSR_DetailSource(uv + float2(0.0, texelSize.y), frameworkActive), lumaWeights);
+        float dx = (lumaRight - lumaCenter) * 2.5;
+        float dy = (lumaBottom - lumaCenter) * 2.5;
+        float3 up = (abs(geoNormal.z) < 0.999) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+        float3 tangent = EFX_SafeNormalize(cross(up, geoNormal));
+        float3 bitangent = cross(geoNormal, tangent);
+        float3 bumpVec = normalize(float3(-dx, -dy, 1.0));
+        result = EFX_SafeNormalize(tangent * bumpVec.x + bitangent * bumpVec.y + geoNormal * bumpVec.z);
+    }
+    return result;
 }
 
 // ===========================================================================
@@ -1495,10 +1491,11 @@ float EFX_SSR_CalculateDepthFade(float depth)
 // ---------------------------------------------------------------------------
 float EFX_SSR_ReceiverBoundary(int impl)
 {
-    if (impl == 0) return SSR_DEPTH_BOUNDARY;              // the stochastic reference's DEPTH_BOUNDARY
-    if (impl == 3) return SSR_EXPONENTIAL_FADE_DIST;      // the exponential-stride reference's fade reaches zero here
-    if (impl == 4) return 0.99;                           // the glossy-blend reference's SkyDepth
-    return 0.999;                                         // the adaptive-thickness / linear-trace / conservative-DDA references
+    float boundary = 0.999;
+    if (impl == 0) boundary = SSR_DEPTH_BOUNDARY;
+    else if (impl == 3) boundary = SSR_EXPONENTIAL_FADE_DIST;
+    else if (impl == 4) boundary = 0.99;
+    return boundary;
 }
 
 // ---------------------------------------------------------------------------
@@ -1542,21 +1539,22 @@ bool EFX_SSR_IsOOB(float2 uv)
 float EFX_SSR_SurfaceTargetGate(float3 normal)
 {
     const int mode = EFX_SSR_SurfaceTarget;
-    if (mode <= 0 || mode > 6) return 1.0; // All (index 0) and invalid values.
-
-    const float threshold = saturate(EFX_SSR_SurfaceAngle);
-    const float softness = SSR_SURFACE_GATE_SOFTNESS;
-    const float floorFactor = smoothstep(threshold - softness, threshold + softness, normal.y);
-    const float ceilingFactor = smoothstep(threshold - softness, threshold + softness, -normal.y);
-    const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));
-
-    if (mode == 1) return saturate(floorFactor);
-    if (mode == 2) return wallFactor;
-    if (mode == 3) return saturate(ceilingFactor);
-    if (mode == 4) return saturate(max(floorFactor, ceilingFactor));
-    if (mode == 5) return saturate(floorFactor + wallFactor);
-    if (mode == 6) return saturate(wallFactor + ceilingFactor);
-    return 1.0;
+    float result = 1.0;
+    if (mode >= 1 && mode <= 6)
+    {
+        const float threshold = saturate(EFX_SSR_SurfaceAngle);
+        const float softness = SSR_SURFACE_GATE_SOFTNESS;
+        const float floorFactor = smoothstep(threshold - softness, threshold + softness, normal.y);
+        const float ceilingFactor = smoothstep(threshold - softness, threshold + softness, -normal.y);
+        const float wallFactor = saturate(1.0 - max(floorFactor, ceilingFactor));
+        if (mode == 1) result = saturate(floorFactor);
+        else if (mode == 2) result = wallFactor;
+        else if (mode == 3) result = saturate(ceilingFactor);
+        else if (mode == 4) result = saturate(max(floorFactor, ceilingFactor));
+        else if (mode == 5) result = saturate(floorFactor + wallFactor);
+        else if (mode == 6) result = saturate(wallFactor + ceilingFactor);
+    }
+    return result;
 }
 
 // ===========================================================================
@@ -1572,23 +1570,24 @@ float EFX_SSR_ResolveGeometryEdgeMask(float2 uv, float3 normal, float tanV, floa
                                float nearRatio, float diffRatio)
 {
     float strength = EFX_SSR_GeometryEdgeMask;
-    if (strength <= 0.0) return 1.0;
-    float2 px = ReShade::PixelSize;
-    float2 uvR = uv + float2(px.x, 0.0);
-    float2 uvL = uv - float2(px.x, 0.0);
-    float2 uvD = uv + float2(0.0, px.y);
-    float2 uvU = uv - float2(0.0, px.y);
-    float3 nR = EFX_SSR_ReconstructNormal(uvR, EFX_SampleDepth(uvR), tanV, tanH, nearRatio, diffRatio);
-    float3 nL = EFX_SSR_ReconstructNormal(uvL, EFX_SampleDepth(uvL), tanV, tanH, nearRatio, diffRatio);
-    float3 nD = EFX_SSR_ReconstructNormal(uvD, EFX_SampleDepth(uvD), tanV, tanH, nearRatio, diffRatio);
-    float3 nU = EFX_SSR_ReconstructNormal(uvU, EFX_SampleDepth(uvU), tanV, tanH, nearRatio, diffRatio);
-    // Worst cardinal disagreement avoids the directional bias of a two-sided stencil.
-    float disagreement = max(max(length(normal - nR), length(normal - nL)),
-                             max(length(normal - nD), length(normal - nU)));
-    float geoMask = 1.0 - smoothstep(SSR_ADAPTIVE_GEO_MASK_LOW, SSR_ADAPTIVE_GEO_MASK_THRESHOLD, disagreement);
-    // The reference's EDGE_MASK_THRESHOLD is a constant; the shared slider is a
-    // strength dial over the resulting mask so it stays neutral at 0.
-    return saturate(lerp(1.0, geoMask, strength));
+    float result = 1.0;
+    if (strength > 0.0)
+    {
+        float2 px = ReShade::PixelSize;
+        float2 uvR = uv + float2(px.x, 0.0);
+        float2 uvL = uv - float2(px.x, 0.0);
+        float2 uvD = uv + float2(0.0, px.y);
+        float2 uvU = uv - float2(0.0, px.y);
+        float3 nR = EFX_SSR_ReconstructNormal(uvR, EFX_SampleDepth(uvR), tanV, tanH, nearRatio, diffRatio);
+        float3 nL = EFX_SSR_ReconstructNormal(uvL, EFX_SampleDepth(uvL), tanV, tanH, nearRatio, diffRatio);
+        float3 nD = EFX_SSR_ReconstructNormal(uvD, EFX_SampleDepth(uvD), tanV, tanH, nearRatio, diffRatio);
+        float3 nU = EFX_SSR_ReconstructNormal(uvU, EFX_SampleDepth(uvU), tanV, tanH, nearRatio, diffRatio);
+        float disagreement = max(max(length(normal - nR), length(normal - nL)),
+                                 max(length(normal - nD), length(normal - nU)));
+        float geoMask = 1.0 - smoothstep(SSR_ADAPTIVE_GEO_MASK_LOW, SSR_ADAPTIVE_GEO_MASK_THRESHOLD, disagreement);
+        result = saturate(lerp(1.0, geoMask, strength));
+    }
+    return result;
 }
 
 // ===========================================================================
@@ -1807,32 +1806,33 @@ float3 EFX_SSR_SampleGGXVNDF(float2 xi, float3 viewDir, float3 normal, float rou
     float3 V = EFX_SafeNormalize(float3(dot(viewDir, tangent),
                                         dot(viewDir, bitangent),
                                         dot(viewDir, normal)));
-    if (V.z <= 1.0e-4)
-        return reflect(-viewDir, normal);
+    float3 result = reflect(-viewDir, normal);
+    if (V.z > 1.0e-4)
+    {
+        float alpha = max(roughness * roughness, 1.0e-3);
+        float3 Vh = EFX_SafeNormalize(float3(alpha * V.x, alpha * V.y, V.z));
+        float lensq = dot(Vh.xy, Vh.xy);
+        float3 T1 = (lensq > 1.0e-8)
+            ? float3(-Vh.y, Vh.x, 0.0) * rsqrt(lensq)
+            : float3(1.0, 0.0, 0.0);
+        float3 T2 = cross(Vh, T1);
 
-    float alpha = max(roughness * roughness, 1.0e-3);
-    float3 Vh = EFX_SafeNormalize(float3(alpha * V.x, alpha * V.y, V.z));
-    float lensq = dot(Vh.xy, Vh.xy);
-    float3 T1 = (lensq > 1.0e-8)
-        ? float3(-Vh.y, Vh.x, 0.0) * rsqrt(lensq)
-        : float3(1.0, 0.0, 0.0);
-    float3 T2 = cross(Vh, T1);
+        float radius = sqrt(saturate(xi.x));
+        float phi = 6.28318530718 * frac(xi.y);
+        float diskX = radius * cos(phi);
+        float diskY = radius * sin(phi);
+        diskY = lerp(sqrt(max(0.0, 1.0 - diskX * diskX)),
+                     diskY, 0.5 * (1.0 + Vh.z));
 
-    float radius = sqrt(saturate(xi.x));
-    float phi = 6.28318530718 * frac(xi.y);
-    float diskX = radius * cos(phi);
-    float diskY = radius * sin(phi);
-    diskY = lerp(sqrt(max(0.0, 1.0 - diskX * diskX)),
-                 diskY, 0.5 * (1.0 + Vh.z));
-
-    float nhZ = sqrt(max(0.0, 1.0 - diskX * diskX - diskY * diskY));
-    float3 Nh = T1 * diskX + T2 * diskY + Vh * nhZ;
-    float3 Ne = EFX_SafeNormalize(float3(alpha * Nh.x, alpha * Nh.y, max(Nh.z, 0.0)));
-    float3 H = EFX_SafeNormalize(tangent * Ne.x + bitangent * Ne.y + normal * Ne.z);
-    float3 sampledDirection = reflect(-viewDir, H);
-    return (dot(sampledDirection, normal) > 1.0e-4)
-        ? EFX_SafeNormalize(sampledDirection)
-        : reflect(-viewDir, normal);
+        float nhZ = sqrt(max(0.0, 1.0 - diskX * diskX - diskY * diskY));
+        float3 Nh = T1 * diskX + T2 * diskY + Vh * nhZ;
+        float3 Ne = EFX_SafeNormalize(float3(alpha * Nh.x, alpha * Nh.y, max(Nh.z, 0.0)));
+        float3 H = EFX_SafeNormalize(tangent * Ne.x + bitangent * Ne.y + normal * Ne.z);
+        float3 sampledDirection = reflect(-viewDir, H);
+        if (dot(sampledDirection, normal) > 1.0e-4)
+            result = EFX_SafeNormalize(sampledDirection);
+    }
+    return result;
 }
 
 EFX_SSR_TraceResult EFX_SSR_TraceStochastic(EFX_SSR_TraceSetup s, float2 noise)
@@ -2625,6 +2625,10 @@ float EFX_SSR_ReduceHiZMip5PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : 
 float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float correction, int mip,
                                       out bool stationary, out float pixelSpeed)
 {
+    float exitResult = SSR_CONSERVATIVE_LIFT_STEP;
+    stationary = false;
+    pixelSpeed = 0.0;
+
     float3 screen = EFX_SSR_PixelViewToScreen(position, correction);
     float2 dimensions = float2((float)BUFFER_WIDTH, (float)BUFFER_HEIGHT);
     float2 pixel = screen.xy * dimensions;
@@ -2664,17 +2668,15 @@ float EFX_SSR_HiZCellExitDistance(float3 position, float3 direction, float corre
     }
     pixelSpeed = max(abs(pixelVelocity.x), abs(pixelVelocity.y));
     stationary = pixelSpeed <= 1.0e-5;
-    if (stationary)
-        return SSR_CONSERVATIVE_LIFT_STEP;
-    float exitDistance = min(tX, tY);
-    if (exitDistance >= 1.0e19)
+    if (!stationary)
     {
-        stationary = true;
-        return SSR_CONSERVATIVE_LIFT_STEP;
+        float exitDistance = min(tX, tY);
+        if (exitDistance >= 1.0e19)
+            stationary = true;
+        else
+            exitResult = max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
     }
-    // Never force a larger stride than the analytically solved cell exit:
-    // doing so could step across an untested tile at close camera distances.
-    return max(exitDistance, SSR_CONSERVATIVE_HIZ_MIN_ADVANCE);
+    return exitResult;
 }
 
 // Static sampler chain avoids dynamic sampler indexing on SM3-class targets.
@@ -2714,15 +2716,22 @@ void EFX_SSR_ConservativeDRTF(float2 uv, float thicknessScale, out float depth, 
 // ---------------------------------------------------------------------------
 bool EFX_SSR_ConservativeHit(float3 currentWp, float3 screenWp, float depth, float window, float3 behindWp)
 {
-    // REFERENCE: if (fGIAvoidThin > 0 && drtf.z < drtf.x * 100 * fGIAvoidThin) return false;
-    if (window < depth * 100.0 * SSR_CONSERVATIVE_AVOID_THIN) return false;
-    if (currentWp.z >= screenWp.z)
+    // Thin-geometry rejection remains the first gate; all accepted cases are
+    // accumulated into a single result instead of returning from nested tests.
+    bool hit = false;
+    if (window >= depth * 100.0 * SSR_CONSERVATIVE_AVOID_THIN
+        && currentWp.z >= screenWp.z)
     {
-        if (currentWp.z <= behindWp.z + distance(screenWp, behindWp) * SSR_CONSERVATIVE_BEHIND_DISTANCE_SCALE) return true;
-        if (currentWp.z <= screenWp.z + SSR_CONSERVATIVE_BEHIND_WINDOW_SCALE * abs(behindWp.z - screenWp.z)) return true;
-        if (currentWp.z <= screenWp.z + window * saturate(depth * SSR_CONSERVATIVE_THICKNESS_DEPTH_WEIGHT)) return true;
+        hit = currentWp.z <= behindWp.z
+            + distance(screenWp, behindWp) * SSR_CONSERVATIVE_BEHIND_DISTANCE_SCALE;
+        if (!hit)
+            hit = currentWp.z <= screenWp.z
+                + SSR_CONSERVATIVE_BEHIND_WINDOW_SCALE * abs(behindWp.z - screenWp.z);
+        if (!hit)
+            hit = currentWp.z <= screenWp.z
+                + window * saturate(depth * SSR_CONSERVATIVE_THICKNESS_DEPTH_WEIGHT);
     }
-    return false;
+    return hit;
 }
 
 EFX_SSR_TraceResult EFX_SSR_TraceHiZConservative(EFX_SSR_TraceSetup s, float2 noise)
