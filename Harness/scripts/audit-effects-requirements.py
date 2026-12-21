@@ -182,8 +182,11 @@ def parse_uniforms(source: str) -> dict[str, dict[str, str]]:
     """Read annotated uniform declarations, including multiline UI metadata."""
     clean = strip_comments(source)
     result: dict[str, dict[str, str]] = {}
+    # Stop at the first unquoted closing angle bracket. Hidden source uniforms
+    # often end with ">;" and have no initializer; a broad [\s\S]*? group
+    # would otherwise consume the next visible uniform's annotation.
     pattern = re.compile(
-        r"\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<([\s\S]*?)>\s*=\s*([^;]+);"
+        r'\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<((?:"(?:\\.|[^"])*"|[^>])*)>\s*=\s*([^;]+);'
     )
     for match in pattern.finditer(clean):
         kind, name, annotation, default = match.groups()
@@ -396,9 +399,10 @@ def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str])
     # outside pixels where that effect contributes.
     grain_calls = extract_calls(clean, "EFX_Kernel_FilmGrainDelta")
     if not grain_calls or not any(
-        any("grainPresence" in arg for arg in args) for args in grain_calls
+        any(re.search(r"\b(grainPresence|compositeWeight)\b", arg) for arg in args)
+        for args in grain_calls
     ):
-        errors.append(f"{rel}: local grain must be scoped by grainPresence")
+        errors.append(f"{rel}: local grain must be scoped by effect contribution/presence")
     if "EFX_Kernel_GrainState" not in clean or "_OverrideGrain" not in clean:
         errors.append(f"{rel}: local grain state/override contract is incomplete")
 
@@ -410,7 +414,7 @@ def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str])
     if not dd_calls:
         errors.append(f"{rel}: local DD must use EFX_Kernel_DebandDitherScoped")
     elif not any(
-        args and re.search(r"\b(region|presence|scope|dofPresence|aoPresence|fogPresence|dustPresence)\b",
+        args and re.search(r"\b(region|presence|scope|ddScope|dofPresence|aoPresence|giPresence|lightPresence|fogPresence|dustPresence|compositeWeight)\b",
                            args[-1], re.I)
         for args in dd_calls
     ):
@@ -420,7 +424,7 @@ def audit_effect(root: Path, code: str, spec: dict[str, Any], errors: list[str])
 
     blend_calls = extract_calls(clean, "EFX_CompositeMasked")
     if not blend_calls or not any(
-        any(re.search(r"\b(effectiveRegion|region)\b", arg) for arg in args)
+        any(re.search(r"\b(effectiveRegion|region|compositeWeight)\b", arg) for arg in args)
         for args in blend_calls
     ):
         errors.append(f"{rel}: final composite is not region-masked")

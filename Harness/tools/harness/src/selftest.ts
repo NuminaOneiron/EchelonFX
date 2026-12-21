@@ -2628,6 +2628,35 @@ technique SequentialIfs { pass { VertexShader = PostProcessVS; PixelShader = PSS
       'independent if statements are not treated as mutually exclusive',
       String(sequentialDispatch.totals.estimatedAluWeight));
 
+    // Nested dispatches remain mutually exclusive even beneath a guard block.
+    const nestedExclusiveUnit = `float OuterGate() { return max(1.0, 0.0); }
+float InnerGate() { return min(1.0, 0.0); }
+float NestedA() { return pow(2.0, 2.0); }
+float NestedB() { return sin(2.0); }
+float NestedC() { return abs(2.0); }
+float4 PSNested(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float value = 0.0;
+    if (OuterGate() > 0.0)
+    {
+        if (InnerGate() > 0.0) { value += NestedA(); }
+        else if (p.x > 1.0) { value += NestedB(); }
+        else { value += NestedC(); }
+    }
+    return float4(value, 0.0, 0.0, 1.0);
+}
+technique NestedExclusive { pass { VertexShader = PostProcessVS; PixelShader = PSNested; } }
+`;
+    const nestedExclusive = analyzePerf({
+      preprocessed: nestedExclusiveUnit,
+      module: parseModule(nestedExclusiveUnit, 'nested-exclusive.fx'),
+      mapperFileFor: (line) => ({ file: 'nested-exclusive.fx', line }),
+      textureFootprintBytes: 0,
+    });
+    assert(nestedExclusive.totals.estimatedAluWeight === 3,
+      'nested guard and implementation dispatches sum condition costs and the worst mutually exclusive arm',
+      String(nestedExclusive.totals.estimatedAluWeight));
+
     // Loop-aware duplicate-sample detection (PERF-REDUNDANT-SAMPLE):
     // textually identical sample expressions are only potentially redundant
     // when their occurrences share the SAME innermost enclosing loop (or are

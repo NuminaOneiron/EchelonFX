@@ -50,36 +50,30 @@ interface FnStats {
 type BodyScan = FnStats;
 
 /**
- * A direct if/else-if/else dispatch is a set of mutually exclusive paths.
- * The estimator should charge the most expensive alternative, not the sum of
- * algorithms that cannot execute together. Conditions remain in the parent
- * function's common cost. Only braced alternatives are recognized: when the
- * shape is ambiguous, retaining the old additive estimate is conservative.
+ * Parse mutually exclusive if/else chains recursively. Guard/loop blocks are
+ * traversed as scopes so nested implementation dispatches remain alternatives.
+ * Unbraced or ambiguous statements remain on the conservative additive path.
  */
 interface ExclusiveCallGraph {
   common: string[];
-  alternatives: string[][][];
+  alternatives: ExclusiveCallGraph[][];
 }
 
-interface SourceSpan {
-  start: number;
-  end: number;
-}
+interface SourceSpan { start: number; end: number; }
+interface ParsedIfArm { condition: SourceSpan; body: SourceSpan; after: number; }
+interface ParsedIfChain { conditions: SourceSpan[]; alternatives: ExclusiveCallGraph[]; after: number; }
 
-function skipTrivia(text: string, from: number): number {
+function skipTrivia(text: string, from: number, end = text.length): number {
   let i = from;
-  while (i < text.length) {
+  while (i < end) {
     if (/\s/.test(text[i])) { i++; continue; }
     if (text[i] === '/' && text[i + 1] === '/') {
-      i += 2;
-      while (i < text.length && text[i] !== '\n') i++;
-      continue;
+      i += 2; while (i < end && text[i] !== '\n') i++; continue;
     }
     if (text[i] === '/' && text[i + 1] === '*') {
       i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
-      i = Math.min(text.length, i + 2);
-      continue;
+      while (i < end && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i = Math.min(end, i + 2); continue;
     }
     break;
   }
@@ -87,35 +81,32 @@ function skipTrivia(text: string, from: number): number {
 }
 
 function isKeywordAt(text: string, at: number, keyword: string): boolean {
-  if (text.slice(at, at + keyword.length) !== keyword) return false;
+  if (at < 0 || text.slice(at, at + keyword.length) !== keyword) return false;
   const before = at > 0 ? text[at - 1] : '';
   const after = text[at + keyword.length] ?? '';
   return !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after);
 }
 
-function matchingDelimiter(text: string, openAt: number, open: string, close: string): number {
+function matchingDelimiter(text: string, openAt: number, open: string, close: string, end = text.length): number {
   if (text[openAt] !== open) return -1;
   let depth = 0;
-  for (let i = openAt; i < text.length; i++) {
+  for (let i = openAt; i < end; i++) {
     const ch = text[i];
     if (ch === '"') {
       i++;
-      while (i < text.length && text[i] !== '"') {
+      while (i < end && text[i] !== '"') {
         if (text[i] === '\\') i++;
         i++;
       }
       continue;
     }
     if (ch === '/' && text[i + 1] === '/') {
-      i += 2;
-      while (i < text.length && text[i] !== '\n') i++;
-      continue;
+      i += 2; while (i < end && text[i] !== '\n') i++; continue;
     }
     if (ch === '/' && text[i + 1] === '*') {
       i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
-      i++;
-      continue;
+      while (i < end && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++; continue;
     }
     if (ch === open) depth++;
     else if (ch === close && --depth === 0) return i;
@@ -123,97 +114,24 @@ function matchingDelimiter(text: string, openAt: number, open: string, close: st
   return -1;
 }
 
-/** Parse an if (condition) { ... } arm and return its braced body. */
-function parseIfArm(text: string, ifAt: number): { body: SourceSpan; after: number } | null {
+/** Parse a braced if condition and body. */
+function parseIfArm(text: string, ifAt: number, end: number): ParsedIfArm | null {
   if (!isKeywordAt(text, ifAt, 'if')) return null;
-  let i = skipTrivia(text, ifAt + 2);
+  let i = skipTrivia(text, ifAt + 2, end);
   if (text[i] !== '(') return null;
-  const conditionEnd = matchingDelimiter(text, i, '(', ')');
+  const conditionEnd = matchingDelimiter(text, i, '(', ')', end);
   if (conditionEnd < 0) return null;
-  i = skipTrivia(text, conditionEnd + 1);
+  const condition = { start: i + 1, end: conditionEnd };
+  i = skipTrivia(text, conditionEnd + 1, end);
   if (text[i] !== '{') return null;
-  const bodyEnd = matchingDelimiter(text, i, '{', '}');
+  const bodyEnd = matchingDelimiter(text, i, '{', '}', end);
   if (bodyEnd < 0) return null;
-  return { body: { start: i + 1, end: bodyEnd }, after: bodyEnd + 1 };
+  return { condition, body: { start: i + 1, end: bodyEnd }, after: bodyEnd + 1 };
 }
 
-/**
- * Find complete braced if/else-if/else chains without entering strings or
- * comments. Nested chains inside an already recognized alternative are kept
- * within that alternative's cost; this intentionally errs toward over-counting
- * nested work rather than assuming nested branches are mutually exclusive.
- */
-function exclusiveBranchSpans(text: string): Array<{ start: number; end: number; branches: SourceSpan[] }> {
-  const chains: Array<{ start: number; end: number; branches: SourceSpan[] }> = [];
-  const occupied: SourceSpan[] = [];
-  for (let i = 0; i < text.length;) {
-    const ch = text[i];
-    if (ch === '"') {
-      i++;
-      while (i < text.length && text[i] !== '"') {
-        if (text[i] === '\\') i++;
-        i++;
-      }
-      i++;
-      continue;
-    }
-    if (ch === '/' && text[i + 1] === '/') {
-      i += 2;
-      while (i < text.length && text[i] !== '\n') i++;
-      continue;
-    }
-    if (ch === '/' && text[i + 1] === '*') {
-      i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
-      i = Math.min(text.length, i + 2);
-      continue;
-    }
-    if (!isKeywordAt(text, i, 'if') || occupied.some((span) => i >= span.start && i < span.end)) {
-      i++;
-      continue;
-    }
-
-    const first = parseIfArm(text, i);
-    if (!first) { i += 2; continue; }
-    const branches: SourceSpan[] = [first.body];
-    let after = first.after;
-    while (true) {
-      const elseAt = skipTrivia(text, after);
-      if (!isKeywordAt(text, elseAt, 'else')) break;
-      const next = skipTrivia(text, elseAt + 4);
-      if (isKeywordAt(text, next, 'if')) {
-        const arm = parseIfArm(text, next);
-        if (!arm) break;
-        branches.push(arm.body);
-        after = arm.after;
-        continue;
-      }
-      if (text[next] !== '{') break;
-      const elseEnd = matchingDelimiter(text, next, '{', '}');
-      if (elseEnd < 0) break;
-      branches.push({ start: next + 1, end: elseEnd });
-      after = elseEnd + 1;
-      break;
-    }
-
-    if (branches.length > 1) {
-      chains.push({ start: i, end: after, branches });
-      occupied.push({ start: i, end: after });
-      i = after;
-    } else {
-      i += 2;
-    }
-  }
-  return chains;
-}
-
-/** Collect user-defined function calls from a source range, excluding spans. */
 function collectCallees(
-  body: string,
-  functions: ReadonlyMap<string, unknown>,
-  start = 0,
-  end = body.length,
-  excluded: SourceSpan[] = [],
+  body: string, functions: ReadonlyMap<string, unknown>,
+  start = 0, end = body.length,
 ): string[] {
   const found = new Set<string>();
   for (let i = start; i < end;) {
@@ -228,29 +146,123 @@ function collectCallees(
       continue;
     }
     if (ch === '/' && body[i + 1] === '/') {
-      i += 2;
-      while (i < end && body[i] !== '\n') i++;
-      continue;
+      i += 2; while (i < end && body[i] !== '\n') i++; continue;
     }
     if (ch === '/' && body[i + 1] === '*') {
       i += 2;
       while (i < end && !(body[i] === '*' && body[i + 1] === '/')) i++;
-      i = Math.min(end, i + 2);
-      continue;
+      i = Math.min(end, i + 2); continue;
     }
     if (/[A-Za-z_]/.test(ch)) {
       const begin = i++;
       while (i < end && /[A-Za-z0-9_]/.test(body[i])) i++;
       const name = body.slice(begin, i);
-      if (!functions.has(name)) continue;
-      const next = skipTrivia(body, i);
-      if (body[next] !== '(' || excluded.some((span) => begin >= span.start && begin < span.end)) continue;
-      found.add(name);
+      if (functions.has(name) && body[skipTrivia(body, i, end)] === '(') found.add(name);
       continue;
     }
     i++;
   }
   return [...found];
+}
+
+function parseIfChain(
+  text: string, ifAt: number, end: number, functions: ReadonlyMap<string, unknown>,
+): ParsedIfChain | null {
+  const first = parseIfArm(text, ifAt, end);
+  if (!first) return null;
+  const conditions = [first.condition];
+  const alternatives = [parseCallScope(text, functions, first.body.start, first.body.end)];
+  let after = first.after;
+  let hasFinalElse = false;
+
+  while (true) {
+    const elseAt = skipTrivia(text, after, end);
+    if (!isKeywordAt(text, elseAt, 'else')) break;
+    const next = skipTrivia(text, elseAt + 4, end);
+    if (isKeywordAt(text, next, 'if')) {
+      const arm = parseIfArm(text, next, end);
+      if (!arm) return null;
+      conditions.push(arm.condition);
+      alternatives.push(parseCallScope(text, functions, arm.body.start, arm.body.end));
+      after = arm.after;
+      continue;
+    }
+    if (text[next] !== '{') return null;
+    const bodyEnd = matchingDelimiter(text, next, '{', '}', end);
+    if (bodyEnd < 0) return null;
+    alternatives.push(parseCallScope(text, functions, next + 1, bodyEnd));
+    after = bodyEnd + 1;
+    hasFinalElse = true;
+    break;
+  }
+
+  if (!hasFinalElse) alternatives.push({ common: [], alternatives: [] });
+  return { conditions, alternatives, after };
+}
+
+/**
+ * Build a lexical-scope call graph. Calls in conditions are common work;
+ * alternative bodies are evaluated as separate paths. Other braced scopes
+ * (including loops) are recursively traversed and add their own groups.
+ */
+function parseCallScope(
+  text: string, functions: ReadonlyMap<string, unknown>, start: number, end: number,
+): ExclusiveCallGraph {
+  const common = new Set<string>();
+  const alternatives: ExclusiveCallGraph[][] = [];
+  let rangeStart = start;
+
+  for (let i = start; i < end;) {
+    const ch = text[i];
+    if (ch === '"') {
+      i++;
+      while (i < end && text[i] !== '"') {
+        if (text[i] === '\\') i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      i += 2; while (i < end && text[i] !== '\n') i++; continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < end && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i = Math.min(end, i + 2); continue;
+    }
+
+    if (isKeywordAt(text, i, 'if')) {
+      const chain = parseIfChain(text, i, end, functions);
+      if (chain) {
+        for (const name of collectCallees(text, functions, rangeStart, i)) common.add(name);
+        for (const condition of chain.conditions) {
+          for (const name of collectCallees(text, functions, condition.start, condition.end)) common.add(name);
+        }
+        alternatives.push(chain.alternatives);
+        i = chain.after;
+        rangeStart = i;
+        continue;
+      }
+    }
+
+    if (ch === '{') {
+      const blockEnd = matchingDelimiter(text, i, '{', '}', end);
+      if (blockEnd >= 0) {
+        for (const name of collectCallees(text, functions, rangeStart, i)) common.add(name);
+        const nested = parseCallScope(text, functions, i + 1, blockEnd);
+        for (const name of nested.common) common.add(name);
+        alternatives.push(...nested.alternatives);
+        i = blockEnd + 1;
+        rangeStart = i;
+        continue;
+      }
+    }
+    i++;
+  }
+
+  for (const name of collectCallees(text, functions, rangeStart, end)) common.add(name);
+  return { common: [...common], alternatives };
 }
 
 /** Add or compare the scalar fields of the static per-function cost model. */
@@ -282,93 +294,6 @@ function maxStats(a: FnStats, b: FnStats): FnStats {
   };
 }
 
-/** Pure scan of one function body. */
-function scanBody(body: string, lexicalIndex?: LexicalIndex, bodyStart = 0): BodyScan {
-  const st: BodyScan = {
-    sampleOps: 0, texelFetches: 0, writeOps: 0, aluWeight: 0,
-    loops: 0, unrolledLoops: 0, branchesInLoops: 0, nonUnrolledLoopBranches: 0, discards: 0,
-    redundantSampleExpressions: 0,
-  };
-  const wanted = new Set<string>([...SAMPLE_INTRINSICS, ...WRITE_INTRINSICS, ...MATH_INTRINSICS]);
-  const hits = lexicalIndex
-    ? lexicalIndex.scanRange(bodyStart, bodyStart + body.length, wanted)
-    : scanCode(body, wanted);
-  // Loop-aware duplicate detection: a textually identical sample expression
-  // is only POTENTIALLY redundant when its occurrences share the same
-  // innermost enclosing loop (or are all loop-free, i.e. in the same
-  // straight-line region). Identical text in DIFFERENT loops is the standard
-  // split-unroll mitigation shape (the X3511 mirror pairs) and the standard
-  // per-mode branch shape (e.g. EFX_CA_Source's mode loops): the loop index
-  // or the enclosing branch differs between the occurrences, so runtime
-  // coordinates are not proven equal and caching the fetch is not proven
-  // safe. Same-loop and loop-free duplicates remain reported: those execute
-  // sequentially in one code path, where a cached local is applicable unless
-  // a loop variable is reassigned between the occurrences (which the finding
-  // message still asks the reader to verify first).
-  const allLoops = allLoopBodySpans(body);
-  const innermostLoopOf = (pos: number): [number, number] | null => {
-    let inner: [number, number] | null = null;
-    for (const span of allLoops) {
-      if (span[0] <= pos && pos <= span[1]) {
-        if (inner === null || span[1] - span[0] < inner[1] - inner[0]) inner = span;
-      }
-    }
-    return inner;
-  };
-  const sampleExpr = new Map<string, Array<[number, number] | null>>();
-  for (const h of hits) {
-    if (h.kind !== 'call') continue;
-    if (SAMPLE_INTRINSICS.has(h.name)) {
-      st.sampleOps++;
-      st.texelFetches += h.name.includes('gather') ? 4 : 1;
-      const expr = `${h.name}(${(h.args ?? []).map((a) => a.replace(/\s+/g, '')).join(',')})`;
-      let occurrences = sampleExpr.get(expr);
-      if (!occurrences) { occurrences = []; sampleExpr.set(expr, occurrences); }
-      occurrences.push(innermostLoopOf(h.pos));
-    } else if (WRITE_INTRINSICS.has(h.name)) {
-      st.writeOps++;
-    } else if (MATH_INTRINSICS.has(h.name)) {
-      st.aluWeight++;
-    }
-  }
-  for (const [, occurrences] of sampleExpr) {
-    if (occurrences.length <= 1) continue;
-    // Group the occurrences by their innermost enclosing loop identity; only
-    // within-group repetition counts (see the comment above the scan).
-    const perLoop = new Map<string, number>();
-    for (const ctx of occurrences) {
-      const key = ctx === null ? 'loop-free' : `${ctx[0]}:${ctx[1]}`;
-      perLoop.set(key, (perLoop.get(key) ?? 0) + 1);
-    }
-    for (const [, n] of perLoop) if (n > 1) st.redundantSampleExpressions += n - 1;
-  }
-
-  for (const h of hits) {
-    if (h.kind === 'operator') st.aluWeight++;
-  }
-  st.aluWeight += (body.match(/\?/g) ?? []).length; // ternaries (approximate: includes rare ? in strings)
-  const spans = loopSpans(body);
-  st.loops = spans.length;
-  for (const [s0, s1] of spans) {
-    // `loopSpans` returns the opening-brace offset for a loop body. Locate the
-    // nearest preceding loop header, then require [unroll] to be the trailing
-    // annotation directly before that header. A broad look-behind can wrongly
-    // inherit [unroll] from a preceding, unrelated loop.
-    const prefix = body.slice(0, s0);
-    const loopHeaders = [...prefix.matchAll(/\b(?:for|while)\s*\(/g)];
-    const loopStart = loopHeaders.length > 0 ? loopHeaders[loopHeaders.length - 1].index : undefined;
-    const beforeHeader = loopStart === undefined ? '' : prefix.slice(Math.max(0, loopStart - 80), loopStart);
-    const isUnrolled = /\[\s*unroll\s*\]\s*$/.test(beforeHeader);
-    if (isUnrolled) st.unrolledLoops++;
-    const bodyText = body.slice(s0, s1);
-    const branchCount = (bodyText.match(/\bif\b|\?|&&|\|\|/g) ?? []).length;
-    st.branchesInLoops += branchCount;
-    if (!isUnrolled) st.nonUnrolledLoopBranches += branchCount;
-  }
-  st.discards += (body.match(/\bdiscard\b/g) ?? []).length;
-  return st;
-}
-
 export function analyzePerf(input: PerfInput): PerfMetrics {
   const { preprocessed: text, module } = input;
 
@@ -394,18 +319,9 @@ export function analyzePerf(input: PerfInput): PerfMetrics {
     const hit = calleesCache.get(name);
     if (hit) return hit;
     const body = bodyOf(name);
-    if (!body) {
-      const empty = { common: [], alternatives: [] };
-      calleesCache.set(name, empty);
-      return empty;
-    }
-    const chains = exclusiveBranchSpans(body);
-    const excluded = chains.flatMap((chain) => chain.branches);
-    const graph: ExclusiveCallGraph = {
-      common: collectCallees(body, fnByName, 0, body.length, excluded),
-      alternatives: chains.map((chain) => chain.branches.map((branch) =>
-        collectCallees(body, fnByName, branch.start, branch.end))),
-    };
+    const graph = body
+      ? parseCallScope(body, fnByName, 0, body.length)
+      : { common: [], alternatives: [] };
     calleesCache.set(name, graph);
     return graph;
   };
@@ -420,29 +336,28 @@ export function analyzePerf(input: PerfInput): PerfMetrics {
     const total = emptyStats();
     const visitedCommon = new Set<string>();
 
+    const visitScope = (graph: ExclusiveCallGraph, visited: Set<string>, into: FnStats): void => {
+      for (const callee of graph.common) visit(callee, visited, into);
+      for (const alternatives of graph.alternatives) {
+        let worst = emptyStats();
+        for (const branchGraph of alternatives) {
+          const branchVisited = new Set(visited);
+          const branchCost = emptyStats();
+          visitScope(branchGraph, branchVisited, branchCost);
+          worst = maxStats(worst, branchCost);
+        }
+        addStats(into, worst);
+      }
+    };
+
     const visit = (name: string, visited: Set<string>, into: FnStats): void => {
       if (visited.has(name)) return;
       visited.add(name);
       addStats(into, statsOf(name));
       const graph = calleesOf(name);
 
-      // Calls outside recognized alternatives execute on the same path and
-      // are charged normally, including calls made by branch conditions.
-      for (const callee of graph.common) visit(callee, visited, into);
-
-      // Each branch is analyzed with a copy of the common visited set. The
-      // component-wise maximum is a conservative upper bound for one selected
-      // arm while avoiding the false sum of mutually exclusive algorithms.
-      for (const alternatives of graph.alternatives) {
-        let worst = emptyStats();
-        for (const branchCalls of alternatives) {
-          const branchVisited = new Set(visited);
-          const branchCost = emptyStats();
-          for (const callee of branchCalls) visit(callee, branchVisited, branchCost);
-          worst = maxStats(worst, branchCost);
-        }
-        addStats(into, worst);
-      }
+      // Common calls and nested alternatives are evaluated by the scope graph.
+      visitScope(graph, visited, into);
     };
 
     visit(entry, visitedCommon, total);
