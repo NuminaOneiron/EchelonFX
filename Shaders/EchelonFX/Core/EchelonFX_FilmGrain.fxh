@@ -539,7 +539,7 @@ float3 EFX_Grain_Apply(float2 pixelPos, float3 color, int implementation, float 
         result = float3(rNoise, gNoise, bNoise) * (a * 0.65 * response);
     }
 
-    else
+    else if (implementation == 8)
     {
     // 8. Simplex Gradient: a slow curled domain flow animates the triangular
     // gradient field while preserving the original anti-clip behavior.
