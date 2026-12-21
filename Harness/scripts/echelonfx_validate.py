@@ -5551,7 +5551,11 @@ def validate(root: Path) -> dict[str, Any]:
                 and "s.enabled = overrideRT || (frameworkActive && texel7.x > 0.5);" in ray_tracing_state_source
                 and "s.rayLength = (frameworkActive && !overrideRT) ? texel7.y : localRayLength;" in ray_tracing_state_source
                 and re.search(r"state\.policy\s*=\s*overrideAdaptive\s*\?\s*clamp\(localPolicy,\s*0,\s*3\)", adaptive_sampling_source) is not None
-                and "if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in film_grain_source
+                and (("if (!overrideGrain || debugMode >= 6 || presence <= 0.0)" in film_grain_source)
+                     or ("float3 delta = 0.0.xxx;" in film_grain_source
+                         and "if (overrideGrain && debugMode < 6 && presence > 0.0)" in film_grain_source
+                         and "delta *= saturate(presence);" in film_grain_source
+                         and "return delta;" in film_grain_source))
                 and "float scope = saturate(activeRegion);" in kernel_source
                 and "if (scope > 0.0)" in kernel_source,
                 f"{eid}: override-off state must inherit Framework values; local grain/DD must bypass when disabled or out of region",
