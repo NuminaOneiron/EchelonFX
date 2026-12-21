@@ -5880,11 +5880,14 @@ def validate(root: Path) -> dict[str, Any]:
             check("EFX_SSR_SampleGGXVNDF" in src
                   and "float2 vndfXi = EFX_RT_SampleXi(noise.x, 1);" in src,
                   f"{eid}: the stochastic implementation must use GGX visible-normal sampling from the deterministic R2 sequence")
-            check("EFX_SSR_HitHistoryMeta" in src
+            check("EFX_SSR_USRR_HistoryMetaPoint" in src
                   and "previousHitFresh" in src
                   and "sourceStable" in src
-                  and "SSRStoreHitHistoryMeta" in src,
-                  f"{eid}: temporal reuse must validate reflected-source reprojection and tagged previous-frame hit history")
+                  and "const float2 previousHitMeta = previousMeta.gb;" in src
+                  and "SSRStoreHitHistory" in src
+                  and "EFX_SSR_HitHistoryMeta" not in src
+                  and "SSRStoreHitHistoryMeta" not in src,
+                  f"{eid}: temporal reuse must validate reflected-source reprojection with the shared per-pixel USRR frame/epoch stamp")
             check("depth * RESHADE_DEPTH_LINEARIZATION_FAR_PLANE" in src,
                   f"{eid}: the Conservative pixel-view z must be in far-plane units (the normalized-z form degenerated every z-calibrated constant by ~FAR)")
             check("float3 EFX_SSR_PixelViewNormal(float2 uv, float correction)" in src,

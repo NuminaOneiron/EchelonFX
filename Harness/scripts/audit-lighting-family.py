@@ -89,7 +89,6 @@ EFFECTS = {
             "SSRRoughFilterHalf", "SSRRoughFilterQuarter",
             "SSRUSRRLayer", "SSRStoreHistory", "SSRUSRRResolve",
             "SSRUSRRComposite", "SSRUSRRStore", "SSRStoreHitHistory",
-            "SSRStoreHitHistoryMeta",
         ],
         "selectors": {
             "EFX_SSR_Resolution": ["Full", "Half", "Quarter", "Global"],
@@ -168,7 +167,6 @@ EXPECTED_SSR_INTERVALS = {
     "EFX_SSR_HalfDepthGuide": (6, 8),
     "EFX_SSR_QuarterDepthGuide": (7, 8),
     "EFX_SSR_HitHistory": (6, 16),
-    "EFX_SSR_HitHistoryMeta": (6, 17),
     "EFX_SSR_HiZMip0": (0, 8),
     "EFX_SSR_HiZMip1": (1, 8),
     "EFX_SSR_HiZMip2": (2, 8),
@@ -181,7 +179,7 @@ EXPECTED_SSR_INTERVALS = {
     "EFX_SSR_QuarterRoughRadiance": (10, 11),
     "EchelonFX_ReflectionHistory": (6, 16),
     "EchelonFX_SSR_USRR_History": (13, 15),
-    "EchelonFX_SSR_USRR_HistoryMeta": (13, 15),
+    "EchelonFX_SSR_USRR_HistoryMeta": (8, 15),
     "EchelonFX_SSR_USRR_HistoryNormal": (13, 15),
 }
 
@@ -263,7 +261,7 @@ EXPECTED_POOLING = {
                    "EFX_SSR_HalfRoughGuide", "EFX_SSR_HalfRoughRadiance",
                    "EFX_SSR_QuarterRoughGuide", "EFX_SSR_QuarterRoughRadiance"),
         "unpooled": ("EchelonFX_ReflectionHistory", "EFX_SSR_HitHistory",
-                     "EFX_SSR_HitHistoryMeta", "EchelonFX_SSR_USRR_History",
+                     "EchelonFX_SSR_USRR_History",
                      "EchelonFX_SSR_USRR_HistoryMeta",
                      "EchelonFX_SSR_USRR_HistoryNormal"),
     },
@@ -512,6 +510,29 @@ def usrr_local_postprocess_contract_issues(source: str, prefix: str,
     body = shader_function_body(source, f"{prefix}_USRRLayerPS")
     code = re.sub(r"\s+", " ", body)
     return [fragment for fragment in required if fragment not in code]
+
+
+def ssr_hit_history_metadata_contract_issues(source: str) -> list[str]:
+    """Require hit-history freshness to reuse the per-pixel USRR generation stamp."""
+    code = re.sub(r"\s+", " ", strip_comments(source))
+    required = (
+        "texture2D EchelonFX_SSR_USRR_HistoryMeta",
+        "const float2 previousHitMeta = tex2Dlod(EFX_SSR_USRR_HistoryMetaPoint, float4(previousReceiverUV, 0.0, 0.0)).gb;",
+        "const float2 previousHitMeta = previousMeta.gb;",
+        "metaOut = float4(0.0, tag, epoch, 0.0);",
+        "historyOut = 0.0.xxxx;",
+    )
+    issues = [fragment for fragment in required if fragment not in code]
+    forbidden = (
+        "EFX_SSR_HitHistoryMeta",
+        "SSRStoreHitHistoryMeta",
+        "EFX_SSR_StoreHitHistoryMetaPS",
+    )
+    issues.extend(
+        f"obsolete dedicated hit-history metadata resource/pass remains: {name}"
+        for name in forbidden if name in code
+    )
+    return issues
 
 
 def technique_passes(source: str, technique_name: str) -> list[str]:
@@ -2532,11 +2553,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     virtual_lights_notes = str(policies.get("EchelonFX_VirtualLights", {}).get("notes", ""))
     check("eight-pass technique" in virtual_lights_notes and "six-pass technique" not in virtual_lights_notes,
           "Virtual Lights must be documented as an eight-pass technique")
+    ssr_metadata_issues = ssr_hit_history_metadata_contract_issues(
+        sources.get("EchelonFX_Reflections", "")
+    )
+    check(
+        not ssr_metadata_issues,
+        f"Reflections hit-history metadata must reuse the persistent USRR frame/epoch stamp: {ssr_metadata_issues!r}",
+    )
     reflections_notes = str(policies.get("EchelonFX_Reflections", {}).get("notes", ""))
     check(
-        re.search(r"\b(?:18|eighteen)-pass chain\b", reflections_notes) is not None
+        re.search(r"\b(?:17|seventeen)-pass chain\b", reflections_notes) is not None
+        and "shared USRR frame/epoch metadata" in reflections_notes
         and "hit-history publication" in reflections_notes,
-        "Reflections must document its 18-pass chain and hit-history publication",
+        "Reflections must document its 17-pass chain and shared hit-history metadata publication",
     )
 
     return checks, errors
@@ -2550,6 +2579,42 @@ def self_test() -> int:
         checks += 1
         if not condition:
             raise AssertionError(f"self-test {checks} failed: {message}")
+
+    ssr_meta_sample = r"""
+        texture2D EchelonFX_SSR_USRR_HistoryMeta { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
+        sampler2D EFX_SSR_USRR_HistoryMetaPoint { Texture = EchelonFX_SSR_USRR_HistoryMeta; };
+        void TemporalRead(float2 previousReceiverUV) {
+            const float2 previousHitMeta = tex2Dlod(EFX_SSR_USRR_HistoryMetaPoint,
+                float4(previousReceiverUV, 0.0, 0.0)).gb;
+        }
+        void USRRResolve(float4 previousMeta) {
+            const float2 previousHitMeta = previousMeta.gb;
+        }
+        void USRRStore(bool valid) {
+            if (!valid) {
+                historyOut = 0.0.xxxx;
+                metaOut = float4(0.0, tag, epoch, 0.0);
+                normalOut = float2(2.0, 2.0);
+                return;
+            }
+        }
+    """
+    expect(ssr_hit_history_metadata_contract_issues(ssr_meta_sample) == [],
+           "SSR hit history reuses the full-resolution USRR frame/epoch stamp")
+    broken_ssr_meta_sample = ssr_meta_sample.replace(
+        "metaOut = float4(0.0, tag, epoch, 0.0);",
+        "metaOut = float4(0.0, -(tag + 1.0), epoch, 0.0);",
+        1,
+    )
+    expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+           "SSR metadata audit catches stale generation stamps on invalid reservoirs")
+    broken_ssr_meta_sample = ssr_meta_sample.replace(
+        "const float2 previousHitMeta = previousMeta.gb;",
+        "const float2 previousHitMeta = tex2Dlod(EFX_SSR_HitHistoryMetaPoint, float4(0.5, 0.5, 0.0, 0.0)).rg;",
+        1,
+    )
+    expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+           "SSR metadata audit rejects reintroduction of the dedicated 1x1 history texture")
 
     sample = r'''
         uniform int TEST_Implementation < ui_items = "Basic\0Advanced\0"; > = 0;

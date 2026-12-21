@@ -140,16 +140,6 @@ sampler2D EFX_SSR_HitHistoryPoint
     AddressU = CLAMP; AddressV = CLAMP;
     MagFilter = POINT; MinFilter = POINT;
 };
-texture2D EFX_SSR_HitHistoryMeta < pooled = false; >
-{
-    Width = 1; Height = 1; Format = RG16F; // exact writing frame tag and epoch
-};
-sampler2D EFX_SSR_HitHistoryMetaPoint
-{
-    Texture = EFX_SSR_HitHistoryMeta;
-    AddressU = CLAMP; AddressV = CLAMP;
-    MagFilter = POINT; MinFilter = POINT;
-};
 sampler2D EFX_SSR_USRR_HistoryNormalPoint
 {
     Texture = EchelonFX_SSR_USRR_HistoryNormal;
@@ -166,7 +156,8 @@ sampler2D EFX_SSR_USRR_HistoryNormalPoint
 //                           (BA) from the estimate MRT.
 //   EFX_SSR_RTF           : current-frame thickness/roughness prepass payload.
 //   EFX_SSR_HitHistory    : persistent previous-frame reflected-source UV.
-//   EFX_SSR_HitHistoryMeta: persistent 1x1 frame tag / epoch for hit history.
+//   EchelonFX_SSR_USRR_HistoryMeta: per-pixel depth/frame/epoch and reservoir
+//                           version metadata, also used to validate hit history.
 //   EchelonFX_ReflectionHistory: shared persistent frame-tagged accumulation
 //                           consumed by the GI multi-bounce reader.
 // The three current-frame intermediates are consumed entirely by this
@@ -3754,8 +3745,8 @@ void EFX_SSR_EstimateCore(float2 uv, int targetResolution, bool forceFullResolut
             {
                 float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
                     float4(previousReceiverUV, 0.0, 0.0)).rg;
-                float2 previousHitMeta = tex2Dlod(EFX_SSR_HitHistoryMetaPoint,
-                    float4(0.5, 0.5, 0.0, 0.0)).rg;
+                const float2 previousHitMeta = tex2Dlod(EFX_SSR_USRR_HistoryMetaPoint,
+                    float4(previousReceiverUV, 0.0, 0.0)).gb;
                 int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
                 bool previousHitFresh = abs(previousHitMeta.x - EFX_FrameTag(previousFrame)) < 0.25
                     && abs(previousHitMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
@@ -4410,13 +4401,6 @@ float2 EFX_SSR_StoreHitHistoryPS(float4 pos : SV_Position, float2 uv : TEXCOORD)
     return validHit ? currentHitUV : float2(-1.0, -1.0);
 }
 
-// A separate 1x1 render target keeps frame/epoch identity global instead of
-// duplicating two metadata channels at every pixel.
-float2 EFX_SSR_StoreHitHistoryMetaPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
-{
-    return float2(EFX_FrameTag(EFX_SSR_FrameCount), EFX_FrameEpoch(EFX_SSR_FrameCount));
-}
-
 // ===========================================================================
 // Store pass: publish the resolved payload into the frame-tagged history.
 // ===========================================================================
@@ -4569,8 +4553,7 @@ void EFX_SSR_USRRResolvePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
             {
                 float2 previousHitUV = tex2Dlod(EFX_SSR_HitHistoryPoint,
                     float4(previousUV, 0.0, 0.0)).rg;
-                float2 previousHitMeta = tex2Dlod(EFX_SSR_HitHistoryMetaPoint,
-                    float4(0.5, 0.5, 0.0, 0.0)).rg;
+                const float2 previousHitMeta = previousMeta.gb;
                 int previousFrame = EFX_PreviousFrameIndex(EFX_SSR_FrameCount);
                 bool previousHitFresh = abs(previousHitMeta.x - EFX_FrameTag(previousFrame)) < 0.25
                     && abs(previousHitMeta.y - EFX_FrameEpoch(previousFrame)) < 0.25;
@@ -4683,7 +4666,6 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 {
     const float tag = EFX_FrameTag(EFX_SSR_FrameCount);
     const float epoch = EFX_FrameEpoch(EFX_SSR_FrameCount);
-    const float invalidTag = -(tag + 1.0);
     const float4 current = tex2Dlod(EFX_USRR_CurrentPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float4 state = tex2Dlod(EFX_USRR_ResolvedPoint, float4(EFX_ClampUV(uv), 0.0, 0.0));
     const float weight = tex2Dlod(EFX_USRR_WeightsPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).r;
@@ -4696,10 +4678,13 @@ void EFX_SSR_USRRStorePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
     const bool valid = EFX_SSR_FrameCount > 0 && frameworkActive && settings0.x > 0.5
         && current.a > 0.0 && state.a > 0.0 && weight > 0.0
         && depth < 0.99999 && dot(receiverNormal, receiverNormal) > 1.0e-4;
+    // Keep the generation stamp current even when the reservoir is invalid.
+    // A zero payload and zero interface version still reject reservoir reuse;
+    // the tag and epoch also validate reflected-hit UV history.
     if (!valid)
     {
         historyOut = 0.0.xxxx;
-        metaOut = float4(0.0, invalidTag, epoch, 0.0);
+        metaOut = float4(0.0, tag, epoch, 0.0);
         normalOut = float2(2.0, 2.0);
         return;
     }
@@ -4785,6 +4770,5 @@ technique EchelonFX_Reflections <
 
     // Last: both temporal consumers above must read the previous frame first.
     pass SSRStoreHitHistory { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StoreHitHistoryPS; RenderTarget = EFX_SSR_HitHistory; }
-    pass SSRStoreHitHistoryMeta { VertexShader = PostProcessVS; PixelShader = EFX_SSR_StoreHitHistoryMetaPS; RenderTarget = EFX_SSR_HitHistoryMeta; }
 
 }

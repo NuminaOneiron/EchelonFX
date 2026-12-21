@@ -2062,9 +2062,9 @@
           "heightScale": 1,
           "format": "RGBA16F",
           "pooled": false,
-          "firstPass": 13,
+          "firstPass": 8,
           "lastPass": 15,
-          "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. The Reflections USRR resolve validates it and the final USRR store updates it. Never pooled."
+          "purpose": "Persistent USRR receiver metadata: depth, frame tag, epoch, packed interface version and represented mass. The Reflections USRR resolve validates it and the final USRR store updates it. Its frame/epoch channels also guard full-resolution reflected-hit UV history, including frames without a valid reservoir. Never pooled."
         },
         {
           "name": "EchelonFX_SSR_USRR_HistoryNormal",
@@ -2085,18 +2085,6 @@
           "firstPass": 6,
           "lastPass": 16,
           "purpose": "Persistent full-resolution previous-frame reflected-source UV. Half, quarter and full trace paths validate it; the USRR source validator also reads it before SSRStoreHitHistory publishes the new hit UV. Never pooled."
-        },
-        {
-          "name": "EFX_SSR_HitHistoryMeta",
-          "dimensionType": "fixed2d",
-          "width": 1,
-          "height": 1,
-          "depth": 1,
-          "format": "RG16F",
-          "pooled": false,
-          "firstPass": 6,
-          "lastPass": 17,
-          "purpose": "Persistent 1x1 frame tag and epoch for reflected-hit UV history. All trace-resolution paths and the USRR source validator use it to reject stale hit UV; SSRStoreHitHistoryMeta refreshes it after the per-pixel UV store. Never pooled."
         },
         {
           "name": "EFX_SSR_HiZMip0",
@@ -2377,7 +2365,7 @@
         "lowDepthWeightColorRejection": true,
         "frameTimeSource": "frametime"
       },
-      "notes": "All six screen-space traversal implementations support EFX_SSR_Resolution (Full by default; optional Half/Quarter/Global trace grids). Coarse passes trace a nearest-depth representative per footprint and the full-resolution estimate stage reconstructs radiance and receiver/hit metadata with depth/range/normal guidance. Mixed-depth footprints, representative mismatch, invalid depth or surface state, geometry edges, motion disocclusion and insufficient coarse support fall back to a full-resolution trace for that receiver. EFX_SSR_RoughResolution is independent: it controls only post-trace rough-reflection spatial filtering and reconstructs filtered radiance with depth/range/normal guidance, falling back to the full-resolution filter when support is insufficient. The 18-pass chain includes the conservative thickness/roughness prepass, five Hi-Z reductions, two coarse trace estimates, full-resolution reconstruction, two rough-filter passes, contribution capture, history publication, USRR resolve/composite/store and hit-history publication. Hi-Z, final reconstructed payloads, persistent reflection/hit histories, USRR and compositing remain full resolution. All fixed-size pooled intermediates are counted even when their optional reduced-resolution path is not selected. Global follows Framework Quality, with Balanced as the Framework-inactive quality fallback. Global trace/filter resolution follows Framework Resolution, with Full as the Framework-inactive resolution fallback.",
+      "notes": "All six screen-space traversal implementations support EFX_SSR_Resolution (Full by default; optional Half/Quarter/Global trace grids). Coarse passes trace a nearest-depth representative per footprint and the full-resolution estimate stage reconstructs radiance and receiver/hit metadata with depth/range/normal guidance. Mixed-depth footprints, representative mismatch, invalid depth or surface state, geometry edges, motion disocclusion and insufficient coarse support fall back to a full-resolution trace for that receiver. EFX_SSR_RoughResolution is independent: it controls only post-trace rough-reflection spatial filtering and reconstructs filtered radiance with depth/range/normal guidance, falling back to the full-resolution filter when support is insufficient. The 17-pass chain includes the conservative thickness/roughness prepass, five Hi-Z reductions, two coarse trace estimates, full-resolution reconstruction, two rough-filter passes, contribution capture, history publication, USRR resolve/composite/store and hit-history publication. Hit-history freshness reuses the full-resolution USRR frame/epoch metadata, eliminating a dedicated 1x1 texture and pass. Hi-Z, final reconstructed payloads, persistent reflection/hit histories, USRR and compositing remain full resolution. All fixed-size pooled intermediates are counted even when their optional reduced-resolution path is not selected. Global follows Framework Quality, with Balanced as the Framework-inactive quality fallback. Global trace/filter resolution follows Framework Resolution, with Full as the Framework-inactive resolution fallback.",
       "budgetMiBByResolution": {
         "640x480": 23,
         "1280x720": 64,
