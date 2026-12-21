@@ -600,17 +600,18 @@ float EFX_DOF_CoCRampPhysical(float depth, float focus)
     float centerCoC = saturate(physicalCoC / range * max(EFX_DOF_Intensity, 0.0));
     return centerCoC;
 }
-
 float EFX_DOF_CoCRamp(float depth, float focus)
 {
-    // Physically-based Bokeh uses the asymmetric thin-lens ramp; all other
-    // implementations use the normalized linear depth-distance ramp.
+    float result = 0.0;
     if (EFX_DOF_Implementation == 5)
-        return EFX_DOF_CoCRampPhysical(depth, focus);
-    float delta = depth - focus;
-    float range = EFX_DOF_FocalRange(delta);
-    float centerCoC = saturate(abs(delta) / range * max(EFX_DOF_Intensity, 0.0));
-    return centerCoC;
+        result = EFX_DOF_CoCRampPhysical(depth, focus);
+    else
+    {
+        float delta = depth - focus;
+        float range = EFX_DOF_FocalRange(delta);
+        result = saturate(abs(delta) / range * max(EFX_DOF_Intensity, 0.0));
+    }
+    return result;
 }
 
 // Near-field classification gate in [0,1] for signed CoC (negative means
@@ -904,15 +905,15 @@ void EFX_DOF_FieldVignetteBase(float2 uv, out float r2, out float cos4)
     float cosTheta = rsqrt(1.0 + r2);  // cos(atan(r)) = 1/sqrt(1+r^2)
     cos4 = pow(max(cosTheta, 0.0), 4.0);
 }
-
 float EFX_DOF_FieldVignette(float r2, float cos4, float ringFraction)
 {
-    if (EFX_DOF_OpticalVignette <= 0.0) return 1.0;
-    // The cat's-eye aperture occlusion: sin(theta) * discRadius, the
-    // fraction of the aperture blocked at the field angle for this ring.
-    float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
-    // Blend from a neutral aperture to the cosine-fourth cat's-eye response.
-    return lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
+    float result = 1.0;
+    if (EFX_DOF_OpticalVignette > 0.0)
+    {
+        float occlusion = saturate(sqrt(saturate(r2)) * ringFraction * saturate(EFX_DOF_OpticalVignette));
+        result = lerp(1.0, max(cos4 * (1.0 - occlusion), 0.25), saturate(EFX_DOF_OpticalVignette * 0.5));
+    }
+    return result;
 }
 
 void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx ctx, inout float3 accum, inout float weightSum)
@@ -1000,20 +1001,12 @@ void EFX_DOF_PolygonLadder(float2 uv, float2 px, int quality, EFX_DOF_LayerCtx c
 float EFX_DOF_PolygonExpected(int quality)
 {
     int ringCount = quality + 1;
-    // Hoist the uniform-dependent vertex count out of the [unroll] loop
-    // (matches the sibling EFX_DOF_PolygonLadder, which hoists it for the
-    // same reason): the count depends only on EFX_DOF_BokehShape, so the
-    // call is loop-invariant and the explicit local lets the compiler fold
-    // it once instead of re-evaluating per ring iteration.
     bool circle = (EFX_DOF_BokehShape == 6);
     int vertexCount = EFX_DOF_PolygonVertexCount();
+    float result = 1.5;
 #if EFX_FAST_SAMPLING_AVAILABLE
     if (circle && EFX_DOF_UseFASTCircleSampling)
     {
-        // Uniform-disk samples have radial CDF r^2. Midpoints in equal-area
-        // bins give a stable quadrature estimate of the mean aperture window,
-        // which keeps FAST coverage normalized independently of the sample
-        // pattern and quality tier.
         float meanWindow = 0.0;
         [unroll]
         for (int bin = 0; bin < 16; ++bin)
@@ -1022,23 +1015,27 @@ float EFX_DOF_PolygonExpected(int quality)
             meanWindow += EFX_DOF_ApertureWindow(radius);
         }
         meanWindow *= 1.0 / 16.0;
-        return 1.5 + (float)(vertexCount * ringCount) * meanWindow;
+        result = 1.5 + (float)(vertexCount * ringCount) * meanWindow;
     }
+    else
 #endif
-    float e = 1.5;
-    [unroll]
-    for (int ring = 0; ring < 4; ++ring)
     {
-        if (ring < ringCount)
+        float e = 1.5;
+        [unroll]
+        for (int ring = 0; ring < 4; ++ring)
         {
-            float ringFraction = (float)(ring + 1) / (float)ringCount;
-            float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
-            e += (float)vertexCount * ringWeight;
-            if (!circle)
-                e += (float)vertexCount * ringWeight * 0.5;
+            if (ring < ringCount)
+            {
+                float ringFraction = (float)(ring + 1) / (float)ringCount;
+                float ringWeight = EFX_DOF_ApertureWindow(ringFraction);
+                e += (float)vertexCount * ringWeight;
+                if (!circle)
+                    e += (float)vertexCount * ringWeight * 0.5;
+            }
         }
+        result = e;
     }
-    return e;
+    return result;
 }
 
 // The anamorphic ladder distributes four angularly spaced taps over
@@ -1578,22 +1575,19 @@ float4 EFX_DOF_FocusDebug(float2 uv, float focus, float depth)
 float3 EFX_DOF_AnamorphicFringe(float3 plainSource, float2 uv, float strength,
                                 float spread, float anamorphicStretch)
 {
-    float s = saturate(strength);
-    if (s <= 0.0) return 0.0.xxx;
-    float sp = max(spread, 0.0);
-    // Horizontal stretch factor (the anamorphic squeeze axis), now exposed
-    // as the EFX_DOF_CAStreakAxis parameter. 2.0 (the default)
-    // stretches the fringe to roughly twice the per-axis width of the
-    // standard mode-1 displacement, matching the typical 2x anamorphic
-    // squeeze ratio; higher values produce a longer horizontal fringe.
-    // Displacement magnitude matches mode-1's per-axis shift (s * 0.05 * sp),
-    // stretched along x to match the anamorphic squeeze direction.
-    float dx = s * 0.05 * sp * anamorphicStretch;
-    float3 c;
-    c.r = tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(dx, 0.0)), 0.0, 0.0))[0];
-    c.g = plainSource.g;
-    c.b = tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(dx, 0.0)), 0.0, 0.0))[2];
-    return c - plainSource;
+    const float s = saturate(strength);
+    float3 result = 0.0.xxx;
+    if (s > 0.0)
+    {
+        const float sp = max(spread, 0.0);
+        const float dx = s * 0.05 * sp * anamorphicStretch;
+        float3 c;
+        c.r = tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv + float2(dx, 0.0)), 0.0, 0.0))[0];
+        c.g = plainSource.g;
+        c.b = tex2Dlod(ReShade::BackBuffer, float4(EFX_ClampUV(uv - float2(dx, 0.0)), 0.0, 0.0))[2];
+        result = c - plainSource;
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
