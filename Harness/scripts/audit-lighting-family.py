@@ -1648,12 +1648,19 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                 "Virtual Lights EvaluateLight must receive Shaft Intensity directly without an extra enable argument",
             )
             check(
-                "const bool shaftsActive = shaftsIntensity > 0.0;" in evaluate_body
-                and "const float marchRayLength = (rayLength > 0.0)" in evaluate_body
-                and "spatial > 1.0e-4 || shaftsActive || occlusionDebugKeepAlive" in evaluate_body
+                "const bool mainLightActive = intensity > 0.0;" in evaluate_body
+                and "const bool shaftsActive = shaftsIntensity > 0.0;" in evaluate_body
+                and "const bool highlightsActive = (highlights > 0.0 || highlightBloom > 0.0);" in evaluate_body
+                and "if (!enable || (!mainLightActive && !shaftsActive && !highlightsActive))" in evaluate_body
+                and "const float animationBaseIntensity = mainLightActive ? intensity : 1.0;" in evaluate_body
+                and "const float animationResponse = animInt / max(animationBaseIntensity, EFX_EPSILON);" in evaluate_body
+                and "spatial > 1.0e-4 || shaftsActive || highlightsActive" in evaluate_body
+                and "shaftRadiance * (shaftVisibility * shaftsIntensity)" in evaluate_body
                 and "EFX_VL_LightShaftField(" in evaluate_body
-                and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body,
-                "Virtual Lights shafts must reuse visibility, extend beyond the halo and scope output",
+                and "presenceOut = max(presenceOut, saturate(EFX_Luma(shaftContribution)));" in evaluate_body
+                and "const float3 independentHighlight = color" in evaluate_body
+                and "max(highlightBoost - 1.0, 0.0)" in evaluate_body,
+                "Virtual Lights main emission, shafts and edge highlights must be independently gated; zero main intensity must not suppress active shafts/highlights",
             )
             sample_shaft_source_body = shader_function_body(code, "EFX_VL_SampleShaftSourceForLight")
             sample_shaft_source_normalized = re.sub(r"\s+", " ", sample_shaft_source_body)
@@ -1671,11 +1678,12 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                     and re.search(r"\bui_min\s*=\s*0\.0\s*;", declaration[0]) is not None
                     for declaration in shaft_intensity_contracts
                 )
-                and "if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
+                and "if (!enable || shaftsIntensity <= 0.0)" in sample_shaft_source_normalized
+                and "basePosition, 1.0" in sample_shaft_source_normalized
                 and all(
                     f"EFX_VL_Light{slot}Enable" in coarse_shaft_body
-                    and f"EFX_VL_Light{slot}Intensity > 0.0" in coarse_shaft_body
                     and f"EFX_VL_Light{slot}ShaftsIntensity > 0.0" in coarse_shaft_body
+                    and f"EFX_VL_Light{slot}Intensity > 0.0" not in coarse_shaft_body
                     for slot in (1, 2, 3)
                 ),
                 "Virtual Lights must use Shaft Intensity as the sole shaft toggle: zero bypasses source work; positive intensity enables it",
