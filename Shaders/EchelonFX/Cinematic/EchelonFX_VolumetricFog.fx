@@ -1829,16 +1829,16 @@ float4 EFX_Fog_CompositeCore(float4 pos, float2 uv, float4 src, bool physicalOnl
 // ---------------------------------------------------------------------------
 int EFX_Fog_ResolvedResolution()
 {
-    // Explicit Full/Half/Quarter selections are local and do not need any
-    // Framework control-texture reads. Only Global resolves the shared tier.
-    if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)
-        return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);
-
-    const float4 fw0 = EFX_Kernel_Texel(0);
-    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
-    const int frameworkResolution = frameworkActive
-        ? (int)EFX_Kernel_Texel(8).y : EFX_KERNEL_RESOLUTION_FULL;
-    return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);
+    int result = EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);
+    if (EFX_Fog_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)
+    {
+        const float4 fw0 = EFX_Kernel_Texel(0);
+        const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);
+        const int frameworkResolution = frameworkActive
+            ? (int)EFX_Kernel_Texel(8).y : EFX_KERNEL_RESOLUTION_FULL;
+        result = EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);
+    }
+    return result;
 }
 bool EFX_Fog_CoarsePathAllowed()
 {
@@ -1953,6 +1953,9 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                             out float4 physicalLayerOut)
 {
     float receiverDepth = -1.0;
+    float4 result = 0.0.xxxx;
+    physicalLayerOut = 0.0.xxxx;
+    bool coarseResultReady = false;
     if (allowCoarse)
     {
         const int resolvedResolution = EFX_Fog_ResolvedResolution();
@@ -1972,7 +1975,7 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                 if (depthState.usable)
                 {
                     receiverDepth = EFX_SampleDepth(uv);
-                    float4 coarseLayer;
+                    float4 coarseLayer = 0.0.xxxx;
                     if (resolvedResolution == EFX_KERNEL_RESOLUTION_HALF)
                     {
                         const float2 coarseTexel = rcp(float2(
@@ -2006,17 +2009,20 @@ float4 EFX_Fog_CompositeBody(float4 pos, float2 uv, float4 src,
                         const float region = EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0);
                         const float4 finalColor = EFX_CompositeMasked(
                             src, rawFog, blendMode, opacity, region, 0.0.xxx);
-                        return EFX_DebugOutput(
+                        result = EFX_DebugOutput(
                             src, rawFog, finalColor, debugMode, 0.0.xxx, uv,
                             frameworkActive, depthState.layer, depthState.nearBound,
                             depthState.farBound, depthState.cull, depthState.usable);
+                        coarseResultReady = true;
                     }
                 }
             }
         }
     }
-    return EFX_Fog_CompositeCore(
-        pos, uv, src, physicalOnly, receiverDepth, physicalLayerOut);
+    if (!coarseResultReady)
+        result = EFX_Fog_CompositeCore(
+            pos, uv, src, physicalOnly, receiverDepth, physicalLayerOut);
+    return result;
 }
 
 float4 EFX_Fog_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
