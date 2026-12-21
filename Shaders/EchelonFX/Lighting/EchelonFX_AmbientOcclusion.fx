@@ -858,8 +858,15 @@ uniform int EFX_AO_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_ty
 // dynamic loop gradient-free.
 float EFX_AO_ShadowTerm(float2 uv, float centerDepth, int samples)
 {
+    // Zero samples are a neutral, no-shadow request. Keep the sample and
+    // direction guards explicit so both denominator floors remain visible to
+    // FXC's range analysis and the shader contract audit.
     float shadow = 1.0;
-    if (samples > 0)
+    if (samples <= 0)
+    {
+        shadow = 1.0;
+    }
+    else
     {
         float2 dirXY = float2(EFX_AO_ShadowDirectionX, EFX_AO_ShadowDirectionY);
         float dirLen = length(dirXY);
