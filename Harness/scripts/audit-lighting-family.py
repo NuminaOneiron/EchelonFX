@@ -370,7 +370,7 @@ def regional_motion_fetch_contract_issues(
     code = " ".join(body.split())
     sample = f"{motion_name} = EFX_Motion_Sample(uv);"
     available = f"{availability_name} = true;"
-    temporal_guard = f"if ({temporal_availability_name})"
+    temporal_guard = f"if ({temporal_availability_name}"
     required = (region_marker, fetch_guard, sample, available, temporal_guard)
     issues = [fragment for fragment in required if fragment not in code]
 
