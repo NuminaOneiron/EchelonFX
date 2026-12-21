@@ -1457,7 +1457,10 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
                   "Reflections must use depth/range/normal reconstruction with a braced full-resolution filter fallback")
             check("EFX_SSR_TraceStochastic(setup, noise)" in code
                   and "EFX_SSR_TraceHiZConservative(setup, noise)" in code
-                  and "EFX_SSR_StoreHitHistoryPS" in code and "EFX_SSR_HiZMip5" in code,
+                  and "void EFX_SSR_USRRStorePS" in code
+                  and "out float2 hitHistoryOut : SV_Target3" in code
+                  and "RenderTarget3 = EFX_SSR_HitHistory;" in code
+                  and "EFX_SSR_HiZMip5" in code,
                   "Reflections ray tracing, hit metadata and Hi-Z must remain full resolution")
             zero_work_issues = reflections_zero_work_bypass_issues(source)
             check(not zero_work_issues,
@@ -2583,7 +2586,7 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
     check(
         re.search(r"\b(?:16|sixteen)-pass chain\b", reflections_notes) is not None
         and "shared USRR frame/epoch metadata" in reflections_notes
-        and "fourth MRT output" in reflections_notes
+        and "fourth MRT" in reflections_notes
         and "hit-history publication" in reflections_notes,
         "Reflections must document its 16-pass chain and merged shared hit-history publication",
     )
