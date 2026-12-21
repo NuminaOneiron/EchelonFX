@@ -431,8 +431,8 @@ uniform float EFX_Dust_Haze_WindGusts < __UNIFORM_SLIDER_FLOAT1 ui_category = "D
 
 // ===========================================================================
 // 3. Dust Mote (the mote element's own group: every section a radio header
-//    subgroup inside the "Dust Mote" group - Spatial Response, Structure,
-//    Sprite & Lifecycle, Lighting, Color, Animation, in that order)
+//    subgroup inside the "Dust Mote" group - Structure, Sprite & Lifecycle,
+//    Lighting, Color, Animation, in that order)
 // ===========================================================================
 
 uniform int EFX_Dust_Mote_StructureHeader < ui_type = "radio"; ui_category = "Dust Mote"; ui_label = " "; ui_text = "\nDust Mote : Structure"; ui_tooltip =
