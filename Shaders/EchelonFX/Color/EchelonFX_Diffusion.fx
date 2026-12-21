@@ -472,14 +472,16 @@ bool EFX_Diffusion_MasterActive()
 // ---------------------------------------------------------------------------
 float EFX_Diffusion_HighlightKey(float luma)
 {
-    float t = max(EFX_Diffusion_Threshold, 0.0);
-    if (t <= 0.0) return 1.0;
-    float knee = max(EFX_Diffusion_Knee, 0.05);
-    // The smoothstep window is centered on the threshold and widened by the
-    // knee (the knee maps [0,1] to a half-window in luma space; the full
-    // window is 2 * t * knee, clamped so it never inverts at extreme knees).
-    float halfWindow = max(t * knee, 0.05);
-    return smoothstep(t - halfWindow, t + halfWindow, luma);
+    const float t = max(EFX_Diffusion_Threshold, 0.0);
+    float result = 1.0;
+    if (!(t <= 0.0))
+    {
+        const float knee = max(EFX_Diffusion_Knee, 0.05);
+        // The smoothstep window is centered on the threshold and widened by knee.
+        const float halfWindow = max(t * knee, 0.05);
+        result = smoothstep(t - halfWindow, t + halfWindow, luma);
+    }
+    return result;
 }
 
 // Post-gather gamma shaping shared by every implementation. The Diffusion
