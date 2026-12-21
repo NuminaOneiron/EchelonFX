@@ -234,89 +234,90 @@ float EFX_Blend_HardMix1(float b, float s)
 
 float3 EFX_Blend(float3 baseColor, float3 effectColor, int mode)
 {
-    if (mode == 1) return baseColor + effectColor; // Add
-    if (mode == 2) return 1.0 - (1.0 - saturate(baseColor)) * (1.0 - saturate(effectColor)); // Screen
-    if (mode == 3) return baseColor * effectColor; // Multiply
-    if (mode == 4)
+    float3 result = effectColor;
+    if (mode == 1) result = baseColor + effectColor; // Add
+    else if (mode == 2) result = 1.0 - (1.0 - saturate(baseColor)) * (1.0 - saturate(effectColor)); // Screen
+    else if (mode == 3) result = baseColor * effectColor; // Multiply
+    else if (mode == 4)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return lerp(2.0 * b * e, 1.0 - 2.0 * (1.0 - b) * (1.0 - e), step(0.5, b)); // Overlay
+        result = lerp(2.0 * b * e, 1.0 - 2.0 * (1.0 - b) * (1.0 - e), step(0.5, b)); // Overlay
     }
-    if (mode == 5)
+    else if (mode == 5)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
         float3 low = b - (1.0 - 2.0 * e) * b * (1.0 - b);
         float3 high = b + (2.0 * e - 1.0) * (sqrt(max(b, 0.0)) - b);
-        return lerp(low, high, step(0.5, e)); // Soft Light approximation
+        result = lerp(low, high, step(0.5, e)); // Soft Light approximation
     }
-    if (mode == 6)
+    else if (mode == 6)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return lerp(2.0 * b * e, 1.0 - 2.0 * (1.0 - b) * (1.0 - e), step(0.5, e)); // Hard Light
+        result = lerp(2.0 * b * e, 1.0 - 2.0 * (1.0 - b) * (1.0 - e), step(0.5, e)); // Hard Light
     }
-    if (mode == 7) return abs(baseColor - effectColor); // Difference
-    if (mode == 8) return max(baseColor, effectColor); // Lighten
-    if (mode == 9) return min(baseColor, effectColor); // Darken
-    if (mode == 10)
+    else if (mode == 7) result = abs(baseColor - effectColor); // Difference
+    else if (mode == 8) result = max(baseColor, effectColor); // Lighten
+    else if (mode == 9) result = min(baseColor, effectColor); // Darken
+    else if (mode == 10)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return float3(EFX_Blend_ColorDodge1(b.r, e.r), EFX_Blend_ColorDodge1(b.g, e.g), EFX_Blend_ColorDodge1(b.b, e.b)); // Color Dodge
+        result = float3(EFX_Blend_ColorDodge1(b.r, e.r), EFX_Blend_ColorDodge1(b.g, e.g), EFX_Blend_ColorDodge1(b.b, e.b)); // Color Dodge
     }
-    if (mode == 11)
+    else if (mode == 11)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return float3(EFX_Blend_ColorBurn1(b.r, e.r), EFX_Blend_ColorBurn1(b.g, e.g), EFX_Blend_ColorBurn1(b.b, e.b)); // Color Burn
+        result = float3(EFX_Blend_ColorBurn1(b.r, e.r), EFX_Blend_ColorBurn1(b.g, e.g), EFX_Blend_ColorBurn1(b.b, e.b)); // Color Burn
     }
-    if (mode == 12) return saturate(baseColor + effectColor - 2.0 * saturate(baseColor) * saturate(effectColor)); // Exclusion
-    if (mode == 13)
+    else if (mode == 12) result = saturate(baseColor + effectColor - 2.0 * saturate(baseColor) * saturate(effectColor)); // Exclusion
+    else if (mode == 13)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return EFX_Blend_SetLum(EFX_Blend_SetSat(e, EFX_Blend_Sat(b)), EFX_Blend_Lum(b)); // Hue
+        result = EFX_Blend_SetLum(EFX_Blend_SetSat(e, EFX_Blend_Sat(b)), EFX_Blend_Lum(b)); // Hue
     }
-    if (mode == 14)
+    else if (mode == 14)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return EFX_Blend_SetLum(EFX_Blend_SetSat(b, EFX_Blend_Sat(e)), EFX_Blend_Lum(b)); // Saturation
+        result = EFX_Blend_SetLum(EFX_Blend_SetSat(b, EFX_Blend_Sat(e)), EFX_Blend_Lum(b)); // Saturation
     }
-    if (mode == 15)
+    else if (mode == 15)
     {
         float3 b = saturate(baseColor);
-        return EFX_Blend_SetLum(saturate(effectColor), EFX_Blend_Lum(b)); // Color
+        result = EFX_Blend_SetLum(saturate(effectColor), EFX_Blend_Lum(b)); // Color
     }
-    if (mode == 16)
+    else if (mode == 16)
     {
         float3 b = saturate(baseColor);
-        return EFX_Blend_SetLum(b, EFX_Blend_Lum(saturate(effectColor))); // Luminosity
+        result = EFX_Blend_SetLum(b, EFX_Blend_Lum(saturate(effectColor))); // Luminosity
     }
-    if (mode == 17) return saturate(saturate(baseColor) + saturate(effectColor) - 1.0); // Linear Burn (clamped to the [0,1] operand domain like its sibling Linear Light; the unclamped form could return negative and leak inverted signal through RGBA16F intermediates)
-    if (mode == 18) return baseColor + effectColor; // Linear Dodge (numerically identical to Add; intentionally unclamped like Add so additive stacks on extended-range intermediates keep their headroom)
-    if (mode == 19)
-    {
-        float3 b = saturate(baseColor);
-        float3 e = saturate(effectColor);
-        return float3(EFX_Blend_VividLight1(b.r, e.r), EFX_Blend_VividLight1(b.g, e.g), EFX_Blend_VividLight1(b.b, e.b)); // Vivid Light
-    }
-    if (mode == 20) return saturate(saturate(baseColor) + 2.0 * saturate(effectColor) - 1.0); // Linear Light
-    if (mode == 21)
+    else if (mode == 17) result = saturate(saturate(baseColor) + saturate(effectColor) - 1.0); // Linear Burn
+    else if (mode == 18) result = baseColor + effectColor; // Linear Dodge
+    else if (mode == 19)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return float3(EFX_Blend_PinLight1(b.r, e.r), EFX_Blend_PinLight1(b.g, e.g), EFX_Blend_PinLight1(b.b, e.b)); // Pin Light
+        result = float3(EFX_Blend_VividLight1(b.r, e.r), EFX_Blend_VividLight1(b.g, e.g), EFX_Blend_VividLight1(b.b, e.b)); // Vivid Light
     }
-    if (mode == 22)
+    else if (mode == 20) result = saturate(saturate(baseColor) + 2.0 * saturate(effectColor) - 1.0); // Linear Light
+    else if (mode == 21)
     {
         float3 b = saturate(baseColor);
         float3 e = saturate(effectColor);
-        return float3(EFX_Blend_HardMix1(b.r, e.r), EFX_Blend_HardMix1(b.g, e.g), EFX_Blend_HardMix1(b.b, e.b)); // Hard Mix
+        result = float3(EFX_Blend_PinLight1(b.r, e.r), EFX_Blend_PinLight1(b.g, e.g), EFX_Blend_PinLight1(b.b, e.b)); // Pin Light
     }
-    return effectColor; // 0: Normal - the effect's own regional composition (see EFX_CompositeMasked)
+    else if (mode == 22)
+    {
+        float3 b = saturate(baseColor);
+        float3 e = saturate(effectColor);
+        result = float3(EFX_Blend_HardMix1(b.r, e.r), EFX_Blend_HardMix1(b.g, e.g), EFX_Blend_HardMix1(b.b, e.b)); // Hard Mix
+    }
+    return result;
 }
 
 // Shared depth-range resolver used by the Framework depth diagnostic.
@@ -357,11 +358,15 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
     float nearBound = min(bandNear, bandFar);
     float farBound = max(bandNear, bandFar);
     float width = farBound - nearBound;
-    if (width <= EFX_EPSILON) return 0.0;
-    float t = min(max(transition, 1.0e-4), width * 0.5);
-    float nearMask = (nearBound <= 0.0) ? 1.0 : smoothstep(nearBound - t, nearBound + t, d);
-    float farMask = (farBound >= 1.0) ? 1.0 : 1.0 - smoothstep(farBound - t, farBound + t, d);
-    return nearMask * farMask;
+    float mask = 0.0;
+    if (width > EFX_EPSILON)
+    {
+        float t = min(max(transition, 1.0e-4), width * 0.5);
+        float nearMask = (nearBound <= 0.0) ? 1.0 : smoothstep(nearBound - t, nearBound + t, d);
+        float farMask = (farBound >= 1.0) ? 1.0 : 1.0 - smoothstep(farBound - t, farBound + t, d);
+        mask = nearMask * farMask;
+    }
+    return mask;
 }
 
 
@@ -417,23 +422,26 @@ float EFX_DepthBandMask(float d, float bandNear, float bandFar, float transition
 // it exists only to express the FP16 mantissa half-step for Auto.
 int EFX_Dither_ResolvedBitDepth(int setting)
 {
-    if (setting == 1) return 6;  // combo index 1: 6-bit
-    if (setting == 2) return 8;  // combo index 2: 8-bit
-    if (setting == 3) return 10; // combo index 3: 10-bit
-    if (setting == 4) return 16; // combo index 4: 16-bit
-    if (setting == 6 || setting == 8 || setting == 10 || setting == 16)
-        return setting;          // true depths accepted as-is (hand-edited presets)
+    int resolvedBits = 0;
+    if (setting == 1) resolvedBits = 6;
+    else if (setting == 2) resolvedBits = 8;
+    else if (setting == 3) resolvedBits = 10;
+    else if (setting == 4) resolvedBits = 16;
+    else if (setting == 6 || setting == 8 || setting == 10 || setting == 16)
+        resolvedBits = setting;
+    else
+    {
 #if BUFFER_COLOR_SPACE == EFX_CS_SCRGB
-    return 11; // scRGB FP16
+        resolvedBits = 11; // scRGB FP16
 #elif BUFFER_COLOR_SPACE == EFX_CS_HDR10_PQ || BUFFER_COLOR_SPACE == EFX_CS_HLG
-    return 10; // HDR10 PQ / HLG
+        resolvedBits = 10; // HDR10 PQ / HLG
 #else
-    // sRGB or unknown: runtime-reported bit depth. Clamp to a minimum of 6
-    // so EFX_Dither_LSB's 1/(exp2(bits)-1) can never hit 1/0 if a host
-    // mishap defines BUFFER_COLOR_BIT_DEPTH as 0 (the in-file fallback is
-    // 8, but a host override could set 0). 6 is the lowest in-contract depth.
-    return max((int)BUFFER_COLOR_BIT_DEPTH, 6);
+        // Auto uses the runtime-reported back-buffer bit depth, with a safe
+        // six-bit floor so EFX_Dither_LSB never receives a non-positive depth.
+        resolvedBits = max((int)BUFFER_COLOR_BIT_DEPTH, 6);
 #endif
+    }
+    return resolvedBits;
 }
 
 // One least-significant-bit step at the given bit depth, in output-color
@@ -555,14 +563,20 @@ void EFX_Deband_NeighborhoodWeights(float3 center, float2 uv, float2 pixelPos, i
 float3 EFX_Deband_Filter(float3 center, float2 uv, float2 pixelPos, int tier,
                          float radiusScale, float strength, float thresholdLSB, int resolvedBits)
 {
-    if (strength <= 0.0 || thresholdLSB <= 0.0) return center;
-    float3 acceptedSum;
-    float acceptedWeight;
-    int totalTaps;
-    EFX_Deband_NeighborhoodWeights(center, uv, pixelPos, tier, radiusScale, thresholdLSB, resolvedBits, acceptedSum, acceptedWeight, totalTaps);
-    if (acceptedWeight <= 0.0) return center;
-    float3 debanded = acceptedSum / acceptedWeight;
-    return lerp(center, debanded, saturate(strength * acceptedWeight / (float)totalTaps));
+    float3 result = center;
+    if (strength > 0.0 && thresholdLSB > 0.0)
+    {
+        float3 acceptedSum = 0.0.xxx;
+        float acceptedWeight = 0.0;
+        int totalTaps = 0;
+        EFX_Deband_NeighborhoodWeights(center, uv, pixelPos, tier, radiusScale, thresholdLSB, resolvedBits, acceptedSum, acceptedWeight, totalTaps);
+        if (acceptedWeight > 0.0)
+        {
+            float3 debanded = acceptedSum / acceptedWeight;
+            result = lerp(center, debanded, saturate(strength * acceptedWeight / max((float)totalTaps, 1.0)));
+        }
+    }
+    return result;
 }
 
 // The mode-level application point for the shared debanding filter, consumed
@@ -579,10 +593,12 @@ float3 EFX_Deband_Filter(float3 center, float2 uv, float2 pixelPos, int tier,
 float3 EFX_Deband_Apply(float3 color, float2 uv, float2 pixelPos, int mode,
                         int tier, float strength, float thresholdLSB, int resolvedBits)
 {
-    if (mode <= 0) return color;
-    color = EFX_Deband_Filter(color, uv, pixelPos, tier, 1.0, strength, thresholdLSB, resolvedBits);
-    if (mode >= 2)
-        color = EFX_Deband_Filter(color, uv, pixelPos, tier, 2.0, strength, thresholdLSB, resolvedBits);
+    if (mode > 0)
+    {
+        color = EFX_Deband_Filter(color, uv, pixelPos, tier, 1.0, strength, thresholdLSB, resolvedBits);
+        if (mode >= 2)
+            color = EFX_Deband_Filter(color, uv, pixelPos, tier, 2.0, strength, thresholdLSB, resolvedBits);
+    }
     return color;
 }
 
@@ -640,20 +656,15 @@ float EFX_Dither_Bayer8(float2 pixelPos)
 // sites already guard mode >= 1; this is the defensive default).
 float EFX_Dither_Pattern(float2 pixelPos, int mode)
 {
-    if (mode < 1)
-        return 0.5;
-    // The ordered path is entirely arithmetic and does not calculate texture
-    // coordinates or touch the shared blue-noise texture.
+    float pattern = 0.5;
     if (mode == 1)
-        return EFX_Dither_Bayer8(pixelPos);
-
-    // Blue Noise is a spatially fixed, pixel-centered 64x64 tile. Keeping its
-    // phase constant across frames avoids temporal noise/flicker while
-    // preserving the tile's high-pass-ranked spatial pattern. Point sampling
-    // and the sampler's WRAP mode make every screen pixel select one stable
-    // rank from the shared tile.
-    float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
-    return tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;
+        pattern = EFX_Dither_Bayer8(pixelPos);
+    else if (mode >= 2)
+    {
+        float2 tileUV = EFX_BlueNoiseTileUV(pixelPos);
+        pattern = tex2Dlod(EFX_BlueNoiseSampler, float4(tileUV, 0.0, 0.0)).r;
+    }
+    return pattern;
 }
 
 
@@ -677,35 +688,27 @@ float EFX_Dither_Pattern(float2 pixelPos, int mode)
 float4 EFX_CompositeMasked(float4 sourceColor, float4 rawColor, int blendMode, float opacity,
                            float region, float3 fringeDelta)
 {
-    // Early bypass: opacity 0 produces the untouched source regardless of the
-    // blend mode or region (the lerp at the tail would discard the work anyway).
-    if (opacity <= 0.0) return sourceColor;
-    float r = saturate(region);
-    // No contribution can reach the output when the resolved region is empty.
-    // Return the original value before evaluating artistic blend equations
-    // (some modes contain per-channel divisions and non-separable color math).
-    // For finite inputs, this has the same zero-contribution result as the
-    // prior lerp-based form. Returning sourceColor also preserves its bits
-    // exactly and avoids evaluating the artistic blend when r == 0.
-    if (r <= 0.0) return sourceColor;
-    float3 blended;
-    if (blendMode == 0)
+    float4 result = sourceColor;
+    if (opacity > 0.0)
     {
-        // "Normal" fades the raw layer by the region factor itself. The gate
-        // is applied exactly once, here, for every blend mode: effects pass
-        // their full raw layer plus the shared region factor (depth validity
-        // x Depth Range x effect presence) and never pre-fade their output.
-        blended = lerp(sourceColor.rgb, rawColor.rgb, r) + fringeDelta * r;
+        float r = saturate(region);
+        if (r > 0.0)
+        {
+            float3 blended = sourceColor.rgb;
+            if (blendMode == 0)
+            {
+                blended = lerp(sourceColor.rgb, rawColor.rgb, r) + fringeDelta * r;
+            }
+            else
+            {
+                blended = EFX_Blend(sourceColor.rgb, rawColor.rgb, blendMode);
+                blended = lerp(sourceColor.rgb, blended, r);
+                blended += fringeDelta * r;
+            }
+            result = float4(lerp(sourceColor.rgb, blended, saturate(opacity)), sourceColor.a);
+        }
     }
-    else
-    {
-        // Artistic modes activate ONLY inside the effect's affected region;
-        // outside it the blend degrades to the unmodified input.
-        blended = EFX_Blend(sourceColor.rgb, rawColor.rgb, blendMode);
-        blended = lerp(sourceColor.rgb, blended, r);
-        blended += fringeDelta * r;
-    }
-    return float4(lerp(sourceColor.rgb, blended, saturate(opacity)), sourceColor.a);
+    return result;
 }
 
 // The shared debug contract (EFX_DebugOutput) lives in EchelonFX_Kernel.fxh:
