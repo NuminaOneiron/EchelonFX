@@ -2630,7 +2630,7 @@ technique SequentialIfs { pass { VertexShader = PostProcessVS; PixelShader = PSS
 
     // Sequential branch groups must preserve feasible path combinations while
     // counting each reachable helper once per execution path.
-    const combinedDispatchUnit = \`float CombinedA() { return pow(2.0, 2.0); }
+    const combinedDispatchUnit = `float CombinedA() { return pow(2.0, 2.0); }
 float CombinedB() { return sin(2.0); }
 float4 PSCombined(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
@@ -2641,7 +2641,7 @@ float4 PSCombined(float4 p : SV_Position, float2 uv : TEXCOORD) : SV_Target
     return float4(value, 0.0, 0.0, 1.0);
 }
 technique CombinedDispatch { pass { VertexShader = PostProcessVS; PixelShader = PSCombined; } }
-\`;
+`;
     const combinedDispatch = analyzePerf({
       preprocessed: combinedDispatchUnit,
       module: parseModule(combinedDispatchUnit, 'combined-dispatch.fx'),
