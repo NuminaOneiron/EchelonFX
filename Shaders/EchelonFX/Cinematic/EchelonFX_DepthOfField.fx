@@ -1102,15 +1102,18 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         && EFX_DOF_Implementation != 0
         && EFX_DOF_ForegroundHoleFill > 0.0
         && EFX_DOF_NearBlur > 0.0;
-    // Field-strength early-out: preserve the original field gates unless the
-    // opt-in fill has a nonzero near-field radius to reconstruct.
-    if (!(debugMode >= 7 && debugMode <= 8)
-        && (nearLayer ? (EFX_DOF_NearBlur <= 0.0)
-                      : (EFX_DOF_FarBlur <= 0.0 && !holeFillRequested)))
-        return 0.0.xxxx;
-    float4 src = EFX_SampleColor(uv);
-    if (!depthState.usable)
-        return float4(src.rgb, 0.0);
+    float4 result = 0.0.xxxx;
+    // Keep the original zero-strength bypass before the source fetch.
+    const bool fieldDebugActive = debugMode >= 7 && debugMode <= 8;
+    const bool fieldActive = fieldDebugActive
+        || ! (nearLayer ? (EFX_DOF_NearBlur <= 0.0)
+                        : (EFX_DOF_FarBlur <= 0.0 && !holeFillRequested));
+    if (fieldActive)
+    {
+        float4 src = EFX_SampleColor(uv);
+        result = float4(src.rgb, 0.0);
+        if (depthState.usable)
+        {
 
     // Tile early-out (bit-identical): the CoC tile pass (EFX_DOF_CoCTilePS)
     // stores the exact unsigned center CoC of this very pixel grid position.
@@ -1120,8 +1123,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // would have produced, so the whole gather (and its per-tap depth
     // sampling) is skipped for free in every fully-in-focus region (menus,
     // in-focus regions and wide focal ranges).
-    if (tex2Dlod(EFX_DOF_CoCTileSampler, float4(uv, 0.0, 0.0)).r <= 0.0)
-        return float4(src.rgb, 0.0);
+    if (!(tex2Dlod(EFX_DOF_CoCTileSampler, float4(uv, 0.0, 0.0)).r <= 0.0))
+    {
 
     float centerDepth = EFX_SampleDepth(uv);
     // Depth-range band gate: under a named depth-range preset the composite
@@ -1139,8 +1142,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // half-res approximation the CoC tile and the per-tap depth-aware weights
     // already make.) The layer debug views 7-8 keep the kernel alive
     // regardless, exactly like the strength-zero exemption.
-    if (!(debugMode >= 7 && debugMode <= 8) && EFX_Kernel_DepthGateD(centerDepth, depthState, 1.0) <= 0.0)
-        return float4(src.rgb, 0.0);
+    if (fieldDebugActive || !(EFX_Kernel_DepthGateD(centerDepth, depthState, 1.0) <= 0.0))
+    {
 
     float focus = tex2Dlod(EFX_DOF_FocusSampler, float4(0.5, 0.5, 0.0, 0.0)).r;
     float signedCoC = centerDepth - focus;
@@ -1159,8 +1162,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // not run a background gather in the near/focus feather where it is unused.
     const bool fillOnly = holeFillRequested && depthAware
         && nearFillWeight >= 0.998 && layerGate <= 0.002;
-    if (layerGate <= 0.002 && !fillOnly)
-        return float4(src.rgb, 0.0);
+    if (!(layerGate <= 0.002 && !fillOnly))
+    {
 
     // All quality tiers sample the same blur radius; higher tiers increase
     // tap density rather than changing apparent defocus. The fill uses the
@@ -1182,8 +1185,8 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
     // ("0 closes the aperture entirely", "0 keeps the foreground sharp"), and
     // both half-resolution gathers ran for nothing. Returning the untouched
     // source with zero coverage makes the contract exact and skips the kernel.
-    if (radius <= 0.0)
-        return float4(src.rgb, 0.0);
+    if (!(radius <= 0.0))
+    {
     float coverage = depthAware ? 0.0 : centerCoC;
     float2 px = ReShade::PixelSize * max(radius, 0.5);
 
@@ -1300,7 +1303,14 @@ float4 EFX_DOF_FilterLayer(float2 uv, bool nearLayer, int quality, EFX_DepthStat
         EFX_DOF_Ladder(uv, px, quality, ctx, accum, weightSum);
         coverage = ctx.depthAware ? saturate(weightSum / EFX_DOF_LadderExpected(quality)) : centerCoC;
     }
-    return float4(accum / max(weightSum, EFX_EPSILON), saturate(coverage));
+    result = float4(accum / max(weightSum, EFX_EPSILON), saturate(coverage));
+    }
+    }
+    }
+    }
+    }
+    }
+    return result;
 }
 
 // Per-tile circle-of-confusion probe: stores the exact unsigned center CoC
