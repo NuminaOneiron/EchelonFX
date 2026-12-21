@@ -2968,6 +2968,14 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
         const float selectedIntensity = (lightIndex == 0) ? EFX_VL_Light1Intensity
                                        : (lightIndex == 1) ? EFX_VL_Light2Intensity
                                                            : EFX_VL_Light3Intensity;
+        const float selectedShaftIntensity = (lightIndex == 0) ? EFX_VL_Light1ShaftsIntensity
+                                              : (lightIndex == 1) ? EFX_VL_Light2ShaftsIntensity
+                                                                  : EFX_VL_Light3ShaftsIntensity;
+        const float selectedHighlights = (lightIndex == 0)
+            ? max(EFX_VL_Light1Highlights, EFX_VL_Light1HighlightBloom)
+            : (lightIndex == 1)
+                ? max(EFX_VL_Light2Highlights, EFX_VL_Light2HighlightBloom)
+                : max(EFX_VL_Light3Highlights, EFX_VL_Light3HighlightBloom);
         float3 evaluatedField = 0.0.xxx;
         float evaluatedPresence = 0.0;
         float evaluatedVisibility = 1.0;
@@ -3077,7 +3085,9 @@ void EFX_VL_CompositeBody(float4 pos, float2 uv, out float4 compositeOut, out fl
             light3Presence = evaluatedPresence;
             light3Glow = evaluatedGlow;
         }
-        if (!debugOcclusionSelected && selectedEnable && selectedIntensity > 0.0)
+        if (!debugOcclusionSelected && selectedEnable
+            && (selectedIntensity > 0.0 || selectedShaftIntensity > 0.0
+                || selectedHighlights > 0.0))
         {
             debugOcclusion = evaluatedVisibility;
             debugOcclusionSelected = true;
