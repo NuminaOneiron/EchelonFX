@@ -5409,9 +5409,13 @@ def validate(root: Path) -> dict[str, Any]:
             check(("!(weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT)" in rt_temporal_src)
                   or ("historyValid = weightSum >= EFX_RT_TEMPORAL_MIN_SUPPORT;" in rt_temporal_src),
                   "EchelonFX_RayTracingTemporal.fxh: the depth-rejected bilinear resample must enforce the weight-sum support floor (disocclusion rejection) in the NaN-rejecting negated-comparison form - `!(x >= min)`; the former `x < min` form is false for a NaN sum and let NaN history weights into the feedback path")
-            check("float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src and (("return clamp(payload, clampLo, clampHi);" in rt_temporal_src
-                   or ("result = clamp(payload, clampLo, clampHi);" in rt_temporal_src and "return result;" in rt_temporal_src))
-                   and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
+            check(
+                  "float3 EFX_RT_TemporalStoreClamp(float3 payload, float2 uv, sampler2D payloadPoint, int clampMode)" in rt_temporal_src
+                  and ("return clamp(payload, clampLo, clampHi);" in rt_temporal_src
+                       or ("result = clamp(payload, clampLo, clampHi);" in rt_temporal_src
+                           and "return result;" in rt_temporal_src))
+                  and "EFX_RT_TEMPORAL_CLAMP_OFFSETS[clampTap]" in rt_temporal_src
+                  and "EFX_RT_RGBtoYCoCg(payload)" in rt_temporal_src,
                   "EchelonFX_RayTracingTemporal.fxh: the same-depth ghost cure must be the shared store-time payload clamp (box modes through the constant offset table - no int div/mod on SM3; the estimate pass cannot sample its own render target, so the clamp legally lives in the StoreHistory passes; the int clampMode parameter selects the padded-range / variance-moments / YCoCg-variance boxes)")
             # Temporal refinement contract: the moments mode and the
             # feedback modulations live exactly once in the shared header.
