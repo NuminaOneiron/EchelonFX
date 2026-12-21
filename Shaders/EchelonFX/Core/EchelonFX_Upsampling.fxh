@@ -69,9 +69,6 @@ float EFX_Upsample_DepthWeight(float coarseDepth, float receiverDepth, float dep
 float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoint,
                              float2 coarseTexel, float depthThreshold)
 {
-    // Position inside the coarse texel grid, expressed on the half-texel
-    // lattice so floor lands on the lower coarse texel index and frac holds
-    // the bilinear footprint.
     float2 texelUV = uv / max(coarseTexel, EFX_EPSILON.xx) - 0.5;
     float2 lower = floor(texelUV);
     float2 fracPart = frac(texelUV);
@@ -93,19 +90,21 @@ float3 EFX_BilateralUpsample(float2 uv, float receiverDepth, sampler2D coarsePoi
                  EFX_Upsample_DepthWeight(EFX_SampleDepth(uv01), receiverDepth, depthThreshold),
                  EFX_Upsample_DepthWeight(EFX_SampleDepth(uv11), receiverDepth, depthThreshold));
     float weightSum = dot(weights, 1.0);
+    // Start with the original first-tap fallback, preserving deterministic
+    // tie-breaking when the four depth-compatible weights are equal.
+    float3 result = c00.rgb;
     if (weightSum >= 1.0e-4)
-        return (c00.rgb * weights.x + c10.rgb * weights.y
-              + c01.rgb * weights.z + c11.rgb * weights.w) / weightSum;
-    // Disocclusion fallback: the strongest tap wins (never a zero payload).
-    // The >= chain is a deterministic argmax: ties resolve toward the
-    // earlier tap, so the selection is order-stable across drivers.
-    if (weights.y >= weights.x && weights.y >= weights.z && weights.y >= weights.w)
-        return c10.rgb;
-    if (weights.z >= weights.x && weights.z >= weights.y && weights.z >= weights.w)
-        return c01.rgb;
-    if (weights.w >= weights.x && weights.w >= weights.y && weights.w >= weights.z)
-        return c11.rgb;
-    return c00.rgb;
+    {
+        result = (c00.rgb * weights.x + c10.rgb * weights.y
+                + c01.rgb * weights.z + c11.rgb * weights.w) / weightSum;
+    }
+    else if (weights.y >= weights.x && weights.y >= weights.z && weights.y >= weights.w)
+        result = c10.rgb;
+    else if (weights.z >= weights.x && weights.z >= weights.y && weights.z >= weights.w)
+        result = c01.rgb;
+    else if (weights.w >= weights.x && weights.w >= weights.y && weights.w >= weights.z)
+        result = c11.rgb;
+    return result;
 }
 
 // RGBA reconstruction for reduced-resolution estimators that carry both a
@@ -151,15 +150,10 @@ float4 EFX_BilateralUpsampleRGBA(float2 uv, float receiverDepth,
                     / (depthScale * relativeThreshold));
 
     float weightSum = weights.x + weights.y + weights.z + weights.w;
+    float4 result = float4(0.0, 0.0, 0.0, -1.0);
     if (weightSum >= 1.0e-4)
-        return (c00 * weights.x + c10 * weights.y
-              + c01 * weights.z + c11 * weights.w) / weightSum;
-
-    // No compatible support means a disocclusion or a coarse footprint
-    // that straddles unrelated surfaces. A negative alpha is an internal
-    // sentinel consumed by the effect wrapper, which reevaluates this receiver
-    // with its original full-resolution estimator instead of leaking an
-    // unrelated foreground/background sample.
-    return float4(0.0, 0.0, 0.0, -1.0);
+        result = (c00 * weights.x + c10 * weights.y
+                + c01 * weights.z + c11 * weights.w) / weightSum;
+    return result;
 }
 
