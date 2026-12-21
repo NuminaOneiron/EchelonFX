@@ -399,20 +399,25 @@ def _audit_virtual_light_shafts(source: str, relative_path: str) -> list[str]:
 
         gate = (
             f"EFX_VL_Light{slot}Enable && "
-            f"EFX_VL_Light{slot}Intensity > 0.0 && "
             f"EFX_VL_Light{slot}ShaftsIntensity > 0.0"
         )
-        if gate not in source:
-            issues.append(f"{relative_path}: coarse shaft gate for light {slot} must require parent enable, light intensity and Shaft Intensity")
+        coarse_body = re.sub(
+            r"\s+", " ", _function_body(source, "EFX_VL_CoarseShaftsAllowed")
+        )
+        if gate not in coarse_body:
+            issues.append(f"{relative_path}: coarse shaft gate for light {slot} must require parent enable and Shaft Intensity")
+        if f"EFX_VL_Light{slot}Intensity > 0.0" in coarse_body:
+            issues.append(f"{relative_path}: coarse shaft gate for light {slot} must not depend on main Intensity")
 
     shaft_source = re.sub(r"\s+", " ", _strip_comments(source))
     if re.search(
-        r"if\s*\(\s*!enable\s*\|\|\s*intensity\s*<=\s*0\.0\s*"
-        r"\|\|\s*shaftsIntensity\s*<=\s*0\.0\s*\)\s*"
+        r"if\s*\(\s*!enable\s*\|\|\s*shaftsIntensity\s*<=\s*0\.0\s*\)\s*"
         r"return\s+0\.0\.xxx\s*;",
         shaft_source,
     ) is None:
-        issues.append(f"{relative_path}: shaft source gathering must early-out when Shaft Intensity is zero")
+        issues.append(f"{relative_path}: shaft source gathering must early-out when disabled or Shaft Intensity is zero")
+    if "basePosition, 1.0" not in shaft_source:
+        issues.append(f"{relative_path}: shaft animation must use normalized amplitude independent of main Intensity")
     if "const bool shaftsActive = shaftsIntensity > 0.0;" not in source:
         issues.append(f"{relative_path}: Shaft Intensity must be the sole per-light shaft activation condition")
     if re.search(r"\bshaftsEnable\b", source):
@@ -471,15 +476,18 @@ def _self_test() -> int:
         uniform float EFX_VL_Light2ShaftsIntensity < ui_min = 0.0; > = 0.0;
         uniform float EFX_VL_Light3ShaftsIntensity < ui_min = 0.0; > = 0.0;
         bool EFX_VL_Light1Enable = true, EFX_VL_Light2Enable = true, EFX_VL_Light3Enable = true;
-        float EFX_VL_Light1Intensity = 1.0, EFX_VL_Light2Intensity = 1.0, EFX_VL_Light3Intensity = 1.0;
+        float EFX_VL_Light1Intensity = 0.0, EFX_VL_Light2Intensity = 0.0, EFX_VL_Light3Intensity = 0.0;
+        float3 basePosition = 0.0.xxx;
         bool EFX_VL_CoarseShaftsAllowed() {
-            return (EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0)
-                || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0)
-                || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0);
+            return (EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0)
+                || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0)
+                || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0);
         }
-        float3 EFX_VL_SampleShaftSourceForLight(bool enable, float intensity, float shaftsIntensity) {
-            if (!enable || intensity <= 0.0 || shaftsIntensity <= 0.0)
+        void EFX_VL_AnimateLight(float3 position, float intensity) {}
+        float3 EFX_VL_SampleShaftSourceForLight(bool enable, float shaftsIntensity) {
+            if (!enable || shaftsIntensity <= 0.0)
                 return 0.0.xxx;
+            EFX_VL_AnimateLight(basePosition, 1.0);
             return 1.0.xxx;
         }
         void EFX_VL_EvaluateLight(float shaftsIntensity) {
@@ -489,6 +497,16 @@ def _self_test() -> int:
     shaft_issues = _audit_virtual_light_shafts(shaft_sample, "VirtualLightsSelfTest.fx")
     if shaft_issues:
         print(f"self-test failed: line-wrapped Shaft Intensity gate: {shaft_issues}", file=sys.stderr)
+        return 1
+
+    coupled_shaft_sample = shaft_sample.replace(
+        "EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0",
+        "EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0",
+        1,
+    )
+    if not any("must not depend on main Intensity" in issue
+               for issue in _audit_virtual_light_shafts(coupled_shaft_sample, "VirtualLightsSelfTest.fx")):
+        print("self-test failed: main Intensity coupling regression was not detected", file=sys.stderr)
         return 1
     separate_toggle = shaft_sample + '\nuniform bool EFX_VL_Light1ShaftsEnable < ui_label = "Enable Light Shafts"; > = false;'
     if not any("separate per-light shaft-enable toggle" in issue
