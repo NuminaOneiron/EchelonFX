@@ -199,9 +199,13 @@ float EFX_RT_JitterEx(float2 pixelPos, bool temporal, int pattern)
     float phaseBase = (pattern == 1)
         ? tex2Dlod(EFX_BlueNoiseSampler, float4(EFX_BlueNoiseTileUV(pixelPos), 0.0, 0.0)).r
         : EFX_RT_IGN(pixelPos);
-    if (!temporal) return phaseBase;
-    float phase = EFX_RT_FrameIndex - 256.0 * floor(EFX_RT_FrameIndex / 256.0);
-    return frac(phaseBase + EFX_RT_GOLDEN_RATIO * phase);
+    float result = phaseBase;
+    if (temporal)
+    {
+        float phase = EFX_RT_FrameIndex - 256.0 * floor(EFX_RT_FrameIndex / 256.0);
+        result = frac(phaseBase + EFX_RT_GOLDEN_RATIO * phase);
+    }
+    return result;
 }
 
 // Resolve the public lighting-family selector:
