@@ -2316,7 +2316,8 @@ def validate(root: Path) -> dict[str, Any]:
     check("float2 gtaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);" in ao_source
           and "float2 noise2G = gtaoNoise;" in gtao_body
           and "EFX_RT_IGN(pixelPos)" not in gtao_body
-          and ao_source.count("gtaoNoise, tanVG, tanHG, posCG, vsNormal") == 3,
+          and ao_source.count("float2 gtaoNoise = EFX_RT_SampleXi(EFX_RT_IGN(pos.xy), 0);") == 1
+          and ao_source.count("gtaoNoise, tanVG, tanHG, aoSpatialPosCG, vsNormal") == 3,
           "AO Multi-Layer GTAO must compute its deterministic per-pixel noise once and reuse it for both radius layers")
     check("texture2D EFX_AO_Temporal < pooled = true; >" in ao_source
           and "texture2D EFX_AO_SmoothedNormals < pooled = true; >" in ao_source,
@@ -2994,14 +2995,18 @@ def validate(root: Path) -> dict[str, Any]:
     vl_spatial_pos = virtual_lights_source.find('#include "../Core/EchelonFX_RayTracingSpatial.fxh"')
     check(vl_base_pos >= 0 and vl_spatial_pos > vl_base_pos,
           "Virtual Lights must import the spatial helper module after the base ray-tracing reconstruction contract")
-    non_spatial_consumer_sources = [
-        (group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8"),
-        (group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8"),
-        (group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8"),
+    spatial_module_include = '#include "../Core/EchelonFX_RayTracingSpatial.fxh"'
+    spatial_consumer_sources = [
+        ((group / "Lighting" / "EchelonFX_AmbientOcclusion.fx").read_text(encoding="utf-8"),
+         "EFX_Spatial_CameraMovementUV("),
+        ((group / "Lighting" / "EchelonFX_GlobalIllumination.fx").read_text(encoding="utf-8"),
+         "EFX_Spatial_CameraMovementUV("),
+        ((group / "Lighting" / "EchelonFX_Reflections.fx").read_text(encoding="utf-8"),
+         "EFX_Spatial_CameraMovementUV("),
     ]
-    check(all('#include "../Core/EchelonFX_RayTracingSpatial.fxh"' not in source
-              for source in non_spatial_consumer_sources),
-          "Ambient Occlusion, Global Illumination, and Reflections must not import the unused positioning-space module")
+    check(all(spatial_module_include in source and helper in source
+              for source, helper in spatial_consumer_sources),
+          "AO, GI, and Reflections must import the spatial helper they use for camera-response positioning")
     # AO- and GI-only helper APIs are isolated from the all-consumer base.
     ao_helpers = (
         "float EFX_RT_HiZSample(float2 uv, int mip)",
@@ -5518,7 +5523,7 @@ def validate(root: Path) -> dict[str, Any]:
                 and "return baseUV + anchorOffset;" in light_anchor_body
                 and "space, animPos, anchorOffset, tanV, tanH, pixelDepth" in evaluator_body
                 and "const int space = clamp(" in shaft_source_body
-                and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in shaft_source_body
+                and "const float2 anchorOffset = (lightIndex == 0 ? anchor1 : lightIndex == 1 ? anchor2 : anchor3);" in " ".join(shaft_source_body.split())
                 and "space, animatedPosition, anchorOffset, tanV, tanH, receiverDepth" in shaft_source_body,
                 f"{eid}: all four positioning spaces must consume the per-light cursor/flow offset, with invalid selectors falling back to View Space",
             )
