@@ -360,28 +360,33 @@ def gi_openness_probe_contract_issues(source: str) -> list[str]:
     return [fragment for fragment in required if fragment not in code]
 
 
-def regional_motion_fetch_contract_issues(source: str, function_name: str,
-                                               region_marker: str, fetch_guard: str,
-                                               motion_name: str) -> list[str]:
-    """Require temporal motion to be fetched only after a live effect region."""
+def regional_motion_fetch_contract_issues(
+    source: str, function_name: str, region_marker: str, fetch_guard: str,
+    motion_name: str, availability_name: str, temporal_availability_name: str,
+    temporal_copy_contract: str | None = None,
+) -> list[str]:
+    """Require shared motion sampling after the live region and before reuse."""
     body = shader_function_body(source, function_name)
     code = " ".join(body.split())
-    required = (region_marker, fetch_guard, f"{motion_name} = EFX_Motion_Sample(uv);")
+    sample = f"{motion_name} = EFX_Motion_Sample(uv);"
+    available = f"{availability_name} = true;"
+    temporal_guard = f"if ({temporal_availability_name})"
+    required = (region_marker, fetch_guard, sample, available, temporal_guard)
     issues = [fragment for fragment in required if fragment not in code]
+
     region_pos = code.find(region_marker)
     guard_pos = code.find(fetch_guard)
-    sample_pos = code.find(f"{motion_name} = EFX_Motion_Sample(uv);")
-    if not (0 <= region_pos < guard_pos < sample_pos):
-        issues.append("depth/contribution region and live-region motion guard must precede the motion sample")
+    sample_pos = code.find(sample)
+    available_pos = code.find(available)
+    if not (0 <= region_pos < guard_pos < sample_pos < available_pos):
+        issues.append("depth/contribution region and live-region motion guard must precede the motion sample and availability flag")
     if code.count("EFX_Motion_Sample(uv)") != 1:
         issues.append("motion sample must remain a single shared fetch")
     if code.count("EFX_Motion_Published(") != 1:
-        issues.append("motion publication must be queried once and reused by FAST/temporal consumers")
-    availability_guard = f"if ({motion_name.replace('TemporalMotion', 'TemporalMotionAvailable')})"
-    if availability_guard not in code:
-        issues.append("temporal resolve must reuse the region-gated motion availability flag")
+        issues.append("motion publication must be queried once and reused by spatial/temporal consumers")
+    if temporal_copy_contract and temporal_copy_contract not in code:
+        issues.append("spatial motion must be copied to temporal state only when temporal flow is needed")
     return issues
-
 
 def hybrid_anchor_contract_issues(source: str) -> list[str]:
     """Validate all four anchor modes and the unified response-zero fast path."""
@@ -1187,8 +1192,8 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_AO_EstimateCore",
                 "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));",
-                "if (aoActive && region > 0.0 && rtEnableResolved",
-                "aoTemporalMotion",
+                "if (aoActive && region > 0.0 && EFX_AO_CameraResponse > 0.0 && (aoSpatialFlowNeeded || aoTemporalFlowNeeded) && EFX_Motion_Published(EFX_AO_FrameCount))",
+                "aoTemporalMotion", "aoTemporalMotionAvailable", "aoTemporalMotionAvailable",
             )
             check(not motion_scope_issues,
                   f"{effect_id}: motion-vector fetch must be lazy and region-scoped: {motion_scope_issues[:6]!r}")
@@ -1196,8 +1201,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_SSGI_EstimateCore",
                 "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);",
-                "if (giActive && rtEnableResolved",
-                "giTemporalMotion",
+                "if (giActive && EFX_SSGI_CameraResponse > 0.0 && (giSpatialFlowNeeded || giTemporalFlowNeeded) && EFX_Motion_Published(EFX_SSGI_FrameCount))",
+                "giCameraMotion", "giCameraMotionAvailable", "giTemporalMotionAvailable",
+                "if (giTemporalFlowNeeded) { giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true; }",
             )
             check(not motion_scope_issues,
                   f"{effect_id}: motion-vector fetch must be lazy and region-scoped: {motion_scope_issues[:6]!r}")
@@ -2471,62 +2477,84 @@ def self_test() -> int:
         void EFX_AO_EstimateCore() {
             float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);
             const bool aoActive = true;
-            if (aoActive && region > 0.0 && rtEnableResolved
-                && cameraResponse > 0.0
-                && historyWeight > 0.0 && EFX_Motion_Published(frameCount)) {
+            const bool aoSpatialFlowNeeded = positionSpace != 0;
+            const bool aoTemporalFlowNeeded = rtEnableResolved && historyWeight > 0.0;
+            if (aoActive && region > 0.0 && cameraResponse > 0.0
+                && (aoSpatialFlowNeeded || aoTemporalFlowNeeded)
+                && EFX_Motion_Published(frameCount)) {
                 aoTemporalMotion = EFX_Motion_Sample(uv);
+                aoTemporalMotionAvailable = true;
             }
             if (aoTemporalMotionAvailable) {
                 EFX_RT_TemporalHistory(uv, depth, aoTemporalMotion);
             }
         }
     '''
+    ao_region = "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);"
+    ao_guard = "if (aoActive && region > 0.0 && cameraResponse > 0.0 && (aoSpatialFlowNeeded || aoTemporalFlowNeeded) && EFX_Motion_Published(frameCount))"
     expect(not regional_motion_fetch_contract_issues(
-        ao_motion_scope_sample, "EFX_AO_EstimateCore",
-        "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
-        "if (aoActive && region > 0.0 && rtEnableResolved",
-        "aoTemporalMotion"),
-        "AO samples motion only after the active depth/contribution region is known")
+        ao_motion_scope_sample, "EFX_AO_EstimateCore", ao_region, ao_guard,
+        "aoTemporalMotion", "aoTemporalMotionAvailable", "aoTemporalMotionAvailable"),
+        "AO shares one region-gated motion fetch between spatial placement and temporal history")
     broken_ao_motion_scope = ao_motion_scope_sample.replace(
-        "if (aoActive && region > 0.0 && rtEnableResolved",
-        "if (rtEnableResolved",
-    )
+        "if (aoActive && region > 0.0", "if (aoActive", 1)
     expect(bool(regional_motion_fetch_contract_issues(
-        broken_ao_motion_scope, "EFX_AO_EstimateCore",
-        "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence);",
-        "if (aoActive && region > 0.0 && rtEnableResolved",
-        "aoTemporalMotion")),
-        "AO motion-scope audit catches an ungated fetch")
+        broken_ao_motion_scope, "EFX_AO_EstimateCore", ao_region, ao_guard,
+        "aoTemporalMotion", "aoTemporalMotionAvailable", "aoTemporalMotionAvailable")),
+        "AO motion-scope audit catches a fetch without the active-region condition")
+    broken_ao_spatial_flow = ao_motion_scope_sample.replace(
+        "&& (aoSpatialFlowNeeded || aoTemporalFlowNeeded)",
+        "&& aoTemporalFlowNeeded", 1)
+    expect(bool(regional_motion_fetch_contract_issues(
+        broken_ao_spatial_flow, "EFX_AO_EstimateCore", ao_region, ao_guard,
+        "aoTemporalMotion", "aoTemporalMotionAvailable", "aoTemporalMotionAvailable")),
+        "AO motion-scope audit catches loss of the spatial-flow consumer")
 
     gi_motion_scope_sample = r'''
         float4 EFX_SSGI_EstimateCore() {
             const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);
             const bool giActive = region > 0.0;
-            if (giActive && rtEnableResolved && EFX_SSGI_HistoryWeight > 0.0
+            const bool giSpatialFlowNeeded = positionSpace != 0;
+            const bool giTemporalFlowNeeded = rtEnableResolved && historyWeight > 0.0;
+            if (giActive && cameraResponse > 0.0
+                && (giSpatialFlowNeeded || giTemporalFlowNeeded)
                 && EFX_Motion_Published(frameCount)) {
-                giTemporalMotion = EFX_Motion_Sample(uv);
+                giCameraMotion = EFX_Motion_Sample(uv);
+                giCameraMotionAvailable = true;
+                if (giTemporalFlowNeeded) {
+                    giTemporalMotion = giCameraMotion;
+                    giTemporalMotionAvailable = true;
+                }
             }
             if (giTemporalMotionAvailable) {
                 EFX_RT_TemporalHistory(uv, depth, giTemporalMotion);
             }
         }
     '''
+    gi_region = "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);"
+    gi_guard = "if (giActive && cameraResponse > 0.0 && (giSpatialFlowNeeded || giTemporalFlowNeeded) && EFX_Motion_Published(frameCount))"
+    gi_temporal_copy = "if (giTemporalFlowNeeded) { giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true; }"
     expect(not regional_motion_fetch_contract_issues(
-        gi_motion_scope_sample, "EFX_SSGI_EstimateCore",
-        "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
-        "if (giActive && rtEnableResolved",
-        "giTemporalMotion"),
-        "GI samples motion only after the active depth/contribution region is known")
+        gi_motion_scope_sample, "EFX_SSGI_EstimateCore", gi_region, gi_guard,
+        "giCameraMotion", "giCameraMotionAvailable", "giTemporalMotionAvailable",
+        gi_temporal_copy),
+        "GI shares one region-gated motion fetch while preserving separate spatial and temporal availability")
     broken_gi_motion_scope = gi_motion_scope_sample.replace(
-        "if (giActive && rtEnableResolved",
-        "if (rtEnableResolved",
-    )
+        "if (giActive && cameraResponse > 0.0",
+        "if (cameraResponse > 0.0", 1)
     expect(bool(regional_motion_fetch_contract_issues(
-        broken_gi_motion_scope, "EFX_SSGI_EstimateCore",
-        "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, activity);",
-        "if (giActive && rtEnableResolved",
-        "giTemporalMotion")),
-        "GI motion-scope audit catches an ungated fetch")
+        broken_gi_motion_scope, "EFX_SSGI_EstimateCore", gi_region, gi_guard,
+        "giCameraMotion", "giCameraMotionAvailable", "giTemporalMotionAvailable",
+        gi_temporal_copy)),
+        "GI motion-scope audit catches a fetch without the active-region condition")
+    broken_gi_temporal_copy = gi_motion_scope_sample.replace(
+        "if (giTemporalFlowNeeded) { giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true; }",
+        "giTemporalMotion = giCameraMotion; giTemporalMotionAvailable = true;", 1)
+    expect(bool(regional_motion_fetch_contract_issues(
+        broken_gi_temporal_copy, "EFX_SSGI_EstimateCore", gi_region, gi_guard,
+        "giCameraMotion", "giCameraMotionAvailable", "giTemporalMotionAvailable",
+        gi_temporal_copy)),
+        "GI motion-scope audit catches temporal reuse without its demand gate")
 
     hybrid_anchor_sample = r'''
         float4 EFX_VL_AnchorPS() {
