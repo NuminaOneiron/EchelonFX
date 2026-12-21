@@ -418,8 +418,10 @@ def virtual_light_camera_offset_contract_issues(source: str) -> list[str]:
 
     checks = (
         ("anchor selector safely clamps to View Space", "space = clamp(space, 0, 3);" in anchor),
-        ("zero intensity/response bypasses the anchor work",
-         "if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0)" in anchor),
+        ("inactive main/shaft/highlight systems or zero camera response bypass anchor work",
+         "const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0" in anchor
+         and "|| highlights > 0.0 || highlightBloom > 0.0;" in anchor
+         and "if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0)" in anchor),
         ("View Space consumes cursor-plane projection",
          "if (space == 0)" in anchor
          and "anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH" in anchor),
@@ -3186,9 +3188,13 @@ def self_test() -> int:
 
     virtual_light_camera_offset_sample = r'''
         float4 EFX_VL_AnchorPS() {
-            int space = 0; float response = 1.0; bool enabled = true; float intensity = 1.0;
+            int space = 0; float response = 1.0; bool enabled = true;
+            float intensity = 0.0; float shaftsIntensity = 1.0;
+            float highlights = 0.0; float highlightBloom = 0.0;
             space = clamp(space, 0, 3);
-            if (!EFX_VL_Enable || !enabled || intensity <= 0.0 || response <= 0.0) return 0.0.xxxx;
+            const bool lightContributionActive = intensity > 0.0 || shaftsIntensity > 0.0
+                || highlights > 0.0 || highlightBloom > 0.0;
+            if (!EFX_VL_Enable || !enabled || !lightContributionActive || response <= 0.0) return 0.0.xxxx;
             const float3 mouseOffsetPerDepth = EFX_Spatial_HybridMouseOffsetPerDepthRefined(tanV, tanH, response);
             if (space == 0) acc = EFX_Spatial_IntegrateHybridAnchor(old, 0.0.xx, false, response, anchorUV, anchorDepth, mouseOffsetPerDepth, tanV, tanH);
             else if (space == 1) acc = EFX_Spatial_IntegrateMotionAnchor(old, motion.rg * motionWeight, motionTrusted, response);
@@ -3209,9 +3215,9 @@ def self_test() -> int:
         }
         float4 EFX_VL_CompositeBody() {
             const bool anyCameraOffset = EFX_VL_Enable
-                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+                && ((EFX_VL_Light1Enable && (EFX_VL_Light1Intensity > 0.0 || EFX_VL_Light1ShaftsIntensity > 0.0 || EFX_VL_Light1Highlights > 0.0 || EFX_VL_Light1HighlightBloom > 0.0) && EFX_VL_Light1CameraResponse > 0.0)
+                 || (EFX_VL_Light2Enable && (EFX_VL_Light2Intensity > 0.0 || EFX_VL_Light2ShaftsIntensity > 0.0 || EFX_VL_Light2Highlights > 0.0 || EFX_VL_Light2HighlightBloom > 0.0) && EFX_VL_Light2CameraResponse > 0.0)
+                 || (EFX_VL_Light3Enable && (EFX_VL_Light3Intensity > 0.0 || EFX_VL_Light3ShaftsIntensity > 0.0 || EFX_VL_Light3Highlights > 0.0 || EFX_VL_Light3HighlightBloom > 0.0) && EFX_VL_Light3CameraResponse > 0.0));
             float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
             if (anyCameraOffset) {
                 anchor1 = tex2Dlod(EFX_VL_AnchorSampler, uv1).xy;
@@ -3221,9 +3227,9 @@ def self_test() -> int:
         }
         float4 EFX_VL_ShaftEstimatePS() {
             const bool anyShaftCameraOffset = EFX_VL_Enable
-                && ((EFX_VL_Light1Enable && EFX_VL_Light1Intensity > 0.0 && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
-                 || (EFX_VL_Light2Enable && EFX_VL_Light2Intensity > 0.0 && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
-                 || (EFX_VL_Light3Enable && EFX_VL_Light3Intensity > 0.0 && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
+                && ((EFX_VL_Light1Enable && EFX_VL_Light1ShaftsIntensity > 0.0 && EFX_VL_Light1CameraResponse > 0.0)
+                 || (EFX_VL_Light2Enable && EFX_VL_Light2ShaftsIntensity > 0.0 && EFX_VL_Light2CameraResponse > 0.0)
+                 || (EFX_VL_Light3Enable && EFX_VL_Light3ShaftsIntensity > 0.0 && EFX_VL_Light3CameraResponse > 0.0));
             float2 anchor1 = 0.0.xx, anchor2 = 0.0.xx, anchor3 = 0.0.xx;
             if (anyShaftCameraOffset) {
                 anchor1 = tex2Dlod(EFX_VL_AnchorSampler, uv1).xy;
