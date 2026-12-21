@@ -537,7 +537,7 @@ float EFX_Kernel_DepthGate(float2 uv, EFX_DepthState state, float presence)
     // Full Screen with a zero baseline skips the depth fetch (standard whole-
     // depth behavior). A positive baseline promotes Full Screen to a depth-
     // fetch on [baseline, 1] so UI below the threshold is excluded.
-    if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
+    if (p > 0.0 && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
     {
         float2 range = EFX_DepthLayerRange(state.layer, state.nearBound, state.farBound);
         range.x = min(max(range.x, state.baseline), range.y);
@@ -559,7 +559,7 @@ float EFX_Kernel_DepthGateD(float d, EFX_DepthState state, float presence)
 {
     float p = saturate(presence);
     float result = p;
-    if (state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
+    if (p > 0.0 && state.usable && !(state.baseline <= 0.0 && state.layer <= 0))
     {
         // Keep this path aligned with EFX_Kernel_DepthGate while consuming
         // the caller's depth sample instead of fetching it again.
