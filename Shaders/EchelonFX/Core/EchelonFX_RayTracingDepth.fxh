@@ -50,7 +50,7 @@ float EFX_RT_ShellBlocker(float testedDepth, float sampledDepth, float thickness
 {
     const float toward = testedDepth - sampledDepth;
     float blocker = 0.0;
-    if (toward > EFX_EPSILON && thickness > EFX_EPSILON && toward < thickness)
+    if (!(toward <= EFX_EPSILON || thickness <= EFX_EPSILON || toward >= thickness))
         blocker = saturate(toward / max(thickness, EFX_EPSILON));
     return blocker;
 }
