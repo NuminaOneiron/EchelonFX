@@ -225,12 +225,15 @@ float EFX_ATR_Weight(float centerLuma, float neighborLuma, float centerDepth, fl
 float EFX_ATR_NormalWeight(float centerDepth, float2 depthGrad,
                            float2 neighborOffset, float neighborDepth, bool depthValid)
 {
-    if (!depthValid || !EFX_ATR_NormalAware || EFX_ATR_NormalSigma <= 0.0)
-        return 1.0;
-    // Expected depth at the neighbor's offset if the surface were planar.
-    float expectedDepth = centerDepth + dot(depthGrad, neighborOffset);
-    float disagreement = abs(neighborDepth - expectedDepth);
-    return rcp(1.0 + disagreement * EFX_ATR_NormalSigma);
+    float result = 1.0;
+    if (depthValid && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0)
+    {
+        // Expected depth at the neighbor's offset if the surface were planar.
+        const float expectedDepth = centerDepth + dot(depthGrad, neighborOffset);
+        const float disagreement = abs(neighborDepth - expectedDepth);
+        result = rcp(1.0 + disagreement * EFX_ATR_NormalSigma);
+    }
+    return result;
 }
 
 float EFX_ATR_BaseDilation() { return (EFX_ATR_Implementation == 1) ? 0.75 : ((EFX_ATR_Implementation == 2) ? 2.0 : 1.0); }
