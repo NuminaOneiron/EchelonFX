@@ -2597,23 +2597,35 @@ void EFX_SSR_RTFPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // configurations write the far-plane sentinel, never stale pooled contents.
 bool EFX_SSR_HiZBuildActive()
 {
-    if (EFX_SSR_Implementation != 5) return false;
-    if (EFX_SSR_Strength > 0.0 && EFX_SSR_Intensity > 0.0) return true;
-    float4 fw0 = EFX_Kernel_Texel(0);
-    float4 fw2 = EFX_Kernel_Texel(2);
-    bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
-    return EFX_Kernel_Debug(EFX_SSR_Debug, fwActive, (int)fw2.a) == 6;
+    bool active = false;
+    if (EFX_SSR_Implementation == 5)
+    {
+        if (EFX_SSR_Strength > 0.0 && EFX_SSR_Intensity > 0.0)
+            active = true;
+        else
+        {
+            float4 fw0 = EFX_Kernel_Texel(0);
+            float4 fw2 = EFX_Kernel_Texel(2);
+            bool fwActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSR_FrameCount);
+            active = EFX_Kernel_Debug(EFX_SSR_Debug, fwActive, (int)fw2.a) == 6;
+        }
+    }
+    return active;
 }
 float EFX_SSR_ReduceHiZ(float2 uv, sampler2D previousMip, int previousLevel)
 {
-    if (!EFX_SSR_HiZBuildActive()) return 1.0;
-    float2 previousTexel = ReShade::PixelSize * pow(2.0, (float)previousLevel);
-    float2 offset = previousTexel * 0.25;
-    float d0 = tex2Dlod(previousMip, float4(uv + float2(-offset.x, -offset.y), 0.0, 0.0)).r;
-    float d1 = tex2Dlod(previousMip, float4(uv + float2( offset.x, -offset.y), 0.0, 0.0)).r;
-    float d2 = tex2Dlod(previousMip, float4(uv + float2(-offset.x,  offset.y), 0.0, 0.0)).r;
-    float d3 = tex2Dlod(previousMip, float4(uv + float2( offset.x,  offset.y), 0.0, 0.0)).r;
-    return min(min(d0, d1), min(d2, d3));
+    float result = 1.0;
+    if (EFX_SSR_HiZBuildActive())
+    {
+        float2 previousTexel = ReShade::PixelSize * pow(2.0, (float)previousLevel);
+        float2 offset = previousTexel * 0.25;
+        float d0 = tex2Dlod(previousMip, float4(uv + float2(-offset.x, -offset.y), 0.0, 0.0)).r;
+        float d1 = tex2Dlod(previousMip, float4(uv + float2( offset.x, -offset.y), 0.0, 0.0)).r;
+        float d2 = tex2Dlod(previousMip, float4(uv + float2(-offset.x,  offset.y), 0.0, 0.0)).r;
+        float d3 = tex2Dlod(previousMip, float4(uv + float2( offset.x,  offset.y), 0.0, 0.0)).r;
+        result = min(min(d0, d1), min(d2, d3));
+    }
+    return result;
 }
 float EFX_SSR_ReduceHiZMip1PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip0Point, 0); }
 float EFX_SSR_ReduceHiZMip2PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target { return EFX_SSR_ReduceHiZ(uv, EFX_SSR_HiZMip1Point, 1); }
@@ -3237,6 +3249,12 @@ float4 EFX_SSR_ReconstructReducedTracePayload(
     sampler2D coarsePayload, sampler2D coarseMetadata, sampler2D coarseGuide,
     float2 dimensions, out float4 hitMeta, out float support)
 {
+    // Initialize the no-support outputs before reading the four coarse taps.
+    // A successful receiver below overwrites both sentinels together.
+    hitMeta = float4(2.0, 2.0, -1.0, -1.0);
+    support = 0.0;
+    float4 result = 0.0.xxxx;
+
     const float2 p = clamp(uv * dimensions - 0.5, 0.0.xx, dimensions - 1.0);
     const float2 p0 = floor(p);
     const float2 p1 = min(p0 + 1.0, dimensions - 1.0);
@@ -3290,34 +3308,31 @@ float4 EFX_SSR_ReconstructReducedTracePayload(
     const float4 weights = baseWeight * coverage;
     const float coveredSum = dot(weights, 1.0.xxxx);
 
-    if (baseSum <= 1.0e-4)
+    if (baseSum > 1.0e-4)
     {
-        hitMeta = float4(2.0, 2.0, -1.0, -1.0);
-        support = 0.0;
-        return 0.0.xxxx;
+        // Surface support differs from ray-hit coverage: a valid receiver
+        // whose rays missed remains supported and does not trigger a retrace.
+        support = 1.0;
+        const float3 radiance = (coveredSum > 1.0e-4)
+            ? (c00.rgb * weights.x + c10.rgb * weights.y
+             + c01.rgb * weights.z + c11.rgb * weights.w) / coveredSum
+            : 0.0.xxx;
+
+        float bestHitWeight = 0.0;
+        float2 hitUV = float2(-1.0, -1.0);
+        if (v00 && all(m00.zw >= 0.0) && all(m00.zw <= 1.0) && weights.x > bestHitWeight)
+        { bestHitWeight = weights.x; hitUV = m00.zw; }
+        if (v10 && all(m10.zw >= 0.0) && all(m10.zw <= 1.0) && weights.y > bestHitWeight)
+        { bestHitWeight = weights.y; hitUV = m10.zw; }
+        if (v01 && all(m01.zw >= 0.0) && all(m01.zw <= 1.0) && weights.z > bestHitWeight)
+        { bestHitWeight = weights.z; hitUV = m01.zw; }
+        if (v11 && all(m11.zw >= 0.0) && all(m11.zw <= 1.0) && weights.w > bestHitWeight)
+        { bestHitWeight = weights.w; hitUV = m11.zw; }
+
+        hitMeta = float4(EFX_RT_OctEncode(receiverNormal), hitUV);
+        result = float4(radiance, saturate(coveredSum / baseSum));
     }
-
-    // Surface support is distinct from ray-hit coverage: a valid receiver whose
-    // rays missed remains a valid zero-coverage estimate, not a reason to retrace.
-    support = 1.0;
-    const float3 radiance = (coveredSum > 1.0e-4)
-        ? (c00.rgb * weights.x + c10.rgb * weights.y
-         + c01.rgb * weights.z + c11.rgb * weights.w) / coveredSum
-        : 0.0.xxx;
-
-    float bestHitWeight = 0.0;
-    float2 hitUV = float2(-1.0, -1.0);
-    if (v00 && all(m00.zw >= 0.0) && all(m00.zw <= 1.0) && weights.x > bestHitWeight)
-    { bestHitWeight = weights.x; hitUV = m00.zw; }
-    if (v10 && all(m10.zw >= 0.0) && all(m10.zw <= 1.0) && weights.y > bestHitWeight)
-    { bestHitWeight = weights.y; hitUV = m10.zw; }
-    if (v01 && all(m01.zw >= 0.0) && all(m01.zw <= 1.0) && weights.z > bestHitWeight)
-    { bestHitWeight = weights.z; hitUV = m01.zw; }
-    if (v11 && all(m11.zw >= 0.0) && all(m11.zw <= 1.0) && weights.w > bestHitWeight)
-    { bestHitWeight = weights.w; hitUV = m11.zw; }
-
-    hitMeta = float4(EFX_RT_OctEncode(receiverNormal), hitUV);
-    return float4(radiance, saturate(coveredSum / baseSum));
+    return result;
 }
 
 float4 EFX_SSR_SampleReducedTracePayload(
@@ -4438,15 +4453,14 @@ float4 EFX_SSR_StorePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     return float4((debugMode == 6 || stored.a <= 0.0) ? 0.0.xxx : storedPayload,
                   (debugMode == 6 || stored.a <= 0.0) ? -(tag + 1.0) : tag);
 }
-
-
 float3 EFX_SSR_USRRNormalAt(float2 uv, out float2 hitUV)
 {
     const float4 metadata = EFX_SSR_SampleTraceMeta(uv);
     hitUV = metadata.zw;
-    if (any(abs(metadata.xy) > 1.5))
-        return 0.0.xxx;
-    return EFX_RT_OctDecode(metadata.xy);
+    float3 normal = 0.0.xxx;
+    if (!any(abs(metadata.xy) > 1.5))
+        normal = EFX_RT_OctDecode(metadata.xy);
+    return normal;
 }
 
 float4 EFX_SSR_USRRLayerPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
