@@ -2801,11 +2801,35 @@ float4 EFX_AO_BuildDepthGuideQuarter(float4 pos, float2 uv)
 // Coarse estimator wrappers publish both AO payload and octahedral bent
 // normals. The underlying estimator continues to read full-resolution depth,
 // Hi-Z and smoothed-normal guides at the representative receiver coordinate.
+
+bool EFX_AO_EstimatorBypassed()
+{
+    // Keep the active path free of additional control-texture reads.
+    if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)
+        return false;
+
+    // View 6 exposes the estimator intermediates even when contribution is
+    // neutral. Resolve the Framework debug override only on the neutral path.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+    const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
+    return debugMode != 6;
+}
+
 void EFX_AO_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                            out float4 guideOut : SV_Target0,
                            out float4 payloadOut : SV_Target1,
                            out float2 bentOut : SV_Target2)
 {
+    if (EFX_AO_EstimatorBypassed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        payloadOut = 0.0.xxxx;
+        bentOut = float2(2.0, 2.0);
+        return;
+    }
+
     if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2826,6 +2850,14 @@ void EFX_AO_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                               out float4 payloadOut : SV_Target1,
                               out float2 bentOut : SV_Target2)
 {
+    if (EFX_AO_EstimatorBypassed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        payloadOut = 0.0.xxxx;
+        bentOut = float2(2.0, 2.0);
+        return;
+    }
+
     if (EFX_AO_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2902,6 +2934,13 @@ void EFX_AO_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                        out float4 payloadOut : SV_Target0,
                        out float2 bentOut : SV_Target1)
 {
+    if (EFX_AO_EstimatorBypassed())
+    {
+        payloadOut = 0.0.xxxx;
+        bentOut = float2(2.0, 2.0);
+        return;
+    }
+
     const int resolution = EFX_AO_ResolvedResolution();
     if (resolution == EFX_KERNEL_RESOLUTION_FULL)
     {

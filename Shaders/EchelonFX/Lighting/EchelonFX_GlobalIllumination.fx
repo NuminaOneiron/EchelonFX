@@ -2310,10 +2310,33 @@ float4 EFX_SSGI_BuildDepthGuideQuarter(float4 pos, float2 uv)
 // Coarse estimator passes evaluate only one representative receiver per
 // footprint. The estimate is still reconstructed to a full-resolution target
 // before any persistent history or reservoir stage consumes it.
+
+bool EFX_SSGI_EstimatorBypassed()
+{
+    // Keep the active path free of additional control-texture reads.
+    if (EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0)
+        return false;
+
+    // View 6 exposes the estimator intermediates even when contribution is
+    // neutral. Resolve the Framework debug override only on the neutral path.
+    const float4 fw0 = EFX_Kernel_Texel(0);
+    const float4 fw2 = EFX_Kernel_Texel(2);
+    const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+    const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+    return debugMode != 6;
+}
+
 void EFX_SSGI_EstimateHalfPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                              out float4 guideOut : SV_Target0,
                              out float4 estimateOut : SV_Target1)
 {
+    if (EFX_SSGI_EstimatorBypassed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        estimateOut = 0.0.xxxx;
+        return;
+    }
+
     if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_HALF)
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2332,6 +2355,13 @@ void EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
                                 out float4 guideOut : SV_Target0,
                                 out float4 estimateOut : SV_Target1)
 {
+    if (EFX_SSGI_EstimatorBypassed())
+    {
+        guideOut = float4(1.0, 0.0, 0.0, 1.0);
+        estimateOut = 0.0.xxxx;
+        return;
+    }
+
     if (EFX_SSGI_ResolvedResolution() != EFX_KERNEL_RESOLUTION_QUARTER)
     {
         guideOut = float4(1.0, 0.0, 0.0, 1.0);
@@ -2350,6 +2380,9 @@ void EFX_SSGI_EstimateQuarterPS(float4 pos : SV_Position, float2 uv : TEXCOORD,
 // radiance so the existing region gates and USRR eligibility remain coherent.
 float4 EFX_SSGI_EstimatePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    if (EFX_SSGI_EstimatorBypassed())
+        return 0.0.xxxx;
+
     const int resolution = EFX_SSGI_ResolvedResolution();
     if (resolution == EFX_KERNEL_RESOLUTION_FULL)
         return EFX_SSGI_EstimateCore(pos, uv);
@@ -2892,6 +2925,11 @@ float4 EFX_SSGI_EnvironmentOpennessPS(float4 pos : SV_Position,
 
 float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    // No GI estimator consumer is active; write a neutral mip source without
+    // fetching the backbuffer. Diagnostic view 6 keeps the source available.
+    if (EFX_SSGI_EstimatorBypassed())
+        return 0.0.xxxx;
+
     float3 color = EFX_SampleColor(uv).rgb;
     // Tonemap-inverse lightmap (the depth-damped RT lineage): recover HDR-ish
     // radiance from the display-encoded backbuffer. The inverse Reinhard

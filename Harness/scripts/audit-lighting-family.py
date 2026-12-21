@@ -881,6 +881,79 @@ def gi_ssil_budget_contract_issues(source: str) -> list[str]:
     return issues
 
 
+
+def neutral_estimator_bypass_issues(source: str, prefix: str) -> list[str]:
+    """Require neutral AO/GI to skip reduced guides and full-resolution lifting."""
+    effect = "AO" if prefix == "AO" else "SSGI"
+    uniform_prefix = f"EFX_{effect}"
+    helper_name = f"EFX_{effect}_EstimatorBypassed"
+    helper = re.sub(r"\\s+", " ", shader_function_body(source, helper_name))
+    issues: list[str] = []
+    fast_active = (
+        f"if ({uniform_prefix}_Strength > 0.0 && "
+        f"{uniform_prefix}_Intensity > 0.0) return false;"
+    )
+    if fast_active not in helper:
+        issues.append(f"{helper_name}: active contribution must avoid the neutral-path Framework reads")
+    if "EFX_Kernel_FrameworkActive(" not in helper or "EFX_Kernel_Debug(" not in helper:
+        issues.append(f"{helper_name}: diagnostic exemption must resolve the Framework debug override")
+    if "return debugMode != 6;" not in helper:
+        issues.append(f"{helper_name}: estimator diagnostic view 6 must remain active")
+    if "EFX_Kernel_Texel(0)" not in helper or "EFX_Kernel_Texel(2)" not in helper:
+        issues.append(f"{helper_name}: Framework activity and debug state must use the published control slots")
+
+    if effect == "AO":
+        specs = (
+            ("EFX_AO_EstimateHalfPS", "EFX_AO_BuildDepthGuideHalf",
+             ("guideOut = float4(1.0, 0.0, 0.0, 1.0);",
+              "payloadOut = 0.0.xxxx;", "bentOut = float2(2.0, 2.0);")),
+            ("EFX_AO_EstimateQuarterPS", "EFX_AO_BuildDepthGuideQuarter",
+             ("guideOut = float4(1.0, 0.0, 0.0, 1.0);",
+              "payloadOut = 0.0.xxxx;", "bentOut = float2(2.0, 2.0);")),
+            ("EFX_AO_EstimatePS", "EFX_AO_ResolvedResolution()",
+             ("payloadOut = 0.0.xxxx;", "bentOut = float2(2.0, 2.0);")),
+        )
+    else:
+        specs = (
+            ("EFX_SSGI_EstimateHalfPS", "EFX_SSGI_BuildDepthGuideHalf",
+             ("guideOut = float4(1.0, 0.0, 0.0, 1.0);", "estimateOut = 0.0.xxxx;")),
+            ("EFX_SSGI_EstimateQuarterPS", "EFX_SSGI_BuildDepthGuideQuarter",
+             ("guideOut = float4(1.0, 0.0, 0.0, 1.0);", "estimateOut = 0.0.xxxx;")),
+            ("EFX_SSGI_EstimatePS", "EFX_SSGI_ResolvedResolution()",
+             ("return 0.0.xxxx;",)),
+        )
+    for function_name, work_marker, outputs in specs:
+        code = re.sub(r"\\s+", " ", shader_function_body(source, function_name))
+        guard = f"if ({helper_name}())"
+        guard_pos = code.find(guard)
+        if guard_pos < 0:
+            issues.append(f"{function_name}: missing neutral estimator guard")
+            continue
+        block = extract_braced_body(code, guard_pos)
+        if "return;" not in block and "return 0.0.xxxx;" not in block:
+            issues.append(f"{function_name}: neutral branch must return before estimator work")
+        for output in outputs:
+            if output not in block:
+                issues.append(f"{function_name}: neutral branch must publish {output}")
+        work_pos = code.find(work_marker)
+        if work_pos < 0 or guard_pos >= work_pos:
+            issues.append(f"{function_name}: neutral branch must precede {work_marker}")
+
+    if effect == "SSGI":
+        body = re.sub(r"\\s+", " ", shader_function_body(source, "EFX_SSGI_SceneCopyPS"))
+        guard = "if (EFX_SSGI_EstimatorBypassed())"
+        guard_pos = body.find(guard)
+        if guard_pos < 0:
+            issues.append("EFX_SSGI_SceneCopyPS: missing neutral source-copy bypass")
+        else:
+            block = extract_braced_body(body, guard_pos)
+            if "return 0.0.xxxx;" not in block:
+                issues.append("EFX_SSGI_SceneCopyPS: neutral source-copy branch must write a zero mip source")
+            sample_pos = body.find("EFX_SampleColor(uv)")
+            if sample_pos < 0 or guard_pos >= sample_pos:
+                issues.append("EFX_SSGI_SceneCopyPS: neutral branch must precede backbuffer sampling")
+    return issues
+
 def reflections_zero_work_bypass_issues(source: str) -> list[str]:
     """Require zero-strength/intensity exits before SSR depth-guide and trace work."""
     issues: list[str] = []
@@ -1276,6 +1349,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
         check(spec["motion_contract"] in normalized,
               f"{effect_id}: local Motion Vector acceptance must honor its override toggle")
         if effect_id == "EchelonFX_AmbientOcclusion":
+            neutral_issues = neutral_estimator_bypass_issues(source, "AO")
+            check(not neutral_issues,
+                  f"{effect_id}: neutral Strength/Intensity must bypass both reduced guides and full-resolution lifting outside diagnostic view 6: {neutral_issues[:6]!r}")
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_AO_EstimateCore",
                 "float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * (aoActive ? 1.0 : 0.0));",
@@ -1285,6 +1361,9 @@ def run_audit(root: Path) -> tuple[int, list[str]]:
             check(not motion_scope_issues,
                   f"{effect_id}: motion-vector fetch must be lazy and region-scoped: {motion_scope_issues[:6]!r}")
         elif effect_id == "EchelonFX_GlobalIllumination":
+            neutral_issues = neutral_estimator_bypass_issues(source, "SSGI")
+            check(not neutral_issues,
+                  f"{effect_id}: neutral Strength/Intensity must bypass scene copy, reduced guides and full-resolution lifting outside diagnostic view 6: {neutral_issues[:6]!r}")
             motion_scope_issues = regional_motion_fetch_contract_issues(
                 source, "EFX_SSGI_EstimateCore",
                 "const float region = EFX_Kernel_DepthGateD(centerDepth, depthState, geoPresence * giUniformActive * vegConf);",
@@ -2490,6 +2569,50 @@ def self_test() -> int:
     expect("if (uv.x > 0.5)" in function_body
            and "return 0.0.xxxx;" in function_body,
            "brace-balanced shader function parser")
+
+    neutral_ao_sample = r"""
+        bool EFX_AO_EstimatorBypassed() {
+            if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;
+            const float4 fw0 = EFX_Kernel_Texel(0);
+            const float4 fw2 = EFX_Kernel_Texel(2);
+            const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_AO_FrameCount);
+            const int debugMode = EFX_Kernel_Debug(EFX_AO_Debug, frameworkActive, (int)fw2.a);
+            return debugMode != 6;
+        }
+        void EFX_AO_EstimateHalfPS() {
+            if (EFX_AO_EstimatorBypassed()) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                payloadOut = 0.0.xxxx;
+                bentOut = float2(2.0, 2.0);
+                return;
+            }
+            guideOut = EFX_AO_BuildDepthGuideHalf(pos, uv);
+        }
+        void EFX_AO_EstimateQuarterPS() {
+            if (EFX_AO_EstimatorBypassed()) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                payloadOut = 0.0.xxxx;
+                bentOut = float2(2.0, 2.0);
+                return;
+            }
+            guideOut = EFX_AO_BuildDepthGuideQuarter(pos, uv);
+        }
+        void EFX_AO_EstimatePS() {
+            if (EFX_AO_EstimatorBypassed()) {
+                payloadOut = 0.0.xxxx;
+                bentOut = float2(2.0, 2.0);
+                return;
+            }
+            const int resolution = EFX_AO_ResolvedResolution();
+        }
+    """
+    expect(neutral_estimator_bypass_issues(neutral_ao_sample, "AO") == [],
+           "AO neutral fast paths skip reduced guides and full-resolution reconstruction")
+    broken_neutral_ao = neutral_ao_sample.replace(
+        "bentOut = float2(2.0, 2.0);", "bentOut = 0.0.xx;", 1
+    )
+    expect(bool(neutral_estimator_bypass_issues(broken_neutral_ao, "AO")),
+           "AO neutral bypass audit catches a broken bent-normal sentinel")
 
     ssr_zero_work_sample = r"""
         void EFX_SSR_EstimateHalfPS() {
