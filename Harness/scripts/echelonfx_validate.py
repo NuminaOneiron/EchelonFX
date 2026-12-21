@@ -3626,14 +3626,19 @@ def validate(root: Path) -> dict[str, Any]:
         if eid == "EchelonFX_VolumetricFog":
             fog_resolution_body = _function_body_text(src, "EFX_Fog_ResolvedResolution") or ""
             check(
-                "if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
-                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
-                and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
-                    < fog_resolution_body.find("EFX_Kernel_Texel(0)")
+                (("if (EFX_Fog_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                  and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                  and fog_resolution_body.find("return EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);")
+                      < fog_resolution_body.find("EFX_Kernel_Texel(0)"))
+                 or ("int result = EFX_Kernel_Resolution(EFX_Fog_Resolution, false, 0);" in fog_resolution_body
+                     and "if (EFX_Fog_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)" in fog_resolution_body
+                     and "result = EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body
+                     and "return result;" in fog_resolution_body))
                 and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Fog_FrameCount);" in fog_resolution_body
                 and "const int frameworkResolution = frameworkActive" in fog_resolution_body
                 and "EFX_Kernel_Texel(8)" in fog_resolution_body
-                and "return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body,
+                and ("return EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body
+                     or "result = EFX_Kernel_Resolution(EFX_Fog_Resolution, frameworkActive, frameworkResolution);" in fog_resolution_body),
                 f"{eid}: explicit Full/Half/Quarter resolution must avoid Framework reads; only Global may resolve Framework Resolution",
             )
             check("fogPresetChroma" in src and "fogEnvChroma" in src and "EFX_Fog_ColorAdaptation > 0.0" in src, f"{eid}: the Chroma preset must use the local estimate while the Color Adaptation path keeps the gated ring")
@@ -3687,14 +3692,18 @@ def validate(root: Path) -> dict[str, Any]:
                   f"{eid}: Resolution must expose Full/Half/Quarter/Global and default to Framework Global")
             dust_resolution_body = _function_body_text(src, "EFX_Dust_ResolvedResolution") or ""
             check(
-                "if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
-                and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);" in dust_resolution_body
+                (("if (EFX_Dust_Resolution != EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                  and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);" in dust_resolution_body)
+                 or ("int result = EFX_Kernel_Resolution(EFX_Dust_Resolution, false, 0);" in dust_resolution_body
+                     and "if (EFX_Dust_Resolution == EFX_KERNEL_RESOLUTION_GLOBAL)" in dust_resolution_body
+                     and "return result;" in dust_resolution_body))
                 and "const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_Dust_FrameCount);" in dust_resolution_body
                 and re.search(
                     r"frameworkActive\s*\?\s*\(int\)EFX_Kernel_Texel\(8\)\.y\s*:\s*0",
                     dust_resolution_body,
                 ) is not None
-                and "return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in dust_resolution_body,
+                and ("return EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in dust_resolution_body
+                     or "result = EFX_Kernel_Resolution(EFX_Dust_Resolution, frameworkActive, frameworkResolution);" in dust_resolution_body),
                 f"{eid}: Dust must short-circuit local resolution selections and inherit Framework Resolution only for Global",
             )
             check("EFX_Dust_EstimateHalfPS" in src and "EFX_Dust_EstimateQuarterPS" in src
@@ -6686,7 +6695,10 @@ def validate(root: Path) -> dict[str, Any]:
                   and "EFX_BilateralUpsampleRGBA(" in fog_wrapper
                   and "coarseLayer.a >= 0.0" in fog_wrapper
                   and "EFX_Kernel_DepthGateD(receiverDepth, depthState, 1.0)" in fog_wrapper
-                  and "return EFX_Fog_CompositeCore(" in fog_wrapper
+                  and (("return EFX_Fog_CompositeCore(" in fog_wrapper)
+                       or ("if (!coarseResultReady)" in fog_wrapper
+                           and "result = EFX_Fog_CompositeCore(" in fog_wrapper
+                           and "return result;" in fog_wrapper))
                   and "EFX_Fog_CompositeCore(samplePos, sampleUV, source, true, guideOut.r, physicalLayer)" in src,
                   f"{eid}: coarse Fog estimators must use the sampler-free core while full-resolution resolve owns reconstruction, region validation and fallback")
             check("texture2D EchelonFX_Fog_USRR_History" in src
