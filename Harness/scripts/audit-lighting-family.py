@@ -513,7 +513,7 @@ def usrr_local_postprocess_contract_issues(source: str, prefix: str,
 
 
 def ssr_hit_history_metadata_contract_issues(source: str) -> list[str]:
-    """Require hit-history freshness to reuse the per-pixel USRR generation stamp."""
+    """Pin shared generation metadata and the exact prior hit-history write contract."""
     code = re.sub(r"\s+", " ", strip_comments(source))
     required = (
         "texture2D EchelonFX_SSR_USRR_HistoryMeta",
@@ -522,10 +522,24 @@ def ssr_hit_history_metadata_contract_issues(source: str) -> list[str]:
         "metaOut = float4(0.0, tag, epoch, 0.0);",
         "historyOut = 0.0.xxxx;",
         "out float2 hitHistoryOut : SV_Target3",
-        "hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);",
         "RenderTarget3 = EFX_SSR_HitHistory;",
     )
     issues = [fragment for fragment in required if fragment not in code]
+    store = " ".join(shader_function_body(source, "EFX_SSR_USRRStorePS").split())
+    store_required = (
+        "const float4 tracePayload = EFX_SSR_SampleTracePayload(uv, traceMeta);",
+        "const float2 receiverHitUV = traceMeta.zw;",
+        "const float3 receiverNormal = any(abs(traceMeta.xy) > 1.5) ? 0.0.xxx : EFX_RT_OctDecode(traceMeta.xy);",
+        "const float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint, float4(EFX_ClampUV(uv), 0.0, 0.0)).a;",
+        "const bool currentHistoryFresh = abs(currentHistoryTag - tag) < 0.25;",
+        "const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0 && currentHistoryFresh && all(receiverHitUV >= 0.0) && all(receiverHitUV <= 1.0);",
+        "hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);",
+    )
+    issues.extend(fragment for fragment in store_required if fragment not in store)
+    history_write = store.find("hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);")
+    invalid_return = store.find("if (!valid)")
+    if history_write < 0 or invalid_return < 0 or history_write >= invalid_return:
+        issues.append("hit-history MRT must be written before the USRR-invalid early return")
     forbidden = (
         "EFX_SSR_HitHistoryMeta",
         "SSRStoreHitHistoryMeta",
@@ -2596,8 +2610,18 @@ def self_test() -> int:
         void USRRResolve(float4 previousMeta) {
             const float2 previousHitMeta = previousMeta.gb;
         }
-        void USRRStore(bool valid, out float2 hitHistoryOut : SV_Target3) {
-            const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0;
+        void EFX_SSR_USRRStorePS(out float2 hitHistoryOut : SV_Target3) {
+            float4 traceMeta;
+            const float4 tracePayload = EFX_SSR_SampleTracePayload(uv, traceMeta);
+            const float2 receiverHitUV = traceMeta.zw;
+            const float3 receiverNormal = any(abs(traceMeta.xy) > 1.5)
+                ? 0.0.xxx : EFX_RT_OctDecode(traceMeta.xy);
+            const float currentHistoryTag = tex2Dlod(EFX_RT_ReflectionHistoryPoint,
+                float4(EFX_ClampUV(uv), 0.0, 0.0)).a;
+            const bool currentHistoryFresh = abs(currentHistoryTag - tag) < 0.25;
+            const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0
+                && currentHistoryFresh && all(receiverHitUV >= 0.0)
+                && all(receiverHitUV <= 1.0);
             hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);
             if (!valid) {
                 historyOut = 0.0.xxxx;
@@ -2612,6 +2636,13 @@ def self_test() -> int:
     """
     expect(ssr_hit_history_metadata_contract_issues(ssr_meta_sample) == [],
            "SSR hit history reuses the full-resolution USRR frame/epoch stamp")
+    broken_ssr_meta_sample = ssr_meta_sample.replace(
+        "const bool currentHistoryFresh = abs(currentHistoryTag - tag) < 0.25;",
+        "const bool currentHistoryFresh = true;",
+        1,
+    )
+    expect(bool(ssr_hit_history_metadata_contract_issues(broken_ssr_meta_sample)),
+           "SSR metadata audit catches a bypassed current-history freshness check")
     broken_ssr_meta_sample = ssr_meta_sample.replace(
         "metaOut = float4(0.0, tag, epoch, 0.0);",
         "metaOut = float4(0.0, -(tag + 1.0), epoch, 0.0);",

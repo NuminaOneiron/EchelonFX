@@ -5884,6 +5884,9 @@ def validate(root: Path) -> dict[str, Any]:
                   and "previousHitFresh" in src
                   and "sourceStable" in src
                   and "const float2 previousHitMeta = previousMeta.gb;" in src
+                  and "const bool currentHistoryFresh = abs(currentHistoryTag - tag) < 0.25;" in src
+                  and "const bool validHit = EFX_SSR_FrameCount > 0 && tracePayload.a > 0.0 && currentHistoryFresh && all(receiverHitUV >= 0.0)" in " ".join(src.split())
+                  and "hitHistoryOut = validHit ? receiverHitUV : float2(-1.0, -1.0);" in src
                   and "out float2 hitHistoryOut : SV_Target3" in src
                   and "RenderTarget3 = EFX_SSR_HitHistory;" in src
                   and "EFX_SSR_StoreHitHistoryPS" not in src
