@@ -2626,6 +2626,48 @@ def self_test() -> int:
     expect(bool(neutral_estimator_bypass_issues(broken_neutral_ao, "AO")),
            "AO neutral bypass audit catches a broken bent-normal sentinel")
 
+    neutral_gi_sample = r"""
+        bool EFX_SSGI_EstimatorBypassed() {
+            if (EFX_SSGI_Strength > 0.0 && EFX_SSGI_Intensity > 0.0)
+                return false;
+            const float4 fw0 = EFX_Kernel_Texel(0);
+            const float4 fw2 = EFX_Kernel_Texel(2);
+            const bool frameworkActive = EFX_Kernel_FrameworkActive(fw0, EFX_SSGI_FrameCount);
+            const int debugMode = EFX_Kernel_Debug(EFX_SSGI_Debug, frameworkActive, (int)fw2.a);
+            return debugMode != 6;
+        }
+        void EFX_SSGI_EstimateHalfPS() {
+            if (EFX_SSGI_EstimatorBypassed()) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                estimateOut = 0.0.xxxx;
+                return;
+            }
+            guideOut = EFX_SSGI_BuildDepthGuideHalf(pos, uv);
+        }
+        void EFX_SSGI_EstimateQuarterPS() {
+            if (EFX_SSGI_EstimatorBypassed()) {
+                guideOut = float4(1.0, 0.0, 0.0, 1.0);
+                estimateOut = 0.0.xxxx;
+                return;
+            }
+            guideOut = EFX_SSGI_BuildDepthGuideQuarter(pos, uv);
+        }
+        float4 EFX_SSGI_EstimatePS() {
+            if (EFX_SSGI_EstimatorBypassed()) {
+                return 0.0.xxxx;
+            }
+            const int resolution = EFX_SSGI_ResolvedResolution();
+            return EFX_SSGI_EstimateCore(pos, uv);
+        }
+    """
+    expect(neutral_estimator_bypass_issues(neutral_gi_sample, "SSGI") == [],
+           "GI neutral fast paths skip reduced guides and full-resolution reconstruction")
+    broken_neutral_gi = neutral_gi_sample.replace(
+        "estimateOut = 0.0.xxxx;", "estimateOut = 1.0.xxxx;", 1
+    )
+    expect(bool(neutral_estimator_bypass_issues(broken_neutral_gi, "SSGI")),
+           "GI neutral bypass audit catches a non-neutral estimate payload")
+
     shared_scene_mips_sample = r"""
         #include "../Core/EchelonFX_RayTracingSceneBus.fxh"
         float4 EFX_SSGI_SceneCopyPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target {
