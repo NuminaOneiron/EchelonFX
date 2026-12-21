@@ -2631,13 +2631,13 @@ def self_test() -> int:
            "AO neutral bypass audit catches a broken bent-normal sentinel")
 
     broken_neutral_order = neutral_ao_sample.replace(
-        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)\\n"
-        "                return false;\\n",
+        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0)\n"
+        "                return false;\n",
         "",
         1
     ).replace(
         "return debugMode != 6;",
-        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\\n"
+        "if (EFX_AO_Strength > 0.0 && EFX_AO_Intensity > 0.0) return false;\n"
         "            return debugMode != 6;",
         1
     )
