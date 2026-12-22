@@ -313,6 +313,18 @@ def audit(root):
     and "for (int ring = 0; ring < ringCount; ++ring)" in core_gather
     and "if (ring == 0 || ring <= quality)" not in core_gather,
     "shared gather: quality must bound the rolled ring loop")
+
+ diff_threshold_ui=annotation(diff_source,"EFX_Diffusion_Threshold") or ""
+ diff_shadow_ui=annotation(diff_source,"EFX_Diffusion_ShadowVeil") or ""
+ ck("core diffusion veil" in diff_threshold_ui
+    and "separate Halation sub-stage uses its own Knee ramp" in diff_threshold_ui,
+    "Diffusion: Threshold tooltip must distinguish the core/implementation key from the independent Halation ramp")
+ ck("Pro-Mist / Soft FX" in diff_shadow_ui
+    and "Black Pro-Mist" in diff_shadow_ui
+    and "Vintage Film Halation" in diff_shadow_ui
+    and "Optical Printing" in diff_shadow_ui
+    and "does not use this" in diff_shadow_ui,
+    "Diffusion: Shadow Veil tooltip must identify the implementations that consume it")
  diff_source=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
  diff_master=fn(strip(diff_source),"EFX_Diffusion_MasterActive") or ""
  ck("EFX_Diffusion_Amount > 0.0" in diff_master

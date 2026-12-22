@@ -127,10 +127,11 @@ uniform int EFX_Diffusion_SourceHeader < ui_type = "radio"; ui_category = "Diffu
         ""; > = 0;
 
 uniform float EFX_Diffusion_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
-        "Sets the luminance threshold used to shape the gathered\n"
-        "diffusion veil and, where enabled, halation and\n"
-        "optical-printing responses. Thresholds use source-domain\n"
-        "RGB/luma; PQ/HLG remain encoded, not decoded to linear light.\n"
+        "Sets the luminance threshold for the core diffusion veil.\n"
+        "It also keys Vintage Film and Optical Printing responses.\n"
+        "The separate Halation sub-stage uses its own Knee ramp.\n"
+        "Thresholds use source-domain RGB/luma; PQ/HLG remain\n"
+        "encoded, not decoded to linear light.\n"
         ""; > = 0.30;
 uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Diffusion Knee"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Controls softness of the post-gather luminance ramp. Lower\n"
@@ -138,12 +139,10 @@ uniform float EFX_Diffusion_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffus
         "the response across more tones.\n"
         ""; > = 0.5;
 uniform float EFX_Diffusion_ShadowVeil < __UNIFORM_SLIDER_FLOAT1 ui_category = "Diffusion"; ui_label = "Shadow Veil"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Balance between the keyed highlight bloom and the shadow\n"
-        "wash of every implementation's keyed blend: the (1 - key)\n"
-        "residual term returns part of the gathered veil's shadow\n"
-        "detail alongside the highlight bloom (the Soft-FX contract\n"
-        "- the shadow detail the wide gather lifted is preserved\n"
-        "rather than discarded).\n"
+        "Controls the residual shadow wash in Pro-Mist / Soft FX,\n"
+        "Black Pro-Mist and Vintage Film Halation. Optical Printing\n"
+        "Glow uses a fixed soft/core blend and does not use this\n"
+        "control. The separate Halation sub-stage is also unaffected.\n"
         ""; > = 0.5;
 
 uniform int EFX_Diffusion_SpatialColorHeader < ui_type = "radio"; ui_category = "Diffusion"; ui_label = " "; ui_text = "\nDiffusion : Spatial & Color Refinement"; ui_tooltip =
