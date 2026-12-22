@@ -224,27 +224,48 @@ def audit(root):
  ck(linear_hdr_path.is_file(),"shared LinearHDR helper missing")
  if linear_hdr_path.is_file():
   linear_hdr=linear_hdr_path.read_text(encoding="utf-8")
-  to_linear=fn(strip(linear_hdr),"EFX_ToLinearHDR") or ""
-  from_linear=fn(strip(linear_hdr),"EFX_FromLinearHDR") or ""
-  ck("uniform bool EFX_LinearHDR_ExactSRGB <" in linear_hdr
-     and "; > = false;" in linear_hdr,
-     "LinearHDR: exact sRGB transfer must be opt-in and disabled by default")
-  ck("if (EFX_LinearHDR_ExactSRGB)" in to_linear
-     and "return EFX_SRGBToLinear(c);" in to_linear
-     and "pow(max(c, 0.0), 2.2)" in to_linear,
-     "LinearHDR: SDR decode must retain gamma-2.2 fallback and gate exact sRGB behind the option")
-  ck("if (EFX_LinearHDR_ExactSRGB)" in from_linear
-     and "return EFX_LinearToSRGB(c);" in from_linear
-     and "pow(max(c, 0.0), 1.0 / 2.2)" in from_linear,
-     "LinearHDR: SDR encode must retain gamma-2.2 fallback and gate exact sRGB behind the option")
+  linear_src=strip(linear_hdr)
+  to_linear=fn(linear_src,"EFX_ToLinearHDR") or ""
+  from_linear=fn(linear_src,"EFX_FromLinearHDR") or ""
+  to_exact=fn(linear_src,"EFX_ToLinearHDRExactSRGB") or ""
+  from_exact=fn(linear_src,"EFX_FromLinearHDRExactSRGB") or ""
+  ck("uniform bool EFX_LinearHDR_ExactSRGB" not in linear_hdr,
+     "LinearHDR: shared conversion include must not expose an unused global UI control")
+  ck("pow(max(c, 0.0), 2.2)" in to_linear
+     and "EFX_LinearHDR_ExactSRGB" not in to_linear,
+     "LinearHDR: legacy SDR decode must preserve the gamma-2.2 behavior")
+  ck("pow(max(c, 0.0), 1.0 / 2.2)" in from_linear
+     and "EFX_LinearHDR_ExactSRGB" not in from_linear,
+     "LinearHDR: legacy SDR encode must preserve the gamma-2.2 behavior")
+  ck("#if EFX_BUFFER_IS_HDR" in to_exact and "return EFX_SRGBToLinear(c);" in to_exact
+     and "#if EFX_BUFFER_IS_HDR" in from_exact and "return EFX_LinearToSRGB(c);" in from_exact,
+     "LinearHDR: exact transfer helpers must preserve HDR identity and provide exact SDR conversion")
   ck("float3 EFX_SRGBToLinear(float3 encoded)" in linear_hdr
      and "sign(max(c - 0.04045, 0.0))" in linear_hdr
      and "float3 EFX_LinearToSRGB(float3 linearRGB)" in linear_hdr
      and "sign(max(c - 0.0031308, 0.0))" in linear_hdr,
      "LinearHDR: shared exact sRGB helpers must use inclusive linear branches at both breakpoints")
-  ck("#if EFX_BUFFER_IS_HDR" in to_linear and "return c;" in to_linear
-     and "#if EFX_BUFFER_IS_HDR" in from_linear and "return c;" in from_linear,
-     "LinearHDR: scRGB/PQ/HLG compatibility round-trip must remain untouched by the SDR option")
+  option_specs=(
+   ("Bloom","Shaders/EchelonFX/Color/EchelonFX_Bloom.fx","EFX_Bloom_ExactSRGB","EFX_Bloom_ToLinearHDR","EFX_Bloom_FromLinearHDR"),
+   ("HDR","Shaders/EchelonFX/Color/EchelonFX_HDR.fx","EFX_HDR_ExactSRGB","EFX_HDR_ToLinearHDR","EFX_HDR_FromLinearHDR"),
+   ("ColorTone","Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx","EFX_ColorTone_ExactSRGB","EFX_ColorTone_ToLinearHDR","EFX_ColorTone_FromLinearHDR"))
+  for effect,path_name,option,to_name,from_name in option_specs:
+   option_src=(root/path_name).read_text(encoding="utf-8")
+   option_code=strip(option_src)
+   to_wrapper=fn(option_code,to_name) or ""
+   from_wrapper=fn(option_code,from_name) or ""
+   declaration=re.search(rf"uniform bool {option}\\s*<[^>]*ui_label\\s*=\\s*\"Exact sRGB Transfer\"[^>]*>\\s*=\\s*false\\s*;",option_src,re.S)
+   ck(declaration is not None,
+      f"{effect}: exact sRGB option must be effect-local and disabled by default")
+   ck(f"{option} ?" in to_wrapper and "EFX_ToLinearHDRExactSRGB(c)" in to_wrapper
+      and "EFX_ToLinearHDR(c)" in to_wrapper,
+      f"{effect}: local sRGB option must select exact SDR decode or the legacy path")
+   ck(f"{option} ?" in from_wrapper and "EFX_FromLinearHDRExactSRGB(c)" in from_wrapper
+      and "EFX_FromLinearHDR(c)" in from_wrapper,
+      f"{effect}: local sRGB option must select exact SDR encode or the legacy path")
+  diff_ui=(root/"Shaders/EchelonFX/Color/EchelonFX_Diffusion.fx").read_text(encoding="utf-8")
+  ck("Exact sRGB Transfer" not in diff_ui and "EFX_LinearHDR_ExactSRGB" not in diff_ui,
+     "Diffusion: do not expose the unused exact sRGB working-domain option")
  core_kernel=(root/"Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh").read_text(encoding="utf-8")
  pick_f=fn(core_kernel,"EFX_Kernel_PickF") or ""
  pick_i=fn(core_kernel,"EFX_Kernel_PickI") or ""
