@@ -3546,10 +3546,6 @@ def validate(root: Path) -> dict[str, Any]:
         if eid in ("EchelonFX_DepthOfField", "EchelonFX_VolumetricFog",
                    "EchelonFX_VolumetricDust", "EchelonFX_VirtualLights"):
             check("EFX_VCore_LocalChroma(" in src, f"{eid}: the Chroma preset must use the local EFX_VCore_LocalChroma estimate (a neighborhood ring ghosts distant pixels)")
-        neutral_dd_passthroughs = {
-            "EchelonFX_Bloom": "debugMode, 9, 1.0)",
-            "EchelonFX_Diffusion": "debugMode, 9, 1.0)",
-        }
         if eid == "EchelonFX_AdaptiveLens":
             motion_response_body = _function_body_text(src, "EFX_AL_MotionResponsePS") or ""
             motion_history_body = _function_body_text(src, "EFX_AL_MotionHistoryPS") or ""
@@ -3579,10 +3575,31 @@ def validate(root: Path) -> dict[str, Any]:
                 f"{eid}: local DD must follow lens presence and the master-off path must return Framework-processed source unchanged",
             )
         elif eid in {"EchelonFX_Bloom", "EchelonFX_Diffusion"}:
+            prefix = "EFX_Bloom" if eid == "EchelonFX_Bloom" else "EFX_Diffusion"
+            composite_name = f"{prefix}_CompositePS"
+            presence = "bloomPresence" if eid == "EchelonFX_Bloom" else "diffusionPresence"
+            composite_body = _function_body_text(src, composite_name) or ""
+            bypass_body = _block_body_after(
+                composite_body, f"if (!{prefix}_MasterActive()"
+            )
+            # A zero-contribution bypass has no active region for local DD.
+            # Only the explicit Framework diagnostic preview may run here,
+            # and only when the effect-local override is disabled.
             check(
-                "EFX_Kernel_DebandDitherScoped(" in src
-                and neutral_dd_passthroughs[eid] in src,
-                f"{eid}: the master-off/strength-zero pass-through retains its documented full-screen local DD override",
+                bool(composite_body) and bool(bypass_body)
+                and "EFX_Kernel_DebandDitherScoped(" in composite_body
+                and f"if (!{prefix}_OverrideDD && debugMode >= 9 && debugMode <= 11)" in bypass_body
+                and "EFX_Kernel_DebandDither(finalColor, uv, pos.xy, ddState, debugMode, 9)" in bypass_body
+                and "EFX_Kernel_DebandDitherScoped(" not in bypass_body
+                and f"saturate(region * {presence})" in composite_body
+                and re.search(
+                    rf"const bool ddNeeded\\s*=\\s*\\(\\s*{prefix}_OverrideDD"
+                    rf"\\s*&&\\s*{prefix}_MasterActive\\s*\\(\\s*\\)\\s*\\)"
+                    rf"\\s*\\|\\|\\s*\\(\\s*!{prefix}_OverrideDD"
+                    rf"\\s*&&\\s*debugMode\\s*>=\\s*9\\s*&&\\s*debugMode\\s*<=\\s*11\\s*\\)",
+                    src,
+                ) is not None,
+                f"{eid}: local DD must be limited to active contribution; the bypass may preview Framework DD only when the local override is off",
             )
         if eid == "EchelonFX_VirtualLights":
             for light_index in (1, 2, 3):
