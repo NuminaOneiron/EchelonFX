@@ -1225,28 +1225,17 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // shared EFX_Meter_StopsToExposure solve (exposure = 2^stops) - the
     // identical form, one shared law for every metering consumer.
     float exposure = EFX_Meter_StopsToExposure(exposureStops);
-    // SOTA: linear-light HDR processing (the EFX_ToLinearHDR/EFX_FromLinearHDR
-    // contract). The HDR reconstruction math (log2/exp2 base/detail split, SRS
-    // reflectance ratio, smoothstep shadow mask, Reinhard asymptote cap) is
-    // physically correct in LINEAR light - log of linear radiance, ratio of
-
-    // to gamma-encoded values, which pre-compressed the log detail's dynamic
-    // range (log2 of sRGB luma is not the same as log2 of linear luma - the
-    // gamma curve pre-compresses the log range) and shifted the SRS ratio's
-    // perceptual midpoint. On scRGB / HDR10 back buffers the shared
-    // EFX_ToLinearHDR pair is the identity (EFX_BUFFER_IS_HDR - no gamma is
-    // applied to already-correct content), so the impl consumes the buffer's
-    // native encoding undistorted. The sRGB back-buffer path (the LDR
-    // contract) gets the proper
-    // pow(2.2) round-trip so the HDR impl resolves the full dynamic range the
-    // scene carries. The composite's blend with the original sRGB src closes
-    // the round-trip (postImpl is converted back to the display domain before
-    // the blend, so the blendMode operates in the source's encoding - the
-    // documented EFX_CompositeMasked contract). The exposure stage stays
-    // scalar (src * exposure is linear-invariant), so the exposure math is
-    // correct in either domain.
-    float3 srcLinear = EFX_ToLinearHDR(max(src.rgb, 0.0));
-    float3 preExposure = (EFX_HDR_UseExposure) ? max(srcLinear * exposure, 0.0) : max(srcLinear, 0.0);
+    // Convert the input to this effect's working domain before exposure and
+    // reconstruction. The shared helper applies a gamma-2.2 approximation to
+    // LDR input and preserves HDR buffers unchanged. That is linear-light for
+    // scRGB, but PQ and HLG remain nonlinear display-referred encodings; the
+    // log/detail reconstruction and luminance statistics are therefore not
+    // physically linear on those formats. A format-aware PQ EOTF or HLG
+    // OETF/OOTF (with display parameters and Rec.2020 colorimetry) is needed
+    // for a physically linear HDR pipeline; this legacy path does not infer
+    // those parameters.
+    float3 srcWorking = EFX_ToLinearHDR(max(src.rgb, 0.0));
+    float3 preExposure = (EFX_HDR_UseExposure) ? max(srcWorking * exposure, 0.0) : max(srcWorking, 0.0);
     float meanL = (adaptedFresh ? adapted.g : 0.18) * exposure; // scene mean, expanded domain
 
     // 2. HDR implementation stage (Strength is the master mix; Strength=0 bypasses).
@@ -1279,27 +1268,16 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     //    reaches the composite; view 6 renders the diagnostic slot through
     //    the effect's own return) - the documented exemption policy. The
     //    shared diagnostic views 10-12 stay live.
-    // SOTA: close the linear-light round-trip - convert postImpl back to the
-    // display domain (sRGB gamma for LDR, identity for scRGB/HDR10) so the
-    // composite's blendMode operates in the source's encoding. The src passed
-    // to EFX_CompositeMasked is the original sRGB back-buffer sample
-    // (untouched by the linear conversion above, which used a separate
-    // srcLinear variable), so the blend is in the source's encoding for both
-    // operands. The conversion is identity on scRGB/HDR10 back buffers.
-    // Bit-exact neutral fast path: when no stage ran (exposure off, strength
-    // 0, not an implementation diagnostic), the pow round-trip is dead work
-    // and only approximately neutral - the composite takes the untouched
-
-    // every pixel through pow(x,2.2)/pow(x,1/2.2) at the zero-strength
-    // setting).
+    // Convert the processed result back to the buffer's display encoding.
+    // LDR output uses the inverse gamma-2.2 approximation; HDR output is
+    // passed through unchanged (linear scRGB or native PQ/HLG encoding).
+    // The untouched src remains in its original encoding for compositing.
+    // When no processing contributes, bypass the transfer round-trip and keep
+    // src bit-exact rather than introducing avoidable pow() approximation.
     float3 postImplDisplay;
-    // The neutral verdict: no stage ran (exposure off, strength 0, not an
-    // implementation diagnostic). The composite then routes region 0.0 (the
-    // Bloom/Diffusion neutral contract form): with raw == src and a
-    // non-Normal framework blend active, blending the frame with ITSELF is
-
-    // handed the real region and resolved blend mode to the compositor and
-    // re-blended the untouched frame.
+    // A neutral pipeline sets region to zero: otherwise a non-Normal blend
+    // mode could blend the untouched source with itself and change the frame
+    // even though the effect has no contribution.
     // The neutral verdict keys on the RESOLVED exposure (the stops after the
     // auto-exposure adaptation), not on the Enable Exposure toggle: an enabled
     // exposure stage at 0 stops (the default) was a pow round trip of the
@@ -1319,19 +1297,19 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // reconstruction is actually contributing (the HDR presence factor —
     // the luminance delta between the reconstructed output and the original
     // source, amplified so even subtle reconstruction changes register).
-    // When the Override settings are disabled, the global full-screen
-    // settings from EchelonFX_Framework.fx apply (the hdrPresence factor is
-    // unused).
+    // When an Override is disabled, its resolved settings come from the
+    // Framework. The presence factor below still gates the effect contribution
+    // for artistic blend modes, preventing idle pixels from blending with
+    // themselves.
     float hdrPresence = saturate(EFX_Luma(abs(postImplDisplay - src.rgb)) * 4.0);
     // Composite scoping (the suite-wide rule, centralized in
     // EFX_CompositeScoping): the presence scopes the composite REGION under
     // the artistic blend modes only - with the reconstruction idle (Strength
     // 0, or the neutral implementation passthrough) the raw layer equals
     // the source, which an artistic mode would otherwise blend with itself
-    // (Add doubles the untouched frame, Difference blacks it). The user's
-
-    // opacity under Override Blending as well (the squared-presence defect)
-    // and dimmed legitimately active reconstruction at partial coverage.
+    // (Add doubles the untouched frame, Difference blacks it). Keep user
+    // opacity independent of presence: folding presence into opacity too
+    // would square the mask and dim valid partial reconstruction.
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, hdrPresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
