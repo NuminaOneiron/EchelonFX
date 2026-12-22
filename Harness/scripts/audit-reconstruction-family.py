@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""Deterministic source and UI contract audit for EchelonFX Reconstruction.
+
+This audit covers Temporal Stabilization, Spatial Anti-Aliasing, Spatial
+Denoising and the multi-pass Atrous Denoiser. It checks implementation order,
+central quality routing, effect pass/resource ownership, region-scoped local
+post-processing, numerical safety guards, tooltips and recursive includes.
+It complements (but does not replace) FXC/SPIR-V compilation or GPU image tests.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+QUALITY_ITEMS = ["Performance", "Balanced", "Quality", "Ultra", "Global"]
+EXTERNAL_INCLUDES = {"reshade.fxh", "reshadeui.fxh"}
+
+EFFECTS: dict[str, dict[str, Any]] = {
+    "TemporalStabilization": {
+        "file": "EchelonFX_TemporalStabilization.fx",
+        "path": "Shaders/EchelonFX/Reconstruction/EchelonFX_TemporalStabilization.fx",
+        "prefix": "EFX_TAA_",
+        "technique": "EchelonFX_TemporalStabilization",
+        "quality": "EFX_TAA_Quality",
+        "selector": "EFX_TAA_OutputMode",
+        "selector_label": "Output Mode",
+        "selector_items": [
+            "Temporal Stabilization",
+            "Motion Blur (Estimated Flow)",
+            "Filtered Motion Blur",
+        ],
+        "passes": ["ResolveTemporal", "StoreColorHistory", "StoreDepthHistory", "Output"],
+        "categories": [
+            "Temporal Stabilization", "Motion Vectors",
+            "Debanding & Dithering", "Debug",
+        ],
+        "debug_dd": "debugMode >= 12 && debugMode <= 14",
+        "depth_gate": "EFX_Kernel_DepthGateD",
+    },
+    "SpatialAA": {
+        "file": "EchelonFX_SpatialAA.fx",
+        "path": "Shaders/EchelonFX/Reconstruction/EchelonFX_SpatialAA.fx",
+        "prefix": "EFX_AA_",
+        "technique": "EchelonFX_SpatialAA",
+        "quality": "EFX_AA_Quality",
+        "selector": "EFX_AA_Implementation",
+        "selector_label": "Implementation",
+        "selector_items": [
+            "Luma Edge AA", "Color Edge AA", "Soft Spatial AA",
+            "Directional 8-Tap Resolve", "SMAA-Style Edge Detect",
+        ],
+        "passes": ["SpatialAA"],
+        "categories": ["Spatial Anti-Aliasing", "Debanding & Dithering", "Debug"],
+        "debug_dd": "debugMode >= 7 && debugMode <= 9",
+        "depth_gate": "EFX_Kernel_DepthGateD",
+    },
+    "SpatialDenoiser": {
+        "file": "EchelonFX_SpatialDenoiser.fx",
+        "path": "Shaders/EchelonFX/Reconstruction/EchelonFX_SpatialDenoiser.fx",
+        "prefix": "EFX_DN_",
+        "technique": "EchelonFX_SpatialDenoiser",
+        "quality": "EFX_DN_Quality",
+        "selector": "EFX_DN_Implementation",
+        "selector_label": "Implementation",
+        "selector_items": [
+            "Cross-Bilateral 5-Tap", "Atrous-Inspired 9-Tap",
+            "Impulse / Firefly Clamp", "Variance-Guided Adaptive Filter",
+        ],
+        "passes": ["SpatialDenoiser"],
+        "categories": ["Spatial Denoising", "Debanding & Dithering", "Debug"],
+        "debug_dd": "debugMode >= 7 && debugMode <= 9",
+        "depth_gate": "EFX_Kernel_DepthGateD",
+    },
+    "AtrousDenoiser": {
+        "file": "EchelonFX_AtrousDenoiser.fx",
+        "path": "Shaders/EchelonFX/Reconstruction/EchelonFX_AtrousDenoiser.fx",
+        "prefix": "EFX_ATR_",
+        "technique": "EchelonFX_AtrousDenoiser",
+        "quality": "EFX_ATR_Quality",
+        "selector": "EFX_ATR_Implementation",
+        "selector_label": "Implementation",
+        "selector_items": [
+            "Conservative 0.75/1.5/3", "Standard 1/2/4", "Wide 2/4/8",
+        ],
+        "passes": ["AtrousStep1", "AtrousStep2", "AtrousStep4Composite"],
+        "categories": ["Multi-Pass Atrous", "Debanding & Dithering", "Debug"],
+        "debug_dd": "debugMode >= 9 && debugMode <= 11",
+        "depth_gate": "EFX_Kernel_DepthGateD",
+    },
+}
+
+
+def strip_comments(source: str) -> str:
+    """Remove comments without changing quoted UI strings or line positions."""
+    out: list[str] = []
+    i = 0
+    state = "code"
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if state == "code":
+            if ch == '"':
+                out.append(ch)
+                state = "string"
+                i += 1
+            elif ch == "/" and nxt == "/":
+                out.extend("  ")
+                state = "line"
+                i += 2
+            elif ch == "/" and nxt == "*":
+                out.extend("  ")
+                state = "block"
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+        elif state == "string":
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(source):
+                out.append(source[i + 1])
+                i += 2
+            else:
+                if ch == '"':
+                    state = "code"
+                i += 1
+        elif state == "line":
+            if ch == "\n":
+                out.append("\n")
+                state = "code"
+            else:
+                out.append(" ")
+            i += 1
+        else:
+            if ch == "*" and nxt == "/":
+                out.extend("  ")
+                state = "code"
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+    return "".join(out)
+
+
+def decode_fx_string(value: str) -> str:
+    """Decode the escapes used by ReShade FX UI strings."""
+    return (value.replace(r"\0", "\0")
+                 .replace(r"\n", "\n")
+                 .replace(r"\r", "\r")
+                 .replace(r"\"", '"')
+                 .replace(r"\\", "\\"))
+
+
+def _closing_angle(source: str, start: int) -> int:
+    quoted = False
+    escaped = False
+    for index in range(start, len(source)):
+        char = source[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char == ">":
+            return index
+    return -1
+
+
+def _read_default(source: str, start: int) -> str:
+    quoted = False
+    escaped = False
+    for index in range(start, len(source)):
+        char = source[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char == ";":
+            return source[start:index].strip()
+    return ""
+
+
+def _read_ui_string(annotation: str, key: str) -> str:
+    match = re.search(
+        r"\b" + re.escape(key) + r'\s*=\s*"((?:\\.|[^"])*)"',
+        annotation,
+    )
+    return decode_fx_string(match.group(1)) if match else ""
+
+
+def _read_tooltip(annotation: str) -> str:
+    match = re.search(
+        r"\bui_tooltip\s*=\s*((?:" + r'"(?:\\.|[^"])*"\s*)+);',
+        annotation,
+    )
+    if not match:
+        return ""
+    return "".join(
+        decode_fx_string(part)
+        for part in re.findall(r'"((?:\\.|[^"])*)"', match.group(1))
+    )
+
+
+def parse_uniforms(source: str) -> dict[str, dict[str, str]]:
+    """Parse UI-annotated uniforms and defaults, skipping hidden source uniforms."""
+    clean = strip_comments(source)
+    result: dict[str, dict[str, str]] = {}
+    declaration = re.compile(r"\buniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*<")
+    position = 0
+    while match := declaration.search(clean, position):
+        kind, name = match.group(1), match.group(2)
+        close = _closing_angle(clean, match.end())
+        if close < 0:
+            break
+        annotation = clean[match.end():close]
+        value_start = close + 1
+        while value_start < len(clean) and clean[value_start].isspace():
+            value_start += 1
+        default = ""
+        if value_start < len(clean) and clean[value_start] == "=":
+            default = _read_default(clean, value_start + 1)
+        label = _read_ui_string(annotation, "ui_label")
+        if label or "ui_category" in annotation:
+            result[name] = {
+                "type": kind,
+                "annotation": annotation,
+                "default": default,
+                "label": label,
+                "category": _read_ui_string(annotation, "ui_category"),
+                "items": _read_ui_string(annotation, "ui_items"),
+                "tooltip": _read_tooltip(annotation),
+            }
+        position = close + 1
+    return result
+
+
+def parse_items(raw: str) -> list[str]:
+    return [item for item in raw.split("\0") if item]
+
+
+def function_body(source: str, name: str) -> str:
+    clean = strip_comments(source)
+    match = re.search(r"\b" + re.escape(name) + r"\s*\([^;]*?\)\s*\{", clean)
+    if not match:
+        return ""
+    open_at = clean.find("{", match.start(), match.end())
+    depth = 0
+    quoted = False
+    escaped = False
+    for index in range(open_at, len(clean)):
+        char = clean[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return clean[open_at + 1:index]
+    return ""
+
+
+def extract_calls(source: str, name: str) -> list[list[str]]:
+    """Extract calls with balanced parentheses and top-level comma splitting."""
+    clean = strip_comments(source)
+    calls: list[list[str]] = []
+    for match in re.finditer(r"\b" + re.escape(name) + r"\s*\(", clean):
+        open_at = clean.find("(", match.start(), match.end())
+        depth = 1
+        start = open_at + 1
+        args: list[str] = []
+        index = start
+        while index < len(clean):
+            char = clean[index]
+            if char == '"':
+                index += 1
+                while index < len(clean) and clean[index] != '"':
+                    if clean[index] == "\\":
+                        index += 1
+                    index += 1
+            elif char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(clean[start:index].strip())
+                    break
+            elif char == "," and depth == 1:
+                args.append(clean[start:index].strip())
+                start = index + 1
+            index += 1
+        if depth == 0:
+            calls.append(args)
+    return calls
+
+
+def resolve_include(root: Path, parent: Path, include: str) -> Path | None:
+    normalized = include.replace("\\", "/")
+    if normalized.lower() in EXTERNAL_INCLUDES:
+        return None
+    candidates = [
+        parent / normalized,
+        root / normalized,
+        root / "Shaders/EchelonFX/Core" / normalized,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                candidate.resolve().relative_to(root.resolve())
+            except ValueError:
+                continue
+            return candidate.resolve()
+    return None
+
+
+def audit_include_closure(root: Path, entry: Path, errors: list[str]) -> set[Path]:
+    visited: set[Path] = set()
+    active: set[Path] = set()
+
+    def visit(path: Path) -> None:
+        path = path.resolve()
+        if path in active:
+            errors.append(f"{path.relative_to(root)}: include cycle")
+            return
+        if path in visited:
+            return
+        active.add(path)
+        visited.add(path)
+        source = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+        includes = re.findall(r'^\s*#\s*include\s*["<]([^">]+)[">]', source, re.M)
+        for include in includes:
+            target = resolve_include(root, path.parent, include)
+            if target is None:
+                if include.lower() not in EXTERNAL_INCLUDES:
+                    errors.append(f"{path.relative_to(root)}: unresolved include {include!r}")
+                continue
+            visit(target)
+        active.remove(path)
+
+    visit(entry)
+    return visited
+
+
+def _technique_metadata(source: str, technique: str) -> tuple[list[str], str]:
+    clean = strip_comments(source)
+    match = re.search(
+        r"\btechnique\s+" + re.escape(technique) + r"\s*<([\s\S]*?)>\s*\{",
+        clean,
+    )
+    if not match:
+        return [], ""
+    header = match.group(1)
+    open_at = clean.find("{", match.end() - 1)
+    depth = 0
+    for index in range(open_at, len(clean)):
+        if clean[index] == "{":
+            depth += 1
+        elif clean[index] == "}":
+            depth -= 1
+            if depth == 0:
+                body = clean[open_at + 1:index]
+                passes = re.findall(r"\bpass\s+([A-Za-z_]\w*)", body)
+                order = parse_items(_read_ui_string(header, "ui_category_order"))
+                return passes, "\0".join(order)
+    return [], ""
+
+
+def _expect(condition: bool, message: str, errors: list[str]) -> None:
+    if not condition:
+        errors.append(message)
+
+
+def audit(root: Path) -> tuple[int, list[str]]:
+    errors: list[str] = []
+    checks = 0
+    contract_path = root / "Harness/config/echelonfx-ui-contracts.json"
+    try:
+        contracts = json.loads(contract_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return 0, [f"Harness/config/echelonfx-ui-contracts.json: {exc}"]
+
+    for key, spec in EFFECTS.items():
+        rel = spec["path"]
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"{rel}: missing effect source")
+            continue
+        source = path.read_text(encoding="utf-8", errors="replace")
+        clean = strip_comments(source)
+        uniforms = parse_uniforms(source)
+        checks += 1
+
+        quality = uniforms.get(spec["quality"])
+        _expect(quality is not None, f"{rel}: missing {spec['quality']}", errors)
+        if quality:
+            _expect(parse_items(quality["items"]) == QUALITY_ITEMS,
+                    f"{rel}: Quality order must be {QUALITY_ITEMS!r}", errors)
+            _expect(quality["type"] == "int" and quality["default"] == "1",
+                    f"{rel}: Quality must be an int combo defaulting to Balanced", errors)
+            _expect("EFX_Kernel_Quality" in clean and spec["quality"] in clean,
+                    f"{rel}: Quality must use centralized EFX_Kernel_Quality", errors)
+            checks += 3
+
+        selector = uniforms.get(spec["selector"])
+        _expect(selector is not None, f"{rel}: missing {spec['selector']}", errors)
+        if selector:
+            _expect(selector["label"] == spec["selector_label"],
+                    f"{rel}: selector label must be {spec['selector_label']!r}", errors)
+            _expect(selector["type"] == "int" and selector["default"] == "0",
+                    f"{rel}: selector must be an int combo defaulting to its first item", errors)
+            _expect(parse_items(selector["items"]) == spec["selector_items"],
+                    f"{rel}: selector order mismatch: {parse_items(selector['items'])!r}", errors)
+            _expect(clean.count(spec["selector"]) >= 2,
+                    f"{rel}: selector appears unconsumed", errors)
+            checks += 4
+
+        pass_names, raw_category_order = _technique_metadata(source, spec["technique"])
+        _expect(pass_names == spec["passes"],
+                f"{rel}: pass order mismatch; expected {spec['passes']!r}, got {pass_names!r}", errors)
+        actual_categories = raw_category_order.split("\0") if raw_category_order else []
+        _expect(actual_categories == spec["categories"],
+                f"{rel}: category order mismatch; expected {spec['categories']!r}, got {actual_categories!r}", errors)
+        checks += 2
+
+        ui_key = "Reconstruction/" + spec["file"]
+        ui_contract = contracts.get("echelonfx", {}).get(ui_key)
+        _expect(ui_contract is not None, f"{contract_path}: missing {ui_key}", errors)
+        if ui_contract:
+            _expect(ui_contract.get("categoryOrder") == spec["categories"],
+                    f"{contract_path}: {ui_key} category order is stale", errors)
+            for category, group in ui_contract.get("groups", {}).items():
+                actual = [
+                    info["label"] for info in uniforms.values()
+                    if info["category"] == category and info["label"].strip()
+                ]
+                expected = list(group.get("primary", []))
+                for section in group.get("sections", []):
+                    expected.extend(section.get("controls", []))
+                _expect(actual == expected,
+                        f"{rel}: UI order for {category!r} differs from its contract; "
+                        f"expected {expected!r}, got {actual!r}", errors)
+                checks += 1
+
+        for info in uniforms.values():
+            if not info["label"].strip():
+                continue
+            tooltip = info["tooltip"]
+            _expect(bool(tooltip.strip()),
+                    f"{rel}: visible control {info['label']!r} has no tooltip", errors)
+            _expect(len(tooltip) <= 150 or "\n" in tooltip,
+                    f"{rel}: long tooltip for {info['label']!r} has no line breaks", errors)
+            _expect(not re.search(r"\b(TODO|FIXME|revision\s*#?\s*\d+|previous\s+fix)\b", tooltip, re.I),
+                    f"{rel}: tooltip for {info['label']!r} contains edit metadata", errors)
+            checks += 3
+
+        # Reconstruction effects inherit the Framework's global depth range
+        # and localize only the optional Debanding & Dithering override.
+        override = spec["prefix"] + "OverrideDD"
+        override_info = uniforms.get(override)
+        _expect(
+            override_info is not None
+            and override_info["type"] == "bool"
+            and override_info["default"].lower() == "false",
+            f"{rel}: {override} must be a disabled-by-default bool",
+            errors,
+        )
+        _expect(clean.count(override) >= 2,
+                f"{rel}: {override} is not connected to its effect path", errors)
+        _expect("EFX_Kernel_DebandDitherState" in clean,
+                f"{rel}: missing shared Debanding & Dithering state resolution", errors)
+        scoped_calls = extract_calls(clean, "EFX_Kernel_DebandDitherScoped")
+        _expect(
+            bool(scoped_calls) and any(
+                args and re.search(r"\bregion\b", args[-1], re.I)
+                for args in scoped_calls
+            ),
+            f"{rel}: local Debanding & Dithering must be scoped by the effect region",
+            errors,
+        )
+        _expect("EFX_Kernel_DepthState(false" in re.sub(r"\s+", "", clean),
+                f"{rel}: Depth Buffer must inherit the Framework state, not a local override", errors)
+        _expect(
+            "EFX_Kernel_DepthGateD" in clean,
+            f"{rel}: region composite must use the shared pre-sampled depth gate",
+            errors,
+        )
+        other_overrides = {
+            name for name in uniforms
+            if name.startswith(spec["prefix"] + "Override") and name != override
+        }
+        _expect(not other_overrides,
+                f"{rel}: unexpected local overrides for structural reconstruction: {sorted(other_overrides)!r}",
+                errors)
+        checks += 6
+
+        closure = audit_include_closure(root, path, errors)
+        _expect(bool(closure), f"{rel}: dependency closure is empty", errors)
+        checks += 1
+
+    # Shared quality resolution must clamp local/global values into the
+    # four concrete tiers and defer the Global selector to Framework quality.
+    kernel_path = root / "Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh"
+    if kernel_path.is_file():
+        kernel = strip_comments(kernel_path.read_text(encoding="utf-8", errors="replace"))
+        body = function_body(kernel, "EFX_Kernel_Quality")
+        normalized = re.sub(r"\s+", "", body)
+        _expect("clamp(localQuality,0,EFX_QUALITY_GLOBAL)" in normalized,
+                "EchelonFX_Kernel: local quality selector is not range-clamped", errors)
+        _expect("clamp(frameworkActive?globalQuality:fallback,0,EFX_QUALITY_GLOBAL-1)" in normalized,
+                "EchelonFX_Kernel: Global quality must resolve to Framework quality or fallback", errors)
+        checks += 2
+    else:
+        errors.append("Shaders/EchelonFX/Core/EchelonFX_Kernel.fxh: missing shared kernel")
+
+    # Implementation-specific invariants and numerical safety contracts.
+    aa = (root / EFFECTS["SpatialAA"]["path"]).read_text(encoding="utf-8", errors="replace")
+    aa_pixel = function_body(aa, "EFX_AA_Pixel")
+    _expect(all(f"EFX_AA_Implementation == {index}" in aa_pixel for index in range(5)),
+            "SpatialAA: every ordered implementation must have a distinct resolve branch", errors)
+    _expect("EFX_AA_Strength > 0.0 || debugMode == 6" in aa_pixel,
+            "SpatialAA: Strength zero must bypass neighbor work except the edge diagnostic", errors)
+    checks += 2
+
+    dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
+    dn_pixel = function_body(dn, "EFX_DN_Pixel")
+    _expect(all(f"EFX_DN_Implementation == {index}" in dn_pixel for index in range(4)),
+            "SpatialDenoiser: all four implementation branches must remain reachable", errors)
+    _expect(
+        "relativeDepthDelta=abs(dc-neighborDepth)/max(dc,EFX_EPSILON)" in re.sub(r"\s+", "", dn_pixel),
+        "SpatialDenoiser: impulse depth agreement must use the documented relative-depth metric",
+        errors,
+    )
+    checks += 2
+
+    atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
+    atr_resolve = function_body(atr, "EFX_ATR_ResolveImplementation")
+    _expect(
+        all(f"case {ui}: return {internal};" in atr_resolve for ui, internal in ((0, 1), (1, 0), (2, 2))),
+        "AtrousDenoiser: selector order must map Conservative/Standard/Wide to 1/0/2",
+        errors,
+    )
+    base_dilation = function_body(atr, "EFX_ATR_BaseDilation")
+    _expect(
+        "== 1) ? 0.75" in base_dilation and "== 2) ? 2.0" in base_dilation,
+        "AtrousDenoiser: implementation IDs must map to 0.75/1/2 dilation bases",
+        errors,
+    )
+    step1 = function_body(atr, "EFX_ATR_Step1")
+    step2 = function_body(atr, "EFX_ATR_Step2")
+    _expect(step1.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1
+            and step2.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1,
+            "AtrousDenoiser: Strength zero must skip both step-pass center-depth reads", errors)
+    atr_output = function_body(atr, "EFX_ATR_Output")
+    _expect("if (gateNeedsDepth) preDepth = EFX_SampleDepth(uv);" in atr_output
+            and "fwDepthValid || fwDepthUsable || gateNeedsDepth" not in atr_output,
+            "AtrousDenoiser: output depth sampling must be limited to the actual region-gate need", errors)
+    _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
+            and "pooled = true" in atr,
+            "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
+    checks += 5
+
+    taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
+    taa_resolve = function_body(taa, "EFX_TAA_Resolve")
+    _expect(
+        "float3 overlapMask = step(tightenedHistoryMin, tightenedHistoryMax);" in taa_resolve
+        and "historyMin = lerp(historyMin, tightenedHistoryMin, overlapMask);" in taa_resolve
+        and "historyMax = lerp(historyMax, tightenedHistoryMax, overlapMask);" in taa_resolve,
+        "TemporalStabilization: variance-clamp intersection must preserve ordered bounds",
+        errors,
+    )
+    _expect(
+        "if (EFX_TAA_AlignedClamp)" in taa_resolve
+        and "clampSeed = EFX_SampleColor(clampCenter).rgb;" in taa_resolve,
+        "TemporalStabilization: motion-aligned clamp bounds must be seeded at the reprojected location",
+        errors,
+    )
+    taa_output = function_body(taa, "EFX_TAA_Output")
+    _expect(
+        "float centerDepth = regionDepth;" in taa_output
+        and "EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0)" in taa_output,
+        "TemporalStabilization: filtered-blur center depth must be reused by the region gate",
+        errors,
+    )
+    _expect(
+        "if (gateNeedsDepth || (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable))" in taa_output,
+        "TemporalStabilization: center-depth fetch must be gated by blur/depth-range consumers",
+        errors,
+    )
+    _expect(
+        all(name in taa for name in ("EFX_TAA_HistoryColor", "EFX_TAA_HistoryDepth", "EFX_TAA_Resolved"))
+        and len(re.findall(r"pooled\s*=\s*false", taa)) >= 3,
+        "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
+        errors,
+    )
+    checks += 5
+
+    # The four structural reconstruction effects have no local blending,
+    # grain, depth-range, ray-tracing or motion-provider override groups.
+    # Their local DD stage is the only scoped local post-process; the Framework
+    # remains responsible for the global full-screen configuration.
+    return checks, errors
+
+
+def self_test() -> int:
+    assertions = 0
+
+    def ok(condition: bool, message: str) -> None:
+        nonlocal assertions
+        assertions += 1
+        if not condition:
+            raise AssertionError(message)
+
+    fixture = r'''
+uniform bool FX_OverrideDD < ui_category = "Debanding & Dithering";
+    ui_label = "Override Debanding & Dithering";
+    ui_tooltip = "First line.\n" "Second line.";
+> = false;
+uniform int FX_Quality < ui_label = "Quality";
+    ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0";
+    ui_tooltip = "Quality tiers.";
+> = 1;
+// uniform int FX_Hidden < ui_label = "Fake"; > = 0;
+float f(float x) { return x + 1.0; }
+'''
+    parsed = parse_uniforms(fixture)
+    ok(parsed["FX_OverrideDD"]["default"] == "false", "bool default parsing")
+    ok(parsed["FX_OverrideDD"]["tooltip"] == "First line.\nSecond line.", "joined tooltip parsing")
+    ok(parse_items(parsed["FX_Quality"]["items"]) == QUALITY_ITEMS, "combo item parsing")
+    ok(parsed["FX_Quality"]["default"] == "1", "numeric default parsing")
+    ok("FX_Hidden" not in parsed, "commented declaration ignored")
+    ok(function_body(fixture, "f").strip() == "return x + 1.0;", "function body extraction")
+    ok(extract_calls("g(a, h(b, c), d);", "g") == [["a", "h(b, c)", "d"]], "nested call parsing")
+    ok(strip_comments('float a; // comment\nfloat b = "/* text */";').find("comment") < 0,
+       "comment stripping preserves quoted source")
+    ok(_read_ui_string('ui_items = "A\\0B\\0";', "ui_items") == "A\0B\0",
+       "FX null separator decoding")
+    ok(parse_items(_read_ui_string('ui_items = "A\\0B\\0";', "ui_items")) == ["A", "B"],
+       "decoded selector entries")
+    ok("Performance" in QUALITY_ITEMS and QUALITY_ITEMS[-1] == "Global",
+       "quality tier endpoints")
+    ok("debugMode >= 9 && debugMode <= 11" in EFFECTS["AtrousDenoiser"]["debug_dd"],
+       "effect-specific shared DD diagnostic base")
+    lo, hi, tight_lo, tight_hi = (0.2, 0.8, 0.9, 1.1)
+    overlap = tight_hi >= tight_lo
+    safe_lo, safe_hi = (max(lo, tight_lo), min(hi, tight_hi)) if overlap else (lo, hi)
+    ok(safe_lo <= safe_hi, "disjoint variance intersection keeps ordered fallback bounds")
+    print(f"Reconstruction-family audit self-test: {assertions} checks passed")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        try:
+            return self_test()
+        except Exception as exc:
+            print(f"SELF-TEST FAIL: {exc}", file=sys.stderr)
+            return 1
+
+    checks, errors = audit(args.root.resolve())
+    if errors:
+        for error in errors:
+            print("FAIL: " + error, file=sys.stderr)
+        print(f"Reconstruction-family audit: {len(errors)} failure(s) across {checks} checks", file=sys.stderr)
+        return 1
+    print(f"Reconstruction-family audit: {checks} checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
