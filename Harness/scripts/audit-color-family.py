@@ -235,11 +235,13 @@ def audit(root):
      "ColorTone: Oklab SDR path must use exact sRGB decode/encode thresholds")
   ck("(BUFFER_COLOR_SPACE == 2)" in ct and "(BUFFER_COLOR_SPACE >= 3)" in ct,
      "ColorTone: Oklab path must distinguish linear scRGB from PQ/HLG")
-  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in apply
-     and "EFX_ColorTone_FromOklabLinear" in apply,
+  grade=fn(ct,"EFX_ColorTone_Grade") or ""
+  tone_stage=fn(ct,"EFX_ColorTone_ToneMapStage") or ""
+  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in grade
+     and "EFX_ColorTone_FromOklabLinear" in grade,
      "ColorTone: grading saturation must transform linear RGB to/from Oklab")
-  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in (fn(ct,"EFX_ColorTone_ToneMapStage") or "")
-     and "EFX_ColorTone_FromOklabLinear" in (fn(ct,"EFX_ColorTone_ToneMapStage") or ""),
+  ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in tone_stage
+     and "EFX_ColorTone_FromOklabLinear" in tone_stage,
      "ColorTone: highlight desaturation must transform linear RGB to/from Oklab")
   ck("BUFFER_COLOR_SPACE >= 3" in apply
      and "EFX_Luma(c).xxx" in apply,
