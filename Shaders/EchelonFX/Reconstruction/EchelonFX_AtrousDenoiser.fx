@@ -366,8 +366,8 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
     // Center luminance, resolved once and reused by the bilateral weight, the
     // edge response and the variance accumulator.
     const float lumaC = EFX_Luma(center);
-    // Variance accumulators (zero extra fetches: the luma samples are already
-    // fetched for the bilateral weights). Used only when VarianceGuided is on.
+    // Variance accumulators use center-relative luminance deltas for better
+    // numerical stability; the same taps serve the bilateral weights.
     float lumaMean = lumaC;
     float lumaSecondMoment = 0.0;
     int varianceTaps = 1;
