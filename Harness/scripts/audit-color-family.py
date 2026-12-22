@@ -443,6 +443,10 @@ bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
     and "hdrNeutral ? 0.0.xxx : EFX_Kernel_FilmGrainDelta" in hdr_pixel,
     "HDR Defog: local blending, Film Grain and Debanding & Dithering must remain contribution-scoped")
 
+ defog_ui=annotation(hdr_raw,"EFX_HDR_Defog") or ""
+ ck("When Exposure or reconstruction is enabled" in defog_ui
+    and "Depth Buffer" in defog_ui,
+    "HDR Defog: tooltip must state its activation gate and contribution region")
  defog_offset=fn(hdr_source,"EFX_HDR_DefogOffset") or ""
  ck("EFX_HDR_Defog > 0.0" in defog_offset
     and "EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0" in defog_offset,

@@ -174,10 +174,11 @@ uniform int EFX_HDR_DefogHeader < ui_type = "radio"; ui_category = "HDR"; ui_lab
         "the image.\n"
         ""; > = 0;
 uniform float EFX_HDR_Defog < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Defog"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
-        "Subtracts the selected Fog Color before exposure and\n"
-        "reconstruction. The result follows this effect's blend,\n"
-        "opacity and Depth Buffer region. 0 leaves the source\n"
-        "unchanged; 1 applies the full selected cast removal.\n"
+        "When Exposure or reconstruction is enabled, subtracts\n"
+        "the selected Fog Color before HDR processing. The result\n"
+        "follows this effect's blend, opacity and Depth Buffer\n"
+        "region. 0 leaves the source unchanged; 1 applies the full\n"
+        "selected cast removal.\n"
         ""; > = 0.0;
 uniform float3 EFX_HDR_FogColor < ui_type = "color"; ui_category = "HDR"; ui_label = "Fog Color"; ui_tooltip =
         "The fog/haze cast color to subtract (used by the Defog\n"
