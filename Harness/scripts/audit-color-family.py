@@ -91,6 +91,11 @@ def guarded_pq_fallback(src,fallback,oklab):
   if fallback in pq_branch and oklab in non_pq_branch and oklab not in pq_branch:
    return True
  return False
+def guarded_sdr_block(src,tokens):
+ pattern=(r"#if\\s+!defined\\s*\\(\\s*BUFFER_COLOR_SPACE\\s*\\)\\s*\\|\\|"
+          r"\\s*\\(\\s*BUFFER_COLOR_SPACE\\s*<\\s*3\\s*\\)(.*?)#endif")
+ return any(all(token in m.group(1) for token in tokens)
+            for m in re.finditer(pattern,src,re.S))
 def pool(s,n):
  m=re.search(rf"\btexture\w*\s+{re.escape(n)}\s*(?:<([^>]*)>)?\s*\{{[^}}]*\}}\s*;",s,re.S)
  if not m:return None
@@ -248,6 +253,12 @@ def audit(root):
   ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in grade
      and "EFX_ColorTone_FromOklabLinear" in grade,
      "ColorTone: grading saturation must transform linear RGB to/from Oklab")
+  ck(guarded_sdr_block(grade,(
+       "if (EFX_ColorTone_LabA != 0.0 || EFX_ColorTone_LabB != 0.0)",
+       "float3 labInput = EFX_ColorTone_ToOklabLinear(max(c, 0.0));",
+       "EFX_ColorTone_FromOklabLinear(labOutputLinear)",
+       "0.4124564 * labInput.r")),
+     "ColorTone: CIE Lab shift must decode SDR sRGB before XYZ and re-encode after; preserve the neutral zero-shift bypass and skip encoded PQ/HLG")
   ck("float3 linearColor = EFX_ColorTone_ToOklabLinear" in tone_stage
      and "EFX_ColorTone_FromOklabLinear" in tone_stage,
      "ColorTone: highlight desaturation must transform linear RGB to/from Oklab")
@@ -285,6 +296,9 @@ def selftest():
  ok(guarded_pq_fallback(pq_guard,"fallback;","Oklab"),"PQ/HLG luminance fallback guard")
  bad_pq_guard=pq_guard.replace("fallback;","Oklab;")
  ok(not guarded_pq_fallback(bad_pq_guard,"fallback;","Oklab"),"reject Oklab transform in PQ/HLG branch")
+ sdr_guard="#if !defined(BUFFER_COLOR_SPACE) || (BUFFER_COLOR_SPACE < 3)\\nLab;\\n#endif"
+ ok(guarded_sdr_block(sdr_guard,("Lab;",)),"SDR/scRGB processing guard")
+ ok(not guarded_sdr_block(sdr_guard.replace("< 3","< 2"),("Lab;",)),"reject incomplete SDR/scRGB guard")
  ok(fn("float4 PS(float2 uv){return 0;","PS") is None,"truncation detection")
  ok(stable("int M(){return 0;}","M")=={},"missing ID entries")
  ok(body("{ a { b; } c; }",0)==" a { b; } c; ","nested braces")
