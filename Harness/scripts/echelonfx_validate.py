@@ -2501,6 +2501,7 @@ def validate(root: Path) -> dict[str, Any]:
     diffusion_path = group / "Color" / "EchelonFX_Diffusion.fx"
     diffusion_source = diffusion_path.read_text(encoding="utf-8") if diffusion_path.is_file() else ""
     diffusion_composite = diffusion_source.split("float4 EFX_Diffusion_CompositePS", 1)[-1].split("technique EchelonFX_Diffusion", 1)[0]
+    diffusion_master = diffusion_source.split("bool EFX_Diffusion_MasterActive()", 1)[-1].split("}", 1)[0]
     check(diffusion_composite.count("EFX_Diffusion_RingGather(") == 2
           and "[loop]\n        for (int gatherIndex = 0; gatherIndex < gatherCount; ++gatherIndex)" in diffusion_composite
           and "[loop]\n        for (int channel = 0; channel < halationGatherCount; ++channel)" in diffusion_composite
@@ -2510,6 +2511,11 @@ def validate(root: Path) -> dict[str, Any]:
           and "if (channel < halationGatherCount)" not in diffusion_composite
           and "float3 softWash = 0.0.xxx;" in diffusion_composite,
           "Diffusion must share full/half-radius and flat/spectral gathers with quality-bounded rolled loops")
+    check("EFX_Diffusion_Amount > 0.0" in diffusion_master
+          and "EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0" in diffusion_master
+          and "EFX_Diffusion_Strength > 0.0" in diffusion_master
+          and "EFX_Diffusion_Intensity > 0.0" in diffusion_master,
+          "Diffusion master activity must require a contributing wide or halation stage")
 
     dof_path = group / "Cinematic" / "EchelonFX_DepthOfField.fx"
     dof_source = dof_path.read_text(encoding="utf-8") if dof_path.is_file() else ""
