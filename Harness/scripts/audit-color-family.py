@@ -162,8 +162,10 @@ def audit(root):
     and "if (channel < halationGatherCount)" not in diff_source,
     "Diffusion: active gather counts must bound rolled sampling loops")
  hdr_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
- norm_min=fn(hdr_source,"EFX_HDR_NormAdaptMinPS") or ""
- norm_max=fn(hdr_source,"EFX_HDR_NormAdaptMaxPS") or ""
+ norm_min=fn(hdr_source,"EFX_HDR_NormMinPS") or ""
+ norm_max=fn(hdr_source,"EFX_HDR_NormMaxPS") or ""
+ norm_adapt_min=fn(hdr_source,"EFX_HDR_NormAdaptMinPS") or ""
+ norm_adapt_max=fn(hdr_source,"EFX_HDR_NormAdaptMaxPS") or ""
  ck("for (int y = 0; y < grid; ++y)" in hdr_source
     and "for (int x = 0; x < grid; ++x)" in hdr_source
     and "if (y < grid)" not in hdr_source
@@ -176,10 +178,10 @@ def audit(root):
     and "if (ty < taps)" not in norm_min+norm_max
     and "if (tx < taps)" not in norm_min+norm_max,
     "HDR normalization: bounded tap counts must drive the statistics loops")
- ck("EFX_HDR_NormHistoryMaxSampler" in norm_min
-    and "EFX_HDR_PreviousExposureEpoch()" in norm_min
-    and "EFX_HDR_NormHistoryMinSampler" in norm_max
-    and "EFX_HDR_PreviousExposureTag()" in norm_max,
+ ck("EFX_HDR_NormHistoryMaxSampler" in norm_adapt_min
+    and "EFX_HDR_PreviousExposureEpoch()" in norm_adapt_min
+    and "EFX_HDR_NormHistoryMinSampler" in norm_adapt_max
+    and "EFX_HDR_PreviousExposureTag()" in norm_adapt_max,
     "HDR normalization histories: validate the paired frame tag and epoch")
  quality_scale=(root/"Shaders/EchelonFX/Core/EchelonFX_QualityScaling.fxh").read_text(encoding="utf-8")
  ck(all(token in quality_scale for token in (
