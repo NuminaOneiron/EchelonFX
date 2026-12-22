@@ -308,9 +308,11 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // and its ALU out of the compiled path.
     float depthAgreement = 1.0;
     if (depthValid && (EFX_DN_Implementation == 2 || debugMode == 6))
-        float neighborDepth = (dn + ds + de + dw) * 0.25;
-        float relativeDepthDelta = abs(dc - neighborDepth) / max(dc, EFX_EPSILON);
+    {
+        const float neighborDepth = (dn + ds + de + dw) * 0.25;
+        const float relativeDepthDelta = abs(dc - neighborDepth) / max(dc, EFX_EPSILON);
         depthAgreement = saturate(rcp(1.0 + relativeDepthDelta * EFX_DN_DepthSigma));
+    }
 
     if (EFX_DN_Implementation == 3)
     {
