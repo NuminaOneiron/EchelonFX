@@ -432,12 +432,17 @@ EFX_DepthState EFX_Diffusion_EffectDepthState(bool frameworkActive, float4 texel
     return EFX_Kernel_DepthState(EFX_Diffusion_OverrideDepth, EFX_Diffusion_DepthLayer, EFX_Diffusion_DepthNear, EFX_Diffusion_DepthFar, EFX_Diffusion_DepthCull, EFX_Diffusion_DepthAvailable, frameworkActive, texel0, texel1);
 }
 
-// Master contribution gate shared by every pass: when the master Strength or
-// Intensity slider zeroes the whole contribution, the passes short-circuit
-// unless a buffer diagnostic view (6-8) is active.
+// Master contribution gate shared by every pass. Work is needed only when
+// at least one contributing sub-stage is active: the wide Diffusion Amount
+// or enabled nonzero-strength Halation. Strength and Intensity remain the
+// master gain pair. Diagnostic views keep their own early-out exemptions.
 bool EFX_Diffusion_MasterActive()
 {
-    return EFX_Diffusion_Strength > 0.0 && EFX_Diffusion_Intensity > 0.0;
+    const bool wideActive = EFX_Diffusion_Amount > 0.0;
+    const bool halationActive = EFX_Diffusion_UseHalation && EFX_Diffusion_HalationStrength > 0.0;
+    return EFX_Diffusion_Strength > 0.0
+        && EFX_Diffusion_Intensity > 0.0
+        && (wideActive || halationActive);
 }
 
 // ---------------------------------------------------------------------------
