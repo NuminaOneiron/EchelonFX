@@ -880,11 +880,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
     # FX UI strings are often wrapped across adjacent quoted lines. Compare
     # normalized whitespace so harmless line breaks do not change the contract.
     override_motion_tooltip = (
-        re.sub(r"\\s+", " ", override_motion["tooltip"].lower())
+        re.sub(r"\s+", " ", override_motion["tooltip"].lower())
         if override_motion is not None else ""
     )
     confidence_tooltip = (
-        re.sub(r"\\s+", " ", confidence_uniform["tooltip"].lower())
+        re.sub(r"\s+", " ", confidence_uniform["tooltip"].lower())
         if confidence_uniform is not None else ""
     )
     _expect(
