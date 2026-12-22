@@ -488,13 +488,9 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float centerDepth = 0.0;
     if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
 
-    // the Step passes: at Strength 0 + view 6 the tap gate is off, so each
-    // Step buffer's RGB output is provably the center whether the
-    // taps run or not, and the only differing output - the alpha edge
-    // response - is consumed solely by views 7/8, never view 6. The Output
-    // pass keeps its exemption; dropping it here skips the 8-48 taps, their
-    // per-tap depth fetches and the normal-aware cross per pixel in that
-    // configuration, bit-identically in every mode.)
+    // At Strength 0 the two scratch passes write their center samples and
+    // skip all neighbor color/depth taps. The optional full-resolution pass
+    // follows the same gate, preserving the neutral output.
     return EFX_ATR_FilterBase(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
                               EFX_ATR_Strength > 0.0,
                               saturate(EFX_ATR_QualityScale(q)));
@@ -567,7 +563,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         fwDepthValid, fwDepthUsable, preDepth,
         finalIterationActive,
         saturate(EFX_ATR_FinalIterationStrength * EFX_ATR_QualityScale(resolvedQuality)));
-    // Tier 2 wiring: the shared neighborhood-moments output clamp (opt-in).
+    // Optional shared neighborhood-moments output clamp.
     // The final filtered result is clamped into the source's own pixel-spaced
     // 3x3 box (the shared EFX_MomentClampBox core, widened by the dial-scaled
     // pad), bounding wide-dilation ringing against the signal the
