@@ -421,7 +421,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                         float kernel = EFX_ATR_Binomial4(abs(x)) * EFX_ATR_Binomial4(abs(y)) / 256.0;
                         EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
                                          lumaC, centerDepth, atrDepthGrad,
-                                         sum, total, edgeResponse, lumaMean, lumaSecondMoment, varianceTaps);
+                                         sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                     }
                 }
             }
@@ -437,7 +437,7 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                         float kernel = EFX_ATR_Binomial6(abs(x)) * EFX_ATR_Binomial6(abs(y)) / 4096.0;
                         EFX_ATR_AccumTap(source, uv, float2((float)x * delta.x, (float)y * delta.y), kernel, depthValid, depthUsable,
                                          lumaC, centerDepth, atrDepthGrad,
-                                         sum, total, edgeResponse, lumaMean, lumaSecondMoment, varianceTaps);
+                                         sum, total, edgeResponse, lumaDeltaSum, lumaDeltaSecondMoment, varianceTaps);
                     }
                 }
             }
