@@ -274,7 +274,11 @@ def audit(root):
     and "for (int channel = 0; channel < halationGatherCount; ++channel)" in diff_source
     and "if (channel < halationGatherCount)" not in diff_source,
     "Diffusion: active gather counts must bound rolled sampling loops")
- hdr_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
+ hdr_path=root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx"
+ hdr_raw=hdr_path.read_text(encoding="utf-8")
+ hdr_source=strip(hdr_raw)
+ ck('../Core/EchelonFX_Motion.fxh' not in hdr_raw and 'EFX_Motion_' not in hdr_raw,
+    "HDR: remove the unused motion-vector dependency")
  norm_min=fn(hdr_source,"EFX_HDR_NormMinPS") or ""
  norm_max=fn(hdr_source,"EFX_HDR_NormMaxPS") or ""
  norm_adapt_min=fn(hdr_source,"EFX_HDR_NormAdaptMinPS") or ""
