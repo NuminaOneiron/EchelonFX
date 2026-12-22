@@ -154,6 +154,31 @@ def find_block(source: str, pattern: str) -> str | None:
     return block_at(source, opening)
 
 
+def technique_header(source: str, name: str) -> str | None:
+    """Return the angle-bracket metadata attached to a ReShade technique."""
+    match = re.search(rf"\btechnique\s+{re.escape(name)}\b", source)
+    if not match:
+        return None
+    opening = source.find("<", match.end())
+    if opening < 0:
+        return None
+    quoted = escaped = False
+    for end in range(opening + 1, len(source)):
+        char = source[end]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char == ">":
+            return source[opening + 1:end]
+    return None
+
+
 def function_body(source: str, name: str) -> str | None:
     pattern = (
         rf"\b(?:float(?:[1-4])?|int|bool|void)\s+{re.escape(name)}"
@@ -384,9 +409,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ck(quality_items == QUALITY,
            f"{family}: Quality must be Performance/Balanced/Quality/Ultra/Global")
 
-        if technique is not None:
+        header = technique_header(source, spec["technique"])
+        if header is not None:
             primary_order = re.search(
-                r'ui_category_order\s*=\s*"((?:\\.|[^"\\])*)"', technique
+                r'ui_category_order\s*=\s*"((?:\\.|[^"\\])*)"', header
             )
             categories = (
                 primary_order.group(1).replace(r"\0", "\0").split("\0")
@@ -397,8 +423,10 @@ def audit(root: Path) -> tuple[int, list[str]]:
             for category in BLEND_CATEGORIES:
                 ck(category in categories,
                    f"{family}: missing ordered UI category {category}")
-            ck("ui_label" in technique and "ui_tooltip" in technique,
+            ck("ui_label" in header and "ui_tooltip" in header,
                f"{family}: technique label/tooltip is missing")
+        else:
+            ck(False, f"{family}: technique metadata header is missing")
 
         parse_uniform_controls(source, family, ck)
 
@@ -578,15 +606,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
     sharp_pixel = function_body(sharp, "EFX_Sharp_Pixel") or ""
     ck("ringQuality=(EFX_Sharp_Implementation==6)?min(quality,1):quality" in compact(sharp_pixel),
        "Sharpening RCAS must restrict analysis to its required ring while preserving radius quality scaling")
-    ck("EFX_Sharp_Implementation==6" in sharp_pixel
-       and "if(EFX_Sharp_Implementation!=6)" in sharp_pixel,
+    ck("EFX_Sharp_Implementation==6" in compact(sharp_pixel)
+       and "if(EFX_Sharp_Implementation!=6)" in compact(sharp_pixel),
        "Sharpening RCAS implementation and its native limiter exemption must both remain wired")
     ck("if(maskNeedsDepth)depthEdge=abs(ddx(chainDepth))+abs(ddy(chainDepth));" in compact(sharp_pixel)
        and "constboolmaskNeedsDepth=depthState.usable&&EFX_Sharp_DepthEdgeMask>0.0&&amountEval>0.0;" in compact(sharp_pixel),
        "Sharpening depth derivatives must be guarded only by the draw-uniform usable-depth/mask predicate")
 
-    ck("EFX_RingGather(ReShade::BackBuffer" in clarity
-       and "spacing*4.0" in clarity
+    ck("EFX_RingGather(ReShade::BackBuffer" in compact(clarity)
+       and "spacing*4.0" in compact(clarity)
        and "guidedA=deviation/(deviation+bandDisagreement*4.0+1.0e-4)" in compact(clarity),
        "Clarity octave and guided halo suppression contracts are incomplete")
 
