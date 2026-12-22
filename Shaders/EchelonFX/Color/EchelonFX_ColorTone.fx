@@ -145,6 +145,8 @@ uniform int EFX_ColorTone_TMOperator < ui_category = "Tone Mapping"; ui_label = 
         "filmic and fitted curves (Filmic Shoulder and ACES-Fit),\n"
         "then parameterized/advanced filmic operators (Parametric\n"
         "Filmic, AgX Base, Piecewise Filmic). Off bypasses the stage.\n"
+        "PQ/HLG note: HDR inputs stay encoded in this compatibility path;\n"
+        "the curves are not physically linear, and AgX assumes linear sRGB.\n"
         "\n"
         "";  ui_category_closed = 1;> = 0;
 
