@@ -91,13 +91,6 @@ uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_
         "shared Framework quality level.\n"
         ""; > = 1;
 
-uniform bool EFX_Bloom_SymmetricKernel < ui_category = "Bloom"; ui_label = "Symmetric Gaussian Sampling"; ui_tooltip =
-        "Optional centered sampling for separable blur modes.\n"
-        "On adds mirrored taps at each radius to remove the\n"
-        "directional bias of the legacy one-sided kernel. Off\n"
-        "preserves the previous tap path and its lower sample cost.\n"
-        "Dual-Filter Bloom does not use this setting.\n"
-        ""; > = false;
 uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the whole effect: 0 leaves the image\n"
         "untouched (the composite fast-paths to the source), 1\n"
@@ -126,6 +119,14 @@ uniform float EFX_Bloom_Radius < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; 
         "sparse third scale beyond it. Dual-Filter Bloom scales its\n"
         "pyramid offsets, Orton Glow its variable radius.\n"
         ""; > = 1.0;
+uniform bool EFX_Bloom_SymmetricKernel < ui_category = "Bloom"; ui_label = "Symmetric Gaussian Sampling"; ui_tooltip =
+        "Optional centered sampling for separable blur modes.\n"
+        "On adds mirrored taps at each radius to remove the\n"
+        "directional bias of the legacy one-sided kernel. Off\n"
+        "preserves the previous tap path and its lower sample cost.\n"
+        "Dual-Filter Bloom does not use this setting.\n"
+        ""; > = false;
+
 uniform float EFX_Bloom_BlurIntensity < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Blur Intensity"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Magnitude of the blur the active implementation applies to\n"
         "its extracted highlights - the regulation of how strongly\n"
