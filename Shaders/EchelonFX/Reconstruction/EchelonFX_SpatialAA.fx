@@ -29,32 +29,10 @@ resolves.
 
 #include "../Core/EchelonFX_Kernel.fxh"
 uniform int EFX_AA_Implementation < ui_category = "Spatial Anti-Aliasing"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Luma Edge AA\0Color Edge AA\0Soft Spatial AA\0Directional 8-Tap Resolve\0SMAA-Style Edge Detect\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*          EchelonFX | Spatial Anti-Aliasing           *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Reduces spatial aliasing by detecting edges and      *\n"
-        "* resolving them with neighboring pixels.              *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Luma Edge AA: Detects edges from luminance        *\n"
-        "*    differences.                                      *\n"
-        "* 2. Color Edge AA: Detects edges from per-channel     *\n"
-        "*    color differences.                                *\n"
-        "* 3. Soft Spatial AA: Softens jagged edges with        *\n"
-        "*    neighborhood averaging.                           *\n"
-        "* 4. Directional 8-Tap Resolve: Uses directional edge  *\n"
-        "*    analysis and an eight-tap resolve.                *\n"
-        "* 5. SMAA-Style Edge Detect: Detects common edge       *\n"
-        "*    patterns before spatial blending.                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Uses spatial samples only; it does not require       *\n"
-        "* temporal history or motion vectors.                  *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Luma Edge: luminance-based detection. Color Edge: per-\n"
+        "channel detection. Soft Spatial: center-weighted averaging.\n"
+        "Directional 8-Tap: resolves across the dominant edge.\n"
+        "SMAA-Style: subpixel offset and local pattern analysis.";  ui_category_closed = 1;> = 0;
 uniform int EFX_AA_Quality < ui_category = "Spatial Anti-Aliasing"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Controls sampling quality for this effect. Higher tiers\n"
         "increase sample density or filter detail where supported,\n"
@@ -593,32 +571,10 @@ technique EchelonFX_SpatialAA <
     enabled = false;
     ui_label = "EchelonFX | Spatial Anti-Aliasing";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*          EchelonFX | Spatial Anti-Aliasing           *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Reduces spatial aliasing by detecting edges and      *\n"
-        "* resolving them with neighboring pixels.              *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Luma Edge AA: Detects edges from luminance        *\n"
-        "*    differences.                                      *\n"
-        "* 2. Color Edge AA: Detects edges from per-channel     *\n"
-        "*    color differences.                                *\n"
-        "* 3. Soft Spatial AA: Softens jagged edges with        *\n"
-        "*    neighborhood averaging.                           *\n"
-        "* 4. Directional 8-Tap Resolve: Uses directional edge  *\n"
-        "*    analysis and an eight-tap resolve.                *\n"
-        "* 5. SMAA-Style Edge Detect: Detects common edge       *\n"
-        "*    patterns before spatial blending.                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Uses spatial samples only; it does not require       *\n"
-        "* temporal history or motion vectors.                  *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Single-pass spatial anti-aliasing with five ordered\n"
+        "implementations, from basic edge smoothing to SMAA-style\n"
+        "subpixel and pattern-aware reconstruction. Quality controls\n"
+        "the sampling footprint where supported.";
     // Enforce the category display order so the primary group leads, the
     // Debanding & Dithering group sits before Debug, and the spatial-only
     // effect carries no Motion Vectors group (ReShade sorts categories
