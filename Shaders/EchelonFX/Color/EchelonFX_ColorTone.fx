@@ -1034,10 +1034,7 @@ float3 EFX_ColorTone_ToOklabLinear(float3 displayRGB)
 #elif defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
     return displayRGB; // PQ/HLG are handled by the non-Oklab fallback.
 #else
-    float3 c = max(displayRGB, 0.0);
-    float3 linearLow = c / 12.92;
-    float3 linearHigh = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
-    return lerp(linearLow, linearHigh, step(0.04045, c));
+    return EFX_SRGBToLinear(displayRGB);
 #endif
 }
 float3 EFX_ColorTone_FromOklabLinear(float3 linearRGB)
@@ -1047,10 +1044,7 @@ float3 EFX_ColorTone_FromOklabLinear(float3 linearRGB)
 #elif defined(BUFFER_COLOR_SPACE) && (BUFFER_COLOR_SPACE >= 3)
     return linearRGB; // PQ/HLG are handled by the non-Oklab fallback.
 #else
-    float3 c = max(linearRGB, 0.0);
-    float3 displayLow = 12.92 * c;
-    float3 displayHigh = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-    return lerp(displayLow, displayHigh, step(0.0031308, c));
+    return EFX_LinearToSRGB(linearRGB);
 #endif
 }
 // ---------------------------------------------------------------------------
