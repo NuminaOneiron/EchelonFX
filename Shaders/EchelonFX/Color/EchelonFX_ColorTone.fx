@@ -1532,8 +1532,9 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // tone effect is actually contributing (the color tone presence factor —
     // the luminance delta between the graded output and the original
     // source, amplified so even subtle tonal shifts register). When the
-    // Override settings are disabled, the global full-screen settings from
-    // EchelonFX_Framework.fx apply (the colorTonePresence factor is unused).
+    // an Override is disabled, its resolved settings come from the Framework.
+    // The presence factor below still gates artistic blend modes so idle pixels
+    // cannot be re-blended with themselves.
     float colorTonePresence = saturate(EFX_Luma(abs(raw.rgb - src.rgb)) * 4.0);
     // Composite scoping (the suite-wide rule, centralized in
     // EFX_CompositeScoping): the presence scopes the composite REGION under
@@ -1541,18 +1542,16 @@ float4 EFX_ColorTone_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_
     // stage-toggle enumeration above could not see (an active pipeline with
     // every dial neutral produces raw == src, which an artistic mode would
     // otherwise blend with itself: Add doubles the frame, Difference blacks
-
-    // presence into the opacity under Override Blending as well (the
-    // squared-presence defect) and dimmed legitimately active grading at
-    // partial coverage.
+    // it. Keep opacity independent of presence; folding presence into opacity
+    // too would square the mask and dim valid partial grading.
     float effectiveOpacity, effectiveRegion, grainPresence;
     EFX_CompositeScoping(blendMode, opacity, region, colorTonePresence,
                          effectiveOpacity, effectiveRegion, grainPresence);
     // Local film grain (Override Film Grain contract): when the override is
     // ON, the shared EFX_Grain_Apply family rides this effect's own output
     // (raw) scaled by the color-tone presence factor, so the grain lands only
-    // where the effect actively contributes; the region gate inside
-    // EFX_CompositeMasked restricts it exactly like the CA fringe. When the
+    // where the effect actively contributes; the final composite mask restricts
+    // it to the same contribution region. When the
     // override is OFF the framework's global full-screen grain pass covers the
     // frame and no local grain applies.
     // Grain presence: applied exactly once (the helper keys it on the blend
