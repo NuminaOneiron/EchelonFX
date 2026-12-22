@@ -91,6 +91,29 @@ uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_
         "shared Framework quality level.\n"
         ""; > = 1;
 
+uniform bool EFX_Bloom_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB in HDR Highlight Bloom for SDR. Off keeps\n"
+        "the existing gamma-2.2 approximation. scRGB stays linear;\n"
+        "PQ/HLG remain encoded and are not decoded by this option.\n"
+        ""; > = false;
+float3 EFX_Bloom_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_Bloom_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_Bloom_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_Bloom_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
+
 uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the whole effect: 0 leaves the image\n"
         "untouched (the composite fast-paths to the source), 1\n"
@@ -536,7 +559,7 @@ float3 EFX_Bloom_Extract(float3 c)
     // the result to the original source encoding before blending.
     bool hdrWorkingDomain = (EFX_Bloom_Implementation == 3);
     if (hdrWorkingDomain)
-        c = EFX_ToLinearHDR(c);
+        c = EFX_Bloom_ToLinearHDR(c);
     float3 expanded = EFX_BrightPass(c, EFX_Bloom_Threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness);
     float exLuma = EFX_Luma(expanded);
     // Saturation weight clamped only below zero (the documented 0..2 range:
@@ -958,7 +981,7 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // uses EFX_ToLinearHDR for implementation 3; this converts LDR
             // approximately and preserves all HDR encodings unchanged. The
             // output is returned to the source encoding before compositing.
-            bloom = EFX_FromLinearHDR(bloom);
+            bloom = EFX_Bloom_FromLinearHDR(bloom);
         }
     }
     else
