@@ -147,6 +147,18 @@ def audit(root):
   ck(depth+"(" in cb,f"{family}: depth must use shared resolver {depth}")
   for helper in ("EFX_Kernel_DebandDitherState","EFX_Kernel_GrainState","EFX_Kernel_PickI","EFX_Kernel_PickF"):
    ck(helper+"(" in cb,f"{family}: missing shared override resolver {helper}")
+  # Local film grain uses only effect-local values when enabled. When disabled,
+  # Framework has already applied grain full-screen; global grain texels are unused.
+  grain_state_calls=calls(cb,"EFX_Kernel_GrainState")
+  ck(len(grain_state_calls)==1 and len(grain_state_calls[0])==12,
+     f"{family}: local grain resolver must be called once with its full parameter contract")
+  if len(grain_state_calls)==1 and len(grain_state_calls[0])==12:
+   grain_args=grain_state_calls[0]
+   neutral_grain_texel="float4(0.0,0.0,0.0,0.0)"
+   ck(re.sub(r"\\s+","",grain_args[-2])==neutral_grain_texel
+      and re.sub(r"\\s+","",grain_args[-1])==neutral_grain_texel
+      and not re.search(r"EFX_Kernel_Texel\\s*\\(\\s*(?:10|11)\\s*\\)",cb),
+      f"{family}: redundant Framework grain-control fetches must stay absent")
   scoped=calls(cb,"EFX_Kernel_DebandDitherScoped");ck(bool(scoped),f"{family}: no region-scoped local DD call")
   for aa in scoped:
    scope=re.sub(r"\s+","",aa[-1]) if aa else ""
