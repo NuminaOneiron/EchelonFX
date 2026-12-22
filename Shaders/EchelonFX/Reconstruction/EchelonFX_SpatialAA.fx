@@ -262,8 +262,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     float edge = saturate(range / max(EFX_AA_Threshold, EFX_EPSILON));
     if (EFX_AA_Implementation == 1)
     {
-        // Measure per-channel neighborhood range only for Color Edge AA. The old
-        // expression omitted west and east-blue, so some chromatic edges were missed.
+        // Use the maximum RGB channel range across the center and axial
+        // neighbors so chromatic edges with little luma contrast are detected.
         float3 colorLo = min(src.rgb, min(min(n, s), min(e, w)));
         float3 colorHi = max(src.rgb, max(max(n, s), max(e, w)));
         float colorRange = max(max(colorHi.r - colorLo.r, colorHi.g - colorLo.g), colorHi.b - colorLo.b);
@@ -484,11 +484,10 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
             float3 se = EFX_SampleColor(uv + px * float2( 1.0,  1.0)).rgb;
             float3 sw = EFX_SampleColor(uv + px * float2(-1.0,  1.0)).rgb;
             float3 diagonal = (ne + nw + se + sw) * 0.25;
-            // The corner gather scales with subpixelWeight like every other
-            // SMAA-Style contribution, so Subpixel Accuracy 0 is exactly
+            // Scale the corner gather with the same subpixel weight as the
+            // other SMAA-style contributions, so a zero setting removes it.
 
-            // through the corner weight even with subpixel accuracy off -
-            // the documented residual is eliminated, not documented).
+            // (No corner taps are issued when the subpixel weight is zero.)
             float cornerWeight = saturate(min(horizontalGradient, verticalGradient) / max(EFX_AA_Threshold, EFX_EPSILON)) * 0.25 * subpixelWeight;
             smaaSum += diagonal * cornerWeight;
             wsum += cornerWeight;
