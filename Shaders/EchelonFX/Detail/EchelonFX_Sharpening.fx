@@ -829,18 +829,11 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
             float broadDirectional = lumaC - averageLuma;
             directional = lerp(broadDirectional, directional, EFX_Sharp_Detail * 2.0);
         }
-        // Local-contrast-increase (LTI) gate: attenuates the near-flat
-        // response and passes structured detail (the local-contrast-increase gating lineage).
-
-        // this form reaches the full range, and Intensity shapes the gate
-        // floor so higher settings keep more of the low-contrast response.
+        // Attenuate near-flat neighborhoods and preserve stronger local
+        // structure. Intensity sets the residual floor before the gate.
         float ltiGate = saturate((localContrast - 0.004) * 25.0);
         float lti = lerp(lerp(0.1, 0.6, EFX_Sharp_Intensity), 1.0, ltiGate);
-        // Edge Protection scales the LTI engagement (unified-contract
-
-        // 1 = deepest near-flat attenuation). Without this term the
-        // implementation ignored Edge Protection entirely while the shared
-        // contract documented a directional mapping.
+        // Edge Protection controls how strongly the LTI gate is applied.
         lti = lerp(1.0, lti, saturate(EFX_Sharp_EdgeProtection * 2.0));
         if (quality >= 2)
         {
@@ -1140,10 +1133,7 @@ float4 EFX_Sharp_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float depthEdgeMask = 1.0 - EFX_Sharp_DepthEdgeMask * saturate(maskDriver);
         residual *= depthEdgeMask;
     }
-    // #16 Composite: the residual joins the source in display-referred space
-
-    // to exactly this form - see the uniform-area note). The depth-edge mask
-    // above multiplies the residual before the composite.
+    // Apply the bounded residual before the shared depth-aware composite.
     c = c + residual;
     float4 raw = float4(c, src.a);
     // Local grain is synthesized only when the depth region and opacity both

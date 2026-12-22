@@ -498,17 +498,11 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
 
     if (EFX_Clarity_Implementation == 1)
     {
-        // Octave Punch: two rings two octaves apart (the coarse spacing is
-        // 4x the fine spacing - the fixed SM3-affordable stand-in for the
-        // multi-octave pyramid), mixed with radius-shaped weights (larger
-        // radii lean toward the coarse band), shaped through the shared
-        // Halo Balance response curve, then the band-discrepancy
-        // halo suppression: where the two bands disagree the response
-        // scales down, so halos cannot form on structures one band sees
-        // and the other does not. The clarity reference applies the band
-        // ratio multiplicatively with an inverted mix; that form reduces
-        // algebraically to this additive deviation (c * lerp(1, b/c, -w)
-        // == c + w * (c - b)), implemented in the reduced form.
+        // Octave Punch combines local gathers at the base spacing and
+        // four times that spacing. Radius weights the coarse band; the
+        // shared Halo Balance curve shapes the combined response. Disagreement
+        // between the bands reduces the enhancement where their local
+        // structure is inconsistent.
         float3 fineRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing, quality, 1.0,
                                         EFX_Clarity_EdgeProtection, gatherDepthEdge, gatherCenterDepth, src.rgb);
         float3 coarseRGB = EFX_RingGather(ReShade::BackBuffer, uv, spacing * 4.0, quality, 1.0,
@@ -517,29 +511,14 @@ float4 EFX_Clarity_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         float coarseLuma = EFX_Luma(coarseRGB);
         float coarseWeight = lerp(0.35, 0.65, saturate(EFX_Clarity_Radius / 8.0));
         bandLuma = lerp(fineLuma, coarseLuma, coarseWeight);
-        // The response routes through the shared shaped mask (the Halo
-        // Balance curve over the octave-mixed band) exactly like the
-
-        // form bypassed the curve, leaving the shared Halo Balance control
-        // inert for this implementation. At the 0.5 reference the
-        // half-quintic blend reproduces the raw carrier's midtone response
-        // shape; the band-discrepancy suppression below stacks on top.
+        // Use the same shaped mask and midtone key as the other methods.
+        // This keeps Halo Balance active for the two-scale implementation.
         shapedMask = EFX_Clarity_ShapedMask(lumaC, bandLuma);
         midKey = EFX_Clarity_MidKey(lumaC);
-        // Guided-filter halo suppression (the state-of-the-art replacement
-
-        // filter's signal-to-total ratio a = signal / (signal + noise)
-        // bounds the response within the local evidence: signal = the
-        // pixel's deviation from its octave-mixed band (genuine local
-        // detail), noise = the band disagreement (the halo source). When
-        // the deviation dominates, a -> 1 and the full response engages
-        // (genuine detail passes). When the band disagreement dominates,
-        // a -> 0 and the response is suppressed (the bands disagree, so the
-        // displacement is likely a halo artifact). The original exponential
-        // is retained as a secondary soft falloff so the suppression stays
-        // smooth across the whole band-disagreement range. The two terms
-        // compose multiplicatively: a hard floor on the guided ratio plus
-        // a soft falloff on the disagreement magnitude.
+        // Band-disagreement confidence: retain the response when the
+        // center-to-band deviation is larger than the difference between
+        // the fine and coarse bands. An exponential falloff further reduces
+        // enhancement where the two scales disagree.
         float deviation = abs(lumaC - bandLuma);
         float bandDisagreement = abs(coarseLuma - fineLuma);
         float guidedA = deviation / (deviation + bandDisagreement * 4.0 + 1.0e-4);

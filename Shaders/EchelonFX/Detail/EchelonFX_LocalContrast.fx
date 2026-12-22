@@ -970,8 +970,8 @@ float4 EFX_LC_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
                 // global full-screen settings, applied across this effect's output.
                 // Scope to the actual composited contribution: depth coverage multiplied by opacity.
 
-                // The shared helper skips zero-contribution pixels and blends partial coverage once.
-
+                // The scoped helper skips zero coverage and applies partial
+                // region/opacity weighting once.
                 finalColor = EFX_Kernel_DebandDitherScoped(finalColor, uv, pos.xy, ddState,
 
                                                             debugMode, 7,
