@@ -855,7 +855,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and 0 <= clamp_declaration < clamp_sample,
         "TemporalStabilization: clamp center must be declared before motion-aligned sampling", errors,
     )
-    motion_override_start = taa_resolve.find("if (EFX_TAA_OverrideMotion)")
+    motion_override_start = taa_resolve.find("if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0)")
     motion_override_end = taa_resolve.find("previousHistory = tex2D", motion_override_start)
     motion_override = taa_resolve[motion_override_start:motion_override_end] if motion_override_start >= 0 and motion_override_end > motion_override_start else ""
     motion_override_compact = re.sub(r"\s+", "", motion_override)
@@ -863,6 +863,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         "EFX_Kernel_DepthState(false,0,0.0,1.0,0.02" in motion_override_compact
         and "EFX_Kernel_DepthGateD(currentDepth,overrideDepthState,1.0)" in motion_override_compact
+        and "EFX_TAA_OverrideMotion&&EFX_TAA_MotionConfidence>0.0" in motion_override_compact
         and "EFX_TAA_OverrideMotion&&overrideRegionActive" in motion_override_compact,
         "TemporalStabilization: local motion confidence override must follow the active Framework depth region", errors,
     )
@@ -905,13 +906,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         "const bool overrideRegionActive = region > 0.0;" in taa_output
-        and "if(EFX_TAA_OverrideMotion&&overrideRegionActive&&motionUsable" in taa_output_compact
+        and "if(EFX_TAA_OverrideMotion&&EFX_TAA_MotionConfidence>0.0&&overrideRegionActive&&motionUsable" in taa_output_compact
         and "if(filteredBlurActive&&EFX_TAA_UseDepth&&depthState.usable&&!regionDepthFetched)" in taa_output_compact,
         "TemporalStabilization: motion blur and output consumers must apply the same regional confidence gate", errors,
     )
     output_debug11 = taa_output[taa_output.find("if (debugMode == 11)"):]
     debug_bounds = output_debug11.find("if (previousUV.x <")
-    debug_confidence = output_debug11.find("if (EFX_TAA_OverrideMotion && overrideRegionActive")
+    debug_confidence = output_debug11.find("if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0")
     _expect(
         debug_bounds >= 0 and debug_confidence > debug_bounds,
         "TemporalStabilization: rejection diagnostic must mirror reprojection-before-confidence gate order", errors,
