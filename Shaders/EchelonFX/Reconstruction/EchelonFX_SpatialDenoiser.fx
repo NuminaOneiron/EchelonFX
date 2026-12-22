@@ -377,8 +377,8 @@ float4 EFX_DN_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 
         if (EFX_DN_Implementation == 1)
         {
-            // A single sparse 3x3 wavelet-style iteration. Full SVGF / a-trous
-            // denoising normally iterates multiple dilated passes over a noisy signal.
+            // A single sparse 3x3 wavelet-style spatial pass, not full SVGF:
+            // this selector has no temporal accumulation or variance history.
             float3 ne = EFX_SampleColor(uv + float2( ox.x, -oy.y)).rgb;
             float3 nw = EFX_SampleColor(uv + float2(-ox.x, -oy.y)).rgb;
             float3 se = EFX_SampleColor(uv + float2( ox.x,  oy.y)).rgb;
