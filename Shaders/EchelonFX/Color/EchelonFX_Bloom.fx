@@ -84,13 +84,20 @@ int EFX_Bloom_Implementation_Stable()
 #define EFX_Bloom_Implementation EFX_Bloom_Implementation_Stable()
 
 uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Sampling fidelity of every stage: separable blur taps per\n"
-        "side (2/3/5/7), the shared radius scale\n"
-        "(0.75x/1.0x/1.25x/1.5x) and the third-scale reconstruction\n"
-        "rings grow with each tier. Global follows the shared\n"
-        "quality level of the 'EchelonFX | Framework' effect.\n"
-        "Artistic settings are never modified.\n"
+        "Sampling fidelity of every stage: separable blur radii\n"
+        "(2/3/5/7), shared radius scale and reconstruction rings\n"
+        "grow with each tier. Symmetric Gaussian Sampling adds\n"
+        "mirrored taps when enabled below. Global follows the\n"
+        "shared Framework quality level.\n"
         ""; > = 1;
+
+uniform bool EFX_Bloom_SymmetricKernel < ui_category = "Bloom"; ui_label = "Symmetric Gaussian Sampling"; ui_tooltip =
+        "Optional centered sampling for separable blur modes.\n"
+        "On adds mirrored taps at each radius to remove the\n"
+        "directional bias of the legacy one-sided kernel. Off\n"
+        "preserves the previous tap path and its lower sample cost.\n"
+        "Dual-Filter Bloom does not use this setting.\n"
+        ""; > = false;
 uniform float EFX_Bloom_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the whole effect: 0 leaves the image\n"
         "untouched (the composite fast-paths to the source), 1\n"
@@ -433,10 +440,9 @@ void EFX_Bloom_WeightTap(sampler2D src, float2 uv, float2 offset, float baseWeig
                   false, 0.0, centerColor, accum, weightSum);
 }
 
-// Symmetric separable Gaussian kernel. Performance, Balanced, Quality and
-// Ultra use 2, 3, 5 and 7 radii per side. Quality widens both the tap count and
-// sigma; accumulated weights normalize the center and mirrored samples. The
-// per-tap spacing also scales with the master Radius control.
+// Separable Gaussian kernel. Symmetric Gaussian Sampling optionally adds
+// mirrored taps for a centered response; when disabled the legacy one-sided
+// path remains unchanged. Quality controls the 2/3/5/7 radius ladder and sigma.
 void EFX_Bloom_LineTaps(sampler2D src, float2 uv, float2 axis, int quality,
                         float3 centerColor, inout float3 accum, inout float weightSum)
 {
@@ -446,46 +452,65 @@ void EFX_Bloom_LineTaps(sampler2D src, float2 uv, float2 axis, int quality,
     // documented extent without the bell approximation's slow falloff.
     float sigma = (quality >= 3) ? 2.0 : ((quality >= 2) ? 1.7 : ((quality >= 1) ? 1.4 : 1.2));
     const float firefly = EFX_Bloom_FireflyCoeff();
-    // Each Gaussian radius is sampled on both sides of the center. The tap
-    // helper consumes one offset per call, so both signs are required for a
-    // zero-centroid separable kernel (otherwise every stage shifts the glow
-    // in the positive axis direction).
-    const float2 offset1 = axis;
-    const float2 offset2 = axis * 2.0;
-    const float weight1 = EFX_Bloom_GaussianWeight(1.0, sigma);
-    const float weight2 = EFX_Bloom_GaussianWeight(2.0, sigma);
-    EFX_Bloom_WeightTap(src, uv,  offset1, weight1, firefly, centerColor, accum, weightSum);
-    EFX_Bloom_WeightTap(src, uv, -offset1, weight1, firefly, centerColor, accum, weightSum);
-    EFX_Bloom_WeightTap(src, uv,  offset2, weight2, firefly, centerColor, accum, weightSum);
-    EFX_Bloom_WeightTap(src, uv, -offset2, weight2, firefly, centerColor, accum, weightSum);
-    if (quality >= 1)
+    if (EFX_Bloom_SymmetricKernel)
     {
-        const float2 offset3 = axis * 3.0;
-        const float weight3 = EFX_Bloom_GaussianWeight(3.0, sigma);
-        EFX_Bloom_WeightTap(src, uv,  offset3, weight3, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv, -offset3, weight3, firefly, centerColor, accum, weightSum);
+        // Paired positive/negative offsets give the separable kernel a zero
+        // centroid. The shared helper consumes one offset per invocation.
+        const float2 offset1 = axis;
+        const float2 offset2 = axis * 2.0;
+        const float weight1 = EFX_Bloom_GaussianWeight(1.0, sigma);
+        const float weight2 = EFX_Bloom_GaussianWeight(2.0, sigma);
+        EFX_Bloom_WeightTap(src, uv,  offset1, weight1, firefly, centerColor, accum, weightSum);
+        EFX_Bloom_WeightTap(src, uv, -offset1, weight1, firefly, centerColor, accum, weightSum);
+        EFX_Bloom_WeightTap(src, uv,  offset2, weight2, firefly, centerColor, accum, weightSum);
+        EFX_Bloom_WeightTap(src, uv, -offset2, weight2, firefly, centerColor, accum, weightSum);
+        if (quality >= 1)
+        {
+            const float2 offset3 = axis * 3.0;
+            const float weight3 = EFX_Bloom_GaussianWeight(3.0, sigma);
+            EFX_Bloom_WeightTap(src, uv,  offset3, weight3, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, -offset3, weight3, firefly, centerColor, accum, weightSum);
+        }
+        if (quality >= 2)
+        {
+            const float2 offset4 = axis * 4.0;
+            const float2 offset5 = axis * 5.0;
+            const float weight4 = EFX_Bloom_GaussianWeight(4.0, sigma);
+            const float weight5 = EFX_Bloom_GaussianWeight(5.0, sigma);
+            EFX_Bloom_WeightTap(src, uv,  offset4, weight4, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, -offset4, weight4, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv,  offset5, weight5, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, -offset5, weight5, firefly, centerColor, accum, weightSum);
+        }
+        if (quality >= 3)
+        {
+            const float2 offset6 = axis * 6.0;
+            const float2 offset7 = axis * 7.0;
+            const float weight6 = EFX_Bloom_GaussianWeight(6.0, sigma);
+            const float weight7 = EFX_Bloom_GaussianWeight(7.0, sigma);
+            EFX_Bloom_WeightTap(src, uv,  offset6, weight6, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, -offset6, weight6, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv,  offset7, weight7, firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, -offset7, weight7, firefly, centerColor, accum, weightSum);
+        }
     }
-    if (quality >= 2)
+    else
     {
-        const float2 offset4 = axis * 4.0;
-        const float2 offset5 = axis * 5.0;
-        const float weight4 = EFX_Bloom_GaussianWeight(4.0, sigma);
-        const float weight5 = EFX_Bloom_GaussianWeight(5.0, sigma);
-        EFX_Bloom_WeightTap(src, uv,  offset4, weight4, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv, -offset4, weight4, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv,  offset5, weight5, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv, -offset5, weight5, firefly, centerColor, accum, weightSum);
-    }
-    if (quality >= 3)
-    {
-        const float2 offset6 = axis * 6.0;
-        const float2 offset7 = axis * 7.0;
-        const float weight6 = EFX_Bloom_GaussianWeight(6.0, sigma);
-        const float weight7 = EFX_Bloom_GaussianWeight(7.0, sigma);
-        EFX_Bloom_WeightTap(src, uv,  offset6, weight6, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv, -offset6, weight6, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv,  offset7, weight7, firefly, centerColor, accum, weightSum);
-        EFX_Bloom_WeightTap(src, uv, -offset7, weight7, firefly, centerColor, accum, weightSum);
+        // Compatibility path: preserve the original positive-offset tap order.
+        EFX_Bloom_WeightTap(src, uv, axis * 1.0, EFX_Bloom_GaussianWeight(1.0, sigma), firefly, centerColor, accum, weightSum);
+        EFX_Bloom_WeightTap(src, uv, axis * 2.0, EFX_Bloom_GaussianWeight(2.0, sigma), firefly, centerColor, accum, weightSum);
+        if (quality >= 1)
+            EFX_Bloom_WeightTap(src, uv, axis * 3.0, EFX_Bloom_GaussianWeight(3.0, sigma), firefly, centerColor, accum, weightSum);
+        if (quality >= 2)
+        {
+            EFX_Bloom_WeightTap(src, uv, axis * 4.0, EFX_Bloom_GaussianWeight(4.0, sigma), firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, axis * 5.0, EFX_Bloom_GaussianWeight(5.0, sigma), firefly, centerColor, accum, weightSum);
+        }
+        if (quality >= 3)
+        {
+            EFX_Bloom_WeightTap(src, uv, axis * 6.0, EFX_Bloom_GaussianWeight(6.0, sigma), firefly, centerColor, accum, weightSum);
+            EFX_Bloom_WeightTap(src, uv, axis * 7.0, EFX_Bloom_GaussianWeight(7.0, sigma), firefly, centerColor, accum, weightSum);
+        }
     }
 }
 
