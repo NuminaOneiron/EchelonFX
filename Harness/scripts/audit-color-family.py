@@ -105,7 +105,8 @@ def audit(root):
    ck(bp is not None,f"{family}: missing zero-contribution fast path")
    if bp is not None:
     ck("EFX_Kernel_DebandDitherScoped" not in bp,f"{family}: local DD must be absent in zero-contribution fast path")
-    ck("else if" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
+    prefix="EFX_Bloom" if family=="Bloom" else "EFX_Diffusion"
+    ck(f"!{prefix}_OverrideDD" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
  if "HDR" in S:
   hdr=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
   for n,want in POOL.items():ck(pool(hdr,n) is want,f"HDR: pooled policy for {n} must be {str(want).lower()}")
