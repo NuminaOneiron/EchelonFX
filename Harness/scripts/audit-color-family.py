@@ -192,6 +192,10 @@ def audit(root):
       f"{family}: pooled policy for {n} must be {str(want).lower()}")
  if "ColorTone" in S:
   ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
+  ck("SDR tone-mapping uses gamma-2.2 unless Exact sRGB Transfer" in ct
+     and "Oklab/Lab keep exact SDR transfer." in ct
+     and "tone curves receive encoded data, while AgX assumes" in ct,
+     "ColorTone: tone-map tooltip must distinguish its SDR option, Oklab/Lab transfer and PQ/HLG behavior")
   piecewise=fn(ct,"EFX_ColorTone_Piecewise") or ""
   ck("float shldrStr = max(EFX_ColorTone_PiecewiseShoulderStrength, 0.0);" in piecewise
      and "float shldrExponent = (shldrStr > 0.0) ? shldrStr : 1.0;" in piecewise
@@ -301,6 +305,9 @@ def audit(root):
  hdr_path=root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx"
  hdr_raw=hdr_path.read_text(encoding="utf-8")
  hdr_source=strip(hdr_raw)
+  ck("SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled." in hdr_source
+     and "scRGB remains linear; PQ/HLG stay encoded" in hdr_source,
+     "HDR: implementation tooltip must describe the optional SDR transfer and encoded PQ/HLG path")
  ck('../Core/EchelonFX_Motion.fxh' not in hdr_raw and 'EFX_Motion_' not in hdr_raw,
     "HDR: remove the unused motion-vector dependency")
  norm_min=fn(hdr_source,"EFX_HDR_NormMinPS") or ""
@@ -330,6 +337,9 @@ def audit(root):
   "(quality == 3) ? 1.50", "1.0;                   // Balanced")),
     "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
+  ck("uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;" in bloom_source
+     and "scRGB is linear and PQ/HLG remain encoded" in bloom_source,
+     "Bloom: threshold tooltip must describe the optional exact SDR transfer and encoded PQ/HLG path")
  bloom_taps=fn(bloom_source,"EFX_Bloom_LineTaps") or ""
  bloom_header=bloom_source.find("uniform int EFX_Bloom_GlowBodyHeader")
  bloom_radius=bloom_source.find("uniform float EFX_Bloom_Radius")
