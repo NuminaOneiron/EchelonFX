@@ -657,9 +657,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     step1 = function_body(atr, "EFX_ATR_Step1")
     step2 = function_body(atr, "EFX_ATR_Step2")
-    _expect(step1.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1
-            and step2.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1,
-            "AtrousDenoiser: Strength zero must skip both step-pass center-depth reads", errors)
+    _expect(
+        "const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6" in step1
+        and "const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6" in step2
+        and step1.count("if (tapsNeeded && (dv || duv))") == 1
+        and step2.count("if (tapsNeeded && (dv || duv))") == 1,
+        "AtrousDenoiser: only an active filter or edge diagnostic may request step-pass depth", errors,
+    )
     atr_output = function_body(atr, "EFX_ATR_Output")
     _expect(
         "EFX_ATR_BaseDilation() * 0.5" in step1
@@ -669,7 +673,8 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect(
         "if (gateNeedsDepth || (finalIterationActive && finalFilterNeedsDepth))" in atr_output
-        and "finalIterationActive = EFX_ATR_Strength > 0.0 && EFX_ATR_FinalIterationStrength > 0.0" in atr_output,
+        and "EFX_ATR_FinalIterationStrength > 0.0" in atr_output
+        and "EFX_ATR_Strength > 0.0 || debugMode == 6" in atr_output,
         "AtrousDenoiser: output depth sampling must serve only the region gate or enabled final iteration", errors,
     )
     _expect(
@@ -683,6 +688,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "lumaDeltaSum" in atr_tap and "lumaDeltaSecondMoment" in atr_tap
         and "secondMomentDelta-meanDelta*meanDelta" in atr_filter_compact,
         "AtrousDenoiser: variance guidance must accumulate center-relative moments", errors,
+    )
+    _expect(
+        "float4 centerSample=tex2Dlod" in atr_filter_compact
+        and "centerSample.a" in atr_filter_compact,
+        "AtrousDenoiser: disabled final iteration must preserve the previous pass's edge-response alpha", errors,
     )
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
