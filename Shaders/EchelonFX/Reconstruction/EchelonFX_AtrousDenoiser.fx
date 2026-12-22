@@ -335,7 +335,8 @@ float EFX_ATR_Binomial6(int axisOffset)
 float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, bool depthValid,
                       bool depthUsable, float centerDepth, bool tapsNeeded, float blendWeight)
 {
-    float3 center = tex2Dlod(source, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
+    float4 centerSample = tex2Dlod(source, float4(EFX_ClampUV(uv), 0.0, 0.0));
+    float3 center = centerSample.rgb;
     // The shared core measures offsets in half-resolution texel units.
     // The full-resolution BackBuffer entry point supplies half the requested
     // dilation; both scratch-buffer entry points use the requested dilation.
@@ -446,7 +447,10 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
         float varianceConfidence = saturate(variance * 100.0);
         effectiveBlend = saturate(blendWeight * lerp(1.15, 0.70, varianceConfidence));
     }
-    return float4(lerp(center, sum / max(total, EFX_EPSILON), effectiveBlend), saturate(1.0 - edgeResponse * 8.0));
+    float diagnosticWeight = tapsNeeded
+        ? saturate(1.0 - edgeResponse * 8.0)
+        : centerSample.a;
+    return float4(lerp(center, sum / max(total, EFX_EPSILON), effectiveBlend), diagnosticWeight);
 }
 
 float4 EFX_ATR_FilterBase(float2 uv, float dilation, int quality, bool depthValid, bool depthUsable, float centerDepth, bool tapsNeeded, float blendWeight) { return EFX_ATR_Filter(ReShade::BackBuffer, uv, dilation, quality, depthValid, depthUsable, centerDepth, tapsNeeded, blendWeight); }
@@ -461,13 +465,13 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // If-guarded center depth (the depth fetch folds out of the
     // depth-unusable path instead of always issuing and selecting).
     float centerDepth = 0.0;
-    if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
+    const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6;
+    if (tapsNeeded && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
 
-    // At Strength 0 the two scratch passes write their center samples and
-    // skip all neighbor color/depth taps. The optional full-resolution pass
-    // follows the same gate, preserving the neutral output.
+    // The edge-response diagnostic keeps its analysis taps live even when
+    // Strength is zero; the normal image path remains an exact passthrough.
     return EFX_ATR_FilterBase(uv, EFX_ATR_BaseDilation() * 0.5, q, dv, duv, centerDepth,
-                              EFX_ATR_Strength > 0.0,
+                              tapsNeeded,
                               saturate(EFX_ATR_QualityScale(q)));
 }
 float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
@@ -477,9 +481,10 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     EFX_ATR_ResolvePass(fw0, fw1, fw2, active, q, dbg, dv, duv);
     // If-guarded center depth (see the Step1 pass).
     float centerDepth = 0.0;
-    if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
+    const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6;
+    if (tapsNeeded && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
     return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
-                               EFX_ATR_Strength > 0.0,
+                               tapsNeeded,
                                saturate(EFX_ATR_QualityScale(q)));
 }
 
@@ -524,7 +529,8 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     // sample. With the optional iteration disabled, only an active depth
     // range/baseline can request this fetch.
     const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
-    const bool finalIterationActive = EFX_ATR_Strength > 0.0 && EFX_ATR_FinalIterationStrength > 0.0;
+    const bool finalIterationActive = EFX_ATR_FinalIterationStrength > 0.0
+        && (EFX_ATR_Strength > 0.0 || debugMode == 6);
     const bool finalFilterNeedsDepth = fwDepthUsable
         && (EFX_ATR_UseDepth || (EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0));
     float preDepth = 0.0;
