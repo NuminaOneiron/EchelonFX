@@ -88,6 +88,29 @@ uniform int EFX_HDR_Quality < ui_category = "HDR"; ui_label = "Quality"; ui_type
         "local-peak checks at higher GPU cost. Global follows\n"
         "Framework Quality.\n"
         "";  ui_category_closed = 1;> = 1;
+
+uniform bool EFX_HDR_ExactSRGB < ui_category = "Color Management"; ui_label = "Exact sRGB Transfer"; ui_tooltip =
+        "Use piecewise sRGB for SDR metering and reconstruction. Off\n"
+        "preserves the gamma-2.2 approximation. scRGB stays linear;\n"
+        "PQ/HLG remain encoded and are not decoded by this option.\n"
+        ""; > = false;
+float3 EFX_HDR_ToLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_ToLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_ToLinearHDRExactSRGB(c) : EFX_ToLinearHDR(c);
+#endif
+}
+float3 EFX_HDR_FromLinearHDR(float3 c)
+{
+#if EFX_BUFFER_IS_HDR
+    return EFX_FromLinearHDR(c);
+#else
+    return EFX_HDR_ExactSRGB ? EFX_FromLinearHDRExactSRGB(c) : EFX_FromLinearHDR(c);
+#endif
+}
+
 uniform float EFX_HDR_Strength < __UNIFORM_SLIDER_FLOAT1 ui_category = "HDR"; ui_label = "Strength"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
         "Master mix of the active HDR implementation's\n"
         "reconstructed result against the exposure-expanded input.\n"
@@ -558,7 +581,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
         // Resolved working domain: gamma-2.2 approximation for LDR,
         // linear-light for scRGB, and encoded pass-through for PQ/HLG.
         // Keep this statistic in the same domain as the composite input.
-        float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(uv).rgb - defogSub), 0.0);
+        float3 c = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv).rgb - defogSub), 0.0);
         return float4(c, 0.0);
     }
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
@@ -582,14 +605,14 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             // Sample the same resolved working domain as the center and
             // composite. PQ/HLG remain encoded in this compatibility path.
 
-        float3 t0 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
-        float3 t1 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
-        float3 t2 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
-        float3 t3 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0, -st.y)).rgb - defogSub), 0.0);
-        float3 t4 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  st.y)).rgb - defogSub), 0.0);
-        float3 t5 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  st.y)).rgb - defogSub), 0.0);
-        float3 t6 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x, -st.y)).rgb - defogSub), 0.0);
-        float3 t7 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x, -st.y)).rgb - defogSub), 0.0);
+        float3 t0 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
+        float3 t1 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
+        float3 t2 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0,  st.y)).rgb - defogSub), 0.0);
+        float3 t3 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( 0.0, -st.y)).rgb - defogSub), 0.0);
+        float3 t4 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  st.y)).rgb - defogSub), 0.0);
+        float3 t5 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  st.y)).rgb - defogSub), 0.0);
+        float3 t6 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2( st.x, -st.y)).rgb - defogSub), 0.0);
+        float3 t7 = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x, -st.y)).rgb - defogSub), 0.0);
         sum += (t0 + t1 + t2 + t3 + t4 + t5 + t6 + t7) * w;
         weightSum += 8.0 * w;
         ringMin = min(ringMin, min(min(t0, t1), min(min(t2, t3), min(min(t4, t5), min(t6, t7)))));
@@ -675,7 +698,7 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
         ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
 #define EFX_HDR_PEAK_TAP(offset_) \
-    max(peak, EFX_Luma(EFX_ToLinearHDR(EFX_SampleColor(uv + (offset_)).rgb - defogSub)) * exposure)
+    max(peak, EFX_Luma(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + (offset_)).rgb - defogSub)) * exposure)
     float headroom = max(EFX_HDR_DynamicRange, 1.0);
     // Inverse extended-Reinhard: l -> l/(1-l) clamped to the headroom ceiling.
     float expanded = lumaC / max(1.0 - min(lumaC, 0.995), 1.0 / headroom);
@@ -823,7 +846,7 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
             // Meter in the resolved working domain used by reconstruction:
             // gamma-2.2 approximation for LDR, linear scRGB, and native encoded
             // PQ/HLG. These statistics must match the composite's input domain.
-            float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
+            float3 c = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
             float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
             offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
             float tapWeight = lerp(1.0, exp(-3.0 * dot(offset, offset)), meterWeight);
@@ -939,7 +962,7 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
             // linear scRGB, and native encoded PQ/HLG. The conversion helper
             // is intentionally a pass-through for all HDR encodings; that
             // preserves compatibility but does not linearize PQ or HLG.
-            acc = min(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+            acc = min(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
 
         }
 
@@ -971,7 +994,7 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
             // Match the min pass and the apply step's resolved working
             // domain; PQ/HLG are not linearized by the compatibility helper.
-            acc = max(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+            acc = max(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
 
         }
 
@@ -1208,7 +1231,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // OETF/OOTF (with display parameters and Rec.2020 colorimetry) is needed
     // for a physically linear HDR pipeline; this legacy path does not infer
     // those parameters.
-    float3 srcWorking = EFX_ToLinearHDR(max(src.rgb, 0.0));
+    float3 srcWorking = EFX_HDR_ToLinearHDR(max(src.rgb, 0.0));
     float3 preExposure = (EFX_HDR_UseExposure) ? max(srcWorking * exposure, 0.0) : max(srcWorking, 0.0);
     float meanL = (adaptedFresh ? adapted.g : 0.18) * exposure; // scene mean, expanded domain
 
@@ -1263,7 +1286,7 @@ float4 EFX_HDR_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     if (hdrNeutral)
         postImplDisplay = src.rgb;
     else
-        postImplDisplay = EFX_FromLinearHDR(postImpl);
+        postImplDisplay = EFX_HDR_FromLinearHDR(postImpl);
     float4 raw = float4(postImplDisplay, src.a);
     float region = hdrNeutral ? 0.0 : EFX_Kernel_DepthGate(uv, depthState, 1.0);
     // Presence-scaling override pattern: when the Override settings are
