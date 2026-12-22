@@ -38,14 +38,16 @@ float3 EFX_SRGBToLinear(float3 encoded)
     float3 c = max(encoded, 0.0);
     float3 linearLow = c / 12.92;
     float3 linearHigh = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
-    return lerp(linearLow, linearHigh, step(0.04045, c));
+    float3 highMask = sign(max(c - 0.04045, 0.0));
+    return lerp(linearLow, linearHigh, highMask);
 }
 float3 EFX_LinearToSRGB(float3 linearRGB)
 {
     float3 c = max(linearRGB, 0.0);
     float3 displayLow = 12.92 * c;
     float3 displayHigh = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-    return lerp(displayLow, displayHigh, step(0.0031308, c));
+    float3 highMask = sign(max(c - 0.0031308, 0.0));
+    return lerp(displayLow, displayHigh, highMask);
 }
 
 // Optional transfer precision for SDR. Disabled by default to preserve the
