@@ -76,35 +76,15 @@ uniform int   EFX_TAA_FrameCount < source = "framecount"; hidden = true; >;
 uniform bool  EFX_TAA_DepthAvailable < source = "bufready_depth"; hidden = true; >;
 uniform bool EFX_TAA_ResetHistory < source = "key"; keycode = 0x78; mode = "press"; hidden = true; >; // F9, one-frame history reset
 uniform int EFX_TAA_OutputMode < ui_category = "Temporal Stabilization"; ui_label = "Output Mode"; ui_type = "combo"; ui_items = "Temporal Stabilization\0Motion Blur (Estimated Flow)\0Filtered Motion Blur\0"; ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*          EchelonFX | Temporal Stabilization          *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Stabilizes image detail with validated frame-history *\n"
-        "* reprojection or adds motion blur from motion data.   *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Temporal Stabilization: Reprojects and blends     *\n"
-        "*    validated frame history.                          *\n"
-        "* 2. Motion Blur (Estimated Flow): Blurs along the     *\n"
-        "*    estimated motion field.                           *\n"
-        "* 3. Filtered Motion Blur: Filters motion and applies  *\n"
-        "*    shutter, velocity, depth, jitter, and asymmetric  *\n"
-        "*    sample weighting.                                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Temporal Stabilization requires valid frame history  *\n"
-        "* and motion data. Motion-blur modes use the selected  *\n"
-        "* motion source; the Framework provider must be        *\n"
-        "* enabled when required by that source.                *\n"
-        "*                                                      *\n"
-        "********************************************************";  ui_category_closed = 1;> = 0;
+        "Reprojects validated frame history to stabilize detail, or\n"
+        "applies motion blur from the published motion field.\n"
+        "Temporal Stabilization requires current, valid motion data.\n"
+        "The two blur modes use published motion without history.";  ui_category_closed = 1;> = 0;
 uniform int EFX_TAA_Quality < ui_category = "Temporal Stabilization"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Controls sampling quality for this effect. Higher tiers\n"
-        "increase sample density or filter detail where supported,\n"
-        "at higher GPU cost. Global follows Framework Quality."; > = 1;
+        "History validation uses 5/9/13/17 neighborhood samples\n"
+        "from Performance through Ultra. Motion Blur uses 2/3/4/6\n"
+        "taps per side; Filtered Motion Blur uses 8/16/24/32 taps.\n"
+        "Global follows Framework Quality."; > = 1;
 uniform float EFX_TAA_MotionBlurStrength < __UNIFORM_SLIDER_FLOAT1 ui_category = "Temporal Stabilization"; ui_label = "Motion Blur Strength"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.05; ui_tooltip =
         "Smear length of the Motion Blur output modes as a fraction\n"
         "of the published motion vector (1.0 places the farthest\n"
@@ -285,9 +265,13 @@ uniform int EFX_TAA_OutputBitDepth < ui_category = "Debanding & Dithering"; ui_l
         "'Override Debanding & Dithering' is enabled."; > = 0;
 
 uniform int EFX_TAA_Debug < ui_category = "Debug"; ui_label = "Debug View"; ui_type = "combo"; ui_items = "Normal\0Split Screen A/B\0Raw Effect\0Absolute Difference\0Signed Contribution\0Depth Buffer\0Published Motion Vectors\0Motion Confidence\0Motion Validity / Publication\0Reprojected History\0History Contribution\0History Rejection Reasons\0Banding Detection\0Debanding Contribution\0Dithering Signal\0"; ui_tooltip =
-        "Diagnostic views. 0-5 shared: Normal, Split Screen A/B\n"
-        "against the pristine frame, Raw Effect, Absolute\n"
-        "Difference, Signed Contribution, Depth Buffer.";  ui_category_closed = 1;> = 0;
+        "0-5: Normal, Split Screen A/B, Raw Effect, Absolute\n"
+        "Difference, Signed Contribution, Depth Buffer.\n"
+        "6-8: Published Motion Vectors, Motion Confidence, Motion\n"
+        "Validity / Publication. 9-11: Reprojected History,\n"
+        "History Contribution, History Rejection Reasons.\n"
+        "12-14: Banding Detection, Debanding Contribution,\n"
+        "Dithering Signal.";  ui_category_closed = 1;> = 0;
 
 // Frame/epoch tagging math is shared with the HDR effect through
 // EchelonFX_Common.fxh (EFX_FrameTag / EFX_FrameEpoch); these wrappers keep the
@@ -440,8 +424,14 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // suppresses ghost trails on subpixel motion). Disabled keeps the
 
     // color still seeds the box in both forms.
-    float3 historyMin = src.rgb;
-    float3 historyMax = src.rgb;
+    // Keep the clamp seed aligned with the neighborhood location. A moving
+    // surface must not inherit the current pixel's color when the clamp box
+    // is deliberately centered at its reprojected history position.
+    float3 clampSeed = src.rgb;
+    if (EFX_TAA_AlignedClamp)
+        clampSeed = EFX_SampleColor(clampCenter).rgb;
+    float3 historyMin = clampSeed;
+    float3 historyMax = clampSeed;
     float2 px = ReShade::PixelSize;
     const float2 clampCenter = EFX_TAA_AlignedClamp ? previousUV : uv;
     float3 n = EFX_SampleColor(clampCenter - float2(0.0, px.y)).rgb;
@@ -508,8 +498,14 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         float3 gammaScale = 1.0.xxx + EFX_TAA_VarianceClamp;
         float3 momentsBoxLo = momentsMean - (EFX_RT_TEMPORAL_MOMENT_GAMMA * gammaScale * momentsSigma + EFX_RT_TEMPORAL_MOMENT_RELAX * abs(momentsMean));
         float3 momentsBoxHi = momentsMean + (EFX_RT_TEMPORAL_MOMENT_GAMMA * gammaScale * momentsSigma + EFX_RT_TEMPORAL_MOMENT_RELAX * abs(momentsMean));
-        historyMin = max(historyMin, momentsBoxLo);
-        historyMax = min(historyMax, momentsBoxHi);
+        // The intersection can be empty at sharp moving edges. Keep the original
+        // ordered bounds for any channel whose two boxes do not overlap;
+        // clamp() requires lower <= upper component-wise.
+        float3 tightenedHistoryMin = max(historyMin, momentsBoxLo);
+        float3 tightenedHistoryMax = min(historyMax, momentsBoxHi);
+        float3 overlapMask = step(tightenedHistoryMin, tightenedHistoryMax);
+        historyMin = lerp(historyMin, tightenedHistoryMin, overlapMask);
+        historyMax = lerp(historyMax, tightenedHistoryMax, overlapMask);
     }
     // The padding widens the clamp box by the History Clamp Padding control
     // (the ghost-vs-shimmer tradeoff: 0 trusts the neighborhood box exactly -
@@ -701,6 +697,13 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         motion = EFX_Motion_Sample(uv);
     }
     bool motionUsable = motionPublished && EFX_Motion_IsValid(motion) && motion.b > 0.0;
+    const bool filteredBlurActive = EFX_TAA_OutputMode == 2 && motionUsable
+        && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0;
+    const bool gateNeedsDepth = depthState.usable && (depthState.layer > 0 || depthState.baseline > 0.0);
+    float regionDepth = 0.0;
+    if (gateNeedsDepth || (filteredBlurActive && EFX_TAA_UseDepth && depthState.usable))
+        regionDepth = EFX_SampleDepth(uv);
+
     if (EFX_TAA_OutputMode == 1 && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
     {
         int radius = (quality == 0) ? 2 : ((quality == 1) ? 3 : ((quality == 2) ? 4 : 6));
@@ -720,7 +723,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         }
         raw = float4(lerp(src.rgb, blurSum / max(blurWeight, EFX_EPSILON), motion.b), src.a);
     }
-    else if (EFX_TAA_OutputMode == 2 && motionUsable && motion.b > 0.03 && EFX_TAA_MotionBlurStrength > 0.0)
+    else if (filteredBlurActive)
     {
         int radius = (quality == 0) ? 8 : ((quality == 1) ? 16 : ((quality == 2) ? 24 : 32));
         float2 clippedMotion = motion.rg;
@@ -742,7 +745,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
 
         float3 blurSum = src.rgb;
         float blurWeight = 1.0;
-        float centerDepth = EFX_TAA_UseDepth ? EFX_SampleDepth(uv) : 0.0;
+        // Reuse the center sample for the region gate and blur edge stop.
+        float centerDepth = regionDepth;
         float framePhase = frac(float(EFX_TAA_FrameCount) * 0.754877666 + pos.x * 0.569840291 + pos.y * 0.754877666);
         // The resolved radius reaches 32 and each iteration samples scene
         // color (and optional depth); keep it rolled to prevent FXC from
@@ -769,7 +773,7 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
         }
         raw = float4(lerp(src.rgb, blurSum / max(blurWeight, EFX_EPSILON), motion.b), src.a);
     }
-    float region = EFX_Kernel_DepthGate(uv, depthState, 1.0);
+    float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     float4 finalColor = EFX_CompositeMasked(src, raw, blendMode, opacity, region, 0.0.xxx);
     // Shared Debanding & Dithering stage: the effect-specific diagnostics 6-11
     // (motion trio + temporal trio) bypass it (their content never reaches the
@@ -892,31 +896,9 @@ technique EchelonFX_TemporalStabilization <
     enabled = false;
     ui_label = "EchelonFX | Temporal Stabilization";
     ui_tooltip =
-        "********************************************************\n"
-        "*                                                      *\n"
-        "*          EchelonFX | Temporal Stabilization          *\n"
-        "*                                                      *\n"
-        "********************************************************\n"
-        "* Description:                                         *\n"
-        "* Stabilizes image detail with validated frame-history *\n"
-        "* reprojection or adds motion blur from motion data.   *\n"
-        "*                                                      *\n"
-        "* Implementations:                                     *\n"
-        "* 1. Temporal Stabilization: Reprojects and blends     *\n"
-        "*    validated frame history.                          *\n"
-        "* 2. Motion Blur (Estimated Flow): Blurs along the     *\n"
-        "*    estimated motion field.                           *\n"
-        "* 3. Filtered Motion Blur: Filters motion and applies  *\n"
-        "*    shutter, velocity, depth, jitter, and asymmetric  *\n"
-        "*    sample weighting.                                 *\n"
-        "*                                                      *\n"
-        "* Usage:                                               *\n"
-        "* Temporal Stabilization requires valid frame history  *\n"
-        "* and motion data. Motion-blur modes use the selected  *\n"
-        "* motion source; the Framework provider must be        *\n"
-        "* enabled when required by that source.                *\n"
-        "*                                                      *\n"
-        "********************************************************";
+        "Reprojects validated frame history or applies motion blur\n"
+        "from the published motion field. History stabilization\n"
+        "requires valid current-frame motion data.";
     // Enforce the category display order so the primary group leads, the
     // consumer-side Motion Vectors group sits between the primary group and
     // the Debanding & Dithering group, and Debug stays last (ReShade sorts
