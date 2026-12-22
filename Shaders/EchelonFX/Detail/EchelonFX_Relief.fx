@@ -871,11 +871,8 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float prevDiff = 0.0;
         float currDiff = prevDiff;
         bool hit = false;
-        // [loop] with an early-out hit break: the branch is coherent (the
-        // whole ray terminates together on flat heightfields) and is the
-        // point of the occlusion-weighted stepping - unrolling all steps
-        // would evaluate the full march for every pixel. The analyzer's
-        // PERF-BRANCH-IN-LOOP note is accepted for the same reason.
+        // Stop at the first intersection. Keeping this march rolled avoids
+        // evaluating the remaining height samples after the ray is occluded.
         [loop]
         for (int i = 1; i <= steps; ++i)
         {
@@ -895,43 +892,15 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float tParallax = 0.0;
         if (hit)
         {
-            // Intersection refinement (POM-style): interpolate between the
-            // straddling steps for a sub-step-accurate contact point. The
-            // zero crossing lies between prevDiff (previous step) and currDiff
-            // (hit step), so denom = currDiff - prevDiff is positive and
-            // currDiff/denom lies in [0,1]; the initialized prevDiff = 0
-            // covers first-step hits (their crossing resolves back to t = 0,
-            // which is what keeps flat heightfields displacement-free at
-
-            // left the Performance/Balanced rays resolving a flat field at
-            // its first step boundary, shearing every flat region by one
-            // step at those tiers). The refinement is ~5 ALU - the marching
-            // ladder (4/8/12/16 steps) remains the tiers' real cost/fidelity
-
-            // sign, so saturate() zeroed the fraction and the refinement
-            // never left the step boundary at any setting.)
-            // The prevDiff <= 0.0 predicate is invariantly true on every hit
-            // (prevDiff is only assigned from steps that failed currDiff >= 0,
-            // or stays at the 0.0 seed) - it documents the straddle contract
-            // rather than filtering a real case; keep it in sync with the loop
-            // if the hit condition is ever relaxed.
-            if (prevDiff <= 0.0)
-            {
-                float denom = currDiff - prevDiff;
-                // Degenerate zero-width straddle (diff identical on both
-                // steps, e.g. the ray grazing a perfectly flat field): the
-                // crossing lies at or before the previous step, so the
-                // previous step position is used - for first-step hits that
-                // is exactly t = 0, matching the refined result of every
-                // non-degenerate flat field.
-                tParallax = (denom > EFX_EPSILON)
-                    ? tHit - (1.0 / float(steps)) * saturate(currDiff / denom)
-                    : tHit - (1.0 / float(steps));
-            }
-            else
-            {
-                tParallax = tHit;
-            }
+            // Refine the intersection between the last miss and first hit.
+            // prevDiff starts at zero and is updated only after a miss, so it
+            // is never positive when hit becomes true. The interpolation is
+            // therefore unconditional; a near-zero interval uses the previous
+            // step as a finite fallback.
+            float denom = currDiff - prevDiff;
+            tParallax = (denom > EFX_EPSILON)
+                ? tHit - (1.0 / float(steps)) * saturate(currDiff / denom)
+                : tHit - (1.0 / float(steps));
         }
         // A resolved displacement of exactly 0 (flat heightfields, refined
         // first-step hits, Height 0, Strength 0 under the diagnostic view)
@@ -951,15 +920,8 @@ float4 EFX_Relief_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Tar
         float hToward = EFX_Luma(EFX_SampleColor(uvD + dir * px).rgb);
         float hAway = EFX_Luma(EFX_SampleColor(uvD - dir * px).rgb);
         float slopeShade = clamp(1.0 + (hToward - hAway) * lerp(1.0, 4.0, EFX_Relief_Detail) * saturate(EFX_Relief_Strength), 0.25, 1.75);
-        // Displacement-fade compositing: the displaced sample blends in by
-        // the resolved displacement (tParallax is the march FRACTION in
-        // [0, 1], so x2 reaches full strength at half the march and near-flat
-        // heightfields keep their original texel), smoothing the step-
-
-        // composite: it saturated at 2/steps (0.5 / 0.25 / 0.167 / 0.125 at
-        // 4 / 8 / 12 / 16 steps), so the same heightfield hit at t = 0.2
-        // replaced 40% of the texel at Performance and 100% at Ultra - the
-        // fade is now tier-invariant.
+        // Fade according to normalized ray travel so displacement strength
+        // does not vary with the quality tier's number of march steps.
         float fade = saturate(tParallax * 2.0);
         rawRGB = lerp(src.rgb, displaced * slopeShade, fade);
         diagnostic = height0.xxx;

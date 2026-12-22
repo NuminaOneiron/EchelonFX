@@ -795,9 +795,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "int steps = (quality <= 0) ? 4 : ((quality == 1) ? 8 : ((quality == 2) ? 12 : 16));" in relief_parallax
         and "[loop]" in relief_parallax
         and "if (currDiff >= 0.0)" in relief_parallax
+        and "prevDiff = currDiff;" in relief_parallax
         and "float denom = currDiff - prevDiff;" in relief_parallax
-        and "denom > EFX_EPSILON" in relief_parallax,
-        "Relief parallax must use the 4/8/12/16 rolled march and guarded crossing refinement",
+        and "denom > EFX_EPSILON" in relief_parallax
+        and "if (prevDiff <= 0.0)" not in relief_parallax,
+        "Relief parallax must use the 4/8/12/16 rolled march and unconditional guarded crossing refinement",
     )
     depth_normal = function_body(relief, "EFX_Relief_DepthNormal") or ""
     ck("dot(c,c)<=EFX_EPSILON" in compact(depth_normal)
