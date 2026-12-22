@@ -697,7 +697,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
-    checks += 8
+    checks += 10
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
