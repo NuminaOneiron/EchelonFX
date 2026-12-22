@@ -84,6 +84,7 @@ EFFECTS: dict[str, dict[str, Any]] = {
         "quality": "EFX_ATR_Quality",
         "selector": "EFX_ATR_Implementation",
         "selector_label": "Implementation",
+        "selector_default": "1",
         "selector_items": [
             "Conservative 0.75/1.5/3", "Standard 1/2/4", "Wide 2/4/8",
         ],
@@ -252,16 +253,48 @@ def parse_items(raw: str) -> list[str]:
 
 
 def function_body(source: str, name: str) -> str:
+    """Extract a function body, including ReShade pixel-shader return semantics."""
     clean = strip_comments(source)
-    match = re.search(r"\b" + re.escape(name) + r"\s*\([^;]*?\)\s*\{", clean)
+    # Anchor at a declaration line so call sites and macro expansions cannot
+    # be mistaken for a function definition.
+    pattern = re.compile(
+        r"(?m)^\s*(?:[A-Za-z_]\w*\s+)+" + re.escape(name) + r"\s*\("
+    )
+    match = pattern.search(clean)
     if not match:
         return ""
-    open_at = clean.find("{", match.start(), match.end())
-    depth = 0
+
+    open_paren = clean.find("(", match.start(), match.end())
+    depth = 1
+    index = open_paren + 1
+    while index < len(clean) and depth:
+        char = clean[index]
+        if char == '"':
+            index += 1
+            while index < len(clean) and clean[index] != '"':
+                if clean[index] == "\\":
+                    index += 1
+                index += 1
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        index += 1
+    if depth != 0:
+        return ""
+
+    # Pixel-shader signatures append a return semantic such as ': SV_Target'
+    # after ')'. Locate the opening brace only after the full signature.
+    open_at = clean.find("{", index)
+    semicolon = clean.find(";", index)
+    if open_at < 0 or (semicolon >= 0 and semicolon < open_at):
+        return ""
+
+    brace_depth = 0
     quoted = False
     escaped = False
-    for index in range(open_at, len(clean)):
-        char = clean[index]
+    for cursor in range(open_at, len(clean)):
+        char = clean[cursor]
         if quoted:
             if escaped:
                 escaped = False
@@ -272,13 +305,12 @@ def function_body(source: str, name: str) -> str:
         elif char == '"':
             quoted = True
         elif char == "{":
-            depth += 1
+            brace_depth += 1
         elif char == "}":
-            depth -= 1
-            if depth == 0:
-                return clean[open_at + 1:index]
+            brace_depth -= 1
+            if brace_depth == 0:
+                return clean[open_at + 1:cursor]
     return ""
-
 
 def extract_calls(source: str, name: str) -> list[list[str]]:
     """Extract calls with balanced parentheses and top-level comma splitting."""
@@ -426,8 +458,9 @@ def audit(root: Path) -> tuple[int, list[str]]:
         if selector:
             _expect(selector["label"] == spec["selector_label"],
                     f"{rel}: selector label must be {spec['selector_label']!r}", errors)
-            _expect(selector["type"] == "int" and selector["default"] == "0",
-                    f"{rel}: selector must be an int combo defaulting to its first item", errors)
+            expected_default = spec.get("selector_default", "0")
+            _expect(selector["type"] == "int" and selector["default"] == expected_default,
+                    f"{rel}: selector must be an int combo defaulting to {expected_default}", errors)
             _expect(parse_items(selector["items"]) == spec["selector_items"],
                     f"{rel}: selector order mismatch: {parse_items(selector['items'])!r}", errors)
             _expect(clean.count(spec["selector"]) >= 2,
@@ -540,8 +573,13 @@ def audit(root: Path) -> tuple[int, list[str]]:
     # Implementation-specific invariants and numerical safety contracts.
     aa = (root / EFFECTS["SpatialAA"]["path"]).read_text(encoding="utf-8", errors="replace")
     aa_pixel = function_body(aa, "EFX_AA_Pixel")
-    _expect(all(f"EFX_AA_Implementation == {index}" in aa_pixel for index in range(5)),
-            "SpatialAA: every ordered implementation must have a distinct resolve branch", errors)
+    _expect(
+        "EFX_AA_Implementation == 1" in aa_pixel
+        and "colorRange" in aa_pixel
+        and "EFX_AA_Implementation == 0 || EFX_AA_Implementation == 1" in aa_pixel
+        and all(f"EFX_AA_Implementation == {index}" in aa_pixel for index in (2, 3, 4)),
+        "SpatialAA: each selector must reach its intended edge/resolve path (Color Edge shares the basic resolve)", errors,
+    )
     _expect("EFX_AA_Strength > 0.0 || debugMode == 6" in aa_pixel,
             "SpatialAA: Strength zero must bypass neighbor work except the edge diagnostic", errors)
     checks += 2
@@ -579,9 +617,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
             and step2.count("EFX_ATR_Strength > 0.0 && (dv || duv)") == 1,
             "AtrousDenoiser: Strength zero must skip both step-pass center-depth reads", errors)
     atr_output = function_body(atr, "EFX_ATR_Output")
-    _expect("if (gateNeedsDepth) preDepth = EFX_SampleDepth(uv);" in atr_output
-            and "fwDepthValid || fwDepthUsable || gateNeedsDepth" not in atr_output,
-            "AtrousDenoiser: output depth sampling must be limited to the actual region-gate need", errors)
+    _expect(
+        "if (gateNeedsDepth || (finalIterationActive && finalFilterNeedsDepth))" in atr_output
+        and "finalIterationActive = EFX_ATR_Strength > 0.0 && EFX_ATR_FinalIterationStrength > 0.0" in atr_output,
+        "AtrousDenoiser: output depth sampling must serve only the region gate or enabled final iteration", errors,
+    )
+    _expect(
+        "EFX_ATR_FinalIterationStrength" in atr_output and "finalIterationActive" in atr_output,
+        "AtrousDenoiser: optional final iteration must be wired to its zero-disabled control", errors,
+    )
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
@@ -596,11 +640,12 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: variance-clamp intersection must preserve ordered bounds",
         errors,
     )
+    clamp_declaration = taa_resolve.find("const float2 clampCenter")
+    clamp_sample = taa_resolve.find("clampSeed = EFX_SampleColor(clampCenter).rgb;")
     _expect(
         "if (EFX_TAA_AlignedClamp)" in taa_resolve
-        and "clampSeed = EFX_SampleColor(clampCenter).rgb;" in taa_resolve,
-        "TemporalStabilization: motion-aligned clamp bounds must be seeded at the reprojected location",
-        errors,
+        and 0 <= clamp_declaration < clamp_sample,
+        "TemporalStabilization: clamp center must be declared before motion-aligned sampling", errors,
     )
     taa_output = function_body(taa, "EFX_TAA_Output")
     _expect(
@@ -658,6 +703,9 @@ float f(float x) { return x + 1.0; }
     ok(parsed["FX_Quality"]["default"] == "1", "numeric default parsing")
     ok("FX_Hidden" not in parsed, "commented declaration ignored")
     ok(function_body(fixture, "f").strip() == "return x + 1.0;", "function body extraction")
+    pixel_fixture = "float4 Pixel(float2 uv : TEXCOORD) : SV_Target { return float4(uv, 0.0, 1.0); }"
+    ok("return float4(uv, 0.0, 1.0);" in function_body(pixel_fixture, "Pixel"),
+       "pixel-shader body extraction with return semantic")
     ok(extract_calls("g(a, h(b, c), d);", "g") == [["a", "h(b, c)", "d"]], "nested call parsing")
     ok(strip_comments('float a; // comment\nfloat b = "/* text */";').find("comment") < 0,
        "comment stripping preserves quoted source")
@@ -670,9 +718,17 @@ float f(float x) { return x + 1.0; }
     ok("debugMode >= 9 && debugMode <= 11" in EFFECTS["AtrousDenoiser"]["debug_dd"],
        "effect-specific shared DD diagnostic base")
     lo, hi, tight_lo, tight_hi = (0.2, 0.8, 0.9, 1.1)
-    overlap = tight_hi >= tight_lo
-    safe_lo, safe_hi = (max(lo, tight_lo), min(hi, tight_hi)) if overlap else (lo, hi)
-    ok(safe_lo <= safe_hi, "disjoint variance intersection keeps ordered fallback bounds")
+    intersection_lo = max(lo, tight_lo)
+    intersection_hi = min(hi, tight_hi)
+    overlap = intersection_lo <= intersection_hi
+    safe_lo, safe_hi = (intersection_lo, intersection_hi) if overlap else (lo, hi)
+    ok(not overlap and safe_lo == lo and safe_hi == hi,
+       "disjoint variance intersection falls back to the original ordered bounds")
+    tight_lo, tight_hi = (0.4, 0.7)
+    intersection_lo = max(lo, tight_lo)
+    intersection_hi = min(hi, tight_hi)
+    ok(intersection_lo <= intersection_hi and intersection_lo == 0.4 and intersection_hi == 0.7,
+       "overlapping variance interval intersects component-wise")
     print(f"Reconstruction-family audit self-test: {assertions} checks passed")
     return 0
 
