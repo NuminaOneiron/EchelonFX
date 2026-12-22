@@ -31,10 +31,26 @@ def body(s,start):
 def block(s,p):
  m=re.search(p,s,re.S|re.M)
  return body(s,s.find("{",m.start(),m.end())) if m else None
-def fn(s,n): return block(s,rf"\b(?:float|float[234]|bool|int|void)\s+{re.escape(n)}\s*\([^;]*?\)\s*\{{")
+def fn(s,n):
+ return block(s,rf"\b(?:float|float[234]|bool|int|void)\s+{re.escape(n)}\s*\([^;]*?\)\s*(?::\s*[A-Za-z_]\w*)?\s*\{{")
+def annotation(s,n):
+ m=re.search(rf"\buniform\s+int\s+{re.escape(n)}\b",s)
+ if not m:return None
+ start=s.find("<",m.end())
+ if start<0:return None
+ quoted=escaped=False
+ for end in range(start+1,len(s)):
+  c=s[end]
+  if quoted:
+   if escaped:escaped=False
+   elif c=="\\":escaped=True
+   elif c=='"':quoted=False
+  elif c=='"':quoted=True
+  elif c==">":return s[start+1:end]
+ return None
 def items(s,n):
- m=re.search(rf"\buniform\s+int\s+{re.escape(n)}\b([\s\S]*?);",s)
- q=re.search(r'ui_items\s*=\s*"([^"]*)"',m.group(1)) if m else None
+ a=annotation(s,n)
+ q=re.search(r'ui_items\s*=\s*"([^"]*)"',a) if a is not None else None
  return [x for x in q.group(1).replace(r"\0","\0").split("\0") if x] if q else None
 def stable(s,n):
  b=fn(s,n)
@@ -84,7 +100,7 @@ def audit(root):
   src=strip(path.read_text(encoding="utf-8"));ck(True,f"{family}: source exists")
   for inc in re.findall(r'^\s*#include\s+["<]([^">]+)[">]',src,re.M):ck((path.parent/inc).resolve().is_file(),f"{family}: unresolved include {inc}")
   tech=block(src,rf"\btechnique\s+EchelonFX_{stem}\b[^{{]*\{{")
-  found=re.findall(r"\bpass\s+(\w+)\s*\{{",tech) if tech is not None else None
+  found=re.findall(r"\bpass\s+(\w+)\s*\{",tech) if tech is not None else None
   ck(found==expected_passes,f"{family}: pass order mismatch: {found}")
   ck(items(src,qname)==QUALITY,f"{family}: Quality tiers/order mismatch")
   ck(items(src,iname)==impl,f"{family}: Implementation order mismatch")
@@ -121,7 +137,8 @@ def selftest():
   if not x:raise AssertionError(msg)
  src='technique T { pass A {} pass B {} }';t=block(src,r"\btechnique\s+T\b[^{}]*\{")
  ok(re.findall(r"\bpass\s+(\w+)\s*\{",t)==["A","B"],"pass parser")
- ok(items('uniform int Q < ui_items="Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; >;','Q')==QUALITY,"selector parser")
+ ok(items('uniform int Q < ui_category = "Group"; ui_items = "Performance\\0Balanced\\0Quality\\0Ultra\\0Global\\0"; ui_tooltip = "contains; semicolons"; > = 1;','Q')==QUALITY,"selector parser with multi-property annotation")
+ ok(fn("float4 PS(float2 uv) : SV_Target { return 0; }","PS")==" return 0; ","pixel shader semantic parser")
  ok(stable("int M(){switch(x){case 0:return 2;case 1:return 0;}}","M")=={0:2,1:0},"stable map parser")
  ok(argsplit("a,f(b,c),float2(d,e),z")==["a","f(b,c)","float2(d,e)","z"],"nested argument parser")
  ok(pool("texture2D T < pooled=true; > { Width=1; };","T") is True,"pool parser")
