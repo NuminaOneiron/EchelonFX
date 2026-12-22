@@ -699,23 +699,13 @@ float4 EFX_Bloom_Stage4PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_T
     return EFX_Bloom_LineStage(uv, 3, quality, EFX_Bloom_HorizontalSampler, EFX_Bloom_Implementation == 2);
 }
 
-// Third-scale reconstruction (Multi-Scale Bloom / HDR Highlight Bloom): the
-// wide sparse gather the composite used to run inline at full resolution
-// (4-16 full-resolution taps plus per-tap depth sampling) relocated to a
-// half-resolution pass, so the composite pays one bilinear fetch instead and
-// the whole ring cost moves to quarter rate. The gather is a wide low-pass by
-// construction, so evaluating it at half-res pixel centers and letting the
-// composite's bilinear fetch restore full resolution keeps the reconstruction
-// visually equivalent while removing the heaviest composite-side tap chain.
-// Uniform-coherent early-out: only the two implementations that mix the third
-// scale consume this buffer, and only while the master contribution is live
-// and the Blur intensity is non-zero (the composite's BlurAmount = 0 form
-// lerps toward the un-blurred center and never reads the buffer). Debug views
-// 6-8 (effect diagnostics + Implementation Identifier) keep the pass running
-// for impl 0/3 - debug 8 reads Scale3 (its return is saturate(bloom * 0.4),
-// and bloom for impl 0/3 reads Scale3), and debug 6-7 use the same exemption
-// as the four kernel stages (the pass fills a buffer the composite's debug 6-7
-// early-returns never read, negligible cost on the diagnostic-only path).
+// Third-scale reconstruction for Multi-Scale Bloom and HDR Highlight Bloom.
+// The wide sparse gather runs at half resolution; the composite consumes one
+// bilinear sample instead of evaluating its tap neighborhood at full
+// resolution. The gather is a wide low-pass, so half-resolution pixel centers
+// provide the intended coarse response while moving sampling work out of the
+// full-resolution composite. The pass runs only for implementations that use
+// this scale and when their contribution/diagnostic path needs the buffer.
 float4 EFX_Bloom_Scale3PS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float4 EFX_FW0 = EFX_Kernel_Texel(0);
@@ -953,20 +943,11 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // preserving their hue. The white point is the highlight
             // expansion ceiling (the documented pairing with the upstream
             // bright-pass expansion).
-            // reference: the per-channel ACES rational is applied directly to the
-            // bloom color (preserving per-channel hue ratios naturally -
-
-            // channels, which desaturated the highlight rolloff slightly).
-            // The per-channel form is the documented ACES Output Transform
-            // shape (each channel compressed independently through the
-            // rational); the scalar form was a perceptual compromise that
-            // over-preserved chroma in the deep rolloff. The per-channel
-            // form is the reference shape - the rolloff matches the ACES
-            // reference's hue behavior in the shoulder.
-            // When the HDR working-domain conversion is active, return the
-            // tone-mapped bloom to the source encoding: inverse gamma for LDR
-            // and identity for scRGB/PQ/HLG. Only scRGB is linear at this point;
-            // PQ/HLG remain encoded in their native display-referred form.
+            // Apply the compact ACES-fit rational independently to each
+            // channel. Channel-wise compression shapes the highlight shoulder
+            // while retaining more hue detail than a shared scalar multiplier.
+            // The HDR working-domain conversion is reversed below before the
+            // result is composited with the source.
             float wp = max(EFX_Bloom_MaxBrightness, 1.0);
             float3 xn = max(bloom, 0.0) / wp;
             // Narkowicz compact ACES fit per channel: x*(2.51x+0.03) / (x*(2.43x+0.59)+0.14).
@@ -987,29 +968,17 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
         bloom = 0.0.xxx;
     }
 
-    // Scene-adaptive intensity (the scene-adaptive bloom lineage):
-    // scales the bloom contribution by the local source luminance so brighter
-    // areas get proportionally more bloom. 0 (the default) is bit-identical
-    // (sceneScale = 1.0). The luma is saturated: on extended-range (scRGB /
-    // HDR10) pipelines unsaturated luma extrapolated past the documented
-    // "full" settings (the saturation term could even invert chroma past its
-    // monochrome target) - saturation caps both terms at the full-bright
-    // point, exactly the SDR contract the lineage defines.
+    // Scale bloom gain with local source luminance. The 0.25 floor keeps
+    // the contribution from disappearing in dark regions; at the default
+    // Scene Intensity of 0, sceneScale is exactly 1.
     float sceneLuma = saturate(EFX_Luma(src.rgb));
 
-    // Outer max(0.25, ...): at SceneIntensity > 1.0 the lerp extrapolates past
-    // its floored target, going negative on dark pixels (sceneLuma < 0.25) and
-    // inverting the bloom contribution (subtracting instead of adding). The
-    // outer floor preserves the documented "0.25 floor prevents bloom from
-    // fully dying in shadows" at all slider values. Bit-identical at
-    // SceneIntensity <= 1.0 (the result is already >= 0.25 there).
+    // Clamp the interpolated scale to its 0.25 floor so high Scene Intensity
+    // values cannot invert the contribution on dark pixels.
     float sceneScale = max(0.25, lerp(1.0, max(0.25, sceneLuma * 2.0), EFX_Bloom_SceneIntensity));
-    // Scene-adaptive saturation (the scene-adaptive bloom lineage): desaturate
-    // the bloom toward its own luminance in bright scenes. 0 = bit-identical.
-    // The lerp factor is saturated (the same extrapolation guard the
-    // intensity term applies above): an unsaturated product (Saturation 2 x
-    // sceneLuma 1) extrapolated past the monochrome target and inverted the
-    // bloom chroma against it.
+    // Blend bright-scene bloom toward its own luminance. A zero setting
+    // bypasses this adjustment; saturation of the blend weight prevents
+    // extrapolation beyond the monochrome target.
     if (EFX_Bloom_SceneSaturation > 0.0)
         bloom = lerp(bloom, EFX_Luma(bloom).xxx, saturate(EFX_Bloom_SceneSaturation * sceneLuma));
     float3 contribution = bloom * EFX_Bloom_Intensity * EFX_Bloom_Strength * sceneScale;
