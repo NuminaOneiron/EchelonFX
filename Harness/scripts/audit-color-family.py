@@ -226,7 +226,8 @@ def audit(root):
   linear_hdr=linear_hdr_path.read_text(encoding="utf-8")
   to_linear=fn(strip(linear_hdr),"EFX_ToLinearHDR") or ""
   from_linear=fn(strip(linear_hdr),"EFX_FromLinearHDR") or ""
-  ck(re.search(r"uniform bool EFX_LinearHDR_ExactSRGB[\\s\\S]*?>\\s*=\\s*false\\s*;",linear_hdr) is not None,
+  ck("uniform bool EFX_LinearHDR_ExactSRGB <" in linear_hdr
+     and "; > = false;" in linear_hdr,
      "LinearHDR: exact sRGB transfer must be opt-in and disabled by default")
   ck("if (EFX_LinearHDR_ExactSRGB)" in to_linear
      and "return EFX_SRGBToLinear(c);" in to_linear
