@@ -302,10 +302,10 @@ def audit(root):
     and "for (int channel = 0; channel < halationGatherCount; ++channel)" in diff_source
     and "if (channel < halationGatherCount)" not in diff_source,
     "Diffusion: active gather counts must bound rolled sampling loops")
- hdr_path=root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx"
- hdr_raw=hdr_path.read_text(encoding="utf-8")
- hdr_source=strip(hdr_raw)
- ck("SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled." in hdr_source
+  hdr_path=root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx"
+  hdr_raw=hdr_path.read_text(encoding="utf-8")
+  hdr_source=strip(hdr_raw)
+  ck("SDR uses gamma-2.2 unless Exact sRGB Transfer is enabled." in hdr_source
      and "scRGB remains linear; PQ/HLG stay encoded" in hdr_source,
      "HDR: implementation tooltip must describe the optional SDR transfer and encoded PQ/HLG path")
  ck('../Core/EchelonFX_Motion.fxh' not in hdr_raw and 'EFX_Motion_' not in hdr_raw,
