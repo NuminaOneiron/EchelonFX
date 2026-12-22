@@ -10,7 +10,19 @@ S={
 "Diffusion":("Diffusion","EFX_Diffusion_CompositePS","EFX_Diffusion_Quality","EFX_Diffusion_Implementation","EFX_Diffusion_Implementation_Stable",["Black Pro-Mist","Pro-Mist / Soft FX","Vintage Film Halation","Optical Printing Glow"],{0:1,1:0,2:2,3:3},["Source","Composite"],"EFX_Diffusion_MasterActive","diffusionPresence","EFX_Diffusion_EffectDepthState"),
 "HDR":("HDR","EFX_HDR_Pixel","EFX_HDR_Quality","EFX_HDR_Implementation","EFX_HDR_Implementation_Stable",["Highlight Expansion","Adaptive Normalization","Guided Range Recovery"],{0:1,1:2,2:0},["ExposureStatistics","AdaptExposure","StoreExposureHistory","NormMin","NormMax","NormAdaptMin","NormAdaptMax","NormStoreMin","NormStoreMax","GuidedBase","Composite"],None,"hdrPresence","EFX_Kernel_DepthState"),
 "ColorTone":("ColorTone","EFX_ColorTone_Pixel","EFX_ColorTone_Quality","EFX_ColorTone_Implementation","EFX_ColorTone_Implementation_Stable",["Off","LUT-Only","Custom Pipeline"],{0:0,1:2,2:1},["Composite"],None,"colorTonePresence","EFX_Kernel_DepthState")}
-POOL={"EFX_HDR_ExposureStatsTex":True,"EFX_HDR_ExposureAdaptedTex":True,"EFX_HDR_NormAdaptedMinTex":True,"EFX_HDR_NormAdaptedMaxTex":True,"EFX_HDR_ExposureHistoryTex":False,"EFX_HDR_NormHistoryMinTex":False,"EFX_HDR_NormHistoryMaxTex":False}
+POOL={
+ "Bloom":{
+  "EFX_Bloom_ExtractTex":True,"EFX_Bloom_HorizontalTex":True,
+  "EFX_Bloom_BlurTex":True,"EFX_Bloom_Scale3Tex":True},
+ "Diffusion":{"EFX_Diffusion_SourceTex":True},
+ "HDR":{
+  "EFX_HDR_ExposureStatsTex":True,"EFX_HDR_ExposureAdaptedTex":True,
+  "EFX_HDR_ExposureHistoryTex":False,
+  "EFX_HDR_NormMinTex":True,"EFX_HDR_NormMaxTex":True,
+  "EFX_HDR_NormAdaptedMinTex":True,"EFX_HDR_NormAdaptedMaxTex":True,
+  "EFX_HDR_NormHistoryMinTex":False,"EFX_HDR_NormHistoryMaxTex":False,
+  "EFX_HDR_GuidedBase":True}}
+
 def strip(s):
  return re.sub(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)',lambda m:m.group(1) if m.group(1)!=None else re.sub(r"[^\r\n]"," ",m.group(2)),s)
 def body(s,start):
@@ -161,9 +173,12 @@ def audit(root):
     ck("EFX_Kernel_DebandDitherScoped" not in bp,f"{family}: local DD must be absent in zero-contribution fast path")
     prefix="EFX_Bloom" if family=="Bloom" else "EFX_Diffusion"
     ck(f"!{prefix}_OverrideDD" in bp and "EFX_Kernel_DebandDither(" in bp,f"{family}: Framework DD preview must remain unscoped only with local override off")
- if "HDR" in S:
-  hdr=strip((root/"Shaders/EchelonFX/Color/EchelonFX_HDR.fx").read_text(encoding="utf-8"))
-  for n,want in POOL.items():ck(pool(hdr,n) is want,f"HDR: pooled policy for {n} must be {str(want).lower()}")
+ for family,expected_pool in POOL.items():
+  effect_path=root/f"Shaders/EchelonFX/Color/EchelonFX_{family}.fx"
+  effect_source=strip(effect_path.read_text(encoding="utf-8"))
+  for n,want in expected_pool.items():
+   ck(pool(effect_source,n) is want,
+      f"{family}: pooled policy for {n} must be {str(want).lower()}")
  if "ColorTone" in S:
   ct=strip((root/"Shaders/EchelonFX/Color/EchelonFX_ColorTone.fx").read_text(encoding="utf-8"))
   apply=fn(ct,"EFX_ColorTone_ApplyLUT") or ""
