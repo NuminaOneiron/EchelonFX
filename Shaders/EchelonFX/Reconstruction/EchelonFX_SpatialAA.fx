@@ -151,10 +151,8 @@ float EFX_AA_SmaaEdgeWeight(float lC, float lN, float lS, float lE, float lW,
     // SMAA's edge-detection form.
     float dH = abs(lW - lE);
     float dV = abs(lN - lS);
-    // The local range covers all FIVE cross taps (center + 4 neighbors): the
-
-    // making vertical-edge detection respond stronger than horizontal-edge
-    // detection at the same contrast (an axis-asymmetric gate).
+    // Include the center in the local contrast range so the same threshold
+    // rule is used for both edge orientations.
     float lumaRange = max(max(lC, max(max(lN, lS), max(lE, lW)))
                         - min(lC, min(min(lN, lS), min(lE, lW))), EFX_EPSILON);
     return saturate(max(dH, dV) / max(threshold, lumaRange));
@@ -276,12 +274,8 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // no extra depth fetch. The fetch is gated by both depthEdgeUsable and
     // aaActive (the Strength-0 path skips it).
     float depthEdgeFactor = 1.0;
-    // The center depth: fetched once and shared between the depth-aware edge
-
-    // same texel twice per pixel - once here, once inside
-    // EFX_Kernel_DepthGate's uv form - on every gated configuration). The
-    // pre-sampled EFX_Kernel_DepthGateD consumes this sample instead
-    // (bit-identical: identical clamp and linearization).
+    // Reuse one center-depth sample for the edge test and the composite
+    // region gate, avoiding a duplicate depth fetch.
     float regionDepth = 0.0;
     const bool gateNeedsDepth = depthState.usable && (depthState.baseline > 0.0 || depthState.layer > 0);
     // The five-tap depth-edge fetch runs only where the edge can survive the
@@ -385,19 +379,9 @@ float4 EFX_AA_Pixel(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
         // gets the subpixel offset.
         float horizontalGradient = abs(lE - lW);
         float verticalGradient = abs(lN - lS);
-        // Dominant-gradient orientation verdict (the SMAA 1x lineage's rule):
-        // E-W luma variation dominant means the edge runs VERTICALLY (it
-        // separates left from right); N-S variation dominant means the edge
-        // runs HORIZONTALLY. The boolean carries the EDGE orientation (the
-        // same semantics EFX_AA_SmaaSubpixelOffset's 'horizontal' parameter
-        // documents), so a horizontal edge blends across N/S and a vertical
-        // edge across E/W - the perpendicular of the edge, never along it.
-
-        // "which gradient dominates" instead of "which way the edge runs" and
-        // blended ALONG straight edges (near-identical neighbors on both
-        // sides), leaving dominant-gradient edges effectively un-anti-aliased
-        // - the inverted-axis defect; the tie now resolves to the vertical
-        // verdict, matching the Directional implementation's tie behavior.
+        // E-W variation means a vertical edge; N-S variation means a
+        // horizontal edge. Blend across the edge, not along it. Ties resolve
+        // to the vertical-edge case, matching the Directional implementation.
         bool horizontal = (verticalGradient > horizontalGradient);
         float smaaEdge = EFX_AA_SmaaEdgeWeight(lC, lN, lS, lE, lW, EFX_AA_Threshold) * depthEdgeFactor;
         // Perpendicular axis taps for the subpixel blend: a horizontal edge
