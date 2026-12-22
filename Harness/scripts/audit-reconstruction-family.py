@@ -626,7 +626,14 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     _expect("EFX_AA_Strength > 0.0 || debugMode == 6" in aa_pixel,
             "SpatialAA: Strength zero must bypass neighbor work except the edge diagnostic", errors)
-    checks += 2
+    _expect(
+        "if (aaActive && quality >= 2)" in aa_pixel
+        and "if (aaActive && quality >= 3)" in aa_pixel
+        and "quality != 0" in aa_pixel
+        and "quality >= 1" in aa_pixel,
+        "SpatialAA: quality tiers must reach progressively wider implementation paths", errors,
+    )
+    checks += 3
 
     dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     dn_pixel = function_body(dn, "EFX_DN_Pixel")
