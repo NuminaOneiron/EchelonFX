@@ -559,8 +559,9 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // (the documented pure per-pixel behavior at LocalAdaptation = 0).
     if (EFX_HDR_LocalAdaptation <= 0.0)
     {
-        // Linear-light domain (the shared EFX_ToLinearHDR conversion; the
-        // composite adds this mean into the linear exposed signal).
+        // Resolved working domain: gamma-2.2 approximation for LDR,
+        // linear-light for scRGB, and encoded pass-through for PQ/HLG.
+        // Keep this statistic in the same domain as the composite input.
         float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(uv).rgb - defogSub), 0.0);
         return float4(c, 0.0);
     }
@@ -582,9 +583,8 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
             // 8 taps per active ring: 4 axial + 4 diagonal. The dynamic
             // quality-derived bound executes only selected rings without
             // expanding their texture-sampling bodies into repeated code.
-            // Linear-light taps (see the LocalAdaptation-0 note above): the
-            // stored mean joins the composite's linear recombination, so the
-            // ring gather must measure the same domain the composite feeds
+            // Sample the same resolved working domain as the center and
+            // composite. PQ/HLG remain encoded in this compatibility path.
 
         float3 t0 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2( st.x,  0.0)).rgb - defogSub), 0.0);
         float3 t1 = max(EFX_ToLinearHDR(EFX_SampleColor(uv + float2(-st.x,  0.0)).rgb - defogSub), 0.0);
@@ -613,7 +613,8 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
 // HDR implementation 0: Guided Range Recovery. A half-resolution, edge-aware
 // neighborhood mean guides a log-domain detail reconstruction. Scene-relative
 // highlight gain and shadow recovery adjust luminance while preserving chroma.
-// All reconstruction math runs in linear light.
+// The working domain is linear for scRGB, approximately linearized for LDR,
+// and still encoded for PQ/HLG in the current compatibility path.
 // ---------------------------------------------------------------------------
 float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, float exposure)
 {
@@ -672,8 +673,8 @@ float3 EFX_HDR_GuidedRecovery(float3 x, float2 uv, int quality, float meanL, flo
 float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure)
 {
     float lumaC = max(EFX_Luma(x), 1.0e-5);
-    // Peak taps use the same linear-light, exposure-adjusted, defogged domain
-    // as the center. The composite passes its resolved exposure so this
+    // Peak taps use the same working domain, exposure and defog adjustment
+    // as the center. The composite passes its resolved exposure, so this
     // neighborhood check needs no repeated 1x1 adaptation lookup.
     const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
         ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
@@ -829,10 +830,9 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
         {
 
             float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
-            // Linear-light metering (the shared EFX_ToLinearHDR
-            // conversion; identity on scRGB/HDR10 buffers): the key
-            // and the adapted geometric mean must live in the same
-            // domain the composite's linear-light comparisons consume.
+            // Meter in the resolved working domain used by reconstruction:
+            // gamma-2.2 approximation for LDR, linear scRGB, and native encoded
+            // PQ/HLG. These statistics must match the composite's input domain.
             float3 c = max(EFX_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
             float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
             offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
@@ -944,18 +944,11 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         {
 
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-            // Linear-light domain (the shared EFX_ToLinearHDR
-            // contract): the Adaptive Normalization apply step
-            // stretches the LINEAR pre-exposure signal against these
-            // bounds (the composite routes it through
-            // EFX_ToLinearHDR), so the stats must measure the same
-            // domain - the metering grid and the GuidedBase taps
-
-            // shifted every non-endpoint bound (display 0.5 measured
-            // as 0.5 linear instead of 0.217) crushing mid-tones
-            // toward black on sRGB buffers. Identity on scRGB/HDR10
-            // (the pair is the identity there), so HDR10 measurements
-            // are unchanged.
+            // Adaptive Normalization measures the same resolved working
+            // domain as its apply step: gamma-2.2 approximation for LDR,
+            // linear scRGB, and native encoded PQ/HLG. The conversion helper
+            // is intentionally a pass-through for all HDR encodings; that
+            // preserves compatibility but does not linearize PQ or HLG.
             acc = min(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
 
         }
@@ -986,10 +979,8 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         {
 
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-            // Linear-light domain (see the min pass above): the
-            // apply step's bounds are consumed against the linear
-            // pre-exposure signal, so the max statistics measure the
-            // same domain.
+            // Match the min pass and the apply step's resolved working
+            // domain; PQ/HLG are not linearized by the compatibility helper.
             acc = max(acc, max(EFX_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
 
         }
