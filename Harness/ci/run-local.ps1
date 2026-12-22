@@ -161,6 +161,11 @@ Write-Host "== Detail family controls, quality, regional overrides and numerical
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-detail-family.py") --root $CodebaseRoot
 if ($LASTEXITCODE -ne 0) { exit 1 }
+Write-Host "== Reconstruction family controls, quality, resources and numerical contracts =="
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-reconstruction-family.py") --self-test
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-reconstruction-family.py") --root $CodebaseRoot
+if ($LASTEXITCODE -ne 0) { exit 1 }
 Write-Host "== EchelonFX eight-effect requirements audit =="
 & $PythonCommand.Source @PythonPrefix (Join-Path $Root "scripts\audit-effects-requirements.py") --self-test
 if ($LASTEXITCODE -ne 0) { exit 1 }
