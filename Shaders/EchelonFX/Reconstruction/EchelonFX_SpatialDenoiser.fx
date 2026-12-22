@@ -37,10 +37,9 @@ uniform int EFX_DN_Implementation < ui_category = "Spatial Denoising"; ui_label 
 uniform int EFX_DN_Quality < ui_category = "Spatial Denoising"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
         "Filter footprint per tier: tap spacing 1.0/1.25/2.0/3.0\n"
         "pixels at Performance/Balanced/Quality/Ultra.\n"
-        "Atrous-Inspired 9-Tap adds the 2-pixel axial ring at\n"
-        "Quality and the 2-pixel diagonal ring at Ultra (9/9/13/17\n"
-        "taps). Variance-Guided widens its moments neighborhood to\n"
-        "5/5/9/13 samples."; > = 1;
+        "Cross-Bilateral and Impulse remain 5-tap. Atrous-Inspired\n"
+        "uses 9/9/13/17 taps; Variance-Guided uses 5/5/9/13 moment\n"
+        "samples. Global follows Framework Quality."; > = 1;
 uniform bool EFX_DN_UseDepth < ui_category = "Spatial Denoising"; ui_label = "Enable Depth-Aware Weighting"; ui_tooltip =
         "When valid depth is available, reduce filtering across\n"
         "depth discontinuities (bilateral edge stop for\n"
