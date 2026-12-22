@@ -64,7 +64,8 @@ uniform int EFX_Bloom_Implementation < ui_category = "Bloom"; ui_label = "Implem
         "Selects the bloom algorithm:\n"
         "Dual-Filter uses paired downsample and upsample filters.\n"
         "Multi-Scale combines blur responses at several scales.\n"
-        "Orton Glow blends a softened scene with the source.\n"
+        "Orton Glow blends a threshold-free softened scene with\n"
+        "the source.\n"
         "HDR Highlight Bloom adds a highlight-focused glow with\n"
         "controlled highlight roll-off.";  ui_category_closed = 1;> = 1;
 
@@ -161,14 +162,16 @@ uniform float EFX_Bloom_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom
         "uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;\n"
         "scRGB is linear and PQ/HLG remain encoded (not absolute-nit).\n"
         "Other implementations use their source domain, so the\n"
-        "same threshold can select different highlights.\n"
+        "same threshold can select different highlights. Orton\n"
+        "Glow ignores this control and extracts the full scene.\n"
         ""; > = 0.30;
 uniform float EFX_Bloom_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Knee"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Width of the quadratic soft knee below the Highlight\n"
         "threshold, as a fraction of the threshold. The fine 0.01\n"
         "step gives precise control across all implementations. 0\n"
         "produces a hard cut; larger values ramp highlights in\n"
-        "smoothly and suppress threshold popping.\n"
+        "smoothly and suppress threshold popping. Orton Glow\n"
+        "ignores the knee because its extraction is threshold-free.\n"
         ""; > = 0.5;
 uniform float EFX_Bloom_MaxBrightness < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Expansion Ceiling"; ui_min = 1.0; ui_max = 128.0; ui_step = 0.25; ui_tooltip =
         "Headroom multiplier of the inverse-Reinhard expansion;\n"
@@ -563,7 +566,10 @@ float3 EFX_Bloom_Extract(float3 c)
     bool hdrWorkingDomain = (EFX_Bloom_Implementation == 3);
     if (hdrWorkingDomain)
         c = EFX_Bloom_ToLinearHDR(c);
-    float3 expanded = EFX_BrightPass(c, EFX_Bloom_Threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness);
+    // Orton Glow uses the full scene rather than a thresholded highlight
+    // selection. Keep its extraction independent of the threshold/knee UI.
+    const float threshold = (EFX_Bloom_Implementation == 2) ? 0.0 : EFX_Bloom_Threshold;
+    float3 expanded = EFX_BrightPass(c, threshold, EFX_Bloom_Knee, EFX_Bloom_MaxBrightness);
     float exLuma = EFX_Luma(expanded);
     // Saturation weight clamped only below zero (the documented 0..2 range:
     // values above 1 extrapolate the chroma, 2 doubles it).
