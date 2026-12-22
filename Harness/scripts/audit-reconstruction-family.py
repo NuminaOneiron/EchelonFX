@@ -594,7 +594,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     # region; region zero is an exact passthrough and region one uses the full
     # processed value.
     scoped_body = function_body(kernel, "EFX_Kernel_DebandDitherScoped")
-    scoped_normalized = re.sub(r"\\s+", "", scoped_body)
+    scoped_normalized = re.sub(r"\s+", "", scoped_body)
     _expect(
         "saturate(activeRegion)" in scoped_body
         and "if(scope>0.0)" in scoped_normalized
