@@ -427,24 +427,26 @@ uniform float EFX_ColorTone_SplitBalance < __UNIFORM_SLIDER_FLOAT1 ui_category =
         ""; > = 0.0;
 
 uniform int EFX_ColorTone_LabShiftHeader < ui_type = "radio"; ui_category = "Color Grading"; ui_label = " "; ui_text = "\nColor Grading : Lab Shift"; ui_tooltip =
-        "Section label, not a functional control. The settings\n"
-        "below configure lab shift.\n"
+        "Section label only. Lab shifts use linear sRGB for SDR\n"
+        "buffers and linear scRGB for scRGB buffers. They are\n"
+        "skipped on PQ/HLG because this compatibility path does\n"
+        "not linearize their encoded Rec.2020 signals.\n"
         ""; > = 0;
 
 uniform float EFX_ColorTone_LabA < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab a* (Green-Red)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
-        "CIE Lab a* axis adjustment: shifts the green-red axis in\n"
-        "perceptually uniform Lab color space (positive = toward\n"
-        "red, negative = toward green). Unlike RGB Temperature, Lab\n"
-        "shifts are brightness-independent (the same perceptual\n"
-        "magnitude at all brightness levels). 0 (the default) is\n"
-        "neutral.\n"
+        "CIE Lab a* shift: positive moves toward red; negative\n"
+        "moves toward green. The transform decodes SDR sRGB to\n"
+        "linear light before conversion and preserves linear scRGB.\n"
+        "It is bypassed for encoded PQ/HLG inputs in this version.\n"
+        "0 is neutral.\n"
         ""; > = 0.0;
 
 uniform float EFX_ColorTone_LabB < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Lab b* (Blue-Yellow)"; ui_min = -1.0; ui_max = 1.0; ui_step = 0.02; ui_tooltip =
-        "CIE Lab b* axis adjustment: shifts the blue-yellow axis in\n"
-        "perceptually uniform Lab color space (positive = toward\n"
-        "yellow, negative = toward blue). 0 (the default) is\n"
-        "neutral.\n"
+        "CIE Lab b* shift: positive moves toward yellow; negative\n"
+        "moves toward blue. The transform decodes SDR sRGB to\n"
+        "linear light before conversion and preserves linear scRGB.\n"
+        "It is bypassed for encoded PQ/HLG inputs in this version.\n"
+        "0 is neutral.\n"
         ""; > = 0.0;
 
 uniform float EFX_ColorTone_GamutCompression < __UNIFORM_SLIDER_FLOAT1 ui_category = "Color Grading"; ui_label = "Gamut Mapping"; ui_min = 0.0; ui_max = 1.0; ui_step = 0.05; ui_tooltip =
@@ -982,8 +984,9 @@ float3 EFX_ColorTone_ToneMap(float3 inputColor, int op)
     // remap, key, roll-off or desaturation is evaluated.
     if (!(op <= 0 || EFX_ColorTone_TMStrength <= 0.0))
     {
-        // All operators are evaluated in linear light. scRGB/HDR are identity;
-        // LDR sRGB is converted to linear and returned to display encoding below.
+        // Operators use the shared working-domain helpers: SDR input receives
+        // a gamma-2.2 approximation, scRGB is linear, and PQ/HLG remain encoded
+        // in the compatibility path. The latter are not physically linear.
         float3 x = EFX_ToLinearHDR(max(inputColor, 0.0));
         float black = saturate(EFX_ColorTone_BlackLevel);
         if (black > 0.0) x = max((x - black) / max(1.0 - black, 1.0e-4), 0.0);
@@ -1274,31 +1277,33 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
         float3 lgg = pow(saturate(max(c * gain + lift, 0.0)), 1.0 / max(gamma, 0.05));
         c = lerp(c, lgg, EFX_ColorTone_LGGStrength);
     }
-    // #11 Lab A/B adjustments (the REGRADE lineage): shift the
-    // a* (green-red) and b* (blue-yellow) axes in perceptually uniform Lab color
-    // space. 0 (the default) is bit-identical. The RGB->XYZ->Lab->XYZ->RGB
-    // round-trip is a closed-form matrix multiply + cube-root nonlinearity.
+    // CIE Lab uses linear sRGB with a D65 reference white. The matrices
+    // below therefore receive decoded SDR sRGB or already-linear scRGB.
+    // PQ/HLG are encoded Rec.2020 signals in the current compatibility path;
+    // without their EOTF/OOTF and display reference parameters, applying this
+    // sRGB matrix would produce invalid Lab values. Keep the stage neutral
+    // for those formats rather than returning a misleading color transform.
+#if !defined(BUFFER_COLOR_SPACE) || (BUFFER_COLOR_SPACE < 3)
     if (EFX_ColorTone_LabA != 0.0 || EFX_ColorTone_LabB != 0.0)
     {
-        // sRGB -> XYZ (D65)
+        float3 labInput = EFX_ColorTone_ToOklabLinear(max(c, 0.0));
+        // Linear sRGB -> XYZ (D65), normalized to the CIE reference white.
         float3 xyz = float3(
-            0.4124564 * c.r + 0.3575761 * c.g + 0.1804375 * c.b,
-            0.2126729 * c.r + 0.7151522 * c.g + 0.0721750 * c.b,
-            0.0193339 * c.r + 0.1191920 * c.g + 0.9503041 * c.b);
-        xyz /= float3(0.95047, 1.0, 1.08883); // normalize to D65 reference white
-        // max(v, 0.0) is bit-identical on the selected branch (the ternary only
-        // selects pow when v > 0.008856) and removes the NaN the discarded
-        // lane's raw pow produced for negative XYZ components (HLSL ternaries
-        // evaluate both sides; the D3D compiler flags the raw shape as X3571).
+            0.4124564 * labInput.r + 0.3575761 * labInput.g + 0.1804375 * labInput.b,
+            0.2126729 * labInput.r + 0.7151522 * labInput.g + 0.0721750 * labInput.b,
+            0.0193339 * labInput.r + 0.1191920 * labInput.g + 0.9503041 * labInput.b);
+        xyz /= float3(0.95047, 1.0, 1.08883);
+        // Clamp only the pow input in the selected cube-root branch. HLSL
+        // evaluates both ternary operands, so the unguarded negative pow lane
+        // can otherwise produce invalid intermediate values on some targets.
         float3 f = float3(
             (xyz.x > 0.008856) ? pow(max(xyz.x, 0.0), 0.3333333) : (7.787 * xyz.x + 0.137931),
             (xyz.y > 0.008856) ? pow(max(xyz.y, 0.0), 0.3333333) : (7.787 * xyz.y + 0.137931),
             (xyz.z > 0.008856) ? pow(max(xyz.z, 0.0), 0.3333333) : (7.787 * xyz.z + 0.137931));
-        // Lab shift
         float L = 116.0 * f.y - 16.0;
         float a = 500.0 * (f.x - f.y) + EFX_ColorTone_LabA * 50.0;
         float b_lab = 200.0 * (f.y - f.z) + EFX_ColorTone_LabB * 50.0;
-        // Lab -> XYZ
+        // Convert the shifted Lab coordinates back through XYZ to linear sRGB.
         float fy = (L + 16.0) / 116.0;
         float fx = fy + a / 500.0;
         float fz = fy - b_lab / 200.0;
@@ -1307,13 +1312,13 @@ float3 EFX_ColorTone_Grade(float3 inputColor, out float3 filmDelta)
             (fy > 0.206897) ? fy * fy * fy : (fy - 0.137931) / 7.787,
             (fz > 0.206897) ? fz * fz * fz : (fz - 0.137931) / 7.787);
         xyz2 *= float3(0.95047, 1.0, 1.08883);
-        // XYZ -> sRGB
-        c = float3(
+        float3 labOutputLinear = float3(
             3.2404542 * xyz2.x - 1.5371385 * xyz2.y - 0.4985314 * xyz2.z,
             -0.9692660 * xyz2.x + 1.8760108 * xyz2.y + 0.0415560 * xyz2.z,
             0.0556434 * xyz2.x - 0.2040259 * xyz2.y + 1.0572252 * xyz2.z);
-        c = max(c, 0.0);
+        c = max(EFX_ColorTone_FromOklabLinear(labOutputLinear), 0.0);
     }
+#endif
     // Scale Oklab a/b chroma while retaining perceptual lightness. A value
     // of 1 is neutral and skips the transform; 0 removes chroma, while values
     // above 1 increase it uniformly in the perceptual color space.
