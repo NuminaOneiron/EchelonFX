@@ -2456,8 +2456,8 @@
     "Color/EchelonFX_ColorTone.fx": {
       "categoryOrder": [
         "Color Tone",
-        "Color Management",
         "LUTs",
+        "Color Management",
         "Tone Mapping",
         "Color Grading",
         "Blending",
