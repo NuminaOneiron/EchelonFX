@@ -690,7 +690,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "AtrousDenoiser: variance guidance must accumulate center-relative moments", errors,
     )
     _expect(
-        "float4 centerSample=tex2Dlod" in atr_filter_compact
+        "float4centerSample=tex2Dlod" in atr_filter_compact
         and "centerSample.a" in atr_filter_compact,
         "AtrousDenoiser: disabled final iteration must preserve the previous pass's edge-response alpha", errors,
     )
