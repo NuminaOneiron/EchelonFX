@@ -660,10 +660,21 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(
         "const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6" in step1
         and "const bool tapsNeeded = EFX_ATR_Strength > 0.0 || dbg == 6" in step2
-        and step1.count("if (tapsNeeded && (dv || duv))") == 1
-        and step2.count("if (tapsNeeded && (dv || duv))") == 1,
-        "AtrousDenoiser: only an active filter or edge diagnostic may request step-pass depth", errors,
+        and "normalDepthActive = duv && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0" in step1
+        and "normalDepthActive = duv && EFX_ATR_NormalAware && EFX_ATR_NormalSigma > 0.0" in step2
+        and step1.count("if (tapsNeeded && (dv || normalDepthActive))") == 1
+        and step2.count("if (tapsNeeded && (dv || normalDepthActive))") == 1,
+        "AtrousDenoiser: only an active filter or edge diagnostic may request needed step-pass depth", errors,
     )
+    atr_tap = function_body(atr, "EFX_ATR_AccumTap")
+    _expect(
+        "bool normalDepthActive" in atr_tap
+        and "if (depthValid || normalDepthActive)" in atr_tap
+        and "depthUsable && EFX_ATR_NormalAware" not in atr_tap,
+        "AtrousDenoiser: neighbor depth taps must be fetched only for enabled depth consumers", errors,
+    )
+    _expect(atr.count("depthValid, depthUsable, atrNormalAwareOn,") == 3,
+            "AtrousDenoiser: normal-depth demand must be hoisted and reused by all tap rings", errors)
     atr_output = function_body(atr, "EFX_ATR_Output")
     _expect(
         "EFX_ATR_BaseDilation() * 0.5" in step1
@@ -697,7 +708,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
     _expect(all(name in atr for name in ("EFX_ATR_Step1Tex", "EFX_ATR_Step2Tex"))
             and "pooled = true" in atr,
             "AtrousDenoiser: two pooled scratch targets must remain declared", errors)
-    checks += 10
+    checks += 12
 
     taa = (root / EFFECTS["TemporalStabilization"]["path"]).read_text(encoding="utf-8", errors="replace")
     taa_resolve = function_body(taa, "EFX_TAA_Resolve")
