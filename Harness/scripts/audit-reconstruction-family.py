@@ -785,6 +785,22 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and 0 <= clamp_declaration < clamp_sample,
         "TemporalStabilization: clamp center must be declared before motion-aligned sampling", errors,
     )
+    motion_override_start = taa_resolve.find("if (EFX_TAA_OverrideMotion)")
+    motion_override_end = taa_resolve.find("previousHistory = tex2D", motion_override_start)
+    motion_override = taa_resolve[motion_override_start:motion_override_end] if motion_override_start >= 0 and motion_override_end > motion_override_start else ""
+    motion_override_compact = re.sub(r"\s+", "", motion_override)
+    _expect(
+        "EFX_Kernel_DepthState(false, 0, 0.0, 1.0, 0.02" in motion_override
+        and "EFX_Kernel_DepthGateD(currentDepth, overrideDepthState, 1.0)" in motion_override
+        and "EFX_TAA_OverrideMotion && overrideRegionActive" in motion_override_compact,
+        "TemporalStabilization: local motion confidence override must follow the active Framework depth region", errors,
+    )
+    _expect(
+        "currentDepthFetched" in motion_override
+        and "if (!currentDepthFetched)" in motion_override
+        and "if (!currentDepthFetched)" in taa_resolve,
+        "TemporalStabilization: motion rescue, region gating and depth rejection must reuse one center-depth sample", errors,
+    )
     taa_output = function_body(taa, "EFX_TAA_Output")
     _expect(
         "float centerDepth = regionDepth;" in taa_output
@@ -803,7 +819,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
         errors,
     )
-    checks += 8
+    checks += 10
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
