@@ -184,6 +184,8 @@ jobs:
           run_audit python Harness/scripts/audit-color-family.py --root .
           run_audit python Harness/scripts/audit-detail-family.py --self-test
           run_audit python Harness/scripts/audit-detail-family.py --root .
+          run_audit python Harness/scripts/audit-reconstruction-family.py --self-test
+          run_audit python Harness/scripts/audit-reconstruction-family.py --root .
           run_audit python Harness/scripts/audit-effects-requirements.py --self-test
           run_audit python Harness/scripts/audit-effects-requirements.py --root .
           run_audit python Harness/scripts/audit-adaptive-sampling-contract.py --self-test
