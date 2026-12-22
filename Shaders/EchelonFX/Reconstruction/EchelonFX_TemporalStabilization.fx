@@ -370,7 +370,7 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     // as the final composite. Outside that region, the shared provider's
     // global validity/confidence contract remains authoritative.
     bool overrideRegionActive = true;
-    if (EFX_TAA_OverrideMotion)
+    if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0)
     {
         const EFX_DepthState overrideDepthState = EFX_Kernel_DepthState(
             false, 0, 0.0, 1.0, 0.02, EFX_TAA_DepthAvailable,
@@ -385,7 +385,8 @@ float4 EFX_TAA_Resolve(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
         overrideRegionActive = EFX_Kernel_DepthGateD(
             currentDepth, overrideDepthState, 1.0) > 0.0;
     }
-    const float confidenceThreshold = (EFX_TAA_OverrideMotion && overrideRegionActive)
+    const float confidenceThreshold = (EFX_TAA_OverrideMotion
+        && EFX_TAA_MotionConfidence > 0.0 && overrideRegionActive)
         ? EFX_TAA_MotionConfidence : -1.0;
     if (confidenceThreshold >= 0.0 && EFX_Motion_Confidence(motion) < confidenceThreshold)
         return float4(src.rgb, 0.0);
@@ -727,7 +728,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     const float region = EFX_Kernel_DepthGateD(regionDepth, depthState, 1.0);
     const bool overrideRegionActive = region > 0.0;
     bool motionUsable = motionPublished && EFX_Motion_IsValid(motion) && motion.b > 0.0;
-    if (EFX_TAA_OverrideMotion && overrideRegionActive && motionUsable
+    if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0
+        && overrideRegionActive && motionUsable
         && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
         motionUsable = false;
     const bool filteredBlurActive = EFX_TAA_OutputMode == 2 && motionUsable
@@ -896,7 +898,8 @@ float4 EFX_TAA_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
             return float4(0.2, 0.4, 1.0, 1.0);
         // The local confidence threshold follows the same gate order as the
         // resolve and is active only within the resolved Framework region.
-        if (EFX_TAA_OverrideMotion && overrideRegionActive
+        if (EFX_TAA_OverrideMotion && EFX_TAA_MotionConfidence > 0.0
+            && overrideRegionActive
             && EFX_Motion_Confidence(motion) < EFX_TAA_MotionConfidence)
             return float4(1.0, 0.6, 0.8, 1.0);
         float4 storedHistory = EFX_TAA_StoredHistoryTexel(previousUV);
