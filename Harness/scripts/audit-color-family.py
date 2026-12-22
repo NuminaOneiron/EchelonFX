@@ -398,6 +398,20 @@ def audit(root):
  exposure_stats=fn(hdr_source,"EFX_HDR_ExposureStatistics") or ""
  guided_base=fn(hdr_source,"EFX_HDR_GuidedBasePixel") or ""
  expand=fn(hdr_source,"EFX_HDR_ExpandHighlights") or ""
+ defog_offset=fn(hdr_source,"EFX_HDR_DefogOffset") or ""
+ ck("EFX_HDR_Defog > 0.0" in defog_offset
+    and "EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0" in defog_offset,
+    "HDR Defog: the shared source offset must preserve the existing activation gate")
+ ck("EFX_HDR_DefogOffset()" in exposure_stats
+    and "EFX_HDR_DefogOffset()" in guided_base
+    and "EFX_HDR_DefogOffset()" in expand
+    and "EFX_HDR_DefogOffset()" in norm_min
+    and "EFX_HDR_DefogOffset()" in norm_max,
+    "HDR Defog: metering, guided analysis, highlight peaks and normalization bounds must share one source-domain offset")
+ ck("EFX_HDR_ToLinearHDR(EFX_SampleColor(sampleUV).rgb - defogSub)" in exposure_stats
+    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_min
+    and "EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub)" in norm_max,
+    "HDR Defog: statistics must measure the same defogged pre-exposure samples as reconstruction")
  ck("min(8 + 2 * max(quality, 0), 16)" in exposure_stats
     and "for (int y = 0; y < grid; ++y)" in exposure_stats
     and "for (int x = 0; x < grid; ++x)" in exposure_stats,

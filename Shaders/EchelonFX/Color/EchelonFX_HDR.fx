@@ -526,6 +526,15 @@ float EFX_HDR_PreviousExposureTag() { return EFX_FrameTag(EFX_HDR_PreviousExposu
 float EFX_HDR_CurrentExposureEpoch() { return EFX_FrameEpoch(EFX_HDR_FrameCount); }
 float EFX_HDR_PreviousExposureEpoch() { return EFX_FrameEpoch(EFX_HDR_PreviousExposureFrame()); }
 
+// Shared pre-conditioning offset keeps statistics and reconstruction in
+// the same source domain; a zero Defog value leaves the source unchanged.
+float3 EFX_HDR_DefogOffset()
+{
+    const bool enabled = EFX_HDR_Defog > 0.0
+        && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0);
+    return enabled ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
+}
+
 // Frame-rate-independent adaptation lerp shared by both temporal systems (the
 // documented frame-rate-independent exponential interpolation model, re-derived).
 float EFX_HDR_AdaptationBlend(float rate)
@@ -574,8 +583,7 @@ float4 EFX_HDR_GuidedBasePixel(float4 pos : SV_Position, float2 uv : TEXCOORD) :
     // neighborhood statistics. The subtraction is the composite's exact
     // display-domain form (x - Defog * FogColor; IEEE x - 0 = x keeps the
     // defog-off configuration bit-identical - no clamping is introduced).
-    const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
-        ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
+    const float3 defogSub = EFX_HDR_DefogOffset();
     // At LocalAdaptation = 0, baseStep = 0, so all ring
     // taps sample the same UV (the center). 16-40 redundant fetches per
     // half-res pixel (2-5 rings x 8 taps depending on quality tier). Skip
@@ -700,8 +708,7 @@ float3 EFX_HDR_ExpandHighlights(float3 x, float2 uv, int quality, float exposure
     // Peak taps use the same working domain, exposure and defog adjustment
     // as the center. The composite passes its resolved exposure, so this
     // neighborhood check needs no repeated 1x1 adaptation lookup.
-    const float3 defogSub = ((EFX_HDR_Defog > 0.0) && (EFX_HDR_UseExposure || saturate(EFX_HDR_Strength) > 0.0))
-        ? EFX_HDR_Defog * EFX_HDR_FogColor : 0.0.xxx;
+    const float3 defogSub = EFX_HDR_DefogOffset();
 #define EFX_HDR_PEAK_TAP(offset_) \
     max(peak, EFX_Luma(EFX_HDR_ToLinearHDR(EFX_SampleColor(uv + (offset_)).rgb - defogSub)) * exposure)
     float headroom = max(EFX_HDR_DynamicRange, 1.0);
@@ -820,6 +827,7 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
     // files) stays internally consistent - sample count and divisor always
     // agree - instead of under-scaling the mean and biasing auto exposure.
     const int grid = min(8 + 2 * max(quality, 0), 16);
+    const float3 defogSub = EFX_HDR_DefogOffset();
     // Optional center weighting applies an aspect-corrected radial falloff.
     // Low-Key Bias adds a Gaussian luminance weight to reduce the influence
     // of bright outliers. Both controls are neutral at zero.
@@ -848,10 +856,10 @@ float4 EFX_HDR_ExposureStatistics(float4 pos : SV_Position, float2 uv : TEXCOORD
         {
 
             float2 sampleUV = (float2((float)x, (float)y) + 0.5) / float(grid);
-            // Meter in the resolved working domain used by reconstruction:
+            // Meter the resolved, defogged working domain used by reconstruction:
             // gamma-2.2 approximation for LDR, linear scRGB, and native encoded
-            // PQ/HLG. These statistics must match the composite's input domain.
-            float3 c = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(sampleUV).rgb), 0.0);
+            // PQ/HLG. The shared offset keeps exposure statistics consistent.
+            float3 c = max(EFX_HDR_ToLinearHDR(EFX_SampleColor(sampleUV).rgb - defogSub), 0.0);
             float2 offset = sampleUV - clamp(EFX_HDR_MeteringCenter, 0.0, 1.0);
             offset.x *= (float)BUFFER_WIDTH / (float)BUFFER_HEIGHT;
             float tapWeight = lerp(1.0, exp(-3.0 * dot(offset, offset)), meterWeight);
@@ -950,6 +958,7 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     // values (e.g. a preset storing -1) keep a valid cell divisor and a
     // non-degenerate neighborhood, mirroring the metering-grid bound; every
     // in-contract value (0-3) resolves identically.
+    const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(1000.0, 1000.0, 1000.0);
@@ -962,12 +971,11 @@ float4 EFX_HDR_NormMinPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         {
 
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-            // Adaptive Normalization measures the same resolved working
+            // Adaptive Normalization measures the same defogged working
             // domain as its apply step: gamma-2.2 approximation for LDR,
             // linear scRGB, and native encoded PQ/HLG. The conversion helper
-            // is intentionally a pass-through for all HDR encodings; that
             // preserves compatibility but does not linearize PQ or HLG.
-            acc = min(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+            acc = min(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub), 0.0));
 
         }
 
@@ -985,6 +993,7 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
     const int quality = EFX_Kernel_Quality(EFX_HDR_Quality, EFX_FWActive, (int)EFX_FW2.z, EFX_KERNEL_QUALITY);
     if (EFX_HDR_Implementation != 2) return float4(1.0, 1.0, 1.0, 1.0); // identity max
     // Same lower bound as the min pass above (hand-edited quality guard).
+    const float3 defogSub = EFX_HDR_DefogOffset();
     const int taps = clamp(1 + max(quality, 0), 1, 4);
     float2 cell = floor(uv * 32.0);
     float3 acc = float3(0.0, 0.0, 0.0);
@@ -997,9 +1006,9 @@ float4 EFX_HDR_NormMaxPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Ta
         {
 
             float2 cellUV = (cell + (float2((float)tx, (float)ty) + 0.5) / float(taps)) / 32.0;
-            // Match the min pass and the apply step's resolved working
-            // domain; PQ/HLG are not linearized by the compatibility helper.
-            acc = max(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb), 0.0));
+            // Match the defogged min-pass and apply-step domain; PQ/HLG
+            // remain encoded in the compatibility helper.
+            acc = max(acc, max(EFX_HDR_ToLinearHDR(EFX_SampleColor(cellUV).rgb - defogSub), 0.0));
 
         }
 
