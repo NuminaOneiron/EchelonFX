@@ -650,7 +650,14 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ),
         "resource-policy: SpatialAA implementation sample schedules must match source branches", errors,
     )
-    checks += 4
+    _expect(
+        aa_policy.get("qualityProfiles", {}).get("Performance", {}).get("neighborColorFetches") == 4
+        and aa_policy.get("qualityProfiles", {}).get("Balanced", {}).get("neighborColorFetches") == 4
+        and aa_policy.get("qualityProfiles", {}).get("Quality", {}).get("neighborColorFetches") == 8
+        and aa_policy.get("qualityProfiles", {}).get("Ultra", {}).get("neighborColorFetches") == 12,
+        "resource-policy: SpatialAA default quality profile must match its Luma/Color/Soft schedule", errors,
+    )
+    checks += 5
 
     dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     dn_pixel = function_body(dn, "EFX_DN_Pixel")
@@ -681,6 +688,17 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "Impulse / Firefly Clamp": (5, 5, 5, 5),
         "Variance-Guided Adaptive Filter": (5, 5, 9, 13),
     }
+    expected_dn_dilation = (1.0, 1.25, 2.0, 3.0)
+    _expect(
+        all(
+            tuple(
+                dn_profiles.get(name, {}).get(tier, {}).get("sampleDilation")
+                for tier in ("Performance", "Balanced", "Quality", "Ultra")
+            ) == expected_dn_dilation
+            for name in expected_dn_counts
+        ),
+        "resource-policy: SpatialDenoiser implementation dilation must match Quality tiers", errors,
+    )
     _expect(
         all(
             tuple(
@@ -692,7 +710,15 @@ def audit(root: Path) -> tuple[int, list[str]]:
         ),
         "resource-policy: SpatialDenoiser implementation sample schedules must match source branches", errors,
     )
-    checks += 5
+    dn_uniforms = parse_uniforms(dn)
+    dn_quality_tip = dn_uniforms.get("EFX_DN_Quality", {}).get("tooltip", "").lower()
+    _expect(
+        "cross-bilateral and impulse remain 5-tap" in dn_quality_tip
+        and "9/9/13/17" in dn_quality_tip
+        and "5/5/9/13" in dn_quality_tip,
+        "SpatialDenoiser: Quality tooltip must describe implementation-specific tap schedules", errors,
+    )
+    checks += 7
 
     atr = (root / EFFECTS["AtrousDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     atr_uniforms = parse_uniforms(atr)
@@ -837,6 +863,23 @@ def audit(root: Path) -> tuple[int, list[str]]:
         and "if (!currentDepthFetched)" in taa_resolve,
         "TemporalStabilization: motion rescue, region gating and depth rejection must reuse one center-depth sample", errors,
     )
+    taa_uniforms = parse_uniforms(taa)
+    override_motion = taa_uniforms.get("EFX_TAA_OverrideMotion")
+    confidence_uniform = taa_uniforms.get("EFX_TAA_MotionConfidence")
+    _expect(
+        override_motion is not None and override_motion["type"] == "bool"
+        and override_motion["default"].lower() == "false"
+        and "active framework depth region" in override_motion["tooltip"].lower()
+        and confidence_uniform is not None and confidence_uniform["type"] == "float"
+        and confidence_uniform["default"] == "0.5"
+        and "active framework depth region" in confidence_uniform["tooltip"].lower(),
+        "TemporalStabilization: local motion override must be optional and its UI must describe regional scope", errors,
+    )
+    _expect(
+        "provider's publication and validity gates always remain in" in override_motion["tooltip"].lower()
+        and "provider" in confidence_uniform["tooltip"].lower(),
+        "TemporalStabilization: consumer confidence threshold must not imply it replaces provider publication", errors,
+    )
     taa_output = function_body(taa, "EFX_TAA_Output")
     _expect(
         "float centerDepth = regionDepth;" in taa_output
@@ -855,7 +898,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         "TemporalStabilization: history and resolve textures must retain non-pooled lifetime",
         errors,
     )
-    checks += 10
+    checks += 12
 
     # The four structural reconstruction effects inherit the Framework's
     # global depth range and do not expose local blending, grain or RT groups.
