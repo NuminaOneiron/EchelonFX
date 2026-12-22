@@ -238,10 +238,10 @@ def audit(root):
      and "pow(max(c, 0.0), 1.0 / 2.2)" in from_linear,
      "LinearHDR: SDR encode must retain gamma-2.2 fallback and gate exact sRGB behind the option")
   ck("float3 EFX_SRGBToLinear(float3 encoded)" in linear_hdr
-     and "step(0.04045, c)" in linear_hdr
+     and "sign(max(c - 0.04045, 0.0))" in linear_hdr
      and "float3 EFX_LinearToSRGB(float3 linearRGB)" in linear_hdr
-     and "step(0.0031308, c)" in linear_hdr,
-     "LinearHDR: shared exact sRGB helpers must implement both piecewise transfer branches")
+     and "sign(max(c - 0.0031308, 0.0))" in linear_hdr,
+     "LinearHDR: shared exact sRGB helpers must use inclusive linear branches at both breakpoints")
   ck("#if EFX_BUFFER_IS_HDR" in to_linear and "return c;" in to_linear
      and "#if EFX_BUFFER_IS_HDR" in from_linear and "return c;" in from_linear,
      "LinearHDR: scRGB/PQ/HLG compatibility round-trip must remain untouched by the SDR option")
