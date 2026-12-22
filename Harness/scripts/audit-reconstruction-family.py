@@ -443,7 +443,7 @@ def audit(root: Path) -> tuple[int, list[str]]:
         checks += 2
 
         ui_key = "Reconstruction/" + spec["file"]
-        ui_contract = contracts.get("echelonfx", {}).get(ui_key)
+        ui_contract = contracts.get("effects", {}).get(ui_key)
         _expect(ui_contract is not None, f"{contract_path}: missing {ui_key}", errors)
         if ui_contract:
             _expect(ui_contract.get("categoryOrder") == spec["categories"],
@@ -504,9 +504,14 @@ def audit(root: Path) -> tuple[int, list[str]]:
             f"{rel}: region composite must use the shared pre-sampled depth gate",
             errors,
         )
+        allowed_overrides = {override}
+        # Temporal Stabilization also exposes a narrowly scoped consumer-side
+        # motion-confidence override; it does not replace the Framework provider.
+        if key == "TemporalStabilization":
+            allowed_overrides.add("EFX_TAA_OverrideMotion")
         other_overrides = {
             name for name in uniforms
-            if name.startswith(spec["prefix"] + "Override") and name != override
+            if name.startswith(spec["prefix"] + "Override") and name not in allowed_overrides
         }
         _expect(not other_overrides,
                 f"{rel}: unexpected local overrides for structural reconstruction: {sorted(other_overrides)!r}",
@@ -543,8 +548,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
 
     dn = (root / EFFECTS["SpatialDenoiser"]["path"]).read_text(encoding="utf-8", errors="replace")
     dn_pixel = function_body(dn, "EFX_DN_Pixel")
-    _expect(all(f"EFX_DN_Implementation == {index}" in dn_pixel for index in range(4)),
-            "SpatialDenoiser: all four implementation branches must remain reachable", errors)
+    _expect(
+        "EFX_DN_Implementation >= 0 && EFX_DN_Implementation <= 1" in dn_pixel
+        and all(f"EFX_DN_Implementation == {index}" in dn_pixel for index in (1, 2, 3)),
+        "SpatialDenoiser: bilateral, impulse and variance-guided branches must remain reachable", errors,
+    )
     _expect(
         "relativeDepthDelta=abs(dc-neighborDepth)/max(dc,EFX_EPSILON)" in re.sub(r"\s+", "", dn_pixel),
         "SpatialDenoiser: impulse depth agreement must use the documented relative-depth metric",
@@ -614,10 +622,11 @@ def audit(root: Path) -> tuple[int, list[str]]:
     )
     checks += 5
 
-    # The four structural reconstruction effects have no local blending,
-    # grain, depth-range, ray-tracing or motion-provider override groups.
-    # Their local DD stage is the only scoped local post-process; the Framework
-    # remains responsible for the global full-screen configuration.
+    # The four structural reconstruction effects inherit the Framework's
+    # global depth range and do not expose local blending, grain or RT groups.
+    # Temporal Stabilization's separate confidence control is consumer-side;
+    # local DD remains the only region-scoped image post-process. The Framework
+    # remains responsible for global full-screen DD.
     return checks, errors
 
 
