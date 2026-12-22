@@ -145,12 +145,11 @@ uniform int EFX_Bloom_HighlightExtractionHeader < ui_type = "radio"; ui_category
         ""; > = 0;
 uniform float EFX_Bloom_Threshold < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Threshold"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.005; ui_tooltip =
         "Luminance where the bloom knee begins, in the\n"
-        "inverse-tonemapped expanded range. Domain note: HDR\n"
-        "Highlight Bloom keys this threshold in linear light (its\n"
-        "input is converted to linear first), while the other\n"
-        "implementations key it in the display-referred signal as\n"
-        "sampled, so the same dial value selects different\n"
-        "highlight populations per implementation.\n"
+        "inverse-tonemapped expanded range. HDR Highlight Bloom\n"
+        "uses the shared working-domain conversion: gamma-2.2\n"
+        "approximation for LDR, linear scRGB, and encoded PQ/HLG.\n"
+        "Other implementations use their source domain, so the\n"
+        "same threshold can select different highlights.\n"
         ""; > = 0.30;
 uniform float EFX_Bloom_Knee < __UNIFORM_SLIDER_FLOAT1 ui_category = "Bloom"; ui_label = "Highlight Knee"; ui_min = 0.0; ui_max = 2.0; ui_step = 0.01; ui_tooltip =
         "Width of the quadratic soft knee below the Highlight\n"
@@ -502,9 +501,9 @@ float3 EFX_Bloom_RingGather(sampler2D src, float2 uv, float2 stepPx, int quality
 }
 
 // Bright-pass extraction applies shared highlight expansion and a soft knee,
-// then adjusts highlight saturation and tint. HDR Highlight Bloom performs
-// extraction in linear light; the other implementations retain their
-// established input domain.
+// then adjusts highlight saturation and tint. HDR Highlight Bloom uses the
+// shared working-domain conversion: approximate linearization for LDR, linear
+// scRGB, and encoded-domain pass-through for PQ/HLG.
 float3 EFX_Bloom_Extract(float3 c)
 {
     c = max(c, 0.0);
@@ -945,24 +944,20 @@ float4 EFX_Bloom_CompositePS(float4 pos : SV_Position, float2 uv : TEXCOORD) : S
             // over-preserved chroma in the deep rolloff. The per-channel
             // form is the reference shape - the rolloff matches the ACES
             // reference's hue behavior in the shoulder.
-            // reference: when the linear-light pre-conversion is active (the HDR
-            // impl above), the tonemapped output is converted back to the
-            // display domain (sRGB gamma for LDR, identity for scRGB/HDR10)
-            // so the composite contribution matches the source's display
-            // encoding - the round-trip closes the linear-optics loop. The
-            // conversion is a no-op on scRGB / HDR10 (already linear).
+            // When the HDR working-domain conversion is active, return the
+            // tone-mapped bloom to the source encoding: inverse gamma for LDR
+            // and identity for scRGB/PQ/HLG. Only scRGB is linear at this point;
+            // PQ/HLG remain encoded in their native display-referred form.
             float wp = max(EFX_Bloom_MaxBrightness, 1.0);
             float3 xn = max(bloom, 0.0) / wp;
             // Narkowicz compact ACES fit per channel: x*(2.51x+0.03) / (x*(2.43x+0.59)+0.14).
             // Saturating at x=1 -> ~1.0, soft shoulder above mid-white.
             float3 yn = (xn * (2.51 * xn + 0.03)) / max(xn * (2.43 * xn + 0.59) + 0.14, EFX_EPSILON.xxx);
             bloom = saturate(yn) * wp;
-            // Close the linear-optics round-trip: the extract stage
-            // converted to linear (EFX_ToLinearHDR) for impl 3; the
-            // composite's tonemapped output goes back to the display
-            // domain so the additive composite with the source stays in
-            // the source's encoding. The conversion is identity on
-            // scRGB/HDR10 back buffers.
+            // Close the HDR working-domain round-trip: the extract stage
+            // uses EFX_ToLinearHDR for implementation 3; this converts LDR
+            // approximately and preserves all HDR encodings unchanged. The
+            // output is returned to the source encoding before compositing.
             bloom = EFX_FromLinearHDR(bloom);
         }
     }
