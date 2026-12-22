@@ -352,9 +352,9 @@ float4 EFX_ATR_Filter(sampler2D source, float2 uv, float dilation, int quality, 
                       bool depthUsable, float centerDepth, bool tapsNeeded, float blendWeight)
 {
     float3 center = tex2Dlod(source, float4(EFX_ClampUV(uv), 0.0, 0.0)).rgb;
-    // The render target is ceil-half resolution, so one target texel spans
-    // approximately two source pixels. Account for that spacing explicitly;
-    // otherwise the first iteration samples interpolated sub-texel offsets.
+    // The shared core measures offsets in half-resolution texel units.
+    // The full-resolution BackBuffer entry point supplies half the requested
+    // dilation; both scratch-buffer entry points use the requested dilation.
     float2 delta = ReShade::PixelSize * (2.0 * dilation);
     // The center carries the kernel's own binomial center weight (the tier's
     // B-spline row squared at the zero axis: 4/16, 36/256, 400/4096). A fixed
@@ -483,7 +483,7 @@ float4 EFX_ATR_Step1(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // At Strength 0 the two scratch passes write their center samples and
     // skip all neighbor color/depth taps. The optional full-resolution pass
     // follows the same gate, preserving the neutral output.
-    return EFX_ATR_FilterBase(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
+    return EFX_ATR_FilterBase(uv, EFX_ATR_BaseDilation() * 0.5, q, dv, duv, centerDepth,
                               EFX_ATR_Strength > 0.0,
                               saturate(EFX_ATR_QualityScale(q)));
 }
@@ -495,7 +495,7 @@ float4 EFX_ATR_Step2(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
     // If-guarded center depth (see the Step1 pass).
     float centerDepth = 0.0;
     if (EFX_ATR_Strength > 0.0 && (dv || duv)) centerDepth = EFX_SampleDepth(uv);
-    return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation() * 2.0, q, dv, duv, centerDepth,
+    return EFX_ATR_FilterStep1(uv, EFX_ATR_BaseDilation(), q, dv, duv, centerDepth,
                                EFX_ATR_Strength > 0.0,
                                saturate(EFX_ATR_QualityScale(q)));
 }
@@ -551,7 +551,7 @@ float4 EFX_ATR_Output(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targe
     if (gateNeedsDepth || (finalIterationActive && finalFilterNeedsDepth))
         preDepth = EFX_SampleDepth(uv);
     float4 filtered = EFX_ATR_FilterStep2(
-        uv, EFX_ATR_BaseDilation() * 4.0, resolvedQuality,
+        uv, EFX_ATR_BaseDilation() * 2.0, resolvedQuality,
         fwDepthValid, fwDepthUsable, preDepth,
         finalIterationActive,
         saturate(EFX_ATR_FinalIterationStrength * EFX_ATR_QualityScale(resolvedQuality)));
