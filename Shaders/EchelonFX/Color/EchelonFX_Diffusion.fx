@@ -47,9 +47,9 @@ uniform bool  EFX_Diffusion_DepthAvailable < source = "bufready_depth"; hidden =
 // ---------------------------------------------------------------------------
 // "Diffusion" group - the effect's primary group. Implementation first,
 // Quality second (with the trailing Global entry resolving through the
-// shared framework quality level), then the unified diffusion control
-// contract. Every dial below is consumed by every implementation so the
-// four film-emulsion kernels share one tuning surface.
+// shared framework quality level), then the shared diffusion controls.
+// The core veil controls shape the selected implementation; the optional
+// Halation group configures its separately gated spectral-scatter stage.
 // ---------------------------------------------------------------------------
 uniform int EFX_Diffusion_Implementation < ui_category = "Diffusion"; ui_label = "Implementation"; ui_type = "combo"; ui_items = "Black Pro-Mist\0Pro-Mist / Soft FX\0Vintage Film Halation\0Optical Printing Glow\0"; ui_tooltip =
         "Selects the diffusion model:\n"

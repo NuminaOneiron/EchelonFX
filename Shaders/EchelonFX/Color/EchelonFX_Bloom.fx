@@ -85,11 +85,12 @@ int EFX_Bloom_Implementation_Stable()
 #define EFX_Bloom_Implementation EFX_Bloom_Implementation_Stable()
 
 uniform int EFX_Bloom_Quality < ui_category = "Bloom"; ui_label = "Quality"; ui_type = "combo"; ui_items = "Performance\0Balanced\0Quality\0Ultra\0Global\0"; ui_tooltip =
-        "Sampling fidelity of every stage: separable blur radii\n"
-        "(2/3/5/7), shared radius scale and reconstruction rings\n"
-        "grow with each tier. Symmetric Gaussian Sampling adds\n"
-        "mirrored taps when enabled below. Global follows the\n"
-        "shared Framework quality level.\n"
+        "Controls the sampling footprint and reconstruction\n"
+        "quality. Separable blur modes add radii at higher tiers;\n"
+        "ring gathers use larger neighborhoods. Dual-Filter keeps\n"
+        "its four-tap pattern and scales sample spacing. Symmetric\n"
+        "Gaussian Sampling adds mirrored taps to separable modes.\n"
+        "Global follows Framework Quality.\n"
         ""; > = 1;
 
 

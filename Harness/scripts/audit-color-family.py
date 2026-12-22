@@ -354,6 +354,12 @@ def audit(root):
   "(quality == 0) ? 0.75", "(quality == 2) ? 1.25",
   "(quality == 3) ? 1.50", "1.0;                   // Balanced")),
     "quality scaling: Performance/Balanced/Quality/Ultra must use the ordered 0.75/1.0/1.25/1.50 radius ladder")
+
+ bloom_quality_annotation=annotation(bloom_source,"EFX_Bloom_Quality") or ""
+ ck("Dual-Filter keeps" in bloom_quality_annotation
+    and "four-tap pattern" in bloom_quality_annotation
+    and "separable blur modes" in bloom_quality_annotation,
+    "Bloom: Quality tooltip must distinguish fixed-tap Dual-Filter sampling from quality-scaled separable modes")
  bloom_source=strip((root/"Shaders/EchelonFX/Color/EchelonFX_Bloom.fx").read_text(encoding="utf-8"))
  ck("uses gamma-2.2 for SDR unless Exact sRGB Transfer is on;" in bloom_source
      and "scRGB is linear and PQ/HLG remain encoded" in bloom_source,
